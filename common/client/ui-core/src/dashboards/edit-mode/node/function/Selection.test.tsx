@@ -10,7 +10,7 @@ import { matching } from '@microquant/ui-kit/core/custom/CustomSelect.tsx';
 import { describe, expect, it } from 'vitest';
 
 import type { Scope } from '../../../../core/tenant/scope.ts';
-import { brickOptions, bricksFor, linkBricksIn } from './Selection.tsx';
+import { brickOptions, bricksFor, isOwnBrick, linkBricksIn } from './Selection.tsx';
 
 const SCOPE: Scope = {
   org: 'local',
@@ -110,6 +110,20 @@ describe("a dagboard's bricks, where the backend has sources side by side", () =
 
   it('are every brick without sources, as in the multi-user edition', () => {
     expect(bricksFor(ITEMS, SCOPE, undefined)).toBe(ITEMS);
+  });
+
+  it("have the bricks of the libraries the scope names short, as the app's libraries' and no source's own", () => {
+    const short: Scope = { ...SCOPE, shortLibraries: ['brickutils', 'examples'] };
+    const items = { ...ITEMS, 'brickutils/txt.uppercase': LOGIC, 'examples/feeds.rates': LINK };
+    expect(Object.keys(bricksFor(items, short, 'mine')!)).toEqual([
+      'mine/double', 'local.lib/examples/feeds.fx', 'brickutils/txt.uppercase', 'examples/feeds.rates',
+    ]);
+    expect(Object.keys(bricksFor(items, short, 'rates')!)).toEqual([
+      'rates/fx.convert', 'local.lib/examples/feeds.fx', 'brickutils/txt.uppercase', 'examples/feeds.rates',
+    ]);
+    expect(isOwnBrick('brickutils/txt.uppercase', 'brickutils', short)).toBe(false);
+    expect(isOwnBrick('brickutils/txt.uppercase', 'brickutils', SCOPE)).toBe(true);
+    expect(linkBricksIn({ 'examples/feeds.rates': LINK }, short)).toEqual({ own: false, library: true });
   });
 
   it("show two sources' bricks of the same module path apart, by their source's name", () => {

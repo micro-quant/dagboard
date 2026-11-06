@@ -89,11 +89,14 @@ const system = {
 };
 const DARK = '(prefers-color-scheme: dark)';
 
-async function render(settingsRepository: Partial<SettingsRepository>) {
+async function render(
+  settingsRepository: Partial<SettingsRepository>,
+  scope: Scope = SCOPE
+) {
   await act(async () =>
     root.render(
       <QueryClientProvider client={queryClient}>
-        <TenantProvider scope={SCOPE}>
+        <TenantProvider scope={scope}>
           <BackendProvider backend={fakeBackend({ settingsRepository })}>
             <HooksProbe />
           </BackendProvider>
@@ -572,6 +575,36 @@ describe('useUserSettingsMutations', () => {
       expect(hooks.settings.data).not.toHaveProperty('favoriteBricks')
     );
     expect(saved()).toEqual(STORED.siteAppearance!.styles);
+  });
+
+  it("unstars a library's brick that an earlier release starred by its stored id, by the id the app gives it now", async () => {
+    const repository = storedIn({
+      ...STORED,
+      siteAppearance: {
+        ...STORED.siteAppearance,
+        styles: {
+          ...STORED.siteAppearance!.styles,
+          favoriteBricks: ['_root.lib/brickutils/txt.upper', 'home/double'],
+        },
+      },
+    });
+    await render(repository, { ...SCOPE, shortLibraries: ['brickutils'] });
+
+    await act(() =>
+      hooks.mutations.toggleFavoriteBrick('brickutils/txt.upper')
+    );
+    await settle(() =>
+      expect(hooks.settings.data?.favoriteBricks).toEqual(['home/double'])
+    );
+    await act(() =>
+      hooks.mutations.toggleFavoriteBrick('brickutils/txt.upper')
+    );
+    await settle(() =>
+      expect(hooks.settings.data?.favoriteBricks).toEqual([
+        'home/double',
+        'brickutils/txt.upper',
+      ])
+    );
   });
 
   it('saves changes asked for together one after the other, each over the one before it, as a star and a drop from the same render', async () => {

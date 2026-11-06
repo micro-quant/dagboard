@@ -3,7 +3,8 @@
 // bridge-core describes the bricks in CPython, without the modules a browser can't run, so no
 // runtime imports a library to list it. The file has no runtime: the one given here runs the
 // bricks, such as Pyodide's. The Pyodide host's assets hold these files, with a list of them,
-// which the monoserver's worker reads.
+// which the monoserver's worker reads. A default source's archive holds the files of the libraries
+// it holds too, as the same build writes them, which the worker reads instead (sources/default.ts).
 
 import { clone, fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { FunctionInfoSchema } from '@microquant/contracts/shared/faasd';
@@ -79,16 +80,38 @@ export const LIBRARY_RETRY_MILLISECONDS = [1_000, 4_000];
 class Final extends Error {}
 
 /**
+ * `fetch`, tried again after each of `retries` when its request fails, as on a dropped connection,
+ * or its server answers 5xx: what fetchLibraries does for each file, for a file read once per page.
+ * The last answer, or the last failure, is the caller's.
+ */
+export function retryingFetch(fetch: Fetch, retries: readonly number[] = LIBRARY_RETRY_MILLISECONDS): Fetch {
+  return async (url) => {
+    for (let attempt = 0; ; attempt++) {
+      const answer = await fetch(url).then((response) => ({ response }), (error: unknown) => ({ error }));
+      const last = attempt >= retries.length;
+      if ('response' in answer && (answer.response.status < 500 || last)) {
+        return answer.response;
+      }
+      if ('error' in answer && last) {
+        throw answer.error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, retries[attempt]));
+    }
+  };
+}
+
+/**
  * The bricks of every library in `folder`, a URL ending in `/` with `index.json`, the list of the
  * libraries' names, and each library's file, `<name>.json`, as the Pyodide host's assets have them
  * in `libraries/`. Each brick gets `runtime` as its runtime id, or, where its file names a language,
  * that language's runtime in `languages`, such as WEBR_R for `r`. A file whose request fails, or
- * whose server answers 5xx, is tried again after each of `retries`. Throws on a file it can't
- * read, or whose language has no runtime.
+ * whose server answers 5xx, is tried again after each of `retries`. The libraries `skipped` names
+ * are left out, and their files aren't read, as where the app reads them elsewhere. Throws on a
+ * file it can't read, or whose language has no runtime.
  */
 export async function fetchLibraries(
   folder: string, runtime: RuntimeEnvironmentId, fetch: Fetch = globalThis.fetch, languages: Record<string, RuntimeEnvironmentId> = {},
-  retries: readonly number[] = LIBRARY_RETRY_MILLISECONDS,
+  retries: readonly number[] = LIBRARY_RETRY_MILLISECONDS, skipped: ReadonlySet<string> = new Set(),
 ): Promise<LibraryBrick[]> {
   const readOnce = async (file: string): Promise<unknown> => {
     const response = await fetch(`${folder}${file}`);
@@ -119,16 +142,23 @@ export async function fetchLibraries(
   if (!Array.isArray(names) || !names.every((name) => typeof name === 'string')) {
     throw new Error(`${folder}index.json isn't a list of library names`);
   }
-  const files = await Promise.all(names.map((name) => read(`${name}.json`)));
-  return files.flatMap((file) => {
-    const language = (file as Partial<LibraryFile> | null)?.language;
-    if (language === undefined) {
-      return loadLibrary(file, runtime);
-    }
-    const own = languages[language];
-    if (own === undefined) {
-      throw new Error(`library ${String((file as Partial<LibraryFile>).name)} is in ${language}, which no runtime runs here`);
-    }
-    return loadLibrary(file, own);
-  });
+  const files = await Promise.all(names.filter((name) => !skipped.has(name)).map((name) => read(`${name}.json`)));
+  return files.flatMap((file) => loadLibraryFile(file, runtime, languages));
+}
+
+/**
+ * The bricks of a library file, as loadLibrary reads them, each with `runtime` as its runtime id,
+ * or, where the file names a language, that language's runtime in `languages`, such as WEBR_R for
+ * `r`. Throws as loadLibrary does, and on a language with no runtime.
+ */
+export function loadLibraryFile(file: unknown, runtime: RuntimeEnvironmentId, languages: Record<string, RuntimeEnvironmentId> = {}): LibraryBrick[] {
+  const language = (file as Partial<LibraryFile> | null)?.language;
+  if (language === undefined) {
+    return loadLibrary(file, runtime);
+  }
+  const own = languages[language];
+  if (own === undefined) {
+    throw new Error(`library ${String((file as Partial<LibraryFile>).name)} is in ${language}, which no runtime runs here`);
+  }
+  return loadLibrary(file, own);
 }

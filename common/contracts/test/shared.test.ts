@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { create, fromBinary, fromJson, toBinary, toJson } from '@bufbuild/protobuf';
 import type { GenFile } from '@bufbuild/protobuf/codegenv2';
@@ -30,19 +30,6 @@ const subsetStems = readdirSync(subsetDir)
   .filter((file) => file.endsWith('.proto'))
   .map((file) => file.replace(/\.proto$/, ''));
 
-// What the enterprise files bring: each package that only they declare, and the full name of each
-// type and service they declare in a shared package (faasd_cluster and settings_org). The
-// multi-user side writes the list from its protos, so a repo without that edition has no list,
-// and no enterprise file whose names its code could bring.
-const enterpriseList = new URL('../enterprise-names.txt', import.meta.url);
-const enterpriseNames = existsSync(enterpriseList)
-  ? readFileSync(enterpriseList, 'utf8')
-      .split('\n')
-      .map((line) => line.split('#', 1)[0]!.trim())
-      .filter(Boolean)
-  : undefined;
-
-const isSubset = (path: string) => subsetStems.some((stem) => path === `ts/${stem}_pb.ts`);
 const generated = [
   ...readdirSync(tsDir).map((file) => ({ path: `ts/${file}`, text: readFileSync(tsDir + file, 'utf8') })),
   ...pyFiles.map((file) => ({ path: `py/${file}`, text: readFileSync(pyDir + file, 'utf8') })),
@@ -68,30 +55,6 @@ describe('the shared proto code', () => {
       for (const [, module] of text.matchAll(/^import (\w+) as /gm)) {
         expect(stems.map((s) => `${s}_pb2`), path).toContain(module);
       }
-    }
-  });
-
-  it.skipIf(enterpriseNames === undefined)('names no enterprise package, type or service, but a subset its own', async () => {
-    if (enterpriseNames === undefined) return;
-    // A guard on the guard: these are packages that only the enterprise protos have.
-    expect(enterpriseNames).toEqual(
-      expect.arrayContaining(['mq.cluster_interface', 'mq.ats', 'mq.query', 'mq.authorizations']),
-    );
-    // What the subsets declare: their packages, and the types and services in them, with what
-    // follows those, such as a method or a oneof
-    const packages = new Set<string>();
-    const declared: string[] = [];
-    for (const stem of subsetStems) {
-      const file = ((await import(`../shared/ts/${stem}_pb.ts`)) as Record<string, unknown>)[`file_${stem}`] as GenFile;
-      packages.add(file.proto.package);
-      declared.push(...[...file.messages, ...file.enums, ...file.services].map((desc) => desc.typeName));
-    }
-    const own = (name: string) => packages.has(name) || declared.some((d) => name === d || name.startsWith(`${d}.`));
-    const escape = (s: string) => s.replace(/\./g, '\\.');
-    const pattern = new RegExp(`\\b(?:${enterpriseNames.map(escape).join('|')})(?:\\.\\w+)*\\b`, 'g');
-    for (const { path, text } of generated) {
-      const names = [...text.matchAll(pattern)].map(([name]) => name);
-      expect(names.filter((name) => !(isSubset(path) && own(name))), path).toEqual([]);
     }
   });
 

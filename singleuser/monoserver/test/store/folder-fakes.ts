@@ -55,21 +55,37 @@ export class MemoryDeviceStore implements DeviceStore {
 /** One lock for a device's tabs, as a Web Lock, which counts how many held it at once. */
 export class Lock {
   private tail: Promise<unknown> = Promise.resolve();
+  // The tasks that hold the lock or wait for it
+  private asked = 0;
   holders = 0;
   most = 0;
 
   readonly run = <T>(task: () => Promise<T>): Promise<T> => {
+    this.asked++;
     const run = this.tail.then(async () => {
       this.most = Math.max(this.most, ++this.holders);
       try {
         return await task();
       } finally {
         this.holders--;
+        this.asked--;
       }
     });
     this.tail = run.catch(() => {});
     return run;
   };
+
+  /**
+   * Resolves once no task holds the lock or waits for it, as when the syncs the timers started
+   * are done. A driver asks for the lock again for the sync it owes as soon as one ends, before
+   * any timer can fire, so the lock is idle only when it stays free past a timer's turn.
+   */
+  async idle(): Promise<void> {
+    do {
+      await this.tail;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    } while (this.asked > 0);
+  }
 }
 
 /** Timers that fire only when `advance` passes their time. */

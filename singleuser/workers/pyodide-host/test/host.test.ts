@@ -1,5 +1,5 @@
 // The host's JavaScript side, on a fake Pyodide: the order of its calls, the Date it replaces
-// before Pyodide starts, the interrupt buffer, a start before Start, the packages each
+// before Pyodide starts, the interrupt buffer, a start before Start, Start's packages, the packages each
 // call's code imports, in as many rounds as loading them takes, the analyser's calls and
 // PutDataFiles, which load none, the statuses the Python module answers, UNAVAILABLE once Pyodide
 // has failed, while starting too, or a WebAssembly call has stalled, and what the host says it's doing.
@@ -284,6 +284,23 @@ describe('pyodideHost', () => {
     const other = pyodideHost({ scope: { Date }, load: async () => refused.py });
     await expect(errorOf(other.unary(START_RUNTIME_WORKER, { assets: 'https://app.test/', packages: [{ path: '../a.py', data: new Uint8Array() }] }, CONTEXT)))
       .resolves.toMatchObject({ code: Code.INVALID_ARGUMENT, message: "'../a.py' isn't a package file's path, such as rates/fx/helpers.py" });
+  });
+
+  it("writes the default libraries' packages with a git library's in one call before any brick, whose call then loads only what the module names, in one round", async () => {
+    // The module names no library for a brick whose library Start's packages hold: its modules import from them
+    const { py, calls } = fakePyodide({ imports: ['import scipy\n', 'import scipy\n'], loads: { 'import scipy\n': ['scipy'] }, answer: [0, new Uint8Array([1])] });
+    const host = pyodideHost({ scope: { Date }, load: async () => py });
+    const packages = [
+      { path: 'examples/__init__.py', data: new Uint8Array(1) }, { path: 'examples/data/prices.csv', data: new Uint8Array(3) },
+      { path: 'pyproject.toml', data: new Uint8Array(2) }, { path: 'rates/fx.py', data: new Uint8Array(4) },
+    ];
+    await expect(host.unary(START_RUNTIME_WORKER, { assets: 'https://app.test/', packages }, CONTEXT)).resolves.toEqual({});
+    expect(calls).toEqual([
+      'zone check', `import ${HOST_MODULE}`, 'packages examples/__init__.py 1, examples/data/prices.csv 3, pyproject.toml 2, rates/fx.py 4', 'destroy',
+    ]);
+    calls.length = 0;
+    await expect(host.unary(WORKER_COMPUTE, BODY, CONTEXT)).resolves.toEqual(new Uint8Array([1]));
+    expect(calls).toEqual([`imports ${WORKER_COMPUTE}`, 'load import scipy\n', `imports ${WORKER_COMPUTE}`, `answer ${WORKER_COMPUTE}`, 'destroy']);
   });
 
   it("answers ScanCode with the module's text, the files' imports checked against the lock and the modules it adds, loading no package", async () => {

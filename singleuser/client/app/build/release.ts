@@ -60,7 +60,7 @@ import { build as viteBuild, mergeConfig, type InlineConfig } from 'vite';
 import { siteConfig } from '../../../site/vite.config.ts';
 import { isSitePath } from '../../../site/vite/pages.ts';
 import { appConfig } from '../vite.config.ts';
-import { failOnHits, scanFolder, scanTerms, termsRead, variableCount } from '../vite/artifact-scan.ts';
+import { failOnHits, nameCount, namesRead, scanFolder, scanTerms, termsRead, variableCount } from '../vite/artifact-scan.ts';
 import { readDefaultSources } from '../vite/default-sources.ts';
 import { pagePolicy } from '../vite/headers.ts';
 import { PYODIDE_ASSETS, PYODIDE_PATH } from '../vite/pyodide-assets.ts';
@@ -149,8 +149,12 @@ export interface ReleaseBuild {
   pyodideCdn?: PinnedFiles;
   /** Each file's size, and its .br's, by path. */
   compressed: Compressed[];
-  /** The artifact scan's: the files it read, those inside archives not counted, and the terms ARTIFACT_SCAN_TERMS gave. */
-  scan: { files: number; terms: number };
+  /**
+   * The artifact scan's: the files it read, those inside archives not counted, the terms
+   * ARTIFACT_SCAN_TERMS gave, and the enterprise names the list in ARTIFACT_SCAN_NAMES_FILE gave,
+   * where it's set.
+   */
+  scan: { files: number; terms: number; names?: number };
   /** Where error reports go and what page views count for. */
   reports: ReportSettings;
   /** Subscribers' accounts, when the release offers sign-in. */
@@ -388,6 +392,7 @@ export async function buildRelease({
     const terms = scanTerms();
     const scanned = scanFolder(out, terms);
     failOnHits(out, scanned);
+    const names = nameCount(terms);
     return {
       release,
       pyodidePath: path,
@@ -398,7 +403,7 @@ export async function buildRelease({
       earlierWebRReleases: rEarlier,
       ...(pinned && { pyodideCdn: pinned }),
       compressed: await compressFolder(out, { quality }),
-      scan: { files: scanned.files, terms: variableCount(terms) },
+      scan: { files: scanned.files, terms: variableCount(terms), ...(names !== undefined && { names }) },
       reports,
       ...(account && { account }),
       ...(reports.sentryDsn && { sourceMaps: sourceMapsDir(out) }),
@@ -599,7 +604,7 @@ async function main(argv: string[], cwd: string) {
   console.log(`At quality 11, that's ${(firstLoad.sent / 2 ** 10).toFixed(1)} KiB, of the first load's ${FIRST_LOAD_JAVASCRIPT / 2 ** 10} KiB.`);
   console.log(`Python's first visit downloads ${mib(budgets.pythonFirstVisit.sent)}, of F6a's ${mib(BUDGETS.pythonFirstVisit)}: index.html, the initial JavaScript and CSS, the workers and what Pyodide needs to start.`);
   console.log(`The install set, which the release needs to work offline, is ${mib(budgets.installSet.sent)}, of its ${mib(BUDGETS.installSet)}.`);
-  console.log(`${termsRead(built.scan.terms)} It found nothing in the release's ${built.scan.files} files, or inside its zips and wheels.`);
+  console.log(`${termsRead(built.scan.terms)} ${namesRead(built.scan.names)} It found nothing in the release's ${built.scan.files} files, or inside its zips and wheels.`);
   console.log(`The page's CSP, for the host: ${pagePolicy(undefined, built.reports, built.pyodideCdn, built.account)}`);
   if (built.sourceMaps !== undefined) {
     const missing = UPLOAD_VARIABLES.filter((name) => !process.env[name]);

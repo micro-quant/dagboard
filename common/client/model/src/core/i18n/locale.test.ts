@@ -134,6 +134,20 @@ describe('formatLocale', () => {
     expect(formatLocale({ language: 'it', formats: null, timeZone: null })).toBe('it-IR');
   });
 
+  it("works the current choice's out once, and again for each new choice", async () => {
+    withBrowser('de-DE');
+    await chooseLocale({ ...ENGLISH });
+    expect(formatLocale()).toBe('de-DE');
+    const built = vi.spyOn(Intl, 'DateTimeFormat');
+    expect(formatLocale()).toBe('de-DE');
+    expect(built).not.toHaveBeenCalled();
+    built.mockRestore();
+    await chooseLocale({ language: 'it', formats: null, timeZone: null });
+    expect(formatLocale()).toBe('it-DE');
+    await chooseLocale({ language: 'it', formats: 'en-GB', timeZone: null });
+    expect(formatLocale()).toBe('en-GB');
+  });
+
   it('is the chosen formats where there are some', () => {
     withBrowser('de-DE');
     expect(formatLocale({ language: 'it', formats: 'en-US', timeZone: null })).toBe('en-US');

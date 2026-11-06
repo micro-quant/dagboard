@@ -2,21 +2,24 @@
 // bundle from outside opens in a workspace of its own, that holds the bundle alone, whose
 // dagboards compute on the sandbox's own hosts, and nothing of it reaches the user's workspace, nor
 // anything of the user's workspace it, the outside widget packages it carries included.
-// A call names its sandbox in its metadata, and a closed one is NOT_FOUND.
+// A call names its sandbox in its metadata, and a closed one is NOT_FOUND. A sandbox names the
+// default sources' libraries' bricks as the workspace does.
 
-import { fromJson } from '@bufbuild/protobuf';
+import { fromJson, type JsonObject } from '@bufbuild/protobuf';
 import { CLOSE_SANDBOX, EXPORT_BUNDLE, OPEN_SANDBOX, SANDBOX_METADATA, type OpenedSandbox } from '@microquant/contracts/bundles';
 import { Client, Code, RpcError, serve } from '@microquant/contracts/rpc';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
+import { DagboardSchema } from '@microquant/contracts/shared/dagboard';
 import { ValueMapSchema } from '@microquant/contracts/shared/wire_types';
 import { LIST_WIDGETS, writePackageFile, type ListWidgetsResponse } from '@microquant/contracts/widget-packages';
 import type { WidgetPackage } from '@microquant/contracts/widgets';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { writeBundle } from '../src/bundles/format.ts';
 import { createRouter, type Router, type RouterOptions } from '../src/router.ts';
 import { ObjectStore } from '../src/store/index.ts';
 import { InstalledWidgets } from '../src/widgets/index.ts';
 import { brickMeta, fn, t, v, vmJson } from './engine/builders.ts';
-import { FakeHost, PYODIDE, type FakeRun } from './hosts/fake-host.ts';
+import { FakeHost, libraryBrick, PYODIDE, type FakeRun } from './hosts/fake-host.ts';
 import { MemoryDriver, MemoryStorage } from './store/memory-driver.ts';
 
 const DAGBOARDS = { org: '_root', name: '_private', objectType: 'mq.dagboard.Dagboard' };
@@ -239,5 +242,17 @@ describe('a sandbox', () => {
     const inside = await open(client, await theirBundle());
     expect(await computeDoubling(client, inside)).toEqual([[1, 42, undefined]]);
     expect(workspaceHost.requests.map(({ method }) => method)).toContain('computeTmpFn');
+  });
+
+  it("names the default sources' libraries' bricks as the workspace does, by their short ids", async () => {
+    const sqrt = libraryBrick('examples', 'math.sqrt', brickMeta({ x: t.float }, { '': t.float }));
+    const pin = { name: 'examples', title: 'Samples', repo: 'github.com/example/samples', ref: 'library/v1.0.0', sha256: '0'.repeat(64), url: 'https://app.example/samples.zip', libraries: ['examples'] };
+    const { client } = await mine({ library: [sqrt], defaultSources: [pin], defaultSourcesFetch: async () => new Response(null, { status: 404 }) });
+    const dagboard = fromJson(DagboardSchema, { dag: { nodes: { 1: fn('_root.lib/examples/math.sqrt', { x: t.float }, { '': t.float }) } }, tabs: [{ name: 'Main' }] } as never);
+    const inside = await open(client, writeBundle({ build: 'test', runtimes: [], dagboards: [{ id: 'Roots', dagboard, searchMetadata: null }], functions: [], data: [] }));
+    const { object } = (await client.unary('mq.object_store.SimpleObjectStore/GetObject', { objectRef: { bucket: DAGBOARDS, ref: { objectId: 'Roots' } } }, { metadata: inside })) as { object: JsonObject };
+    expect((object as { dag: { nodes: Record<string, { function: { functionId: string } }> } }).dag.nodes[1]!.function.functionId).toBe('examples/math.sqrt');
+    const { items } = (await client.unary(`${FUNCTIONS}/ListFunctions`, { query: '.*', queryIsRegex: true }, { metadata: inside })) as { items: object };
+    expect(Object.keys(items)).toEqual(['examples/math.sqrt']);
   });
 });

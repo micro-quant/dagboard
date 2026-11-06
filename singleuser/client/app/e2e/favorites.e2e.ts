@@ -4,7 +4,7 @@
 // star, which a favorite shows all the time where the group lists other ones too, takes it out, and
 // it's back among the recent ones, whose stars show with the pointer on the row, or always where
 // the browser can't hover. A brick starred from its editor's bar shows first under Bricks.
-import { expect, openSample, test } from './fixtures.ts';
+import { expect, openSample, test, withDefaultSources } from './fixtures.ts';
 
 const PRICES = 'prices-and-indicators';
 const PRICES_NAME = 'Prices and indicators';
@@ -76,9 +76,11 @@ test("a brick starred from its editor's bar, beside its name, shows first under 
 
   await page.goto('/');
   const bricks = page.getByTestId('sidebar').getByRole('region', { name: 'Bricks', exact: true });
-  await expect(bricks.getByRole('link')).toHaveText([BRICK, OTHER]);
+  // Each row names the source it's in where the release has default sources, which hold brickutils
+  const rows = withDefaultSources() ? [`${BRICK}brickutils`, `${OTHER}brickutils`] : [BRICK, OTHER];
+  await expect(bricks.getByRole('link')).toHaveText(rows);
   await expect(bricks.getByRole('button', { name: `Remove ${BRICK} from favorites` })).toHaveAttribute('aria-pressed', 'true');
   await expect(bricks.getByRole('button', { name: `Add ${OTHER} to favorites` })).toHaveAttribute('aria-pressed', 'false');
   await page.reload();
-  await expect(bricks.getByRole('link')).toHaveText([BRICK, OTHER]);
+  await expect(bricks.getByRole('link')).toHaveText(rows);
 });

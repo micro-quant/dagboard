@@ -94,7 +94,7 @@ export interface AssistantServiceOptions {
   threads?: ThreadStore;
   /** How many times the model may answer in one question before the assistant gives up. Default: 30. */
   maxTurns?: number;
-  /** The namespaces of the sources the user added. Default: none. */
+  /** The namespaces of the sources the user added, and the libraries the app names short (SourceNamespaces). Default: none. */
   sources?: SourceNamespaces;
 }
 

@@ -6,7 +6,7 @@ import type { CodeImport } from './code-import.ts';
 import type { CodeReview } from './code-review.ts';
 import type { DagCompute } from './compute.ts';
 import type { DagboardRepository } from './dagboards.ts';
-import type { FunctionCatalog, SharedBricks } from './functions.ts';
+import type { FunctionCatalog } from './functions.ts';
 import type { HostTokens } from './git-hosts.ts';
 import type { RuntimeCatalog } from './runtimes.ts';
 import type { SettingsRepository } from './settings.ts';
@@ -43,6 +43,4 @@ export interface Backend {
   workspaceSources?: WorkspaceSources;
   /** In the single-user edition, and in studio over the server's object store. */
   widgets?: Widgets;
-  /** Only in the multi-user edition. */
-  sharedBricks?: SharedBricks;
 }

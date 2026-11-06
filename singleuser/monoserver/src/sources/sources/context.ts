@@ -7,7 +7,9 @@ import type { BundleOrigin } from '@microquant/contracts/bundles';
 import { gitReference } from '@microquant/contracts/dgb';
 import { ROOT_ORG } from '@microquant/contracts/names';
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import { BROWSER_BUCKET, BROWSER_NAMESPACE, sourceOfBrick, type SourceAccess } from '@microquant/contracts/sources';
+import {
+  BROWSER_BUCKET, BROWSER_NAMESPACE, libraryBrickForms, sourceOfBrick, type LibraryBrickForms, type SourceAccess,
+} from '@microquant/contracts/sources';
 import type { RuntimeDescriptor } from '@microquant/contracts/shared/runtime';
 import type { PythonEnvironment } from '@microquant/pyodide-host/environment';
 import { R_ALLOWED, R_BASE, type REnvironment } from '@microquant/webr-host/environment';
@@ -67,6 +69,13 @@ export interface SourcesOptions {
    */
   defaults?: DefaultSources;
   /**
+   * The libraries whose bricks the app names by their short ids, `<library>/<module.path>`, as any
+   * source's: a dagboard reads with those ids, and is stored with their stored ids,
+   * `_root.lib/<library>/<module.path>`, so the stores and the files keep the form they have.
+   * Default: the libraries `defaults` hold, or none, so every dagboard reads as it's stored.
+   */
+  shortLibraries?: readonly string[];
+  /**
    * The app's libraries' names: every dagboard may use their bricks, no local source may take their
    * names, and they're the built-in sources.
    */
@@ -103,6 +112,10 @@ export class SourcesContext {
   readonly browser: OpenSource;
   readonly drivers: Map<AddedKind, SourceDriver>;
   readonly defaults?: DefaultSources;
+  /** The libraries whose bricks the app names `<library>/<module.path>`. */
+  readonly shortLibraries: readonly string[];
+  /** The two forms of the ids of those libraries' bricks, or undefined when there are none. */
+  readonly libraryIds?: LibraryBrickForms;
   readonly libraries: () => string[];
   readonly libraryVersion: (library: string) => string | undefined;
   readonly browserLibrary: () => Promise<string>;
@@ -126,7 +139,7 @@ export class SourcesContext {
   private readonly listeners = new Set<(change: SourcesChange) => void>();
 
   constructor({
-    browser, drivers = [], defaults, libraries, libraryVersion = () => undefined, browserLibrary = async () => BROWSER_NAMESPACE, now = () => new Date(),
+    browser, drivers = [], defaults, shortLibraries = defaults?.libraries() ?? [], libraries, libraryVersion = () => undefined, browserLibrary = async () => BROWSER_NAMESPACE, now = () => new Date(),
     appLibrary = () => undefined, libraryReleases = LIBRARY_RELEASES, environment = async () => undefined,
     workspaceRelease = async () => (await environment())?.release, runtimes = () => [],
     rEnvironment = async () => ({ base: [...R_BASE], packages: [...R_ALLOWED] }),
@@ -134,6 +147,10 @@ export class SourcesContext {
     this.browser = { namespace: BROWSER_NAMESPACE, browser: true, store: browser };
     this.drivers = new Map(drivers.map((driver) => [driver.kind, driver]));
     this.defaults = defaults;
+    this.shortLibraries = [...shortLibraries];
+    if (shortLibraries.length > 0) {
+      this.libraryIds = libraryBrickForms(shortLibraries);
+    }
     this.libraries = libraries;
     this.libraryVersion = libraryVersion;
     this.browserLibrary = browserLibrary;

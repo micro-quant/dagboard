@@ -29,8 +29,11 @@ function settings(
   };
 }
 
-afterEach(() => {
+// The formats' locale is worked out once per choice, so each test that stubs the browser's
+// starts from a new choice
+afterEach(async () => {
   vi.unstubAllGlobals();
+  await chooseLocale(ENGLISH);
 });
 
 describe('reportLocale', () => {

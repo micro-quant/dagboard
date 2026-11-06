@@ -4,21 +4,14 @@
 // pins, read-only, with no Remove, and no built-in library beside them. A Python sample of the
 // samples' source opens in it, read-only, from its row, and computes with no brick failing, and,
 // once the release is installed, again after an offline reload. The fixtures check that no
-// request leaves the origin.
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+// request leaves the origin. A library's brick opens at /<library>/bricks/<module.path>, read-only,
+// where its earlier /microquant/<library>/bricks/<module.path> redirects, and the sidebar lists it there.
 import type { Locator, Page } from '@playwright/test';
-import { computed, expect, RELEASE, test, waitForCached } from './fixtures.ts';
+import { computed, expect, test, waitForCached, withDefaultSources } from './fixtures.ts';
 import { openSourceRow } from './helpers.ts';
 
 /** A Python sample whose bricks need no network. */
 const TITLE = 'Prices and indicators';
-
-/** Whether the release has default sources, whose archives it holds in default-sources/. */
-const withDefaultSources = (): boolean => {
-  const release = process.env[RELEASE];
-  return release !== undefined && existsSync(join(release, 'default-sources'));
-};
 
 /** Shows Settings' Sources, from the sidebar's gear. */
 async function showSources(page: Page): Promise<Locator> {
@@ -64,4 +57,14 @@ test("a new workspace has the default sources, and a Python sample opens from th
   await page.reload();
   await expect(page.getByTestId('read-only-source-banner')).toBeVisible();
   await computedWithoutFailing(page);
+});
+
+test("a default source's library's brick opens at its library's page, read-only, and its built-in page redirects there", async ({ page }) => {
+  await page.goto('/microquant/brickutils/bricks/txt.uppercase');
+  await expect(page).toHaveURL(/\/brickutils\/bricks\/txt\.uppercase$/);
+  await expect(page.getByTestId('read-only-source-banner')).toContainText("the app's default sources are never written to");
+  // The sidebar's recent bricks list it by the id the app gives it
+  await page.goto('/');
+  const bricks = page.getByTestId('sidebar').getByRole('region', { name: 'Bricks', exact: true });
+  await expect(bricks.getByRole('link', { name: 'txt.uppercase' })).toHaveAttribute('href', '/brickutils/bricks/txt.uppercase');
 });

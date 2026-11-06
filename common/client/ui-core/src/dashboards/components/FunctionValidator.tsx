@@ -4,6 +4,7 @@ import { outOfSyncNodes } from '@microquant/model/dashboards/utils/brick-api';
 import CommonMultiErrorNotification from '@microquant/ui-kit/core/common/CommonMultiErrorNotification.tsx';
 import { notifyError } from '@microquant/ui-kit/core/utils/notification-utils.tsx';
 
+import { useScopeIfAny } from '../../core/tenant/TenantProvider.tsx';
 import { missingFunctionMessage, removeOrgPrefix } from '../../functions/utils/fn-utils.ts';
 import useAllFunctions from '../hooks/useAllFunctions.ts';
 import useDashboardStore from '../hooks/useDashboardStore.ts';
@@ -18,6 +19,8 @@ import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvid
  */
 function FunctionValidator() {
   const hasNotified = useRef(false);
+  // The libraries the edition names short, whose bricks' messages name them as a library's
+  const shortLibraries = useScopeIfAny()?.shortLibraries;
   const allNodes = useDagboardContext((s) => s.nodesById);
   const setFunctionErrors = useDashboardStore(
     (state) => state.setFunctionErrors
@@ -40,7 +43,7 @@ function FunctionValidator() {
     ).forEach(([nodeId, sync]) => {
       const errMsg =
         sync.kind === 'missing'
-          ? missingFunctionMessage(sync.functionId)
+          ? missingFunctionMessage(sync.functionId, { shortLibraries })
           : t('Logic Brick "{name}" {changed, select, inputs {inputs} other {outputs}} have changed', {
               name: removeOrgPrefix(sync.functionId),
               changed: sync.changes.inputs.length > 0 ? 'inputs' : 'outputs',
@@ -58,7 +61,7 @@ function FunctionValidator() {
         <CommonMultiErrorNotification errors={errorMessages} />
       );
     }
-  }, [allNodes, allFunctions, pinned, setFunctionErrors, locked]);
+  }, [allNodes, allFunctions, pinned, setFunctionErrors, locked, shortLibraries]);
 
   return null;
 }

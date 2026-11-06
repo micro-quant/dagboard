@@ -1,9 +1,8 @@
 // What Replace brick… offers in place of a node's brick: the brick in its library's
 // other environments, the user's own copy of an outside brick, and every other brick of its kind the dagboard may use,
-// ranked by how many of the node's slots map onto it. Only bricks the user may run are offered: the
-// org's, the libraries it allows, and those other orgs share with the user. A git library's
+// ranked by how many of the node's slots map onto it. Where the edition has bricks the user may run
+// but not read, the run-only ones offered are those it lists, beside the dagboard's. A git library's
 // brick's other versions are its library's tags instead (git-versions.ts).
-import { isOfficial } from '@microquant/contracts/names';
 import type { FunctionsMetadataJson } from '@microquant/contracts/shared/faasd';
 import type { FunctionNode } from '@microquant/model/dashboards/types/DashboardWrapper';
 import {
@@ -11,10 +10,12 @@ import {
   type SlotMapping,
 } from '@microquant/model/dashboards/utils/slot-mapping';
 
+import type { RunOnlyBricks } from '../../../../core/layouts/main-layout/shell-slots/run-only-bricks.ts';
 import type { Scope } from '../../../../core/tenant/scope.ts';
 import {
   brickKindOf,
   functionNameToInfo,
+  isLibraryBrick,
   removeOrgPrefix,
   type FunctionInfo,
 } from '../../../../functions/utils/fn-utils.ts';
@@ -39,10 +40,16 @@ export interface ReplaceOptions {
   /** Every other brick of its kind, the ones more of whose slots map first. */
   others: ReplaceOption[];
   /**
-   * The org that shares the node's brick with the user, when it's another org's: it
-   * shares the brick to run, not its code, so the user can't copy it.
+   * Where the node's brick is run-only, so the user can't copy it, the line Your own copy shows
+   * to say why.
    */
-  sharedBy?: string;
+  noCopy?: string;
+}
+
+/** The bricks the user may run but not read: the edition's slot, and the ones it lists. */
+export interface RunOnlyOptions {
+  slot: RunOnlyBricks;
+  items: FunctionsMetadataJson['items'];
 }
 
 /** How many of a mapping's slots map to one. */
@@ -61,26 +68,6 @@ function infoOf(id: string, scope: Scope): FunctionInfo | undefined {
   }
 }
 
-/**
- * Whether the brick `info` is of the user's org, where the dagboard is: the org's, the user's own,
- * a source's, or the app's libraries'. In the single-user edition every brick is; in the multi-user
- * edition, another org's brick isn't, and the user may run it only where that org shares it.
- */
-function ofTheOrg(info: FunctionInfo, scope: Scope): boolean {
-  return (
-    info.type === 'private' ||
-    info.type === 'source' ||
-    info.org === scope.org ||
-    isOfficial(info)
-  );
-}
-
-/** The org that shares the brick `id` with the user, when it's another org's, or undefined. */
-export function sharedByOf(id: string, scope: Scope): string | undefined {
-  const info = infoOf(id, scope);
-  return info === undefined || ofTheOrg(info, scope) ? undefined : info.org;
-}
-
 // Whether `a` and `b` are of one library, in any of its environments: the same org and bucket
 const sameLibrary = (a: FunctionInfo, b: FunctionInfo): boolean =>
   a.type === b.type && a.org === b.org && a.bucket === b.bucket;
@@ -91,21 +78,20 @@ export const byMapping = (a: ReplaceOption, b: ReplaceOption): number =>
 
 /**
  * What the picker offers in place of `node`'s brick, from `items`, the bricks the dagboard may use.
- * The node's own brick isn't offered, and nor is a brick of the other kind. In the multi-user
- * edition, `shared` holds the bricks other orgs share with the user: another org's brick is offered
- * only if it's one of them, and never as the user's own copy. Without `shared`, as in the single-user
- * edition, every brick of `items` is offered.
+ * The node's own brick isn't offered, and nor is a brick of the other kind. With `runOnly`, its
+ * items are offered too, and a run-only brick is offered only if it's one of them, and never as the
+ * user's own copy. Without it, every brick of `items` is offered.
  */
 export function replaceOptions(
   node: FunctionNode,
   items: FunctionsMetadataJson['items'],
   scope: Scope,
-  shared?: FunctionsMetadataJson['items']
+  runOnly?: RunOnlyOptions
 ): ReplaceOptions {
-  const bricks = { ...items, ...shared };
-  // another org's brick, where orgs share bricks
-  const outside = (info: FunctionInfo) =>
-    shared !== undefined && !ofTheOrg(info, scope);
+  const listed = runOnly?.items ?? {};
+  const bricks = { ...items, ...listed };
+  const isRunOnly = (id: string) =>
+    runOnly !== undefined && runOnly.slot.isRunOnly(id, scope);
   const current = infoOf(node.functionId, scope);
   const kind = brickKindOf(bricks[node.functionId]);
   const slots = node.inputs.length + node.outputs.length;
@@ -118,7 +104,7 @@ export function replaceOptions(
       id === node.functionId ||
       info === undefined ||
       brickKindOf(metadata) !== kind ||
-      (outside(info) && !(id in (shared ?? {})))
+      (isRunOnly(id) && !(id in listed))
     ) {
       return;
     }
@@ -134,9 +120,10 @@ export function replaceOptions(
     if (current !== undefined && samePath && sameLibrary(current, info)) {
       versions.push(option);
     } else if (
-      current?.type === 'permanent' &&
-      info.type !== 'permanent' &&
-      !outside(info) &&
+      current !== undefined &&
+      isLibraryBrick(current, scope) &&
+      !isLibraryBrick(info, scope) &&
+      !isRunOnly(id) &&
       samePath
     ) {
       own.push(option);
@@ -148,7 +135,8 @@ export function replaceOptions(
     versions: versions.sort((a, b) => a.label.localeCompare(b.label)),
     own,
     others: others.sort(byMapping),
-    sharedBy:
-      shared === undefined ? undefined : sharedByOf(node.functionId, scope),
+    noCopy: isRunOnly(node.functionId)
+      ? runOnly!.slot.noCopy(node.functionId, scope)
+      : undefined,
   };
 }

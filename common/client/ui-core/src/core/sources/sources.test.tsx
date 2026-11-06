@@ -82,6 +82,7 @@ import { PinnedBrickBanner } from './PinnedBrickBanner.tsx';
 import { ReadOnlySourceBanner } from './ReadOnlySourceBanner.tsx';
 import { fileKind, OtherFiles } from './SourceUpdateDialog.tsx';
 import {
+  appLibraries,
   cloneText,
   groupBySource,
   sourceOfBucket,
@@ -180,6 +181,18 @@ describe("a bucket's source", () => {
     expect(sourceOfBucket('github.com/acme/fx', SOURCES)).toBe(FX);
     expect(sourceOfBucket('other', SOURCES)).toBeUndefined();
     expect(sourceOfBucket(BROWSER_BUCKET, undefined)).toBeUndefined();
+  });
+
+  it("is a default source's for each of its libraries, whose bricks are `<library>/<module.path>`, and gives the app's libraries", () => {
+    const samples: Source = {
+      ...RATES, namespace: 'examples', kind: 'default', title: 'Samples', access: 'read-only', library: 'examples', libraries: ['examples', 'rexamples'],
+    };
+    expect(sourceOfBucket('examples', [...SOURCES, samples])).toBe(samples);
+    expect(sourceOfBucket('rexamples', [...SOURCES, samples])).toBe(samples);
+    // Only a default source's libraries
+    expect(sourceOfBucket('rexamples', [{ ...RATES, libraries: ['rexamples'] }])).toBeUndefined();
+    expect(appLibraries({ sources: [WORKSPACE, RATES, samples], kinds: [], builtIn: [{ library: 'legacy' }] })).toEqual(['legacy', 'examples', 'rexamples']);
+    expect(appLibraries({ sources: [WORKSPACE], kinds: [] })).toEqual([]);
   });
 
   it("groups dagboards in the sources' order, under their titles, then the buckets no source has", () => {

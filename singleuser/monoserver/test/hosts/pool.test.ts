@@ -2,9 +2,9 @@
 // Pyodide does (fake-worker.ts): one brick per worker, growth to the limit, the order with one
 // worker, affinity, cancels, the next brick waiting for a cancelled one's worker, timeouts and
 // crashes, runtimes that fail, interrupts by call through a relay, Start failures, the data files
-// a brick reads and those it doesn't, reading code to import, what describe() says of the workers,
-// moving to other assets, the seats pools share across tabs, and the window's
-// spawner port.
+// a brick reads and those it doesn't, the packages and R libraries each worker gets with Start,
+// reading code to import, what describe() says of the workers, moving to other assets, the seats pools share
+// across tabs, and the window's spawner port.
 
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
@@ -13,7 +13,7 @@ import { create, fromBinary } from '@bufbuild/protobuf';
 import { Client, Code, CONNECT, RpcError, serve } from '@microquant/contracts/rpc';
 import {
   ANALYZE_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, INTERRUPT_RUNTIME_WORKER, READ_CODE, READ_SHEET, RuntimeSpawner, SCAN_CODE, SHEET_TABLES,
-  SIGINT, START_RUNTIME_WORKER, startRuntimeWorkers, WORKER_COMPUTE, type RuntimeWorker, type StartRuntimeWorker, type WindowWorker,
+  SIGINT, START_RUNTIME_WORKER, startRuntimeWorkers, WORKER_COMPUTE, type RLibrary, type RuntimeWorker, type StartRuntimeWorker, type WindowWorker,
 } from '@microquant/contracts/runtime-worker';
 import {
   ComputeTmpFnRequestSchema, ComputeWorkerRequestSchema, ExtractTmpFnMetadataRequestSchema, FunctionMetadataSchema, type FunctionResponse,
@@ -242,6 +242,74 @@ describe('WorkerPool', () => {
       await pool.compute(brick('fake.ok'), NEVER);
     }
     expect(starts).toEqual([{ assets: ASSETS, packages: [{ path: 'rates/fx/helpers.py', data }] }, { assets: ASSETS }, { assets: ASSETS }]);
+  });
+
+  it("gives each worker the libraries' packages with Start before its own, once they're read, and its own alone where they can't be", async () => {
+    const starts: StartRuntimeWorker[] = [];
+    const spawn = (): RuntimeWorker => {
+      const { port1, port2 } = new MessageChannel();
+      const stop = serve(port2, {
+        unary: async (method, body) => (method === START_RUNTIME_WORKER ? (starts.push(body as StartRuntimeWorker), {}) : new Uint8Array()),
+        stream: () => expect.unreachable(),
+      });
+      cleanups.push(() => (stop(), port1.close(), port2.close()));
+      return { port: port1, terminate: () => port1.close(), exited: new Promise(() => {}) };
+    };
+    const data = new Uint8Array([1, 2]);
+    const own = [{ path: 'rates/fx/helpers.py', data }];
+    let read!: (files: { path: string; data: Uint8Array }[]) => void;
+    const libraries = new Promise<{ path: string; data: Uint8Array }[]>((resolve) => (read = resolve));
+    const pool = new WorkerPool({ spawn, assets: ASSETS, workerLimit: 1, interrupts: false, libraries, packages: own });
+    pools.push(pool);
+    const computed = pool.compute(brick('fake.ok'), NEVER);
+    // Start waits for them
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(starts).toEqual([]);
+    read([{ path: 'brickutils/txt/upper.py', data }]);
+    await computed;
+    expect(starts).toEqual([{ assets: ASSETS, packages: [{ path: 'brickutils/txt/upper.py', data }, ...own] }]);
+
+    starts.length = 0;
+    for (const packages of [own, undefined]) {
+      const failed = new WorkerPool({ spawn, assets: ASSETS, workerLimit: 1, interrupts: false, libraries: Promise.reject(new Error('no archive')), ...(packages !== undefined && { packages }) });
+      pools.push(failed);
+      await failed.compute(brick('fake.ok'), NEVER);
+    }
+    expect(starts).toEqual([{ assets: ASSETS, packages: own }, { assets: ASSETS }]);
+  });
+
+  it("gives each worker the R libraries with Start, once they're read, and none where they can't be", async () => {
+    const starts: StartRuntimeWorker[] = [];
+    const spawn = (): RuntimeWorker => {
+      const { port1, port2 } = new MessageChannel();
+      const stop = serve(port2, {
+        unary: async (method, body) => (method === START_RUNTIME_WORKER ? (starts.push(body as StartRuntimeWorker), {}) : new Uint8Array()),
+        stream: () => expect.unreachable(),
+      });
+      cleanups.push(() => (stop(), port1.close(), port2.close()));
+      return { port: port1, terminate: () => port1.close(), exited: new Promise(() => {}) };
+    };
+    const library: RLibrary = { name: 'rexamples', version: '1.0.0', packages: ['stats'], sources: [{ path: 'R/a.R', text: 'A <- 1' }], bricks: [{ path: 'ts.stl', code: 'handle <- function() A' }] };
+    let read!: (libraries: RLibrary[]) => void;
+    const rLibraries = new Promise<RLibrary[]>((resolve) => (read = resolve));
+    const pool = new WorkerPool({ spawn, assets: ASSETS, workerLimit: 1, interrupts: false, rLibraries });
+    pools.push(pool);
+    const computed = pool.compute(brick('fake.ok'), NEVER);
+    // Start waits for them
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(starts).toEqual([]);
+    read([library]);
+    await computed;
+    expect(starts).toEqual([{ assets: ASSETS, rLibraries: [library] }]);
+
+    starts.length = 0;
+    const failed = new WorkerPool({ spawn, assets: ASSETS, workerLimit: 1, interrupts: false, rLibraries: Promise.reject(new Error('no archive')) });
+    pools.push(failed);
+    await failed.compute(brick('fake.ok'), NEVER);
+    const none = new WorkerPool({ spawn, assets: ASSETS, workerLimit: 1, interrupts: false, rLibraries: Promise.resolve([]) });
+    pools.push(none);
+    await none.compute(brick('fake.ok'), NEVER);
+    expect(starts).toEqual([{ assets: ASSETS }, { assets: ASSETS }]);
   });
 
   it('starts new workers from the assets setAssets names, and ends the old ones: the idle now, the busy once their call ends', async () => {

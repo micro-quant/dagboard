@@ -194,7 +194,7 @@ describe('a workspace kept in a GitHub repo', () => {
     // The sync the save scheduled is refused too, and no other one follows
     const settle = async (ms: number) => {
       a.timers.advance(ms);
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await a.settled();
     };
     await settle(1_000);
     const sent = github.requests.length;

@@ -57,7 +57,11 @@ interface TrustDialogProps {
   reading?: boolean;
   /** The bricks whose code another import changed since the user last trusted them, by id, and the widgets' files it changed, by path. */
   changed?: string[];
-  /** The app's Logic Bricks its dagboards use, `_root.lib/<library>/<module.path>`. */
+  /**
+   * The app's Logic Bricks its dagboards use, by the ids the app gives them: `<library>/<module.path>`
+   * for a default source's library, shown as they are, and `_root.lib/<library>/<module.path>` for
+   * any other, shown as `microquant/<library>/<module.path>`.
+   */
   libraryBricks?: string[];
   runtimes?: BundlePreview['runtimes'];
   /** The outside widget packages a bundle carries, which trusting it installs. */

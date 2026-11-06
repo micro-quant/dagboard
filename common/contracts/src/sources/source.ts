@@ -36,6 +36,11 @@ export interface Source {
   access: SourceAccess;
   /** The library its `pyproject.toml` names in `[tool.bricks]`: files written before relative references name its bricks so. */
   library: string;
+  /**
+   * A default source's libraries, by name, such as `examples` and `rexamples`, whose bricks the
+   * app names `<library>/<module.path>`, as a source's. Only a default source has them.
+   */
+  libraries?: string[];
   /** Whether its namespace is a published source's URI, which the same source has in every workspace. */
   published: boolean;
   /** Where it is, for the user: a folder's name, or a repo's URL and ref. The browser's has none, unless the workspace is kept in a folder too. */

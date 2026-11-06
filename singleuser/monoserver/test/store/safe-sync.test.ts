@@ -197,9 +197,9 @@ describe.each(TARGETS)('a sync with %s', (_name, make) => {
     it('stops the scheduled syncs the same way, which never apply it', async () => {
       const { a } = await emptied();
       a.timers.advance(30_000);
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await a.settled();
       a.timers.advance(30_000);
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await a.settled();
 
       expect(await kept(a)).toEqual(SAMPLE);
       expect(await a.driver.status()).toMatchObject({ review: { deleted: DELETED } });

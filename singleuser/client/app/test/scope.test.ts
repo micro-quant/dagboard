@@ -3,7 +3,8 @@
 import { functionNameToInfo } from '@microquant/ui-core/functions/utils/fn-utils.ts';
 import { describe, expect, it } from 'vitest';
 import { refOfRoute } from '@microquant/contracts/names';
-import { APP_LINKS, APP_SCOPE, brickIdOf, brickIdOfRef } from '../src/scope.ts';
+import type { Scope } from '@microquant/ui-core/core/tenant/scope.ts';
+import { APP_LINKS, APP_SCOPE, brickIdOf, brickIdOfRef, brickPageOf, movedBrickPage } from '../src/scope.ts';
 
 /** A brick's page, from its id, as ui-core builds it. */
 const brickPage = (id: string) => APP_LINKS.function(functionNameToInfo(id, APP_SCOPE));
@@ -58,5 +59,36 @@ describe("the app's links", () => {
     expect(brickIdOf('brickutils/txt.uppercase')).toBe('_root.lib/brickutils/txt.uppercase');
     expect(brickIdOf('_root.lib/brickutils/txt.uppercase')).toBe('_root.lib/brickutils/txt.uppercase');
     expect(brickIdOf('acme.shared/python/stats.mean')).toBe('acme.shared/python/stats.mean');
+  });
+});
+
+describe("the default sources' libraries' bricks", () => {
+  // A build with default sources, which hold brickutils and the samples' two libraries
+  const SHORT: Scope = { ...APP_SCOPE, shortLibraries: ['brickutils', 'examples', 'rexamples'] };
+
+  it('are none where the build has no default sources', () => {
+    expect(APP_SCOPE.shortLibraries).toEqual([]);
+  });
+
+  it("open at their library's page, as a source's, from either form of their id", () => {
+    expect(brickPageOf('brickutils/txt.uppercase', SHORT)).toBe('/brickutils/bricks/txt.uppercase');
+    expect(brickPageOf('_root.lib/brickutils/txt.uppercase', SHORT)).toBe('/brickutils/bricks/txt.uppercase');
+    expect(brickPageOf('_root.lib/rexamples/ts.stl', SHORT)).toBe('/rexamples/bricks/ts.stl');
+    expect(brickIdOfRef(refOfRoute('/brickutils/bricks/txt.uppercase')!)).toBe('brickutils/txt.uppercase');
+    // A library no default source holds keeps its built-in page, and so does every library without them
+    expect(brickPageOf('_root.lib/legacy/txt.uppercase', SHORT)).toBe('/microquant/legacy/bricks/txt.uppercase');
+    expect(brickPageOf('_root.lib/brickutils/txt.uppercase')).toBe('/microquant/brickutils/bricks/txt.uppercase');
+    expect(brickPageOf('_private/double', SHORT)).toBe('/bricks/double');
+  });
+
+  it("move a built-in's earlier page there, and no other page", () => {
+    const moved = (path: string, scope: Scope = SHORT) => movedBrickPage(refOfRoute(path), scope);
+    expect(moved('/microquant/brickutils/bricks/txt.uppercase')).toBe('/brickutils/bricks/txt.uppercase');
+    expect(moved('/microquant/examples/bricks/math.sqrt')).toBe('/examples/bricks/math.sqrt');
+    expect(moved('/microquant/legacy/bricks/txt.uppercase')).toBeUndefined();
+    expect(moved('/brickutils/bricks/txt.uppercase')).toBeUndefined();
+    expect(moved('/bricks/double')).toBeUndefined();
+    expect(moved('/microquant/dagboards/Prices')).toBeUndefined();
+    expect(moved('/microquant/brickutils/bricks/txt.uppercase', APP_SCOPE)).toBeUndefined();
   });
 });

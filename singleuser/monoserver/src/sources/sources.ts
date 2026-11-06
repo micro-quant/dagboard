@@ -111,6 +111,14 @@ export class Sources {
   }
 
   /**
+   * The namespaces whose bricks the app names `<namespace>/<name>`: the sources the user added,
+   * and the libraries the app names short, as the AI's refs keep them (@microquant/contracts' RefContext).
+   */
+  async refNamespaces(): Promise<string[]> {
+    return [...new Set([...(await this.ctx.namespaces()), ...this.ctx.shortLibraries])];
+  }
+
+  /**
    * The source a namespace names, open: the browser workspace for `workspace`. Throws NOT_FOUND
    * for one no source has, and UNAVAILABLE for one the app can't read now.
    */
@@ -264,7 +272,9 @@ export class Sources {
 
   /**
    * A dagboard of a source, stored, as the app sees it: its own bricks, `_private/<name>` in the
-   * store, are `<namespace>/<name>`. The browser workspace's are as they are.
+   * store, are `<namespace>/<name>`, and the browser workspace's are as they are. The bricks of the
+   * libraries the app names short (SourcesOptions.shortLibraries) are `<library>/<module.path>`,
+   * in every source's dagboards.
    */
   appDagboard(source: OpenSource, object: JsonObject | null): JsonObject | null {
     return this.dagboards.appDagboard(source, object);
@@ -272,7 +282,8 @@ export class Sources {
 
   /**
    * A dagboard the app saves into a source, as the source stores it: its own bricks as
-   * `_private/<name>`, and a git source's pinned to the commit the source is at,
+   * `_private/<name>`, the app's libraries' by their stored ids, `_root.lib/<library>/<module.path>`,
+   * in whichever form it names them, and a git source's pinned to the commit the source is at,
    * `<repo>@<commit>/<module.path>`, whose files the workspace keeps from then on, with the
    * source's version tag, if it was added at one. Throws FAILED_PRECONDITION, with CROSS_SOURCE,
    * when it uses another plain-file source's bricks: a dagboard uses its own source's, the app's

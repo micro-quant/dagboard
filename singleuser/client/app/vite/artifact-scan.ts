@@ -3,9 +3,10 @@
 // release folder once sw.js and release.json are in. Both look inside the zips and wheels. It finds:
 // - the names that enterprise proto files bring: every name in a package that only they declare,
 //   and each type or service they declare in a shared package, as codegen rules them out
-//   (common/contracts/README.md), from common/contracts/enterprise-names.txt, which the
-//   multi-user side writes from its protos. A repo without the multi-user edition, which has no
-//   such protos, has no list either, and the scan looks for these names only where it has one;
+//   (common/contracts/README.md), from the list at the path in ARTIFACT_SCAN_NAMES_FILE, which
+//   the multi-user side writes from its protos and CI names. A repo without the multi-user
+//   edition has no such protos and no list, so without the variable the scan doesn't look for
+//   these names, and says so. A path that holds no list fails, so a wrong one can't skip them;
 // - the multi-user edition's buckets and domain, and IAP's and GCIP's headers and endpoints;
 // - the workspace's enterprise paths (common/workspace/enterprise.mjs), and any source map;
 // - the whole words in ARTIFACT_SCAN_TERMS, which a human sets in CI: customer names, internal hosts
@@ -23,6 +24,9 @@ import { REPO_ROOT } from './no-enterprise-modules.ts';
 
 /** The variable that holds the terms the repo can't list: whole words, one per line or comma-separated. */
 const TERMS_VARIABLE = 'ARTIFACT_SCAN_TERMS';
+
+/** The variable that holds the path of the list of enterprise names, from the repo's root or absolute. */
+const NAMES_VARIABLE = 'ARTIFACT_SCAN_NAMES_FILE';
 
 /** A name from an enterprise proto file that both editions speak by design. */
 interface SharedName {
@@ -90,6 +94,8 @@ interface ScanTerm {
   pattern: RegExp;
   /** For ARTIFACT_SCAN_TERMS': hits name the term by its place in the list, and hide it. */
   hidden?: string[];
+  /** For the enterprise names: how many the list gave. */
+  names?: number;
 }
 
 /** A term found in a file: `archive!entry` inside a zip or a wheel. */
@@ -106,24 +112,25 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 const word = (alternatives: string[], flags: string, { names = false } = {}) =>
   new RegExp(`(?<![\\w${names ? '.' : ''}])(?:${alternatives.join('|')})(?!\\w)`, flags);
 
-/** The list of the names that the enterprise proto files bring, from the repo's root. */
-export const ENTERPRISE_NAMES_FILE = 'common/contracts/enterprise-names.txt';
-
-/** Whether the repo has the list of enterprise names, which only a repo with the multi-user edition's protos has. */
-export const hasEnterpriseNames = (root = REPO_ROOT) => existsSync(join(root, ENTERPRISE_NAMES_FILE));
-
 /**
- * What the enterprise proto files bring, from common/contracts/enterprise-names.txt: the packages
- * only they declare, and the full names of the types and services they declare in a shared package
- * (faasd_cluster's and settings_org's), as common/contracts' codegen test reads them. None where
- * the repo has no list.
+ * What the enterprise proto files bring, from the list at `file`, a path from `root` or an absolute
+ * one, one name per line, with # comments: the packages only they declare, and the full names of
+ * the types and services they declare in a shared package (faasd_cluster's and settings_org's).
+ * None without a path, as in a repo without the multi-user edition. A path with no file, or a list
+ * with no names, fails, so that a wrong path can't skip the names unseen.
  */
-export function enterpriseProtoNames(root = REPO_ROOT): string[] {
-  if (!hasEnterpriseNames(root)) return [];
-  return readFileSync(join(root, ENTERPRISE_NAMES_FILE), 'utf8')
+export function enterpriseProtoNames(file: string | undefined, root = REPO_ROOT): string[] {
+  if (!file) return [];
+  const path = resolve(root, file);
+  if (!existsSync(path)) {
+    throw new Error(`${NAMES_VARIABLE} is ${file}, and ${path} doesn't exist: set it to the list of enterprise names, or leave it unset`);
+  }
+  const names = readFileSync(path, 'utf8')
     .split('\n')
     .map((line) => line.split('#', 1)[0]!.trim())
     .filter(Boolean);
+  if (names.length === 0) throw new Error(`${NAMES_VARIABLE} is ${file}, whose list holds no names`);
+  return names;
 }
 
 /** The terms in ARTIFACT_SCAN_TERMS' value. */
@@ -148,18 +155,21 @@ const SIGN_IN = [
 ];
 
 interface ScanOptions {
-  /** The repo's root, for common/contracts/enterprise-names.txt. Default: REPO_ROOT. */
+  /** The repo's root, which a relative path in `namesFile` starts from. Default: REPO_ROOT. */
   root?: string;
   /** ARTIFACT_SCAN_TERMS' value. Default: the environment's. */
   variable?: string;
+  /** ARTIFACT_SCAN_NAMES_FILE's value: the list of enterprise names' path. Default: the environment's. */
+  namesFile?: string;
 }
 
 /** What the scan looks for. */
-export function scanTerms({ root = REPO_ROOT, variable = process.env[TERMS_VARIABLE] }: ScanOptions = {}): ScanTerm[] {
+export function scanTerms({ root = REPO_ROOT, variable = process.env[TERMS_VARIABLE], namesFile = process.env[NAMES_VARIABLE] }: ScanOptions = {}): ScanTerm[] {
+  const names = enterpriseProtoNames(namesFile, root);
   // A name, with what follows it: a nested name, or a method
-  const proto = enterpriseProtoNames(root).map((name) => `${escape(name)}(?:\\.\\w+)*(?:\\/\\w+)?`);
+  const proto = names.map((name) => `${escape(name)}(?:\\.\\w+)*(?:\\/\\w+)?`);
   const terms: ScanTerm[] = [
-    ...(proto.length > 0 ? [{ kind: 'a name from an enterprise proto file', pattern: word(proto, 'g', { names: true }) }] : []),
+    ...(proto.length > 0 ? [{ kind: 'a name from an enterprise proto file', pattern: word(proto, 'g', { names: true }), names: names.length }] : []),
     { kind: 'a multi-user bucket', pattern: word(['_Authorizations', '_AdminLogs'], 'g') },
     // The domain's addresses, which multi-user's rules name
     { kind: "the multi-user edition's domain", pattern: /@microquant\.io(?![\w-])/gi },
@@ -258,6 +268,15 @@ export const variableCount = (terms: ScanTerm[]): number => terms.find((term) =>
 /** The log's line for them. */
 export const termsRead = (count: number) => `The artifact scan read ${count} term${count === 1 ? '' : 's'} from ${TERMS_VARIABLE}.`;
 
+/** How many enterprise names the list in ARTIFACT_SCAN_NAMES_FILE gave, or undefined without the variable. */
+export const nameCount = (terms: ScanTerm[]): number | undefined => terms.find((term) => term.names !== undefined)?.names;
+
+/** The log's line for them. */
+export const namesRead = (count: number | undefined) =>
+  count === undefined
+    ? `${NAMES_VARIABLE} isn't set, so the artifact scan doesn't look for the names that the enterprise protos bring.`
+    : `The artifact scan read ${count} enterprise name${count === 1 ? '' : 's'} from the list in ${NAMES_VARIABLE}.`;
+
 /** Fails with the hits, when there are any. */
 export function failOnHits(where: string, { hits }: FolderScan): void {
   if (hits.length > 0) {
@@ -279,10 +298,11 @@ export function artifactScan(options: ScanOptions = {}): Plugin {
       order: 'post',
       sequential: true,
       handler(output) {
-        const terms = scanTerms(options);
-        config.logger.info(termsRead(variableCount(terms)));
         const dir = output.dir ?? resolve(config.root, config.build.outDir);
         try {
+          const terms = scanTerms(options);
+          config.logger.info(termsRead(variableCount(terms)));
+          config.logger.info(namesRead(nameCount(terms)));
           failOnHits(dir, scanFolder(dir, terms));
         } catch (err) {
           this.error(err instanceof Error ? err.message : String(err));

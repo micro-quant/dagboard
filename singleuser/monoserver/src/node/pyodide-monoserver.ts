@@ -8,7 +8,10 @@
 // .webr/. Called over a MessageChannel, as backend-worker calls it. The bricks' HTTP requests
 // get recorded answers, when the caller gives them (recorded-http.ts), or fail. With the git
 // hosts' roots, the user adds git sources, each of which, and each commit a dagboard pins, runs in
-// a pool of one Pyodide host of its own, as the worker entry gives them.
+// a pool of one Pyodide host of its own, as the worker entry gives them. With default sources, the
+// bricks of the libraries they hold are listed from their archives' files, their Python
+// libraries' packages go to every Pyodide host with Start, and their R libraries to every webR
+// host, as the worker entry gives them.
 
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -22,7 +25,7 @@ import { fetchLibraries } from '../registry/index.ts';
 import { createRouter, type Router, type RouterOptions } from '../router.ts';
 import { PYODIDE_PYTHON, WEBR_R } from '../runtimes.ts';
 import type { RecordedHttp } from './recorded-http.ts';
-import { GitSources } from '../sources/index.ts';
+import { defaultSourcesCode, GitSources } from '../sources/index.ts';
 import { R_ASSETS, webrWorker } from './webr-runtime.ts';
 
 export { answerKey, readAnswers, RECORDING_ORIGIN, type RecordedAnswer, type RecordedHttp } from './recorded-http.ts';
@@ -75,14 +78,26 @@ export async function pyodideMonoserver(options: RouterOptions = {}, alias: stri
   const spawner = new RuntimeSpawner();
   spawner.connect(window.port1);
   const stopWorkers = startRuntimeWorkers(window.port2, { [PYODIDE]: () => pyodideWorker(http), [R]: webrWorker });
+  const languages = { r: WEBR_R.id! };
+  const assets = await fetchLibraries(`${ASSETS}libraries/`, PYODIDE_PYTHON.id!, readFiles, languages);
+  const code = options.defaultSources === undefined ? { bricks: assets, packages: undefined, rLibraries: undefined } : await defaultSourcesCode(assets, options.defaultSources, {
+    fetch: options.defaultSourcesFetch ?? globalThis.fetch, runtime: PYODIDE_PYTHON.id!, languages,
+    onError: (source, err) => {
+      throw new Error(`${source.name}'s archive has no bricks the monoserver can list: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+    },
+  });
+  const library = code.bricks;
+  // The default sources' Python libraries' packages, which every Pyodide host gets with Start
+  const libraries = code.packages === undefined ? {} : { libraries: Promise.resolve(code.packages) };
+  // And their R libraries, which every webR host attaches in place of the tree's
+  const rLibraries = code.rLibraries === undefined ? {} : { rLibraries: Promise.resolve(code.rLibraries) };
   // One worker, so every brick runs in it, in order
-  const pool = new WorkerPool({ spawn: () => spawner.spawn(PYODIDE), assets: ASSETS, workerLimit: 1 });
-  const rPool = new WorkerPool({ spawn: () => spawner.spawn(R), assets: R_ASSETS, workerLimit: 1 });
-  const library = await fetchLibraries(`${ASSETS}libraries/`, PYODIDE_PYTHON.id!, readFiles, { r: WEBR_R.id! });
+  const pool = new WorkerPool({ spawn: () => spawner.spawn(PYODIDE), assets: ASSETS, workerLimit: 1, ...libraries });
+  const rPool = new WorkerPool({ spawn: () => spawner.spawn(R), assets: R_ASSETS, workerLimit: 1, ...rLibraries });
   const hosts = new Map([...[PYODIDE, ...alias].map((name) => [name, pool] as const), [R, rPool] as const]);
   const own = new Set<WorkerPool>();
   const sandboxHosts = (packages?: readonly PackageFile[]) => {
-    const sandbox = new WorkerPool({ spawn: () => spawner.spawn(PYODIDE), assets: ASSETS, workerLimit: 1, ...(packages !== undefined && { packages }) });
+    const sandbox = new WorkerPool({ spawn: () => spawner.spawn(PYODIDE), assets: ASSETS, workerLimit: 1, ...libraries, ...(packages !== undefined && { packages }) });
     own.add(sandbox);
     return {
       hosts: new Map([[PYODIDE, sandbox]]),

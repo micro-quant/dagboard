@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "CLOUDSDK_CONFIG": "/dev/null/gcloud",
+    "GOOGLE_APPLICATION_CREDENTIALS": "/dev/null",
+    "KUBECONFIG": "/dev/null"
+  },
+  "permissions": {
+    "deny": [
+      "Bash(gcloud *)",
+      "Bash(gsutil *)",
+      "Bash(bq *)",
+      "Bash(kubectl *)",
+      "Bash(helm *)",
+      "Bash(skaffold *)",
+      "Bash(minikube *)",
+      "Bash(kind *)",
+      "Bash(terraform *)",
+      "Bash(git subtree *)",
+      "Bash(git filter-branch *)",
+      "Bash(git filter-repo *)",
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Edit(/.github/**/*)",
+      "Edit(/.claude/**/*)",
+      "Edit(**/AGENTS.md)",
+      "Edit(**/CLAUDE.md)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/session-start.sh", "timeout": 10 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|MultiEdit|NotebookEdit|Read|Grep|Glob",
+        "hooks": [
+          { "type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/guard.py", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

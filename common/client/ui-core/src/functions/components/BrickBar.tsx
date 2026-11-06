@@ -12,6 +12,7 @@ import {
 import { useBackend } from '../../core/backend/BackendProvider.tsx';
 import useLayoutStore from '../../core/hooks/useLayoutStore.ts';
 import useOverlayStore from '../../core/hooks/useOverlayStore.ts';
+import { useScope } from '../../core/tenant/TenantProvider.tsx';
 import { ShellActions } from '../../core/layouts/main-layout/header/ShellActions.tsx';
 import {
   useUserSettings,
@@ -20,7 +21,7 @@ import {
 import { FavoriteStar } from '../../dashboards/toolbar/FavoriteStar.tsx';
 import { ToolbarButton } from '../../dashboards/toolbar/ToolbarButton.tsx';
 import type { DisabledButtonState } from '../utils/disabled-buttons-util.ts';
-import { BRICK_KINDS, brickKindOf } from '../utils/fn-utils.ts';
+import { appBrickIds, BRICK_KINDS, brickKindOf } from '../utils/fn-utils.ts';
 import { useBrickBarStore, type BrickBarActions } from './brick-bar.ts';
 import { DisabledReasons } from './DisabledReasons.tsx';
 
@@ -148,11 +149,16 @@ export function BrickBar({
   );
 }
 
-// The brick's star, which the user settings keep, as a dagboard's. Only once they
-// have loaded, since a click before then would change nothing
+// The brick's star, which the user settings keep, as a dagboard's, by its id, or by its stored id
+// for a library's brick an earlier release starred. Only once they have loaded, since a click
+// before then would change nothing
 function BrickStar({ functionId }: { functionId: string }) {
+  const brickIds = appBrickIds(useScope());
+  const brick = brickIds.short(functionId);
   const { data: favorite } = useUserSettings(
-    (s) => s.favoriteBricks?.includes(functionId) ?? false
+    (s) =>
+      s.favoriteBricks?.some((starred) => brickIds.short(starred) === brick) ??
+      false
   );
   const { toggleFavoriteBrick } = useUserSettingsMutations();
   if (favorite === undefined) {

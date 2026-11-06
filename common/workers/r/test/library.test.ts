@@ -1,10 +1,12 @@
-// An R library from its folder: its DESCRIPTION, its R/ files in the order R collates them,
-// its bricks by module path, and the library file the app's build writes from them.
+// An R library from its folder, or from its folder's files by path: its DESCRIPTION, its R/ files
+// in the order R collates them, its bricks by module path, and the library file the app's build
+// writes from them.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { libraryFile } from '../src/library.ts';
+import { rLibraryOfFiles } from '../src/library-files.ts';
 import { declaredPackages, readDescription, readRLibraries, readRLibrary } from '../src/read-library.ts';
 
 let root = '';
@@ -78,5 +80,29 @@ describe('an R library', () => {
       version: '0.2.0',
     });
     expect(() => libraryFile({ name: 'demo', version: '1', packages: [], sources: [], bricks: [{ path: 'bad', code: 'handle <- function(x = f()) x' }] })).toThrow(/demo's brick bad:/);
+  });
+
+  it("is the same library from its folder's files, by path, as from the folder", () => {
+    const files = {
+      DESCRIPTION: `${DESCRIPTION}Imports: stats\n`, 'R/b.R': 'twice <- function(x) 2 * x\n', 'R/a.R': 'A <- 1\n', 'R/notes.txt': 'not R\n',
+      'inst/bricks/ts/double.R': BRICK, 'inst/bricks/top.R': BRICK, 'inst/bricks/README.md': '', 'tests/testthat/test-double.R': '',
+    };
+    const fromFolder = readRLibrary(join(folder(Object.fromEntries(Object.entries(files).map(([path, text]) => [`demo/${path}`, text]))), 'demo'));
+    const bytes = new Map(Object.entries(files).map(([path, text]) => [path, new TextEncoder().encode(text)]));
+    const fromFiles = rLibraryOfFiles(bytes, 'examples/r');
+    expect(fromFiles).toEqual(fromFolder);
+    expect(fromFiles).toEqual({
+      name: 'demo', version: '0.2.0', packages: ['stats'],
+      sources: [{ path: 'R/a.R', text: 'A <- 1\n' }, { path: 'R/b.R', text: 'twice <- function(x) 2 * x\n' }],
+      bricks: [{ path: 'top', code: BRICK }, { path: 'ts.double', code: BRICK }],
+    });
+    expect(rLibraryOfFiles(new Map(Object.entries(files)))).toEqual(fromFiles);
+  });
+
+  it('refuses files without a DESCRIPTION, or with a Collate that names a file not there, naming where', () => {
+    expect(() => rLibraryOfFiles(new Map([['R/a.R', 'A <- 1\n']]), 'examples/r')).toThrow("examples/r/DESCRIPTION isn't there");
+    expect(() => rLibraryOfFiles(new Map([['DESCRIPTION', 'Package: demo\n']]))).toThrow('DESCRIPTION needs a Package and a Version');
+    expect(() => rLibraryOfFiles(new Map([['DESCRIPTION', `${DESCRIPTION}Collate: a.R b.R\n`], ['R/a.R', 'A <- 1\n']]), 'r'))
+      .toThrow("r/R/b.R, which its DESCRIPTION's Collate names, isn't there");
   });
 });

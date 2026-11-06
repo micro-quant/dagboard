@@ -1,7 +1,8 @@
 // A library's bricks from the file the app's build writes: shapes.json is what
 //   python -m bridge_core.library common/workers/py/tests/library --browser -o shapes.json
 // writes for bridge-core's test library, which the app calls shapes and whose package is geo. The
-// Pyodide host's assets list such files in libraries/index.json, and fetchLibraries reads them.
+// Pyodide host's assets list such files in libraries/index.json, and fetchLibraries reads them,
+// trying a failed request again, as retryingFetch does for any file read once per page.
 
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
@@ -9,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
 import { RuntimeEnvironmentIdSchema } from '@microquant/contracts/shared/runtime';
 import { afterEach, describe, expect, it } from 'vitest';
-import { fetchLibraries, FunctionRegistry, FunctionRegistryService, loadLibrary, type LibraryFile } from '../../src/registry/index.ts';
+import { fetchLibraries, FunctionRegistry, FunctionRegistryService, loadLibrary, retryingFetch, type LibraryFile } from '../../src/registry/index.ts';
 import { PYODIDE_PYTHON, WEBR_R } from '../../src/runtimes.ts';
 import { ObjectStore } from '../../src/store/index.ts';
 import { fakeFetch } from './fake-fetch.ts';
@@ -116,6 +117,15 @@ describe('the libraries in a folder', () => {
     };
   };
 
+  it("leave out the libraries skipped, whose files they don't read", async () => {
+    const asked: string[] = [];
+    const other = { ...file, name: 'more', bricks: file.bricks.slice(1) };
+    const fetch = fakeFetch({ [`${folder}index.json`]: ['shapes', 'more'], [`${folder}shapes.json`]: file, [`${folder}more.json`]: other }, asked);
+    const bricks = await fetchLibraries(folder, PYODIDE, fetch, {}, [], new Set(['shapes']));
+    expect(bricks.map(({ library, path }) => `${library} ${path}`)).toEqual(['more volume']);
+    expect(asked).toEqual([`${folder}index.json`, `${folder}more.json`]);
+  });
+
   it('try a file again whose request failed, or whose server failed, after each pause', async () => {
     const asked: string[] = [];
     const dropped = flaky({ [`${folder}shapes.json`]: 2 }, () => Promise.reject(new TypeError('Failed to fetch')), asked);
@@ -146,5 +156,41 @@ describe('the libraries in a folder', () => {
     };
     await expect(fetchLibraries(folder, PYODIDE, page, {}, [0, 0])).rejects.toThrow(`${folder}index.json isn't JSON`);
     expect(html).toHaveLength(1);
+  });
+});
+
+describe('a fetch tried again', () => {
+  it('tries a request that failed, or whose server failed, after each pause, and gives the last answer or failure', async () => {
+    const asked: string[] = [];
+    const answers: (() => Promise<Response>)[] = [
+      () => Promise.reject(new TypeError('Failed to fetch')), async () => new Response('', { status: 503 }), async () => new Response('ok'),
+    ];
+    const fetch = retryingFetch(async (url) => {
+      asked.push(url);
+      return answers.shift()!();
+    }, [0, 0]);
+    expect(await (await fetch('https://app.test/a.zip')).text()).toBe('ok');
+    expect(asked).toHaveLength(3);
+
+    const failing = (answer: () => Promise<Response>) => {
+      const calls: string[] = [];
+      return {
+        calls,
+        fetch: retryingFetch(async (url) => {
+          calls.push(url);
+          return answer();
+        }, [0, 0]),
+      };
+    };
+    const unavailable = failing(async () => new Response('', { status: 503 }));
+    expect((await unavailable.fetch('https://app.test/a.zip')).status).toBe(503);
+    expect(unavailable.calls).toHaveLength(3);
+    const dropped = failing(() => Promise.reject(new TypeError('Failed to fetch')));
+    await expect(dropped.fetch('https://app.test/a.zip')).rejects.toThrow('Failed to fetch');
+    expect(dropped.calls).toHaveLength(3);
+    // Another try wouldn't find it
+    const missing = failing(async () => new Response('', { status: 404 }));
+    expect((await missing.fetch('https://app.test/a.zip')).status).toBe(404);
+    expect(missing.calls).toHaveLength(1);
   });
 });

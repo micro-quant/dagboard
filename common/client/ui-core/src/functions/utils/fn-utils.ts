@@ -2,7 +2,11 @@ import { t } from '@microquant/model/core/i18n/locale';
 import type { RuntimeEnvironmentId } from '@microquant/api-core';
 import type { NodeType } from '@microquant/model/dashboards/types/DashboardWrapper';
 import { displayText, parseRef, type Ref } from '@microquant/contracts/names';
-import { isLocalName } from '@microquant/contracts/sources';
+import {
+  isLocalName,
+  libraryBrickForms,
+  type LibraryBrickForms,
+} from '@microquant/contracts/sources';
 import type { FunctionMetadataJson } from '@microquant/contracts/shared/faasd';
 import {
   DAGBOARD_FUNCTION_ICON,
@@ -25,15 +29,45 @@ export function removeOrgPrefix(fnName: string): string {
 
 /**
  * Why a dagboard's node names a function that isn't there, in display names: a library's
- * brick, such as `microquant/examples/db.sqlite.query`, isn't in the library this app or org has,
- * which can be older than the dagboard; any other function was deleted.
+ * brick, such as `microquant/examples/db.sqlite.query`, or `examples/db.sqlite.query` for a
+ * library that `scope` names short, isn't in the library this app or org has, which can be older
+ * than the dagboard; any other function was deleted.
  */
-export function missingFunctionMessage(functionId: string): string {
+export function missingFunctionMessage(
+  functionId: string,
+  scope: Pick<Scope, 'shortLibraries'> = {}
+): string {
   const name = removeOrgPrefix(functionId);
-  return functionRefOf(functionId)?.environment === undefined
-    ? t('Logic Brick "{name}" no longer exists', { name })
-    : t("Logic Brick \"{name}\" isn't in its library here, which may be older than this dagboard", { name });
+  const library =
+    functionRefOf(functionId)?.environment !== undefined ||
+    appBrickIds(scope).of(functionId) !== undefined;
+  return library
+    ? t("Logic Brick \"{name}\" isn't in its library here, which may be older than this dagboard", { name })
+    : t('Logic Brick "{name}" no longer exists', { name });
 }
+
+/**
+ * The two forms of the ids of the app's libraries' bricks, as `scope` names them: a brick of a
+ * library it names short (Scope.shortLibraries) is `<library>/<module.path>` in the app, and
+ * `_root.lib/<library>/<module.path>` where it's stored, such as in an id an earlier release
+ * recorded. Any other id maps to itself.
+ */
+export const appBrickIds = (
+  scope: Pick<Scope, 'shortLibraries'>
+): LibraryBrickForms => libraryBrickForms(scope.shortLibraries ?? []);
+
+/**
+ * Whether `fnInfo` is a brick of one of the app's libraries, which every dagboard may use: a
+ * library's, in its environment, or a source's whose namespace is a library that `scope` names
+ * short, such as `brickutils/txt.uppercase`.
+ */
+export const isLibraryBrick = (
+  fnInfo: FunctionInfo,
+  scope: Pick<Scope, 'shortLibraries'>
+): boolean =>
+  fnInfo.type === 'permanent' ||
+  (fnInfo.type === 'source' &&
+    (scope.shortLibraries?.includes(fnInfo.bucket) ?? false));
 
 /**
  * A brick's name and the module it's in, from its function id without its namespace, which the

@@ -12,7 +12,7 @@
 export type { ApplicationDependency, RuntimeCatalog, RuntimeDescriptor, RuntimeEnvironmentId } from './ports/runtimes.ts';
 export type { DagboardRef, DagboardRepository } from './ports/dagboards.ts';
 export type { DagCompute } from './ports/compute.ts';
-export type { FunctionCatalog, SharedBricks, UnsavedCode } from './ports/functions.ts';
+export type { FunctionCatalog, UnsavedCode } from './ports/functions.ts';
 export type { SettingsRepository } from './ports/settings.ts';
 export type { AiSource, Assistant, AssistantKey, AssistantKeyStatus, AssistantKeyUpdate } from './ports/assistant.ts';
 export type { AssistantCredits, AssistantPackCredits } from './ports/credits.ts';

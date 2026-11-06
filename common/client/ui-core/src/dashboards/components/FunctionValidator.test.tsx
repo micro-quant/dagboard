@@ -9,6 +9,8 @@ import type { FunctionNode, NodeType } from '@microquant/model/dashboards/types/
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { TenantProvider } from '../../core/tenant/TenantProvider.tsx';
+import type { Scope } from '../../core/tenant/scope.ts';
 import useDashboardStore from '../hooks/useDashboardStore.ts';
 import FunctionValidator from './FunctionValidator.tsx';
 
@@ -118,6 +120,17 @@ describe('FunctionValidator', () => {
     const [title, body] = notifyError.mock.calls[0]!;
     expect(title).toBe('Logic Brick validation');
     expect(isValidElement(body) && (body.props as { errors: string[] }).errors).toEqual(Object.values(messages));
+  });
+
+  it("says a missing brick of a library the edition names short isn't in its library, as a stored one's", () => {
+    const scope = { org: 'local', rootOrg: 'local', privateBucket: 'mine', shortLibraries: ['examples'], links: {} as Scope['links'] } satisfies Scope;
+    dagboard.state = { ...dagboard.state, nodesById: { 1: node('examples/db.sqlite.query'), 2: node('_root.lib/brickutils/gone') } };
+    dagboard.items = {};
+    act(() => root.render(<TenantProvider scope={scope}><FunctionValidator /></TenantProvider>));
+    expect(useDashboardStore.getState().functionErrors).toEqual({
+      1: 'Logic Brick "examples/db.sqlite.query" isn\'t in its library here, which may be older than this dagboard',
+      2: 'Logic Brick "microquant/brickutils/gone" isn\'t in its library here, which may be older than this dagboard',
+    });
   });
 
   it("doesn't check a locked dagboard from outside, whose bricks the workspace doesn't have yet", () => {

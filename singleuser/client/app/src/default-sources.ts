@@ -9,3 +9,10 @@ declare const __DEFAULT_SOURCES__: (Omit<DefaultSourcePin, 'url'> & { path: stri
 /** The default sources' pins, their archives' URLs resolved against `from`, a URL on the app's origin, or undefined where the build has none. */
 export const defaultSourcePins = (from: string): DefaultSourcePin[] | undefined =>
   __DEFAULT_SOURCES__?.map(({ path, ...pin }) => ({ ...pin, url: new URL(`${import.meta.env.BASE_URL}${path}`, from).href }));
+
+/**
+ * The libraries the default sources hold, by name, such as `brickutils`, whose bricks the app names
+ * `<library>/<module.path>`, as the monoserver does: none where the build has no default sources.
+ */
+export const defaultLibraries = (): string[] =>
+  [...new Set((__DEFAULT_SOURCES__ ?? []).flatMap(({ libraries }) => libraries))].sort();

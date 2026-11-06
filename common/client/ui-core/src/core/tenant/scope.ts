@@ -24,6 +24,13 @@ export interface Scope {
   assistant?: string;
   /** The org whose appearance the app shows. Without it, `org`. */
   appearance?: string;
+  /**
+   * The libraries whose bricks the edition names `<library>/<module.path>`, as a source's, rather
+   * than by their stored ids, `<rootOrg>.lib/<library>/<module.path>`: the single-user edition's
+   * default sources' libraries, such as `brickutils`. They're still the app's libraries, which
+   * every dagboard may use. Without it, none.
+   */
+  shortLibraries?: readonly string[];
   /** Builds the links to the shared pages, in the form the edition's router takes. */
   links: ScopeLinks;
 }

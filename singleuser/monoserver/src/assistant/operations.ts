@@ -44,7 +44,10 @@ type Args = Record<string, unknown>;
 type Installed = () => Promise<Widget[]>;
 type Run = (args: Args, call: Call, org: string, installed: Installed) => Promise<OperationResult>;
 
-/** The namespaces of the sources the user added, whose bricks and dagboards the model names as the app does. */
+/**
+ * The namespaces of the sources the user added, and the libraries whose bricks the app names
+ * `<library>/<module.path>`, whose bricks and dagboards the model names as the app does.
+ */
 export type SourceNamespaces = () => Promise<readonly string[]>;
 
 export class Operations {

@@ -11,6 +11,7 @@
     "./frame": "./src/frame.ts",
     "./frame-document": "./src/frame-document.ts",
     "./library": "./build/library.ts",
+    "./library-package": "./src/library-package.ts",
     "./plan": "./build/plan.ts",
     "./relay": "./src/relay.ts",
     "./worker": "./src/worker.ts",

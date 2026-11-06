@@ -2,7 +2,9 @@
 // and the starred ones, its favorites: the dagboards and the bricks. Each list
 // drops from the record the ids it doesn't find, once it has loaded, and from the user settings'
 // favorites those it doesn't find where it looks (listed-places.ts), once the sources are read too.
-// One of a source the user added beside the workspace names that source.
+// One of a source the user added beside the workspace names that source. A library's brick that an
+// earlier release recorded or starred by its stored id, `_root.lib/<library>/<module.path>`, is
+// found by the id the app gives it now, where the scope names its library short.
 import { useEffect, useMemo, useRef } from 'react';
 import { PRIVATE_BUCKET } from '@microquant/contracts/names';
 import { useBackend } from '@microquant/ui-core/core/backend/BackendProvider.tsx';
@@ -12,7 +14,7 @@ import { useScope } from '@microquant/ui-core/core/tenant/TenantProvider.tsx';
 import { favoriteDashboardKey, useUserSettings, useUserSettingsMutations } from '@microquant/ui-core/core/user-settings/index.ts';
 import useAllDashboardSearchMetadata from '@microquant/ui-core/dashboards/hooks/useAllDashboardSearchMetadata.ts';
 import useAllFunctions from '@microquant/ui-core/dashboards/hooks/useAllFunctions.ts';
-import { brickKindOf, functionNameToInfo } from '@microquant/ui-core/functions/utils/fn-utils.ts';
+import { appBrickIds, brickKindOf, functionNameToInfo } from '@microquant/ui-core/functions/utils/fn-utils.ts';
 import { listedPlaces, type ListedPlaces } from './listed-places.ts';
 import { dagboardKey, dropMissing, useRecent, type RecentKind } from './recent.ts';
 
@@ -51,28 +53,40 @@ type Found = Map<string, Omit<RecentItem, 'starred'>>;
 
 const NO_FAVORITES: string[] = [];
 
+/** An id as it is. */
+const same = (id: string) => id;
+
 /**
- * The ids of this kind that `found` has, as items, newest first: undefined while it loads. Once it
- * has loaded, the record drops the ids it doesn't have.
+ * The ids of this kind that `found` has, as items, newest first, each once: undefined while it
+ * loads. `found` has each by `idOf` of its id in the record. Once it has loaded, the record drops
+ * the ids it doesn't have.
  */
-function useRecentItems(kind: RecentKind, found: Found | undefined, starred: Set<string>): RecentItem[] | undefined {
+function useRecentItems(
+  kind: RecentKind,
+  found: Found | undefined,
+  starred: Set<string>,
+  idOf: (id: string) => string = same,
+): RecentItem[] | undefined {
   const ids = useRecent()[kind];
   // Only when the list changes, which is when it's read again, so a stale list can't drop what another tab just opened
   useEffect(() => {
     if (found !== undefined) {
-      dropMissing(kind, (id) => found.has(id));
+      dropMissing(kind, (id) => found.has(idOf(id)));
     }
-  }, [kind, found]);
+  }, [kind, found, idOf]);
   return useMemo(
-    () => found && ids.flatMap((id) => found.get(id) ?? []).map((item) => ({ ...item, starred: starred.has(item.favorite) })),
-    [found, ids, starred],
+    () =>
+      found &&
+      [...new Set(ids.map(idOf))].flatMap((id) => found.get(id) ?? []).map((item) => ({ ...item, starred: starred.has(item.favorite) })),
+    [found, ids, starred, idOf],
   );
 }
 
 /**
- * The favorites of `found` that `keys` names, by title. Once `found`, the settings and `listed`
- * have loaded, `drop` drops from the settings the favorites that `found` doesn't have where it
- * looks, as `listed` says, such as a deleted dagboard's or brick's.
+ * The favorites of `found` that `keys` names, by title, `starred` being `keys` as `found` has them,
+ * by `idOf` of each. Once `found`, the settings and `listed` have loaded, `drop` drops from the
+ * settings the favorites that `found` doesn't have where it looks, as `listed` says, such as a
+ * deleted dagboard's or brick's.
  */
 function useFavorites(
   found: Found | undefined,
@@ -80,6 +94,7 @@ function useFavorites(
   starred: Set<string>,
   listed: ((favorite: string) => boolean) | undefined,
   drop: (kept: (favorite: string) => boolean) => Promise<void>,
+  idOf: (favorite: string) => string = same,
 ): RecentItem[] | undefined {
   const favorites = useMemo(
     () =>
@@ -98,13 +113,15 @@ function useFavorites(
   dropping.current = drop;
   const looks = useRef(listed);
   looks.current = listed;
+  const foundAs = useRef(idOf);
+  foundAs.current = idOf;
   const loaded = keys !== undefined;
   const placed = listed !== undefined;
   useEffect(() => {
     const where = looks.current;
     if (found !== undefined && loaded && where !== undefined) {
       const kept = new Set([...found.values()].map((item) => item.favorite));
-      void dropping.current((favorite) => kept.has(favorite) || !where(favorite));
+      void dropping.current((favorite) => kept.has(foundAs.current(favorite)) || !where(favorite));
     }
   }, [found, loaded, placed]);
 
@@ -202,13 +219,22 @@ export function useDagboards(): Listed & { none: boolean } {
   return { favorites, recent, none: found?.size === 0 };
 }
 
-/** The bricks, Logic and Link Bricks, that the sidebar lists. */
+/**
+ * The bricks, Logic and Link Bricks, that the sidebar lists. A library's brick recorded or starred
+ * by its stored id is found by the id the app gives it, and its star is kept.
+ */
 export function useBricks(): Listed {
   const found = useFoundBricks();
+  const shortLibraries = useScope().shortLibraries;
+  const idOf = useMemo(() => {
+    const ids = appBrickIds({ shortLibraries });
+    return (id: string) => ids.short(id);
+  }, [shortLibraries]);
   const { data: keys } = useUserSettings((s) => s.favoriteBricks ?? NO_FAVORITES);
-  const starred = useMemo(() => new Set(keys ?? NO_FAVORITES), [keys]);
+  const starred = useMemo(() => new Set((keys ?? NO_FAVORITES).map(idOf)), [keys, idOf]);
   const { dropFavoriteBricks } = useUserSettingsMutations();
-  const favorites = useFavorites(found, keys, starred, useListedPlaces()?.brick, dropFavoriteBricks);
-  const recent = useRecentItems('bricks', found, starred);
+  const listed = useListedPlaces()?.brick;
+  const favorites = useFavorites(found, keys, starred, listed && ((favorite) => listed(idOf(favorite))), dropFavoriteBricks, idOf);
+  const recent = useRecentItems('bricks', found, starred, idOf);
   return { favorites, recent };
 }

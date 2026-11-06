@@ -1,58 +1,47 @@
 // A folder's sync, the steps that do what it decided (sync.ts): bring changes in, write and remove files, and record the states.
+//
+// Each step here does its awaits, writes, removes and records in the order the sync needs, with
+// its parts in apply/: incoming.ts, what the working copy gets from the folder; outgoing.ts, what
+// the folder gets and loses; recorded.ts, what the device records of the files in step; lock.ts,
+// what the lock is made from; and derived.ts, SyncDeriver, the class SyncWriter builds on, which
+// writes the files derived from the rest as the last step calls it to.
 
 import { create } from '@bufbuild/protobuf';
-import { widgetCatalog } from '@microquant/contracts/ai';
-import { gitReferenceText, lockedBrickIds } from '@microquant/contracts/dgb';
-import { newestEnvironmentRelease, packedPin, type PackedCommit, type PinnedCommit } from '@microquant/contracts/repo-layout';
-import { DagResultsSchema } from '@microquant/contracts/shared/dag';
-import { DagboardSchema, type Dagboard } from '@microquant/contracts/shared/dagboard';
-import { FunctionInfoSchema, type FunctionMetadata } from '@microquant/contracts/shared/faasd';
-import { AppearanceSchema, UserSettingsSchema } from '@microquant/contracts/shared/settings';
-import { MANIFEST_FILE, widgetFolder, widgetFolderFiles } from '@microquant/contracts/widget-packages';
+import { lockedBrickIds } from '@microquant/contracts/dgb';
+import { newestEnvironmentRelease } from '@microquant/contracts/repo-layout';
+import { UserSettingsSchema } from '@microquant/contracts/shared/settings';
+import { MANIFEST_FILE, widgetFolderFiles } from '@microquant/contracts/widget-packages';
 import { compare, invalid, sha256 } from '../../../bundles/files.ts';
-import { APPEARANCE, USER_SETTINGS } from '../../../bundles/format.ts';
-import {
-  brickPath, GITIGNORE, gitignoreText, INIT, initPaths, LOCK, lockedWidget, lockFile, metadataBrick, metadataFile, metadataPath, PINNED_PACK, PYPROJECT,
-  pyprojectText, README, readLock, readMetadataFile, readmeText, REPO_USER_SETTINGS, withLibraryName, type LockedWidget, type ReadmeContents,
-} from '../../../bundles/repo.ts';
-import { SOURCES, sourcesObject } from '../../../bundles/sources.ts';
-import { any, DAGBOARD, SETTINGS_ID, SNAPSHOT, stored, withBrowserStyles, withLibrary } from '../../../bundles/workspace.ts';
+import { USER_SETTINGS } from '../../../bundles/format.ts';
+import { GITIGNORE, gitignoreText, initPaths, LOCK, lockedWidget, lockFile, metadataPath, readMetadataFile, REPO_USER_SETTINGS, type LockedWidget } from '../../../bundles/repo.ts';
+import { any, SETTINGS_ID, stored, withLibrary } from '../../../bundles/workspace.ts';
 import { sameBytes } from '../../../bytes.ts';
-import { FUNCTION_INFO } from '../../../registry/registry.ts';
-import { widgetKey, widgetObject } from '../../../widgets/installed.ts';
 import type { DataFile, ObjectKey, Put } from '../../driver.ts';
 import { prepareRecord, type SaveRequest } from '../../object-store.ts';
 import type { SyncedFile } from '../device.ts';
 import { bytesOf, findFile, listFiles, writeFile, type FileState } from '../handles.ts';
-import { DAGBOARDS, DATA, fatal, foldersOf, librariesText, type Local, METADATA, type Part } from './state.ts';
-import { SyncPlanner } from './plan.ts';
+import { DATA, fatal, type Local, type Part } from './state.ts';
+import { SyncDeriver } from './apply/derived.ts';
+import { brickSave, claimWidget, deletesOf, importedPath, incomingOf, keptAnywhere, saveOf, widgetsKept } from './apply/incoming.ts';
+import { dagboardsKept, functionsOf, heldParts, pinningDagboard } from './apply/lock.ts';
+import { inPlace, misplaced, removedFiles, widgetFilesGone, writesToFolder } from './apply/outgoing.ts';
+import { objectsByPath, recordsInStep } from './apply/recorded.ts';
 
-export abstract class SyncWriter extends SyncPlanner {
-  // Whether the folder's pack carried a commit that the workspace refused
-  private refusedPins = false;
-
+export abstract class SyncWriter extends SyncDeriver {
   // ** Doing it ** //
 
   // The folder's changes, in one commit, with the library's name when the folder renamed it, unless
   // another tab has changed one of them since the sync read it: then they wait for the next sync,
   // which finds both changes
   protected async bringIn(): Promise<void> {
-    const pulls: string[] = [];
-    const removals: string[] = [];
-    this.plan.forEach((outcome, path) => {
-      if (outcome === 'pull') {
-        pulls.push(path);
-      } else if (outcome === 'removeLocal' || outcome === 'removeBoth') {
-        removals.push(path);
-      }
-    });
+    const { pulls, removals } = incomingOf(this.plan);
     const renamed = this.library !== this.localLibrary && !pulls.includes(REPO_USER_SETTINGS);
     if (pulls.length + removals.length === 0 && !renamed) {
       return;
     }
     const puts: (Put & { path?: string })[] = [];
     const data: DataFile[] = [];
-    const { types, names } = this.widgetsKept([...pulls, ...removals]);
+    const kept = widgetsKept(this.locals, [...pulls, ...removals]);
     const replaced: ObjectKey[] = [];
     for (const path of [...pulls]) {
       const remote = this.remotes.get(path)!;
@@ -62,27 +51,14 @@ export abstract class SyncWriter extends SyncPlanner {
         }
         const part = remote.part!;
         if (part.kind === 'widget') {
-          const { pin: { name }, pkg: { manifest: { widget: { subType } } } } = part;
-          const owner = types.get(subType);
-          if (owner !== undefined && owner !== name) {
-            throw invalid(`${path}: its widget's type, ${subType}, is ${owner === '' ? "a built-in widget's" : `${owner}'s, which is installed`}`);
-          }
-          const other = names.get(name);
-          if (other !== undefined && other !== subType) {
-            throw invalid(`${path}: its package, ${name}, is the widget ${other}'s, which is installed`);
-          }
-          types.set(subType, name);
-          names.set(name, subType);
+          claimWidget(path, part, kept);
         }
         const save = await this.save(remote.part!, this.locals.get(path));
         if ('bytes' in save) {
           data.push(save);
         } else {
           const record = await prepareRecord(save, { registry: this.o.registry, author: this.o.author, now: this.o.now() });
-          // A widget whose type changed is another path's object, and another package in a widget's
-          // folder replaces the one the working copy has there
-          const kept = [...this.locals.values()].some(({ key }) => key?.type === record.type && key.id === record.id);
-          puts.push({ record, ifAbsent: !kept, path });
+          puts.push({ record, ifAbsent: !keptAnywhere(this.locals, record), path });
           const local = this.locals.get(path)?.key;
           if (local !== undefined && local.id !== record.id) {
             replaced.push(local);
@@ -104,8 +80,7 @@ export abstract class SyncWriter extends SyncPlanner {
     if (pulls.length + removals.length === 0 && !renamed) {
       return;
     }
-    const deletes = [...removals.map((path) => this.locals.get(path)!.key!), ...replaced]
-      .filter(({ type, id }) => !puts.some(({ record }) => record.type === type && record.id === id));
+    const deletes = deletesOf([...removals.map((path) => this.locals.get(path)!.key!), ...replaced], puts);
     this.check();
     const result = await this.o.commit(async () => {
       for (const path of [...pulls, ...removals]) {
@@ -136,69 +111,28 @@ export abstract class SyncWriter extends SyncPlanner {
     }
     result.saved.forEach((key) => this.o.heard({ event: 'update', ...key }));
     result.deleted.forEach((key) => this.o.heard({ event: 'delete', ...key }));
-    const objects = new Map(puts.filter(({ path }) => path !== undefined).map(({ record, path }) => [path!, record.metadata.hash]));
+    const objects = objectsByPath(puts);
     const files: SyncedFile[] = pulls.map((path) => {
       const remote = this.remotes.get(path)!;
       this.synced.set(path, remote.part!);
       return this.state(path, remote.hash!, remote.blob, objects.get(path));
     });
     await this.record(files, removals);
-    this.report.imported.push(...pulls.map((path) => (this.remotes.get(path)!.files === undefined ? this.remotes.get(path)!.file.path : path)));
+    this.report.imported.push(...pulls.map((path) => importedPath(path, this.remotes.get(path)!)));
     this.report.deleted.push(...removals);
   }
 
-  // The save, or the data file, that brings a folder's file into the working copy. A brick takes the
-  // metadata `.dagboard/bricks/` keeps for its code, or else its runtime reads it.
+  // The save, or the data file, that brings a folder's file into the working copy (saveOf). A brick
+  // takes the metadata `.dagboard/bricks/` keeps for its code, or else its runtime reads it.
   protected async save(part: Part, local?: Pick<Local, 'record'>): Promise<SaveRequest | DataFile> {
-    switch (part.kind) {
-      case 'dagboard':
-        return { type: DAGBOARD, id: part.id, object: any(DagboardSchema, DAGBOARD, part.dagboard), searchMetadata: part.searchMetadata as SaveRequest['searchMetadata'] };
-      case 'snapshot':
-        return { type: SNAPSHOT, id: part.id, object: any(DagResultsSchema, SNAPSHOT, part.snapshot) };
-      case 'brick': {
-        const cached = await findFile(this.o.folder, metadataPath(part.name));
-        const bytes = cached && await bytesOf(cached.handle);
-        const metadata = (await readMetadataFile(bytes, part.code)) ?? (await this.o.repo.readMetadata(part.code));
-        this.metadata.set(part.name, metadata);
-        return { type: FUNCTION_INFO, id: part.name, object: any(FunctionInfoSchema, FUNCTION_INFO, create(FunctionInfoSchema, { code: part.code, metadata })) };
-      }
-      case 'user': {
-        // The working copy's export reminder stays, and the library's name is the one the sync keeps
-        const own = local?.record && stored(UserSettingsSchema, USER_SETTINGS, local.record.object);
-        return { type: USER_SETTINGS, id: part.id, object: any(UserSettingsSchema, USER_SETTINGS, withLibrary(withBrowserStyles(part.userSettings, own), this.library)) };
-      }
-      case 'appearance':
-        return { type: APPEARANCE, id: part.id, object: any(AppearanceSchema, APPEARANCE, part.appearance) };
-      case 'sources':
-        return { type: SOURCES.type, id: SOURCES.id, object: sourcesObject(part.sources) };
-      case 'widget': {
-        // Installed from the folder's files, as the user installs one, with the reference the lock
-        // gives them, or as the workspace's own widget when it's one
-        const { pkg, pin, size, file, ref, own } = part;
-        const record = {
-          ...pin, size, source: `${this.o.folder.name}/${widgetFolder(pkg.manifest.widget.subType)}`, installed: this.o.now().toISOString(),
-          ...(own === true ? { own } : ref !== undefined && { ref }),
-        };
-        return { ...widgetKey(pin.name), object: widgetObject({ record, file }) };
-      }
-      case 'data':
-        return { path: part.path, bytes: part.bytes };
+    if (part.kind !== 'brick') {
+      return saveOf(part, this.o, this.library, local);
     }
-  }
-
-  // The widget types a built-in widget, by '', or a package that stays in the working copy has, by
-  // its name, and those packages' types, by name: those that `changing` don't bring in or delete
-  private widgetsKept(changing: string[]): { types: Map<string, string>; names: Map<string, string> } {
-    const types = new Map<string, string>(widgetCatalog.map(({ subType }) => [subType, '']));
-    const names = new Map<string, string>();
-    for (const [path, local] of this.locals) {
-      const part = local.part();
-      if (part.kind === 'widget' && !changing.includes(path)) {
-        types.set(part.pkg.manifest.widget.subType, part.pin.name);
-        names.set(part.pin.name, part.pkg.manifest.widget.subType);
-      }
-    }
-    return { types, names };
+    const cached = await findFile(this.o.folder, metadataPath(part.name));
+    const bytes = cached && await bytesOf(cached.handle);
+    const metadata = (await readMetadataFile(bytes, part.code)) ?? (await this.o.repo.readMetadata(part.code));
+    this.metadata.set(part.name, metadata);
+    return brickSave(part, metadata);
   }
 
   protected async removeFromFolder(): Promise<void> {
@@ -212,7 +146,7 @@ export abstract class SyncWriter extends SyncPlanner {
         this.plan.set(path, 'leave');
         continue;
       }
-      const files = remote.files === undefined ? [remote.file] : remote.files.filter(({ path }) => remote.contents!.has(path));
+      const files = removedFiles(remote);
       this.check();
       try {
         for (const file of [...files, remote.other]) {
@@ -245,24 +179,7 @@ export abstract class SyncWriter extends SyncPlanner {
       this.writeIds = lockedBrickIds(this.ids, this.report.deferred ? this.folderPins : []);
       return;
     }
-    const dagboards: Dagboard[] = [];
-    let unread = false;
-    for (const [path, outcome] of this.plan) {
-      if (!path.startsWith(DAGBOARDS) || !path.endsWith('.dgb')) {
-        continue;
-      }
-      // The working copy's dagboard, which the folder's file will be or names the same bricks as,
-      // and the folder's file, which stays where the sync doesn't replace or remove it, or can't.
-      // A file the sync hasn't read names what the last sync's lock gave it.
-      const local = outcome === 'none' || outcome === 'record' || outcome === 'push' ? this.locals.get(path)?.part() : undefined;
-      const remote = outcome === 'none' || outcome === 'record' || outcome === 'removeLocal' || outcome === 'forget' ? undefined : this.remotes.get(path);
-      for (const part of [local, remote?.part]) {
-        if (part?.kind === 'dagboard') {
-          dagboards.push(part.dagboard);
-        }
-      }
-      unread ||= remote !== undefined && remote.part === undefined;
-    }
+    const { dagboards, unread } = dagboardsKept(this.plan, this.locals, this.remotes);
     // A file it can't read may name any of the folder's lock's libraries
     const named = unread ? this.folderPins.filter(({ library }) => library !== undefined) : [];
     const pins = await pinnedCommits([...dagboards, ...named.map(pinningDagboard)], { previous: this.folderPins, taken: [this.library] });
@@ -271,13 +188,11 @@ export abstract class SyncWriter extends SyncPlanner {
   }
 
   // Each change of the working copy, recorded as it's written, and each file the folder has in step
-  // but not where, or not as, the repo keeps it: a snapshot whose results are kept elsewhere now,
-  // or a dagboard's file that names the library's bricks by an old name
+  // but not where, or not as, the repo keeps it (misplaced)
   protected async writeToFolder(): Promise<void> {
     for (const [path, outcome] of [...this.plan].sort(([a], [b]) => compare(a, b))) {
       const remote = this.remotes.get(path);
-      const misplaced = remote !== undefined && (remote.stale || remote.other !== undefined || (remote.files === undefined && remote.file.path !== this.placeOf(path)));
-      if (outcome === 'push' || (misplaced && (outcome === 'none' || outcome === 'record' || outcome === 'pull'))) {
+      if (writesToFolder(outcome, misplaced(remote, () => this.placeOf(path)))) {
         const local = this.locals.get(path);
         const part = outcome === 'pull' ? remote!.part! : local!.part();
         const object = outcome === 'pull' ? this.recorded.get(path)?.object : local!.record?.metadata.hash;
@@ -297,7 +212,7 @@ export abstract class SyncWriter extends SyncPlanner {
     }
     const remote = this.remotes.get(path);
     const target = this.placeOf(path);
-    let blob = remote?.file.path === target && remote.hash === hash && !remote.stale ? remote.blob : undefined;
+    let blob = inPlace(remote, target, hash);
     try {
       if (blob === undefined) {
         this.check();
@@ -332,9 +247,7 @@ export abstract class SyncWriter extends SyncPlanner {
       return;
     }
     const files = inStep ? new Map<string, Uint8Array>() : widgetFolderFiles(part.pkg);
-    // The files of the widget the folder had there that this one doesn't name, or its package file
-    const stale = remote === undefined || inStep ? []
-      : remote.files === undefined ? [remote.file] : remote.files.filter((file) => remote.contents!.has(file.path) && !files.has(file.path));
+    const stale = widgetFilesGone(remote, inStep, files);
     let blob: FileState | undefined;
     try {
       for (const [file, bytes] of files) {
@@ -377,7 +290,7 @@ export abstract class SyncWriter extends SyncPlanner {
         const base = this.base.get(path);
         this.synced.set(path, local.part());
         const state = this.state(path, local.hash, remote.blob, local.record?.metadata.hash);
-        if (outcome === 'record' || base?.object !== state.object) {
+        if (recordsInStep(outcome, base, state)) {
           files.push(state);
         }
       }
@@ -398,20 +311,13 @@ export abstract class SyncWriter extends SyncPlanner {
         held.set(path, remote.part!);
       }
     }
-    const dagboards: Dagboard[] = [];
-    const bricks: { name: string; code: string; metadata?: FunctionMetadata }[] = [];
+    const parts = heldParts(held.values(), this.synced, this.metadata, this.library);
+    const { dagboards, bricks } = parts;
     const widgets: LockedWidget[] = [];
-    for (const part of held.values()) {
-      if (part.kind === 'dagboard') {
-        dagboards.push(part.dagboard);
-      } else if (part.kind === 'brick') {
-        bricks.push({ name: part.name, code: part.code, metadata: this.synced.has(brickPath(this.library, part.name)) ? this.metadata.get(part.name) : undefined });
-      } else if (part.kind === 'widget' && part.ref !== undefined) {
-        widgets.push(await lockedWidget(part.pkg, part.ref));
-      }
+    for (const { pkg, ref } of parts.widgets) {
+      widgets.push(await lockedWidget(pkg, ref));
     }
-    const functions = bricks.filter(({ metadata }) => metadata !== undefined)
-      .map(({ name, code, metadata }) => ({ id: `_private/${name}`, info: create(FunctionInfoSchema, { code, metadata }) }));
+    const functions = functionsOf(bricks);
     const text = (value: string) => new TextEncoder().encode(value);
     // The commits the folder carries come in first, so the lock has their tags. Its libraries keep
     // the commits the dagboards' files were written with.
@@ -427,19 +333,7 @@ export abstract class SyncWriter extends SyncPlanner {
     const commits = await this.writePinned(lock.commits ?? []);
     await this.derive(LOCK, lockFile({ ...lock, ...(commits.length > 0 && { commits }), widgets, ...(environment !== undefined && { environment }) }), this.lock);
     await this.recordLibraries(commits);
-    // pyproject.toml names the library the sync keeps, and is the user's otherwise
-    const pyproject = this.pyproject;
-    if (pyproject === undefined || (pyproject.text !== undefined && pyproject.library !== this.library)) {
-      await this.derive(PYPROJECT, text(pyproject?.text === undefined ? pyprojectText(this.library) : withLibraryName(pyproject.text, this.library)));
-    }
-    // The library's name as both sides have it now, which the next sync compares theirs with
-    const written = await findFile(this.o.folder, PYPROJECT);
-    const blob = written && (await this.stat(written));
-    const last = this.base.get(PYPROJECT);
-    if (blob !== undefined && !this.report.skipped.includes(PYPROJECT)
-      && !(last?.meta === this.library && last.lastModified === blob.lastModified && last.size === blob.size)) {
-      await this.record([{ ...this.state(PYPROJECT, await sha256(new Uint8Array(await blob.arrayBuffer())), blob), meta: this.library }]);
-    }
+    await this.writePyproject();
     await this.writeReadme({ library: this.library, repo: this.repo, drive: this.o.drive });
     const gitignore = await findFile(this.o.folder, GITIGNORE);
     const ignoredText = gitignore === undefined ? '' : await this.text(gitignore);
@@ -453,205 +347,6 @@ export abstract class SyncWriter extends SyncPlanner {
       }
     }
     await this.removeEmptyPackages(inits);
-    // Each brick's metadata, as the working copy has it, and none for a brick that's gone, nor the
-    // folders that held only theirs
-    const kept = new Set(bricks.map(({ name }) => name));
-    const emptied = new Set<string>();
-    for (const file of await listFiles(this.o.folder, METADATA, true)) {
-      const name = metadataBrick(file.path);
-      if (name !== undefined && !kept.has(name)) {
-        this.check();
-        try {
-          await file.parent.removeEntry(file.handle.name);
-        } catch (err) {
-          fatal(err);
-          this.skip(file.path);
-          continue;
-        }
-        this.report.removed.push(file.path);
-        foldersOf(file.path).filter((folder) => folder.length > METADATA.length).forEach((folder) => emptied.add(folder));
-      }
-    }
-    for (const folder of deepestFirst(emptied)) {
-      await this.removeEmpty(folder);
-    }
-    for (const { name, code, metadata } of bricks) {
-      if (metadata !== undefined) {
-        const cached = await findFile(this.o.folder, metadataPath(name));
-        await this.derive(metadataPath(name), await metadataFile(code, metadata), cached && (await this.bytes(cached)));
-      }
-    }
-  }
-
-  // The libraries the folder's lock gives commits now, which the next sync compares the folder's with
-  private async recordLibraries(commits: readonly PinnedCommit[]): Promise<void> {
-    const file = await findFile(this.o.folder, LOCK);
-    const blob = file && !this.report.skipped.includes(LOCK) ? await this.stat(file) : undefined;
-    const meta = librariesText(blob === undefined ? this.folderPins : commits);
-    const last = this.base.get(LOCK);
-    if (blob !== undefined && !(last?.meta === meta && last.lastModified === blob.lastModified && last.size === blob.size)) {
-      await this.record([{ ...this.state(LOCK, await sha256(new Uint8Array(await blob.arrayBuffer())), blob), meta }]);
-    }
-  }
-
-  // The git libraries' commits the folder's lock pins with their trees, which the workspace keeps
-  // from the folder's pack where it doesn't keep them yet, each object checked against its SHA-1.
-  // A commit refused is skipped, and the pack the sync writes then leaves it out.
-  private async keepPinned(): Promise<void> {
-    const { pinned } = this.o.repo;
-    let commits: PinnedCommit[] = [];
-    try {
-      commits = (this.lock && readLock(this.lock).commits) ?? [];
-    } catch {
-      // readFolder skipped the lock
-    }
-    const carried = commits.filter((pin): pin is PinnedCommit & { tree: string } => pin.tree !== undefined);
-    if (pinned === undefined || carried.length === 0) {
-      return;
-    }
-    const refused = await pinned.keep(carried, async () => {
-      const file = await findFile(this.o.folder, PINNED_PACK);
-      return file && (await this.bytes(file));
-    });
-    this.refusedPins = refused.size > 0;
-  }
-
-  // The pack of the git objects the workspace keeps of the commits the lock pins, and only those,
-  // written when it changes and removed once it carries none, as the workspace's pins are dropped:
-  // the lock's commits, each it carries with its tree. The device records the pack's
-  // state, so a folder in a drive isn't read again while it's unchanged.
-  private async writePinned(commits: readonly PinnedCommit[]): Promise<PinnedCommit[]> {
-    const { pinned } = this.o.repo;
-    if (pinned === undefined) {
-      return [...commits];
-    }
-    const { pack, packed } = commits.length === 0 ? { pack: undefined, packed: new Map<string, PackedCommit>() } : await pinned.pack(commits.map(({ commit }) => commit));
-    const file = await findFile(this.o.folder, PINNED_PACK);
-    const blob = file && (await this.stat(file));
-    const last = this.base.get(PINNED_PACK);
-    if (packed.size > 0 && pack !== undefined) {
-      const hash = await sha256(pack);
-      const found = blob === undefined ? undefined
-        : last !== undefined && last.lastModified === blob.lastModified && last.size === blob.size ? last.hash : await sha256(new Uint8Array(await blob.arrayBuffer()));
-      if (found !== hash) {
-        await this.derive(PINNED_PACK, pack);
-      }
-      const written = this.report.written.includes(PINNED_PACK) ? await findFile(this.o.folder, PINNED_PACK) : file;
-      const now = written && (await this.stat(written));
-      if (now !== undefined && (found === hash || this.report.written.includes(PINNED_PACK))
-        && !(last?.hash === hash && last.lastModified === now.lastModified && last.size === now.size)) {
-        await this.record([this.state(PINNED_PACK, hash, now)]);
-      }
-    } else {
-      if (file !== undefined && blob !== undefined) {
-        this.check();
-        try {
-          await file.parent.removeEntry(file.handle.name);
-          this.report.removed.push(file.path);
-        } catch (err) {
-          fatal(err);
-          this.skip(file.path);
-        }
-        await this.removeEmpty(PINNED_PACK.slice(0, PINNED_PACK.lastIndexOf('/')));
-      }
-      if (last !== undefined) {
-        await this.record([], [PINNED_PACK]);
-      }
-    }
-    if (this.refusedPins) {
-      this.skip(PINNED_PACK);
-    }
-    return commits.map((pin) => packedPin(pin, packed));
-  }
-
-  // The README, the sync's own while it's the file the sync last wrote, whose state the
-  // device keeps, or the one it would write: it writes it in a folder that has none at its first
-  // sync, and keeps it in step with the library and the repo the folder is pushed to. A folder's
-  // own README, and one the user changed or removed, is theirs.
-  private async writeReadme(contents: ReadmeContents): Promise<void> {
-    const { folder } = this.o;
-    const bytes = new TextEncoder().encode(readmeText(contents));
-    const hash = await sha256(bytes);
-    const file = await findFile(folder, README);
-    const blob = file && (await this.stat(file));
-    const last = this.base.get(README);
-    if (file === undefined ? this.base.has(PYPROJECT) : blob === undefined) {
-      return;
-    }
-    if (blob !== undefined) {
-      const found = last !== undefined && last.lastModified === blob.lastModified && last.size === blob.size
-        ? last.hash : await sha256(new Uint8Array(await blob.arrayBuffer()));
-      if (found === hash) {
-        // In step: the sync's from now on
-        if (last?.hash !== hash || last.lastModified !== blob.lastModified || last.size !== blob.size) {
-          await this.record([this.state(README, hash, blob)]);
-        }
-        return;
-      }
-      if (found !== last?.hash) {
-        return;
-      }
-    }
-    await this.derive(README, bytes);
-    const written = this.report.written.includes(README) ? await findFile(folder, README) : undefined;
-    const now = written && (await this.stat(written));
-    if (now !== undefined) {
-      await this.record([this.state(README, hash, now)]);
-    }
-  }
-
-  // The package's folders that no brick is in anymore: each empty __init__.py that `inits`, the
-  // ones the sync writes, no longer lists goes, with its folder, where it's the folder's only file.
-  // A folder that keeps other files, such as helper modules, keeps it, and so does one the user
-  // wrote code in. Deepest first, so a folder that held only such folders goes too.
-  private async removeEmptyPackages(inits: ReadonlySet<string>): Promise<void> {
-    const files = await listFiles(this.o.folder, this.library, true);
-    const gone = new Set<string>();
-    const packages = files.filter(({ path }) => path.endsWith(`/${INIT}`)).map(({ path }) => path.slice(0, -INIT.length - 1));
-    for (const folder of deepestFirst(packages.filter((folder) => folder !== this.library))) {
-      const init = `${folder}/${INIT}`;
-      const inside = files.filter(({ path }) => path.startsWith(`${folder}/`) && !gone.has(path));
-      if (inits.has(init) || inside.length !== 1 || inside[0]!.path !== init || (await this.stat(inside[0]!))?.size !== 0) {
-        continue;
-      }
-      this.check();
-      try {
-        await inside[0]!.parent.removeEntry(INIT);
-      } catch (err) {
-        fatal(err);
-        this.skip(init);
-        continue;
-      }
-      gone.add(init);
-      this.report.removed.push(init);
-      await this.removeEmpty(folder);
-    }
-  }
-
-  // Writes a derived file, unless it has these bytes already
-  private async derive(path: string, bytes: Uint8Array, found?: Uint8Array): Promise<void> {
-    if (found !== undefined && sameBytes(bytes, found)) {
-      return;
-    }
-    this.check();
-    try {
-      await writeFile(this.o.folder, path, bytes);
-    } catch (err) {
-      fatal(err);
-      this.skip(path);
-      return;
-    }
-    this.report.written.push(path);
-    // The sync's own file, which it has written again
-    this.report.skipped = this.report.skipped.filter((skipped) => skipped !== path);
+    await this.writeMetadata(bricks);
   }
 }
-
-// A dagboard that names one brick of a pinned commit, so the lock counts the commit as pinned
-function pinningDagboard({ repo, commit }: PinnedCommit): Dagboard {
-  return create(DagboardSchema, { dag: { nodes: { 1: { union: { case: 'function', value: { functionId: gitReferenceText({ repo, commit, path: 'any' }) } } } } } });
-}
-
-// Folders, those deepest in first
-const deepestFirst = (folders: Iterable<string>): string[] =>
-  [...new Set(folders)].sort((a, b) => b.split('/').length - a.split('/').length || compare(a, b));

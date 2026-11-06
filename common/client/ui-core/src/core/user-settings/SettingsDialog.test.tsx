@@ -770,6 +770,38 @@ describe("Storage's library name", () => {
     );
   });
 
+  it("takes the app's libraries from Sources, where the backend has them: the built-in ones and each library of the default sources", async () => {
+    await render({
+      bundles: {},
+      // A catalogue that names none of them by a stored id, as with default sources
+      functionCatalog: { list: async () => ({ items: { 'brickutils/txt.uppercase': {}, 'examples/math.sqrt': {} } }) },
+      workspaceSources: {
+        list: async () => ({
+          sources: [
+            { namespace: 'workspace', kind: 'browser', title: 'workspace', access: 'read-write', library: 'workspace', published: false, status: { writable: true } },
+            {
+              namespace: 'examples', kind: 'default', title: 'Samples', access: 'read-only', library: 'examples',
+              libraries: ['examples', 'rexamples'], published: false, status: { writable: false },
+            },
+          ],
+          kinds: [],
+          builtIn: [{ library: 'legacy' }],
+        }),
+      },
+    });
+    await openLibrary();
+
+    for (const name of ['rexamples', 'examples', 'legacy']) {
+      await type(libraryName(), name);
+      await leave(libraryName());
+      expect(dialog()?.textContent).toContain(`${name} is one of the app's libraries: pick another name.`);
+    }
+    // brickutils is no library of this backend's, as Sources lists them
+    await type(libraryName(), 'brickutils');
+    await leave(libraryName());
+    expect(dialog()?.textContent).not.toContain("is one of the app's libraries");
+  });
+
   it.each([
     ['an empty name', ''],
     ["the default's", 'workspace'],

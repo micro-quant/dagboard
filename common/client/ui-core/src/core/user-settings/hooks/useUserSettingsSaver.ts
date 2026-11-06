@@ -1,6 +1,7 @@
 import type { SettingsRepository } from '@microquant/api-core';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { appBrickIds } from '../../../functions/utils/fn-utils.ts';
 import { useBackend } from '../../backend/BackendProvider.tsx';
 import { useScope } from '../../tenant/TenantProvider.tsx';
 import type {
@@ -87,6 +88,7 @@ export default function useUserSettingsSaver() {
 // which a save asked for before it may have changed
 export const useUserSettingsMutations = () => {
   const colorScheme = useAppliedColorScheme();
+  const brickIds = appBrickIds(useScope());
   const { mutateAsync } = useUserSettingsSaver();
   const saveUserSettings = (change: UserSettingsChange) =>
     mutateAsync({ change });
@@ -143,11 +145,15 @@ export const useUserSettingsMutations = () => {
         return { ...userSettings, favoriteDashboards };
       });
     },
-    // Stars the brick with this id, or unstars it, and saves none once there's none
+    // Stars the brick with this id, or unstars it, and saves none once there's none. A library's
+    // brick starred by its stored id, as an earlier release named it, is the same brick as by the
+    // id the app gives it now, whose star it is
     toggleFavoriteBrick: async (id: string) => {
+      const brick = brickIds.short(id);
+      const same = (favorite: string) => brickIds.short(favorite) === brick;
       saveUserSettings(({ favoriteBricks = [], ...rest }) => {
-        const ids = favoriteBricks.includes(id)
-          ? favoriteBricks.filter((favorite) => favorite !== id)
+        const ids = favoriteBricks.some(same)
+          ? favoriteBricks.filter((favorite) => !same(favorite))
           : [...favoriteBricks, id];
         return {
           ...rest,

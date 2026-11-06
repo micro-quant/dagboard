@@ -38,6 +38,7 @@ let current: {
   translation: Translation;
   numbers?: Intl.NumberFormat;
   dates?: Intl.DateTimeFormat;
+  formats?: string;
   separators?: NumberSeparators | null;
 } = {
   choice: ENGLISH,
@@ -149,8 +150,20 @@ function gregorianLatin(tag: string): string {
  * Gregorian calendar and with Latin digits; in another language, it is that language in the
  * browser's region, such as `it-DE`.
  */
-export function formatLocale(choice: LocaleChoice = current.choice): string {
+export function formatLocale(choice?: LocaleChoice): string {
+  if (choice !== undefined) return choiceFormats(choice);
+  // The current choice's, worked out once: the charts ask for it for each number they write
+  return (current.formats ??= choiceFormats(current.choice));
+}
+
+/** The formats of `choice`, which formatLocale describes. */
+function choiceFormats(choice: LocaleChoice): string {
   if (choice.formats !== null) return choice.formats;
+  return languageFormats(choice);
+}
+
+/** The formats of "Same as language", which formatLocale describes. */
+function languageFormats(choice: LocaleChoice): string {
   const browser = gregorianLatin(browserLocale());
   const language = choice.language === PSEUDO_LOCALE ? 'en' : choice.language;
   try {

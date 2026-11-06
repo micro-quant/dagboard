@@ -5,7 +5,8 @@
 // that Python is in UTC and imports the host's module (py/pyodide_host/). A window that starts
 // the worker before the pool asks for one can prestart it from the same assets, which does all of
 // that but the interrupt buffer, and Start then finds it started, or starting. Start's
-// packages, a git library's files, go where Python imports them from first. Each brick's
+// packages, the default libraries' packages and a git library's files, go where Python imports
+// them from first, and no package of the lock loads for a module they hold. Each brick's
 // call then loads the Pyodide packages that its code imports, with the libraries' modules it
 // reaches, once the module has checked them against the managed Python environment, which
 // fails the call FAILED_PRECONDITION for an import it refuses, naming the module, and the module

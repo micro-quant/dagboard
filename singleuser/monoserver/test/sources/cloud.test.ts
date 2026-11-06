@@ -156,8 +156,8 @@ describe('a cloud source', () => {
     await put(u, LIBRARY, 'Rates', 'Rates');
     expect((await readRecords(u.store))[0]?.access).toBe('read-write');
     u.timers.advance(SYNC_AFTER_COMMIT);
-    await vi.waitFor(() => expect(folder.paths()).toContain('dagboards/Rates.dgb'));
-    expect(folder.paths()).toContain(LOCK);
+    // The sync writes the dagboard and then the lock, so it's done once both are there
+    await vi.waitFor(() => expect(folder.paths()).toEqual(expect.arrayContaining(['dagboards/Rates.dgb', LOCK])));
   });
 
   it('turns read-write as it is read where the user turned it read-only with the switch of an earlier release', async () => {

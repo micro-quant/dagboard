@@ -1,8 +1,9 @@
 """The files a brick reads that the call doesn't bring. put_data() writes the workspace's data files
 that a brick reads, PutDataFiles's, at data/<path> under the working directory the package starts
 in, where the brick's code finds them, and removes those the brick doesn't read. put_packages()
-writes Start's packages, a git library's files at a commit, under a folder first on sys.path, so
-its bricks import its other modules."""
+writes Start's packages, under a folder first on sys.path, so a library's bricks import its other
+modules: the default libraries' packages, which the app gives from their sources' archives in place
+of the lock's wheels of them, and a git library's files at a commit."""
 
 import importlib
 import os
@@ -52,13 +53,16 @@ def put_data(paths: Iterable[Any], files: Iterable[Any], remove: Iterable[Any] =
 
 
 def put_packages(paths: Iterable[Any], files: Iterable[Any]) -> Answer:
-    """Writes Start's packages, a brick library's Python files that the runtime doesn't ship, such
-    as a git library's at a commit, each file's bytes at its path under PACKAGES_DIR, which
-    goes first on sys.path, so a brick imports its library's other modules: (OK, None), or
-    (INVALID_ARGUMENT, message) for a path outside it, before anything is written, or for a
-    pyproject.toml that declares a package off the managed environment's allow-list, naming it, and
-    INTERNAL for a file that can't be written. The library's pyproject.toml, at the top, says what
-    it declares in [tool.bricks] packages, which its bricks may import."""
+    """Writes Start's packages, the files of brick libraries that the worker imports from them
+    rather than from the lock, such as the default libraries' packages and a git library's at a
+    commit, each file's bytes at its path under PACKAGES_DIR, which goes first on sys.path, so a
+    brick imports its library's other modules: (OK, None), or (INVALID_ARGUMENT, message) for a
+    path outside it, before anything is written, or for a pyproject.toml that declares a package
+    off the managed environment's allow-list, naming it, and INTERNAL for a file that can't be
+    written. A git library's pyproject.toml, at the top, says what it declares in [tool.bricks]
+    packages, which its bricks may import; the default libraries' declarations are the
+    environment's. The worker then loads no package of the lock for the top-level modules the
+    files hold (managed.use_start_packages)."""
     paths = [str(path) for path in paths]
     for path in paths:
         if not _is_relative_path(path):
@@ -87,7 +91,21 @@ def put_packages(paths: Iterable[Any], files: Iterable[Any]) -> Answer:
     if PACKAGES_DIR not in sys.path:
         sys.path.insert(0, PACKAGES_DIR)
     importlib.invalidate_caches()
+    managed.use_start_packages(_top_level(path for path in paths if path != PYPROJECT))
     return OK, None
+
+
+def _top_level(paths: Iterable[str]) -> set[str]:
+    """The top-level modules and packages that files at `paths` hold, as a lock's `imports` names
+    them: `brickutils` for brickutils/txt/upper.py, and `helpers` for helpers.py."""
+    found = set()
+    for path in paths:
+        top, _, rest = path.partition("/")
+        if not rest:
+            top = top[: -len(".py")] if top.endswith(".py") else ""
+        if top.isidentifier() and top != "__pycache__":
+            found.add(top)
+    return found
 
 
 def _is_relative_path(path: str) -> bool:

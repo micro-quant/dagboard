@@ -31,6 +31,7 @@ npm run test:slow --workspace @microquant/webr-host  # the host on webR in Node
 - `libraries.json`: R's brick libraries, from the default library's `userlibs/`, such as `rexamples` in `userlibs/examples/r`, each with its package code and its bricks' code, as `@microquant/r-bridge`'s `RLibrary`.
   The build reads them from their source packages, which `userlibs/release/release.py r-packages` writes with `python3`, or the Python that `PYTHON` names, as the library's release holds them.
   The app lists their bricks from the Pyodide host's `libraries/` instead, so listing them loads no webR file ([the Pyodide host](../pyodide-host/README.md#the-assets)).
+  An app with default sources gives its workers the default sources' copies with Start instead, which they attach in place of these.
 - `environment.json`: the managed R environment (`src/environment.ts`), kept as the Pyodide host keeps Python's: its base, R's base packages and the bridge's, its allow-list, R's recommended packages, and what each library declares off the base.
   The build refuses a library that declares a package off both, and names it.
   The monoserver reads the file (`singleuser/monoserver/src/environment.ts`) to refuse a source whose R library does.
@@ -49,6 +50,8 @@ The lock pins R's brick libraries too, at their versions, as Python's pins the P
 - **Its port.** The window passes the worker the port the monoserver calls it on, with `CONNECT` (`serveConnections`).
   The worker serves `singleuser.RuntimeWorker/Start`, then a temporary brick's three `mq.faasd.WorkerService/` methods, `ComputeTmpFn`, `ExtractTmpFnMetadata` and `ValidateSyntax`, in binary protobuf, and `singleuser.RuntimeWorker/PutDataFiles` (`webrHost`).
 - **Start** starts webR from the assets that it names, sets R's zone to UTC, as on the servers, loads the bridge, and attaches each of R's libraries, once per worker.
+  Its `rLibraries`, such as the app's default R libraries from their archives, take the place of the assets' libraries of the same names, and the assets' others stay.
+  `rLibraries` that aren't a list of R libraries are `INVALID_ARGUMENT`, before webR starts.
   A failure is `UNAVAILABLE` "webR failed while starting: …".
 - **Compute** runs a library brick, `<library>.<module.path>` such as `rexamples.ts.stl`, as a temporary brick, with the libraries attached.
   A brick the libraries don't have is `NOT_FOUND`.

@@ -42,6 +42,7 @@ The bench in `singleuser/spikes/charts` measures them against Highcharts.
 ## The Stock Chart
 
 The Stock Chart draws with TradingView Lightweight Charts (`stock-chart/lightweight.tsx`).
+Its parts are in `stock-chart/lightweight/` beside it: the series' times and prices, the chart's options and series, the drawing and what it holds between drawings (`useLightweightChart.ts`), the drag, the rows it sends, and the views over the chart.
 Lightweight Charts draws only on a canvas, so in a report and while a dagboard prints, the chart draws with ECharts' candlestick (`echarts.tsx`) as SVG.
 Its legend is the ECharts charts' (`shared/custom/ChartLegend.tsx`), whose buttons hide and show each series.
 Lightweight Charts' licence asks for TradingView's notice and a link on a page users reach.

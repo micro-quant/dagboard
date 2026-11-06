@@ -135,7 +135,8 @@ export function appConfig({
   const webrPath = release?.webrPath ?? WEBR_PATH;
   // The workers' bundles add their packages to the app's licenses.txt, and webR's assets theirs
   const thirdParty = licenses({ assets: creditedAssets, ...(webr !== undefined && { webr }) });
-  const builtSources = withDefaultSources ? buildDefaultSources() : undefined;
+  // Their archives hold the libraries' files of the Pyodide host's assets the build serves
+  const builtSources = withDefaultSources ? buildDefaultSources({ assets: assets ?? PYODIDE_ASSETS }) : undefined;
   return {
     // Where the app is served from: dagboard.ai/, the domain's root. The router's basepath,
     // the Service Worker's scope and the manifest follow it, so serving it from a folder, such as

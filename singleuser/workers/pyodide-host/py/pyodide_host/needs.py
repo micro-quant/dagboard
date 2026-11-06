@@ -42,14 +42,15 @@ def imports(method: str, body: Any) -> Answer:
 
 def _needed(code: str, library: str | None = None) -> list[str]:
     """The top-level names that `code`, of `library`, and the modules it reaches import, sorted,
-    without those whose packages the managed environment doesn't hold. Raises Refused for a name
+    without those whose packages the managed environment doesn't hold, or that Start's packages
+    hold, which import from their files. Raises Refused for a name
     the environment refuses: one that `code` imports, or a library's module that it reaches. A
     refused name that every import guards (parsing.guarded_imports) is left out instead, so the
     brick's import of it raises ModuleNotFoundError when it runs, and its fallback runs."""
     names = reached(code)
     environment = managed.environment
     if environment is None:
-        return sorted(_with_time_zones({top for top, _ in names}))
+        return sorted(_with_time_zones({top for top, _ in names if top not in managed.start_modules}))
     refused = set()
     for (top, within), guarded in sorted(names.items(), key=lambda item: (item[0][1] or "", item[0][0])):
         # A package's own imports are its own

@@ -1,10 +1,10 @@
 // What Replace brick… offers in place of a node's brick: the brick in its library's other
 // environments, the user's own copy of a library's brick, and every other brick of its kind, ranked by how
 // many of the node's slots map; and View changes' line diff.
-import { PRIVATE_BUCKET, ROOT_ORG } from '@microquant/contracts/names';
 import type { FunctionMetadataJson } from '@microquant/contracts/shared/faasd';
 import { describe, expect, it } from 'vitest';
 
+import type { RunOnlyBricks } from '../../../../core/layouts/main-layout/shell-slots/run-only-bricks.ts';
 import type { Scope } from '../../../../core/tenant/scope.ts';
 import { linesUp } from '../FunctionSyncAlert.tsx';
 import { functionNodeOf } from '../function/Selection.tsx';
@@ -114,53 +114,84 @@ describe("Replace brick…'s options", () => {
   });
 });
 
-describe("Replace brick…'s options in the multi-user edition", () => {
-  const MU: Scope = {
-    ...SCOPE,
-    org: 'acme',
-    rootOrg: ROOT_ORG,
-    privateBucket: PRIVATE_BUCKET,
-  };
-  // What the user's listing has, another org's among them, and what other orgs share with them
-  const LISTED: Record<string, FunctionMetadataJson> = {
-    '_root.lib/examples/stats.fit': FIT,
-    'acme.shared/stats.fit': FIT,
-    'beta.shared/stats.fit': FIT,
-    'beta.shared/prod/zscore': brick({ prices: FLOATS }),
-  };
-  const SHARED: Record<string, FunctionMetadataJson> = {
-    'gamma.models/prod/stats.fit': FIT,
-    'gamma.models/staging/stats.fit': FIT,
-    'gamma.models/stats.fit': FIT,
+describe("Replace brick…'s options for a brick of a library the scope names short", () => {
+  const SHORT: Scope = { ...SCOPE, shortLibraries: ['examples'] };
+  const items: Record<string, FunctionMetadataJson> = {
+    'examples/stats.fit': FIT,
+    'rates/stats.fit': FIT,
+    'mine/stats.fit': FIT,
   };
   const ids = (list: { id: string }[]) => list.map(({ id }) => id);
 
-  it("offers the org's bricks, the libraries' and those shared with the user, and not another org's it doesn't share", () => {
-    const options = replaceOptions(
-      functionNodeOf('_root.lib/examples/stats.fit', FIT),
-      LISTED,
-      MU,
-      SHARED
-    );
-    expect(ids(options.own)).toEqual(['acme.shared/stats.fit']);
-    expect(ids(options.others)).toEqual([
-      'gamma.models/prod/stats.fit',
-      'gamma.models/staging/stats.fit',
-      'gamma.models/stats.fit',
-    ]);
-    expect(options.sharedBy).toBeUndefined();
+  it("offers the user's own brick of the same path, as for a library's stored id, and a source's as another", () => {
+    const options = replaceOptions(functionNodeOf('examples/stats.fit', FIT), items, SHORT);
+    expect(ids(options.own)).toEqual(['rates/stats.fit', 'mine/stats.fit']);
+    expect(ids(options.versions)).toEqual([]);
   });
 
-  it("names the org that shares the node's brick, offers the versions it shares, and no brick of its as the user's own copy", () => {
+  it("offers no own copy for a source's brick, which isn't a library's", () => {
+    const options = replaceOptions(functionNodeOf('examples/stats.fit', FIT), items, SCOPE);
+    expect(options.own).toEqual([]);
+  });
+});
+
+describe("Replace brick…'s options with run-only bricks", () => {
+  // The edition's run-only bricks are those of the bucket `lent`: the user may run the ones it
+  // lists, and not the others of the listing
+  const LENT: RunOnlyBricks = {
+    list: async () => ({ items: {} }),
+    isRunOnly: (id) => id.startsWith('local.lent/'),
+    noCopy: (id) => `No copy of ${id}`,
+    noChanges: (id) => `No code of ${id}`,
+  };
+  const LISTED: Record<string, FunctionMetadataJson> = {
+    'local.lib/examples/stats.fit': FIT,
+    'mine/stats.fit': FIT,
+    'local.lent/unlisted/stats.fit': FIT,
+  };
+  const RUN_ONLY: Record<string, FunctionMetadataJson> = {
+    'local.lent/prod/stats.fit': FIT,
+    'local.lent/staging/stats.fit': FIT,
+    'local.lent/stats.fit': FIT,
+  };
+  const ids = (list: { id: string }[]) => list.map(({ id }) => id);
+
+  it('offers the run-only bricks the edition lists, and not the others, and none of them as the user\'s own copy', () => {
     const options = replaceOptions(
-      functionNodeOf('gamma.models/prod/stats.fit', FIT),
+      functionNodeOf('local.lib/examples/stats.fit', FIT),
       LISTED,
-      MU,
-      SHARED
+      SCOPE,
+      { slot: LENT, items: RUN_ONLY }
     );
-    expect(options.sharedBy).toBe('gamma');
-    expect(ids(options.versions)).toEqual(['gamma.models/staging/stats.fit']);
-    expect(ids(options.own)).toEqual(['acme.shared/stats.fit']);
+    expect(ids(options.own)).toEqual(['mine/stats.fit']);
+    expect(ids(options.others)).toEqual([
+      'local.lent/prod/stats.fit',
+      'local.lent/staging/stats.fit',
+      'local.lent/stats.fit',
+    ]);
+    expect(options.noCopy).toBeUndefined();
+  });
+
+  it("says why there's no copy to make of a run-only node's brick, and offers its other versions", () => {
+    const options = replaceOptions(
+      functionNodeOf('local.lent/prod/stats.fit', FIT),
+      LISTED,
+      SCOPE,
+      { slot: LENT, items: RUN_ONLY }
+    );
+    expect(options.noCopy).toBe('No copy of local.lent/prod/stats.fit');
+    expect(ids(options.versions)).toEqual(['local.lent/staging/stats.fit']);
+    expect(ids(options.own)).toEqual(['mine/stats.fit']);
+  });
+
+  it('offers every brick of the listing, with no line on copies, without run-only bricks', () => {
+    const options = replaceOptions(
+      functionNodeOf('local.lib/examples/stats.fit', FIT),
+      LISTED,
+      SCOPE
+    );
+    expect(ids(options.others)).toEqual(['local.lent/unlisted/stats.fit']);
+    expect(options.noCopy).toBeUndefined();
   });
 });
 

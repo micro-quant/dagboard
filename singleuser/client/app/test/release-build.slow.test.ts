@@ -23,6 +23,7 @@ import { brotliDecompressSync } from 'node:zlib';
 import { readBundle } from '@microquant/monoserver/bundles';
 import { SCHEMA_VERSION } from '@microquant/monoserver/store';
 import { HOST_PACKAGE } from '@microquant/pyodide-host';
+import { LIBRARY_RELEASE, releasedLibraries } from '@microquant/pyodide-host/library';
 import { parseRelease } from '@microquant/release';
 import { SAMPLES } from '@microquant/samples';
 import { libraryBricks } from '@microquant/samples/bricks';
@@ -38,6 +39,7 @@ import {
   sourceMapsUpload, WEBR_RELEASES_FILE, type ReleaseBuildOptions,
 } from '../build/release.ts';
 import { appConfig } from '../vite.config.ts';
+import { readDefaultSources, treeLibraries } from '../vite/default-sources.ts';
 import { webManifest } from '../vite/web-manifest.ts';
 
 const BUILD = '0.1.0+0123456789ab';
@@ -61,11 +63,18 @@ const LOCK = {
   },
 };
 // The libraries' files, which describe the library bricks the samples name, as the app's build
-// checks
-const LIBRARIES: Record<string, { name: string; bricks: { path: string; info: object }[] }> = {};
+// checks, and every library a default source holds, at the libraries' version, as a build with
+// APP_DEFAULT_SOURCES=on copies them into the default sources' archives
+const LIBRARIES: Record<string, { name: string; version: string; bricks: { path: string; info: object }[] }> = {};
+const libraryOf = (name: string) => (LIBRARIES[name] ??= { name, version: releasedLibraries()[0]!.version, bricks: [] });
 for (const brick of SAMPLES.flatMap((sample) => libraryBricks(readDagboard(sample)))) {
   const [, name, path] = /^_root\.lib\/([^/]+)\/(.+)$/.exec(brick)!;
-  (LIBRARIES[name!] ??= { name: name!, bricks: [] }).bricks.push({ path: path!, info: {} });
+  libraryOf(name!).bricks.push({ path: path!, info: {} });
+}
+for (const entry of readDefaultSources().sources) {
+  if ('tree' in entry) {
+    treeLibraries(LIBRARY_RELEASE.root, entry.tree).libraries.forEach(libraryOf);
+  }
 }
 const LIBRARY_FILES = ['libraries/index.json', ...Object.keys(LIBRARIES).map((name) => `libraries/${name}.json`)];
 // A wheel, with the METADATA that licenses.txt reads, and `files` in place of its own
@@ -214,10 +223,19 @@ describe('the release build', () => {
     expect(built.compressed.find((file) => file.path === 'release.json')?.brotli).toBeGreaterThan(0);
   });
 
-  it("scans every file, sw.js and release.json too, with ARTIFACT_SCAN_TERMS' terms", async () => {
+  it("scans every file, sw.js and release.json too, with ARTIFACT_SCAN_TERMS' terms and the list in ARTIFACT_SCAN_NAMES_FILE", async () => {
     vi.stubEnv('ARTIFACT_SCAN_TERMS', 'Initech, Acme');
+    write('lists/enterprise-names.txt', '# The enterprise names\nmq.billing\nmq.shared.AdminService\n');
+    vi.stubEnv('ARTIFACT_SCAN_NAMES_FILE', join(root, 'lists/enterprise-names.txt'));
     const built = await release();
-    expect(built.scan).toEqual({ files: built.release.files.length + 2, terms: 2 });
+    expect(built.scan).toEqual({ files: built.release.files.length + 2, terms: 2, names: 2 });
+  });
+
+  it("scans for no enterprise names without ARTIFACT_SCAN_NAMES_FILE, and fails when it names no list", async () => {
+    vi.stubEnv('ARTIFACT_SCAN_NAMES_FILE', '');
+    expect((await release()).scan.names).toBeUndefined();
+    vi.stubEnv('ARTIFACT_SCAN_NAMES_FILE', join(root, 'lists/missing.txt'));
+    await expect(release()).rejects.toThrow(/ARTIFACT_SCAN_NAMES_FILE is .*missing\.txt, and .* doesn't exist/);
   });
 
   it("holds the site's docs, legal pages and gallery, the gallery beside the app's samples/, which release.json leaves out and names as the host's own pages, and the scan reads", async () => {
@@ -242,6 +260,8 @@ describe('the release build', () => {
     const numpy = LOCK.packages.numpy.file_name;
     // With its METADATA, so the licences check passes it and the scan is what fails
     write(`assets/${numpy}`, wheel('numpy', { 'numpy/__init__.py': strToU8('SERVICE = "mq.ats.AtsService"') }));
+    write('lists/enterprise-names.txt', 'mq.ats\n');
+    vi.stubEnv('ARTIFACT_SCAN_NAMES_FILE', join(root, 'lists/enterprise-names.txt'));
     await expect(release()).rejects.toThrow(`${numpy}!numpy/__init__.py: a name from an enterprise proto file, mq.ats.AtsService: ...SERVICE = "mq.ats.AtsService"...`);
   });
 
@@ -422,7 +442,7 @@ describe('the release build', () => {
     // The window gets the same pins, the artifact scan read the app's files, and the budgets count only them
     expect(built.pyodideCdn).toEqual({ url: cdn, fallback, sha256: Object.fromEntries(external.map((file) => [file.path.slice(cdn.length), file.sha256])) });
     expect(scripts()).toContain(cdn);
-    expect(built.scan).toEqual({ files: built.release.files.length - external.length + 2, terms: 1 });
+    expect(built.scan).toMatchObject({ files: built.release.files.length - external.length + 2, terms: 1 });
     expect(budgetSizes(built, read('index.html')).installSet.files.some((file) => file.startsWith('https://'))).toBe(false);
   });
 

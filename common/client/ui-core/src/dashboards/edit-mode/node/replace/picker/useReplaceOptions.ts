@@ -3,6 +3,7 @@ import type { FunctionNode } from '@microquant/model/dashboards/types/DashboardW
 import { useQuery } from '@tanstack/react-query';
 
 import { useBackend } from '../../../../../core/backend/BackendProvider.tsx';
+import { useShellSlotsIfAny } from '../../../../../core/layouts/main-layout/ShellSlots.tsx';
 import { useScope } from '../../../../../core/tenant/TenantProvider.tsx';
 import useAllFunctions from '../../../../hooks/useAllFunctions.ts';
 import { bricksFor } from '../../function/Selection.tsx';
@@ -10,7 +11,7 @@ import { replaceOptions, type ReplaceOptions } from '../replace-options.ts';
 
 /**
  * The bricks the picker offers in `node`'s place, from the dagboard's bucket `bucket`: undefined
- * until the bricks are read, and the bricks other orgs share, where the backend has them.
+ * until the bricks are read, and the run-only bricks, where the edition has them.
  */
 export function useReplaceOptions(
   node: FunctionNode,
@@ -22,18 +23,19 @@ export function useReplaceOptions(
   sideBySide: boolean;
 } {
   const scope = useScope();
-  const { workspaceSources, sharedBricks } = useBackend();
+  const { workspaceSources } = useBackend();
+  const { runOnlyBricks } = useShellSlotsIfAny();
   const { data: everyFunction, isLoading } = useAllFunctions();
-  // The bricks other orgs share with the user, where the backend has them: none if they can't be read
-  const shared = useQuery({
-    queryKey: ['shared-bricks'],
-    queryFn: () => sharedBricks!.list(),
-    enabled: sharedBricks !== undefined,
+  // The run-only bricks, where the edition has them: none if they can't be read
+  const runOnly = useQuery({
+    queryKey: ['run-only-bricks'],
+    queryFn: () => runOnlyBricks!.list(),
+    enabled: runOnlyBricks !== undefined,
   });
   const options = useMemo(
     () =>
       everyFunction &&
-      (sharedBricks === undefined || !shared.isPending) &&
+      (runOnlyBricks === undefined || !runOnly.isPending) &&
       replaceOptions(
         node,
         bricksFor(
@@ -42,13 +44,15 @@ export function useReplaceOptions(
           workspaceSources === undefined ? undefined : bucket
         ),
         scope,
-        sharedBricks === undefined ? undefined : (shared.data?.items ?? {})
+        runOnlyBricks === undefined
+          ? undefined
+          : { slot: runOnlyBricks, items: runOnly.data?.items ?? {} }
       ),
     [
       everyFunction,
-      sharedBricks,
-      shared.isPending,
-      shared.data,
+      runOnlyBricks,
+      runOnly.isPending,
+      runOnly.data,
       node,
       scope,
       workspaceSources,

@@ -434,6 +434,56 @@ describe('the prompt', () => {
     expect(usePromptText.getState().text).toBe('');
   });
 
+  it("sends an Enter or a Go pressed before the AI's status is read once it's read, unless the text changed meanwhile", async () => {
+    // The status, which the monoserver's worker reads, comes once `read` is called
+    let read = () => {};
+    const { router } = await openApp('/', (_, backend) => {
+      const status = backend.assistantKey!.status.bind(backend.assistantKey);
+      const gate = new Promise<void>((resolve) => {
+        read = resolve;
+      });
+      vi.spyOn(backend.assistantKey!, 'status').mockImplementation(() => gate.then(status));
+    });
+    const textarea = await prompt();
+    await typeInto(textarea, QUESTION);
+    expect(go().disabled).toBe(false);
+    // Changed after the Enter, the text waits for another
+    expect(pressEnter(textarea)).toBe(false);
+    await typeInto(textarea, `${QUESTION}.`);
+    // A Go, which the first visit's copy of the home presses for an Enter in its prompt
+    await click(go());
+    await typeInto(textarea, QUESTION);
+    await act(async () => read());
+    await act(async () => {});
+    expect(router.state.location.pathname).toBe('/');
+
+    expect(pressEnter(textarea)).toBe(false);
+    await eventually(() => expect(router.state.location.pathname).toBe(NEW));
+    await waitingPanel();
+    await linkAiDialog();
+  });
+
+  it("sends an Enter pressed before the AI's status is read, once it's read", async () => {
+    let read = () => {};
+    const { router } = await openApp('/', (_, backend) => {
+      const status = backend.assistantKey!.status.bind(backend.assistantKey);
+      const gate = new Promise<void>((resolve) => {
+        read = resolve;
+      });
+      vi.spyOn(backend.assistantKey!, 'status').mockImplementation(() => gate.then(status));
+    });
+    const textarea = await prompt();
+    await typeInto(textarea, QUESTION);
+    expect(pressEnter(textarea)).toBe(false);
+    await act(async () => {});
+    expect(router.state.location.pathname).toBe('/');
+
+    await act(async () => read());
+    await eventually(() => expect(router.state.location.pathname).toBe(NEW));
+    await waitingPanel();
+    await linkAiDialog();
+  });
+
   it("opens the dagboard the assistant saves, with the panel still open and a line for each thing it made", async () => {
     sessionStorage.setItem(STORED, KEY);
     await withDagboard();

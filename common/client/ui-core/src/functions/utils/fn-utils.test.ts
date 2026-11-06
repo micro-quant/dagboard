@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import type { Scope } from '../../core/tenant/scope.ts';
 import {
+  appBrickIds,
   functionIdOf,
   functionNameToInfo,
+  isLibraryBrick,
   missingFunctionMessage,
 } from './fn-utils.ts';
 
@@ -21,6 +23,51 @@ describe('missingFunctionMessage', () => {
     expect(missingFunctionMessage('_private/my.upper')).toBe(
       'Logic Brick "my.upper" no longer exists'
     );
+  });
+
+  it("says a brick of a library the scope names short isn't in its library, by the name the app gives it", () => {
+    const scope = { shortLibraries: ['examples'] };
+    expect(missingFunctionMessage('examples/db.sqlite.query', scope)).toBe(
+      'Logic Brick "examples/db.sqlite.query" isn\'t in its library here, which may be older than this dagboard'
+    );
+    // Without it, the same id is a source's, which was deleted
+    expect(missingFunctionMessage('examples/db.sqlite.query')).toBe(
+      'Logic Brick "examples/db.sqlite.query" no longer exists'
+    );
+    expect(missingFunctionMessage('rates/fx.convert', scope)).toBe(
+      'Logic Brick "rates/fx.convert" no longer exists'
+    );
+  });
+});
+
+describe("the app's libraries' bricks", () => {
+  const SCOPE: Scope = {
+    org: 'local',
+    rootOrg: 'local',
+    privateBucket: 'mine',
+    shortLibraries: ['brickutils', 'rexamples'],
+    links: {} as Scope['links'],
+  };
+  const info = (id: string) => functionNameToInfo(id, SCOPE);
+
+  it("are a library's, in either form, and a source's that isn't a library is a source's", () => {
+    expect(isLibraryBrick(info('_root.lib/brickutils/txt.uppercase'), SCOPE)).toBe(true);
+    expect(isLibraryBrick(info('_root.lib/examples/math.sqrt'), SCOPE)).toBe(true);
+    expect(isLibraryBrick(info('brickutils/txt.uppercase'), SCOPE)).toBe(true);
+    expect(isLibraryBrick(info('rexamples/ts.stl'), SCOPE)).toBe(true);
+    expect(isLibraryBrick(info('rates/fx.convert'), SCOPE)).toBe(false);
+    expect(isLibraryBrick(info('mine/double'), SCOPE)).toBe(false);
+    // Without short libraries, a short id is a source's
+    expect(isLibraryBrick(info('brickutils/txt.uppercase'), { ...SCOPE, shortLibraries: undefined })).toBe(false);
+  });
+
+  it("map an earlier release's stored id to the app's, for the libraries named short only", () => {
+    const ids = appBrickIds(SCOPE);
+    expect(ids.short('_root.lib/brickutils/txt.uppercase')).toBe('brickutils/txt.uppercase');
+    expect(ids.short('brickutils/txt.uppercase')).toBe('brickutils/txt.uppercase');
+    expect(ids.short('_root.lib/examples/math.sqrt')).toBe('_root.lib/examples/math.sqrt');
+    expect(ids.short('mine/double')).toBe('mine/double');
+    expect(appBrickIds({}).short('_root.lib/brickutils/txt.uppercase')).toBe('_root.lib/brickutils/txt.uppercase');
   });
 });
 

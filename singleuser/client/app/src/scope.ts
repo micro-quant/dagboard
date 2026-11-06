@@ -1,9 +1,12 @@
 // The app's scope: one workspace, the monoserver's, so one fixed org and bucket that no
-// URL or link names. The monoserver's runtime catalogue matches _root.
+// URL or link names. The monoserver's runtime catalogue matches _root. The default sources'
+// libraries, where the build has them, are named short, `<library>/<module.path>`, as the
+// monoserver names them.
 import { LIBRARY_BUCKET, PRIVATE_BUCKET, refId, refOfRoute, ROOT_ORG, routeFor, type Ref } from '@microquant/contracts/names';
-import { sourceBrickId } from '@microquant/contracts/sources';
+import { libraryBrickForms, sourceBrickId } from '@microquant/contracts/sources';
 import type { Scope, ScopeLinks } from '@microquant/ui-core/core/tenant/scope.ts';
-import { functionRef } from '@microquant/ui-core/functions/utils/fn-utils.ts';
+import { functionNameToInfo, functionRef } from '@microquant/ui-core/functions/utils/fn-utils.ts';
+import { defaultLibraries } from './default-sources.ts';
 
 const ORGS = {
   org: ROOT_ORG,
@@ -13,8 +16,9 @@ const ORGS = {
 
 /**
  * The app's links, @microquant/contracts/names' pages for a user with no handle:
- * the user's own dagboard is /dagboards/<id> and brick /bricks/<name>, and a built-in brick
- * /microquant/<library>/bricks/<module.path>, so no link names _private or _root. The app has the
+ * the user's own dagboard is /dagboards/<id> and brick /bricks/<name>, a built-in brick
+ * /microquant/<library>/bricks/<module.path>, and a default source's library's brick
+ * /<library>/bricks/<module.path>, as a source's, so no link names _private or _root. The app has the
  * one org, whichever a dagboard's link names. The preview of a dagboard from outside the app is
  * /preview/<id>, and a link that opens one where it lives, /open?src=…, as
  * @microquant/contracts' openLink writes it.
@@ -29,7 +33,7 @@ export const APP_LINKS: ScopeLinks = {
   pagePath,
 };
 
-export const APP_SCOPE: Scope = { ...ORGS, links: APP_LINKS };
+export const APP_SCOPE: Scope = { ...ORGS, shortLibraries: defaultLibraries(), links: APP_LINKS };
 
 // A page as studio's paths name it, which tells ui-core the page that's open: the dagboard list,
 // a dagboard or a brick
@@ -46,8 +50,8 @@ function pagePath(pathname: string): string {
 
 /**
  * The id of the brick at a brick page's `ref`. A bucket of the root org's other than the private
- * one and the libraries' is a source's the user added beside the workspace, whose brick is
- * `<namespace>/<module.path>`; any other brick's is its stored id.
+ * one and the libraries' is a source's the user added beside the workspace, or a default source's
+ * library, whose brick is `<namespace>/<module.path>`; any other brick's is its stored id.
  */
 export function brickIdOfRef(ref: Ref): string {
   return ref.org === ROOT_ORG && ref.bucket !== PRIVATE_BUCKET && ref.bucket !== LIBRARY_BUCKET && ref.environment === undefined
@@ -63,4 +67,26 @@ export function brickIdOfRef(ref: Ref): string {
 export function brickIdOf(path: string): string {
   const [first = ''] = path.split('/');
   return first === ORGS.privateBucket || first.includes('.') ? path : `${ROOT_ORG}.${LIBRARY_BUCKET}/${path}`;
+}
+
+/**
+ * The page of the brick with the id `id`, in either form of a library brick's id: a brick of a
+ * library that `scope` names short is at /<library>/bricks/<module.path>, as a source's, and
+ * any other at its own page.
+ */
+export function brickPageOf(id: string, scope: Scope = APP_SCOPE): string {
+  const short = libraryBrickForms(scope.shortLibraries ?? []).short(id);
+  return scope.links.function(functionNameToInfo(short, scope));
+}
+
+/**
+ * Where the page of `ref` moved, or undefined where it didn't: a built-in brick's earlier page,
+ * /microquant/<library>/bricks/<module.path>, is at /<library>/bricks/<module.path> once its
+ * library is a default source's, which `scope` names short.
+ */
+export function movedBrickPage(ref: Ref | undefined, scope: Scope = APP_SCOPE): string | undefined {
+  if (ref?.kind !== 'function' || ref.org !== ROOT_ORG || ref.bucket !== LIBRARY_BUCKET || ref.environment === undefined) {
+    return undefined;
+  }
+  return scope.shortLibraries?.includes(ref.environment) ? brickPageOf(refId(ref), scope) : undefined;
 }

@@ -13,7 +13,7 @@ import { isObject } from '../../json.ts';
 import type { ObjectKey, ObjectStore, SaveRequest } from '../../store/object-store.ts';
 import { CopyPlan } from '../copy-plan.ts';
 import type { SourceRecord } from '../driver.ts';
-import { brickIdsOf, mapBricks, ownBricks } from '../dagboard-bricks.ts';
+import { brickIdsOf, mapBricks, mapEveryBrick, ownBricks } from '../dagboard-bricks.ts';
 import { readPinOf } from '../pinned.ts';
 import { crossSource, ownBricksStay, readOnly, untrustedCopy } from '../refusals.ts';
 import { BROWSER_TITLE, DAGBOARD, type OpenSource, type SourcesContext } from './context.ts';
@@ -73,16 +73,23 @@ export class SourceDagboards {
   }
 
   appDagboard(source: OpenSource, object: JsonObject | null): JsonObject | null {
-    if (source.browser || object === null) {
+    if (object === null) {
       return object;
     }
-    return mapBricks(object, (id) => (id.startsWith(`${BROWSER_BUCKET}/`) ? this.ctx.brickId(source, id.slice(BROWSER_BUCKET.length + 1)) : id));
+    const own = source.browser
+      ? object
+      : mapBricks(object, (id) => (id.startsWith(`${BROWSER_BUCKET}/`) ? this.ctx.brickId(source, id.slice(BROWSER_BUCKET.length + 1)) : id));
+    const forms = this.ctx.libraryIds;
+    return forms === undefined ? own : mapEveryBrick(own, (id) => forms.short(id));
   }
 
-  async storedDagboard(source: OpenSource, title: string, object: JsonValue | undefined): Promise<JsonValue | undefined> {
-    if (!isObject(object)) {
-      return object;
+  async storedDagboard(source: OpenSource, title: string, given: JsonValue | undefined): Promise<JsonValue | undefined> {
+    if (!isObject(given)) {
+      return given;
     }
+    // The libraries' bricks the app names short are stored by their stored ids, which are never a source's
+    const forms = this.ctx.libraryIds;
+    const object = forms === undefined ? given : mapEveryBrick(given, (id) => forms.stored(id));
     const records = await this.ctx.added();
     const { toPin, pinnedAt, others } = otherSourcesBricks(object, records, source.namespace);
     if (others.length > 0) {

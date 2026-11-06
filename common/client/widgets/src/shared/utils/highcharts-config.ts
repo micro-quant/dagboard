@@ -319,6 +319,29 @@ function unsignedZero(value: number, decimals: number): number {
   return Number.isFinite(value) && rounded === 0 ? 0 : value;
 }
 
+// English's number formats, by their decimals, kept: toLocaleString builds a format for each
+// number, and a chart writes a number for each label and value
+const englishFormats = new Map<string, Intl.NumberFormat>();
+
+/** English's format with `decimals` decimals, or as many as a number has, up to `maxDecimals`. */
+function englishFormat(
+  decimals: number | undefined,
+  maxDecimals: number
+): Intl.NumberFormat {
+  const key = `${decimals}/${maxDecimals}`;
+  let format = englishFormats.get(key);
+  if (format === undefined) {
+    format = new Intl.NumberFormat(
+      'en-US',
+      decimals === undefined
+        ? { maximumFractionDigits: maxDecimals }
+        : { minimumFractionDigits: decimals, maximumFractionDigits: decimals }
+    );
+    englishFormats.set(key, format);
+  }
+  return format;
+}
+
 /**
  * `value` with `decimals` decimals, or as many as it has, up to `maxDecimals`, in groups with the
  * chosen formats' separators. A number that rounds to zero is 0, without a sign.
@@ -328,11 +351,8 @@ export function localizedNumber(
   decimals?: number,
   maxDecimals = 20
 ): string {
-  const english = unsignedZero(value, decimals ?? maxDecimals).toLocaleString(
-    'en-US',
-    decimals === undefined
-      ? { maximumFractionDigits: maxDecimals }
-      : { minimumFractionDigits: decimals, maximumFractionDigits: decimals }
+  const english = englishFormat(decimals, maxDecimals).format(
+    unsignedZero(value, decimals ?? maxDecimals)
   );
   const separators = numberSeparators();
   return separators === undefined

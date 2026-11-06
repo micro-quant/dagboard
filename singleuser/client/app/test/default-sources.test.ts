@@ -1,20 +1,25 @@
 // The app's default sources, which APP_DEFAULT_SOURCES turns on: the switch, the archives the
-// build makes from the libraries' folders as they are, the same bytes for the same files, their
-// pins at the libraries' release tag and the archive's SHA-256, which the monoserver reads its
-// samples at, the config's define and plugin only with the switch on, and the plugin, which
-// serves each archive in dev and writes it into the build.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// build makes from the libraries' folders as they are, with their libraries' files from the
+// Pyodide host's assets, the same bytes for the same files, their pins at the libraries' release
+// tag and the archive's SHA-256, which the monoserver reads their samples, their libraries'
+// bricks, their Python libraries' packages and their R libraries at, the config's define and
+// plugin only with the switch on, and the plugin, which serves each archive in dev, writes it into
+// the build, and warns where the archives hold no libraries' files.
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { readArchive } from '@microquant/monoserver/sources';
+import { PYODIDE_PYTHON, WEBR_R } from '@microquant/monoserver/runtimes';
+import { defaultSourcesCode, defaultSourcesLibrary, readArchive } from '@microquant/monoserver/sources';
+import { releasedRLibraries } from '@microquant/pyodide-host/library';
 import { SAMPLES } from '@microquant/samples';
 import { unzipSync } from 'fflate';
-import { build, createServer, resolveConfig } from 'vite';
+import { build, createLogger, createServer, resolveConfig } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSourcePins } from '../src/default-sources.ts';
 import {
-  archiveOf, buildDefaultSources, defaultSources, defaultSourcesOn, readDefaultSources, treeFiles, treeLibraries, type DefaultSourcesBuild,
+  archiveOf, buildDefaultSources, defaultSources, defaultSourcesOn, libraryFiles, readDefaultSources, treeFiles, treeLibraries, type DefaultSourcesBuild,
 } from '../vite/default-sources.ts';
+import { PYODIDE_ASSETS } from '../vite/pyodide-assets.ts';
 
 const APP = new URL('..', import.meta.url).pathname;
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -39,6 +44,15 @@ function write(files: Record<string, string>): void {
 }
 
 const PYPROJECT = (name: string, version: string) => `[project]\nname = "microquant-${name}"\nversion = "${version}"\n\n[tool.bricks]\nname = "${name}"\n`;
+
+// A library's file as the assets' build writes it, with one brick
+const LIBRARY_FILE = (name: string, version: string, language?: string) => `${JSON.stringify({
+  bricks: [{ info: { metadata: { inputs: [], outputs: [] } }, path: 'txt.upper' }], distribution: `microquant-${name}`, name, package: name, version,
+  ...(language !== undefined && { language }),
+})}\n`;
+
+// Whether the Pyodide host's assets are built here, whose libraries' files the real archives hold
+const ASSETS_BUILT = existsSync(join(PYODIDE_ASSETS, 'libraries', 'index.json'));
 
 describe('the switch', () => {
   it('is off unless APP_DEFAULT_SOURCES is on, and refuses anything else', () => {
@@ -100,6 +114,100 @@ describe("a default source's archive", () => {
   });
 });
 
+describe("a default source's libraries' files", () => {
+  it("are the assets' own, byte for byte, at .dagboard/libraries/<name>.json", () => {
+    write({ 'assets/libraries/examples.json': LIBRARY_FILE('examples', '1.4.3'), 'assets/libraries/rexamples.json': LIBRARY_FILE('rexamples', '1.4.3', 'r') });
+    const files = libraryFiles(join(root, 'assets', 'libraries'), ['examples', 'rexamples'], 'library/v1.4.3');
+    expect([...files.keys()]).toEqual(['.dagboard/libraries/examples.json', '.dagboard/libraries/rexamples.json']);
+    expect(new TextDecoder().decode(files.get('.dagboard/libraries/rexamples.json'))).toBe(LIBRARY_FILE('rexamples', '1.4.3', 'r'));
+  });
+
+  it("are refused where the assets have none of a library, or another library's or release's, as assets built from another tree", () => {
+    write({ 'assets/libraries/examples.json': LIBRARY_FILE('examples', '1.4.2'), 'assets/libraries/other.json': LIBRARY_FILE('examples', '1.4.3') });
+    const folder = join(root, 'assets', 'libraries');
+    expect(() => libraryFiles(folder, ['brickutils'], 'library/v1.4.3')).toThrow(/has no file of the library brickutils, which a default source holds: build them again/);
+    expect(() => libraryFiles(folder, ['examples'], 'library/v1.4.3')).toThrow(/is the file of examples at library\/v1\.4\.2, not of examples at library\/v1\.4\.3/);
+    expect(() => libraryFiles(folder, ['other'], 'library/v1.4.3')).toThrow(/is the file of examples at library\/v1\.4\.3, not of other/);
+  });
+
+  it("go in each archive, which the monoserver lists the libraries' bricks from, and in none where the assets aren't built, which the build says", async () => {
+    write({
+      'libs/py/brickutils/pyproject.toml': PYPROJECT('brickutils', '1.4.3'), 'libs/py/brickutils/brickutils/txt/upper.py': 'def handle(x):\n    return x\n',
+      'libs/examples/py/pyproject.toml': PYPROJECT('examples', '1.4.3'), 'libs/examples/py/examples/txt/upper.py': 'def handle(x):\n    return x\n',
+      'libs/examples/r/DESCRIPTION': 'Package: rexamples\nVersion: 1.4.3\n', 'libs/examples/r/inst/bricks/txt/upper.R': 'handle <- function(x) toupper(x)\n',
+      'assets/libraries/index.json': '["brickutils","examples","rexamples"]\n', 'assets/libraries/brickutils.json': LIBRARY_FILE('brickutils', '1.4.3'),
+      'assets/libraries/examples.json': LIBRARY_FILE('examples', '1.4.3'), 'assets/libraries/rexamples.json': LIBRARY_FILE('rexamples', '1.4.3', 'r'),
+      'default-sources.json': JSON.stringify({
+        format: 'default-sources/1', archives: { url: 'default-sources/', fetch: 'precache' },
+        sources: [
+          { name: 'brickutils', title: 'brickutils', repo: 'github.com/example/brickutils', tree: ['py/brickutils'] },
+          { name: 'examples', title: 'Samples', repo: 'github.com/example/samples', tree: ['examples'] },
+        ],
+      }),
+    });
+    const inputs = { file: join(root, 'default-sources.json'), root: join(root, 'libs') };
+    const built = buildDefaultSources({ ...inputs, assets: join(root, 'assets') });
+    expect(built.withoutLibraries).toBeUndefined();
+    const [brickutils, examples] = built.sources;
+    expect(Object.keys(unzipSync(brickutils!.bytes))).toEqual([
+      '.dagboard/libraries/brickutils.json', 'py/brickutils/brickutils/txt/upper.py', 'py/brickutils/pyproject.toml',
+    ]);
+    const files = unzipSync(examples!.bytes);
+    expect(Object.keys(files)).toEqual([
+      '.dagboard/libraries/examples.json', '.dagboard/libraries/rexamples.json', 'examples/py/examples/txt/upper.py', 'examples/py/pyproject.toml',
+      'examples/r/DESCRIPTION', 'examples/r/inst/bricks/txt/upper.R',
+    ]);
+    expect(new TextDecoder().decode(files['.dagboard/libraries/examples.json'])).toBe(LIBRARY_FILE('examples', '1.4.3'));
+
+    const pins = built.sources.map(({ define: { path, ...pin } }) => ({ ...pin, url: `https://app.example/${path}` }));
+    const fetch = async (url: string) => new Response(built.sources.find(({ define }) => url.endsWith(define.path))!.bytes as Uint8Array<ArrayBuffer>);
+    const library = await defaultSourcesLibrary([], pins, { fetch, runtime: PYODIDE_PYTHON.id!, languages: { r: WEBR_R.id! }, onError: (_, err) => { throw err; } });
+    expect(library.map(({ library: name, path, info }) => `${name}/${path} ${info.metadata!.runtimeEnvId!.name}`)).toEqual([
+      'brickutils/txt.upper pyodide', 'examples/txt.upper pyodide', 'rexamples/txt.upper r',
+    ]);
+    // And the Python libraries' packages, which every Python worker gets, and the R library, which every R worker gets
+    const { packages, rLibraries } = await defaultSourcesCode([], pins, { fetch, runtime: PYODIDE_PYTHON.id!, languages: { r: WEBR_R.id! }, onError: (_, err) => { throw err; } });
+    expect(packages.map(({ path }) => path)).toEqual(['brickutils/txt/upper.py', 'examples/txt/upper.py']);
+    expect(rLibraries).toEqual([{ name: 'rexamples', version: '1.4.3', packages: [], sources: [], bricks: [{ path: 'txt.upper', code: 'handle <- function(x) toupper(x)\n' }] }]);
+
+    const without = buildDefaultSources({ ...inputs, assets: join(root, 'none') });
+    expect(without.withoutLibraries).toMatch(/has no libraries' files, so the default sources' archives hold none/);
+    expect(without.sources.flatMap(({ bytes }) => Object.keys(unzipSync(bytes))).filter((path) => path.startsWith('.dagboard/'))).toEqual([]);
+  });
+
+  it.skipIf(!ASSETS_BUILT)("give, in the real archives, each Python library's package, without its tests or the modules a browser can't run, with its data files", async () => {
+    const built = buildDefaultSources();
+    const pins = built.sources.map(({ define: { path, ...pin } }) => ({ ...pin, url: `https://app.example/${path}` }));
+    const fetch = async (url: string) => new Response(built.sources.find(({ define }) => url.endsWith(define.path))!.bytes as Uint8Array<ArrayBuffer>);
+    const { packages } = await defaultSourcesCode([], pins, { fetch, runtime: PYODIDE_PYTHON.id!, languages: { r: WEBR_R.id! }, onError: (_, err) => { throw err; } });
+    const paths = packages.map(({ path }) => path);
+    expect(new Set(paths.map((path) => path.split('/')[0]))).toEqual(new Set(['brickutils', 'examples']));
+    expect(paths).toEqual(expect.arrayContaining(['brickutils/__init__.py', 'examples/__init__.py', 'examples/stats/ols.py', 'examples/data/positions.csv']));
+    expect(paths.filter((path) => path.includes('/tests/') || path.endsWith('_test.py') || path.includes('__pycache__'))).toEqual([]);
+    expect(paths.filter((path) => path.startsWith('examples/feeds/yfinance'))).toEqual([]);
+  }, 60_000);
+
+  it.skipIf(!ASSETS_BUILT)("give, in the real archives, each R library as the tree's folder gives it to the webR host's assets", async () => {
+    const built = buildDefaultSources();
+    const pins = built.sources.map(({ define: { path, ...pin } }) => ({ ...pin, url: `https://app.example/${path}` }));
+    const fetch = async (url: string) => new Response(built.sources.find(({ define }) => url.endsWith(define.path))!.bytes as Uint8Array<ArrayBuffer>);
+    const { rLibraries } = await defaultSourcesCode([], pins, { fetch, runtime: PYODIDE_PYTHON.id!, languages: { r: WEBR_R.id! }, onError: (_, err) => { throw err; } });
+    expect(rLibraries.map(({ name }) => name)).toEqual(['rexamples']);
+    expect(rLibraries).toEqual(releasedRLibraries());
+  }, 60_000);
+
+  it.skipIf(!ASSETS_BUILT)("are, in the real archives, the files of the assets the build serves, byte for byte", async () => {
+    const built = buildDefaultSources();
+    expect(built.withoutLibraries).toBeUndefined();
+    for (const { define, bytes } of built.sources) {
+      const files = unzipSync(bytes);
+      for (const name of define.libraries) {
+        expect(files[`.dagboard/libraries/${name}.json`], name).toEqual(new Uint8Array(readFileSync(join(PYODIDE_ASSETS, 'libraries', `${name}.json`))));
+      }
+    }
+  }, 60_000);
+});
+
 describe('the default sources the build makes', () => {
   it("are default-sources.json's, from the libraries' folders, whose samples the monoserver reads from the archive", async () => {
     expect(readDefaultSources().archives).toEqual({ url: 'default-sources/', fetch: 'precache' });
@@ -115,7 +223,9 @@ describe('the default sources the build makes', () => {
     expect(paths).toContain('examples/py/pyproject.toml');
     expect(paths).toContain('examples/r/DESCRIPTION');
     expect(paths).toContain('dagboards/index.json');
-    expect(paths.filter((path) => path.includes('__pycache__') || path.split('/').some((part) => part.startsWith('.')))).toEqual([]);
+    // None of the tree's own dot-files: the only one is the libraries' files the build adds, where the assets are built
+    const own = paths.filter((path) => !path.startsWith('.dagboard/libraries/'));
+    expect(own.filter((path) => path.includes('__pycache__') || path.split('/').some((part) => part.startsWith('.')))).toEqual([]);
     expect(Object.keys(unzipSync(brickutils!.bytes))).toContain('py/brickutils/pyproject.toml');
     // The same tree, the same archive
     expect(buildDefaultSources().sources[1]!.define.sha256).toBe(examples!.define.sha256);
@@ -128,9 +238,9 @@ describe('the default sources the build makes', () => {
     const file = join(root, 'default-sources.json');
     const entry = { name: 'examples', title: 'Samples', repo: 'github.com/micro-quant/samples' };
     writeFileSync(file, JSON.stringify({ format: 'default-sources/1', archives: { url: 'https://cdn.example/', fetch: 'precache' }, sources: [] }));
-    expect(() => buildDefaultSources(file, root)).toThrow(/serves them from the app's own hosting for now/);
+    expect(() => buildDefaultSources({ file, root })).toThrow(/serves them from the app's own hosting for now/);
     writeFileSync(file, JSON.stringify({ format: 'default-sources/1', archives: { url: 'default-sources/', fetch: 'first-use' }, sources: [{ ...entry, ref: 'library/v1.4.3', sha256: 'a'.repeat(64) }] }));
-    expect(() => buildDefaultSources(file, root)).toThrow(/names a published release, library\/v1.4.3/);
+    expect(() => buildDefaultSources({ file, root })).toThrow(/names a published release, library\/v1.4.3/);
   });
 });
 
@@ -146,6 +256,20 @@ describe('the plugin', () => {
     await build({ root: join(root, 'app'), configFile: false, logLevel: 'silent', plugins: [defaultSources(made())], build: { outDir: join(root, 'dist') } });
     expect(readdirSync(join(root, 'dist', 'default-sources'))).toEqual(['examples-abababababab.zip']);
     expect(readFileSync(join(root, 'dist', 'default-sources', 'examples-abababababab.zip'), 'utf8')).toBe('zip');
+  });
+
+  it("warns where the archives hold no libraries' files", async () => {
+    mkdirSync(join(root, 'app'));
+    writeFileSync(join(root, 'app', 'index.html'), '<!doctype html><p>app</p>');
+    const logger = createLogger('silent');
+    const warned: string[] = [];
+    logger.warn = (message) => void warned.push(message);
+    const plugin = defaultSources({ ...made(), withoutLibraries: 'no libraries here' });
+    await build({ root: join(root, 'app'), configFile: false, customLogger: logger, plugins: [plugin], build: { outDir: join(root, 'dist'), emptyOutDir: true } });
+    expect(warned).toContain('no libraries here');
+    warned.length = 0;
+    await build({ root: join(root, 'app'), configFile: false, customLogger: logger, plugins: [defaultSources(made())], build: { outDir: join(root, 'dist'), emptyOutDir: true } });
+    expect(warned).toEqual([]);
   });
 
   it('serves each archive in dev under the base, and leaves other paths to the rest', async () => {

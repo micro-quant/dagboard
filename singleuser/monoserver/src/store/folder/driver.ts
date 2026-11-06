@@ -38,6 +38,12 @@
 // A source of bricks and dagboards that the user adds beside the workspace syncs with a driver of
 // its own (sources/synced.ts): a read-only one's only brings the folder's changes in, and none
 // stops for the user's word, since the source's folder is its own.
+//
+// The driver keeps its state, its syncs' order and every write here. Its parts are in driver/:
+// when it syncs on its own (timers.ts), the lock the syncs run under (lock.ts), the browser's
+// reports of the folder's changes (observe.ts), the folder's checks before it's kept (checks.ts),
+// what the device records of it (choice.ts), the status (status.ts), and what a sync asked for by
+// the window says of the review (request.ts).
 
 import type { Registry } from '@bufbuild/protobuf';
 import { Code, RpcError } from '@microquant/contracts/rpc';
@@ -49,25 +55,21 @@ import { IndexedDBDriver, type IndexedDBDriverOptions } from '../indexeddb.ts';
 import { commitMessage } from '../repo/message.ts';
 import { RepoFolder } from '../repo/folder.ts';
 import type { Repos } from '../repo/repos.ts';
-import { DeferredDeviceStore, DEVICE_DATABASE, IndexedDBDeviceStore, type DeviceStore, type FolderChoice } from './device.ts';
-import { access, present, readOnlyFolder, type FolderHandle } from './handles.ts';
+import { DeferredDeviceStore, IndexedDBDeviceStore, type DeviceStore, type FolderChoice } from './device.ts';
+import { checkChosen, checkHistory } from './driver/checks.ts';
+import { chosenDrive, chosenRepo, newChoice, onDevice, type ChosenFolder } from './driver/choice.ts';
+import { webLock } from './driver/lock.ts';
+import { folderObserver, type ObserveFolder } from './driver/observe.ts';
+import { agreedTo, bothRefused, keepRefused, type Agreed } from './driver/request.ts';
+import { folderStatus } from './driver/status.ts';
+import { SYNC_AFTER_COMMIT, SYNC_EVERY, TIMERS, type Timers } from './driver/timers.ts';
+import { access, readOnlyFolder, type FolderHandle } from './handles.ts';
 import { canKeepHistory, commitHistory, type KnownBlob } from './history.ts';
-import { checkFormat, keepsWorkspace, syncFolder, undoSync, type RepoServices, type SyncOptions, type SyncReport } from './sync.ts';
+import { syncFolder, undoSync, type RepoServices, type SyncOptions, type SyncReport } from './sync.ts';
 
-/** How long after a commit the tab syncs, and how often it syncs while it's shown. */
-export const SYNC_AFTER_COMMIT = 1000;
-export const SYNC_EVERY = 30_000;
-
-/** The timers a driver schedules its syncs with. */
-export interface Timers {
-  setTimeout(run: () => void, ms: number): unknown;
-  clearTimeout(timer: unknown): void;
-  setInterval(run: () => void, ms: number): unknown;
-  clearInterval(timer: unknown): void;
-}
-
-/** Watches a folder and the folders in it, calling `changed` on each change, and answers with the stop. */
-export type ObserveFolder = (folder: FolderHandle, changed: () => void) => Promise<() => void>;
+export { webLock } from './driver/lock.ts';
+export type { ObserveFolder } from './driver/observe.ts';
+export { SYNC_AFTER_COMMIT, SYNC_EVERY, type Timers } from './driver/timers.ts';
 
 export interface FolderDriverOptions extends IndexedDBDriverOptions {
   /** The working copy, which every read and commit goes to. Default: IndexedDB's driver, on the three options above. */
@@ -108,9 +110,6 @@ export interface FolderDriverOptions extends IndexedDBDriverOptions {
    */
   review?: boolean;
 }
-
-// What the user said of the status's review: they agreed to it, or keep the working copy's side
-type Agreed = Pick<SyncOptions, 'confirmed' | 'keep'>;
 
 export class FolderDriver implements StorageDriver {
   private readonly copy: StorageDriver;
@@ -227,20 +226,12 @@ export class FolderDriver implements StorageDriver {
     if (choice === undefined) {
       return { location: 'browser' };
     }
-    const { drive, repo, lastSync, conflicts, skipped, missing, upgrade, history, review, undo } = choice;
     const folder = this.folderOf(choice);
     const allowed = folder === undefined ? 'prompt' : await access(folder).catch(() => 'prompt' as const);
     // A folder on the device whose `.git` is the user's own, which the app leaves alone
     const ownGit = allowed === 'granted' && folder !== undefined && onDevice(choice) && !this.readOnly
       && !(await canKeepHistory(folder).catch(() => true));
-    return {
-      location: 'folder', folder: drive?.name ?? (repo && `${repo.host}/${repo.path}`) ?? folder?.name ?? '',
-      ...(drive !== undefined && { drive: drive.drive }), ...(repo !== undefined && { repo }),
-      access: allowed, ...(lastSync !== undefined && { lastSync }),
-      conflicts, skipped, ...(missing && { missing: true }), ...(upgrade === 'ask' && { upgrade: true }), ...(review !== undefined && { review }),
-      ...(undo !== undefined && { undo: { at: undo.at, deleted: undo.deleted, replaced: undo.replaced } }),
-      ...(history && !ownGit && { history: true }), ...(ownGit && { ownGit: true }),
-    };
+    return folderStatus(choice, folder, allowed, ownGit);
   }
 
   /** The folder on the device the workspace is kept in too, or undefined when it's in the browser only, or in a drive. */
@@ -284,7 +275,7 @@ export class FolderDriver implements StorageDriver {
     if (opened === undefined) {
       return Promise.reject(new RpcError(Code.FAILED_PRECONDITION, "This app can't keep the workspace in a cloud drive"));
     }
-    return this.choose(this.reading(opened), { drive: { drive: folder.drive, id: folder.id, name: folder.name } });
+    return this.choose(this.reading(opened), chosenDrive(folder));
   }
 
   /**
@@ -297,7 +288,7 @@ export class FolderDriver implements StorageDriver {
     if (opened === undefined) {
       return Promise.reject(new RpcError(Code.FAILED_PRECONDITION, `This app can't keep the workspace in a repo on ${repo.host}`));
     }
-    return this.choose(opened, { repo: { host: repo.host, path: repo.path, branch: repo.branch } });
+    return this.choose(opened, chosenRepo(repo));
   }
 
   /**
@@ -316,12 +307,7 @@ export class FolderDriver implements StorageDriver {
         throw new RpcError(Code.FAILED_PRECONDITION, 'The workspace is kept in no folder on this device, whose git history the app could keep');
       }
       if (history) {
-        if ((await access(folder)) !== 'granted') {
-          throw new RpcError(Code.PERMISSION_DENIED, `The app may not read the folder ${folder.name}`);
-        }
-        if (!(await canKeepHistory(folder))) {
-          throw new RpcError(Code.FAILED_PRECONDITION, `The folder ${folder.name} has a git repo of its own, which the app leaves alone`);
-        }
+        await checkHistory(folder);
       }
       this.blobs.clear();
       await this.device.update({ history });
@@ -345,8 +331,9 @@ export class FolderDriver implements StorageDriver {
    * working copy's content stops again, as the scheduled syncs do.
    */
   sync(request: SyncFolderRequest = {}): Promise<SyncReport | undefined> {
-    if (request.confirm === true && request.keep === true) {
-      return Promise.reject(new RpcError(Code.INVALID_ARGUMENT, 'A sync either confirms the review or keeps the browser\'s versions, not both'));
+    const refused = bothRefused(request);
+    if (refused !== undefined) {
+      return Promise.reject(refused);
     }
     return this.exclusive(async () => {
       let choice = await this.device.folder();
@@ -366,10 +353,11 @@ export class FolderDriver implements StorageDriver {
         return this.undoWith(choice, folder);
       }
       const { review } = choice;
-      if (request.keep === true && review?.first !== undefined && review.first.another === undefined) {
-        throw new RpcError(Code.FAILED_PRECONDITION, `The first sync with ${folder.name} keeps all of this browser's work already: continue or cancel it`);
+      const keepRefusal = keepRefused(request, review, folder.name);
+      if (keepRefusal !== undefined) {
+        throw keepRefusal;
       }
-      return this.syncWith(choice, folder, review && (request.confirm === true ? { confirmed: review } : request.keep === true ? { keep: review } : {}));
+      return this.syncWith(choice, folder, agreedTo(request, review));
     });
   }
 
@@ -413,19 +401,10 @@ export class FolderDriver implements StorageDriver {
   }
 
   // Keeps the workspace in `folder` too, as `choice` names it, once the checks of `use` pass
-  private choose(folder: FolderHandle, named: Pick<FolderChoice, 'handle' | 'drive' | 'repo'>, history = false): Promise<SyncReport> {
+  private choose(folder: FolderHandle, named: ChosenFolder, history = false): Promise<SyncReport> {
     return this.exclusive(async () => {
-      if ((await access(folder)) !== 'granted') {
-        throw new RpcError(Code.PERMISSION_DENIED, `The app may not read and write the folder ${folder.name}`);
-      }
-      await present(folder);
-      if (!(await keepsWorkspace(folder))) {
-        throw new RpcError(Code.FAILED_PRECONDITION, `The folder ${folder.name} has other files, and no workspace: choose an empty folder, or one that keeps a workspace`);
-      }
-      await checkFormat(folder);
-      const choice: FolderChoice = {
-        ...named, chosen: this.now().toISOString(), conflicts: 0, skipped: 0, ...(history && (await canKeepHistory(folder)) && { history: true }),
-      };
+      await checkChosen(folder);
+      const choice = newChoice(named, this.now(), history && (await canKeepHistory(folder)));
       this.blobs.clear();
       await this.device.choose(choice);
       return this.syncWith(choice, folder);
@@ -627,9 +606,6 @@ export class FolderDriver implements StorageDriver {
   }
 }
 
-// Whether the choice is a folder on the device, rather than one in a drive or a repo's branch
-const onDevice = (choice: FolderChoice): boolean => choice.handle !== undefined && choice.drive === undefined && choice.repo === undefined;
-
 const NO_REPO: RepoServices = {
   appLibraries: () => [],
   lock: async () => ({ libraries: [], runtimes: [] }),
@@ -637,42 +613,3 @@ const NO_REPO: RepoServices = {
     throw new RpcError(Code.UNIMPLEMENTED, 'no runtime reads the folder\'s bricks');
   },
 };
-
-const TIMERS: Timers = {
-  setTimeout: (run, ms) => setTimeout(run, ms),
-  clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
-  setInterval: (run, ms) => setInterval(run, ms),
-  clearInterval: (timer) => clearInterval(timer as ReturnType<typeof setInterval>),
-};
-
-/** A Web Lock for a folder's syncs on the device, the workspace's by default, or a queue in this tab where the browser has no Web Locks. */
-export function webLock(name = `${DEVICE_DATABASE}/sync`): <T>(task: () => Promise<T>) => Promise<T> {
-  const locks = globalThis.navigator?.locks;
-  if (locks !== undefined) {
-    return async (task) => locks.request(name, task);
-  }
-  let tail: Promise<unknown> = Promise.resolve();
-  return (task) => {
-    const run = tail.then(task);
-    tail = run.catch(() => {});
-    return run;
-  };
-}
-
-// FileSystemObserver, which only some Chromium releases have, and TypeScript doesn't know yet
-interface FileSystemObserverLike {
-  observe(handle: FolderHandle, options: { recursive: boolean }): Promise<void>;
-  disconnect(): void;
-}
-
-function folderObserver(): ObserveFolder | null {
-  const Observer = (globalThis as { FileSystemObserver?: new (callback: () => void) => FileSystemObserverLike }).FileSystemObserver;
-  if (Observer === undefined) {
-    return null;
-  }
-  return async (folder, changed) => {
-    const observer = new Observer(() => changed());
-    await observer.observe(folder, { recursive: true });
-    return () => observer.disconnect();
-  };
-}

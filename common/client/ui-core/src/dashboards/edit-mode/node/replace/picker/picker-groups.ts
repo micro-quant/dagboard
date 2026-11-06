@@ -1,6 +1,5 @@
 // The picker's groups: Other versions, Your own copy and Every other brick, each left out
 // when it's empty, and which brick or version the user picks from them.
-import { orgLabel } from '@microquant/contracts/names';
 import { t } from '@microquant/model/core/i18n/locale';
 import type { FunctionNode } from '@microquant/model/dashboards/types/DashboardWrapper';
 
@@ -15,7 +14,7 @@ import {
 const GIT = 'git:';
 // A line that says how the check of a git brick's library's versions went, which can't be picked
 const STATUS = '__none__';
-// Your own copy's line for a brick another org shares, which can't be picked
+// Your own copy's line for a run-only brick, which can't be picked
 const NO_COPY = '__no-copy__';
 
 export interface PickerItem {
@@ -79,15 +78,9 @@ export function pickerGroups(
       group: t('Your own copy'),
       items: [
         ...own.map(brickItem),
-        ...(options.sharedBy === undefined
+        ...(options.noCopy === undefined
           ? []
-          : [
-              {
-                value: NO_COPY,
-                label: t('No copy to make: {org} shares this brick to run, not its code', { org: orgLabel(options.sharedBy) }),
-                disabled: true,
-              },
-            ]),
+          : [{ value: NO_COPY, label: options.noCopy, disabled: true }]),
       ],
     },
     { group: t('Every other brick'), items: others.map(brickItem) },

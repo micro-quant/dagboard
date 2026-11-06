@@ -38,6 +38,8 @@ export function device(): Device {
 export interface Tab extends Workspace {
   driver: FolderDriver;
   timers: ManualTimers;
+  /** Resolves once the syncs the tab's timers started, and any the device's other tabs run, are done. */
+  settled(): Promise<void>;
   /** The driver's use, useDrive and useRepo, with the first sync's review continued: the report of the sync that did it. */
   use(folder: FolderHandle, options?: { history?: boolean }): Promise<SyncReport>;
   useDrive(folder: DriveFolderRef<StorageDrive>): Promise<SyncReport>;
@@ -66,7 +68,7 @@ export function tab(on: Device, clock: Clock, options: Partial<FolderDriverOptio
   });
   const ws = workspace({ driver, now: clock.now });
   return {
-    ...ws, driver, timers,
+    ...ws, driver, timers, settled: () => on.lock.idle(),
     use: (folder, options) => continued(driver, driver.use(folder, options)),
     useDrive: (folder) => continued(driver, driver.useDrive(folder)),
     useRepo: (repo) => continued(driver, driver.useRepo(repo)),

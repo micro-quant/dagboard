@@ -11,7 +11,7 @@ import { leavable } from '@microquant/app-shell/leaving.ts';
 import { shellRoutes } from '@microquant/app-shell/routes/shell-routes.ts';
 import SidebarLayout, { SIDEBAR_LAYOUT } from '@microquant/app-shell/sidebar/SidebarLayout.tsx';
 import { HANDOFF_PATH } from '@microquant/contracts/handoff';
-import { encodedPath, isOwn, refOfRoute, routeFor, type Ref } from '@microquant/contracts/names';
+import { encodedPath, isOwn, refOfRoute, type Ref } from '@microquant/contracts/names';
 import { CommonLoadingScreen } from '@microquant/ui-core/core/common/common-loaders/CommonLoadingScreen.tsx';
 import useLayoutStore from '@microquant/ui-core/core/hooks/useLayoutStore.ts';
 import MainLayout from '@microquant/ui-core/core/layouts/main-layout/MainLayout.tsx';
@@ -42,7 +42,7 @@ import { appQueryClient as queryClient } from './query-client.ts';
 import { receiveHandOff } from './handoff.ts';
 import { SampleError } from './SampleError.tsx';
 import { importSample, sampleDagboard, samplesQueryOptions } from './samples.ts';
-import { APP_LINKS, APP_SCOPE, brickIdOf, brickIdOfRef } from './scope.ts';
+import { APP_LINKS, APP_SCOPE, brickIdOf, brickIdOfRef, brickPageOf, movedBrickPage } from './scope.ts';
 
 /** What the router gives every route's loader. */
 export interface RouterContext {
@@ -291,14 +291,21 @@ async function loadBrick(context: RouterContext, ref: Ref | undefined) {
 
 // A brick's page: the user's own at /bricks/<name>, a new one at /bricks/_new, a built-in at
 // /microquant/<library>/bricks/<module.path>, and another bucket's at /<bucket>/bricks/[<environment>/]<path>,
-// such as a source's the user added beside the workspace. A new one's kind, such as
-// /bricks/_new?kind=link, starts it from that kind's template.
+// such as a source's the user added beside the workspace, or a default source's library's. A
+// built-in's page whose library is a default source's redirects there, with its query. A new
+// one's kind, such as /bricks/_new?kind=link, starts it from that kind's template.
 const brickPage = (path: 'bricks/$' | '$space/bricks/$' | '$owner/$space/bricks/$') =>
   createRoute({
     path,
     getParentRoute: () => withSidebar,
     staticData: { rail: true },
     validateSearch: searchParams<{ loadData: string; kind: NewBrickKind }>({ loadData: aString, kind: (value) => (isNewBrickKind(value) ? value : undefined) }),
+    beforeLoad: ({ params, location }) => {
+      const to = movedBrickPage(pageRef('bricks', params as PageParams));
+      if (to !== undefined) {
+        throw redirect({ to, search: location.search, replace: true });
+      }
+    },
     loader: ({ context, params }) => loadBrick(context, pageRef('bricks', params as PageParams)),
     component: lazyRouteComponent(leavable(() => import('@microquant/app-shell/routes/BrickRoute.tsx'))),
   });
@@ -351,7 +358,7 @@ const earlierDagboard = earlierPage('dashboards/$bucket/$dashboardId', ({ bucket
   APP_LINKS.storedDashboard(APP_SCOPE.org, bucket, dashboardId));
 const earlierBrick = earlierPage('functions/$', ({ _splat = '' }) => {
   try {
-    return routeFor(brickIdOf(_splat));
+    return brickPageOf(brickIdOf(_splat));
   } catch {
     return undefined;
   }

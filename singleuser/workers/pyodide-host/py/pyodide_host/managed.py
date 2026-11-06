@@ -8,6 +8,11 @@ the environment lists for the release's libraries, and a git library's that Star
 bring in its pyproject.toml (use_start_library). A temporary brick's code, the workspace's own,
 may import any allow-listed package.
 
+The worker loads no package of the lock for a module that Start's packages hold
+(use_start_packages), such as a default library whose package the app gives from its source's
+archive: the module imports from those files, and the lock's wheel of the same library stays
+unloaded.
+
 The rules in use are this module's `environment`, None until both the environment and the lock
 are given, when nothing bounds what a brick imports."""
 
@@ -55,6 +60,8 @@ class Environment:
             for module in lock[name].get("imports", []):
                 self.packages.setdefault(module, name)
         self.libraries = {library: set(declared) for library, declared in environment["libraries"].items()}
+        # The top-level modules that Start's packages hold, which no package of the lock gives
+        self.provided: set[str] = set()
 
     def closure(self, names: Iterable[str]) -> set[str]:
         """The packages `names` and what they depend on, those the lock has, but those it never holds."""
@@ -92,7 +99,10 @@ class Environment:
 
     def loadable(self, module: str) -> bool:
         """Whether the worker may load what gives `module`: a library's wheel, a package of the base or
-        the allow-list, or no package."""
+        the allow-list, or no package. Not for a module that Start's packages hold, which imports
+        from their files."""
+        if module in self.provided:
+            return False
         package = self.packages.get(module)
         return package is None or module in self.libraries or package in self.base_packages or package in self.optional
 
@@ -103,6 +113,8 @@ environment: Environment | None = None
 environment_json: dict[str, Any] | None = None
 # The library that Start's packages bring, and what it declares
 start_library: tuple[str, list[str]] | None = None
+# The top-level modules that Start's packages hold
+start_modules: frozenset[str] = frozenset()
 
 
 def use_environment(text: str) -> None:
@@ -118,6 +130,7 @@ def use_lock(text: str) -> None:
     global environment
     if environment_json is not None:
         environment = Environment(environment_json, json.loads(str(text)))
+        environment.provided = set(start_modules)
         if start_library is not None:
             environment.declare(*start_library)
 
@@ -129,6 +142,15 @@ def use_start_library(library: tuple[str, list[str]]) -> None:
     if environment is not None:
         environment.declare(*library)
     start_library = library
+
+
+def use_start_packages(modules: Iterable[str]) -> None:
+    """Takes the top-level modules that Start's packages hold, whose packages in the lock the
+    worker then doesn't load."""
+    global start_modules
+    start_modules = frozenset(start_modules | set(modules))
+    if environment is not None:
+        environment.provided = set(start_modules)
 
 
 def use_environment_file() -> None:

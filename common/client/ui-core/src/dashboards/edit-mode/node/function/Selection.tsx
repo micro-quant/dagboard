@@ -29,6 +29,7 @@ import {
   BRICK_KINDS,
   brickKindOf,
   functionNameToInfo,
+  isLibraryBrick,
   newFunctionPage,
   runtimeName,
   type BrickKind,
@@ -42,7 +43,7 @@ const MAKE_LINK_BRICK = 'Make a Link Brick';
 /**
  * The bricks a dagboard in `own`'s bucket may use, where the backend has sources side by side:
  * its own source's, the browser workspace's being the private bucket's, and the app's
- * libraries'. Every brick, where `own` is undefined.
+ * libraries', those the scope names short among them. Every brick, where `own` is undefined.
  */
 export function bricksFor(
   items: FunctionsMetadataJson['items'],
@@ -53,7 +54,7 @@ export function bricksFor(
   return Object.fromEntries(
     Object.entries(items).filter(
       ([id]) =>
-        functionNameToInfo(id, scope).type === 'permanent' ||
+        isLibraryBrick(functionNameToInfo(id, scope), scope) ||
         isOwnBrick(id, own, scope)
     )
   );
@@ -61,8 +62,8 @@ export function bricksFor(
 
 /**
  * Whether the brick `id` is of the source of the bucket `own`: one of a source the user added in
- * its namespace's bucket, and the workspace's in the private bucket. A library's isn't, and nor is
- * an id that names no brick.
+ * its namespace's bucket, and the workspace's in the private bucket. A library's isn't, whichever
+ * form its id has, and nor is an id that names no brick.
  */
 export function isOwnBrick(id: string, own: string, scope: Scope): boolean {
   let fnInfo: FunctionInfo;
@@ -71,9 +72,10 @@ export function isOwnBrick(id: string, own: string, scope: Scope): boolean {
   } catch {
     return false;
   }
+  if (isLibraryBrick(fnInfo, scope)) return false;
   return fnInfo.type === 'source'
     ? fnInfo.bucket === own
-    : fnInfo.type !== 'permanent' && own === scope.privateBucket;
+    : own === scope.privateBucket;
 }
 
 /** A new function node of the brick `functionId`, whose metadata is `metadata`, with no fixtures. */
@@ -141,7 +143,7 @@ export function linkBricksIn(
 ): { own: boolean; library: boolean } {
   const links = Object.entries(items || {})
     .filter(([, metadata]) => brickKindOf(metadata) === 'link')
-    .map(([id]) => functionNameToInfo(id, scope).type === 'permanent');
+    .map(([id]) => isLibraryBrick(functionNameToInfo(id, scope), scope));
   return { own: links.includes(false), library: links.includes(true) };
 }
 

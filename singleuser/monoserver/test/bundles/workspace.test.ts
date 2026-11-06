@@ -914,6 +914,18 @@ describe('a bundle from outside', () => {
     expect(await target.bundles.import(bytes, 'skip', { source: 'shared.zip' })).not.toHaveProperty('untrusted');
   });
 
+  it("imported untrusted, names a default source's library's bricks in its preview as the app does, and writes nothing", async () => {
+    const bytes = await (await sample()).bundles.export(['D1']);
+    const target = workspace({ shortLibraries: ['examples'] });
+    const before = await contents(target);
+    const { untrusted } = await target.bundles.import(bytes, 'skip', { untrusted: true });
+    expect(await contents(target)).toEqual(before);
+    expect(functionIds(untrusted!.dagboards[0]!.dagboard)).toEqual(['_private/double', 'examples/math.sqrt', 'test.shared/examples/upper']);
+    expect(untrusted!.libraryBricks).toEqual(['examples/math.sqrt']);
+    // The files are the bundle's, as the repo layout writes them
+    expect(untrusted!.files.find(({ kind }) => kind === 'dagboard')!.text).toBe(decode(filesOf(bytes).get('dagboards/D1.dgb')));
+  });
+
   it("imported untrusted from format 1, shows each dagboard's file as the repo layout writes it, and runs no brick that lacks its metadata", async () => {
     const one = await formatOne(await sample());
     const target = workspace();

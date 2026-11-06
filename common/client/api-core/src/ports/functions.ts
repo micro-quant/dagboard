@@ -1,4 +1,4 @@
-// The bricks: the catalogue of an org's, code that isn't saved yet, and the bricks other orgs share.
+// The bricks: the catalogue of an org's, and code that isn't saved yet.
 
 import type {
   FunctionInfoJson, FunctionMetadataJson, FunctionResponseJson, FunctionsMetadataJson,
@@ -38,13 +38,4 @@ export interface UnsavedCode {
   code: string;
   /** The brick it's an edit of, if any, which the backend's logs name and runCode's response carries. */
   functionId?: string;
-}
-
-/**
- * The bricks that orgs share with the user from outside their own orgs: those of the
- * dagboards shared with them, which they may run but not read. Only the multi-user edition has them.
- */
-export interface SharedBricks {
-  /** Their metadata, by function id, with none of their code. */
-  list(): Promise<FunctionsMetadataJson>;
 }

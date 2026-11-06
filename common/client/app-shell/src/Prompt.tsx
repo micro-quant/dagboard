@@ -1,7 +1,8 @@
 // The prompt: what the user wants to dagboard, which Go hands to the assistant. It
 // comes in two sizes, large on the first visit's welcome and one line above the dagboards' list,
 // with a bare + that adds a file, and an up arrow, which is Go. Enter is Go too, and Shift+Enter
-// starts a new line. Go opens a new dagboard, a draft until it's saved, with the assistant's panel
+// starts a new line. Go before the AI's status is read sends once it's read, unless the prompt
+// changed meanwhile. Go opens a new dagboard, a draft until it's saved, with the assistant's panel
 // open, and asks the assistant there, which builds and saves it. With a file, added from
 // the + or dropped on the prompt, Go converts it there instead, as ui-core's conversion does, with
 // the text as its prompt: the panel shows the question with its files, the conversion's steps, then
@@ -131,7 +132,9 @@ export function Prompt({ size, suggestions }: PromptProps) {
   // Why the conversion wouldn't take the files, or the repo, if it wouldn't
   const problem = problemOfFiles(files, limits, repo);
   const converts = files.length > 0 || repo !== '';
-  const ready = (text.trim() !== '' || converts) && problem === undefined && linked !== undefined;
+  // Something to send, which Go takes while the AI's status is read too, and sends once it is
+  const sendable = (text.trim() !== '' || converts) && problem === undefined;
+  const ready = sendable && linked !== undefined;
   // The suggestion shown, while the prompt is empty, which is the placeholder too
   const suggestion = large && text === '' && !converts ? suggestions?.[shown] : undefined;
 
@@ -199,6 +202,25 @@ export function Prompt({ size, suggestions }: PromptProps) {
     void openDraft(question).then(() => openLinkAiDialog({ ...linkFirstLabels(), onLinked: () => setText(''), onDismiss: exploreSamples }));
   };
 
+  // A Go or an Enter before the AI's status is read, as on a first visit, whose home shows before
+  // the monoserver's worker has read it, sends once it's read, unless the prompt changed meanwhile
+  const sendOnStatus = useRef(false);
+  useEffect(() => {
+    sendOnStatus.current = false;
+  }, [text, files, repo]);
+  useEffect(() => {
+    if (linked !== undefined && sendOnStatus.current) {
+      sendOnStatus.current = false;
+      go();
+    }
+    // Only the status decides when: go is new at each render
+  }, [linked]);
+
+  const send = () => {
+    sendOnStatus.current = sendable && linked === undefined;
+    go();
+  };
+
   // Text from a hand-off, once the AI's status is read. The store's, rather than this render's, so
   // StrictMode's second run finds it taken
   useEffect(() => {
@@ -225,7 +247,7 @@ export function Prompt({ size, suggestions }: PromptProps) {
     // Shift+Enter is a new line, and Enter while an input method composes a word is the word's
     if (isSubmitEnter(event) && !event.shiftKey) {
       event.preventDefault();
-      go();
+      send();
     }
   };
 
@@ -342,15 +364,15 @@ export function Prompt({ size, suggestions }: PromptProps) {
       )
     );
   // Grey until there's something to send
-  const send = (
+  const goButton = (
     <ActionIcon
       variant="filled"
       color={goColor}
       size={large ? 44 : 36}
       radius={large ? 12 : 10}
       aria-label={t('Go')}
-      disabled={!ready}
-      onClick={go}
+      disabled={!sendable}
+      onClick={send}
     >
       <CustomIconWrapper icon="tabler:arrow-up" size={large ? 'md' : 'sm'} />
     </ActionIcon>
@@ -423,7 +445,7 @@ export function Prompt({ size, suggestions }: PromptProps) {
           {chips}
           <Group justify="space-between" mt={8}>
             {add}
-            {send}
+            {goButton}
           </Group>
         </Paper>
       ) : (
@@ -431,7 +453,7 @@ export function Prompt({ size, suggestions }: PromptProps) {
           <Group gap="xs" wrap="nowrap" align="center">
             {add}
             {input}
-            {send}
+            {goButton}
           </Group>
           {chips}
         </Paper>

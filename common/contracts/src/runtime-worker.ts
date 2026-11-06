@@ -216,12 +216,42 @@ export interface StartRuntimeWorker {
    */
   interrupt?: Uint8Array;
   /**
-   * The Python files of a brick library that the runtime doesn't ship, such as a git library's at
+   * The Python files of the brick libraries that the runtime imports from them rather than from
+   * its own packages, such as the app's default libraries' packages and a git library's files at
    * the commit the worker runs, which the runtime puts first on its import path before any
-   * brick runs, so a brick imports its library's other modules. A path outside that folder fails
-   * Start with INVALID_ARGUMENT.
+   * brick runs, so a brick imports its library's other modules. The runtime loads none of its
+   * own packages for a top-level module these files hold, such as a library's wheel. A path
+   * outside that folder fails Start with INVALID_ARGUMENT.
    */
   packages?: PackageFile[];
+  /**
+   * The R brick libraries that an R runtime attaches before any brick runs, in place of its own
+   * libraries of the same names, such as the app's default R libraries from their archives. A
+   * runtime that runs no R leaves them alone. A value that isn't a list of R libraries fails Start
+   * with INVALID_ARGUMENT.
+   */
+  rLibraries?: RLibrary[];
+}
+
+/**
+ * An R library of bricks, an R package, as a runtime attaches it: its package code, which its
+ * bricks call, and its bricks' code.
+ */
+export interface RLibrary {
+  /** Its package's name, which the app calls it too, such as rexamples. */
+  name: string;
+  /** Its package's version, from its DESCRIPTION. */
+  version: string;
+  /**
+   * The packages its bricks may load, as its DESCRIPTION's Depends and Imports name them, without R
+   * itself, such as stats and survival: the runtime refuses a brick's load of any other package of
+   * the managed R environment.
+   */
+  packages: string[];
+  /** R/'s files, such as R/series.R, in the order R collates them. */
+  sources: { path: string; text: string }[];
+  /** Each brick's module path, its file's path under inst/bricks/ with dots, such as ts.stl, and its code. */
+  bricks: { path: string; code: string }[];
 }
 
 /** A package's file, as a worker gets it with Start. */

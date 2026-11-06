@@ -15,7 +15,9 @@
 // org's buckets, such as mq-init's fixtures name, are the workspace's. A dagboard saved into a source names
 // that source's bricks as their stored ids, `_private/<name>` in its store, pins a git source's to
 // its commit, and is refused with CROSS_SOURCE when it uses another plain-file source's;
-// one read from it names them `<namespace>/<name>`. Once dagboards are saved or deleted, the git
+// one read from it names them `<namespace>/<name>`. With default sources, a dagboard of any source
+// reads with their libraries' bricks as `<library>/<module.path>`, and is saved with their stored
+// ids, `_root.lib/<library>/<module.path>`. Once dagboards are saved or deleted, the git
 // libraries' commits that none pins any more are dropped.
 // Saving or deleting a dagboard in a source the app may not write is refused with READ_ONLY_SOURCE.
 // A listing of every bucket, `*`, as the app's dagboards' list asks for, lists every source's that

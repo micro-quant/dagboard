@@ -74,13 +74,15 @@ export interface WorkspaceOptions {
   now?: () => Date;
   /** How the bundles push to the git hosts. Default: the global fetch. */
   git?: GitHostsOptions;
+  /** The libraries whose bricks the app names `<library>/<module.path>`, as a default source's. Default: none. */
+  shortLibraries?: string[];
 }
 
 /** An empty workspace, or another tab's on the same database. */
-export function workspace({ indexedDB = new IDBFactory(), driver, library = LIBRARY, now, git }: WorkspaceOptions = {}): Workspace {
+export function workspace({ indexedDB = new IDBFactory(), driver, library = LIBRARY, now, git, shortLibraries }: WorkspaceOptions = {}): Workspace {
   const store = new ObjectStore({ driver, indexedDB, name: 'bundles', persist: async () => true, now });
   stores.push(store);
-  const registry = new FunctionRegistry({ store, extractor: HOST, library });
+  const registry = new FunctionRegistry({ store, extractor: HOST, library, shortLibraries });
   return {
     store, objects: new ObjectStoreService(store), registry,
     bundles: new WorkspaceBundles({ store, registry, runtimes: new RuntimeCatalogue([PYODIDE]), now, git }),

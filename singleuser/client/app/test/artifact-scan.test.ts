@@ -1,7 +1,8 @@
-// The artifact scan: over a fixture repo's enterprise names and files, it finds each kind of term,
-// inside zips and wheels too, and skips the .br files, the shared names and the user libraries'
-// READMEs; it hides ARTIFACT_SCAN_TERMS' terms; and the plugin fails a build that writes one. The
-// shared names are what the monoserver's router serves and a runtime worker speaks. The real
+// The artifact scan: over a fixture list of enterprise names, which it reads at the path it's given,
+// and fixture files, it finds each kind of term, inside zips and wheels too, and skips the .br files,
+// the shared names and the user libraries' READMEs; it hides ARTIFACT_SCAN_TERMS' terms; and the
+// plugin fails a build that writes one. The shared names are what the monoserver's router serves and
+// a runtime worker speaks, checked on the real list where ARTIFACT_SCAN_NAMES_FILE names it. The real
 // release is test/pyodide/release.test.ts's.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,15 +13,21 @@ import { strToU8, zipSync } from 'fflate';
 import { build, createLogger } from 'vite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  artifactScan, enterpriseProtoNames, hasEnterpriseNames, scanFolder, scanTerms, scanText, SHARED_NAMES, termsRead, variableCount, variableTerms, type Hit,
+  artifactScan, enterpriseProtoNames, nameCount, namesRead, scanFolder, scanTerms, scanText, SHARED_NAMES, termsRead, variableCount, variableTerms, type Hit,
 } from '../vite/artifact-scan.ts';
 
 let root: string;
 
+// The fixture list, as a path from the fixture repo's root
+const NAMES = 'lists/enterprise-names.txt';
+
+// The real list, where the environment names it, as CI does in a repo with the multi-user edition
+const REAL_LIST = process.env.ARTIFACT_SCAN_NAMES_FILE;
+
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'artifact-scan-'));
   // An enterprise package, and the types and services of an enterprise file in the shared package mq.shared
-  write('common/contracts/enterprise-names.txt', '# The enterprise names\nmq.billing\nmq.shared.AdminService\nmq.shared.AdminThing\n');
+  write(NAMES, '# The enterprise names\nmq.billing\nmq.shared.AdminService\nmq.shared.AdminThing\n');
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -30,28 +37,40 @@ function write(path: string, contents: string | Uint8Array) {
   writeFileSync(join(root, path), contents);
 }
 
-const terms = (variable = '') => scanTerms({ root, variable });
+const terms = (variable = '') => scanTerms({ root, variable, namesFile: NAMES });
 const found = (text: string, variable?: string) => scanText('app.js', text, terms(variable)).map(({ kind, term }) => `${kind}: ${term}`);
 
 describe('the terms', () => {
-  it("are the enterprise files' packages, and their types and services in a shared package", () => {
-    expect(enterpriseProtoNames(root)).toEqual(['mq.billing', 'mq.shared.AdminService', 'mq.shared.AdminThing']);
+  it("are the enterprise files' packages, and their types and services in a shared package, from the list's path", () => {
+    const names = ['mq.billing', 'mq.shared.AdminService', 'mq.shared.AdminThing'];
+    expect(enterpriseProtoNames(NAMES, root)).toEqual(names);
+    expect(enterpriseProtoNames(join(root, NAMES), '/elsewhere')).toEqual(names);
+    expect(nameCount(terms())).toBe(3);
+    expect(namesRead(3)).toBe('The artifact scan read 3 enterprise names from the list in ARTIFACT_SCAN_NAMES_FILE.');
   });
 
-  it('are none where the repo has no list of enterprise names', () => {
-    const bare = mkdtempSync(join(tmpdir(), 'artifact-scan-bare-'));
-    try {
-      expect(enterpriseProtoNames(bare)).toEqual([]);
-      expect(scanTerms({ root: bare, variable: '' }).map(({ kind }) => kind)).not.toContain('a name from an enterprise proto file');
-      expect(scanText('a.js', 'mq.billing and plain text', scanTerms({ root: bare, variable: '' }))).toEqual([]);
-    } finally {
-      rmSync(bare, { recursive: true, force: true });
-    }
+  it('are none without a path to the list, and the log says so', () => {
+    expect(enterpriseProtoNames(undefined, root)).toEqual([]);
+    expect(enterpriseProtoNames('', root)).toEqual([]);
+    // An empty value, as a variable set to nothing gives
+    const none = scanTerms({ root, variable: '', namesFile: '' });
+    expect(none.map(({ kind }) => kind)).not.toContain('a name from an enterprise proto file');
+    expect(scanText('a.js', 'mq.billing and plain text', none)).toEqual([]);
+    expect(nameCount(none)).toBeUndefined();
+    expect(namesRead(undefined)).toBe("ARTIFACT_SCAN_NAMES_FILE isn't set, so the artifact scan doesn't look for the names that the enterprise protos bring.");
   });
 
-  it.skipIf(!hasEnterpriseNames())('hold the real list, where the repo has it', () => {
+  it('fail at a path with no list, or a list with no names', () => {
+    expect(() => scanTerms({ root, variable: '', namesFile: 'lists/missing.txt' })).toThrow(
+      `ARTIFACT_SCAN_NAMES_FILE is lists/missing.txt, and ${join(root, 'lists/missing.txt')} doesn't exist`,
+    );
+    write('lists/empty.txt', '# Only a comment\n\n');
+    expect(() => enterpriseProtoNames('lists/empty.txt', root)).toThrow('ARTIFACT_SCAN_NAMES_FILE is lists/empty.txt, whose list holds no names');
+  });
+
+  it.skipIf(!REAL_LIST)('hold the real list, where the environment names it', () => {
     // A guard on the guard, on the real list: the enterprise packages, and faasd_cluster's services
-    expect(enterpriseProtoNames()).toEqual(expect.arrayContaining([
+    expect(enterpriseProtoNames(REAL_LIST)).toEqual(expect.arrayContaining([
       'mq.cluster_interface', 'mq.ats', 'mq.query', 'mq.authorizations', 'mq.object_store', 'mq.ai_chat',
       'mq.faasd.FunctionService', 'mq.faasd.WorkerService', 'mq.settings.OrgSettings',
     ]));
@@ -108,11 +127,11 @@ describe('the terms', () => {
 });
 
 describe('the shared names', () => {
-  const real = scanTerms({ variable: '' });
+  const real = scanTerms({ variable: '', namesFile: REAL_LIST });
   const names = (by: string) => SHARED_NAMES.filter((name) => name.by === by).map(({ name }) => name);
 
   // This one and the next need the real list of enterprise names, which only a repo with the multi-user edition has
-  it.skipIf(!hasEnterpriseNames())("are allowed, and every other name of an enterprise file isn't", () => {
+  it.skipIf(!REAL_LIST)("are allowed, and every other name of an enterprise file isn't", () => {
     expect(scanText('a.js', '"mq.ai_chat" "mq.ai_chat.AiChatService/AskQuestion" "mq.faasd.WorkerService"', real)).toEqual([]);
     expect(scanText('a.js', '"mq.ai_chat.AiChatService/DeleteThread" "mq.ai_chat.Thread"', real).map(({ term }) => term)).toEqual([
       'mq.ai_chat.AiChatService/DeleteThread',
@@ -120,7 +139,7 @@ describe('the shared names', () => {
     ]);
   });
 
-  it.skipIf(!hasEnterpriseNames())("are exactly the router's methods from enterprise files, and their services", () => {
+  it.skipIf(!REAL_LIST)("are exactly the router's methods from enterprise files, and their services", () => {
     const enterprise = (method: string) => scanText('router', method, real).length > 0 || SHARED_NAMES.some(({ name }) => name === method);
     const served = createRouter().methods.filter(enterprise);
     const methods = names('monoserver').filter((name) => name.includes('/'));
@@ -192,7 +211,7 @@ describe("Firebase Auth's endpoints", () => {
 
 describe('the plugin', () => {
   /** Builds `source` into out/ with the plugin, and gives what the build logged. */
-  async function buildApp(source: string, variable = '') {
+  async function buildApp(source: string, variable = '', namesFile = NAMES) {
     write('app/main.js', source);
     const logged: string[] = [];
     const logger = createLogger('info');
@@ -201,14 +220,21 @@ describe('the plugin', () => {
       root: join(root, 'app'),
       configFile: false,
       customLogger: logger,
-      plugins: [artifactScan({ root, variable })],
+      plugins: [artifactScan({ root, variable, namesFile })],
       build: { outDir: join(root, 'out'), emptyOutDir: true, minify: false, lib: { entry: 'main.js', formats: ['es'], fileName: () => 'main.js' } },
     });
     return logged;
   }
 
-  it('passes a build with nothing to find, and says how many terms ARTIFACT_SCAN_TERMS gave', async () => {
-    expect(await buildApp('export const greeting = "hello";', 'Acme,Initech')).toContain('The artifact scan read 2 terms from ARTIFACT_SCAN_TERMS.');
+  it('passes a build with nothing to find, and says how many terms ARTIFACT_SCAN_TERMS and the list gave', async () => {
+    const logged = await buildApp('export const greeting = "hello";', 'Acme,Initech');
+    expect(logged).toContain('The artifact scan read 2 terms from ARTIFACT_SCAN_TERMS.');
+    expect(logged).toContain('The artifact scan read 3 enterprise names from the list in ARTIFACT_SCAN_NAMES_FILE.');
+  });
+
+  it("says when it doesn't look for the enterprise names, and fails a build when the list isn't where the path says", async () => {
+    expect(await buildApp('export const method = "mq.billing.BillingService/Charge";', '', '')).toContain(namesRead(undefined));
+    await expect(buildApp('export const greeting = "hello";', '', 'lists/missing.txt')).rejects.toThrow(/ARTIFACT_SCAN_NAMES_FILE is lists\/missing\.txt, and .* doesn't exist/);
   });
 
   it('fails a build that writes a term, naming the file, the term and the text around it', async () => {

@@ -7,7 +7,9 @@
 //   files, and an untrusted source's in its own runtime hosts;
 // - library bricks, `_root.lib/<library>/<module.path>`, listed from metadata computed when the
 //   app is built (loadLibrary in library.ts), which `<library>/<module.path>`, as a .dgb file
-//   refers to one, names too (@microquant/contracts/sources' libraryBrickForms);
+//   refers to one, names too (@microquant/contracts/sources' libraryBrickForms). The default
+//   sources' libraries' bricks list by that short id, as any source's brick does, and the
+//   others' by their stored id;
 // - git libraries' bricks pinned to a commit, `<repo>@<commit>/<module.path>`, which run
 //   from that commit, which the workspace's git objects keep, in hosts of its own, as a git source's do.
 // Every brick carries a runtime id. A runtime host, such as the Pyodide host, extracts a
@@ -87,6 +89,12 @@ export interface FunctionRegistryOptions {
   /** The sources the user added, whose bricks are `<namespace>/<module.path>`. Default: none. */
   sources?: SourceBricks;
   /**
+   * The libraries the app's default sources hold, whose bricks the app names by their short ids,
+   * `<library>/<module.path>`, as any source's: listing gives those ids, and either form reads.
+   * Default: none, so listing gives every library brick's stored id.
+   */
+  shortLibraries?: readonly string[];
+  /**
    * What the message of a library brick that isn't there ends with: how to get a newer library,
    * such as building it again in a local run, or a newer release. Default: nothing.
    */
@@ -101,8 +109,13 @@ export class FunctionRegistry {
   // Each library's runtime, which all its bricks run in, and its version
   private readonly runtimes = new Map<string, RuntimeEnvironmentId>();
   private readonly versions = new Map<string, string>();
-  // A library brick's ids, `_root.lib/<library>/<module.path>` and `<library>/<module.path>`, for the libraries above
-  private readonly forms: LibraryBrickForms = libraryBrickForms(this.runtimes);
+  // The libraries whose bricks the app names `<library>/<module.path>`
+  private readonly shortLibraries: ReadonlySet<string>;
+  // A library brick's ids, `_root.lib/<library>/<module.path>` and `<library>/<module.path>`, for
+  // the libraries above and those named short, so a short id of a library the app lacks reads as missing
+  private readonly forms: LibraryBrickForms = libraryBrickForms({ has: (library) => this.runtimes.has(library) || this.shortLibraries.has(library) });
+  // The ids the app gives the bricks: short for the libraries named short, stored for the others
+  private readonly appForms: LibraryBrickForms;
   private readonly missingBrickHint?: string;
 
   constructor(options: FunctionRegistryOptions) {
@@ -110,6 +123,8 @@ export class FunctionRegistry {
     this.extractor = options.extractor;
     this.sources = options.sources;
     this.missingBrickHint = options.missingBrickHint;
+    this.shortLibraries = new Set(options.shortLibraries);
+    this.appForms = libraryBrickForms(this.shortLibraries);
     for (const brick of options.library ?? []) {
       const id = storedLibraryBrickId(brick);
       const runtime = brick.info.metadata?.runtimeEnvId;
@@ -136,6 +151,16 @@ export class FunctionRegistry {
     return [...this.runtimes.keys()].sort().map((name) => ({ name, ...(this.versions.has(name) && { version: this.versions.get(name)! }) }));
   }
 
+  /** Whether the app names `library`'s bricks by their short ids, `<library>/<module.path>`, as a default source's library. */
+  namesShort(library: string): boolean {
+    return this.shortLibraries.has(library);
+  }
+
+  /** A library brick's stored id, `_root.lib/<library>/<module.path>`, from either form; any other id as it is. */
+  storedId(id: string): string {
+    return this.forms.stored(id);
+  }
+
   /** The runtime a library's bricks run in, or undefined when there's no such library. */
   libraryRuntime(library: string): RuntimeEnvironmentId | undefined {
     const runtime = this.runtimes.get(library);
@@ -143,12 +168,12 @@ export class FunctionRegistry {
   }
 
   /**
-   * Why a dagboard's library brick isn't there, with the brick and its library in display names,
-   * such as `microquant/examples/db.sqlite.query`: its library is older than the
-   * dagboard, or the app doesn't have the library.
+   * Why a dagboard's library brick isn't there, with the brick and its library as the app names
+   * them, such as `microquant/examples/db.sqlite.query`, or `examples/db.sqlite.query` for a
+   * default source's library: its library is older than the dagboard, or the app doesn't have the library.
    */
   private missingBrick(functionId: string, library: string): string {
-    const name = displayText(functionId);
+    const name = displayText(this.appForms.short(functionId));
     const shown = name.slice(0, name.lastIndexOf('/'));
     const why = isStoredLibraryBrick(functionId) && this.runtimes.has(library)
       ? `\`${name}\` isn't in this app's \`${shown}\` library, which is older than this dagboard.`
@@ -159,7 +184,8 @@ export class FunctionRegistry {
   /**
    * The metadata of every temporary brick, every brick of the sources the user added that the app
    * can read now, and the library bricks whose name the query matches, by id and without input
-   * fixtures, as faasd-central's List gives them. A library
+   * fixtures, as faasd-central's List gives them. A default source's library's brick is listed by
+   * its short id, `<library>/<module.path>`, and any other library's by its stored id. A library
    * brick's name is `<library>.<module.path>`, the name the app shows, such as
    * `brickutils.txt.uppercase`, and a query that isn't a regex must equal it.
    */
@@ -191,7 +217,7 @@ export class FunctionRegistry {
     }
     for (const [id, { name, info }] of this.library) {
       if (matches(name)) {
-        items[id] = withoutFixtures(info.metadata!);
+        items[this.appForms.short(id)] = withoutFixtures(info.metadata!);
       }
     }
     return items;

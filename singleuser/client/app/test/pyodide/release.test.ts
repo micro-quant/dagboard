@@ -21,7 +21,7 @@ import {
   BUDGETS, budgetSizes, buildRelease, isWebR, PYODIDE_START, RELEASES_FILE, sizes, WEBR_RELEASES_FILE, WEBR_WORKER_SCRIPT, WORKER_SCRIPT, type ReleaseBuild,
 } from '../../build/release.ts';
 import { READ_BY_HAND } from '../../vite/allowed-licenses.ts';
-import { termsRead } from '../../vite/artifact-scan.ts';
+import { namesRead, termsRead } from '../../vite/artifact-scan.ts';
 import { DATA } from '../../vite/licenses.ts';
 import { PYODIDE_ASSETS } from '../../vite/pyodide-assets.ts';
 import { WEBR_ASSETS } from '../../vite/webr-assets.ts';
@@ -133,7 +133,7 @@ describe("the app's release build", () => {
     expect(Object.values(JSON.parse(read(RELEASES_FILE)) as Record<string, string>)).toEqual([built.pyodidePath]);
     expect(Object.values(JSON.parse(read(WEBR_RELEASES_FILE)) as Record<string, string>)).toEqual([built.webrPath]);
     expect(built.scan.files).toBe(built.release.files.length + 4 + site.length);
-    console.log(termsRead(built.scan.terms));
+    console.log(termsRead(built.scan.terms), namesRead(built.scan.names));
   });
 
   it("keeps within the budgets: the initial JavaScript, a first visit to Python, and the install set's cap", () => {

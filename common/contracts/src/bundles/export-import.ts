@@ -141,7 +141,7 @@ export interface BundleImport {
 
 /** A bundle from outside the app as its untrusted preview shows it, read without running any of its code. */
 export interface UntrustedBundle {
-  /** Its dagboards, in id order, each with its last results when the bundle has them. */
+  /** Its dagboards, in id order, each with its last results when the bundle has them, naming the app's library bricks as `libraryBricks` does. */
   dagboards: { id: string; dagboard: DagboardJson; searchMetadata: BundleSearchMetadata | null; snapshot: DagResultsJson | null }[];
   /**
    * The files the user reviews before trusting it, as the workspace's repo layout keeps them,
@@ -151,7 +151,11 @@ export interface UntrustedBundle {
    * libraries' commits it carries, `<repo>@<commit>/<path>`. A repo's are its own files' text.
    */
   files: UntrustedFile[];
-  /** The app's library bricks its dagboards use, `_root.lib/<library>/<module.path>`, which come with the app. */
+  /**
+   * The app's library bricks its dagboards use, which come with the app, by the ids the app gives
+   * them, as its dagboards name them too: `<library>/<module.path>` for a default source's
+   * library, and `_root.lib/<library>/<module.path>` for any other.
+   */
   libraryBricks: string[];
   /**
    * The outside widget packages it carries, only when it carries any, which trusting it

@@ -141,9 +141,9 @@ describe.each(TARGETS)('the first sync with %s', (_name, make) => {
     const before = target.paths(other);
     await target.choose(a, other);
     a.timers.advance(30_000);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await a.settled();
     a.timers.advance(30_000);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await a.settled();
 
     expect(await dagboards(a)).toEqual(['D1', 'D2']);
     expect(target.paths(other)).toEqual(before);
@@ -306,9 +306,9 @@ describe.each(TARGETS)('the first sync with %s that keeps another workspace', (_
     const before = target.paths(other);
     const { review } = await target.choose(a, other);
     a.timers.advance(30_000);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await a.settled();
     a.timers.advance(30_000);
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await a.settled();
 
     expect(await dagboards(a)).toEqual(['D1', 'D2']);
     expect(target.paths(other)).toEqual(before);

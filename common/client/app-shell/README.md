@@ -11,10 +11,10 @@ The single-user app mounts it, and so does studio.
 | `sidebar/listed-places.ts` | Where the sidebar's lists look, so that a star is dropped only for a dagboard or brick gone from there |
 | `sidebar/rail.ts` | The sidebar's widths, and the rail that a route asks for with `staticData.rail` |
 | `sidebar/shown-items.ts` | Which of the edition's sidebar items show now |
-| `sidebar/Sidebar.tsx`, `sidebar/SidebarLayout.tsx` | The sidebar, the one menu, its rail, and the layout route that puts it beside every page, with Make's dialog |
+| `sidebar/Sidebar.tsx`, `sidebar/panel/`, `sidebar/SidebarLayout.tsx` | The sidebar, the one menu, its rail, and the layout route that puts it beside every page, with Make's dialog; `sidebar/panel/` holds the sidebar's styles, its rows, groups and foot, the rail's icons and menus, and their hooks |
 | `sidebar/LearnMore.tsx` | Learn more's menu |
 | `Prompt.tsx`, `home/Suggestions.tsx` | The prompt, whose Go asks the assistant to build a dagboard, or converts the files or the repo it was given, and the suggestions it types out while it's empty |
-| `link-ai.tsx` | The assistant's AI: AI credits or an own key, and the model, as a dialog and as Settings → AI's first part, and whether an AI is set up, over the backend's `assistantKey` and the assistant's credits |
+| `link-ai.tsx`, `link-ai/` | The assistant's AI: AI credits or an own key, and the model, as a dialog and as Settings → AI's first part, and whether an AI is set up, over the backend's `assistantKey` and the assistant's credits; `link-ai/` holds its hooks, the form's state and its views |
 | `home/settings.ts`, `home/HomeSettings.tsx` | Settings → Home's settings, in localStorage's `microquant.home`, and Settings → Home's section |
 | `make/make.ts`, `make/MakeDialog.tsx` | Make: its choices, its dialog, and the store that opens it |
 | `home/Welcome.tsx`, `home/suggestions.ts` | The welcome: the edition's headline, the large prompt with the suggestions it types out, where to start from, the edition's samples and "New here?" |

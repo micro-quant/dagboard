@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // Replace brick…: the picker's groups, then the mapping of the node's inputs and outputs,
 // with what each keeps or loses, edited rows, none, Also replace in the other nodes, and the
-// out-of-sync fix's mapping with no picker; and, with sources side by side, no copy of a brick
-// into the dagboard's source. jsdom provides the browser globals that React and
+// out-of-sync fix's mapping with no picker; with sources side by side, no copy of a brick
+// into the dagboard's source; and the edition's run-only bricks. jsdom provides the browser globals that React and
 // Mantine read.
 import { act, forwardRef } from 'react';
 import { MantineProvider } from '@mantine/core';
@@ -24,6 +24,11 @@ import {
   fakeBackend,
   type FakePorts,
 } from '../../../../core/backend/fake-backend.ts';
+import {
+  ShellSlotsProvider,
+  type RunOnlyBricks,
+  type ShellSlots,
+} from '../../../../core/layouts/main-layout/ShellSlots.tsx';
 import type { Scope } from '../../../../core/tenant/scope.ts';
 import { TenantProvider } from '../../../../core/tenant/TenantProvider.tsx';
 import { queryClient } from '../../../../core/utils/queryClient.tsx';
@@ -182,7 +187,8 @@ const button = (label: string) =>
 async function render(
   props: Partial<ReplaceBrickDialogProps> = {},
   ports: FakePorts = {},
-  items: () => Record<string, FunctionMetadataJson> = () => ITEMS
+  items: () => Record<string, FunctionMetadataJson> = () => ITEMS,
+  slots: ShellSlots = {}
 ) {
   const onReplace = vi.fn();
   const backend = fakeBackend({
@@ -200,13 +206,15 @@ async function render(
           <MantineEmotionProvider>
             <TenantProvider scope={SCOPE}>
               <BackendProvider backend={backend}>
-                <ReplaceBrickDialog
-                  nodeId={2}
-                  wiring={WIRING}
-                  onReplace={onReplace}
-                  onCancel={vi.fn()}
-                  {...props}
-                />
+                <ShellSlotsProvider slots={slots}>
+                  <ReplaceBrickDialog
+                    nodeId={2}
+                    wiring={WIRING}
+                    onReplace={onReplace}
+                    onCancel={vi.fn()}
+                    {...props}
+                  />
+                </ShellSlotsProvider>
               </BackendProvider>
             </TenantProvider>
           </MantineEmotionProvider>
@@ -384,5 +392,45 @@ describe('Replace brick… with sources side by side', () => {
       'mine/stats.fit · 3 of 3 slots map',
       'mine/feed · 1 of 3 slots map',
     ]);
+  });
+});
+
+// The edition's run-only bricks: those of the bucket `lent`, whose code the backend doesn't give
+const RUN_ONLY: RunOnlyBricks = {
+  list: async () => ({ items: { 'local.lent/stats.fit': NEXT } }),
+  isRunOnly: (id) => id.startsWith('local.lent/'),
+  noCopy: () => 'No copy: it runs here, and its code stays with its owner',
+  noChanges: (id) => `No code to compare: ${id} runs here, and its code stays with its owner.`,
+};
+
+describe('Replace brick… with run-only bricks', () => {
+  it("offers the run-only bricks the edition lists, not the listing's others, and says in View changes why there's no code", async () => {
+    const listed: Record<string, FunctionMetadataJson> = {
+      ...ITEMS,
+      'local.lent/unlisted/stats.fit': FIT,
+    };
+    // The backend gives a run-only brick's metadata, and none of its code
+    const functionCatalog = {
+      list: async () => ({ items: listed }),
+      get: async (id: string) =>
+        id === 'local.lent/stats.fit'
+          ? { code: '', metadata: NEXT }
+          : { code: CODE[id] ?? '', metadata: listed[id]! },
+    };
+    await render({}, { functionCatalog }, () => listed, {
+      runOnlyBricks: RUN_ONLY,
+    });
+    await click(container.querySelector("input[placeholder='Pick a brick']"));
+    expect(options().map((o) => o.textContent)).toEqual([
+      'local/lib/next/stats.fit · 3 of 3 slots map',
+      'mine/stats.fit · 3 of 3 slots map',
+      'local/lent/stats.fit · 3 of 3 slots map',
+      'mine/feed · 1 of 3 slots map',
+    ]);
+    await click(option('local/lent/stats.fit'));
+    await click(button('View changes'));
+    expect(text()).toContain(
+      'No code to compare: local.lent/stats.fit runs here, and its code stays with its owner.'
+    );
   });
 });

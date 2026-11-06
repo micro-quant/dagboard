@@ -1,9 +1,7 @@
 import { t } from '@microquant/model/core/i18n/locale';
 import { useState } from 'react';
 import { Button, Code, Group, ScrollArea, Stack, Text } from '@mantine/core';
-import { orgLabel } from '@microquant/contracts/names';
 
-import { removeOrgPrefix } from '../../../../../functions/utils/fn-utils.ts';
 import { useCodeDiff, type CodeDiff } from './useCodeDiff.ts';
 
 // The diff wraps long lines, so a change at a long line's end is in view
@@ -39,12 +37,8 @@ function DiffView({ diff }: { diff: CodeDiff }) {
       );
     case 'too-long':
       return <NoDiff>{t('The code is too long to compare here.')}</NoDiff>;
-    case 'shared':
-      return (
-        <NoDiff>
-          {t('No changes to show: {org} shares {brick} to run, not its code.', { org: orgLabel(diff.org), brick: removeOrgPrefix(diff.brick) })}
-        </NoDiff>
-      );
+    case 'run-only':
+      return <NoDiff>{diff.note}</NoDiff>;
     case 'unavailable':
       return (
         <NoDiff>

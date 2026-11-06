@@ -40,6 +40,17 @@ export const APP = fileURLToPath(new URL('..', import.meta.url));
 export const RELEASE = 'E2E_RELEASE';
 /** The environment variable that names the fake Sigstore's file, whose trusted root the release has. */
 export const SIGSTORE = 'E2E_SIGSTORE';
+
+/**
+ * Whether the release has default sources, whose archives it holds in default-sources/: it was built
+ * with APP_DEFAULT_SOURCES=on, so the libraries they hold are named as a source's, such as
+ * /brickutils/bricks/txt.uppercase.
+ */
+export const withDefaultSources = (): boolean => {
+  const release = process.env[RELEASE];
+  return release !== undefined && existsSync(join(release, 'default-sources'));
+};
+
 /** The page that frames outside widgets, in the app's folder and in the release (widget-frame.e2e.ts). */
 export const FRAMES_PAGE = 'e2e/widget-frames.html';
 /** The assistant's vendor, which the tests fake. */

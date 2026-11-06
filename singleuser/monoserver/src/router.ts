@@ -365,7 +365,11 @@ async function openSandbox(bundle: Uint8Array, options: RouterOptions): Promise<
   const { hosts: shared = new Map(), executor, parallelization, optimistic, runtimes, library, missingBrickHint, sandboxHosts } = options;
   const { hosts, close } = sandboxHosts?.() ?? { hosts: shared, close: () => {} };
   const store = new ObjectStore({ driver: new OverlayDriver(new EmptyDriver()), persist: async () => false });
-  const { router, bundles, sources } = assemble({ hosts, executor, parallelization, optimistic, runtimes, library, missingBrickHint, store }, { sandboxes: false });
+  // The sandbox names the default sources' libraries' bricks as the workspace does, without the default sources
+  const { router, bundles, sources } = assemble(
+    { hosts, executor, parallelization, optimistic, runtimes, library, missingBrickHint, store },
+    { sandboxes: false, shortLibraries: defaultLibraries(options.defaultSources) },
+  );
   const sandbox: Sandbox = {
     router,
     close: () => {
@@ -383,9 +387,16 @@ async function openSandbox(bundle: Uint8Array, options: RouterOptions): Promise<
   return sandbox;
 }
 
+// The libraries the default sources hold, whose bricks the app names `<library>/<module.path>`
+const defaultLibraries = (pins: readonly DefaultSourcePin[] = []): string[] => [...new Set(pins.flatMap(({ libraries }) => libraries))].sort();
+
 // The router over the services, the workspace's bundles, which a draft exports, and its sources,
 // which a draft and a sandbox close with it. A draft's router and a sandbox's open no sandbox.
-function assemble(options: RouterOptions, { sandboxes = true } = {}): { router: Router; bundles: WorkspaceBundles; sources: Sources } {
+// The app names the bricks of `shortLibraries`, by default the default sources' libraries,
+// `<library>/<module.path>`, in the catalogue, the dagboards it reads and the AI's refs.
+function assemble(
+  options: RouterOptions, { sandboxes = true, shortLibraries = defaultLibraries(options.defaultSources) }: { sandboxes?: boolean; shortLibraries?: string[] } = {},
+): { router: Router; bundles: WorkspaceBundles; sources: Sources } {
   const {
     hosts = new Map(), executor, parallelization, optimistic, runtimes = new RuntimeCatalogue(), store: given, folder: folderOptions, library,
     missingBrickHint, engines, threads, analyser, scanner, git, packageFetch, packageTrustedRoot, sourceDrivers, sandboxHosts, libraryReleases = LIBRARY_RELEASES,
@@ -419,7 +430,7 @@ function assemble(options: RouterOptions, { sandboxes = true } = {}): { router: 
   const { drives, indexedDB, registry: types, author, now, timers, onError } = folderOptions ?? {};
   const synced: SyncedSourceOptions = { repo, indexedDB, registry: types, author, now, timers, onError };
   const sources: Sources = new Sources({
-    browser: store, libraries: () => bundles.appLibraries(), browserLibrary: () => bundles.library(),
+    browser: store, libraries: () => bundles.appLibraries(), browserLibrary: () => bundles.library(), shortLibraries,
     ...(defaultSources !== undefined && defaultSources.length > 0 && {
       defaults: new DefaultSources({ pins: defaultSources, library, ...(defaultSourcesFetch !== undefined && { fetch: defaultSourcesFetch }) }),
     }),
@@ -449,7 +460,7 @@ function assemble(options: RouterOptions, { sandboxes = true } = {}): { router: 
   });
   // The registry has the executor read temporary bricks, and the executor reads bricks from the registry
   const registry: FunctionRegistry = new FunctionRegistry({
-    store, library, missingBrickHint, sources, extractor: { extractMetadata: (runtime, req) => bricks.extractMetadata(runtime, req) },
+    store, library, missingBrickHint, sources, shortLibraries, extractor: { extractMetadata: (runtime, req) => bricks.extractMetadata(runtime, req) },
   });
   // Bricks read the data files of this store, a draft's in a draft
   const bricks: BrickExecutor = new BrickExecutor({ hosts, registry, data: store });
@@ -472,10 +483,10 @@ function assemble(options: RouterOptions, { sandboxes = true } = {}): { router: 
     }),
     widgets: new WidgetService(new InstalledWidgets({ store }), new PackageSources({ store, fetch: packageFetch, trustedRoot: packageTrustedRoot })),
     // The assistant's operations call the router's own methods
-    assistant: new AssistantService({ gateway, engines, threads, sources: () => sources.namespaces() }),
+    assistant: new AssistantService({ gateway, engines, threads, sources: () => sources.refNamespaces() }),
     // One operation, for the app in an AI client's frame, on the same methods, with the
     // analyser for the files of an import there, whose data files it keeps in the store
-    operations: new OperationService(gateway, analyser, (files) => store.write({ data: files }), () => sources.namespaces()),
+    operations: new OperationService(gateway, analyser, (files) => store.write({ data: files }), () => sources.refNamespaces()),
     // Each conversion works in a draft of this store, with these hosts, library and runtimes
     codeImport: new CodeImportService({ draft: () => createDraft(store, { ...options, runtimes, threads: undefined }), engines, analyser, gitHosts: git }),
     codeReview: new CodeReviewService({ scanner, engines }),

@@ -292,8 +292,9 @@ describe.each(DRIVE_PROVIDERS)("a folder in %s, under the folder's driver", (pro
 
     drives.setToken(provider, 'token-1');
     a.timers.advance(0);
+    await a.settled();
 
-    await expect.poll(() => (folder.json('dagboards/D1.dgb') as { dagboard: { tabs: { name: string }[] } }).dagboard.tabs[0].name).toBe('two');
+    expect((folder.json('dagboards/D1.dgb') as { dagboard: { tabs: { name: string }[] } }).dagboard.tabs[0].name).toBe('two');
     expect(await a.driver.status()).toMatchObject({ access: 'granted', lastSync: clock.now().toISOString() });
   });
 

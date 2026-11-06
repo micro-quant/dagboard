@@ -35,6 +35,8 @@ The caller marks `immutable`, `install` and `lazy`, by path: by default no file 
 ## The Service Worker
 
 `serviceWorkerScript()` gives it as one classic script, and the package's `build` writes it to `dist/sw.js` (`npm run build --workspace @microquant/release`). It's served as `sw.js` at the app's base, and registered with that scope.
+Its source is `src/service-worker.ts`, which keeps what it knows, its events' handlers and the order of their steps.
+Its parts, which only the Service Worker imports, are in `src/service-worker/`: the global scope it uses, the caches' names, where a request goes, the lookups over the ready releases, a file's download and its check, the precache's concurrency, the clients' releases, the stored state and the messages with the windows.
 
 - **Releases.** At each navigation, when it activates, and when a window asks, it reads `release.json` with `cache: 'no-cache'` and precaches the release it names into a cache of its own, `mq-release:<scope>:<id>`. It checks every file it downloads against its size and SHA-256, and copies a file that a ready release's cache holds with the same hash and extension instead of downloading it, under whichever name. A hashed name may come from the HTTP cache, as a first visit's files do; the rest revalidate. A release is **ready** once its install files are in, and `index.html` always is one; its `release.json` goes in last. The rest follow in the background, but for the lazy files, which only come from a ready release's cache; a listed file that isn't cached yet is cached when first fetched, once it matches. On a first install, with no release ready before, the rest wait until a window asks, by either message, or navigates: the window that registered the Service Worker is still loading from the network, and the rest would share its link.
   A window that asks before the first release is ready, as one whose Pyodide loaded first can, gets the rest once it is.
@@ -54,6 +56,7 @@ The caller marks `immutable`, `install` and `lazy`, by path: by default no file 
 `npm test --workspace @microquant/release` runs, in Node:
 
 - `test/service-worker.test.ts`: the Service Worker over an in-memory browser (`test/browser.ts`, with the Cache API in `test/caches.ts`): precaching and serving, offline too; a second release that downloads only its changed files; a window kept on its release while another reloads onto the new one; the old cache dropped after its last window; a lower schema ignored; each failure; and the requests it leaves to the network;
+- `test/service-worker/`: the Service Worker's parts on their own: the caches' names, where a request goes, the lookups over the ready releases, the download sources and options with the fallbacks, the check of a download, the precache's concurrency, the clients' releases, the stored state and the windows' requests;
 - `test/bundle.test.ts`: `dist/sw.js` run as a classic script;
 - `test/window.test.ts`: `releaseStatus()` and `onReleaseReady()` against it;
 - `test/release.test.ts`: `release.json` and the `.br` files, the same for the same folder, decompressing to the originals.

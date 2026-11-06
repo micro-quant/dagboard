@@ -5,27 +5,16 @@
 // libraryFile() writes when the app is built, so no webR loads to list them.
 
 import type { JsonObject } from '@bufbuild/protobuf';
+import type { RLibrary } from '@microquant/contracts/runtime-worker';
 import { describeBrick } from './roxygen.ts';
 
 export { describeBrick, parseType, splitType, UnreadableBrick } from './roxygen.ts';
 
-/** An R library, as its folder holds it and a host loads it. */
-export interface RLibrary {
-  /** Its package's name, which the app calls it too, such as rexamples. */
-  name: string;
-  /** Its package's version, from its DESCRIPTION. */
-  version: string;
-  /**
-   * The packages its bricks may load, as its DESCRIPTION's Depends and Imports name them, without R
-   * itself, such as stats and survival: the webR host refuses a brick's load of any other package of
-   * the managed R environment.
-   */
-  packages: string[];
-  /** R/'s files, such as R/series.R, in the order R collates them. */
-  sources: { path: string; text: string }[];
-  /** Each brick's module path, its file's path under inst/bricks/ with dots, such as ts.stl, and its code. */
-  bricks: { path: string; code: string }[];
-}
+/**
+ * An R library, as its folder holds it and a host loads it, which a worker gets with Start in
+ * this shape too (@microquant/contracts/runtime-worker).
+ */
+export type { RLibrary };
 
 /**
  * The library's file, as the monoserver reads a library's (registry/library.ts): its name, package,

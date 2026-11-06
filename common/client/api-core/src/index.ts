@@ -14,7 +14,7 @@ export type {
   CodeReviewConcern, CodeReviewFile, CodeReviewRequest, CodeReviewResult, CodeReviewUpdate, CodeScan, CodeScanFile, CodeScanFinding, CodeScanRule,
   DagboardRef,
   DagboardRepository, DagboardShare, DagCompute, FunctionCatalog, GitAccess, GitHost, HostSignIn, HostTokens, HostTokenStatus, HostTokenUpdate, RepoHost, RuntimeCatalog, RuntimeDescriptor,
-  RuntimeEnvironmentId, Sandbox, SettingsRepository, SharedBricks, Snapshots,
+  RuntimeEnvironmentId, Sandbox, SettingsRepository, Snapshots,
   AllowedPublishers, ListedPackageSource, PackageSources, SourceDrive, Sources, UnsavedCode, Widgets,
   CloudDriveId, WorkspaceChanges, WorkspaceDrive, WorkspaceDriveFolder, WorkspaceDriveId, WorkspaceFolder, WorkspaceLocation, WorkspaceRepo, WorkspaceSources, WorkspaceStorage,
   WorkspaceStorageStatus, WorkspaceSyncChange, WorkspaceSyncFirst, WorkspaceSyncReview, WorkspaceSyncUndo,

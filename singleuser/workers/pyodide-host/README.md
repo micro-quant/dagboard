@@ -25,6 +25,11 @@ npm run test:pyodide --workspace @microquant/pyodide-host
   4. it checks that Python is in UTC, and imports the host's Python module.
 
   A failure is `INTERNAL` "could not start Pyodide: …". A second Start is `FAILED_PRECONDITION`, and so is a method called before Start.
+- **Start's packages** are the files of brick libraries the worker imports from them rather than from the assets' lock: the default libraries' packages, which the monoserver gives from its default sources' archives, and a git library's files at a commit, with its `pyproject.toml` at the top.
+  The module writes them to `/mq/packages`, first on `sys.path`, before Start answers.
+  It then loads no package of the lock for a top-level module they hold, so a default library imports from its files and its wheel in the assets never loads, while the packages its modules import still load as below.
+  A default library's declaration is the environment's, and a git library's is its `pyproject.toml`'s.
+  `libraryPackageFiles` (`@microquant/pyodide-host/library-package`) gives a library's package from a tree of its folder as the wheel holds it: its import package's files, data files among them, without its tests, its bytecode and the modules its `browser-exclude` lists.
 - **Prestart**. A window that starts the worker before the pool asks for one can post it a `Prestart`, `{ kind: PRESTART, assets }` (`@microquant/pyodide-host/assets`), with the assets the pool's Start will name. The worker then starts as Start does, all but the interrupt buffer, and Start finds it started, or starting, and hands Python the buffer. A Start that names other assets is `FAILED_PRECONDITION`, and a prestart that failed fails Start as a start does. A Prestart after the first, or after Start, does nothing.
 - **Bricks see UTC.** No browser API sets a worker's time zone, and Pyodide's C library reads local time from JavaScript's `Date`: Emscripten's `tzset`, `localtime` and `mktime` call its local getters, its constructor with several numbers, and `getTimezoneOffset`.
   - The worker's own `Date` is replaced with `utcDate()`, whose local time is UTC. `time.timezone` is then 0, `datetime.now()` gives UTC, and `mktime` round-trips.
@@ -164,6 +169,7 @@ The app and the site take the samples from it too: `releasedSamples()` gives the
 | `src/frame.ts` | The frame's program and its messages (`@microquant/pyodide-host/frame`) |
 | `src/relay.ts` | The worker's files, fetched by the window, both ends (`@microquant/pyodide-host/relay`) |
 | `src/packages.json` | The assets' packages, which the build writes (`@microquant/pyodide-host/packages.json`) |
+| `src/library-package.ts` | `libraryPackageFiles`, a library's package as Start's packages carry it (`@microquant/pyodide-host/library-package`) |
 | `py/` | The host's Python package, `pyodide_host`, and its `pyproject.toml` |
 | `build/plan.ts` | What the assets hold, and what their lock changes in the release's entries |
 | `build/assets.ts` | The build of the assets |
@@ -176,7 +182,7 @@ The app and the site take the samples from it too: `releasedSamples()` gives the
 
 ## Tests
 
-- `test/utc.test.ts` checks the UTC `Date` in a process in America/New_York. `test/host.test.ts` checks the handler on a fake Pyodide: the order of its calls, a prestart and the Start that claims it, the packages each call loads, in as many rounds as that takes, the analyser's and the scan's calls and PutDataFiles, which load none, the statuses it answers, and `UNAVAILABLE` once Pyodide has failed. `test/build.test.ts` checks the assets' plan, and `test/library.test.ts` the library's release. `test/frame-document.test.ts` checks the frame's bootstrap hash, policy and headers; `test/frame.test.ts` runs `FRAME_PROGRAM`'s text in a frame of stubs: `ready`, the hosts started from the script in classic workers that import it, or in module workers from `data:` URLs where no worker starts from a `blob:` one, held messages, a prestart, the relayed RPC, Start's buffer, `Interrupt` with and without isolation, `loaded`, failures and terminate; and `test/relay.test.ts` checks both ends of the files' relay over a MessageChannel, with the folder they answer for, prefetches, `useRelay` and `importScript`.
+- `test/utc.test.ts` checks the UTC `Date` in a process in America/New_York. `test/host.test.ts` checks the handler on a fake Pyodide: the order of its calls, a prestart and the Start that claims it, the packages each call loads, in as many rounds as that takes, the analyser's and the scan's calls and PutDataFiles, which load none, the statuses it answers, and `UNAVAILABLE` once Pyodide has failed. `test/build.test.ts` checks the assets' plan, `test/library.test.ts` the library's release, and `test/library-package.test.ts` a library's package as Start's packages carry it. `test/frame-document.test.ts` checks the frame's bootstrap hash, policy and headers; `test/frame.test.ts` runs `FRAME_PROGRAM`'s text in a frame of stubs: `ready`, the hosts started from the script in classic workers that import it, or in module workers from `data:` URLs where no worker starts from a `blob:` one, held messages, a prestart, the relayed RPC, Start's buffer, `Interrupt` with and without isolation, `loaded`, failures and terminate; and `test/relay.test.ts` checks both ends of the files' relay over a MessageChannel, with the folder they answer for, prefetches, `useRelay` and `importScript`.
 - `test/pyodide/host.test.ts`, run by `test:pyodide`, starts the host in a worker thread (`test/pyodide/node-host.ts`), in a process in America/New_York, and calls it over a MessageChannel, as the pool does. Pyodide comes from the npm package. bridge_core, the `*_pb2` modules, the host's module and bridge-core's fixture library (`common/workers/py/tests/library`) are mounted from the machine. The tests cover:
   - bricks in UTC;
   - the four methods, on the fixture library's bricks and on temporary ones;
@@ -194,3 +200,4 @@ The app and the site take the samples from it too: `releasedSamples()` gives the
   - a library, and ta, tzdata, networkx and scipy, loaded when a brick first imports them, and requests and cachetools for a feed whose client imports them;
   - tzdata, loaded for a brick that imports pandas alone and converts to a named time zone;
   - every brick of every library, run with its fixtures. A brick that reaches the network fails here, since requests can't block in Node without JSPI, and two examples raise on purpose. The app's browser tests run them in a browser.
+- `test/pyodide/start-packages.test.ts` starts the host from the assets too, with the libraries' packages in Start's, as `libraryPackageFiles` gives them from the libraries' folders, and runs every library's bricks from them, with neither library's wheel loaded.

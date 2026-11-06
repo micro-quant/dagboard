@@ -1103,7 +1103,8 @@ describe('a source from outside', () => {
           text: LOAD,
         },
       ],
-      libraryBricks: [`${ROOT_ORG}.${LIBRARY_BUCKET}/examples/math.sqrt`],
+      // A default source's library's, by its short id, and another library's, by its stored id
+      libraryBricks: ['brickutils/txt.uppercase', `${ROOT_ORG}.${LIBRARY_BUCKET}/examples/math.sqrt`],
     },
   };
   const outsideBundles = () =>
@@ -1168,7 +1169,7 @@ describe('a source from outside', () => {
     });
     expect(screenText('trust-code')).toBe(LOAD);
     const parts = screenText('trust-app-parts');
-    expect(parts).toContain("the app's own Logic Bricks microquant/examples/math.sqrt");
+    expect(parts).toContain("the app's own Logic Bricks brickutils/txt.uppercase and microquant/examples/math.sqrt");
     expect(parts).toContain('Python 3.13.2, with pandas 2.2.3');
     expect(screenText('bundle-missing')).toContain('microquant/r-4');
     // It has some of the workspace's ids

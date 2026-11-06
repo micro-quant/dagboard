@@ -1,28 +1,45 @@
 // A default source's sample on Pyodide, as the app runs it with default sources: the samples'
-// folder as an archive of the libraries' layout, which the monoserver reads at its pin, and a
-// Python sample of it, opened in its source, whose library bricks compute, with its widgets'
-// default values, with no node failing.
+// folder as an archive of the libraries' layout, with its libraries' files as the assets' build
+// writes them, which the monoserver reads at its pin, and a Python sample of it, opened in its
+// source, whose library bricks, listed from the archive, compute from the archive's package,
+// with its widgets' default values, with no node failing, and with the assets' wheel of the
+// library never loaded.
 
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { create } from '@bufbuild/protobuf';
 import { fileURLToPath } from 'node:url';
 import { IDBFactory } from 'fake-indexeddb';
 import type { JsonObject } from '@bufbuild/protobuf';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
 import type { DefaultSourcePin, ListSourcesResponse } from '@microquant/contracts/sources';
+import { ComputeTmpFnRequestSchema } from '@microquant/contracts/shared/faasd';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { zip } from '../../src/bundles/files.ts';
-import { pyodideMonoserver, type PyodideMonoserver } from '../../src/node/pyodide-monoserver.ts';
+import { ASSETS, pyodideMonoserver, type PyodideMonoserver } from '../../src/node/pyodide-monoserver.ts';
 import { ObjectStore } from '../../src/store/index.ts';
 
 const USERLIBS = fileURLToPath(new URL('../../../../userlibs/', import.meta.url));
 // A sample whose bricks need no network: its prices are a random walk of the symbol and the day
 const SAMPLE = 'Prices and indicators';
 
-// The samples' dagboards and the examples library's pyproject.toml, at their paths in the libraries' folders
+// The files under a folder of the libraries' root, by their paths from it, without tools' files
+function filesOf(folder: string): [string, Uint8Array][] {
+  return readdirSync(`${USERLIBS}${folder}`).sort().filter((name) => !name.startsWith('.') && name !== '__pycache__').flatMap((name) => {
+    const path = `${folder}/${name}`;
+    return statSync(`${USERLIBS}${path}`).isDirectory() ? filesOf(path) : [[path, readFileSync(`${USERLIBS}${path}`)] as [string, Uint8Array]];
+  });
+}
+
+// The samples' dagboards, the examples library's pyproject.toml and package and the R library
+// rexamples' folder, at their paths in the libraries' folders, and the libraries' files, from the
+// assets, which the test builds first
 const ARCHIVE = zip(new Map([
   ...readdirSync(`${USERLIBS}dagboards`).map((name) => [`dagboards/${name}`, readFileSync(`${USERLIBS}dagboards/${name}`)] as const),
   ['examples/py/pyproject.toml', readFileSync(`${USERLIBS}examples/py/pyproject.toml`)],
+  ...filesOf('examples/py/examples'),
+  ...filesOf('examples/r'),
+  ...['examples', 'rexamples'].map((name) => [`.dagboard/libraries/${name}.json`, readFileSync(`${ASSETS}libraries/${name}.json`)] as const),
 ]));
 const PIN: DefaultSourcePin = {
   name: 'examples', title: 'Samples', repo: 'github.com/micro-quant/samples', ref: 'library/v1.0.0', sha256: createHash('sha256').update(ARCHIVE).digest('hex'),
@@ -45,7 +62,7 @@ afterAll(() => {
 });
 
 describe("a default source's sample on Pyodide", () => {
-  it('lists in its source, opens there, and computes with no node failing', async () => {
+  it("lists in its source, opens there, and computes with no node failing, from the archive's package rather than the assets' wheel", async () => {
     const { sources } = (await monoserver.client.unary('singleuser.Sources/List', {})) as ListSourcesResponse;
     expect(sources.find(({ namespace }) => namespace === 'examples')?.samples?.map(({ id }) => id)).toContain(SAMPLE);
     const { object } = (await monoserver.client.unary('mq.object_store.SimpleObjectStore/GetObject', {
@@ -55,5 +72,19 @@ describe("a default source's sample on Pyodide", () => {
     const { results = [] } = (await monoserver.client.unary('mq.dag.DagService/Compute', { dag: object.dag, outputFixtures: object.defaultValues ?? {} })) as DagResultsJson;
     expect(results.length).toBeGreaterThan(0);
     expect(results.filter(({ error }) => error !== undefined).map(({ id, error }) => `${id}: ${error?.code} ${error?.message}`)).toEqual([]);
+    // In the pool's worker, which ran the sample: examples imports from Start's packages, and its wheel isn't installed
+    const code = `from importlib.metadata import distributions
+import examples
+
+
+def handle() -> str:
+    names = sorted(d.metadata["Name"] for d in distributions())
+    return " ".join([examples.__file__, *names])
+`;
+    const response = await monoserver.pool.computeTmpFn(create(ComputeTmpFnRequestSchema, { code, functionName: 'handle' }), new AbortController().signal);
+    expect(response.union.case).toBe('outputs');
+    const found = JSON.stringify(response.union.value);
+    expect(found).toContain('/mq/packages/examples/__init__.py');
+    expect(found).not.toContain('microquant-examples');
   }, 180_000);
 });

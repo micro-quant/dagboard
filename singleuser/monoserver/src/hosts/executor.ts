@@ -24,7 +24,7 @@ export interface BrickExecutorOptions {
   /** The hosts, by the runtime each runs. */
   hosts: RuntimeHosts;
   /** Where the bricks are, and the sources the user added keep theirs, with their data files. */
-  registry: Pick<FunctionRegistry, 'brick' | 'libraryRuntime'> & Partial<Pick<FunctionRegistry, 'sourceBrick'>>;
+  registry: Pick<FunctionRegistry, 'brick' | 'libraryRuntime'> & Partial<Pick<FunctionRegistry, 'sourceBrick' | 'storedId' | 'namesShort'>>;
   /**
    * The environment variables every brick gets. Plain values only: a secure one is refused, since
    * the edition has no secrets, until workspace variables have a home. Default: none.
@@ -156,7 +156,7 @@ export class BrickExecutor implements FunctionExecutor, MetadataExtractor {
     if (source !== undefined) {
       functionName = source.name;
     } else if (functionId !== '') {
-      const id = brickId(functionId);
+      const id = brickId(this.registry.storedId?.(functionId) ?? functionId);
       functionName = id.kind === 'library' ? id.path : id.name;
     }
     const host = this.host(runtimeEnvId, undefined, source?.hosts);
@@ -180,11 +180,12 @@ export class BrickExecutor implements FunctionExecutor, MetadataExtractor {
    * Checks a brick's code, as faasd-central's ValidateSyntax does, in the runtime its id names:
    * `<org>.<bucket>/<name>/<path>`, where `<org>.<bucket>/<name>` is a runtime, such as
    * `_root.lib/pyodide`, or a library, whose runtime checks it, such as `_root.lib/examples`. A
-   * temporary brick's id names no runtime, so it's INVALID_ARGUMENT, and one that names neither
-   * NOT_FOUND.
+   * default source's library, whose bricks the app names `<library>/<module.path>`, is named
+   * `<library>/<path>` too, such as `examples/`. A temporary brick's id names no runtime, so it's
+   * INVALID_ARGUMENT, and one that names neither NOT_FOUND.
    */
   async validateSyntax(request: ExtractTmpFnMetadataRequest, signal: AbortSignal): Promise<void> {
-    const id = brickId(request.functionId);
+    const id = brickId(this.syntaxId(request.functionId));
     if (id.kind !== 'library') {
       throw new RpcError(Code.INVALID_ARGUMENT, 'validation requires a pseudo-name that references a specific repository');
     }
@@ -197,6 +198,13 @@ export class BrickExecutor implements FunctionExecutor, MetadataExtractor {
       throw new RpcError(Code.NOT_FOUND, `${runtimeName(named)} is neither a runtime with a host nor a library`);
     }
     await this.host(runtime).validateSyntax(request, signal);
+  }
+
+  // ValidateSyntax's id, with a default source's library, `<library>/<path>`, as its stored form
+  // names it, `_root.lib/<library>/<path>`, so the library's runtime checks it
+  private syntaxId(functionId: string): string {
+    const parts = functionId.split('/');
+    return parts.length === 2 && this.registry.namesShort?.(parts[0]) === true ? `${LIBRARY}/${functionId}` : functionId;
   }
 
   // The data files that a brick's code or its string inputs name: its source's, or the workspace's

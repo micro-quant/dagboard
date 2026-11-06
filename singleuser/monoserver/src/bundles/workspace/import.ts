@@ -1,13 +1,13 @@
 // The workspace's bundles (workspace.ts): previewing and importing a bundle.
 
-import { toJson } from '@bufbuild/protobuf';
+import { toJson, type JsonObject } from '@bufbuild/protobuf';
 import {
   originName, type BundleConflicts, type BundleIds, type BundleImport, type BundleOrigin, type BundlePreview, type UntrustedBundle,
   type UntrustedFile,
 } from '@microquant/contracts/bundles';
 import type { PinnedCommit } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import { isStoredLibraryBrick } from '@microquant/contracts/sources';
+import { isStoredLibraryBrick, libraryBrickForms } from '@microquant/contracts/sources';
 import { DagResultsSchema, type DagResultsJson } from '@microquant/contracts/shared/dag';
 import { DagboardSchema, type DagboardJson } from '@microquant/contracts/shared/dagboard';
 import { RuntimeDescriptorSchema } from '@microquant/contracts/shared/runtime';
@@ -15,6 +15,7 @@ import { AppearanceSchema, UserSettingsSchema } from '@microquant/contracts/shar
 import { messageOf } from '../../errors.ts';
 import { toGatewayJson } from '../../protojson.ts';
 import type { DataFile, ObjectKey, SaveRequest } from '../../store/object-store.ts';
+import { mapEveryBrick } from '../../sources/dagboard-bricks.ts';
 import { GitObjects } from '../../sources/git-objects.ts';
 import { pinnedKey, pinObject, readPinOf } from '../../sources/pinned.ts';
 import { DAGBOARD, previewKey, SNAPSHOT } from '../../store/service.ts';
@@ -247,7 +248,9 @@ export class WorkspaceImport {
 
   // What an untrusted import's preview shows: the dagboards, with their snapshots, the files to
   // review, a repo's own and a format 1 bundle's as the repo layout would write them, the code of
-  // the git libraries' commits it carries, `<repo>@<commit>/<path>`, and the library bricks the dagboards use
+  // the git libraries' commits it carries, `<repo>@<commit>/<path>`, and the library bricks the dagboards use.
+  // The dagboards and the library bricks name a default source's library's bricks as the app does,
+  // `<library>/<module.path>`, and any other library's by its stored id
   private untrustedBundle(bundle: ReadBundle, pinned: ReadonlyMap<string, { files: Map<string, Uint8Array> }>): UntrustedBundle {
     const library = bundle.library ?? WORKSPACE_LIBRARY;
     const ids = repoBrickIds(library, this.ctx.appLibraries());
@@ -277,13 +280,14 @@ export class WorkspaceImport {
         }
       }
     }
+    const forms = libraryBrickForms({ has: (name) => this.ctx.registry.namesShort(name) });
     return {
       dagboards: bundle.dagboards.map(({ id, dagboard, searchMetadata, snapshot }) => ({
-        id, dagboard: toGatewayJson(DagboardSchema, dagboard) as DagboardJson, searchMetadata,
+        id, dagboard: mapEveryBrick(toGatewayJson(DagboardSchema, dagboard) as JsonObject, (brick) => forms.short(brick)) as unknown as DagboardJson, searchMetadata,
         snapshot: snapshot === undefined ? null : toGatewayJson(DagResultsSchema, snapshot) as DagResultsJson,
       })),
       files: files.sort((a, b) => compare(a.path, b.path)),
-      libraryBricks: [...new Set(bundle.dagboards.flatMap(({ dagboard }) => bricksOf(dagboard)))].filter(isStoredLibraryBrick).sort(compare),
+      libraryBricks: [...new Set(bundle.dagboards.flatMap(({ dagboard }) => bricksOf(dagboard)))].filter(isStoredLibraryBrick).map((brick) => forms.short(brick)).sort(compare),
     };
   }
 

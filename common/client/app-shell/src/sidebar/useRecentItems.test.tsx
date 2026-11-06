@@ -12,6 +12,7 @@ import { TenantProvider } from '@microquant/ui-core/core/tenant/TenantProvider.t
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readRecent, RECENT_KEY } from './recent.ts';
 import { useBricks, useDagboards, type Listed } from './useRecentItems.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -157,5 +158,32 @@ describe("the favorites' check, with sources", () => {
     await act(async () => answer(SOURCES));
     await settle(() => expect(settings.dagboards()).toEqual(['dashboard:_root.drive.Plan', 'dashboard:_root.rates.FX']));
     await settle(() => expect(settings.bricks()).toEqual(['drive/plan.make', 'rates/fx.convert', '_root.lib/brickutils/txt.upper']));
+  });
+});
+
+describe('the bricks of the libraries the scope names short', () => {
+  const SHORT: Scope = { org: ROOT_ORG, rootOrg: ROOT_ORG, privateBucket: PRIVATE_BUCKET, shortLibraries: ['brickutils'], links };
+  const ports = (settings: ReturnType<typeof storedIn>): FakePorts => ({
+    settingsRepository: settings.repository,
+    dagboardRepository: { listSummaries: async () => [] },
+    // The catalogue names them by the ids the app gives them
+    functionCatalog: { list: async () => ({ items: { 'brickutils/txt.upper': {}, 'brickutils/txt.lower': {}, '_private/double': {} } }) },
+  });
+  const recent = (listed: Listed | undefined) => listed?.recent?.map((item) => item.id);
+
+  it("are found by the stored ids an earlier release recorded and starred, once each, and keep their stars", async () => {
+    localStorage.setItem(RECENT_KEY, JSON.stringify({
+      dagboards: [],
+      bricks: ['brickutils/txt.upper', '_root.lib/brickutils/txt.lower', '_root.lib/brickutils/txt.upper', '_root.lib/brickutils/gone', '_private/double'],
+    }));
+    const settings = storedIn([], ['_root.lib/brickutils/txt.upper', '_root.lib/brickutils/gone']);
+    const listed = renderFavorites(SHORT, ports(settings));
+
+    await settle(() => expect(recent(listed.bricks)).toEqual(['brickutils/txt.upper', 'brickutils/txt.lower', '_private/double']));
+    expect(listed.bricks?.recent?.map((item) => item.starred)).toEqual([true, false, false]);
+    expect(labels(listed.bricks)).toEqual(['txt.upper']);
+    // The record keeps what it has, but for the brick that's gone, and so do the settings
+    await settle(() => expect(settings.bricks()).toEqual(['_root.lib/brickutils/txt.upper']));
+    expect(readRecent().bricks).toEqual(['brickutils/txt.upper', '_root.lib/brickutils/txt.lower', '_root.lib/brickutils/txt.upper', '_private/double']);
   });
 });

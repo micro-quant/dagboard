@@ -176,10 +176,10 @@ export interface OpenApp {
 
 /**
  * Opens the app at `path`, as a new tab would, and waits for its route to load. `starting` gets the
- * router first, as main.tsx's analytics do. A page that a link loads outside the router is recorded
+ * router first, as main.tsx's analytics do, and the backend, before the page asks it anything. A page that a link loads outside the router is recorded
  * in `loaded`, and the app stays.
  */
-export async function openApp(path: string, starting?: (router: AppRouter) => void): Promise<OpenApp> {
+export async function openApp(path: string, starting?: (router: AppRouter, backend: WorkerBackend) => void): Promise<OpenApp> {
   closeApp();
   const backend = withPreviews(connect());
   const router = createAppRouter({ backend, history: createMemoryHistory({ initialEntries: [path] }) });
@@ -189,7 +189,7 @@ export async function openApp(path: string, starting?: (router: AppRouter) => vo
     if (!options.reloadDocument) return navigate(options);
     loaded.push(router.buildLocation(options as Parameters<AppRouter['buildLocation']>[0]).publicHref);
   };
-  starting?.(router);
+  starting?.(router, backend);
   root = createRoot(container);
   await act(async () => {
     const app = <AppProviders backend={backend} router={router} />;

@@ -22,7 +22,14 @@
 // Web Locks, as many as one pool's limit, so tabs opened together don't start more workers than the
 // device runs, and fetch ahead their libraries' packages one tab at a time. Where the app pins
 // default sources, every workspace has them, read from their archives on the same fetch as the
-// libraries' files.
+// libraries' files, and the router lists the bricks of the libraries they hold from the files
+// their archives hold for them, instead of from the assets'. Their Python libraries run from the
+// archives too: every Python pool, the workspace's, its sandboxes', its git sources' and pinned
+// commits', and a release check's, gives each worker their packages with Start, which a worker's
+// first Start waits for, and which it imports in place of its assets' wheels of them, whatever
+// release of the environment the pool runs. Their R libraries do too: every R pool, the
+// workspace's and a release check's, gives each worker those libraries with Start, which it
+// attaches in place of its assets' copies of them.
 
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import type { DefaultSourcePin } from '@microquant/contracts/sources';
@@ -32,12 +39,12 @@ import { browserSeats, defaultWorkerLimit, runtimeName, WorkerPool, type Locks, 
 import { listen, type Scope } from './listen.ts';
 import { Drives, type DrivesOptions } from './store/drive/index.ts';
 import { Repos } from './store/repo/index.ts';
-import { fetchLibraries, type Fetch, type LibraryBrick } from './registry/index.ts';
+import { fetchLibraries, retryingFetch, type Fetch, type LibraryBrick } from './registry/index.ts';
 import { createRouter } from './router.ts';
 import type { EnvironmentReleases } from './environments/workspace.ts';
 import { sourcesEnvironment } from './environment.ts';
 import { PYODIDE_PYTHON, WEBR_R } from './runtimes.ts';
-import { GitSources } from './sources/index.ts';
+import { defaultSourcesCode, GitSources } from './sources/index.ts';
 
 /** The Web Lock a tab holds while it fetches ahead its libraries' packages, so tabs take turns. */
 export const PREFETCH_LOCK = 'mq-runtime-prefetch';
@@ -96,8 +103,8 @@ export interface MonoserverOptions {
 /**
  * Serves the router on every port a CONNECT message brings to `scope`, with the libraries' bricks
  * and a pool of Pyodide hosts that the window starts. Calls wait until the libraries' files are
- * read, each tried again a few times after a failed request. If they can't be, the router has no
- * library bricks, and the console says why.
+ * read, each tried again a few times after a failed request, the default sources' from their
+ * archives. If they can't be, the router has none of those library bricks, and the console says why.
  */
 export function startMonoserver(
   scope: Scope,
@@ -128,11 +135,30 @@ export function startMonoserver(
     new WorkerPool({
       spawn: (at) => spawner.spawn(runtimeName(runtime), { assets: at }), assets, ...(interrupts !== undefined && { interrupts }), ...options,
     });
+  // R's libraries' bricks run in the R pool, and are listed whether or not it's there
+  const languages = { r: WEBR_R.id! };
+  // Not those of the libraries the default sources hold, which their archives' files give
+  const held = new Set((defaultSources ?? []).flatMap(({ libraries }) => libraries));
+  const fromAssets = fetchLibraries(`${assets}libraries/`, runtime, fetch, languages, undefined, held)
+    .catch((err: unknown): LibraryBrick[] => {
+      console.error(`The monoserver has no library bricks: ${err instanceof Error ? err.message : String(err)}`);
+      return [];
+    });
+  // The default sources' libraries from their archives, read meanwhile: their bricks, the packages
+  // of the Python ones, which every Python pool's workers get, and the R ones, which every R pool's get
+  const code = defaultSources === undefined ? undefined : defaultSourcesCode(fromAssets, defaultSources, {
+    fetch: retryingFetch(fetch), runtime, languages,
+    onError: (source, err) => console.error(`The monoserver has no bricks of ${source.libraries.join(', ')}: ${err instanceof Error ? err.message : String(err)}`),
+  });
+  const libraries = code?.then(({ packages }) => packages);
+  const rLibraries = code?.then(({ rLibraries: own }) => own);
   // The release the workspace runs, and the Python pools that follow it: the workspace's and its sandboxes'
   let running = assets;
   const following = new Set<WorkerPool>();
   const pythonPool = (options: Partial<WorkerPoolOptions> = {}, follow = true): WorkerPool => {
-    const own: WorkerPool = poolOf({ assets: running, prefetch: (declared) => prefetch(own.runningAssets, declared), ...options });
+    const own: WorkerPool = poolOf({
+      assets: running, prefetch: (declared) => prefetch(own.runningAssets, declared), ...(libraries !== undefined && { libraries }), ...options,
+    });
     if (follow) {
       following.add(own);
     }
@@ -144,7 +170,9 @@ export function startMonoserver(
   // again after a 5 s yield
   const pool = pythonPool(seats === undefined ? {} : { seats });
   const r = runtimeName(WEBR_R.id!);
-  const rPoolOf = (at: string, options: Partial<WorkerPoolOptions> = {}) => poolOf({ spawn: (from) => spawner.spawn(r, { assets: from }), assets: at, ...options });
+  const rPoolOf = (at: string, options: Partial<WorkerPoolOptions> = {}) => poolOf({
+    spawn: (from) => spawner.spawn(r, { assets: from }), assets: at, ...(rLibraries !== undefined && { rLibraries }), ...options,
+  });
   const rPool = rAssets === undefined ? undefined : rPoolOf(rAssets);
   // The webR assets of the release whose Pyodide assets are at `at`, or the app's own
   const rAssetsOf = (at: string): string | undefined => {
@@ -209,12 +237,7 @@ export function startMonoserver(
     },
   };
   const folder = { ...(drives !== undefined && { drives: new Drives(drives) }), repos: new Repos() };
-  // R's libraries' bricks run in the R pool, and are listed whether or not it's there
-  const router = fetchLibraries(`${assets}libraries/`, runtime, fetch, { r: WEBR_R.id! })
-    .catch((err: unknown): LibraryBrick[] => {
-      console.error(`The monoserver has no library bricks: ${err instanceof Error ? err.message : String(err)}`);
-      return [];
-    })
+  const router = (code === undefined ? fromAssets : code.then(({ bricks }) => bricks))
     // The pool also reads code to import, for the conversion, and scans code from outside
     .then((library) => createRouter({
       hosts: new Map([[runtimeName(runtime), pool], ...(rPool === undefined ? [] : [[r, rPool] as const])]), library, missingBrickHint, analyser: pool, scanner: pool, sandboxHosts,

@@ -48,15 +48,35 @@ function withBrowserTitle(listed: ListSourcesResponse): ListSourcesResponse {
 
 /**
  * The source whose dagboards and bricks are in `bucket`, once the sources are read: the browser
- * workspace's for the private bucket, and any other's for its namespace. Undefined where the
- * backend has no sources, and for a bucket no source has.
+ * workspace's for the private bucket, and any other's for its namespace, or a default source's for
+ * one of its libraries, whose bricks are `<library>/<module.path>`, such as the samples' R library.
+ * Undefined where the backend has no sources, and for a bucket no source has.
  */
 export function sourceOfBucket(
   bucket: string,
   sources: readonly Source[] | undefined
 ): Source | undefined {
   const namespace = bucket === BROWSER_BUCKET ? BROWSER_NAMESPACE : bucket;
-  return sources?.find((source) => source.namespace === namespace);
+  return (
+    sources?.find((source) => source.namespace === namespace) ??
+    sources?.find(
+      (source) =>
+        source.kind === 'default' && source.libraries?.includes(namespace)
+    )
+  );
+}
+
+/**
+ * The app's libraries, by name, from `listed`, the sources: the built-in ones and the default
+ * sources' libraries.
+ */
+export function appLibraries(listed: ListSourcesResponse): string[] {
+  return [
+    ...(listed.builtIn ?? []).map(({ library }) => library),
+    ...listed.sources
+      .filter((source) => source.kind === 'default')
+      .flatMap((source) => source.libraries ?? [source.library]),
+  ];
 }
 
 /**

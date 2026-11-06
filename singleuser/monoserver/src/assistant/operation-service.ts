@@ -45,7 +45,7 @@ export class OperationService {
    * Runs the operations' calls on `gateway`: the router. `analyser` reads an import's files, and
    * `writeData` keeps its data files and a workbook's tables in the workspace; without either, the
    * import's operations that need it fail, saying why. `sources` gives the namespaces of the
-   * sources the user added.
+   * sources the user added, and the libraries the app names short (SourceNamespaces).
    */
   constructor(gateway: OperationGateway, analyser?: CodeAnalyser, writeData?: WriteData, sources?: SourceNamespaces) {
     this.operations = new Operations(gateway, sources);
