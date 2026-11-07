@@ -1,0 +1,36 @@
+# buf workspace for the shared protos in common/contracts/proto: the lint and breaking-change rules
+# that ci.yml's contracts job checks them with. Only local plugins and public downloads are used:
+# nothing is pushed to or generated on the Buf Schema Registry.
+version: v2
+modules:
+  - path: common/contracts/proto
+lint:
+  use:
+    - STANDARD
+  # The contracts predate buf. Following these rules would rename or move packages, files,
+  # enum values, fields, services or RPC messages, which are part of the stored Any type
+  # URLs, the JSON encoding, the gRPC method paths and every edition's generated code.
+  except:
+    # Every proto has its own mq.<name> package, in one folder, and they import each other by
+    # bare file name.
+    - DIRECTORY_SAME_PACKAGE
+    - PACKAGE_DIRECTORY_MATCH
+    # Packages are mq.<name>, with no version suffix.
+    - PACKAGE_VERSION_SUFFIX
+    # Enum values have no type prefix, and many zero values are real values (ASC, AND,
+    # SERIES) rather than *_UNSPECIFIED. Their names are what JSON stores.
+    - ENUM_VALUE_PREFIX
+    - ENUM_ZERO_VALUE_SUFFIX
+    # RPCs share request and response messages, google.protobuf.Empty included.
+    - RPC_REQUEST_STANDARD_NAME
+    - RPC_RESPONSE_STANDARD_NAME
+    - RPC_REQUEST_RESPONSE_UNIQUE
+  ignore_only:
+    # Appearance's camelCase fields are also Python attribute names.
+    FIELD_LOWER_SNAKE_CASE:
+      - common/contracts/proto/settings.proto
+breaking:
+  use:
+    # PACKAGE rather than the default FILE: splitting a file keeps its package, and Any type URLs
+    # and JSON depend on packages and names, not on files.
+    - PACKAGE

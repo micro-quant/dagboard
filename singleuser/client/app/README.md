@@ -87,6 +87,7 @@ Each archive also holds the file of each library it holds, `.dagboard/libraries/
 The build refuses assets whose file of such a library is another release's, and where the assets aren't built, the archives hold no such file, the build warns, and the monoserver lists none of those libraries' bricks.
 The Python libraries' bricks run from the archives' folders too: every Python worker gets their packages with Start and imports them in place of the assets' wheels, which stay in the assets for a build without the switch.
 The R libraries' bricks do too: every webR worker gets the R libraries with Start and attaches them in place of the webR host's assets' copies, which stay in the assets for a build without the switch.
+So the release leaves those libraries' wheels and their files in the assets' `libraries/` out of its install files and lists them as lazy, and a webR worker whose Start replaces every one of the assets' R libraries doesn't fetch the webR host's `libraries.json`: a window that runs the app's release fetches none of them.
 `archives.fetch` says how the release lists them: `precache`, the default, as background files, so the app has them offline from its first load, or `first-use`, as lazy files, which the Service Worker keeps once the monoserver first reads them.
 Settings' Sources lists them, and a default source's samples open from its row, read-only, or copy into the workspace with Use; the welcome, the gallery and `/samples/<file>` still read the bundles above, so the home's source rows leave them out.
 Unset or `off`, the build has no archives, and the app's libraries are its built-in sources.
@@ -609,7 +610,7 @@ The install set keeps every one of the app's files (first point), Monaco, its CS
 - **The site's pages**. It builds the dagboard.ai site's docs, legal pages and gallery into the release too, at `docs/`, `legal/<document>/` and `samples/index.html`, with their own files in `site/` ([the site's README](../../site/README.md#in-the-apps-release)).
   `release.json` doesn't list them, and names their folders as the host's own `pages`, so the Service Worker leaves them to the network.
   They count page views for `SITE_PLAUSIBLE_DOMAIN`'s Plausible site, and name `SITE_APP_URL`'s host, `dagboard.ai` by default.
-- **The release.** It adds `@microquant/release`'s `sw.js`, `release.json` and a `.br` beside each file Brotli makes smaller ([release](../release/README.md)). `build` is `<version>+<12 hex of the commit>` by default, from `package.json` and git, and `schema` is the store's `SCHEMA_VERSION`. It fails when [the artifact scan](#the-artifact-scan) finds something in the folder. Vite's `assets/` and `pyodide/<h>/` are **immutable**, since their names hold their hashes. The **install** files, which a tab needs before it switches, are the app's files and what a worker loads to start: Pyodide's core, the standard library, the lock, `libraries/`, and the host's package with what the lock says it depends on, with the wheels the build makes of the libraries and their sdists, such as ta (`pyodideInstall()`). The **lazy** files are the analytics libraries, pyarrow and what only they need (`pyodideLazy()`, from the host's `lazyPackages()`), which the Service Worker caches on a brick's first import of them. The rest, such as scipy, follow in the background. It prints the sizes, and the [budgets](#size).
+- **The release.** It adds `@microquant/release`'s `sw.js`, `release.json` and a `.br` beside each file Brotli makes smaller ([release](../release/README.md)). `build` is `<version>+<12 hex of the commit>` by default, from `package.json` and git, and `schema` is the store's `SCHEMA_VERSION`. It fails when [the artifact scan](#the-artifact-scan) finds something in the folder. Vite's `assets/` and `pyodide/<h>/` are **immutable**, since their names hold their hashes. The **install** files, which a tab needs before it switches, are the app's files and what a worker loads to start: Pyodide's core, the standard library, the lock, `libraries/`, and the host's package with what the lock says it depends on, with the wheels the build makes of the libraries and their sdists, such as ta (`pyodideInstall()`). With default sources, the wheels and the `libraries/` files of the libraries they hold are lazy instead (`fromArchives()`), since the archives stand in for them. The **lazy** files are the analytics libraries, pyarrow and what only they need (`pyodideLazy()`, from the host's `lazyPackages()`), which the Service Worker caches on a brick's first import of them. The rest, such as scipy, follow in the background. It prints the sizes, and the [budgets](#size).
 - **Environment releases**. Each build of the assets is a release of the managed Python environment, which its `environment.json` names, such as `py-2026.10` ([the host's README](../../workers/pyodide-host/README.md)).
   A workspace's lock pins one, and its bricks run on it until the user takes the update in Settings → Environments, so the host keeps every release's `pyodide/<h>/`.
   `--previous` names the folder of the release the host serves now: the build copies each earlier release's folder from it, by its name, and `pyodide/releases.json` names each release's folder, for the next build.
@@ -653,7 +654,7 @@ Never upload `<dir>-sourcemaps/`. Upload `assets/` and `pyodide/<h>/` first, the
 It is the one target: the dagboard.ai site's pages are the release's, and the site has no Hosting site of its own.
 `.firebaserc` maps `app` to the project's default Hosting site.
 `test/firebase-config.test.ts` fails when the committed file isn't what it writes with neither `SENTRY_DSN` nor `PLAUSIBLE_DOMAIN` set, so run it that way after changing the headers, and commit the file.
-Deploying is a person's step, with their own Firebase credentials, from the repo's root:
+By hand, a person deploys with their own Firebase credentials, from the repo's root, as the `release` workflow does ([below](#deploying-it)):
 
 1. `npm run build:release --workspace @microquant/app -- --previous <dir>`, with the release deployed now in `<dir>`;
 2. `npm run firebase:config --workspace @microquant/app`, with the `SENTRY_DSN`, `PLAUSIBLE_DOMAIN`, `PYODIDE_SOURCE`, `PYODIDE_FALLBACK_URL`, `APP_FIREBASE_API_KEY`, `APP_FIREBASE_PROJECT_ID`, `APP_ACCOUNT_SERVICE` and `SITE_PLAUSIBLE_DOMAIN` the release was built with, if any, whose hosts and folders the page's CSP names, and the site's pages' for `SITE_PLAUSIBLE_DOMAIN`;
@@ -670,6 +671,60 @@ Deploying is a person's step, with their own Firebase credentials, from the repo
 `npm run nginx:config --workspace @microquant/app -- --out <dir>` (`build/nginx-config.ts`) writes the release's `http.conf` and `server.conf` from the same rules as `firebase.json`, with the `SENTRY_DSN`, `PLAUSIBLE_DOMAIN`, `PYODIDE_SOURCE` and `SITE_PLAUSIBLE_DOMAIN` the release was built with.
 They go with the release, not in the image, so a change to the headers needs no new image.
 `test/nginx-config.test.ts` checks them against `vite/headers.ts`, and, when nginx is installed, serves a release with them.
+
+### Deploying it
+
+The public repo deploys the app from its own workflows, in `.github/workflows/`, with every project, host and account from its variables, so none is written in the repo.
+Each signs in to Google Cloud through Workload Identity Federation, with no stored key.
+Until its required variables are set, a run deploys nothing, and says which are missing.
+
+- **`deploy-test.yml`: the test deployment,** on Cloud Run behind IAP, on each push to `aimain` that changes what the release holds or how it's deployed, and by hand from `aimain`.
+  It builds the release, then runs `singleuser/dev/deploy/cloud-run.sh`, which uploads it to the bucket the static server mounts ([its README](../release/static-server/README.md)), deploys a revision with no traffic, runs the smoke run on that revision's tag URL through IAP, and only then moves the traffic.
+  When a step fails, traffic goes back to the tag that served before, and the workflow opens an issue labelled `ci:test-env-failure`, which the next deploy that passes closes.
+  One deploy runs at a time.
+- **`release.yml`: production,** on Firebase Hosting, when a person runs it from `main`, in the GitHub environment `prod`, which should allow only `main` and have required reviewers.
+  It releases a commit in `main`, builds it with `--previous` from the newest `app/` GitHub release, deploys it with the previous release's `assets/` kept, checks that the site serves the new build, and publishes the folder it built as the next `app/` release.
+  Its first run, with no `app/` release to keep, needs `first`.
+  Channel `live` deploys to the live site; any other name, to that preview channel for 7 days, publishing nothing.
+  When the repo has no `firebase.json` or `.firebaserc`, it writes them: the `app` target from `npm run firebase:config`, mapped to the Hosting site.
+
+`cloud-run.sh` runs by hand too, with `gcloud` signed in and its settings in the environment, as its header says.
+`./cloud-run.sh --dry-run` prints each command that would change something, and changes nothing.
+
+**`deploy-test.yml`'s repository variables:**
+
+| Variable | What |
+|---|---|
+| `TEST_WIF_PROVIDER` | The Workload Identity provider, as `projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`, which should accept only this workflow on `aimain` in this repo. Required |
+| `TEST_DEPLOYER` | The service account the workflow deploys as, by its email. Required |
+| `TEST_PROJECT` | The Google Cloud project's ID. Required |
+| `TEST_REGION` | The region of the service, the registry and the bucket. Required |
+| `TEST_BUCKET` | The bucket of the releases, without `gs://`. Required |
+| `TEST_REGISTRY` | The Artifact Registry repository of the static server's image, as `<region>-docker.pkg.dev/<project>/<repository>`. Required |
+| `TEST_SERVICE` | The Cloud Run service. Required |
+| `TEST_STATIC_ACCOUNT` | The static server's service account, by its email. Required |
+| `TEST_SMOKE_ACCOUNT` | The smoke run's service account, by its email, which IAP lets in and which signs its own JWTs. Required |
+| `TEST_PYODIDE` | `mounted`, the default, serves Pyodide's files from the bucket; `baked` puts them in the image |
+| `TEST_SMOKE_TARGET` | `tag`, the default, runs the smoke run before traffic moves; `live`, after, moving it back on a failure, for a project whose IAP doesn't cover tag URLs |
+| `TEST_SMOKE_LOG` | A Cloud Logging log that a failed smoke run is written to, for an alert; none by default |
+
+Its one secret, optional, is `ARTIFACT_SCAN_TERMS`, the terms [the artifact scan](#the-artifact-scan) looks for.
+
+**`release.yml`'s variables and secrets, in the `prod` environment:**
+
+| Variable or secret | What |
+|---|---|
+| `FIREBASE_PROJECT` | The Firebase project's ID. Required |
+| `GCP_WIF_PROVIDER` | The Workload Identity provider, which should accept only the `prod` environment of this repo. Required |
+| `GCP_DEPLOY_SA` | The service account the workflow deploys as, by its email. Required |
+| `FIREBASE_SITE` | The Hosting site, by default the project's own, whose ID is the project's |
+| `SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` | [Error reports](#error-reports-and-analytics), and where the source maps go |
+| `SENTRY_AUTH_TOKEN` | A secret: the token that uploads the source maps |
+| `PLAUSIBLE_DOMAIN`, `SITE_PLAUSIBLE_DOMAIN` | The app's and the site's Plausible sites |
+| `PYODIDE_SOURCE`, `PYODIDE_FALLBACK_URL` | Where Pyodide's own files come from ([above](#the-release-build)) |
+| `APP_GITLAB_CLIENT_ID` | GitLab's one-click sign-in |
+| `APP_FIREBASE_API_KEY`, `APP_FIREBASE_PROJECT_ID`, `APP_ACCOUNT_SERVICE`, `APP_GITHUB_CLIENT_ID`, `APP_GITHUB_APP` | [Subscribers' accounts](#subscribers-accounts) and GitHub's one-click sign-in, which go into the build only when the run's `accounts` is on |
+| `ARTIFACT_SCAN_TERMS` | A secret, optional: the terms the artifact scan looks for |
 
 ## Tests
 

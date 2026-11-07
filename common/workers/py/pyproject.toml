@@ -51,7 +51,7 @@ forbidden_modules = ["grpc", "kubernetes", "subprocess", "threading", "socket"]
 name = "bridge_core.analysis imports no numpy, pandas, protobuf, importlib, runpy, importer or runner"
 type = "forbidden"
 source_modules = ["bridge_core.analysis"]
-forbidden_modules = ["numpy", "pandas", "google", "importlib", "runpy", "bridge_core.importer", "bridge_core.runner"]
+forbidden_modules = ["numpy", "pandas", "google", "importlib", "runpy", "bridge_core.importer", "bridge_core.runner", "bridge_core.running"]
 
 # bridge_core.scan reads code from outside the workspace before the user trusts it, with the
 # standard library only, so scanning code never imports or runs any of it.
@@ -59,4 +59,4 @@ forbidden_modules = ["numpy", "pandas", "google", "importlib", "runpy", "bridge_
 name = "bridge_core.scan imports no numpy, pandas, protobuf, importlib, runpy, importer or runner"
 type = "forbidden"
 source_modules = ["bridge_core.scan"]
-forbidden_modules = ["numpy", "pandas", "google", "importlib", "runpy", "bridge_core.importer", "bridge_core.runner"]
+forbidden_modules = ["numpy", "pandas", "google", "importlib", "runpy", "bridge_core.importer", "bridge_core.runner", "bridge_core.running"]

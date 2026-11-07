@@ -61,6 +61,8 @@ Humans: start with [README.md](README.md).
 5. **Secrets.**
    Never copy a secret value anywhere: code, tests, logs, issues or pull requests.
    If you find one, report where it is, not what it is.
+   The repo's GitHub Actions secrets are kept in a secret manager, as one dotenv file per repository, and people set them in GitHub from there.
+   Agents never read, print or copy those files or their values.
 
 ## What the code may hold
 

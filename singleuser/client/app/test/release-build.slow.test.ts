@@ -12,7 +12,8 @@
 // folders, the gallery's in samples/ beside the samples' files, out of release.json's files and
 // named as the host's own pages. With --previous, the release keeps the earlier environment
 // releases' folders beside its own, lazy and out of the budgets, and names each release's folder,
-// for webR's assets too, which are part of the same release.
+// for webR's assets too, which are part of the same release. With the default sources, the release
+// holds their archives, and the wheels and libraries' files of the libraries they hold are lazy.
 // The real build is test/pyodide/release.test.ts's.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -39,7 +40,7 @@ import {
   sourceMapsUpload, WEBR_RELEASES_FILE, type ReleaseBuildOptions,
 } from '../build/release.ts';
 import { appConfig } from '../vite.config.ts';
-import { readDefaultSources, treeLibraries } from '../vite/default-sources.ts';
+import { defaultSourcesLibraries, readDefaultSources, treeLibraries } from '../vite/default-sources.ts';
 import { webManifest } from '../vite/web-manifest.ts';
 
 const BUILD = '0.1.0+0123456789ab';
@@ -185,7 +186,7 @@ describe('the release build', () => {
   });
 
   it("writes release.json: hashed names immutable, and the app's files and what a worker starts with installed", async () => {
-    const built = await release();
+    const built = await release({ defaultSources: false });
     const listed = parseRelease(JSON.parse(read('release.json')));
     expect(listed).toEqual(built.release);
     expect(listed).toMatchObject({ build: BUILD, schema: SCHEMA_VERSION });
@@ -201,6 +202,30 @@ describe('the release build', () => {
     expect([...files.keys()].some((path) => path.startsWith('assets/') && path.endsWith('.js'))).toBe(true);
     for (const sample of SAMPLES) {
       expect(readBundle(new Uint8Array(readFileSync(join(out, 'samples', bundleName(sample))))).build).toBe(BUILD);
+    }
+  });
+
+  it("with the default sources, holds their archives, which aren't installed, and leaves their libraries' wheels and files lazy", async () => {
+    const built = await release({ defaultSources: true });
+    const p = built.pyodidePath;
+    const files = new Map(built.release.files.map((file) => [file.path, file]));
+    const archives = [...files.keys()].filter((path) => path.startsWith(readDefaultSources().archives.url));
+    expect(archives.map((path) => path.replace(/-[0-9a-f]{12}\.zip$/, ''))).toEqual(readDefaultSources().sources.map(({ name }) => `default-sources/${name}`));
+    const held = defaultSourcesLibraries();
+    expect(held).toEqual(expect.arrayContaining(['brickutils', 'examples']));
+    const archived = [
+      `${p}${LOCK.packages['microquant-brickutils'].file_name}`, `${p}${LOCK.packages['microquant-examples'].file_name}`,
+      ...held.map((name) => `${p}libraries/${name}.json`),
+    ].sort();
+    expect([...files.values()].filter((file) => !file.install).map((file) => file.path).sort()).toEqual([
+      ...archives, ...archived, `${p}${LOCK.packages.scipy.file_name}`, `${p}${LOCK.packages.statsmodels.file_name}`,
+    ].sort());
+    expect([...files.values()].filter((file) => file.lazy).map((file) => file.path).sort()).toEqual([
+      ...archived, `${p}${LOCK.packages.scipy.file_name}`, `${p}${LOCK.packages.statsmodels.file_name}`,
+    ].sort());
+    // What a worker still starts with, and the libraries no default source holds
+    for (const file of [LOCK.packages.ta.file_name, LOCK.packages['bridge-core'].file_name, 'libraries/index.json', ...Object.keys(LIBRARIES).filter((name) => !held.includes(name)).map((name) => `libraries/${name}.json`)]) {
+      expect(files.get(`${p}${file}`)?.install, file).toBe(true);
     }
   });
 
@@ -479,7 +504,7 @@ describe('the release build', () => {
   });
 
   it("is not the app's own build, which has no Service Worker, manifest or release", async () => {
-    await build(mergeConfig(appConfig({ assets, webr: join(root, 'no-webr') }), { root: app, configFile: false, logLevel: 'silent', build: { outDir: out } }));
+    await build(mergeConfig(appConfig({ assets, webr: join(root, 'no-webr'), defaultSources: false }), { root: app, configFile: false, logLevel: 'silent', build: { outDir: out } }));
     expect((await listFiles(out)).filter((path) => !path.startsWith('assets/') && !path.startsWith('pyodide/'))).toEqual(['favicon.ico', 'handoff.html', 'index.html', 'licenses.txt', 'pyodide-frame.html', 'widget-frame.html', ...SAMPLE_FILES].sort());
     expect(existsSync(join(out, 'pyodide', 'pyodide-lock.json'))).toBe(true);
     expect(read('index.html')).not.toContain('manifest');

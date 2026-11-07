@@ -9,6 +9,7 @@ The Python bridge between microQuant's DAG engines and Python bricks: it imports
 | `bridge_core.encoder` | Decodes `wire_types.Value` into what a brick receives, and encodes what it returns |
 | `bridge_core.encoding` | The encoder's code, one module per kind of value: scalars, arrays, index, series, dataframes and multimaps, with the scalar types and their compatibility. Callers import it from `bridge_core.encoder`, which picks the module for each value |
 | `bridge_core.runner` | Runs a brick on a request: faasd-worker's compute path, without gRPC |
+| `bridge_core.running` | The runner's code, one module per part of a call: its arguments, its env vars and working directory, the capture of its stdout and stderr, its warnings, and its error's stack trace and message. Callers import it from `bridge_core.runner`, which re-exports the names of these modules |
 | `bridge_core.syntax` | Checks that a brick's code compiles, and says where it doesn't |
 | `bridge_core.library` | Describes a library's bricks when an app is built: `python -m bridge_core.library` |
 | `bridge_core.analysis` | Analyses a notebook, a module or a project's zip to import, without running it, and an Excel workbook or a CSV file to convert, without evaluating it: `python -m bridge_core.analysis` |
@@ -138,6 +139,7 @@ python -m pytest
 The tests:
 - `test_importer.py`, `test_meta.py` and `test_encoder.py` cover those modules;
 - `test_runner.py` and `test_syntax.py` cover the compute path and the syntax check, which faasd-worker's `handler_test.py` also runs through its gRPC servicer;
+- `test_running.py` covers the runner's parts in `bridge_core.running` on their own;
 - `test_encoder_vectors.py` runs the encoder vectors (`common/conformance`) against bridge_core in this Python, through the conformance runner's `bridge-core` target. It needs Node 22.13 or later, and is skipped without it. A check must fail exactly when faasd-worker's does: they share one list of known failures, `common/conformance/vectors/encoder/known/faasd-worker.json`;
 - `test_import_contract.py` runs the three import contracts on sample packages and on `bridge_core`. `lint-imports` runs them by hand.
 - `test_scan.py` runs `bridge_core.scan` on the fixtures in `tests/scan`: a case of each rule, code hidden in literals and handed to `exec`, and bricks that raise nothing. Every result is checked against the schema with jsonschema.

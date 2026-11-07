@@ -1,0 +1,294 @@
+name: release
+
+# Releases the app to Firebase Hosting when a person runs it: Actions → release → Run workflow. It
+# builds the release as the app's README says ("Hosting it", singleuser/client/app/README.md) and
+# deploys it, with no stored key.
+#
+# - What it releases: a commit in main, the head by default. People merge aimain into main, and that
+#   merge is the release gate. A run started from any other branch does nothing, and any commit that
+#   isn't in main is refused, so no unmerged branch reaches production.
+# - Its settings: the job runs in the GitHub environment prod, which should allow only main and have
+#   required reviewers, and which holds the variables and secrets the deploy and the build read. A
+#   reviewer approves each run before it starts. Until FIREBASE_PROJECT, GCP_WIF_PROVIDER and
+#   GCP_DEPLOY_SA are set there, a run deploys nothing and says which are missing.
+# - Subscribers' sign-in: APP_FIREBASE_API_KEY, APP_FIREBASE_PROJECT_ID and APP_ACCOUNT_SERVICE go
+#   into the build only when the run asks (accounts), since sign-in calls the account service.
+#   APP_GITHUB_CLIENT_ID and APP_GITHUB_APP go with them, since the build refuses GitHub's sign-in
+#   without the account service, whose exchange holds the GitHub App's client secret.
+# - The release deployed now: each live deploy publishes the folder it built, without the .br files,
+#   as release.tar.gz on a GitHub release tagged app/<build>-r<run>, never marked latest. The next run
+#   builds with that folder as --previous, so the release keeps every environment release's
+#   pyodide/<h>/ and webr/<h>/ that workspaces pin, and deploys with its assets/ too, for the tabs
+#   that still run it. The first run finds none, and goes on only when it says so (first); later
+#   runs refuse first.
+# - Google Cloud: the job signs in through Workload Identity Federation as vars.GCP_DEPLOY_SA, with
+#   the provider vars.GCP_WIF_PROVIDER, which should accept only this repository's prod environment,
+#   and deploys to vars.FIREBASE_PROJECT's Hosting site vars.FIREBASE_SITE, by default the project's
+#   own, with the Firebase CLI at its pinned version.
+# - Where: channel live deploys to the site's live channel, and checks it serves the new build. Any
+#   other name deploys to that preview channel for 7 days and publishes nothing.
+# - Source maps go to Sentry only, from build:release with SENTRY_AUTH_TOKEN, from their folder
+#   beside dist/, which is never uploaded to Hosting.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The commit to release, which must be in main; empty for main's head
+        type: string
+        default: ''
+      channel:
+        description: live, or a preview channel's name (lowercase letters, digits and -)
+        type: string
+        default: live
+      accounts:
+        description: Subscribers' sign-in, only once the account service is live
+        type: boolean
+        default: false
+      first:
+        description: The first release from this workflow, with no earlier one to keep
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One release at a time; a newer one waits.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DIST: singleuser/client/app/dist
+  # The Firebase CLI, pinned
+  FIREBASE_TOOLS: firebase-tools@15.33.0
+
+jobs:
+  release:
+    # The provider should accept only the prod environment on main, and the workflow runs only from main
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: prod
+    permissions:
+      contents: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CHANNEL: ${{ inputs.channel }}
+      FIRST: ${{ inputs.first }}
+      FIREBASE_PROJECT: ${{ vars.FIREBASE_PROJECT }}
+      FIREBASE_SITE: ${{ vars.FIREBASE_SITE || vars.FIREBASE_PROJECT }}
+      # Node's default heap on the runner, about 2 GB, is too small for the app's builds with the
+      # host's assets
+      NODE_OPTIONS: --max-old-space-size=4096
+      # The terms the app's artifact scan looks for, which only CI knows, if any
+      ARTIFACT_SCAN_TERMS: ${{ secrets.ARTIFACT_SCAN_TERMS }}
+      # The release's settings, for build:release and firebase:config alike (the app's README)
+      SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      PLAUSIBLE_DOMAIN: ${{ vars.PLAUSIBLE_DOMAIN }}
+      SITE_PLAUSIBLE_DOMAIN: ${{ vars.SITE_PLAUSIBLE_DOMAIN }}
+      PYODIDE_SOURCE: ${{ vars.PYODIDE_SOURCE }}
+      PYODIDE_FALLBACK_URL: ${{ vars.PYODIDE_FALLBACK_URL }}
+      APP_GITLAB_CLIENT_ID: ${{ vars.APP_GITLAB_CLIENT_ID }}
+      APP_FIREBASE_API_KEY: ${{ inputs.accounts && vars.APP_FIREBASE_API_KEY || '' }}
+      APP_FIREBASE_PROJECT_ID: ${{ inputs.accounts && vars.APP_FIREBASE_PROJECT_ID || '' }}
+      APP_ACCOUNT_SERVICE: ${{ inputs.accounts && vars.APP_ACCOUNT_SERVICE || '' }}
+      APP_GITHUB_CLIENT_ID: ${{ inputs.accounts && vars.APP_GITHUB_CLIENT_ID || '' }}
+      APP_GITHUB_APP: ${{ inputs.accounts && vars.APP_GITHUB_APP || '' }}
+    steps:
+      # Every later step runs only once the deploy's settings are there
+      - id: settings
+        name: Settings
+        env:
+          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
+          GCP_DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+        run: |
+          missing=()
+          for v in FIREBASE_PROJECT GCP_WIF_PROVIDER GCP_DEPLOY_SA; do
+            [ -n "${!v}" ] || missing+=("$v")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            message="Releasing is off: the prod environment's variables ${missing[*]} aren't set, so nothing deploys"
+            echo "::notice::$message"
+            echo "$message." >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$CHANNEL" != live ] && ! [[ "$CHANNEL" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]]; then
+            echo "::error::channel is live or a preview channel's name, of lowercase letters, digits and -: $CHANNEL"
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      # The whole history, so that the commit can be checked against main, and the build names it
+      - if: steps.settings.outputs.ready == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: commit
+        if: steps.settings.outputs.ready == 'true'
+        name: The commit is in main
+        run: |
+          sha=$(git rev-parse HEAD)
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::$sha isn't in main: release only what people merged into main"
+            exit 1
+          fi
+          echo "sha=$sha" | tee -a "$GITHUB_OUTPUT"
+
+      # The release deployed now, from the newest app/ GitHub release
+      - id: previous
+        if: steps.settings.outputs.ready == 'true'
+        name: The release deployed now
+        run: |
+          tag=$(gh release list --limit 200 --json tagName,createdAt,isDraft \
+            --jq '[.[] | select((.tagName | startswith("app/")) and (.isDraft | not))] | sort_by(.createdAt) | last | .tagName // empty')
+          if [ -z "$tag" ]; then
+            if [ "$FIRST" != true ]; then
+              echo "::error::No app/ release holds the release deployed now. Run with first only for the first release from this workflow."
+              exit 1
+            fi
+            echo "No earlier release: the first release from this workflow"
+            exit 0
+          fi
+          if [ "$FIRST" = true ]; then
+            echo "::error::$tag holds the release deployed now: run without first, so the build keeps it"
+            exit 1
+          fi
+          gh release download "$tag" --pattern release.tar.gz --dir "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/previous"
+          tar -xzf "$RUNNER_TEMP/release.tar.gz" -C "$RUNNER_TEMP/previous"
+          rm "$RUNNER_TEMP/release.tar.gz"
+          echo "tag=$tag" | tee -a "$GITHUB_OUTPUT"
+          echo "dir=$RUNNER_TEMP/previous" | tee -a "$GITHUB_OUTPUT"
+
+      - if: steps.settings.outputs.ready == 'true'
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      # Python 3.14, whose bytecode the Pyodide host's assets need
+      - id: python
+        if: steps.settings.outputs.ready == 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - if: steps.settings.outputs.ready == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: common/workers/pyodide/.pyodide
+          key: pyodide-${{ hashFiles('common/workers/pyodide/src/packages.ts') }}
+      - if: steps.settings.outputs.ready == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: singleuser/workers/pyodide-host/.build
+          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('userlibs/py/*/requirements.txt', 'userlibs/*/py/requirements.txt', 'common/workers/py/pyproject.toml') }}
+          restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
+      - if: steps.settings.outputs.ready == 'true'
+        run: npm ci
+
+      - id: build
+        if: steps.settings.outputs.ready == 'true'
+        name: Build the release
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.dir }}
+        run: |
+          npm run fetch --workspace @microquant/bridge-core-pyodide
+          if [ -n "$PREVIOUS" ]; then
+            npm run build:release --workspace @microquant/app -- --previous "$PREVIOUS"
+          else
+            npm run build:release --workspace @microquant/app
+          fi
+          build=$(jq -r .build "$DIST/release.json")
+          echo "build=$build" | tee -a "$GITHUB_OUTPUT"
+          echo "tag=app/${build//+/-}-r$GITHUB_RUN_NUMBER" | tee -a "$GITHUB_OUTPUT"
+          # The release as built, for the next run's --previous: Firebase compresses on its own,
+          # so the .br files stay out
+          tar -czf "$RUNNER_TEMP/release.tar.gz" --exclude='*.br' -C "$DIST" .
+
+      # firebase.json's app target, written from the app's headers with the settings the release was
+      # built with, and .firebaserc, which maps the target to the Hosting site, when the repo has none
+      - name: Firebase's config
+        if: steps.settings.outputs.ready == 'true'
+        run: |
+          [ -f firebase.json ] || echo '{}' > firebase.json
+          npm run firebase:config --workspace @microquant/app
+          if [ ! -f .firebaserc ]; then
+            jq -n --arg project "$FIREBASE_PROJECT" --arg site "$FIREBASE_SITE" \
+              '{projects: {default: $project}, targets: {($project): {hosting: {app: [$site]}}}}' > .firebaserc
+          fi
+
+      # A deploy replaces the whole site, so the previous release's assets/ come along for its open
+      # tabs. Its pyodide/<h>/ and webr/<h>/ came in through --previous.
+      - name: Keep the previous release's assets
+        if: steps.settings.outputs.ready == 'true' && steps.previous.outputs.dir != ''
+        env:
+          PREVIOUS: ${{ steps.previous.outputs.dir }}
+        run: rsync -a --ignore-existing "$PREVIOUS/assets/" "$DIST/assets/"
+
+      - if: steps.settings.outputs.ready == 'true'
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+
+      - id: deploy
+        if: steps.settings.outputs.ready == 'true'
+        name: Deploy
+        env:
+          BUILD: ${{ steps.build.outputs.build }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          if [ "$CHANNEL" = live ]; then
+            npx --yes "$FIREBASE_TOOLS" deploy --only hosting:app --project "$FIREBASE_PROJECT" \
+              --non-interactive --message "$BUILD ($SHA)"
+            url="https://$FIREBASE_SITE.web.app/"
+          else
+            npx --yes "$FIREBASE_TOOLS" hosting:channel:deploy "$CHANNEL" --only app --expires 7d \
+              --project "$FIREBASE_PROJECT" --non-interactive --json | tee "$RUNNER_TEMP/channel.json"
+            url=$(jq -r '[.result[] | .url] | first' "$RUNNER_TEMP/channel.json")
+          fi
+          echo "url=$url" | tee -a "$GITHUB_OUTPUT"
+          echo "Deployed $BUILD to $CHANNEL: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      # The host serves the new build, with the isolation headers that let bricks run
+      - name: Check the site
+        if: steps.settings.outputs.ready == 'true'
+        env:
+          URL: ${{ steps.deploy.outputs.url }}
+          BUILD: ${{ steps.build.outputs.build }}
+        run: |
+          for try in $(seq 1 10); do
+            served=$(curl -fsS -H 'Cache-Control: no-cache' "${URL}release.json" | jq -r .build || true)
+            [ "$served" = "$BUILD" ] && break
+            echo "Serves ${served:-nothing} yet, try $try of 10"
+            sleep 15
+          done
+          if [ "$served" != "$BUILD" ]; then
+            echo "::error::${URL} serves ${served:-nothing}, not $BUILD"
+            exit 1
+          fi
+          headers=$(curl -fsSI "$URL")
+          grep -qi '^cross-origin-embedder-policy: require-corp' <<<"$headers" \
+            || { echo "::error::${URL} lacks Cross-Origin-Embedder-Policy"; exit 1; }
+
+      # The release deployed now, for the next run. If this step fails after a live deploy, run it
+      # again (Re-run failed jobs rebuilds the same commit), or the next run builds on the release
+      # before, and drops an environment release only this one added.
+      - name: Publish the release deployed now
+        if: steps.settings.outputs.ready == 'true' && inputs.channel == 'live'
+        env:
+          TAG: ${{ steps.build.outputs.tag }}
+          BUILD: ${{ steps.build.outputs.build }}
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          gh release create "$TAG" "$RUNNER_TEMP/release.tar.gz" --target "$SHA" --latest=false \
+            --title "Dagboard.ai $BUILD" \
+            --notes "The app's release $BUILD, deployed by run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID. release.tar.gz is the folder the next release builds on with --previous."
+          echo "Published $TAG" >> "$GITHUB_STEP_SUMMARY"

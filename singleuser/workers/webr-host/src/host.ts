@@ -41,6 +41,7 @@ import type { RLibrary } from '@microquant/r-bridge/library';
 import { loadablePackages } from './environment.ts';
 import { packagesShim, USE_PACKAGES } from './packages.ts';
 import { QUIT_SHIM } from './quit.ts';
+import { R_LIBRARIES } from './runtime.ts';
 
 /** How often the host reads the interrupt buffer while R runs a brick. */
 export const POLL_MILLISECONDS = 50;
@@ -99,6 +100,15 @@ const isSourceFiles = (value: unknown, text: 'text' | 'code'): boolean => Array.
 const isRLibraries = (value: unknown): value is RLibrary[] => Array.isArray(value) && value.every((library: Partial<RLibrary> | null) =>
   typeof library?.name === 'string' && typeof library.version === 'string' && isStrings(library.packages) &&
   isSourceFiles(library.sources, 'text') && isSourceFiles(library.bricks, 'code'));
+
+/**
+ * Whether Start needs the assets' own R libraries, for a load to fetch: unless Start's `own`
+ * replace every library of `held`, those the assets hold, R_LIBRARIES by default, the assets' of
+ * the app's own release. The monoserver lists library bricks from those assets alone, so a library
+ * that only an older release's assets held has no brick listed to run.
+ */
+export const needsAssetsLibraries = (own: readonly RLibrary[] = [], held: readonly { name: string }[] = R_LIBRARIES): boolean =>
+  held.some(({ name }) => !own.some((library) => library.name === name));
 
 /** The libraries `loaded` gives, from the assets, with each of Start's `own` in place of the one of its name, in name order. */
 export function startLibraries(loaded: readonly RLibrary[], own: readonly RLibrary[] = []): RLibrary[] {

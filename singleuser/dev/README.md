@@ -66,8 +66,10 @@ A server runs until Ctrl-C, which stops every server the mode started. A step th
 | `src/main.ts` | The command line: reads the options and the machine, then runs or prints the steps |
 | `src/install.ts` | How the install differs from `package-lock.json` |
 | `src/node-check.mjs` | The Node's version, checked before `main.ts` runs |
+| `deploy/cloud-run.sh` | The test deployment's deploy, on Cloud Run behind IAP, which `deploy-test.yml` runs, with every setting from the environment and a `--dry-run` ([the app's README](../client/app/README.md#deploying-it)) |
 | `test/plan.test.ts` | Each mode's steps, and the refusal of a changed install |
 | `test/install.test.ts` | The differences from `package-lock.json`: a package at another version, missing, not linked or not recorded, and none for another platform's optional packages |
 | `test/node-check.test.ts` | The Node's version: the engines' oldest, and what an older one says |
+| `test/cloud-run.test.ts` | `deploy/cloud-run.sh`'s dry run, with fake settings |
 
 `npm test --workspace @microquant/dev` runs the tests.

@@ -1,30 +1,282 @@
-# The public repository's CI: install, typecheck, lint and test the workspace on each push and pull
-# request. It uses no secrets and only GitHub's own actions, so a fork's pull request runs it as is.
 name: ci
 
+# The fast suite, on each pull request, each push to main and aimain, and by hand: the workspace's
+# typecheck, lint, builds and the tests that aren't marked slow, the Python libraries' and the Python
+# bridge's tests, buf's checks of the shared protos, and the scans for what a public repo must not
+# hold, private names and secrets. The slow suite, the app's browser tests, test:pyodide and the
+# tests marked slow, runs in ci-slow.yml. Each job aims to finish within 3 minutes, its setup
+# included: the workspace's Vitest runs are split into jobs that fit (.github/scripts/ci-parts.mjs),
+# and ci-guard.yml keeps an issue open while a job's median is over. The jobs restore node_modules,
+# the Python libraries' venvs, and what tsc and ESLint checked, from the caches that this workflow's
+# runs on aimain save (.github/actions/node-modules and python-venv), so a pull request installs
+# only what it changes. Its only secrets are the artifact scan's optional lists,
+# ARTIFACT_SCAN_TERMS, which the hygiene scan reads too, and ARTIFACT_SCAN_NAMES, so a fork's pull
+# request runs it as is, without them. The last job, check, is the check to require: it reports even
+# when a job before it is skipped, and fails when one fails.
 on:
-  push:
-    branches: [main]
   pull_request:
+  push:
+    branches: [main, aimain]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  check:
+  # The workspace job's parts, and the Python libraries, from what the tree holds
+  parts:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
+    outputs:
+      workspace: ${{ steps.parts.outputs.workspace }}
+      python: ${{ steps.parts.outputs.python }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
+      - id: parts
+        run: |
+          echo "workspace=$(node .github/scripts/ci-parts.mjs)" | tee -a "$GITHUB_OUTPUT"
+          # Every Python library, in userlibs/py/<lib> or userlibs/<lib>/py, and the libraries'
+          # release script beside them
+          folders=()
+          for folder in userlibs/py/*/ userlibs/*/py/ userlibs/release/; do
+            [ -f "$folder/requirements.txt" ] && folders+=("${folder%/}")
+          done
+          echo "python=$(jq -nc '$ARGS.positional' --args "${folders[@]}")" | tee -a "$GITHUB_OUTPUT"
+
+  # The npm workspace, in parts that each take under 3 minutes. checks: tsc and ESLint in every
+  # package, then the boundary and manifest checks that keep enterprise code out, the check that the
+  # code generated from the protos is up to date, with grpcio-tools in a venv, and the message
+  # catalogues' check. tsc and ESLint start from what they checked on aimain. build: every package
+  # with a build script builds, and the app's Vite build fails when an enterprise module, or a term
+  # of the artifact scan, gets into its bundle. The other parts run Vitest, each in a few packages or
+  # in one shard of a large one. Files named *.slow.test.* run in ci-slow.yml.
+  workspace:
+    name: workspace (${{ matrix.name }})
+    needs: parts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.parts.outputs.workspace) }}
+    env:
+      # The words the app's artifact scan looks for that the repo can't hold, such as customer names
+      # and internal hosts. A secret, so the logs mask it.
+      ARTIFACT_SCAN_TERMS: ${{ secrets.ARTIFACT_SCAN_TERMS }}
+      # A push to aimain saves the caches that pull requests restore
+      SAVE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/aimain' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/node-modules
+        with:
+          save: ${{ env.SAVE == 'true' && matrix.name == 'checks' }}
+      - uses: ./.github/actions/scan-names
+        with:
+          names: ${{ secrets.ARTIFACT_SCAN_NAMES }}
+      # For grpcio-tools, which the codegen check in npm run lint installs into a venv
+      - if: matrix.name == 'checks'
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      # What tsc and ESLint checked on aimain, so that they re-check only the files that differ from
+      # it and those whose types depend on them. They tell files apart by their contents, so a cache
+      # from an older aimain is still sound.
+      - if: matrix.name == 'checks'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            common/**/*.tsbuildinfo
+            singleuser/**/*.tsbuildinfo
+            userlibs/**/*.tsbuildinfo
+            common/**/node_modules/.cache/eslint
+            singleuser/**/node_modules/.cache/eslint
+            userlibs/**/node_modules/.cache/eslint
+          key: checks-${{ github.event.pull_request.base.sha || github.sha }}
+          restore-keys: checks-
+      - if: matrix.name == 'checks'
+        run: npm run typecheck
+      - if: matrix.name == 'checks'
+        run: npm run lint
+      - if: matrix.name == 'checks' && env.SAVE == 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            common/**/*.tsbuildinfo
+            singleuser/**/*.tsbuildinfo
+            userlibs/**/*.tsbuildinfo
+            common/**/node_modules/.cache/eslint
+            singleuser/**/node_modules/.cache/eslint
+            userlibs/**/node_modules/.cache/eslint
+          key: checks-${{ github.sha }}
+      - if: matrix.name == 'build'
+        run: npm run build --workspaces --if-present
+      # The job's packages, by folder, or one package's shard
+      - if: matrix.packages
+        env:
+          FOLDERS: ${{ matrix.packages }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          read -ra packages <<< "$FOLDERS"
+          args=("${packages[@]/#/--workspace=}")
+          [ -z "$SHARD" ] || args+=(-- --shard "$SHARD")
+          echo "npm run test --if-present ${args[*]}"
+          npm run test --if-present "${args[@]}"
+
+  # Each Python library's tests that aren't marked slow, in its venv. The libraries are
+  # distributions too: the wheel builds, and bridge-core describes the bricks the app keeps, failing
+  # when one imports a module that browser-exclude leaves out. The generated *_pb2 modules need the
+  # protobuf that the codegen pins. The same tests and metadata under Pyodide run in ci-slow.yml.
+  python:
+    needs: parts
+    if: needs.parts.outputs.python != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: ${{ fromJSON(needs.parts.outputs.python) }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.folder }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/python-venv
+        with:
+          requirements: ${{ matrix.folder }}/requirements.txt
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/aimain' }}
+      - run: python -m pytest -m "not slow"
+      - name: wheel and brick metadata
+        if: matrix.folder != 'userlibs/release'
+        run: |
+          pip wheel --no-deps -w "$RUNNER_TEMP/wheel" .
+          pip install "$(grep -E '^protobuf==' "$GITHUB_WORKSPACE/common/contracts/codegen/requirements.txt")"
+          PYTHONPATH="$GITHUB_WORKSPACE/common/workers/py:$GITHUB_WORKSPACE/common/contracts/shared/py" \
+            python -m bridge_core.library . --browser -o "$RUNNER_TEMP/bricks.json"
+
+  # The Python bridge in common/workers/py, its tests that aren't marked slow and its import-linter
+  # contracts
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: common/workers/py
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: common/workers/py/pyproject.toml
+      # Dependency groups need pip 25.1 or later.
+      - run: python -m pip install --upgrade pip
+      - run: pip install --group dev
+      - run: python -m pytest -m "not slow"
+
+  # buf's checks of the shared protos in common/contracts/proto, with the rules in buf.yaml: buf lint,
+  # and buf breaking against the commit the change starts from, since stored Any type URLs, the JSON
+  # encoding and the gRPC method paths depend on the protos' packages and names. buf is pinned, and
+  # comes from its GitHub releases, checked against its checksum. Nothing uses the Buf Schema
+  # Registry.
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # buf breaking needs the base's history
+          fetch-depth: 0
+      - name: Install buf
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 -o buf https://github.com/bufbuild/buf/releases/download/v1.74.0/buf-Linux-x86_64
+          echo "92326d957d613712669fb55f9e4340946a8142a92120e09008459118778273d2  buf" | sha256sum -c -
+          chmod +x buf
+          echo "BUF=$RUNNER_TEMP/buf" >> "$GITHUB_ENV"
+      - run: '"$BUF" lint'
+      # Against the pull request's base, or the commit a push started from. A manual run, and the
+      # push that creates a branch, have none to compare with.
+      - name: buf breaking
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE_SHA" ] || [ -z "${BASE_SHA//0/}" ]; then
+            echo "No commit to compare with: buf breaking is skipped"
+            exit 0
+          fi
+          base=$(git merge-base HEAD "$BASE_SHA")
+          echo "Against $(git rev-parse --short "$base")"
+          mkdir "$RUNNER_TEMP/base"
+          git archive "$base" common/contracts/proto | tar -x -C "$RUNNER_TEMP/base"
+          "$BUF" breaking common/contracts/proto --against "$RUNNER_TEMP/base/common/contracts/proto"
+
+  # What a public repo must not hold. The hygiene scan (common/workspace/hygiene.mjs) reads the
+  # files git tracks for links to private repos, references to issues, private hosts, Stripe's IDs,
+  # paths into the closed-source code, addresses at microQuant's domains, and the terms in
+  # ARTIFACT_SCAN_TERMS, the names a list in the repo would publish. gitleaks, pinned and checked
+  # against its checksum, looks for secrets with common/workspace/gitleaks.toml: in the files, and
+  # in the commits a pull request or a push adds, since a secret removed by a later commit stays in
+  # the history.
+  hygiene:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.28.0
+      GITLEAKS_SHA256: a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # gitleaks reads the commits since the base
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Hygiene scan
+        env:
+          ARTIFACT_SCAN_TERMS: ${{ secrets.ARTIFACT_SCAN_TERMS }}
+        run: npm run check:hygiene
+      - name: Install gitleaks
+        working-directory: ${{ runner.temp }}
+        run: |
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  $archive" | sha256sum -c -
+          tar -xzf "$archive" gitleaks
+          echo "GITLEAKS=$RUNNER_TEMP/gitleaks" >> "$GITHUB_ENV"
+      # The commit's files, without .git
+      - name: gitleaks, in the files
+        run: |
+          mkdir "$RUNNER_TEMP/files"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/files"
+          "$GITLEAKS" dir "$RUNNER_TEMP/files" --config common/workspace/gitleaks.toml --no-banner --redact
+      # Against the pull request's base, or the commit a push started from. A manual run, and the
+      # push that creates a branch, have none to compare with.
+      - name: gitleaks, in the new commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE_SHA" ] || [ -z "${BASE_SHA//0/}" ]; then
+            echo "No commit to compare with: only the files are scanned"
+            exit 0
+          fi
+          base=$(git merge-base HEAD "$BASE_SHA")
+          echo "The commits after $(git rev-parse --short "$base")"
+          "$GITLEAKS" git . --log-opts "$base..HEAD" --config common/workspace/gitleaks.toml --no-banner --redact
+
+  check:
+    if: always()
+    needs: [parts, workspace, python, bridge, contracts, hygiene]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          case " $RESULTS " in *" failure "* | *" cancelled "*) exit 1 ;; esac

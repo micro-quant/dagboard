@@ -1,0 +1,157 @@
+import { spawnSync } from 'node:child_process';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+// The deploy script's dry run, in a scratch git checkout that holds only the script and the static
+// server it builds, with a fake release, and gcloud, docker and node on PATH that only log what
+// they're asked: the dry run must call none of them but the local browser check's node.
+const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
+const SCRIPT = 'singleuser/dev/deploy/cloud-run.sh';
+const STATIC_SERVER = 'singleuser/client/release/static-server';
+
+const hasTools = ['bash', 'git', 'jq'].every((tool) => spawnSync(tool, ['--version'], { stdio: 'ignore' }).status === 0);
+
+// Obviously fake settings: no real project, bucket or account
+const SETTINGS = {
+  PROJECT: 'example-project',
+  REGION: 'example-region1',
+  BUCKET: 'example-bucket',
+  REGISTRY: 'example-region1-docker.pkg.dev/example-project/example-repo',
+  SERVICE: 'example-app',
+  STATIC_ACCOUNT: 'static@example-project.iam.gserviceaccount.com',
+  SMOKE_ACCOUNT: 'smoke@example-project.iam.gserviceaccount.com',
+};
+
+let scratch = '';
+let checkout = '';
+let dist = '';
+let calls = '';
+let imageTag = '';
+
+function git(...args: string[]): string {
+  const result = spawnSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], { cwd: checkout, encoding: 'utf8' });
+  if (result.status !== 0) throw new Error(result.stderr);
+  return result.stdout.trim();
+}
+
+beforeAll(() => {
+  if (!hasTools) return;
+  scratch = mkdtempSync(join(tmpdir(), 'cloud-run-'));
+  checkout = join(scratch, 'checkout');
+  dist = join(scratch, 'dist');
+  calls = join(scratch, 'calls.log');
+  mkdirSync(join(checkout, dirname(SCRIPT)), { recursive: true });
+  cpSync(join(ROOT, SCRIPT), join(checkout, SCRIPT));
+  cpSync(join(ROOT, STATIC_SERVER), join(checkout, STATIC_SERVER), { recursive: true });
+  mkdirSync(join(checkout, 'singleuser/client/app'), { recursive: true });
+  writeFileSync(join(checkout, 'singleuser/client/app/.keep'), '');
+  git('init', '--quiet');
+  git('add', '-A');
+  git('commit', '--quiet', '-m', 'A release');
+  imageTag = git('rev-parse', `HEAD:${STATIC_SERVER}`).slice(0, 12);
+  mkdirSync(dist);
+  writeFileSync(join(dist, 'index.html'), '<!doctype html>\n');
+  writeFileSync(join(dist, 'release.json'), `${JSON.stringify({ build: `0.0.0+${git('rev-parse', 'HEAD').slice(0, 12)}` })}\n`);
+  const bin = join(scratch, 'bin');
+  mkdirSync(bin);
+  for (const tool of ['gcloud', 'docker']) {
+    writeFileSync(join(bin, tool), `#!/bin/sh\necho "${tool} $*" >> "${calls}"\nexit 1\n`);
+    chmodSync(join(bin, tool), 0o755);
+  }
+  // The browser check starts Playwright's Chromium with node: here it passes without one
+  writeFileSync(join(bin, 'node'), '#!/bin/sh\nexit 0\n');
+  chmodSync(join(bin, 'node'), 0o755);
+});
+
+afterAll(() => {
+  if (scratch) rmSync(scratch, { recursive: true, force: true });
+});
+
+function dryRun(args: string[], env: Record<string, string> = {}) {
+  const result = spawnSync('bash', [join(checkout, SCRIPT), '--dry-run', ...args], {
+    encoding: 'utf8',
+    env: {
+      PATH: `${join(scratch, 'bin')}:${process.env.PATH ?? ''}`,
+      HOME: scratch,
+      OUT_DIR: join(scratch, 'out'),
+      DIST: dist,
+      TAG: 'abc1234',
+      ...SETTINGS,
+      ...env,
+    },
+  });
+  // The commands it would run, with its temporary folders and the paths of the scratch checkout named
+  const commands = result.stderr
+    .split('\n')
+    .filter((line) => line.startsWith('   would run: '))
+    .map((line) =>
+      line
+        .slice('   would run: '.length)
+        .replaceAll(checkout, '<checkout>')
+        .replaceAll(dist, '<dist>')
+        .replace(/\/\S*?\/tmp\.\w+/g, '<work>')
+        .replace(/\/tmp\.\w+/g, '<work>'),
+    );
+  return { ...result, commands };
+}
+
+describe.skipIf(!hasTools)('cloud-run.sh --dry-run', () => {
+  it('names every setting that the environment lacks, and runs nothing', () => {
+    const { status, stderr } = dryRun([], { PROJECT: '', BUCKET: '', SMOKE_ACCOUNT: '' });
+    expect(status).toBe(1);
+    expect(stderr).toContain('these settings are missing from the environment: PROJECT BUCKET SMOKE_ACCOUNT');
+    expect(existsSync(calls)).toBe(false);
+  });
+
+  it('deploys with every name from the settings: the image, the upload, a revision with no traffic, the smoke run, then the traffic', () => {
+    const { status, commands, stderr } = dryRun([]);
+    expect(status, stderr).toBe(0);
+    const image = `${SETTINGS.REGISTRY}/static-server:${imageTag}`;
+    expect(commands).toEqual([
+      'gcloud auth configure-docker example-region1-docker.pkg.dev --quiet',
+      `PYODIDE=mounted IMAGE=${SETTINGS.REGISTRY}/static-server <checkout>/${STATIC_SERVER}/build.sh`,
+      `docker push --quiet ${image}`,
+      'npm run nginx:config --workspace @microquant/app -- --out <work>/nginx',
+      "gcloud storage rsync <dist>/assets gs://example-bucket/assets --recursive --no-clobber --exclude=.*\\.br$ --quiet",
+      "gcloud storage rsync <dist>/pyodide gs://example-bucket/pyodide --recursive --no-clobber --exclude=.*\\.br$ --quiet",
+      'gcloud storage rsync gs://example-bucket/releases/su/t-LIVE/site gs://example-bucket/releases/su/t-abc1234/site --recursive --quiet',
+      'gcloud storage rsync <dist> gs://example-bucket/releases/su/t-abc1234/site --recursive --checksums-only --delete-unmatched-destination-objects --exclude=^(assets|pyodide)/|.*\\.br$ --quiet',
+      'gcloud storage rsync <work>/nginx gs://example-bucket/releases/su/t-abc1234/nginx --recursive --checksums-only --delete-unmatched-destination-objects --quiet',
+      `gcloud run deploy example-app --region=example-region1 --project=example-project --image=${image} --revision-suffix=t-abc1234 --tag=t-abc1234 --update-env-vars=APP=su,RELEASE=t-abc1234 --quiet --no-traffic`,
+      `gcloud iam service-accounts sign-jwt (aud https://t-abc1234---example-app.dry-run.invalid/*) --iam-account=${SETTINGS.SMOKE_ACCOUNT}`,
+      'npm run smoke:remote --workspace @microquant/app -- --url https://t-abc1234---example-app.dry-run.invalid --header-file <the JWT> --out <work>/smoke.json',
+      'gcloud run services update-traffic example-app --to-revisions=example-app-t-abc1234=100 --region=example-region1 --project=example-project --quiet',
+      `gcloud artifacts docker tags add ${image} ${SETTINGS.REGISTRY}/static-server:live-su --quiet`,
+    ]);
+    expect(existsSync(calls)).toBe(false);
+  });
+
+  it('moves traffic back to a tag, with nothing built or uploaded', () => {
+    const { status, commands, stderr } = dryRun(['rollback', 'def5678']);
+    expect(status, stderr).toBe(0);
+    expect(commands).toEqual([
+      'gcloud run services update-traffic example-app --to-revisions=example-app-t-def5678=100 --region=example-region1 --project=example-project --quiet',
+      `gcloud artifacts docker tags add ${SETTINGS.REGISTRY}/static-server:TAG ${SETTINGS.REGISTRY}/static-server:live-su --quiet`,
+    ]);
+  });
+
+  it('records a failed smoke run in the bucket, and in the log SMOKE_LOG names', () => {
+    const results = join(scratch, 'out/su/releases/t-abc1234');
+    mkdirSync(results, { recursive: true });
+    writeFileSync(join(results, 'smoke.json'), '{"ok": false}\n');
+    const { status, commands, stdout } = dryRun(['record'], { SMOKE_LOG: 'example-log' });
+    expect(status).toBe(0);
+    expect(stdout).toContain('Recorded the smoke run at t-abc1234, failed, in gs://example-bucket/env/su/smoke.json');
+    expect(commands[0]).toMatch(/^gcloud storage cp <work> gs:\/\/example-bucket\/env\/su\/smoke\.json --content-type=application\/json --quiet$/);
+    expect(commands[1]).toMatch(/^gcloud logging write example-log \{.*"tag":"abc1234".*\} --payload-type=json --severity=ERROR --project=example-project --quiet$/);
+  });
+
+  it('reads nothing for the tag that serves, and prints none', () => {
+    const { status, stdout } = dryRun(['live']);
+    expect(status).toBe(0);
+    expect(stdout).toBe('');
+  });
+});

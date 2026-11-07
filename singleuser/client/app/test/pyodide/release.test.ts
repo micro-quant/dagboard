@@ -34,7 +34,8 @@ beforeAll(async () => {
   // For production, as npm run build:release builds it: under Vitest's NODE_ENV, Vite builds for
   // test, with React's development build
   vi.stubEnv('NODE_ENV', 'production');
-  built = await buildRelease({ assets: PYODIDE_ASSETS, webr: WEBR_ASSETS, out, build: BUILD, quality: 5 });
+  // Without the default sources, whatever APP_DEFAULT_SOURCES says: release-build.slow.test.ts builds one with them
+  built = await buildRelease({ assets: PYODIDE_ASSETS, webr: WEBR_ASSETS, out, build: BUILD, quality: 5, defaultSources: false });
 });
 
 afterAll(() => {

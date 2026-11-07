@@ -1,0 +1,15 @@
+# gitleaks' config for the repo's secret scan: its default rules, and the made-up values that tests
+# use in place of keys, each by its whole value.
+# - abcdef0123456789: a placeholder key in tests;
+# - AIzaSyA-fake-key-0123456789: the Firebase web API key of the app's tests' account settings,
+#   which every test that needs one uses.
+# The PEM markers in common/contracts' provenance code need no entry: they frame certificates,
+# which the code parses or the tests make from keys they generate, and gitleaks' rule for
+# private keys matches only PRIVATE KEY blocks.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Placeholder keys in tests"
+regexTarget = "secret"
+regexes = ['''^abcdef0123456789$''', '''^AIzaSyA-fake-key-0123456789$''']

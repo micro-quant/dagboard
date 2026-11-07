@@ -46,6 +46,13 @@ Give it `lint`, `test` and `typecheck` scripts (`eslint .`, `vitest run`, `node 
   - `npm run check:i18n` runs model's catalog check (`common/client/model/src/core/i18n/check-catalogs.ts`): every message the app's code passes to `t()` is valid ICU, and every catalog has each one, with the same placeholders.
   - The ESLint rule `i18n/no-literal-text` (`eslint-i18n.mjs`) fails on JSX text and user-facing props that aren't wrapped in `t()`, in the folders `EXTRACTED` lists. Each PR that extracts a folder's text adds it there.
 - **Generated code** (`npm run check:widget-catalog`, `npm run check:proto-codegen`): the widget catalogue in `common/contracts/ai/` and the code from the shared protos in `common/contracts/shared/` are up to date. The second needs `python3` ([`common/contracts/README.md`](../contracts/README.md)).
+- **What a public repo holds**, each reading the whole repo it runs in, the files git tracks, or every file but those in `node_modules` and hidden folders outside a git repo:
+  - **comments** (`comments.mjs`, `npm run check:oss-comments` in the public repo): comments, docs and test names cite no issue or pull request, plan step code, dated decision, or change tied to a date or a demo. A term that belongs, such as a spreadsheet's cell `A1`, goes in `comments-allow.mjs`, with its reason;
+  - **licences** (`licences.mjs`, `npm run check:licences` there): every npm package the lockfile installs for the workspaces and the root's dev dependencies, and every Python package a requirements file pins outside tests, is under an allowed licence. A new Python package needs an entry in its `PYTHON` list, and an npm package whose lockfile entry has no SPDX licence an entry in `NPM_EXCEPTIONS`;
+  - **hygiene** (`hygiene.mjs`, `npm run check:hygiene` there, which CI runs): no link to a private repo of the owner, no private host, Stripe ID, path into the closed-source code or address at microQuant's domains, and none of the words in `ARTIFACT_SCAN_TERMS`, which CI sets for the names a list in the repo would publish. A match that belongs goes in `hygiene-allow.mjs`, with its reason;
+  - **secrets**: gitleaks, which CI runs with `gitleaks.toml`, its default rules and the tests' placeholder keys.
+
+  In the monorepo, the export's own commands run the same checks on the files that go out.
 
 `highcharts.mjs` names Highcharts' packages and the package of its widgets for both checks.
 `packages.mjs` lists the workspace's packages, from the root's `package.json`, for the boundary check and the CI tooling.

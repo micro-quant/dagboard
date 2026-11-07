@@ -15,7 +15,8 @@ import {
 import type { RData } from '@microquant/r-bridge';
 import type { RLibrary } from '@microquant/r-bridge/library';
 import { describe, expect, it, vi } from 'vitest';
-import { webrHost, type WebRSession } from '../src/host.ts';
+import { needsAssetsLibraries, webrHost, type WebRSession } from '../src/host.ts';
+import { R_LIBRARIES } from '../src/runtime.ts';
 import { SHIM_NAME, USE_PACKAGES } from '../src/packages.ts';
 import { QUIT_SHIM, QUIT_SHIM_NAME } from '../src/quit.ts';
 
@@ -230,5 +231,25 @@ describe('the webR host', () => {
       code: Code.UNAVAILABLE, message: 'webR failed while starting: no R.wasm',
     });
     expect(host.state()).toMatch(/^idle after singleuser.RuntimeWorker\/Start failed: webR failed while starting: no R.wasm for \d+ s$/);
+  });
+});
+
+describe('needsAssetsLibraries', () => {
+  const library = (name: string): RLibrary => ({ name, version: '1.0.0', packages: [], sources: [], bricks: [] });
+
+  it("needs the assets' libraries unless Start's replace every one the assets hold", () => {
+    const held = [{ name: 'rexamples' }, { name: 'rstats' }];
+    expect(needsAssetsLibraries(undefined, held)).toBe(true);
+    expect(needsAssetsLibraries([], held)).toBe(true);
+    expect(needsAssetsLibraries([library('rexamples')], held)).toBe(true);
+    expect(needsAssetsLibraries([library('rexamples'), library('other')], held)).toBe(true);
+    expect(needsAssetsLibraries([library('rstats'), library('rexamples')], held)).toBe(false);
+    expect(needsAssetsLibraries([], [])).toBe(false);
+  });
+
+  it("reads the assets' libraries as R_LIBRARIES names them", () => {
+    expect(R_LIBRARIES.length).toBeGreaterThan(0);
+    expect(needsAssetsLibraries()).toBe(true);
+    expect(needsAssetsLibraries(R_LIBRARIES.map(({ name }) => library(name)))).toBe(false);
   });
 });

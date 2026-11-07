@@ -51,6 +51,7 @@ The lock pins R's brick libraries too, at their versions, as Python's pins the P
   The worker serves `singleuser.RuntimeWorker/Start`, then a temporary brick's three `mq.faasd.WorkerService/` methods, `ComputeTmpFn`, `ExtractTmpFnMetadata` and `ValidateSyntax`, in binary protobuf, and `singleuser.RuntimeWorker/PutDataFiles` (`webrHost`).
 - **Start** starts webR from the assets that it names, sets R's zone to UTC, as on the servers, loads the bridge, and attaches each of R's libraries, once per worker.
   Its `rLibraries`, such as the app's default R libraries from their archives, take the place of the assets' libraries of the same names, and the assets' others stay.
+  Where they replace every library the assets hold (`R_LIBRARIES`), the browser's worker doesn't fetch the assets' `libraries.json` at all (`needsAssetsLibraries`); otherwise it fetches it at Start.
   `rLibraries` that aren't a list of R libraries are `INVALID_ARGUMENT`, before webR starts.
   A failure is `UNAVAILABLE` "webR failed while starting: …".
 - **Compute** runs a library brick, `<library>.<module.path>` such as `rexamples.ts.stl`, as a temporary brick, with the libraries attached.

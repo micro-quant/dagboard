@@ -4,18 +4,22 @@
 // that runs no R brick loads none of it. It passes the worker the port the monoserver calls it on
 // with CONNECT. Start gives the URL of the assets to start webR from. In the frame, RELAY comes
 // first, and the window fetches those files for the worker (relay.ts): the worker asks for the ones
-// that start webR as soon as RELAY comes. Its global mqState() says what the host is doing and the
+// that start webR as soon as RELAY comes, and for R's libraries' file at Start, where Start's own
+// R libraries don't replace every one the assets hold. Its global mqState() says what the host is doing and the
 // files it waits for, for a test to say where a worker stalled.
 
 import { useRelay, type RelayedFetch } from '@microquant/pyodide-host/relay';
 import { HOST_FILES, type HostScope, loadInBrowser, STARTUP } from './browser.ts';
-import { serveConnections, webrHost } from './host.ts';
+import { needsAssetsLibraries, serveConnections, webrHost } from './host.ts';
 
 declare const self: DedicatedWorkerGlobalScope;
 
 const relayed = useRelay(self, [...HOST_FILES, ...STARTUP]);
 
-const host = webrHost({ load: ({ assets }) => loadInBrowser(self as unknown as HostScope, assets, relayed()) });
+// The assets' libraries.json only where Start's R libraries leave one of the assets' in place
+const host = webrHost({
+  load: ({ assets, rLibraries }) => loadInBrowser(self as unknown as HostScope, assets, relayed(), needsAssetsLibraries(rLibraries)),
+});
 serveConnections(self, host);
 Object.assign(self, {
   mqState: () => {

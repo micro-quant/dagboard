@@ -1,0 +1,105 @@
+name: merge-manager
+
+# Merges agents' pull requests into aimain once they pass the gates that
+# .github/scripts/merge-manager.sh lists. Every run reconciles all open pull requests, so any of
+# these events will do, and the hourly schedule catches anything missed. It wakes for the events
+# that can change what it does: an ai- pull request's push (to turn auto-merge off before GitHub
+# merges one that no longer passes the gates), its readiness, a return to draft or its labels, a
+# finished ci, ai-guard or ci-slow run of an ai- branch, and a push to aimain. A workflow that the
+# repo doesn't have, such as a slow suite, never wakes it. pull_request_target runs this file and the
+# script from aimain, never from the pull request, so a pull request can't change the rules it is
+# merged by, and the script fetches pull requests' code for git to compare, never running it.
+# It signs in as the merge manager's GitHub App (vars.MERGE_APP_ID, secrets.MERGE_APP_PRIVATE_KEY),
+# because merges made with GITHUB_TOKEN don't start other workflows. The app needs Contents, Pull
+# requests and Workflows write, since pull requests can change workflows, and Checks read.
+# Switch: the repository variable MERGE_MANAGER. "on" merges, "dry-run" only logs, and anything
+# else, or unset, turns it off; a manual run works in any mode but changes nothing unless it is
+# "on". Until the app's variable and secret are set, it is off too. A run that is off says why.
+on:
+  pull_request_target:
+    types: [synchronize, ready_for_review, converted_to_draft, labeled, unlabeled]
+    branches: [aimain]
+  push:
+    branches: [aimain]
+  workflow_run:
+    workflows: [ci, ai-guard, ci-slow]
+    types: [completed]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Log what would happen without changing anything
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One run at a time; a newer pending run replaces an older one, and each run sees everything.
+concurrency:
+  group: merge-manager
+  cancel-in-progress: false
+
+jobs:
+  merge-manager:
+    if: >-
+      (github.event_name != 'pull_request_target' || startsWith(github.head_ref, 'ai-')) &&
+      (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion != 'cancelled' &&
+      github.event.workflow_run.conclusion != 'skipped' &&
+      startsWith(github.event.workflow_run.head_branch, 'ai-')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - id: switch
+        name: Is it on?
+        env:
+          APP_ID: ${{ vars.MERGE_APP_ID }}
+          HAS_KEY: ${{ secrets.MERGE_APP_PRIVATE_KEY != '' }}
+          MODE: ${{ vars.MERGE_MANAGER }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          off() {
+            echo "::notice title=The merge manager is off::$1"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          [ -n "$APP_ID" ] ||
+            off "The repository variable MERGE_APP_ID, the merge manager's GitHub App's ID, isn't set."
+          [ "$HAS_KEY" = true ] ||
+            off "The repository secret MERGE_APP_PRIVATE_KEY, the merge manager's GitHub App's private key, isn't set."
+          case $MODE in
+            on | dry-run) ;;
+            *)
+              [ "$MANUAL" = true ] ||
+                off "The repository variable MERGE_MANAGER is '$MODE': set it to on to merge, or to dry-run to log what it would do."
+              ;;
+          esac
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+      - id: app
+        if: steps.switch.outputs.run == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.MERGE_APP_ID }}
+          private-key: ${{ secrets.MERGE_APP_PRIVATE_KEY }}
+
+      # The base branch, whatever the event. The script fetches pull requests' heads for git only.
+      - if: steps.switch.outputs.run == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: aimain
+          fetch-depth: 0
+
+      - if: steps.switch.outputs.run == 'true'
+        run: .github/scripts/merge-manager.sh
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          # Branch protection on aimain must require the same checks: ci.yml's check job and
+          # ai-guard.yml's ai-guard job.
+          REQUIRED_CHECKS: check ai-guard
+          MERGE_METHOD: squash
+          MAX_AGE_HOURS: 3
+          DRY_RUN: >-
+            ${{ (vars.MERGE_MANAGER != 'on' || (github.event_name == 'workflow_dispatch' && inputs.dry_run))
+            && 'true' || 'false' }}

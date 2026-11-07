@@ -1,0 +1,14 @@
+# The vulnerabilities that the nightly scan (workflows/vuln-scan.yml) doesn't count, each until its
+# expiry. A person adds an entry, since .github/ is a person's to change: an agent can't silence a
+# finding. An entry that has expired counts again, and one with a problem, such as a missing field
+# or an expiry more than 90 days after the run, is ignored and named in the run's summary.
+#
+# allow:
+#   - id: GHSA-xxxx-xxxx-xxxx    # the advisory, or one of its aliases: CVE-..., PYSEC-...
+#     package: zod               # optional: only this package's finding
+#     reason: "the vulnerable function is never reached: ..."
+#     accepted_by: <GitHub login>
+#     expires: 2026-12-31        # at most 90 days ahead
+#
+# Quote a value that holds " #", which otherwise starts a comment.
+allow: []

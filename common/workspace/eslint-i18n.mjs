@@ -42,6 +42,7 @@ export const EXTRACTED = [
   'common/client/ui-core/src/core/sources/FolderSourceTab.tsx',
   'common/client/ui-core/src/core/sources/GitSourceTab.tsx',
   'common/client/ui-core/src/core/sources/ReadOnlySourceBanner.tsx',
+  'common/client/ui-core/src/core/sources/add-source',
   'common/client/ui-core/src/core/sources/source-places.ts',
   'common/client/ui-core/src/dashboards/toolbar/PdfDialog.tsx',
   'common/client/ui-core/src/dashboards/toolbar/ShareDialog.tsx',

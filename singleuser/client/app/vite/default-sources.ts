@@ -138,6 +138,16 @@ export function treeLibraries(root: string, tree: readonly string[]): { librarie
   return { libraries: [...python.map(({ name }) => name), ...r].sort(), ref: `library/${libraryTagVersion(version)}` };
 }
 
+/**
+ * The libraries that the default sources of `file` hold, by name, sorted, from their folders in
+ * `root`, the libraries' root: those whose bricks and code the monoserver takes from the archives,
+ * and not from the Pyodide host's assets. A source of a published release holds none here, since
+ * the build refuses one.
+ */
+export function defaultSourcesLibraries(file = DEFAULT_SOURCES_FILE, root = LIBRARY_RELEASE.root): string[] {
+  return readDefaultSources(file).sources.flatMap((entry) => ('tree' in entry ? treeLibraries(root, entry.tree).libraries : [])).sort();
+}
+
 /** Where buildDefaultSources reads from. */
 export interface DefaultSourcesInputs {
   /** The default sources' file. Default: the app's default-sources.json. */

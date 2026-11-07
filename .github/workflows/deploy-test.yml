@@ -1,0 +1,251 @@
+name: deploy-test
+
+# Deploys the app to the test deployment, on Cloud Run behind IAP, on each push to aimain that
+# changes what the app's release holds or how it's deployed, and by hand from aimain: Actions →
+# deploy-test → Run workflow. It builds the release as the release workflow does, signs in to
+# Google Cloud through Workload Identity Federation, with no stored key, and runs
+# singleuser/dev/deploy/cloud-run.sh: the files to the bucket, a revision with no traffic, the smoke
+# run in Chromium on its tag URL, then the traffic. The app's README lists the settings ("Deploying
+# it", singleuser/client/app/README.md).
+#
+# - Its settings are the repository variables TEST_*, which name the project, region, bucket,
+#   registry, service and accounts, so none is written in the repo. Until every required one is set,
+#   a run deploys nothing and says which are missing.
+# - The provider, vars.TEST_WIF_PROVIDER, should accept only this workflow, run on aimain in this
+#   repository, and lets it act as vars.TEST_DEPLOYER.
+# - When a step fails after the revision was deployed, traffic goes back to the tag that served
+#   before, if it moved, and the job opens an issue labelled ci:test-env-failure, or comments on the
+#   one open; the next deploy that passes closes it.
+# - One deploy runs at a time; a newer one waits, and replaces any that was waiting.
+on:
+  push:
+    branches: [aimain]
+    # What the app's release holds, and how it's deployed
+    paths:
+      - common/workers/**
+      - common/client/**
+      - common/contracts/**
+      - common/conformance/src/encoder/**
+      - common/conformance/vectors/encoder/**
+      - singleuser/workers/**
+      - singleuser/monoserver/**
+      - singleuser/client/**
+      - singleuser/samples/**
+      - singleuser/site/**
+      - userlibs/py/**
+      - userlibs/r/**
+      - userlibs/*/py/**
+      - userlibs/*/r/**
+      - userlibs/dagboards/**
+      - userlibs/answers/**
+      - userlibs/release/release.py
+      - package.json
+      - package-lock.json
+      - singleuser/dev/deploy/**
+      - .github/workflows/deploy-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-test
+  cancel-in-progress: false
+
+jobs:
+  settings:
+    # Only aimain deploys: the provider should refuse any other ref
+    if: github.ref == 'refs/heads/aimain'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ready: ${{ steps.settings.outputs.ready }}
+    steps:
+      - id: settings
+        env:
+          TEST_WIF_PROVIDER: ${{ vars.TEST_WIF_PROVIDER }}
+          TEST_DEPLOYER: ${{ vars.TEST_DEPLOYER }}
+          TEST_PROJECT: ${{ vars.TEST_PROJECT }}
+          TEST_REGION: ${{ vars.TEST_REGION }}
+          TEST_BUCKET: ${{ vars.TEST_BUCKET }}
+          TEST_REGISTRY: ${{ vars.TEST_REGISTRY }}
+          TEST_SERVICE: ${{ vars.TEST_SERVICE }}
+          TEST_STATIC_ACCOUNT: ${{ vars.TEST_STATIC_ACCOUNT }}
+          TEST_SMOKE_ACCOUNT: ${{ vars.TEST_SMOKE_ACCOUNT }}
+        run: |
+          missing=()
+          for v in TEST_WIF_PROVIDER TEST_DEPLOYER TEST_PROJECT TEST_REGION TEST_BUCKET TEST_REGISTRY \
+            TEST_SERVICE TEST_STATIC_ACCOUNT TEST_SMOKE_ACCOUNT; do
+            [ -n "${!v}" ] || missing+=("$v")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            message="The test deployment is off: the repository variables ${missing[*]} aren't set, so nothing deploys"
+            echo "::notice::$message"
+            echo "$message." >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: settings
+    if: needs.settings.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    env:
+      # Node's default heap on the runner, about 2 GB, is too small for the app's builds with the
+      # host's assets
+      NODE_OPTIONS: --max-old-space-size=4096
+      # The terms the app's artifact scan looks for, which only CI knows, if any
+      ARTIFACT_SCAN_TERMS: ${{ secrets.ARTIFACT_SCAN_TERMS }}
+      # cloud-run.sh's settings
+      PROJECT: ${{ vars.TEST_PROJECT }}
+      REGION: ${{ vars.TEST_REGION }}
+      BUCKET: ${{ vars.TEST_BUCKET }}
+      REGISTRY: ${{ vars.TEST_REGISTRY }}
+      SERVICE: ${{ vars.TEST_SERVICE }}
+      STATIC_ACCOUNT: ${{ vars.TEST_STATIC_ACCOUNT }}
+      SMOKE_ACCOUNT: ${{ vars.TEST_SMOKE_ACCOUNT }}
+      PYODIDE: ${{ vars.TEST_PYODIDE }}
+      SMOKE_TARGET: ${{ vars.TEST_SMOKE_TARGET }}
+      SMOKE_LOG: ${{ vars.TEST_SMOKE_LOG }}
+      ASSUME_YES: '1'
+    steps:
+      # cloud-run.sh's OUT_DIR: the release's nginx files and smoke results, in APP/releases/t-<tag>
+      - run: echo "OUT_DIR=$RUNNER_TEMP/deploy" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      # Python 3.14, whose bytecode the Pyodide host's assets need
+      - id: python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: common/workers/pyodide/.pyodide
+          key: pyodide-${{ hashFiles('common/workers/pyodide/src/packages.ts') }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: singleuser/workers/pyodide-host/.build
+          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('userlibs/py/*/requirements.txt', 'userlibs/*/py/requirements.txt', 'common/workers/py/pyproject.toml') }}
+          restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
+      # apt can fail or stall on the runner, so Playwright's install tries three times, each within
+      # 5 minutes
+      - id: install
+        run: |
+          npm ci
+          # apt waits for dpkg's lock rather than failing on it
+          echo 'DPkg::Lock::Timeout "120";' | sudo tee /etc/apt/apt.conf.d/90lock-timeout >/dev/null
+          for try in 1 2 3; do
+            timeout -k 30 300 npx playwright install --with-deps chromium && exit 0
+            echo "::warning::Playwright's install failed or stalled, try $try of 3"
+            # stop the apt-get a stalled try left running under sudo, give a dpkg it started a
+            # minute to finish, and finish what it left undone
+            sudo pkill -x apt-get || true
+            if ! timeout 60 sh -c 'while pgrep -x "apt-get|dpkg" >/dev/null; do sleep 1; done'; then
+              sudo pkill -KILL -x 'apt-get|dpkg' || true
+              sleep 1
+            fi
+            sudo dpkg --configure -a || true
+          done
+          exit 1
+      - id: build
+        run: |
+          npm run fetch --workspace @microquant/bridge-core-pyodide
+          npm run build:release --workspace @microquant/app
+      - id: auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.TEST_WIF_PROVIDER }}
+          service_account: ${{ vars.TEST_DEPLOYER }}
+      - id: gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      # The tag that serves before the deploy, for the rollback
+      - id: live
+        run: |
+          tag=$(singleuser/dev/deploy/cloud-run.sh live)
+          echo "tag=$tag" | tee -a "$GITHUB_OUTPUT"
+      - id: deploy
+        run: singleuser/dev/deploy/cloud-run.sh deploy
+      - id: rollback
+        if: failure() && steps.live.outcome == 'success'
+        env:
+          PREVIOUS: ${{ steps.live.outputs.tag }}
+        run: |
+          if [ -z "$PREVIOUS" ]; then
+            echo "rollback=nothing served before" | tee -a "$GITHUB_OUTPUT"
+          elif [ "$(singleuser/dev/deploy/cloud-run.sh live)" = "$PREVIOUS" ]; then
+            echo "rollback=traffic unchanged, on t-$PREVIOUS" | tee -a "$GITHUB_OUTPUT"
+          else
+            singleuser/dev/deploy/cloud-run.sh rollback "$PREVIOUS"
+            echo "rollback=traffic back on t-$PREVIOUS" | tee -a "$GITHUB_OUTPUT"
+          fi
+      # The record of the smoke run that the deploy ran, if it did
+      - id: record
+        if: ${{ !cancelled() && (steps.deploy.outcome == 'success' || steps.deploy.outcome == 'failure') }}
+        run: singleuser/dev/deploy/cloud-run.sh record
+      - if: failure() && steps.deploy.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deploy-test-smoke
+          path: ${{ runner.temp }}/deploy/
+          if-no-files-found: ignore
+      # An issue for a failed deploy, or a comment on the one open, which the next deploy that
+      # passes closes
+      - name: report
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.sha }}
+          STEPS: ${{ toJSON(steps) }}
+          PREVIOUS: ${{ steps.live.outputs.tag }}
+          ROLLBACK: ${{ steps.rollback.outputs.rollback }}
+        run: |
+          label=ci:test-env-failure
+          title="deploy-test: the test deployment fails to deploy"
+          run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          failed=$(jq -r 'to_entries | map(select(.value.outcome == "failure"))[0].key // empty' <<< "$STEPS")
+          gh label create "$label" --repo "$GITHUB_REPOSITORY" --color B60205 \
+            --description 'The test deployment fails to deploy (deploy-test.yml)' > /dev/null 2>&1 || true
+          number=$(gh api "repos/$GITHUB_REPOSITORY/issues?labels=$label&state=open&per_page=100" \
+            --jq ".[] | select(.pull_request == null and .title == \"$title\") | .number" | head -1)
+          if [ -z "$failed" ]; then
+            if [ -n "$number" ]; then
+              gh issue comment "$number" --repo "$GITHUB_REPOSITORY" \
+                --body "Deploys again at \`${HEAD_SHA:0:12}\`, in [this run]($run_url). Closing." > /dev/null
+              gh issue close "$number" --repo "$GITHUB_REPOSITORY" --reason completed > /dev/null
+              echo "#$number: the test deployment deploys again, closed"
+            fi
+            exit 0
+          fi
+          traffic=${ROLLBACK:-}
+          if [ -z "$traffic" ]; then
+            if [ -n "$PREVIOUS" ]; then traffic="not rolled back: see the run"; else traffic="unknown: see the run"; fi
+          fi
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --repo "$GITHUB_REPOSITORY" \
+              --body "Fails again at \`${HEAD_SHA:0:12}\`, at the step \`$failed\`, in [this run]($run_url). Traffic: $traffic." > /dev/null
+            echo "#$number: the test deployment fails again"
+            exit 0
+          fi
+          body="The deploy of the test deployment ([deploy-test.yml]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/aimain/.github/workflows/deploy-test.yml)) fails."$'\n\n'
+          body+="- Step: \`$failed\`"$'\n'
+          body+="- Run: $run_url"$'\n'
+          body+="- Commit: \`${HEAD_SHA:0:12}\`"$'\n'
+          body+="- Traffic: $traffic"$'\n\n'
+          body+="Each later run that fails comments here, and the first one that deploys closes this issue."
+          if ! gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body" --label "$label" > /dev/null; then
+            echo "::warning::Couldn't label the issue; opening it without the label"
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$title" --body "$body" > /dev/null
+          fi
+          echo "Opened an issue: $title"

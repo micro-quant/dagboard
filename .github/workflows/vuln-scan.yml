@@ -1,0 +1,106 @@
+name: vuln-scan
+
+# The nightly vulnerability scan of what aimain ships and builds with: OSV-Scanner over the npm
+# lockfile, the Python requirements files, and the Pyodide packages that the app loads. The report
+# job (.github/scripts/vuln_scan.py) tags each finding with where it's used, whether it ships or is
+# dev-only, and its severity. The high and critical ones in what ships that
+# .github/vuln-allowlist.yml doesn't cover go in one issue labelled ci:vulnerability: the report
+# opens it, or rewrites its list and comments when an advisory is new to it, and the first run
+# that scans everything and finds none left closes it, as ci-slow does with ci:slow-failure.
+# Everything else is in the run's summary and its findings artifact. It needs no secret: only
+# GITHUB_TOKEN, which may write issues in the report job alone.
+on:
+  schedule:
+    # At night in Europe, before ci-slow's daily run
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time, since each updates the issue; a newer one waits
+concurrency:
+  group: vuln-scan
+  cancel-in-progress: false
+
+env:
+  OSV_SCANNER: github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.0
+
+jobs:
+  # OSV-Scanner over the lockfiles in git: the npm one and the requirements files, which pin in
+  # full, so it resolves nothing more (--no-resolve). It doesn't read pyproject.toml: what those
+  # declare, the requirements files pin, and Pyodide's packages for the browser. Those are what the
+  # Pyodide host's assets ship of other projects' Python, as its build plan lists them
+  # (thirdPartyPackages): the release's packages it keeps, the ones it upgrades from PyPI, and the
+  # libraries' sdists, written as a requirements file. It leaves out what the assets drop.
+  osv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - run: go install "$OSV_SCANNER"
+      - name: Pyodide's packages
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          node --experimental-strip-types --no-warnings --input-type=module -e "
+            import { thirdPartyPackages } from './singleuser/workers/pyodide-host/build/plan.ts';
+            console.log(thirdPartyPackages().map((p) => p.name + '==' + p.version).join('\n'));" \
+            > "$RUNNER_TEMP/out/pyodide-requirements.txt"
+          cat "$RUNNER_TEMP/out/pyodide-requirements.txt"
+      - name: OSV-Scanner
+        run: |
+          out="$RUNNER_TEMP/out"
+          { git ls-files ':(glob)**/package-lock.json' ':(glob)**/requirements*.txt'
+            echo "$out/pyodide-requirements.txt"; } > "$out/osv-files.txt"
+          args=()
+          while read -r file; do args+=(-L "$file"); done < "$out/osv-files.txt"
+          # It exits 1 when it finds a vulnerability, and with another code when it fails
+          osv-scanner scan source --format json --output-file "$out/osv.json" --no-resolve \
+            "${args[@]}" || [ $? -eq 1 ]
+      - uses: actions/upload-artifact@v7
+        with:
+          name: osv
+          path: ${{ runner.temp }}/out/
+
+  # The findings, the summary and the issue. When the scan failed, the run is incomplete: then the
+  # report only adds to the issue, and doesn't close it.
+  report:
+    needs: [osv]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: ${{ runner.temp }}/in
+      - run: python3 .github/scripts/vuln_scan_test.py
+      # The Pyodide list's path as the osv job wrote it, which the scan's report names
+      - name: Report
+        run: |
+          in="$RUNNER_TEMP/in"
+          python3 .github/scripts/vuln_scan.py --root "$GITHUB_WORKSPACE" \
+            --osv "$in/osv/osv.json" --osv-files "$in/osv/osv-files.txt" \
+            --pyodide "$RUNNER_TEMP/out/pyodide-requirements.txt" \
+            --out "$RUNNER_TEMP/findings.json" --summary "$GITHUB_STEP_SUMMARY" --issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: findings
+          path: ${{ runner.temp }}/findings.json
+          if-no-files-found: ignore

@@ -10,6 +10,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tomllib
 
 import pytest
 
@@ -28,11 +29,28 @@ def lint_imports(cwd):
     )
 
 
+def contract_modules():
+    """The modules of bridge_core that the contracts name, as sources or as forbidden imports."""
+    config = tomllib.loads((PROJECT / "pyproject.toml").read_text())["tool"]["importlinter"]
+    names = {
+        name
+        for contract in config["contracts"]
+        for name in [*contract.get("source_modules", []), *contract.get("forbidden_modules", [])]
+    }
+    return sorted(name.split(".", 1)[1] for name in names if name.startswith("bridge_core."))
+
+
 def package(root, files):
-    """Writes a bridge_core package with files, keyed by their path inside it, under root. It always
-    has bridge_core.analysis and bridge_core.scan, which contracts name, and lint-imports fails on a
-    missing module."""
-    files = {"analysis/__init__.py": "", "scan.py": "", **files}
+    """Writes a bridge_core package with files, keyed by their path inside it, under root. Each
+    module of bridge_core that a contract names and files leave out is an empty package, since
+    lint-imports refuses a contract naming a module the package lacks: a sample then breaks a
+    contract only by what files import."""
+    stubs = {}
+    for name in contract_modules():
+        path = name.replace(".", "/")
+        if not any(p == path + ".py" or p.startswith(path + "/") for p in files):
+            stubs[path + "/__init__.py"] = ""
+    files = {**stubs, **files}
     for path, source in files.items():
         file = root / "bridge_core" / path
         file.parent.mkdir(parents=True, exist_ok=True)

@@ -1,0 +1,24 @@
+name: scan-names
+description: >-
+  The list of enterprise proto names that the app's artifact scan looks for, from the secret that
+  holds it, one name per line. This repo has no enterprise protos to write the list from, so a person
+  keeps it in the secret ARTIFACT_SCAN_NAMES. With a list, the step writes it to a file and sets
+  ARTIFACT_SCAN_NAMES_FILE for the job's later steps; without one, as in a fork's pull request, the
+  scan looks for no such names, and says so.
+inputs:
+  names:
+    description: The secret's value, or empty
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NAMES: ${{ inputs.names }}
+      run: |
+        if [ -z "$NAMES" ]; then
+          echo "::notice::The secret ARTIFACT_SCAN_NAMES isn't set, so the artifact scan looks for no enterprise proto names"
+          exit 0
+        fi
+        printf '%s\n' "$NAMES" > "$RUNNER_TEMP/enterprise-names.txt"
+        echo "ARTIFACT_SCAN_NAMES_FILE=$RUNNER_TEMP/enterprise-names.txt" >> "$GITHUB_ENV"

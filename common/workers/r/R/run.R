@@ -324,18 +324,18 @@ log_json <- function(log, secrets) {
   }, "")
 }
 
-# What a terminal shows of a line at its end, as runner.py's terminal_line: the text after its last
-# carriage return, since a progress bar such as txtProgressBar's redraws its line with "\r" and no
-# line end. A "\r" at the line's end, as from a Windows line end, ends it like "\n" alone. A
-# message's text can hold several lines, each taken on its own.
+# What a terminal shows of a line at its end, as bridge-core's terminal_line (running/output.py):
+# the text after its last carriage return, since a progress bar such as txtProgressBar's redraws
+# its line with "\r" and no line end. A "\r" at the line's end, as from a Windows line end, ends it
+# like "\n" alone. A message's text can hold several lines, each taken on its own.
 terminal_line <- function(text) {
   text <- gsub("\r+(\n|$)", "\\1", text, perl = TRUE)
   gsub("[^\n]*\r", "", text, perl = TRUE)
 }
 
 # Sets the call's env vars, and returns a function that puts back every env var as it was before
-# the call, as runner.py's call_env does, so that one the brick sets, such as TZ, doesn't reach the
-# bricks after it
+# the call, as bridge-core's call_env (running/environment.py) does, so that one the brick sets,
+# such as TZ, doesn't reach the bricks after it
 set_env <- function(names, values) {
   before <- env_vars()
   if (length(names) > 0) do.call(Sys.setenv, as.list(stats::setNames(values, names)))
@@ -348,10 +348,10 @@ set_env <- function(names, values) {
   }
 }
 
-# Makes wd the working directory again, as runner.py's call_env does, since a brick may change it with
-# setwd: the host writes the data files that bricks read under it, at data/<path>, so every call
-# must start there, whatever a call before it did. A folder removed since stays left, as there is
-# nowhere to go back to, and nothing fails in the on.exit code that calls it.
+# Makes wd the working directory again, as bridge-core's call_env does, since a brick may change it
+# with setwd: the host writes the data files that bricks read under it, at data/<path>, so every
+# call must start there, whatever a call before it did. A folder removed since stays left, as there
+# is nowhere to go back to, and nothing fails in the on.exit code that calls it.
 restore_wd <- function(wd) {
   if (!identical(tryCatch(getwd(), error = function(e) NULL), wd)) try(setwd(wd), silent = TRUE)
   invisible(NULL)
@@ -429,7 +429,7 @@ brick_frames <- function(srcfile) {
 }
 
 # A brick's error as the node's: its message, with where it was raised, and the stack trace, as
-# runner.py's format_error_message and format_stacktrace give them
+# bridge-core's format_error_message and format_stacktrace (running/errors.py) give them
 error_json <- function(e, frames, brick, fn_name, secrets) {
   call <- conditionCall(e)
   text <- utf8_text(conditionMessage(e))

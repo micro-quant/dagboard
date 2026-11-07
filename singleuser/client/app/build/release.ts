@@ -38,7 +38,9 @@
 // too, which webr/releases.json names, and refuses webR assets of another release than the Pyodide
 // host's. With APP_DEFAULT_SOURCES=on, the default sources' archives, in default-sources/, hold
 // their hashes in their names, and are no install files: release.json lists them as background
-// files, or as lazy ones where default-sources.json fetches them on first use.
+// files, or as lazy ones where default-sources.json fetches them on first use. The libraries those
+// sources hold then run from the archives, so their wheels and their files in the assets'
+// libraries/ are lazy, out of the install set and the background (fromArchives).
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -61,7 +63,7 @@ import { siteConfig } from '../../../site/vite.config.ts';
 import { isSitePath } from '../../../site/vite/pages.ts';
 import { appConfig } from '../vite.config.ts';
 import { failOnHits, nameCount, namesRead, scanFolder, scanTerms, termsRead, variableCount } from '../vite/artifact-scan.ts';
-import { readDefaultSources } from '../vite/default-sources.ts';
+import { defaultSourcesLibraries, defaultSourcesOn, readDefaultSources } from '../vite/default-sources.ts';
 import { pagePolicy } from '../vite/headers.ts';
 import { PYODIDE_ASSETS, PYODIDE_PATH } from '../vite/pyodide-assets.ts';
 import { WEBR_ASSETS, WEBR_PATH } from '../vite/webr-assets.ts';
@@ -125,6 +127,8 @@ export interface ReleaseBuildOptions {
   previous?: string;
   /** Says that a release's name was built again, in another folder. Default: console.warn. */
   warn?: (message: string) => void;
+  /** Whether every workspace has the default sources default-sources.json pins. Default: APP_DEFAULT_SOURCES's, or none. */
+  defaultSources?: boolean;
 }
 
 /** The site's pages in the release at `out`, by their folders, which the host serves itself. */
@@ -303,6 +307,25 @@ export function pyodideLazy(assets: string, names = lazyPackages()): (path: stri
   return (path) => lazy.has(path);
 }
 
+/**
+ * Whether a file under pyodide/<h>/ is one that the default sources' archives stand in for, in a
+ * build with them: the wheel of each of `libraries`, the libraries they hold, as `built` names it in
+ * the lock, and its file in libraries/. The monoserver lists those libraries' bricks from the
+ * archives' library files, and the workers import their code from the archives' packages and attach
+ * their R code from the archives' folders, so a window that runs the app's release fetches none of
+ * these. They stay in the assets, lazy, for what may still ask for one: a workspace's own code that
+ * imports a library by hand where its archive couldn't be read.
+ */
+export function fromArchives(assets: string, libraries: readonly string[], built = wheels()): (path: string) => boolean {
+  const lock = JSON.parse(readFileSync(join(assets, 'pyodide-lock.json'), 'utf8')) as Parameters<typeof lockFiles>[0];
+  const held = new Set(libraries);
+  const files = new Set([
+    ...built.flatMap((wheel) => (wheel.library !== undefined && held.has(wheel.library.name) ? lock.packages[wheel.name]?.file_name ?? [] : [])),
+    ...libraries.map((name) => `libraries/${name}.json`),
+  ]);
+  return (path) => files.has(path);
+}
+
 /** The pins of `files`, Pyodide's own outside the app, in the folders that `cdn` names, as the window checks them. */
 const pinnedFiles = (cdn: PyodideCdn, files: readonly ExternalFile[]): PinnedFiles => ({
   ...cdn, sha256: Object.fromEntries(files.map((file) => [file.name, file.sha256])),
@@ -311,7 +334,7 @@ const pinnedFiles = (cdn: PyodideCdn, files: readonly ExternalFile[]): PinnedFil
 /** Builds the release into `out`. */
 export async function buildRelease({
   assets, webr = WEBR_ASSETS, out, build, quality = 11, root = APP, vite = {}, reports = reportSettings(), account = accountSettings(), trustedRoot, pyodide = pyodideCdn(), pinsFrom = {},
-  site = true, previous, warn = console.warn,
+  site = true, previous, warn = console.warn, defaultSources = defaultSourcesOn(),
 }: ReleaseBuildOptions): Promise<ReleaseBuild> {
   if (!existsSync(join(assets, 'pyodide-lock.json'))) {
     throw new Error(`${assets} has no Pyodide assets: build them with npm run build:assets --workspace @microquant/pyodide-host`);
@@ -323,8 +346,12 @@ export async function buildRelease({
     const served = made ?? assets;
     const pinned = pyodide === undefined ? undefined : pinnedFiles(pyodide, external);
     const path = await pyodidePath(served);
-    const install = pyodideInstall(served);
-    const lazy = pyodideLazy(served);
+    // The files of the libraries the default sources hold, which their archives stand in for
+    const archived = fromArchives(served, defaultSources ? defaultSourcesLibraries() : []);
+    const pyodideInstallFile = pyodideInstall(served);
+    const install = (file: string) => pyodideInstallFile(file) && !archived(file);
+    const pyodideLazyFile = pyodideLazy(served);
+    const lazy = (file: string) => pyodideLazyFile(file) || archived(file);
     const rPath = existsSync(join(webr, WEBR_MANIFEST)) ? await webrPath(webr) : undefined;
     // Each environment release's folder, the earlier ones the host keeps and this build's
     const environmentRelease = environmentReleaseOf(served);
@@ -352,6 +379,7 @@ export async function buildRelease({
       reports,
       ...(account && { account }),
       ...(trustedRoot && { trustedRoot }),
+      defaultSources,
     });
     await viteBuild(mergeConfig(mergeConfig(app, config), vite));
     if (site) {

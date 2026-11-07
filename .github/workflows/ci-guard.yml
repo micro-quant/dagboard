@@ -1,0 +1,29 @@
+name: ci-guard
+
+# Keeps ci.yml's jobs within 3 minutes each, their setup included: once a day it reads the last
+# week of ci.yml's runs on pull requests, and keeps an issue open that names each job whose median
+# is over, until none is (.github/scripts/ci-guard.mjs).
+on:
+  schedule:
+    - cron: '47 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node .github/scripts/ci-guard.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}

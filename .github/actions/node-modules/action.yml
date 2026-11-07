@@ -1,0 +1,51 @@
+name: node-modules
+description: >-
+  Node 22 and a folder's node_modules, restored from the cache that ci.yml saves on each push to
+  aimain for its lockfile, in place of npm ci. A lockfile that aimain hasn't installed, as in a pull
+  request that changes it, gets npm's cache of the packages and npm ci instead. With save, the step
+  saves the node_modules it installed, so that the key and paths stay the same for every job.
+inputs:
+  folder:
+    description: The folder with the package.json and package-lock.json
+    default: .
+  save:
+    description: true to save node_modules when the cache had none for the lockfile
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 22
+    # The folder's node_modules holds every package its lockfile installs: the workspace's lockfile
+    # installs none in a package's own folder, which the step that saves checks
+    - id: cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ inputs.folder }}/node_modules
+        key: node-modules-${{ runner.os }}-node22-${{ hashFiles(format('{0}/package-lock.json', inputs.folder)) }}
+    - if: steps.cache.outputs.cache-hit != 'true'
+      uses: actions/setup-node@v7
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: ${{ inputs.folder }}/package-lock.json
+    - if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: ${{ inputs.folder }}
+      run: npm ci
+    - if: steps.cache.outputs.cache-hit != 'true' && inputs.save == 'true'
+      shell: bash
+      working-directory: ${{ inputs.folder }}
+      run: |
+        nested=$(jq -r '.packages | keys[] | select(contains("node_modules/") and (startswith("node_modules/") | not))' package-lock.json)
+        if [ -n "$nested" ]; then
+          echo "::error::The lockfile installs packages outside node_modules, which the cache would leave out:"
+          echo "$nested"
+          exit 1
+        fi
+    - if: steps.cache.outputs.cache-hit != 'true' && inputs.save == 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ inputs.folder }}/node_modules
+        key: ${{ steps.cache.outputs.cache-primary-key }}
