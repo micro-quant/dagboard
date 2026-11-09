@@ -7,7 +7,7 @@ import { explainDagboardPrompt } from '../utils/explain-dagboard.ts';
 import useAllFunctions from './useAllFunctions.ts';
 
 /** "Explain this dagboard": asks the assistant what the dagboard does and how to use its inputs. */
-export function useExplainDagboard(): () => void {
+function useExplainDagboard(): () => void {
   const dashboard = useDagboardContext((s) => s.dashboard);
   const tabsById = useDagboardContext((s) => s.tabsById);
   const outputPanelsById = useDagboardContext((s) => s.outputPanelsById);

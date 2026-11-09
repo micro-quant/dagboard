@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useId, useMemo } from 'react';
 import {
   Box,
   Card,
@@ -15,6 +15,7 @@ import type { NamedVariable } from '@microquant/model/dashboards/types/LatestWid
 import { errorCodeToErrorColor } from '@microquant/model/dashboards/utils/converters/error-converter';
 import { useInReport } from '@microquant/widgets/shared/report-layout.ts';
 import { ViewStateKeyProvider } from '@microquant/widgets/shared/view-state.ts';
+import { WidgetTitleIdProvider } from '@microquant/widgets/shared/widget-title.ts';
 
 import { useShellSlotsIfAny } from '../../../core/layouts/main-layout/ShellSlots.tsx';
 import { NotUpdatedMark } from '../../components/run/NotUpdatedMark.tsx';
@@ -105,6 +106,10 @@ function VisualizationWidget({ vizWidgetId }: VisualizationWidgetProps) {
     [updateInputWidgetValues, vizWidgetId]
   );
 
+  // The title's id, which names the widget's table, while it has a title
+  const titleId = useId();
+  const labelledBy = vizWidget.label ? titleId : undefined;
+
   // local vars
   const isLayoutMode = isRootDagboard && layoutMode;
   const errorColor = errorCodeToErrorColor(values?.error?.code);
@@ -151,23 +156,35 @@ function VisualizationWidget({ vizWidgetId }: VisualizationWidgetProps) {
         <Stack h="100%" gap={0} style={{ position: 'relative' }}>
           {vizWidget.label &&
             (dagboardCards ? (
-              <VizCardTitle label={vizWidget.label} clamped={!inReport} />
+              <VizCardTitle
+                label={vizWidget.label}
+                id={titleId}
+                clamped={!inReport}
+              />
             ) : (
-              <Title order={4} ta="center" style={{ flex: '0 1 auto' }} pb="sm">
+              <Title
+                id={titleId}
+                order={4}
+                ta="center"
+                style={{ flex: '0 1 auto' }}
+                pb="sm"
+              >
                 {vizWidget.label}
               </Title>
             ))}
           <Box style={{ height: '100%', overflow: 'hidden' }}>
             {/* The widget keeps what its viewer changes in it by its node's id */}
             <ViewStateKeyProvider value={String(vizWidgetId)}>
-              <WidgetComponent
-                key={vizWidgetId}
-                widget={vizWidget}
-                nodeId={vizWidgetId}
-                error={values?.error}
-                values={widgetValues}
-                onWidgetUpdate={onWidgetUpdate}
-              />
+              <WidgetTitleIdProvider value={labelledBy}>
+                <WidgetComponent
+                  key={vizWidgetId}
+                  widget={vizWidget}
+                  nodeId={vizWidgetId}
+                  error={values?.error}
+                  values={widgetValues}
+                  onWidgetUpdate={onWidgetUpdate}
+                />
+              </WidgetTitleIdProvider>
             </ViewStateKeyProvider>
           </Box>
         </Stack>

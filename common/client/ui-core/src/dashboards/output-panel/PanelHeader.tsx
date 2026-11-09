@@ -1,10 +1,14 @@
 import { t } from '@microquant/model/core/i18n/locale';
+import { useRef } from 'react';
 import { ActionIcon, Group, Menu, Text } from '@mantine/core';
 import { createStyles } from '@mantine/emotion';
 import { modals, openContextModal } from '@mantine/modals';
 import type { OutputPanel } from '@microquant/model/dashboards/types/DashboardWrapper';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
+import { focusTargetOnItem } from '../../core/utils/menu-focus.ts';
+import { keepFocusAfterRemoving } from '../edit-mode/removal-focus.ts';
+import { useLastingFocusChecks } from '../../core/utils/menu-focus.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import { bricksPlacedIn } from '../providers/DagboardProvider/utils/dagboard-layout.ts';
 import { OutputPanelEditSettingsForm } from './OutputPanelEditSettingsForm.tsx';
@@ -119,6 +123,9 @@ function PanelMenu({
   const bricksInPanel = useDagboardContext(
     (s) => bricksPlacedIn(s, [outputPanelId]).length
   );
+  // The ⋯, which the dialogs its items open give the focus back to
+  const targetRef = useRef<HTMLButtonElement>(null);
+  const keepFocus = useLastingFocusChecks();
 
   const openEditPanelModal = () => {
     modals.open({
@@ -149,6 +156,8 @@ function PanelMenu({
         confirmButtonText: t('Delete'),
         confirmInputText: outputPanel.title || 'DELETE',
         onDelete: () => {
+          // The ⋯ goes with the panel, so the focus moves on to the next panel's or widget's control
+          keepFocus(() => keepFocusAfterRemoving(targetRef.current));
           deletePanel(outputPanelId);
         },
       },
@@ -159,17 +168,19 @@ function PanelMenu({
     <Menu shadow="md" width={200}>
       <Menu.Target>
         <ActionIcon
+          ref={targetRef}
           data-tour={`output-panel-${index}-options-button`}
           className={classes.editOptions}
           style={{
             visibility: visible ? 'visible' : 'hidden',
           }}
           aria-label={t('Actions for {name}', { name: panelName })}
+          data-item-control
         >
           <CustomIcon icon="tabler:dots-vertical" size="sm" />
         </ActionIcon>
       </Menu.Target>
-      <Menu.Dropdown>
+      <Menu.Dropdown onClickCapture={focusTargetOnItem(targetRef)}>
         <Menu.Label>{t('Panel options')}</Menu.Label>
         <Menu.Item
           data-tour={`output-panel-${index}-options-edit-panel`}

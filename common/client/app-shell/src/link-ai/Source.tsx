@@ -1,6 +1,6 @@
 // The form's sources, AI credits and the own key, each as a card with its radio.
 import type { ReactNode } from 'react';
-import { Paper, Radio, Text } from '@mantine/core';
+import { Paper, Radio, rem, Text } from '@mantine/core';
 import type { AiSource } from '@microquant/api-core';
 
 /** A source, as a card with its radio, its name and its line. */
@@ -25,7 +25,7 @@ export function Source({ value, title, line, checked, disabled, children }: {
         disabled={disabled}
         label={<Text span fz={15} fw={650}>{title}</Text>}
         description={line}
-        styles={{ description: { fontSize: 13.5, lineHeight: 1.5 } }}
+        styles={{ description: { fontSize: rem(13.5), lineHeight: 1.5 } }}
       />
       {children}
     </Paper>

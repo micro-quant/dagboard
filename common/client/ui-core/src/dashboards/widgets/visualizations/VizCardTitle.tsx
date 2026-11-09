@@ -2,6 +2,8 @@ import { Title } from '@mantine/core';
 
 interface VizCardTitleProps {
   label: string;
+  /** Its id, which names the widget's table */
+  id?: string;
   // A report shows the whole title, on as many lines as it takes
   clamped: boolean;
 }
@@ -12,9 +14,10 @@ interface VizCardTitleProps {
  * box, so a bottom padding would show the tops of the second line.
  * The full title shows on hover, and stays the heading's accessible name.
  */
-export function VizCardTitle({ label, clamped }: VizCardTitleProps) {
+export function VizCardTitle({ label, id, clamped }: VizCardTitleProps) {
   return (
     <Title
+      id={id}
       order={4}
       fz="md"
       fw={600}

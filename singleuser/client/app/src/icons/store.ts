@@ -19,7 +19,7 @@ function changed() {
 }
 
 /** Adds a set's icons and aliases under `prefix:name`, and Tabler's under `tabler-name` too, as some of the code writes them. */
-export function addIcons(set: IconifyJSON) {
+function addIcons(set: IconifyJSON) {
   addCollection(set);
   const tabler = set.prefix === 'tabler';
   if (tabler) addCollection(set, 'tabler-');

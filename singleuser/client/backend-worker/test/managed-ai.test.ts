@@ -53,7 +53,7 @@ function setUp(service: FakeManagedAi, account?: AccountAccess, language?: () =>
 }
 
 /** The subscriber's sign-in, which counts the tokens asked of it. */
-function signedIn(service: FakeManagedAi, token: string | null = FAKE_ID_TOKEN): AccountAccess & { asked: number } {
+function signedIn(token: string | null = FAKE_ID_TOKEN): AccountAccess & { asked: number } {
   const access = {
     service: FAKE_ACCOUNT_SERVICE,
     asked: 0,
@@ -80,7 +80,7 @@ describe("a subscriber's managed AI", () => {
   it('asks on the credits with the model picked, and reads them before and after', async () => {
     const service = new FakeManagedAi({ turns: [[{ type: 'text', text: 'On your credits.' }]] });
     windowFetch(service);
-    const { backend, vendor } = setUp(service, signedIn(service));
+    const { backend, vendor } = setUp(service, signedIn());
 
     const before = await backend.assistant.credits!('_root');
     expect(before).toEqual(assistantCredits(FAKE_CREDITS));
@@ -103,7 +103,7 @@ describe("a subscriber's managed AI", () => {
     const service = new FakeManagedAi({ turns: [[{ type: 'text', text: 'Hallo.' }], [{ type: 'text', text: 'Hello.' }]] });
     windowFetch(service);
     let language = 'de';
-    const { backend } = setUp(service, signedIn(service), () => language);
+    const { backend } = setUp(service, signedIn(), () => language);
     const { thread } = await backend.assistant.createThread('');
     await backend.assistant.ask(thread!.id!, 'Hi', '_root', []);
     language = 'en';
@@ -114,7 +114,7 @@ describe("a subscriber's managed AI", () => {
   it("converts and reviews code in the app's language, as the chat answers in it", async () => {
     const service = new FakeManagedAi({ turns: [[{ type: 'text', text: 'Fertig.' }], [{ type: 'text', text: 'Keine Prüfung.' }]] });
     windowFetch(service);
-    const { backend } = setUp(service, signedIn(service), () => 'de');
+    const { backend } = setUp(service, signedIn(), () => 'de');
     const code = { name: 'double.py', data: new TextEncoder().encode('def double(x):\n    return 2 * x\n') };
     await expect(backend.codeImport.convert({ code, data: [], prompt: '' }, () => {})).resolves.toMatchObject({ answer: 'Fertig.' });
     const request = {
@@ -129,7 +129,7 @@ describe("a subscriber's managed AI", () => {
   it('stops at zero with CREDITS_EXHAUSTED', async () => {
     const service = new FakeManagedAi({ credits: { balanceMicrocredits: 0, usedMicrocredits: 1000 * 1e6, available: false } });
     windowFetch(service);
-    const { backend } = setUp(service, signedIn(service));
+    const { backend } = setUp(service, signedIn());
     await expect(backend.assistant.credits!('_root')).resolves.toMatchObject({ balance: 0, available: false });
     const { thread } = await backend.assistant.createThread('');
     await expect(failure(backend.assistant.ask(thread!.id!, 'Hi', '_root', []))).resolves.toMatchObject({
@@ -140,7 +140,7 @@ describe("a subscriber's managed AI", () => {
   it("asks the vendor with the user's own key, reads no credits and charges nothing, while signed in", async () => {
     const service = new FakeManagedAi();
     windowFetch(service);
-    const account = signedIn(service);
+    const account = signedIn();
     const { backend, vendor } = setUp(service, account);
     await backend.assistantKey.set({ key: KEY, model: 'claude-test' });
     await expect(backend.assistant.credits!('_root')).resolves.toBeNull();
@@ -156,7 +156,7 @@ describe("a subscriber's managed AI", () => {
   it('asks for a key, and reads no credits, with no one signed in', async () => {
     const service = new FakeManagedAi();
     windowFetch(service);
-    const { backend } = setUp(service, signedIn(service, null));
+    const { backend } = setUp(service, signedIn(null));
     await expect(backend.assistant.credits!('_root')).resolves.toBeNull();
     const { thread } = await backend.assistant.createThread('');
     await expect(failure(backend.assistant.ask(thread!.id!, 'Hi', '_root', []))).resolves.toMatchObject({
@@ -176,7 +176,7 @@ describe('the source and model chosen in Settings', () => {
   it('asks on the credits once chosen, with the model chosen, while the key stays saved', async () => {
     const service = new FakeManagedAi({ turns: [[{ type: 'text', text: 'On your credits.' }], [{ type: 'text', text: 'Again.' }]] });
     windowFetch(service);
-    const { backend, vendor } = setUp(service, signedIn(service));
+    const { backend, vendor } = setUp(service, signedIn());
     await backend.assistantKey.set({ key: KEY, source: 'credits', creditsModel: 'claude-sonnet-5-5' });
     await expect(backend.assistantKey.status()).resolves.toMatchObject({ set: true, source: 'credits', creditsModel: 'claude-sonnet-5-5' });
     await expect(backend.assistant.credits!('_root')).resolves.toMatchObject({ plan: 'pro' });
@@ -192,7 +192,7 @@ describe('the source and model chosen in Settings', () => {
   it("uses the key once chosen, charging nothing, and still reads the account's credits for Settings", async () => {
     const service = new FakeManagedAi();
     windowFetch(service);
-    const { backend, vendor } = setUp(service, signedIn(service));
+    const { backend, vendor } = setUp(service, signedIn());
     await backend.assistantKey.set({ key: KEY, source: 'key', creditsModel: 'claude-sonnet-5-5' });
     await expect(backend.assistant.credits!('_root')).resolves.toBeNull();
     await expect(backend.assistant.accountCredits!()).resolves.toEqual(assistantCredits(FAKE_CREDITS));
@@ -205,7 +205,7 @@ describe('the source and model chosen in Settings', () => {
   it('gives way to the key when the credits are chosen and no one is signed in', async () => {
     const service = new FakeManagedAi();
     windowFetch(service);
-    const { backend, vendor } = setUp(service, signedIn(service, null));
+    const { backend, vendor } = setUp(service, signedIn(null));
     await backend.assistantKey.set({ key: KEY, source: 'credits' });
     await expect(backend.assistant.credits!('_root')).resolves.toBeNull();
     await expect(backend.assistant.accountCredits!()).resolves.toBeNull();

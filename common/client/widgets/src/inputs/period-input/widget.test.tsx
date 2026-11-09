@@ -51,7 +51,7 @@ afterEach(() => {
 type Outputs = PeriodInputWidgetProps['outputs'];
 
 /** Draws the Period Input as an input panel does, keeping the outputs it sends. */
-function draw(period: string | null) {
+function draw(period: string | null, required = false) {
   const sent: Outputs[] = [];
   act(() =>
     root.render(
@@ -60,7 +60,7 @@ function draw(period: string | null) {
           <PeriodInputWidget
             label="Window"
             disabled={false}
-            required={false}
+            required={required}
             settings={{ CSS: '' }}
             inputs={{}}
             outputs={{ '': period }}
@@ -124,5 +124,37 @@ describe('the Period Input', () => {
     await act(async () => vi.advanceTimersByTime(1_000));
     expect(container.textContent).toContain('Must be a whole number of at least 1');
     expect(sent).toEqual([{ '': null }]);
+  });
+
+  it('points both fields at its error, and names the unit after the period', async () => {
+    draw('0D');
+    await act(async () => vi.advanceTimersByTime(1_000));
+    const [number, unit] = container.querySelectorAll('input');
+    const error = [...container.querySelectorAll('p')].find((p) =>
+      p.textContent?.startsWith('Must be')
+    )!;
+    expect(error.id).not.toBe('');
+    expect(number!.getAttribute('aria-describedby')).toBe(error.id);
+    expect(unit!.getAttribute('aria-describedby')).toBe(error.id);
+    expect(number!.getAttribute('aria-invalid')).toBe('true');
+    expect(unit!.getAttribute('aria-invalid')).toBe('true');
+    expect(unit!.getAttribute('aria-label')).toBe('Window unit');
+  });
+
+  it('marks both fields required when it is, and describes them by nothing while it holds a period', () => {
+    draw(null, true);
+    const [number, unit] = container.querySelectorAll('input');
+    expect(number!.required).toBe(true);
+    expect(unit!.required).toBe(true);
+    const error = [...container.querySelectorAll('p')].find(
+      (p) => p.textContent === 'This field is required'
+    )!;
+    expect(unit!.getAttribute('aria-describedby')).toBe(error.id);
+
+    draw('3W', true);
+    expect(container.textContent).not.toContain('This field is required');
+    for (const input of container.querySelectorAll('input')) {
+      expect(input.hasAttribute('aria-describedby')).toBe(false);
+    }
   });
 });

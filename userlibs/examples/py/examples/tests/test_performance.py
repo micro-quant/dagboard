@@ -33,10 +33,10 @@ LATE = 30
 def worker_series(frame):
     '''
     A series shaped the way faasd-worker delivers one: a (timestamp, id) MultiIndex over the full
-    product of timestamps and ids, NaN where an id has no value, and a timestamp level of object
-    dtype holding tz-aware UTC Timestamps.
+    product of timestamps and ids, NaN where an id has no value, and a timestamp level that is a
+    UTC DatetimeIndex in nanoseconds.
     '''
-    timestamps = pd.Index(list(frame.index.tz_localize('UTC')), dtype=object)
+    timestamps = frame.index.tz_localize('UTC')
     index = pd.MultiIndex.from_product([timestamps, list(frame.columns)], names=['timestamp', 'id'])
     return pd.Series(frame.to_numpy().ravel(), index=index)
 
@@ -44,7 +44,7 @@ def worker_series(frame):
 def sample_frames():
     '''(prices, returns) DataFrames with a column per id; VOD.L has no data for its first LATE periods'''
     rng = np.random.default_rng(42)
-    dates = pd.bdate_range('2023-01-02', periods=PERIODS + 1)
+    dates = pd.bdate_range('2023-01-02', periods=PERIODS + 1).as_unit('ns')
     market = rng.normal(0.0005, 0.012, PERIODS + 1)
     returns = pd.DataFrame({
         'AAA': market,
@@ -107,6 +107,24 @@ class TestPctChange(WorkerShapedTest):
         # the return after the zero price is infinite, so it is left out
         self.assertNotIn(prices.index[51].tz_localize('UTC'), aaa.index)
         self.assertFalse(np.isinf(res).any())
+
+    def test_a_gap_is_skipped_not_a_return_of_zero(self):
+        # A stock beside a crypto: the stock has no price at weekends, so the worker pads them with NaN
+        days = pd.date_range('2024-01-01', periods=21, freq='D')
+        rng = np.random.default_rng(7)
+        frame = pd.DataFrame({'BTC': 100 * np.cumprod(1 + rng.normal(0, 0.01, len(days))),
+                              'STK': 100 * np.cumprod(1 + rng.normal(0, 0.01, len(days)))}, index=days)
+        frame.loc[days.dayofweek >= 5, 'STK'] = np.nan
+        res = pct_change(worker_series(frame))
+        stock = per_id(res, 'STK')
+        expected = frame['STK'].dropna().pct_change().dropna().tz_localize('UTC')
+        pd.testing.assert_index_equal(stock.index, expected.index)
+        self.assert_close(stock, expected)
+        self.assertFalse((stock.index.dayofweek >= 5).any())
+        # Monday's return is over Friday's price, and the crypto keeps every day
+        monday = pd.Timestamp('2024-01-08', tz='UTC')
+        self.assertAlmostEqual(stock[monday], frame.loc['2024-01-08', 'STK'] / frame.loc['2024-01-05', 'STK'] - 1)
+        self.assertEqual(len(per_id(res, 'BTC')), len(days) - 1)
 
 
 class TestAggregateReturns(WorkerShapedTest):
@@ -438,7 +456,7 @@ class TestFixturesAndInputs(WorkerShapedTest):
             module.handle(**kwargs)
             for key, value in before.items():
                 pd.testing.assert_series_equal(kwargs[key], value, obj=f'{name}.{key}')
-                self.assertEqual(kwargs[key].index.levels[0].dtype, object, name)
+                self.assertEqual(str(kwargs[key].index.levels[0].dtype), 'datetime64[ns, UTC]', name)
 
 
 if __name__ == '__main__':

@@ -22,7 +22,7 @@ import {
 } from './add-source.ts';
 
 /** The preview of the source asked for, where its environment differs from the workspace's. */
-export interface ShownPreview {
+interface ShownPreview {
   request: AddSourceRequest;
   preview: SourcePreview;
 }

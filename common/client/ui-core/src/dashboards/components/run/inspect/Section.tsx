@@ -19,7 +19,10 @@ export function StateLine({ label, state }: { label: string; state: string }) {
   );
 }
 
-/** A section, with a line under its title that says what it shows */
+/**
+ * A section, with a line under its title that says what it shows. Its title is a level-3 heading,
+ * under the drawer's, so that a screen reader moves from section to section.
+ */
 export function Section({
   title,
   description,
@@ -32,7 +35,9 @@ export function Section({
   return (
     <Stack gap="xs" data-tour="inspect-section">
       <Stack gap={0}>
-        <Text fw={600}>{title}</Text>
+        <Text component="h3" fw={600}>
+          {title}
+        </Text>
         <Text size="xs" c="dimmed">
           {description}
         </Text>

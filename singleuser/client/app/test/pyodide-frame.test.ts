@@ -5,7 +5,8 @@
 // the hosts' script, starts each host in it with the port its files come on, which the window
 // fetches, at once for a host it prestarts, and connects it with its port, and refuses a frame it can read, one that isn't in an opaque origin, and one that
 // doesn't answer. A frame it can read, which its server sent without its headers, is reported once.
-// A host that starts after a frame failed to start opens another.
+// A host that starts after a frame failed to start opens another. A prestarted host that failed
+// before the monoserver connected it says why once it does.
 // Where Pyodide's own files come from jsDelivr, the window fetches those for the hosts too, checked.
 // A host may start from another folder under the app's pyodide/, an earlier environment release's.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -274,6 +275,45 @@ describe('framedHosts', () => {
     expect(workers).toHaveLength(1);
     expect(fetched).toEqual([SCRIPT, `${ASSETS}pyodide.asm.wasm`]);
     expect(errors).toEqual([]);
+  });
+
+  it('fails a host it prestarted once the monoserver connects it, where it failed before, so its Start never waits for good', async () => {
+    // Its frame failed to open while it prestarted, as on a dropped connection
+    const { document } = documentOf();
+    const offline = (async () => {
+      throw new TypeError('Failed to fetch');
+    }) as typeof globalThis.fetch;
+    const start = framedHosts({ frame: FRAME, script: SCRIPT, assets: ASSETS, document, fetch: offline, eager: true });
+    const unopened = start();
+    unopened.postMessage({ kind: PRESTART, assets: ASSETS } satisfies Prestart, []);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const late = connect(unopened);
+    await expect.poll(() => late.errors).toEqual(["The app couldn't reach the server, as when you're offline. Check your connection, then try again."]);
+
+    // Its worker failed in the frame before the monoserver connected it
+    const { start: startHost, workers } = hostsOf();
+    const host = startHost();
+    host.postMessage({ kind: PRESTART, assets: ASSETS } satisfies Prestart, []);
+    await expect.poll(() => workers.length).toBe(1);
+    workers[0]!.dispatchEvent(Object.assign(new Event('error', { cancelable: true }), { message: 'Uncaught SyntaxError' }));
+    await expect.poll(() => workers[0]!.terminated).toBe(true);
+    const { errors } = connect(host);
+    await expect.poll(() => errors).toEqual(['Uncaught SyntaxError']);
+    // Once
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(errors).toEqual(['Uncaught SyntaxError']);
+
+    // Not one the pool terminated meanwhile
+    const stopped = startHost();
+    stopped.postMessage({ kind: PRESTART, assets: ASSETS } satisfies Prestart, []);
+    await expect.poll(() => workers.length).toBe(2);
+    workers[1]!.dispatchEvent(Object.assign(new Event('error', { cancelable: true }), { message: 'Uncaught SyntaxError' }));
+    await expect.poll(() => workers[1]!.terminated).toBe(true);
+    const quiet: string[] = [];
+    stopped.addEventListener('error', (event) => quiet.push((event as ErrorEvent).message));
+    stopped.terminate();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(quiet).toEqual([]);
   });
 
   it("starts a host from an earlier environment release's folder under the app's pyodide/, whose files it fetches, and no other folder", async () => {

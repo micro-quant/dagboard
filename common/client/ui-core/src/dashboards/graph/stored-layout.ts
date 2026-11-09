@@ -1,6 +1,6 @@
 // The graph editor's layout: where the user put each node, kept in this browser for each dagboard,
 // and where a node goes that the user hasn't moved.
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type {
   Edge as DagboardEdge,
   NodeType as DagboardNode,
@@ -14,6 +14,7 @@ import {
 import {
   forgetLayout,
   readLayout,
+  storedLayoutKey,
   writeLayout,
   type LayoutPlace,
 } from './layout-storage.ts';
@@ -49,41 +50,70 @@ export function useStoredLayout(
   () => void,
 ] {
   const { org, bucket, id: dashboardId } = place;
-  const [additionalPropsByNodeId, setAdditionalPropsByNodeId] = useState<
-    Record<number, AdditionalNodeProps>
-  >(() => readLayout(place, legacy) ?? {});
+  // The layout with the dagboard it's of. The page stays mounted as another dagboard opens in
+  // its place, so the layout is read again for it, before anything writes one dagboard's layout
+  // under the other's key. Read, it keeps only the places of the dagboard's nodes.
+  const key = storedLayoutKey(place);
+  const [kept, setKept] = useState(() => ({
+    key,
+    layout: ofNodes(readLayout(place, legacy) ?? {}, nodesById),
+  }));
+  let current = kept;
+  if (kept.key !== key) {
+    current = {
+      key,
+      layout: ofNodes(readLayout(place, legacy) ?? {}, nodesById),
+    };
+    setKept(current);
+  }
+  const additionalPropsByNodeId = current.layout;
+  const setAdditionalPropsByNodeId = useCallback(
+    (
+      val:
+        | Record<number, AdditionalNodeProps>
+        | ((
+            prevState: Record<number, AdditionalNodeProps>
+          ) => Record<number, AdditionalNodeProps>)
+    ) =>
+      setKept((prev) => ({
+        key: prev.key,
+        layout: typeof val === 'function' ? val(prev.layout) : val,
+      })),
+    []
+  );
 
+  // Once the layout keeps the nodes, each added one included, it forgets where they were added
   useEffect(() => {
     writeLayout({ org, bucket, id: dashboardId }, additionalPropsByNodeId);
-    Object.keys(additionalPropsByNodeId).forEach((nodeId) =>
+    Object.keys(nodesById).forEach((nodeId) =>
       forgetPlacedOnGraph(dashboardId, parseInt(nodeId))
     );
-  }, [additionalPropsByNodeId, org, bucket, dashboardId]);
+  }, [additionalPropsByNodeId, nodesById, org, bucket, dashboardId]);
 
   return useMemo(() => {
-    // A node added on the graph goes where it was added: at the pointer, or in the middle
-    // of the graph in view
-    const placed = Object.keys(nodesById).reduce(
-      (m: Record<number, AdditionalNodeProps>, nodeIdStr) => {
-        const nodeId = parseInt(nodeIdStr);
-        const position = placedOnGraph(dashboardId, nodeId);
-        if (m[nodeId] === undefined && position) {
-          m[nodeId] = {
-            position,
-            targetPosition: 'left',
-            sourcePosition: 'right',
-          };
-        }
-        return m;
-      },
-      { ...additionalPropsByNodeId }
-    );
-    const additionalProps = getAdditionalProps(
-      nodesById,
-      edges,
-      placed,
-      heightOf
-    );
+    // A node just added goes where it was added on the graph: at the pointer, or in the middle
+    // of the graph in view. One added elsewhere gets the automatic layout's place. Either way,
+    // a place kept under its id is a removed node's, which it doesn't take.
+    const placed = { ...additionalPropsByNodeId };
+    Object.keys(nodesById).forEach((nodeIdStr) => {
+      const nodeId = parseInt(nodeIdStr);
+      const added = placedOnGraph(dashboardId, nodeId);
+      if (added === null) {
+        delete placed[nodeId];
+      } else if (added !== undefined) {
+        placed[nodeId] = {
+          position: added,
+          targetPosition: 'left',
+          sourcePosition: 'right',
+        };
+      }
+    });
+    // The places of the nodes that left the dagboard stay, so that a node Discard puts back
+    // comes back where it was
+    const additionalProps = {
+      ...withoutNodes(placed, nodesById),
+      ...getAdditionalProps(nodesById, edges, placed, heightOf),
+    };
     if (!isEqual(additionalProps, additionalPropsByNodeId)) {
       setAdditionalPropsByNodeId(additionalProps);
     }
@@ -116,6 +146,26 @@ export function useStoredLayout(
     heightOf,
     legacy,
   ]);
+}
+
+/** The places of `layout` that are of nodes in `nodesById` */
+function ofNodes(
+  layout: Record<number, AdditionalNodeProps>,
+  nodesById: Record<number, DagboardNode>
+): Record<number, AdditionalNodeProps> {
+  return Object.fromEntries(
+    Object.entries(layout).filter(([nodeId]) => nodesById[+nodeId] !== undefined)
+  );
+}
+
+/** The places of `layout` that are of no node in `nodesById` */
+function withoutNodes(
+  layout: Record<number, AdditionalNodeProps>,
+  nodesById: Record<number, DagboardNode>
+): Record<number, AdditionalNodeProps> {
+  return Object.fromEntries(
+    Object.entries(layout).filter(([nodeId]) => nodesById[+nodeId] === undefined)
+  );
 }
 
 /** How tall a box is before the view has measured it: its head, and a row for each slot */

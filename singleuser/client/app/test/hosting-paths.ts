@@ -2,7 +2,7 @@
 // file and get index.html, those near a folder's or a file's name included, and the release's files.
 // And the site's pages and files in the release, which get the site's headers.
 
-export const ROUTES = [
+const ROUTES = [
   '/', '/new', '/samples', '/samples/stocks', '/dagboards/microquant/stocks', '/microquant/brickutils/bricks/txt.uppercase', '/docs',
   '/legal', '/docsx/bricks', '/samples/index.htm', '/samplesx/', '/site', '/sitex/a.css',
   '/assets', '/assetsx/index.js', '/pyodide', '/pyodide-frame.htm', '/pyodide-frame.html/x', '/licenses.txt/x', '/logo-d', '/a/assets/x.js',

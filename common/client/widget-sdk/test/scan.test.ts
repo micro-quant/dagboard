@@ -72,6 +72,23 @@ describe("a widget's script", () => {
     expect(hosts).toEqual([]);
   });
 
+  it('reads a tagged template as a call of its tag with the template, which a timer, Function or fetch takes as text', () => {
+    const { hosts, findings } = script([
+      'setTimeout`draw()`;',
+      'const f = Function`return this`;',
+      '(() => {}).constructor`return this`;',
+      'fetch`https://evil.example.org/x`;',
+      'const label = String.raw`C:\\prices`;',
+    ].join('\n'));
+    expect(found(findings)).toEqual([
+      ['dynamic-code', 'setTimeout', 1, 1, "Gives setTimeout text, which it runs as code: the widget's frame refuses it"],
+      ['dynamic-code', 'Function', 2, 11, "Makes a function from text with Function, which runs it as code: the widget's frame refuses it"],
+      ['dynamic-code', 'constructor', 3, 1, "Calls a constructor through .constructor, which can make a function from text: the widget's frame refuses that"],
+      ['network', 'fetch', 4, 1, "Calls fetch, which contacts evil.example.org: the widget's frame doesn't allow it"],
+    ]);
+    expect(hosts).toEqual(['evil.example.org']);
+  });
+
   it('reads a name declared once as a const of literal text as its text, as a bundle of the SDK has them', () => {
     const { findings } = script([
       "const PORT_GLOBAL = '__microquantWidgetPort';",

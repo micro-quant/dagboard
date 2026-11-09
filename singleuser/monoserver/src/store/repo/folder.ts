@@ -164,11 +164,6 @@ export class RepoFolder implements FolderHandle {
     return this.dir === '' ? `${repo.host}/${repo.path}` : this.dir.slice(this.dir.lastIndexOf('/') + 1);
   }
 
-  /** The repo and branch it's of. */
-  get repo(): StorageRepo {
-    return this.branch.repo;
-  }
-
   /** The branch's commit as the sync read it, or as its commit left it: none before the sync reads it, or in an empty repo. */
   get head(): string | undefined {
     return this.branch.head?.commit;

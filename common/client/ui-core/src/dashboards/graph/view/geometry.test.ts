@@ -146,10 +146,31 @@ describe("the keys' way around the boxes", () => {
     expect(nextBox('1', 'ArrowLeft', boxes, wires)).toBeUndefined();
   });
 
-  it('go up and down a column', () => {
+  it("go up and down a column, and on to the next column's top or the previous one's bottom", () => {
     expect(nextBox('1', 'ArrowDown', boxes, wires)).toBe('2');
     expect(nextBox('2', 'ArrowUp', boxes, wires)).toBe('1');
-    expect(nextBox('2', 'ArrowDown', boxes, wires)).toBeUndefined();
-    expect(nextBox('3', 'ArrowUp', boxes, wires)).toBeUndefined();
+    expect(nextBox('2', 'ArrowDown', boxes, wires)).toBe('3');
+    expect(nextBox('3', 'ArrowUp', boxes, wires)).toBe('2');
+    expect(nextBox('4', 'ArrowDown', boxes, wires)).toBeUndefined();
+    expect(nextBox('1', 'ArrowUp', boxes, wires)).toBeUndefined();
+  });
+
+  it('reach every box with up and down, even one with no wires off the columns', () => {
+    // 5 has no wires, between the first column and 3's, at neither's level
+    const placed: NavBox[] = [
+      ...boxes,
+      { id: '5', rect: { x: 120, y: 200, width: 100, height: 30 } },
+    ];
+    const reached = new Set(['1']);
+    for (let at: string | undefined = '1'; at !== undefined; ) {
+      at = nextBox(at, 'ArrowDown', placed, wires);
+      if (at !== undefined) {
+        reached.add(at);
+      }
+    }
+    expect([...reached].sort()).toEqual(['1', '2', '3', '4', '5']);
+    expect(nextBox('2', 'ArrowDown', placed, wires)).toBe('5');
+    expect(nextBox('5', 'ArrowDown', placed, wires)).toBe('3');
+    expect(nextBox('3', 'ArrowUp', placed, wires)).toBe('5');
   });
 });

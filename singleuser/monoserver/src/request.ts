@@ -59,14 +59,6 @@ export class JsonFields {
     return base64Decode(base64);
   }
 
-  strings(name: string): string[] {
-    const json = this.value(name) ?? [];
-    if (!Array.isArray(json) || json.some((s) => typeof s !== 'string')) {
-      throw invalid(`${this.what}.${name} must be a list of strings`);
-    }
-    return json as string[];
-  }
-
   /** A message field, or undefined when it's unset. */
   message(name: string): JsonFields | undefined {
     const json = this.value(name);

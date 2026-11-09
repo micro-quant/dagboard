@@ -118,6 +118,9 @@ export function useEditorModel({
     setMeasures,
     setStored,
     resetLayout,
+    // Whether the layout holds a place the user chose, which Reset layout would forget: a box
+    // they moved or added at a point, rather than one the layout placed
+    userPlaced: Object.values(stored).some((node) => !node.auto),
     setSlots,
     setConnecting,
     locked,

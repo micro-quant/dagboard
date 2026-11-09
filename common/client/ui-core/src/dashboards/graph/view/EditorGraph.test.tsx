@@ -5,6 +5,7 @@
 import { act, forwardRef } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { emotionTransform, MantineEmotionProvider } from '@mantine/emotion';
+import { ModalsProvider } from '@mantine/modals';
 import { PRIVATE_BUCKET, ROOT_ORG } from '@microquant/contracts/names';
 import { NEW_PAGE_ID } from '@microquant/ui-kit/core/utils/constants.ts';
 import type {
@@ -312,9 +313,11 @@ function render(props: { band?: boolean } = {}) {
     root.render(
       <MantineProvider stylesTransform={emotionTransform}>
         <MantineEmotionProvider>
-          <TenantProvider scope={SCOPE}>
-            <EditorGraph {...props} />
-          </TenantProvider>
+          <ModalsProvider>
+            <TenantProvider scope={SCOPE}>
+              <EditorGraph {...props} />
+            </TenantProvider>
+          </ModalsProvider>
         </MantineEmotionProvider>
       </MantineProvider>
     )
@@ -337,6 +340,11 @@ const control = (label: string) =>
   container.querySelector<HTMLButtonElement>(`button[aria-label='${label}']`)!;
 const menuItems = () =>
   [...document.querySelectorAll<HTMLElement>("[role='menuitem']")];
+/** A button of the dialog shown, by its text */
+const dialogButton = (text: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+    (button) => button.textContent === text
+  );
 
 /** Chooses an item of the zoom bar's ⋯ menu, once its last menu has closed */
 async function choose(text: string) {
@@ -365,9 +373,9 @@ function click(target: Element) {
   });
 }
 
-function key(target: Element, key: string) {
+function key(target: Element, key: string, init: KeyboardEventInit = {}) {
   act(() => {
-    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...init }));
   });
 }
 
@@ -426,6 +434,30 @@ describe('the graph editor on our own view', () => {
     // The drag opens no run details
     click(box(1));
     expect(inspect).not.toHaveBeenCalled();
+  });
+
+  it('moves the focused box a line with Shift and an arrow key, keeps it there and the focus on it, and says so', () => {
+    render();
+    expect(box(1).getAttribute('aria-keyshortcuts')).toBe(
+      'Shift+ArrowUp Shift+ArrowDown Shift+ArrowLeft Shift+ArrowRight'
+    );
+    expect(box(1).getAttribute('aria-description')).toBe('Shift and the arrow keys move it.');
+    act(() => box(1).focus());
+    key(box(1), 'ArrowRight', { shiftKey: true });
+    key(box(1), 'ArrowDown', { shiftKey: true });
+    key(box(1), 'ArrowDown', { shiftKey: true });
+    expect(stored()[1]!.position).toEqual({ x: 24, y: 48 });
+    expect([place(1).style.left, place(1).style.top]).toEqual(['24px', '48px']);
+    expect(stored()[1]!.auto).toBeUndefined();
+    key(box(1), 'ArrowLeft', { shiftKey: true });
+    key(box(1), 'ArrowUp', { shiftKey: true });
+    expect(stored()[1]!.position).toEqual({ x: 0, y: 24 });
+    expect(document.activeElement).toBe(box(1));
+    expect(stored()[3]!.position).toEqual(POSITIONS[3]);
+    // Without Shift, the arrows still move the focus
+    key(box(1), 'ArrowDown');
+    expect(document.activeElement).toBe(box(2));
+    expect(stored()[2]!.position).toEqual(POSITIONS[2]);
   });
 
   it('shows the inputs a wire from an output can end at, and connects it to one', () => {
@@ -599,6 +631,11 @@ describe('the graph editor on our own view', () => {
 
     drag(1, 96, 96);
     expect(stored()[1]!.position).toEqual(POSITIONS[1]);
+    // Nor do Shift and the arrows move a box, which doesn't offer them
+    act(() => box(1).focus());
+    key(box(1), 'ArrowRight', { shiftKey: true });
+    expect(stored()[1]!.position).toEqual(POSITIONS[1]);
+    expect(box(1).hasAttribute('aria-keyshortcuts')).toBe(false);
     connect(handle(1, 'source', 'o1'), handle(3, 'target', 'i3'));
     click(wire('2:o0>3:i1')!.lastElementChild!);
     expect(wire('2:o0>3:i1')!.hasAttribute('data-selected')).toBe(false);
@@ -617,15 +654,39 @@ describe('the graph editor on our own view', () => {
     expect(stored()[1]!.position).toEqual({ x: 96, y: 96 });
   });
 
-  it("puts every box back where it goes by default on Reset layout, in the zoom bar's ⋯ menu", async () => {
+  it("asks before Reset layout, in the zoom bar's ⋯ menu, forgets where the user put the boxes, and puts every box back where it goes by default", async () => {
     render();
+    const moved = stored();
     await choose('Reset layout');
+    // Nothing is forgotten until the user says so, and Cancel keeps it all
+    await vi.waitFor(() => expect(dialogButton('Reset')).toBeDefined());
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain(
+      'Reset graph layoutThis can\'t be undone.Every box you moved goes back to where the app places it.'
+    );
+    expect(stored()).toEqual(moved);
+    click(dialogButton('Cancel')!);
+    await vi.waitFor(() => expect(dialogButton('Cancel')).toBeUndefined());
+    expect(stored()).toEqual(moved);
+    expect(place(1).style.left).toBe(`${POSITIONS[1]!.x}px`);
+
+    await choose('Reset layout');
+    await vi.waitFor(() => expect(dialogButton('Reset')).toBeDefined());
+    click(dialogButton('Reset')!);
     const laidOut = getAdditionalProps(NODES, EDGES, {}, () => SIZE.height);
-    expect(stored()).toEqual(laidOut);
+    await vi.waitFor(() => expect(stored()).toEqual(laidOut));
     for (const id of [1, 2, 3]) {
       expect(place(id).style.left).toBe(`${laidOut[id]!.position.x}px`);
       expect(place(id).style.top).toBe(`${laidOut[id]!.position.y}px`);
     }
+  });
+
+  it('resets a layout the user has moved nothing in at once, since it forgets nothing of theirs', async () => {
+    window.localStorage.removeItem(storedLayoutKey(PLACE));
+    render();
+    await choose('Reset layout');
+    const laidOut = getAdditionalProps(NODES, EDGES, {}, () => SIZE.height);
+    expect(stored()).toEqual(laidOut);
+    expect(dialogButton('Reset')).toBeUndefined();
   });
 
   it('places the boxes one under another by the heights it measured, and a moved box stays the user\'s', () => {

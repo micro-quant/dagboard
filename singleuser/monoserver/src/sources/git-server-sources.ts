@@ -15,9 +15,10 @@ import { isCommit } from '@microquant/contracts/sources';
 import { unzip, zip } from '../bundles/files.ts';
 import type { GitTree } from '../bundles/git-hosts.ts';
 import { isObject } from '../json.ts';
-import { appLibraries, changes, openBundle, outOfSync, type BundledSourceOptions } from './bundled.ts';
+import { appLibraries, changes, openBundle, outOfSync, requiresOf, type BundledSourceOptions } from './bundled.ts';
 import type { LocatedSource, SourceConnection, SourceRecord } from './driver.ts';
 import { otherFiles, type GitObjects, type PickFiles } from './git-objects.ts';
+import { isRefusal, TokenNeeded } from './git-tokens.ts';
 import { packageFiles, workspaceFields, workspaceRead } from './git-workspace.ts';
 import { rDescriptionPaths } from './workspace-files.ts';
 
@@ -26,6 +27,8 @@ export interface GitServers {
   /** Lets the server's client call it, since the user named it. */
   name(host: GitServer): void;
   server(host: GitServer): { tree(path: string, ref?: string): Promise<GitTree> };
+  /** Whether the window gave a token for the server that it didn't refuse. */
+  signedIn(host: GitServer): boolean;
 }
 
 /** A repo on a git server by its URL: the server's origin, and the repo's path there. */
@@ -35,7 +38,7 @@ export interface ServerRepo {
 }
 
 /** Where a source on a git server is, as its record's details keep it. */
-export interface ServerSourceAt {
+interface ServerSourceAt {
   server: ServerRepo;
   ref: string;
   commit: string;
@@ -104,8 +107,20 @@ async function readServer(
   if (servers === undefined) {
     throw new RpcError(Code.FAILED_PRECONDITION, `This app can't read ${serverName(server)}, a repo on a git server`);
   }
-  const tree = await servers.server(server.host).tree(server.path, ref);
-  return { tree, read: { ...(await objects.read(serverName(server), tree, since)), ...(also !== undefined && { also: await otherFiles(tree, also) }) } };
+  const given = servers.signedIn(server.host);
+  try {
+    const tree = await servers.server(server.host).tree(server.path, ref);
+    return { tree, read: { ...(await objects.read(serverName(server), tree, since)), ...(also !== undefined && { also: await otherFiles(tree, also) }) } };
+  } catch (error) {
+    // The server asks for a token, or refused the one given, which its client forgets: the window
+    // offers the server's token field
+    if (isRefusal(error)) {
+      throw new TokenNeeded(server, given
+        ? `${server.host} refused your token: it may be wrong or expired. Give a new one to read ${serverName(server)}`
+        : `${server.host} asks for a token to read ${serverName(server)}: give your token for it`, given);
+    }
+    throw error;
+  }
 }
 
 /** A source on a git server, at its pinned commit, which names the server, since the user added it. */
@@ -116,12 +131,30 @@ export async function openOnServer(
   const objects = objectsOf();
   const { read } = await readServer(servers, objects, server, commit);
   const lastRead = now().toISOString();
-  const { store, hosts, samples, close } = await openBundle(read.bundle, bundled, packageFiles(unzip(read.bundle)));
+  const files = unzip(read.bundle);
+  const { store, hosts, samples, close } = await openBundle(read.bundle, bundled, packageFiles(files));
+  const requires = requiresOf(files);
+  // The token the last read of the server asked for, as a review's, which the source asks for until
+  // the window gives one, since the server's client forgets a token the server refused
+  let asked: TokenNeeded | undefined;
   return {
-    store, origin: { kind: 'folder', name: serverName(server) }, hosts, samples,
-    status: async () => ({ writable: false, lastRead, version: commit }),
+    store, origin: { kind: 'folder', name: serverName(server) }, hosts, samples, ...(requires !== undefined && { requires }),
+    status: async () => {
+      const askToken = asked !== undefined && !servers?.signedIn(server.host)
+        ? { host: server.host, to: 'read' as const, ...(asked.refused && { refused: true as const }) }
+        : undefined;
+      return { writable: false, lastRead, version: commit, ...(askToken !== undefined && { askToken }) };
+    },
     review: async () => {
-      const { tree, read: newest } = await readServer(servers, objects, server, ref, commit);
+      const { tree, read: newest } = await readServer(servers, objects, server, ref, commit).then((read) => {
+        asked = undefined;
+        return read;
+      }, (error: unknown) => {
+        if (error instanceof TokenNeeded) {
+          asked = error;
+        }
+        throw error;
+      });
       if (tree.commit === commit) {
         return { from: commit, to: commit, commits: [], files: [], skipped: newest.skipped };
       }

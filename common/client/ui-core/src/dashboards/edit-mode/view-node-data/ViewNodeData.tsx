@@ -99,6 +99,8 @@ export const ViewNodeData = ({
       <ResizablePanelProvider>
         <PanelGroup direction="horizontal" groupId={panelIdBase + '-root'}>
           <Panel
+            // Under the dialog's level 2 title
+            titleOrder={3}
             title={inputs?.values ? t('Inputs ({count})', { count: inputs.values.length }) : t('Inputs')}
             order={1}
             panelId={inputPanelId}
@@ -130,6 +132,7 @@ export const ViewNodeData = ({
           {isFunction && (
             <>
               <Panel
+                titleOrder={3}
                 title={t('Code')}
                 order={2}
                 panelId={codePanelId}
@@ -151,6 +154,7 @@ export const ViewNodeData = ({
           )}
 
           <Panel
+            titleOrder={3}
             title={outputs?.values ? t('Outputs ({count})', { count: outputs.values.length }) : t('Outputs')}
             order={3}
             panelId={outputPanelId}

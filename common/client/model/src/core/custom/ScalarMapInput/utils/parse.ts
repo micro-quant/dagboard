@@ -1,5 +1,7 @@
+import { t } from '../../../i18n/locale.ts';
 import { generateDefault } from '../../../utils/default-data-util.ts';
 import type {
+  Any,
   ScalarMap,
   ScalarMapValueType,
   ScalarMapValueTypes,
@@ -8,6 +10,24 @@ import type {
   ParsedScalarMap,
   ParsedScalarMapEntry,
 } from '../ScalarMapInput.types.ts';
+
+/** A bytes value as an Any: itself, or base64 text as one with no type, or undefined for neither. */
+function toAny(value: unknown): Any | undefined {
+  if (typeof value === 'string') return { typeRef: '', value };
+  if (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as Any).value === 'string'
+  ) {
+    return { typeRef: (value as Any).typeRef ?? '', value: (value as Any).value };
+  }
+  return undefined;
+}
+
+/** A value as its entry's error quotes it: text as it is, anything else as JSON. */
+function quoted(value: unknown): string {
+  return typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
+}
 
 export function cleanScalarMap(raw: ParsedScalarMap): ScalarMap {
   return raw.map(({ key, value }) => [key, value]);
@@ -29,8 +49,11 @@ export function parseAndValidateScalarMap(
       typeof tuple[0] !== 'string' ||
       tuple.length !== 2
     ) {
-      out.keyError = 'Expected [key, value]';
-      out.valueError = 'Expected [key, value]';
+      const error = t(
+        'This entry isn’t a key with a value: give it a key and a value, or remove it.'
+      );
+      out.keyError = error;
+      out.valueError = error;
       return out;
     }
 
@@ -48,7 +71,9 @@ export function parseAndValidateScalarMap(
 
         // 2) invalid number?
         if (Number.isNaN(rawNumber)) {
-          out.valueError = `“${rawVal}” is not a valid integer.`;
+          out.valueError = t('“{value}” isn’t a whole number: enter one in its place.', {
+            value: quoted(rawVal),
+          });
         } else {
           // 3) parse to int
           const intVal = parseInt(String(rawNumber), 10);
@@ -72,12 +97,17 @@ export function parseAndValidateScalarMap(
           const f =
             typeof rawVal === 'number' ? rawVal : parseFloat(String(rawVal));
 
-          // if still NaN, report an error
-          if (typeof f !== 'number') {
-            out.valueError = `“${rawVal}” is not a valid float`;
-          } else {
-            out.value = f;
+          // text that isn't a number, but for NaN itself, which a float may be
+          if (
+            typeof rawVal !== 'number' &&
+            Number.isNaN(f) &&
+            String(rawVal).trim() !== 'NaN'
+          ) {
+            out.valueError = t('“{value}” isn’t a number: enter one in its place.', {
+              value: quoted(rawVal),
+            });
           }
+          out.value = f;
         }
         break;
       }
@@ -85,7 +115,9 @@ export function parseAndValidateScalarMap(
         if (rawVal === true || rawVal === false) {
           out.value = rawVal;
         } else {
-          out.valueError = `“${rawVal}” is not a boolean`;
+          out.valueError = t('“{value}” isn’t yes or no: turn the switch on or off.', {
+            value: quoted(rawVal),
+          });
         }
         break;
       }
@@ -96,31 +128,40 @@ export function parseAndValidateScalarMap(
         }
 
         if (!(rawVal instanceof Date)) {
-          out.valueError = `Expected Date or null, got ${typeof rawVal}`;
+          out.valueError = t('“{value}” isn’t a date and time: pick one in its place.', {
+            value: quoted(rawVal),
+          });
           break;
         }
 
         if (isNaN(rawVal.getTime())) {
-          out.valueError = `Invalid Date object`;
+          out.valueError = t('This value isn’t a date and time: pick one in its place.');
         } else {
           out.value = rawVal;
         }
         break;
       }
       case 'bytes': {
-        // Expect rawVal to be a base‑64 string
-        if (typeof rawVal !== 'string') {
-          out.valueError = `Expected base64 string, got ${typeof rawVal}`;
+        // A bytes value is an Any, with its bytes in base64, as the wire and a new entry have it;
+        // base64 text becomes one
+        const any = toAny(rawVal);
+        if (any === undefined) {
+          out.valueError = t('“{value}” isn’t base64 text: enter base64 in its place.', {
+            value: quoted(rawVal),
+          });
         } else {
           // RFC‑4648 base64 regex (allows optional padding)
           const b64Regex =
             /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 
-          if (!b64Regex.test(rawVal)) {
-            out.valueError = `“${rawVal}” is not valid base64`;
+          if (!b64Regex.test(any.value)) {
+            out.valueError = t(
+              '“{value}” isn’t valid base64: use only letters, digits, + and /, with = at the end to make a multiple of 4 characters.',
+              { value: any.value }
+            );
           }
 
-          out.value = rawVal;
+          out.value = any;
         }
         break;
       }

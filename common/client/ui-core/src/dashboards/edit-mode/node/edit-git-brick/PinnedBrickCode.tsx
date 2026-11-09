@@ -19,7 +19,7 @@ import { viewFunctionNodeCodeWithInputs } from '../../../utils/viewFunctionNodeC
 
 const PINNED_BRICK_CODE_MODAL_ID = 'pinned-brick-code';
 
-export function PinnedBrickCode({
+function PinnedBrickCode({
   node,
   nodeInputValues,
   onEdit,

@@ -218,6 +218,7 @@ describe('the keyboard shortcuts', () => {
       ['⌘ + S', 'Save'],
       ['⌘ + R', 'Run'],
       ['Ctrl + M', 'Tab leaves the code editor'],
+      ['Alt + F1', 'Code editor keys'],
       ['Tab', 'Next tab'],
     ]);
   });

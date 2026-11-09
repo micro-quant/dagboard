@@ -117,6 +117,7 @@ async function render(
     place,
     hostTokens,
     workspaceSources,
+    editReport = true,
   }: {
     unsaved?: boolean;
     bundles?: boolean;
@@ -125,6 +126,8 @@ async function render(
     place?: { org: string; bucket: string };
     hostTokens?: FakePorts['hostTokens'];
     workspaceSources?: FakePorts['workspaceSources'];
+    /** Whether the page offers to edit the report's layout, which a phone's doesn't */
+    editReport?: boolean;
   } = {}
 ) {
   const backend = fakeBackend({
@@ -149,7 +152,7 @@ async function render(
                   onClose={onClose}
                   onSave={onSave}
                   onReport={onReport}
-                  onEditReport={onEditReport}
+                  onEditReport={editReport ? onEditReport : undefined}
                 />
               </ShellSlotsProvider>
             </BackendProvider>
@@ -178,6 +181,17 @@ const button = (label: string) =>
 const link = () =>
   document.querySelector<HTMLInputElement>("input[data-testid='share-link']")
     ?.value;
+/** The texts of the alerts that show, which screen readers say as they appear. */
+const alerts = () =>
+  [...document.querySelectorAll('[role="alert"]')].map((alert) =>
+    alert.textContent?.trim()
+  );
+/** The name of the radio group that `element` is or is in, from its aria-labelledby. */
+const groupName = (element: Element | null) => {
+  const group = element?.closest('[role="radiogroup"]');
+  return document.getElementById(group?.getAttribute('aria-labelledby') ?? '')
+    ?.textContent;
+};
 
 async function click(element: Element | null | undefined) {
   expect(element).toBeTruthy();
@@ -248,6 +262,10 @@ describe('Share, for a dagboard only in the browser', () => {
         (card) => card.dataset.way
       )
     ).toEqual(['folder', 'git']);
+    // in a radio group named by its label
+    expect(groupName(document.querySelector('[data-way]'))).toBe(
+      'Where to keep it'
+    );
     expect(button('Keep in a folder')).toBeDefined();
     expect(button('Share via git…')).toBeUndefined();
     expect(link()).toBeUndefined();
@@ -327,6 +345,51 @@ describe('Share, for a dagboard only in the browser', () => {
     expect(byTestId('share-folder')).not.toBeNull();
   });
 
+  it.each(['Continue', 'Cancel'])(
+    "gives the focus to the view that follows the first sync's review, once the user presses %s",
+    async (answer) => {
+      const share = answers(
+        { where: 'browser' },
+        { where: 'folder', folder: 'Team', access: 'granted', saved: answer === 'Continue' }
+      );
+      const folder = {
+        name: 'Team',
+        access: 'granted' as const,
+        conflicts: 0,
+        skipped: 0,
+      };
+      const chooseFolder = vi.fn(async () => ({
+        location: 'folder' as const,
+        persisted: true,
+        folder: {
+          ...folder,
+          review: {
+            deleted: [],
+            replaced: [],
+            first: {
+              toFolder: [{ kind: 'dagboard' as const, name: 'prices' }],
+              toBrowser: [],
+            },
+          },
+        },
+      }));
+      const confirmSync = vi.fn(async () => ({
+        location: 'folder' as const,
+        persisted: true,
+        folder,
+      }));
+      await render({ share, chooseFolder, confirmSync });
+      await click(button('Keep in a folder'));
+      expect(document.activeElement).toBe(byTestId('storage-sync-review'));
+
+      // The button pressed goes with the review
+      button(answer)!.focus();
+      await click(button(answer));
+      expect(byTestId('storage-sync-review')).toBeNull();
+      expect(document.activeElement).toBe(byTestId('share-folder'));
+    }
+  );
+
   it("names both workspaces where the folder keeps another one, and checks again once the user keeps this browser's", async () => {
     const share = answers(
       { where: 'browser' },
@@ -387,6 +450,7 @@ describe('Share, for a dagboard only in the browser', () => {
     await render({ share: answers({ where: 'browser' }), chooseFolder });
     await click(button('Keep in a folder'));
     expect(text()).toContain('The folder Team has other files');
+    expect(alerts()).toContain('The folder Team has other files');
   });
 
   it('offers only git where the browser keeps no folder, and Share via git opens in its place', async () => {
@@ -530,6 +594,7 @@ describe('Share, for a dagboard in a folder', () => {
     );
     await click(button('Allow access to Team'));
     expect(text()).toContain("The browser didn't allow access to Team.");
+    expect(alerts()).toContain("The browser didn't allow access to Team.");
     expect(text()).toContain('The source Team bricks is kept in the folder Team.');
   });
 
@@ -852,11 +917,12 @@ describe('Share, for a dagboard in a git repo', () => {
     expect(byTestId('share-uncommitted')).toBeNull();
     expect(byTestId('share-commands')?.textContent).toBe('git push');
 
-    await click(
-      [
-        ...document.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
-      ].find((radio) => radio.value === 'pushed')
-    );
+    const pushed = [
+      ...document.querySelectorAll<HTMLInputElement>('input[type="radio"]'),
+    ].find((radio) => radio.value === 'pushed')!;
+    // in a radio group named for the choice
+    expect(groupName(pushed)).toBe('Version to share');
+    await click(pushed);
     expect(text()).toContain('Commit f0e1d2c, without the changes above');
     expect(readOpenLink(link()!)).toMatchObject({
       source: { kind: 'git', ref: PUSHED },
@@ -965,6 +1031,192 @@ describe('Share, for a dagboard in a git repo', () => {
   });
 });
 
+describe("the Link tab's busy buttons", () => {
+  // As Chrome does to a focused button that turns disabled, which jsdom doesn't: the button
+  // blurs, and the focus falls to the page
+  const dropFocus = () =>
+    act(() => {
+      const away = document.body.appendChild(document.createElement('button'));
+      away.focus();
+      away.remove();
+    });
+
+  /** Presses the button with the focus on it, and lets the browser take the focus from it. */
+  async function press(label: string) {
+    const pressed = button(label)!;
+    pressed.focus();
+    await act(async () => pressed.click());
+    await settle();
+    expect(pressed.disabled).toBe(true);
+    dropFocus();
+    expect(document.activeElement).toBe(document.body);
+  }
+
+  const refusal = (message: string) =>
+    errorResponse({ code: Code.FAILED_PRECONDITION, message, details: [] });
+
+  it('gives Keep in a folder back the focus once the user cancels the folder picker', async () => {
+    let cancel = () => {};
+    const chooseFolder = vi.fn(
+      () =>
+        new Promise<undefined>((resolve) => {
+          cancel = () => resolve(undefined);
+        })
+    );
+    await render({ share: answers({ where: 'browser' }), chooseFolder });
+
+    await press('Keep in a folder');
+    await act(async () => cancel());
+    await settle();
+    expect(button('Keep in a folder')!.disabled).toBe(false);
+    expect(document.activeElement).toBe(button('Keep in a folder'));
+  });
+
+  it('gives Check again back the focus where the check fails again', async () => {
+    let fail = () => {};
+    const share = vi
+      .fn()
+      .mockRejectedValueOnce(refusal("The git repo in the folder dagboards can't be read"))
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            fail = () => reject(refusal('The folder dagboards is gone'));
+          })
+      );
+    await render({ share });
+    await press('Check again');
+    await act(async () => fail());
+    await settle();
+    expect(text()).toContain('The folder dagboards is gone');
+    expect(document.activeElement).toBe(button('Check again'));
+  });
+
+  it("gives Allow access back the focus where the browser doesn't allow it", async () => {
+    let refuse = () => {};
+    const allowFolder = vi.fn(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          refuse = () => reject(refusal("The browser didn't allow access to Team"));
+        })
+    );
+    // The status the failed request reads again
+    const status = vi.fn(async () => ({
+      location: 'folder' as const,
+      persisted: true,
+      folder: { name: 'Team', access: 'prompt' as const, conflicts: 0, skipped: 0 },
+    }));
+    await render({
+      share: answers({ where: 'folder', folder: 'Team', access: 'prompt' }),
+      allowFolder,
+      status,
+    });
+
+    await press('Allow access to Team');
+    await act(async () => refuse());
+    await settle();
+    expect(text()).toContain("The browser didn't allow access to Team");
+    expect(document.activeElement).toBe(button('Allow access to Team'));
+    expect(alerts()).toContain("The browser didn't allow access to Team");
+  });
+
+  it('leaves the focus where the user moved it while Keep in a folder was busy', async () => {
+    let cancel = () => {};
+    const chooseFolder = vi.fn(
+      () =>
+        new Promise<undefined>((resolve) => {
+          cancel = () => resolve(undefined);
+        })
+    );
+    await render({ share: answers({ where: 'browser' }), chooseFolder });
+
+    await press('Keep in a folder');
+    const other = document.querySelector<HTMLElement>('[data-way="git"]')!;
+    act(() => other.focus());
+    await act(async () => cancel());
+    await settle();
+    expect(document.activeElement).toBe(other);
+  });
+});
+
+describe("the focus as the Link tab's view changes", () => {
+  const FOLDER: DagboardShare = {
+    where: 'folder',
+    folder: 'Team',
+    access: 'granted',
+    saved: true,
+  };
+
+  /** Presses the button with the focus on it, as the keyboard does. */
+  async function press(label: string) {
+    const pressed = button(label)!;
+    act(() => pressed.focus());
+    await click(pressed);
+  }
+
+  it('moves to the link once Allow access gives it, as the button goes', async () => {
+    const allowFolder = vi.fn(async () => ({
+      location: 'folder' as const,
+      persisted: true,
+      folder: {
+        name: 'Team',
+        access: 'granted' as const,
+        conflicts: 0,
+        skipped: 0,
+      },
+    }));
+    await render({
+      share: answers({ where: 'folder', folder: 'Team', access: 'prompt' }, FOLDER),
+      allowFolder,
+    });
+
+    await press('Allow access to Team');
+    expect(button('Allow access to Team')).toBeUndefined();
+    expect(document.activeElement).toBe(byTestId('share-folder'));
+  });
+
+  it('moves to the link once Check again finds the dagboard saved', async () => {
+    await render({ share: answers({ ...FOLDER, saved: false }, FOLDER) });
+
+    await press('Check again');
+    expect(button('Check again')).toBeUndefined();
+    expect(document.activeElement).toBe(byTestId('share-folder'));
+  });
+
+  it('moves to the view once Check again finds the link after a failed check', async () => {
+    const share = vi
+      .fn()
+      .mockRejectedValueOnce(
+        errorResponse({
+          code: Code.FAILED_PRECONDITION,
+          message: 'The folder dagboards is gone',
+          details: [],
+        })
+      )
+      .mockResolvedValue({ ...FOLDER, saved: false });
+    await render({ share });
+    expect(text()).toContain("Couldn't tell where prices is kept");
+
+    await press('Check again');
+    expect(text()).toContain("The folder Team doesn't have prices yet.");
+    // The view's own Check again is another button, in another place
+    expect(document.activeElement).toBe(byTestId('share-folder'));
+  });
+
+  it('leaves the focus where the user moved it out of the view', async () => {
+    await render({ share: answers({ ...FOLDER, saved: false }, FOLDER) });
+    const again = button('Check again')!;
+    act(() => again.focus());
+    const tab = document.querySelector<HTMLElement>(
+      "[data-tour='share-dialog-pdf']"
+    )!;
+    act(() => tab.focus());
+    // The press of a pointer, which doesn't move the focus in jsdom
+    await act(async () => again.click());
+    await settle();
+    expect(document.activeElement).toBe(tab);
+  });
+});
+
 describe("Share's tabs", () => {
   const tab = (name: 'link' | 'pdf') =>
     document.querySelector<HTMLElement>(`[data-tour='share-dialog-${name}']`);
@@ -989,6 +1241,8 @@ describe("Share's tabs", () => {
     await click(tab('pdf'));
     expect(selected('pdf')).toBe(true);
     expect(pdf()).not.toBeNull();
+    // Orientation names its radio group
+    expect(groupName(pdf('orientation'))).toBe('Orientation');
     expect(byTestId('share-browser')).toBeNull();
     expect(share).toHaveBeenCalledTimes(1);
 
@@ -1056,6 +1310,12 @@ describe("Share's tabs", () => {
     expect(onEditReport).toHaveBeenCalledTimes(1);
     expect(onReport).not.toHaveBeenCalled();
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('has no Edit report layout where edit mode is off the table, as on a phone', async () => {
+    await render({}, { editReport: false });
+    expect(pdf('report')).not.toBeNull();
+    expect(pdf('edit-report')).toBeNull();
   });
 
   it('opens on the tab asked for, as the right-click menu opens it on PDF, and keeps the tab opened last', async () => {
@@ -1159,6 +1419,28 @@ describe('the commands that commit and push', () => {
     ).toBe(
       'git add .\ngit commit -m "Update prices"\ngit push -u origin trunk'
     );
+  });
+
+  it("quote a name's ! apart, which bash and zsh expand inside double quotes, and a branch a shell would split", () => {
+    expect(
+      pushCommands(
+        {
+          ...PUSHED_AND_CLEAN,
+          uncommitted: ['x'],
+          upstream: false,
+          branch: 'q1&q2',
+        },
+        'Q1!Sales!!'
+      )
+    ).toBe(
+      `git add .\ngit commit -m "Update Q1"'!'"Sales"'!'""'!'""\ngit push -u origin "q1&q2"`
+    );
+    expect(
+      pushCommands(
+        { ...PUSHED_AND_CLEAN, upstream: false, branch: 'feature/v1.2_x-y' },
+        'prices'
+      )
+    ).toBe('git push -u origin feature/v1.2_x-y');
   });
 
   it('set the upstream where the branch has none, though the remote has it, as after a push without -u', () => {

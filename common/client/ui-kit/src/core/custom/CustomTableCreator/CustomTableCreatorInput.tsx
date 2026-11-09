@@ -1,7 +1,8 @@
-import { useCallback, useState, type ReactNode } from 'react';
+import { useCallback, useId, useState, type ReactNode } from 'react';
 import { Accordion, Box, Input, Space, type InputProps } from '@mantine/core';
 
 import { cv } from '../../utils/constants.ts';
+import { wrapperErrorId } from '../../utils/input-error.ts';
 import { useOnBlur } from '../ScalarMapInput/hooks/useOnBlur.ts';
 import {
   CustomTableCreator,
@@ -37,6 +38,10 @@ export const CustomTableCreatorInput = ({
 
   const fieldsetRef = useOnBlur(blur, [blur]);
 
+  // The wrapper's id, for its error text, which describes the table and the header that opens it
+  const wrapperId = useId();
+  const errorId = wrapperErrorId(wrapperId, error);
+
   return (
     <Box ref={fieldsetRef}>
       <Accordion
@@ -55,9 +60,9 @@ export const CustomTableCreatorInput = ({
         style={{ borderBottomColor: error ? cv.error : undefined }}
         {...(dataAutofocus ? { 'data-autofocus': true } : {})}
       >
-        <Input.Wrapper error={error}>
+        <Input.Wrapper id={wrapperId} error={error}>
           <Accordion.Item value="table">
-            <Accordion.Control c="dimmed" fz="sm">
+            <Accordion.Control c="dimmed" fz="sm" aria-describedby={errorId}>
               {label ? (
                 <Input.Label
                   style={{
@@ -78,7 +83,11 @@ export const CustomTableCreatorInput = ({
             <Accordion.Panel>
               {value === 'table' && (
                 <>
-                  <CustomTableCreator error={error} {...rest} />
+                  <CustomTableCreator
+                    error={error}
+                    errorId={errorId}
+                    {...rest}
+                  />
                   {footer}
                 </>
               )}

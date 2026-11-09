@@ -30,7 +30,7 @@ const BRIDGE_FILES = R_FILES.map((file) => `bridge/${file}`);
  * R's brick libraries, which the host attaches at Start: build/plan.ts's LIBRARIES. The host
  * fetches it at Start, and not where Start's own R libraries replace every one it holds.
  */
-export const LIBRARIES_FILE = 'libraries.json';
+const LIBRARIES_FILE = 'libraries.json';
 
 /** What the host fetches itself at every Start, and the frame's worker asks for as soon as RELAY comes: webR's module and worker script, and the bridge's files. */
 export const HOST_FILES = ['webr.mjs', 'webr-worker.js', ...BRIDGE_FILES];

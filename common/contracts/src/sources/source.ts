@@ -2,7 +2,7 @@
 // workspace's namespace, and the app's own libraries, which are built-in sources, or, where the
 // app reads them from the archives of the releases it pins, default sources.
 
-import type { StorageFolderHandle } from '../storage.ts';
+import type { RepoHost, StorageDrive, StorageFolderHandle } from '../storage.ts';
 
 /**
  * Where a source is: `browser`, the workspace in this browser, which is today's workspace;
@@ -92,12 +92,39 @@ export interface SourceStatus {
   version?: string;
   /** Why the app couldn't read it, until it can again. */
   error?: string;
+  /**
+   * A cloud folder source's drive, while the app can read it only once the user signs in to that
+   * drive again, as after the drive's sign-in expired: the window offers the sign-in.
+   */
+  signIn?: StorageDrive;
+  /**
+   * A git source's host, while the app needs the user's token for it, or a new one for a token the
+   * host refused: to push the saves made in a read-write source, or to read the private repo. The
+   * window offers the host's token field.
+   */
+  askToken?: SourceTokenAsk;
+  /**
+   * A folder source's on the device, while the browser asks again before the app may use the
+   * folder, as after a reload: the window offers to allow it, with the source's handle, for reading
+   * alone where the source is read-only.
+   */
+  asksAccess?: true;
   /** A read-write git source's: the branch its saves are committed and pushed to. */
   pushesTo?: string;
   /** A folder source's that's a local git clone: the branch its HEAD names, which the user commits to with their own git. None when HEAD is detached. */
   branch?: string;
   /** A local git clone's: the source's files that its HEAD's commit doesn't hold as the folder has them, by path. */
   uncommitted?: string[];
+}
+
+/**
+ * The token a git source waits for: its host's, to push its saves, or to read its private repo, and
+ * whether the host refused the one the window gave, as a wrong or expired one, which a new one replaces.
+ */
+export interface SourceTokenAsk {
+  host: RepoHost;
+  to: 'push' | 'read';
+  refused?: true;
 }
 
 /** No fields yet. */

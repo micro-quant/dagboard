@@ -32,7 +32,7 @@ import type { Drives } from '../store/drive/drives.ts';
 import { checkFormat } from '../store/folder/sync.ts';
 import { IndexedDBDriver } from '../store/indexeddb.ts';
 import type { ObjectStore } from '../store/object-store.ts';
-import { appLibraries, changes, KeptReads, openBundle, outOfSync, type BundledSourceOptions } from './bundled.ts';
+import { appLibraries, changes, KeptReads, openBundle, outOfSync, requiresOf, type BundledSourceOptions } from './bundled.ts';
 import type { LocatedSource, SourceConnection, SourceDriver, SourceRecord, SourceReview } from './driver.ts';
 import { readRecords } from './records.ts';
 import { lockedEnvironment, notAWorkspace, readWorkspaceFolder } from './workspace-files.ts';
@@ -220,12 +220,13 @@ class CloudSources implements SourceDriver {
     }
     const lastRead = new Date(this.clock()).toISOString();
     const { store, hosts, samples, close } = await openBundle(bundle, this.bundled);
+    const requires = bundle === undefined ? undefined : requiresOf(unzip(bundle));
     const origin: BundleOrigin = { kind: 'drive', ...drive };
     const error = bundle === undefined
       ? `${drive.name} in ${DRIVE_NAMES[drive.drive]} isn't as you reviewed it anymore: check it for updates to read it here`
       : undefined;
     return {
-      store, origin, hosts, samples,
+      store, origin, hosts, samples, ...(requires !== undefined && { requires }),
       status: async () => ({ writable: false, version, ...(bundle !== undefined ? { lastRead } : { error }) }),
       review: () => this.review(copy, drive, version, bundle),
       close,

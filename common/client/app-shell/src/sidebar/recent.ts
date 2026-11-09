@@ -12,7 +12,7 @@ const RECENT_KEPT = 10;
 export type RecentKind = 'dagboards' | 'bricks';
 
 /** The ids, newest first: a dagboard's `<bucket>/<id>`, and a brick's function id, such as `_private/times21`. */
-export type Recent = Readonly<Record<RecentKind, readonly string[]>>;
+type Recent = Readonly<Record<RecentKind, readonly string[]>>;
 
 /** A dagboard's id in the record: its bucket and its id, as its path names them. */
 export const dagboardKey = (bucket: string, dashboardId: string) => `${bucket}/${dashboardId}`;

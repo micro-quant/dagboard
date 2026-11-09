@@ -17,7 +17,7 @@ interface RelaySettings {
   callTimeoutMs: number;
 }
 
-export interface Settings extends Omit<EndpointOptions, 'relay'> {
+interface Settings extends Omit<EndpointOptions, 'relay'> {
   /** stdio, for a client that starts the server, or HTTP on 127.0.0.1 at `port`, path /mcp. */
   transport: 'stdio' | 'http';
   port: number;

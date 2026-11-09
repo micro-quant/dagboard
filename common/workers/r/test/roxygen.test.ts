@@ -85,6 +85,21 @@ describe('describeBrick', () => {
     ]);
   });
 
+  it("reads a string default's escapes as R's parser reads them", () => {
+    const value = (literal: string) => {
+      const [input] = describeBrick(`handle <- function(x = ${literal}) x`).inputs as { spec: { defaultValue: { scalar: { string: string } } } }[];
+      return input.spec.defaultValue.scalar.string;
+    };
+    expect(value(String.raw`"caf\u00e9 \u{e9} \U0001F600 \U{1F600}"`)).toBe('café é 😀 😀');
+    expect(value(String.raw`"\x41\101\7z\1012\x4g"`)).toBe('AA\x07zA2\x04g');
+    expect(value(String.raw`"\a\b\f\n\r\t\v\\\"\'\`\ "`)).toBe('\x07\b\f\n\r\t\v\\"\'` ');
+    expect(value(String.raw`'it\'s'`)).toBe("it's");
+    expect(value('"a\\\nb"')).toBe('a\nb');
+    for (const literal of [String.raw`"\0"`, String.raw`"\q"`, String.raw`"\xe9"`, String.raw`"\x41\u00e9"`, String.raw`"\U110000"`]) {
+      expect(() => describeBrick(`handle <- function(x = ${literal}) x`)).toThrow(UnreadableBrick);
+    }
+  });
+
   it("throws UnreadableBrick on R it doesn't read: a default that isn't a literal, input_fixtures, no handle()", () => {
     expect(() => describeBrick('handle <- function(x = 2 * pi) x')).toThrow(UnreadableBrick);
     expect(() => describeBrick('handle <- function(x = 2) x\ninput_fixtures <- list(x = 3)')).toThrow(/no input_fixtures/);

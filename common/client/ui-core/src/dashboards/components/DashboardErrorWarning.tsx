@@ -15,6 +15,13 @@ import {
   type Selection,
 } from '../widgets/failed-brick.ts';
 
+/**
+ * The width of the dagboard's view, which a report sets: its page keeps its paper's width, wider
+ * than a phone's screen, so the dagboard scrolls sideways to it. The banner above the page keeps
+ * the view's width, so its text wraps where it can be read without scrolling sideways.
+ */
+export const VIEW_WIDTH = '--dagboard-view-width';
+
 function ErrorWarning() {
   // global state
   const errorsByNodeId = useDagErrorsByNodeId();
@@ -123,17 +130,22 @@ function ErrorWarning() {
         <Space h="sm" />
 
         {otherErrors.length > 0 && (
-          <Spoiler
-            maxHeight={0}
-            // The errors it shows, which the first isn't among
-            showLabel={t(
-              '{count, plural, one {Show # more error} other {Show # more errors}}',
-              { count: otherErrors.length }
-            )}
-            hideLabel={t('Hide')}
-          >
-            {otherErrors.map((e) => e)}
-          </Spoiler>
+          <>
+            <Spoiler
+              maxHeight={0}
+              // The errors it shows, which the first isn't among
+              showLabel={t(
+                '{count, plural, one {Show # more error} other {Show # more errors}}',
+                { count: otherErrors.length }
+              )}
+              hideLabel={t('Hide')}
+            >
+              {otherErrors.map((e) => e)}
+            </Spoiler>
+            {/* A gap between its button and the actions under it: they're all about 20 px
+                tall, so right on top of each other they'd fail WCAG's 24 px target spacing */}
+            <Space h="xs" />
+          </>
         )}
       </ErrorWarningAlert>
     );
@@ -181,6 +193,7 @@ const ErrorWarningAlert = memo(
         })}
         mx="14.4px"
         my="xs"
+        maw={`calc(var(${VIEW_WIDTH}, 100%) - 2 * 14.4px)`}
         className="display-none-during-browser-print"
       >
         {children}

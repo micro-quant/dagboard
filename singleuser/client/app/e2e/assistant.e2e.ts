@@ -24,7 +24,7 @@ async function setKeyAndAsk(page: Page, browserName: string, remember: boolean) 
   const question = page.getByRole('textbox', { name: 'Ask the assistant' });
   await question.fill('Say hello');
   await question.press('Enter');
-  await expect(page.getByText(ANSWER)).toBeVisible();
+  await expect(page.getByTestId('assistant-answer').getByText(ANSWER)).toBeVisible();
   expect(keys).toEqual([KEY]);
 }
 
@@ -80,7 +80,7 @@ test("another provider's key, OpenAI's, saved in Settings → AI, has the assist
   const question = page.getByRole('textbox', { name: 'Ask the assistant' });
   await question.fill('Say hello');
   await question.press('Enter');
-  await expect(page.getByText(ANSWER)).toBeVisible();
+  await expect(page.getByTestId('assistant-answer').getByText(ANSWER)).toBeVisible();
   expect(keys).toEqual([`Bearer ${openaiKey}`]);
   expect(JSON.parse(bodies[0]!)).toMatchObject({ model: 'gpt-5.5' });
   expect(bodies[0]).toContain('Say hello');
@@ -135,7 +135,7 @@ test("the home's prompt, with no AI set up, opens the draft with its question wa
   await dialog.locator('input[type="password"]').fill(KEY);
   await dialog.getByRole('button', { name: 'Start building' }).click();
 
-  await expect(page.getByText(ANSWER)).toBeVisible();
+  await expect(page.getByTestId('assistant-answer').getByText(ANSWER)).toBeVisible();
   // The assistant's first request, with the key, ends with the prompt's text
   expect(keys).toEqual([KEY]);
   const { messages } = JSON.parse(bodies[0]!) as { messages: { role: string; content: Block[] }[] };

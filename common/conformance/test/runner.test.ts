@@ -51,6 +51,16 @@ describe('the shared fixtures, against their recorded answers', () => {
     const summary = await run(replay(DEFAULT_FIXTURES), { only: ['61', '41'] });
     expect(summary.results.map((r) => r.n)).toEqual(['41', '61']);
   });
+
+  it('fails a fixture asked for that has no request file, as test.sh does', async () => {
+    const { log, logger } = lines();
+    const summary = await run(replay(DEFAULT_FIXTURES), { only: ['61', '9999', '061'], log: logger });
+    expect(summary.results.map((r) => r.n)).toEqual(['61', '9999', '061']);
+    expect(summary.failed).toEqual(['9999', '061']);
+    expect(summary.ok).toBe(false);
+    expect(log).toContain('> 9999\n\nNo such fixture: 9999\n');
+    expect(log.at(-1)).toBe('There were 2/3 errors, in tests 9999 061');
+  });
 });
 
 describe('run', () => {
@@ -176,6 +186,11 @@ describe('run', () => {
 
   it('reports a missing folder', async () => {
     await expect(run(new FakeTarget(() => ok({})), { fixtures: '/no/such/fixtures' })).rejects.toThrow('Missing directory: /no/such/fixtures');
+  });
+
+  it('reports a folder with no fixtures', async () => {
+    const empty = fixturesDir({ 'notes.txt': 'not a fixture' });
+    await expect(run(new FakeTarget(() => ok({})), { fixtures: empty })).rejects.toThrow(`No fixtures in: ${empty}`);
   });
 
   describe.skipIf(!hasJq)('with a filter', () => {

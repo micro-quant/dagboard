@@ -12,7 +12,7 @@ export const COMMON = fileURLToPath(new URL('../../../', import.meta.url)).repla
 /** The folders a host puts on sys.path for bridge_core. */
 export const BRIDGE_CORE_PATH = [`${COMMON}/workers/py`, `${COMMON}/contracts/shared/py`];
 
-export interface BridgeCoreOptions {
+interface BridgeCoreOptions {
   /** Pyodide packages to load besides bridge-core's, such as TEST_PACKAGES. */
   packages?: string[];
   /** Where the packages are. Default: PACKAGE_DIR, which fetch.ts fills. Nothing is downloaded. */

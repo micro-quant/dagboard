@@ -56,7 +56,7 @@ export async function askToKeep(
 }
 
 /** Asks as askToKeep does, unless the tab has asked already, or the workspace is persisted. */
-export async function requestPersistence(
+async function requestPersistence(
   storage: WorkspaceStorage,
   queryClient: QueryClient
 ): Promise<void> {

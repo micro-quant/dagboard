@@ -7,12 +7,13 @@
 // - an unverified user is asked to verify their email first;
 // - a verified user sends the form, which says why it refuses one, and the tier then says when it
 //   was requested and where the invite goes; Change your request sends it again;
-// - the state staff give it shows, and a refusal or a failed connection says so;
+// - the state staff give it shows, and a refusal or a failed connection says so, with the focus
+//   back on Send request;
 // - the form's problems are in the chosen language, and the day requested is in the user's time zone.
 import { chooseLocale, ENGLISH } from '@microquant/model/core/i18n/locale';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, closeApp, eventually, find, openApp } from './app.tsx';
+import { blurWhenDisabled, click, closeApp, eventually, find, openApp, press } from './app.tsx';
 import type { AccountAuth, Session } from '../src/account/types.ts';
 
 const ACCOUNT = vi.hoisted(() => ({ apiKey: 'AIzaSyA-fake-key-0123456789', projectId: 'dagboard-test', service: 'https://api.dagboard.ai' }));
@@ -141,6 +142,8 @@ describe('Request an invite on Pro & Enterprise', () => {
     await click(await button(pro, 'Request an invite'));
     const sheet = await form();
     expect(document.querySelector('.mantine-Modal-title')?.textContent).toBe('Request an invite to Pro');
+    // The user's own organisation, which the browser can fill in
+    expect(field(sheet, 'Company or team').getAttribute('autocomplete')).toBe('organization');
 
     // no company yet, then no consent
     await click(await button(sheet, 'Send request'));
@@ -205,6 +208,24 @@ describe('Request an invite on Pro & Enterprise', () => {
     await click(await button(sheet, 'Send request'));
     await eventually(() => expect(sheet.querySelector('[role="alert"]')?.textContent).toBe('Our servers couldn’t be reached: check your connection and try again.'));
     expect(pro.querySelector('[data-testid="tier-requested"]')).toBeNull();
+  });
+
+  it('gives Send request back the focus that the browser took from it where the request fails', async () => {
+    signedIn();
+    await openApp('/pro');
+    const pro = await tier('pro');
+    await click(await button(pro, 'Request an invite'));
+    const sheet = await form();
+    await fill(field(sheet, 'Company or team'), 'Acme');
+    await click(sheet.querySelector<HTMLInputElement>('input[type="checkbox"]')!);
+    const blurred = blurWhenDisabled();
+
+    refuse = 'offline';
+    const send = await button(sheet, 'Send request');
+    await press(send);
+    await eventually(() => expect(sheet.querySelector('[role="alert"]')?.textContent).toBe('Our servers couldn’t be reached: check your connection and try again.'));
+    expect(blurred()).toBe(1);
+    await eventually(() => expect(document.activeElement).toBe(send));
   });
 });
 

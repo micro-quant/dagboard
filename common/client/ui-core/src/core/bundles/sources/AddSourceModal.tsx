@@ -7,7 +7,10 @@
 // and it opens untrusted, its dagboard running in a sandbox of its own, until the
 // user reviews its code and trusts its author, which imports it. The modal reports inline and shows
 // no Iconify icon, as the import modal doesn't.
-import { useRef, useState } from 'react';
+// A read can take a while, so a screen reader hears it start from a status region there from the
+// start, Cancel goes back to the form, and the focus waits on Cancel while it reads and goes back
+// to the button that started the read where the read fails or is cancelled.
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -18,6 +21,7 @@ import {
   Stack,
   Text,
   TextInput,
+  VisuallyHidden,
 } from '@mantine/core';
 import type { SourceDrive, SourceRead, Sources } from '@microquant/api-core';
 import { isRef } from '@microquant/contracts/bundles';
@@ -28,13 +32,15 @@ import { rejectionMessage } from '../../backend/errors.ts';
 import useAppRouter from '../../hooks/useAppRouter.tsx';
 import useOverlayStore from '../../hooks/useOverlayStore.ts';
 import { useScope } from '../../tenant/TenantProvider.tsx';
+import { refocusIfLost, useFocusChecks } from '../../utils/menu-focus.ts';
 import { DriveFolderList } from './drives.tsx';
 import { openSource, repoInput, SOURCE_LIMIT_TEXT } from './sources.ts';
 
 type Step =
   | { step: 'choose'; failed?: { what: string; message: string } }
   | { step: 'drive'; drive: SourceDrive }
-  | { step: 'reading'; what: string };
+  /** `from` is the test id of the button that started the read, which takes the focus back after it. */
+  | { step: 'reading'; what: string; from: string };
 
 const CHOOSE: Step = { step: 'choose' };
 
@@ -61,6 +67,7 @@ export function AddSourceModal() {
 
   return (
     <Modal opened={opened} onClose={close} title={t('Import from a repo or folder')} size="lg">
+      <ReadingStatus step={step} />
       <SourceSteps
         sources={sources}
         step={step}
@@ -71,6 +78,25 @@ export function AddSourceModal() {
     </Modal>
   );
 }
+
+/** Says the read as it starts, from a polite status region there from the start, so it's said. */
+function ReadingStatus({ step }: { step: Step }) {
+  const [said, setSaid] = useState('');
+  const what = step.step === 'reading' ? step.what : undefined;
+  useEffect(() => {
+    setSaid(what === undefined ? '' : t('Reading {name}…', { name: what }));
+  }, [what]);
+  return (
+    <VisuallyHidden role="status" data-testid="source-reading-status">
+      {said}
+    </VisuallyHidden>
+  );
+}
+
+const inModal = (testId: string) =>
+  document.querySelector<HTMLElement>(
+    `.mantine-Modal-content [data-testid="${testId}"]`
+  );
 
 function SourceSteps({
   sources,
@@ -88,6 +114,7 @@ function SourceSteps({
   const { bundles } = useBackend();
   const scope = useScope();
   const { push } = useAppRouter();
+  const keepFocus = useFocusChecks();
   const [url, setUrl] = useState('');
   const [ref, setRef] = useState('');
   const input = repoInput(url);
@@ -96,20 +123,31 @@ function SourceSteps({
       ? t("This can't name a branch, tag or commit.")
       : undefined;
 
-  // Reads the source, and opens it untrusted, once read, unless the user closed the modal meanwhile
+  // The button that started the read goes as the read replaces the form, and the focus with it
+  const focusLater = (testId: string) =>
+    keepFocus(() => refocusIfLost(() => [inModal(testId)]));
+  const backToForm = (from: string, failed?: { what: string; message: string }) => {
+    setStep(failed ? { step: 'choose', failed } : CHOOSE);
+    focusLater(from);
+  };
+
+  // Reads the source, and opens it untrusted, once read, unless the user closed the modal or
+  // pressed Cancel meanwhile
   const read = async (
     what: string,
+    from: string,
     reading: () => Promise<SourceRead | undefined>,
     dagboard?: string
   ) => {
     const current = ++flow.current;
     const inFlow = () => current === flow.current;
-    setStep({ step: 'reading', what });
+    setStep({ step: 'reading', what, from });
+    focusLater('source-cancel');
     try {
       const source = await reading();
       if (!inFlow()) return;
       if (source === undefined) {
-        setStep(CHOOSE);
+        backToForm(from);
         return;
       }
       const shown = await openSource(bundles!, source, dagboard);
@@ -120,10 +158,7 @@ function SourceSteps({
       }
     } catch (error) {
       if (inFlow()) {
-        setStep({
-          step: 'choose',
-          failed: { what, message: await rejectionMessage(error) },
-        });
+        backToForm(from, { what, message: await rejectionMessage(error) });
       }
     }
   };
@@ -132,15 +167,36 @@ function SourceSteps({
     if (!input || refError) return;
     const given = ref.trim() || input.ref;
     const what = `${input.repo.host}/${input.repo.path}`;
-    void read(what, () => sources.readRepo(input.repo, given), input.dagboard);
+    void read(
+      what,
+      'source-open-repo',
+      () => sources.readRepo(input.repo, given),
+      input.dagboard
+    );
   };
 
   if (step.step === 'reading') {
+    const { from } = step;
     return (
-      <Group gap="sm">
-        <Loader size="sm" />
-        <Text size="sm">{t('Reading {name}…', { name: step.what })}</Text>
-      </Group>
+      <Stack>
+        <Group gap="sm">
+          <Loader size="sm" />
+          <Text size="sm">{t('Reading {name}…', { name: step.what })}</Text>
+        </Group>
+        <Group justify="flex-end">
+          <Button
+            variant="default"
+            onClick={() => {
+              // The read's answer, when it comes, is dropped
+              flow.current++;
+              backToForm(from);
+            }}
+            data-testid="source-cancel"
+          >
+            {t('Cancel')}
+          </Button>
+        </Group>
+      </Stack>
     );
   }
 
@@ -150,8 +206,10 @@ function SourceSteps({
       <DriveFolderList
         drive={drive}
         choose={(folder) =>
-          void read(t('{folder} in {drive}', { folder: folder.name, drive: drive.name }), () =>
-            sources.readDrive!(drive.id, folder.id)
+          void read(
+            t('{folder} in {drive}', { folder: folder.name, drive: drive.name }),
+            `source-drive-${drive.id}`,
+            () => sources.readDrive!(drive.id, folder.id)
           )
         }
         back={() => setStep(CHOOSE)}
@@ -237,8 +295,11 @@ function SourceSteps({
               <Button
                 variant="default"
                 onClick={() =>
-                  void read(t('the folder'), () => sources.pickFolder!())
+                  void read(t('the folder'), 'source-folder', () =>
+                    sources.pickFolder!()
+                  )
                 }
+                data-testid="source-folder"
               >
                 {t('Choose a folder…')}
               </Button>

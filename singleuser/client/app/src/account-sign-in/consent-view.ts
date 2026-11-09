@@ -31,6 +31,13 @@ const scopeText = (scope: OAuthScope): string => {
   }
 };
 
+/** `input` in a label that shows `text` above it, so each field says what it takes, as a placeholder wouldn't once typed in. */
+const labelled = (text: string, input: HTMLInputElement) => {
+  const it = element('label', text);
+  it.append(input);
+  return it;
+};
+
 const paragraph = (...nodes: (Node | string)[]) => {
   const it = element('p');
   it.append(...nodes);
@@ -42,24 +49,39 @@ export function consentView(root: HTMLElement, base: string, go: (url: string) =
   const show = (...nodes: Node[]) => root.replaceChildren(...nodes);
   // The email typed, which the form keeps when it's drawn again, such as after "Forgot password?"
   let typed = '';
+  // The control that had the focus as the form turned busy, by its place among the form's
+  // controls: drawing the form again replaces them, which drops the focus to the page, so the
+  // control in its place takes it back, as a busy button does in the app. Only the sign-in form
+  // drawn again has the same controls in the same places
+  let held: number | undefined;
+  let signingIn = false;
+  const controls = () => [...root.querySelectorAll<HTMLElement>('button, input')];
+  const focusedControl = () => {
+    const index = controls().indexOf(document.activeElement as HTMLElement);
+    return index < 0 ? undefined : index;
+  };
   return {
     message(text, back) {
+      signingIn = false;
       show(element('p', text, { id: 'status' }), ...(back === undefined ? [] : [paragraph(element('a', t('Back to the app'), { href: back }))]));
     },
 
     signIn(actions, problem, notice) {
+      const focused = signingIn ? (held ?? focusedControl()) : undefined;
+      held = undefined;
+      signingIn = true;
       const google = element('button', t('Continue with Google'), { type: 'button' });
       google.addEventListener('click', () => actions.redirect('google'));
       const github = element('button', t('Continue with GitHub'), { type: 'button' });
       github.addEventListener('click', () => actions.redirect('github'));
-      const email = element('input', undefined, { type: 'email', name: 'email', autocomplete: 'email', required: '', 'aria-label': t('Email') });
+      const email = element('input', undefined, { type: 'email', name: 'email', autocomplete: 'email', required: '' });
       email.value = typed;
       email.addEventListener('input', () => {
         typed = email.value;
       });
-      const password = element('input', undefined, { type: 'password', name: 'password', autocomplete: 'current-password', required: '', 'aria-label': t('Password') });
+      const password = element('input', undefined, { type: 'password', name: 'password', autocomplete: 'current-password', required: '' });
       const form = element('form', undefined, { 'aria-label': t('Sign in with email') });
-      form.append(email, password, element('button', t('Sign in with email'), { type: 'submit' }));
+      form.append(labelled(t('Email'), email), labelled(t('Password'), password), element('button', t('Sign in with email'), { type: 'submit' }));
       form.addEventListener('submit', (event) => {
         event.preventDefault();
         actions.email(email.value, password.value);
@@ -79,9 +101,11 @@ export function consentView(root: HTMLElement, base: string, go: (url: string) =
         paragraph(forgot),
         create,
       );
+      if (focused !== undefined) controls()[focused]?.focus();
     },
 
     ask(asked, actions) {
+      signingIn = false;
       const scopes = element('ul');
       for (const scope of asked.scopes) scopes.append(element('li', scopeText(scope)));
       const allow = element('button', t('Allow'), { type: 'button' });
@@ -101,6 +125,7 @@ export function consentView(root: HTMLElement, base: string, go: (url: string) =
     },
 
     busy() {
+      held = focusedControl();
       for (const control of root.querySelectorAll('button, input')) (control as HTMLButtonElement | HTMLInputElement).disabled = true;
     },
 

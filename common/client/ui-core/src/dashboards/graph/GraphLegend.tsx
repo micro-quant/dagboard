@@ -4,13 +4,8 @@ import { Box, CloseButton, Group, Paper, Text } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 
 import type { NodeRunState } from '../providers/DagboardProvider/utils/runProgress.ts';
-import {
-  KIND_LABELS,
-  kindTint,
-  runStateBorder,
-  runStateTint,
-  type BoxKind,
-} from './RuntimeBox.tsx';
+import { KIND_LABELS, kindTint, type BoxKind } from './box-kind.ts';
+import { runStateBorder, runStateTint } from './run-state-style.ts';
 
 const SWATCH: CSSProperties = {
   boxSizing: 'border-box',
@@ -65,6 +60,8 @@ export const KIND_LEGEND_KEY = 'dagboard-graph-kind-legend';
  * read-only and Edit changes it, or while `editing`, how to connect, then its legend, each state's
  * tint and border, and an input as a pill. Compact, where the boxes have their kind's colour, each
  * state's border alone. The editor has it too, over the same boxes.
+ * Where the two don't fit on one line, as on a phone or in a narrow pane, the legend wraps under
+ * the caption, and its own items wrap too, so neither is cut short.
  */
 function GraphLegend({
   compact = false,
@@ -76,17 +73,17 @@ function GraphLegend({
   return (
     <Group
       justify="space-between"
-      wrap="nowrap"
       gap="md"
       px="md"
       py={6}
       style={{
+        rowGap: 4,
         flex: '0 0 auto',
         borderBottom: '1px solid var(--mantine-color-default-border)',
         background: 'var(--mantine-color-body)',
       }}
     >
-      <Text size="xs" c="dimmed" truncate="end">
+      <Text size="xs" c="dimmed">
         <Text span inherit fw={600} c="var(--mantine-color-text)">
           {t('Graph')}
         </Text>
@@ -99,12 +96,11 @@ function GraphLegend({
       <Group
         component="ul"
         aria-label={t('Legend')}
-        wrap="nowrap"
         gap={12}
         m={0}
         p={0}
         data-tour="dagboard-graph-legend"
-        style={{ listStyle: 'none', flexShrink: 0 }}
+        style={{ listStyle: 'none', rowGap: 4 }}
       >
         {STATES.map((state) => (
           <Item

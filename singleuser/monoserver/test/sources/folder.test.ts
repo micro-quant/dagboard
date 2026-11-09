@@ -355,7 +355,7 @@ describe("a folder source's access, found again on each read", () => {
     folder.permission = 'prompt';
     const [, lapsed] = await sources.list();
     expect(lapsed).toMatchObject({ access: 'read-write', handle: folder });
-    expect(lapsed?.status).toEqual({ writable: false, lastRead: expect.any(String) });
+    expect(lapsed?.status).toEqual({ writable: false, lastRead: expect.any(String), asksAccess: true });
     await expect(errorOf(sources.checkWritable(await sources.open('rates')))).resolves.toMatchObject({
       code: Code.FAILED_PRECONDITION, message: 'The app may no longer write to Rates: allow it again, or save a copy to another source',
     });
@@ -373,6 +373,8 @@ describe("a folder source's access, found again on each read", () => {
 
     folder.permission = 'denied';
     expect((await sources.list())[1]).toMatchObject({ access: 'read-only', status: { writable: false } });
+    // A refusal the browser keeps isn't asked again on a click
+    expect((await sources.list())[1]?.status.asksAccess).toBeUndefined();
     await expect(errorOf(sources.checkWritable(await sources.open('rates')))).resolves.toMatchObject({
       code: Code.FAILED_PRECONDITION, message: 'Rates is read-only: save a copy to a source the app may write to',
     });
@@ -402,7 +404,10 @@ describe("a folder source's access, found again on each read", () => {
     const folder = repoFolder('Rates', 'rates');
     folder.permission = 'prompt';
     expect(await sources.add({ kind: 'folder', folder })).toMatchObject({ access: 'read-only', status: { writable: false } });
-    expect((await sources.list())[1]).toMatchObject({ access: 'read-only', status: { error: 'Allow the app to use the folder Rates again' } });
+    // The browser asks again, so the window offers to allow it, with the folder's handle, after each reload
+    expect((await sources.list())[1]).toMatchObject({
+      access: 'read-only', handle: folder, status: { error: 'Allow the app to use the folder Rates again', asksAccess: true },
+    });
 
     // As one the switch of an earlier release turned read-only
     folder.permission = 'granted';

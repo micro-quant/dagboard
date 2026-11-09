@@ -43,7 +43,7 @@ export function pinObject({ repo, commit, tag, local, kept, trusted }: Pin): Jso
 }
 
 /** A pin as its object holds it. Throws INVALID_ARGUMENT, naming `where`, for an object that doesn't hold one. */
-export function readPin(object: JsonValue | null, where: string): Pin {
+function readPin(object: JsonValue | null, where: string): Pin {
   const { repo, commit, tag, local, kept, trusted } = isObject(object) ? object : {};
   if (typeof kept !== 'string' || (trusted !== undefined && typeof trusted !== 'string')) {
     throw new RpcError(Code.INVALID_ARGUMENT, `${where} must hold {"repo", "commit", "tag"?, "local"?, "kept", "trusted"?}`);

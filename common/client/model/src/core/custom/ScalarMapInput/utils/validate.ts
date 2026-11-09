@@ -1,3 +1,4 @@
+import { t } from '../../../i18n/locale.ts';
 import type { ScalarMap } from '../../../../dashboards/types/LatestWidgetConfig.ts';
 import type { ParsedScalarMap } from '../ScalarMapInput.types.ts';
 import { normalizeStringMap } from './normalize.ts';
@@ -19,7 +20,7 @@ export function applyUniqueKeyErrors(
   return entries.map((e) => {
     // only mark when >1 occurrence and no pre‑existing parse error
     if (counts[e.key]! > 1 && !e.keyError) {
-      return { ...e, keyError: 'Duplicate key' };
+      return { ...e, keyError: t('Duplicate key: give each entry a key of its own.') };
     }
     return e;
   });

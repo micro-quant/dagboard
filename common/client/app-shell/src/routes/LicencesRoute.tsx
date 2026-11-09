@@ -4,15 +4,17 @@
 // names, licences and texts. It reads the file the licenses slot names, and loads lazily.
 import { t } from '@microquant/model/core/i18n/locale';
 import { useState } from 'react';
-import { Accordion, Alert, Anchor, Code, List, Loader, Stack, Text, TextInput, Title } from '@mantine/core';
+import { Accordion, Alert, Anchor, Box, Code, List, Loader, Stack, Text, TextInput, Title } from '@mantine/core';
 import { useShellSlots } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
+import { accordionValue } from '@microquant/ui-kit/core/utils/accordion-value.ts';
 import { useQuery } from '@tanstack/react-query';
 import { chartingCredits, entryMatches, parseLicences, type LicenceEntry, type Licences } from '../licences.ts';
 import { AppPage } from './AppPage.tsx';
 
-// An entry's id, for its row, which a name and version make unique
-const idOf = (group: string, entry: LicenceEntry) => `${group}:${entry.title}`;
+// An entry's id, for its row, which a name and version make unique, and which keeps no space for
+// the accordion's ids
+const idOf = (group: string, entry: LicenceEntry) => accordionValue(`${group}:${entry.title}`);
 
 // The charting libraries the build ships, by name, with the attribution and link TradingView's
 // licence asks for
@@ -92,7 +94,10 @@ export default function LicencesRoute() {
             leftSection={<CustomIconWrapper icon="tabler:search" size="sm" />}
             data-testid="licences-search"
           />
-          {groups.length === 0 && <Text c="dimmed">{t('No licence matches "{query}".', { query: query.trim() })}</Text>}
+          {/* There before a search leaves none, so that screen readers say it when it does */}
+          <Box role="status" data-testid="licences-search-status">
+            {groups.length === 0 && <Text c="dimmed">{t('No licence matches "{query}".', { query: query.trim() })}</Text>}
+          </Box>
           {groups.map((group) => (
             <Stack key={group.title} component="section" gap={8} data-testid="licence-group">
               <Title order={2} fz={20} fw={650}>

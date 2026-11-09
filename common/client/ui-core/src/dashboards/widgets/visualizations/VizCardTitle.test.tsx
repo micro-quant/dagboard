@@ -68,4 +68,15 @@ describe('VizCardTitle', () => {
     expect(h.hasAttribute('title')).toBe(false);
     expect(h.textContent).toBe(LABEL);
   });
+
+  it("carries the id that names the widget's table", () => {
+    act(() =>
+      root.render(
+        <MantineProvider>
+          <VizCardTitle label={LABEL} id="title-7" clamped />
+        </MantineProvider>
+      )
+    );
+    expect(container.querySelector('h4')!.id).toBe('title-7');
+  });
 });

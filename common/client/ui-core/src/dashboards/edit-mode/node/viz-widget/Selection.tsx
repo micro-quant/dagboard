@@ -13,7 +13,11 @@ import { commonLayout } from '../../../utils/layout-utils.ts';
 import { useWidgetRegistry } from '../../../widgets/widgetRegistry.ts';
 import { WidgetChoice } from '../../../widgets/WidgetChoice.tsx';
 import { AskForWidget } from '../AskForWidget.tsx';
-import { matchesSearch, NoWidgetMatches } from '../WidgetPicker.tsx';
+import {
+  matchesSearch,
+  NoWidgetMatches,
+  WidgetSearchStatus,
+} from '../WidgetPicker.tsx';
 
 export function VizWidgetSelection({
   onSelect,
@@ -43,6 +47,11 @@ export function VizWidgetSelection({
         />
       </Box>
       <AskForWidget kind="visualization" />
+      <WidgetSearchStatus
+        kind="visualization"
+        search={search}
+        count={vizWidgets.length}
+      />
       {vizWidgets.length === 0 && search.trim() !== '' && (
         <NoWidgetMatches kind="visualization" search={search} />
       )}

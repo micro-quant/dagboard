@@ -772,11 +772,236 @@ describe("Settings' Trusted sources", () => {
       sources: [WORKSPACE, RATES],
       kinds: ['folder'],
     });
-    await click(row('rates').querySelector('[data-testid="source-allow"]'));
+    const allow = row('rates').querySelector<HTMLElement>(
+      '[data-testid="source-allow"]'
+    )!;
+    allow.focus();
+    await click(allow);
     expect(sources.allowFolder).toHaveBeenCalledWith(prompting);
     expect(
       row('rates').querySelector('[data-testid="source-allow"]')
     ).toBeNull();
+    // The button the focus was on went, so the focus moves to the row's line, not the page
+    expect(document.activeElement).toBe(
+      row('rates').querySelector('[data-testid="source-toggle"]')
+    );
+  });
+
+  it('says it as it happens when the browser refuses to let the app write to a folder again', async () => {
+    const prompting: Source = { ...RATES, status: { writable: false } };
+    const sources = fakeSources([WORKSPACE, prompting]);
+    sources.allowFolder.mockResolvedValue(false);
+    await render(sources);
+    await openSources();
+    await openRow('rates');
+
+    const allow = row('rates').querySelector<HTMLElement>(
+      '[data-testid="source-allow"]'
+    )!;
+    allow.focus();
+    await click(allow);
+
+    const failed = row('rates').querySelector(
+      '[data-testid="source-failed-change"]'
+    );
+    expect(failed?.getAttribute('role')).toBe('alert');
+    expect(failed?.textContent).toBe(
+      'The browser blocked writing there. Allow it to save changes.'
+    );
+    // Allow writing stays, with the focus, to try again
+    expect(document.activeElement).toBe(allow);
+  });
+
+  it("offers the host's token field in the row of a git source whose saves wait for the token, and keeps the focus in the row", async () => {
+    const asking: Source = {
+      ...REPO,
+      access: 'read-write',
+      status: {
+        ...REPO.status,
+        error: "Your saves aren't pushed to main: give your github.com token to push them",
+        askToken: { host: 'github.com', to: 'push' },
+      },
+    };
+    const sources = fakeSources([WORKSPACE, asking]);
+    const hostTokens = {
+      status: vi.fn(async () => ({ set: false, remember: false })),
+      set: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('The window could not keep the token'))
+        .mockResolvedValue({ set: true, remember: false }),
+      clear: vi.fn(async () => {}),
+    };
+    await render(sources, undefined, { hostTokens });
+    await openSources();
+    await openRow(REPO.namespace);
+
+    const repo = row(REPO.namespace);
+    const field = repo.querySelector<HTMLInputElement>('[data-testid="host-token"]')!;
+    expect(field.type).toBe('password');
+    const use = repo.querySelector<HTMLButtonElement>('[data-testid="source-token-use"]')!;
+    expect(use.disabled).toBe(true);
+    await type(field, 'github-token');
+
+    // A failure is said as it happens, and Use token keeps the focus, to try again
+    use.focus();
+    await click(use);
+    expect(hostTokens.set).toHaveBeenCalledWith('github.com', { token: 'github-token' });
+    const failed = repo.querySelector('[data-testid="source-failed-change"]');
+    expect(failed?.getAttribute('role')).toBe('alert');
+    expect(failed?.textContent).toBe('The window could not keep the token');
+    expect(document.activeElement).toBe(use);
+
+    // Once kept, the sources are listed again, and the source no longer waits
+    sources.list.mockResolvedValue({
+      sources: [WORKSPACE, { ...asking, status: REPO.status }],
+      kinds: ['git'],
+    });
+    const listed = sources.list.mock.calls.length;
+    await click(use);
+    await settle();
+    expect(hostTokens.set).toHaveBeenCalledTimes(2);
+    expect(sources.list.mock.calls.length).toBeGreaterThan(listed);
+    expect(repo.querySelector('[data-testid="source-token"]')).toBeNull();
+    // The field the focus was in went, so the focus moves to the row's line, not the page
+    expect(document.activeElement).toBe(
+      repo.querySelector('[data-testid="source-toggle"]')
+    );
+  });
+
+  it("says on the row's line that a git source waits for the host's token, though no save failed, and offers Add token", async () => {
+    const asking: Source = {
+      ...REPO,
+      access: 'read-write',
+      status: { ...REPO.status, writable: true, pushesTo: 'main', askToken: { host: 'github.com', to: 'push' } },
+    };
+    await render(fakeSources([WORKSPACE, asking]), undefined, {
+      hostTokens: {
+        status: async () => ({ set: false, remember: false }),
+        set: async () => ({ set: true, remember: false }),
+        clear: async () => {},
+      },
+    });
+    await openSources();
+    const repo = row(REPO.namespace);
+    expect(repo.querySelector('[data-testid="source-attention"]')?.getAttribute('aria-label')).toBe(
+      'Give your GitHub token to push the saves made here.'
+    );
+    await openRow(REPO.namespace);
+    expect(repo.querySelector('[data-testid="source-token-use"]')?.textContent).toBe('Add token');
+    expect(repo.querySelector('[data-testid="source-token-refused"]')).toBeNull();
+  });
+
+  it('says a token the host refused as an alert, with what to do, again for each new one refused, and keeps the focus on Replace token', async () => {
+    const refused: Source = {
+      ...REPO,
+      access: 'read-write',
+      status: { ...REPO.status, writable: true, pushesTo: 'main', askToken: { host: 'github.com', to: 'push', refused: true } },
+    };
+    const sources = fakeSources([WORKSPACE, refused]);
+    const hostTokens = {
+      status: vi.fn(async () => ({ set: true, remember: true })),
+      set: vi.fn(async () => ({ set: true, remember: true })),
+      clear: vi.fn(async () => {}),
+    };
+    await render(sources, undefined, { hostTokens });
+    await openSources();
+    const repo = row(REPO.namespace);
+    const said = 'GitHub refused your token: it may be wrong or expired. Paste a new one, then choose Replace token.';
+    expect(repo.querySelector('[data-testid="source-attention"]')?.getAttribute('aria-label')).toBe(said);
+    await openRow(REPO.namespace);
+
+    const alert = repo.querySelector('[data-testid="source-token-refused"]')!;
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(alert.textContent).toBe(said);
+    const replace = repo.querySelector<HTMLButtonElement>('[data-testid="source-token-use"]')!;
+    expect(replace.textContent).toBe('Replace token');
+
+    // A new token the host refuses too: the refusal is said again, as a new alert, and Replace token keeps the focus
+    await type(repo.querySelector<HTMLInputElement>('[data-testid="host-token"]')!, 'another-wrong-token');
+    replace.focus();
+    const listed = sources.list.mock.calls.length;
+    await click(replace);
+    await settle();
+    expect(hostTokens.set).toHaveBeenCalledWith('github.com', { token: 'another-wrong-token' });
+    expect(sources.list.mock.calls.length).toBeGreaterThan(listed);
+    const again = repo.querySelector('[data-testid="source-token-refused"]');
+    expect(again?.textContent).toBe(said);
+    expect(again).not.toBe(alert);
+    expect(document.activeElement).toBe(replace);
+
+    // The host takes the next one: the field goes, and the focus moves to the row's line
+    sources.list.mockResolvedValue({
+      sources: [WORKSPACE, { ...refused, status: { ...REPO.status, writable: true, pushesTo: 'main' } }],
+      kinds: ['git'],
+    });
+    await click(replace);
+    await settle();
+    expect(repo.querySelector('[data-testid="source-token"]')).toBeNull();
+    expect(document.activeElement).toBe(repo.querySelector('[data-testid="source-toggle"]'));
+  });
+
+  it("offers no token field for a git source that doesn't wait for one", async () => {
+    await render(fakeSources([WORKSPACE, REPO]), undefined, {
+      hostTokens: {
+        status: async () => ({ set: false, remember: true }),
+        set: async () => ({ set: true, remember: true }),
+        clear: async () => {},
+      },
+    });
+    await openSources();
+    await openRow(REPO.namespace);
+    expect(row(REPO.namespace).querySelector('[data-testid="source-token"]')).toBeNull();
+  });
+
+  it('asks the browser to let the app read a read-only folder again, as after a reload, and keeps the focus in its row', async () => {
+    const READ_ONLY: Source = { ...RATES, access: 'read-only', status: { writable: false } };
+    const asking: Source = {
+      ...READ_ONLY,
+      status: {
+        writable: false,
+        error: 'Allow the app to use the folder Rates again',
+        asksAccess: true,
+      },
+    };
+    const sources = fakeSources([WORKSPACE, asking]);
+    sources.allowFolder.mockResolvedValueOnce(false);
+    await render(sources);
+    await openSources();
+    await openRow('rates');
+
+    // No Allow writing, which is a read-write folder's
+    expect(row('rates').querySelector('[data-testid="source-allow"]')).toBeNull();
+    const allow = row('rates').querySelector<HTMLElement>(
+      '[data-testid="source-allow-access"]'
+    )!;
+    expect(allow.textContent).toBe('Allow access');
+
+    // A refusal is said as it happens, and the button stays, with the focus, to try again
+    allow.focus();
+    await click(allow);
+    expect(sources.allowFolder).toHaveBeenCalledWith(asking);
+    const failed = row('rates').querySelector(
+      '[data-testid="source-failed-change"]'
+    );
+    expect(failed?.getAttribute('role')).toBe('alert');
+    expect(failed?.textContent).toBe("The browser didn't allow access to Rates.");
+    expect(document.activeElement).toBe(allow);
+
+    sources.list.mockResolvedValue({
+      sources: [WORKSPACE, READ_ONLY],
+      kinds: ['folder'],
+    });
+    await click(allow);
+    expect(
+      row('rates').querySelector('[data-testid="source-allow-access"]')
+    ).toBeNull();
+    expect(
+      row('rates').querySelector('[data-testid="source-failed-change"]')
+    ).toBeNull();
+    // The button the focus was on went, so the focus moves to the row's line, not the page
+    expect(document.activeElement).toBe(
+      row('rates').querySelector('[data-testid="source-toggle"]')
+    );
   });
 
   it("shows a git source's commit, that its code came from outside, and that it's read-only", async () => {
@@ -920,6 +1145,12 @@ describe("Settings' Trusted sources", () => {
     ).toEqual(['Pricing', 'Hedging in Rates']);
     const keep = byTestId<HTMLInputElement>('remove-source-keep')!;
     expect(keep.checked).toBe(true);
+    // The choice is a radio group named by the line above the dagboards
+    const choice = keep.closest('[role="radiogroup"]')!;
+    expect(
+      document.getElementById(choice.getAttribute('aria-labelledby') ?? '')
+        ?.textContent
+    ).toBe('2 dagboards of yours use its Logic Bricks:');
     expect(using.textContent).toContain(
       'They keep working at the versions they pin, with no more updates.'
     );
@@ -1028,6 +1259,48 @@ describe("Settings' Trusted sources", () => {
       'A private repo, read with your token. A dagboard you share that uses its Logic Bricks carries their code.'
     );
   });
+
+  it("says, as an alert, that it couldn't list the sources, and Try again lists them in place, giving the focus to the list", async () => {
+    // One read, as the test's failure needs, rather than the app's retries
+    queryClient.setQueryDefaults(['workspace-sources'], { retry: false });
+    try {
+      const sources = fakeSources([WORKSPACE, RATES]);
+      const listing = sources.list;
+      let failing = true;
+      sources.list = vi.fn(async () => {
+        if (failing) throw new Error('offline');
+        return listing();
+      });
+      await render(sources);
+      await openSources();
+
+      const alert = () =>
+        byTestId('workspace-sources-failed')?.querySelector('[role="alert"]');
+      expect(alert()?.textContent).toBe("Couldn't list the sources.");
+      expect(rows()).toEqual([]);
+
+      // A read that fails again says so again
+      const first = alert();
+      const retry = byTestId<HTMLButtonElement>('workspace-sources-failed-retry')!;
+      retry.focus();
+      await click(retry);
+      await settle();
+      expect(alert()?.textContent).toBe("Couldn't list the sources.");
+      expect(alert()).not.toBe(first);
+      expect(document.activeElement).toBe(retry);
+
+      failing = false;
+      await click(retry);
+      await settle();
+      expect(byTestId('workspace-sources-failed')).toBeNull();
+      expect(rows().map((r) => r.dataset.source)).toEqual(['workspace', 'rates']);
+      expect(document.activeElement).toBe(
+        row('workspace').querySelector('[data-testid="source-toggle"]')
+      );
+    } finally {
+      queryClient.setQueryDefaults(['workspace-sources'], {});
+    }
+  });
 });
 
 describe("Settings' Trusted sources' dagboards", () => {
@@ -1077,6 +1350,44 @@ describe("Settings' Trusted sources' dagboards", () => {
     expect(row('rates').querySelector('[data-testid="source-dagboards"]')?.textContent).toBe(
       'It has no dagboards.'
     );
+  });
+
+  it("says, as an alert, that it couldn't list a source's dagboards, and Try again lists them in place, giving the focus to the list", async () => {
+    queryClient.setQueryDefaults(['dashboard-search-data'], { retry: false });
+    try {
+      const { dagboardRepository } = listed();
+      let failing = true;
+      await render(fakeSources([WORKSPACE, RATES, FX]), undefined, {
+        dagboardRepository: {
+          listSummaries: async () => {
+            if (failing) throw new Error('offline');
+            return dagboardRepository.listSummaries();
+          },
+        },
+      });
+      await openSources();
+      await openRow('github.com/acme/fx');
+      await click(
+        row('github.com/acme/fx').querySelector('[data-testid="source-dagboards-toggle"]')
+      );
+
+      const failed = byTestId('source-dagboards-failed');
+      expect(failed?.querySelector('[role="alert"]')?.textContent).toBe(
+        "Couldn't list its dagboards."
+      );
+      const retry = byTestId<HTMLButtonElement>('source-dagboards-failed-retry')!;
+      retry.focus();
+      failing = false;
+      await click(retry);
+      await settle();
+      expect(byTestId('source-dagboards-failed')).toBeNull();
+      expect(dagboards()).toEqual(['Crosses', 'FX']);
+      expect(document.activeElement).toBe(
+        document.querySelector('[data-dagboard="Crosses"] [data-testid="source-dagboard-open"]')
+      );
+    } finally {
+      queryClient.setQueryDefaults(['dashboard-search-data'], {});
+    }
   });
 
   it('opens one in its source, closing Settings', async () => {
@@ -1211,6 +1522,91 @@ describe("Settings' Sources, for a cloud folder someone else made", () => {
       ada.querySelector('[data-testid="source-check-updates"]')
     ).toBeTruthy();
     expect(ada.querySelector('[data-testid="source-version"]')).toBeNull();
+  });
+});
+
+describe("Settings' Sources, for a cloud folder whose drive needs a sign-in", () => {
+  const ERROR = 'Sign in to Google Drive for the app to read rates';
+  const RATES_IN_DRIVE: Source = {
+    ...RATES,
+    kind: 'cloud',
+    location: 'rates in Google Drive',
+    handle: undefined,
+    status: { writable: false, error: ERROR, signIn: 'google-drive' },
+  };
+
+  /** Settings' Sources over the drive's source, whose sign-in `signIn` answers, after which the source reads again. */
+  async function renderSignedOut(signIn: () => Promise<boolean>) {
+    const sources = fakeSources([WORKSPACE, RATES_IN_DRIVE]);
+    let signedIn = false;
+    const listing = sources.list;
+    sources.list = vi.fn(async () => {
+      const listed = await listing();
+      return signedIn
+        ? {
+            ...listed,
+            sources: listed.sources.map((source) =>
+              source.kind === 'cloud'
+                ? { ...source, status: { writable: true } }
+                : source
+            ),
+          }
+        : listed;
+    });
+    const signInDrive = vi.fn(async () => {
+      signedIn = await signIn();
+      return signedIn;
+    });
+    await render(sources, undefined, {
+      storage: {
+        drives: [{ id: 'google-drive', name: 'Google Drive' }],
+        signInDrive,
+      },
+    });
+    await openSources();
+    await openRow('rates');
+    return signInDrive;
+  }
+
+  it('offers to sign in to the drive, after which the source reads again and the focus goes to its line', async () => {
+    const signInDrive = await renderSignedOut(async () => true);
+    const rates = row('rates');
+    expect(
+      rates.querySelector('[data-testid="source-attention"]')?.getAttribute('aria-label')
+    ).toBe(ERROR);
+    const signIn = rates.querySelector<HTMLButtonElement>('[data-testid="source-sign-in"]')!;
+    expect(signIn.textContent).toBe('Sign in to Google Drive');
+
+    signIn.focus();
+    await click(signIn);
+    await settle();
+    expect(signInDrive).toHaveBeenCalledWith('google-drive');
+    expect(row('rates').querySelector('[data-testid="source-sign-in"]')).toBeNull();
+    expect(row('rates').querySelector('[data-testid="source-attention"]')).toBeNull();
+    expect(document.activeElement).toBe(
+      row('rates').querySelector('[data-testid="source-toggle"]')
+    );
+  });
+
+  it("says, as an alert, why it couldn't sign in, and keeps Sign in", async () => {
+    await renderSignedOut(async () => {
+      throw new Error('The browser blocked the sign-in window.');
+    });
+    await click(row('rates').querySelector('[data-testid="source-sign-in"]'));
+    await settle();
+    const failed = row('rates').querySelector('[data-testid="source-failed-change"]');
+    expect(failed?.getAttribute('role')).toBe('alert');
+    expect(failed?.textContent).toBe('The browser blocked the sign-in window.');
+    expect(row('rates').querySelector('[data-testid="source-sign-in"]')).toBeTruthy();
+  });
+
+  it('offers no sign-in for a drive the app no longer offers', async () => {
+    await render(fakeSources([WORKSPACE, RATES_IN_DRIVE]), undefined, {
+      storage: { drives: [], signInDrive: vi.fn(async () => true) },
+    });
+    await openSources();
+    await openRow('rates');
+    expect(row('rates').querySelector('[data-testid="source-sign-in"]')).toBeNull();
   });
 });
 
@@ -1401,6 +1797,33 @@ describe('Add a source', () => {
     });
   });
 
+  it('moves the focus to the preview as it replaces the form, and back to Add source on Back', async () => {
+    const sources = fakeSources();
+    sources.preview.mockResolvedValue({
+      title: 'Rates',
+      library: 'rates',
+      access: 'read-write',
+      workspace: 'py-2026.10',
+      blocked: true,
+      differences: [{ kind: 'not-allowed', package: 'seaborn' }],
+    });
+    await render(sources);
+    await addSource();
+    await click(byTestId('source-choose-folder'));
+
+    (byTestId('source-add') as HTMLElement).focus();
+    await click(byTestId('source-add'));
+    expect(document.activeElement).toBe(byTestId('source-preview'));
+    expect(document.activeElement!.getAttribute('aria-label')).toBe(
+      "Its environment differs from the workspace's"
+    );
+
+    (byTestId('source-preview-back') as HTMLElement).focus();
+    await click(byTestId('source-preview-back'));
+    expect(byTestId('source-preview')).toBeNull();
+    expect(document.activeElement).toBe(byTestId('source-add'));
+  });
+
   it("shows what the source's R libraries require that the app's R lacks, library by library", async () => {
     const sources = fakeSources();
     sources.preview.mockResolvedValue({
@@ -1479,6 +1902,9 @@ describe('Add a source', () => {
 
     expect(byTestId('source-name')).toBeNull();
     expect(byTestId<HTMLButtonElement>('source-add')!.disabled).toBe(true);
+    // The repo is needed, as the field says before the user tries
+    expect(byTestId<HTMLInputElement>('source-repo')!.required).toBe(true);
+    expect(byTestId<HTMLInputElement>('source-ref')!.required).toBe(false);
 
     await type(byTestId<HTMLInputElement>('source-repo')!, 'not a repo');
     expect(document.body.textContent).toContain(
@@ -1884,6 +2310,38 @@ describe("Add a source's cloud drives", () => {
     expect(access('shared')).toBe('Read-only');
   });
 
+  it("keeps the focus on what takes the place of Sign in, a folder's Open and Choose another…, and names each Open's folder", async () => {
+    // Google Drive comes first, and its folder list asks for the sign-in
+    await renderDrives(fakeSources([WORKSPACE], ['cloud']), 'Google Drive');
+    const pressed = async (id: string) => {
+      const pressing = byTestId(id)!;
+      pressing.focus();
+      await click(pressing);
+    };
+
+    // Signed in, the folders take the button's place, and the first one's Open the focus
+    await pressed('drive-signIn');
+    const opens = [
+      ...document.querySelectorAll<HTMLElement>('[data-testid="drive-folder"]'),
+    ];
+    expect(document.activeElement).toBe(opens[0]);
+    expect(
+      opens.map(
+        (open) =>
+          document.getElementById(open.getAttribute('aria-describedby')!)
+            ?.textContent
+      )
+    ).toEqual(['rates']);
+
+    // The folder chosen takes the list's place, with Choose another…
+    await pressed('drive-folder');
+    expect(document.activeElement).toBe(byTestId('source-choose-drive-folder'));
+
+    // And the list comes back in its place, with the focus on its first folder
+    await pressed('source-choose-drive-folder');
+    expect(document.activeElement).toBe(byTestId('drive-folder'));
+  });
+
   it('chooses another folder, and another drive', async () => {
     // Google Drive comes first, and its folder list asked for the sign-in
     await renderDrives(fakeSources([WORKSPACE], ['cloud']), 'Dropbox');
@@ -2063,6 +2521,36 @@ describe('Check for updates', () => {
     });
   });
 
+  it('says what it reads and what it found as status messages, and keeps the focus in the dialog on Try again', async () => {
+    const sources = fakeSources([WORKSPACE, REPO]);
+    sources.reviewUpdate.mockRejectedValueOnce(
+      new Error('GitHub answered 503')
+    );
+    let found!: (review: SourceUpdateReview) => void;
+    sources.reviewUpdate.mockImplementationOnce(
+      () => new Promise((resolve) => (found = resolve))
+    );
+    await checkRepo(sources);
+
+    const retry = byTestId('source-retry')!;
+    retry.focus();
+    await click(retry);
+    // Try again goes while it reads, so the focus waits on what it's doing, which is said
+    const status = byTestId('source-update-status')!;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toBe('Reading what acme/rates has now…');
+    expect(document.activeElement).toBe(status);
+
+    await act(async () =>
+      found({ ...REVIEW, to: FIRST, commits: [], files: [], skipped: [] })
+    );
+    await settle();
+    expect(byTestId('source-update-status')!.textContent).toBe(
+      'Nothing new: acme/rates is at its newest, commit aaaaaaa.'
+    );
+    expect(document.activeElement).toBe(button('OK'));
+  });
+
   it('reviews a version that is no commit, with no commits', async () => {
     const sources = fakeSources([
       WORKSPACE,
@@ -2167,6 +2655,96 @@ describe("Environments' Python environment", () => {
     expect(byTestId('environment-check')).toBeTruthy();
   });
 
+  it("says, as an alert, that it couldn't read the environment, and Try again reads it in place, keeping the focus in the group", async () => {
+    // One read, as the test's failure needs, rather than the app's retries
+    queryClient.setQueryDefaults(['workspace-environment'], { retry: false });
+    try {
+      const sources = fakeSources();
+      const reading = sources.environment.getMockImplementation()!;
+      let failing = true;
+      sources.environment.mockImplementation(async () => {
+        if (failing) throw new Error('offline');
+        return reading();
+      });
+      await render(sources);
+      await openEnvironments();
+
+      const alert = () =>
+        byTestId('environment-failed')?.querySelector('[role="alert"]');
+      expect(alert()?.textContent).toBe(
+        "Couldn't read the workspace's Python environment."
+      );
+      expect(byTestId('workspace-environment')!.textContent).not.toContain(
+        'Reopen Settings'
+      );
+      expect(byTestId('environment-release')).toBeNull();
+
+      // A read that fails again says so again
+      const first = alert();
+      const retry = byTestId<HTMLButtonElement>('environment-failed-retry')!;
+      retry.focus();
+      await click(retry);
+      await settle();
+      expect(alert()?.textContent).toBe(
+        "Couldn't read the workspace's Python environment."
+      );
+      expect(alert()).not.toBe(first);
+      expect(document.activeElement).toBe(retry);
+
+      failing = false;
+      await click(retry);
+      for (let i = 0; i < 20 && !byTestId('environment-release'); i++) {
+        await settle();
+      }
+      expect(byTestId('environment-failed')).toBeNull();
+      expect(byTestId('environment-release')!.textContent).toBe('py-2026.10');
+      expect(document.activeElement).toBe(byTestId('workspace-environment'));
+    } finally {
+      queryClient.setQueryDefaults(['workspace-environment'], {});
+    }
+  });
+
+  it('keeps Try again, with the focus, while it reads the environment again with retries, and after it fails again', async () => {
+    // The app's retries, shortened, so the read again renders as pending between them
+    queryClient.setQueryDefaults(['workspace-environment'], { retry: 1, retryDelay: 100 });
+    try {
+      const sources = fakeSources();
+      const reading = sources.environment.getMockImplementation()!;
+      let failing = true;
+      sources.environment.mockImplementation(async () => {
+        if (failing) throw new Error('offline');
+        return reading();
+      });
+      await render(sources);
+      await openEnvironments();
+      for (let i = 0; i < 20 && !byTestId('environment-failed'); i++) {
+        await settle();
+      }
+      const retry = byTestId<HTMLButtonElement>('environment-failed-retry')!;
+      retry.focus();
+      await click(retry);
+      // Between the read and its retry
+      expect(byTestId('environment-failed-retry')).toBe(retry);
+      expect(document.activeElement).toBe(retry);
+      for (let i = 0; i < 20 && sources.environment.mock.calls.length < 4; i++) {
+        await settle();
+      }
+      await settle();
+      expect(byTestId('environment-failed-retry')).toBe(retry);
+      expect(document.activeElement).toBe(retry);
+
+      failing = false;
+      await click(retry);
+      for (let i = 0; i < 20 && !byTestId('environment-release'); i++) {
+        await settle();
+      }
+      expect(byTestId('environment-failed')).toBeNull();
+      expect(document.activeElement).toBe(byTestId('workspace-environment'));
+    } finally {
+      queryClient.setQueryDefaults(['workspace-environment'], {});
+    }
+  });
+
   it("isn't there for a backend whose workspace pins none", async () => {
     const sources: Partial<FakeSources> = fakeSources();
     delete sources.environment;
@@ -2251,6 +2829,30 @@ describe("Environments' Python environment", () => {
     expect(byTestId('environment-check')).toBeNull();
   });
 
+  it('says the update meets a need for a release between the pinned one and the update', async () => {
+    const sources = fakeSources();
+    sources.environment.mockResolvedValue({
+      pinned: 'py-2026.10',
+      running: 'py-2026.10',
+      current: 'py-2026.12',
+      update: 'py-2026.12',
+      needs: [
+        { kind: 'library', name: 'rates', source: 'acme', release: 'py-2026.11' },
+        { kind: 'dagboard', name: 'FX', release: 'py-2026.12.1' },
+      ],
+    });
+    await render(sources);
+    await openEnvironments();
+    expect(
+      [...document.querySelectorAll('[data-testid="environment-need"]')].map(
+        (need) => need.textContent
+      )
+    ).toEqual([
+      'Library rates needs py-2026.11. Update the environment to run it as it was made.',
+      'Dagboard FX was made on py-2026.12.1. Reload when the app offers a newer release.',
+    ]);
+  });
+
   it('says why a check failed, and checks again', async () => {
     const sources = fakeSources();
     sources.environment.mockResolvedValue(OLDER);
@@ -2271,6 +2873,75 @@ describe("Environments' Python environment", () => {
     expect(byTestId('environment-checked')!.textContent).toContain(
       'The workspace has no dagboards.'
     );
+  });
+
+  it('says the check as it runs and as it ends, from a status region there from the start', async () => {
+    const sources = fakeSources();
+    sources.environment.mockResolvedValue(OLDER);
+    let finish = () => {};
+    sources.checkEnvironment.mockImplementation(
+      (release) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ release, from: 'py-2026.10', dagboards: [] });
+        })
+    );
+    await render(sources);
+    await openEnvironments();
+    await click(byTestId('environment-check'));
+    const status = byTestId('environment-status')!;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toBe('Recomputing your dagboards on py-2026.11…');
+
+    await act(async () => finish());
+    await settle();
+    expect(byTestId('environment-status')).toBe(status);
+    expect(status.textContent).toBe(
+      'Your dagboards were recomputed on py-2026.11, and compared with their saved results from py-2026.10. Nothing changes until you update.'
+    );
+  });
+
+  it('keeps the focus in the dialog while Try again checks again, and gives it to Update once it has', async () => {
+    const sources = fakeSources();
+    sources.environment.mockResolvedValue(OLDER);
+    sources.checkEnvironment.mockRejectedValueOnce(new Error('The worker stopped'));
+    await render(sources);
+    await openEnvironments();
+    await click(byTestId('environment-check'));
+    expect(document.body.textContent).toContain('The worker stopped');
+
+    let finish = () => {};
+    sources.checkEnvironment.mockImplementationOnce(
+      (release) =>
+        new Promise((resolve) => {
+          finish = () => resolve({ release, dagboards: [] });
+        })
+    );
+    const retry = byTestId('environment-retry')!;
+    act(() => retry.focus());
+    await click(retry);
+    expect(byTestId('environment-checking')).not.toBeNull();
+    expect(document.activeElement).toBe(byTestId('environment-status'));
+
+    await act(async () => finish());
+    await settle();
+    expect(document.activeElement).toBe(byTestId('environment-apply'));
+  });
+
+  it("says, as an alert, why the update couldn't be written", async () => {
+    const sources = fakeSources();
+    sources.environment.mockResolvedValue(OLDER);
+    sources.applyEnvironment.mockRejectedValueOnce(
+      new Error('The lock could not be written')
+    );
+    await render(sources);
+    await openEnvironments();
+    await check();
+    await click(byTestId('environment-apply'));
+    await settle();
+    expect(
+      byTestId('environment-checked')!.querySelector('[role="alert"]')
+        ?.textContent
+    ).toBe('The lock could not be written');
   });
 
   it("says the browser's storage is full when the update can't be written, and keeps the dialog open", async () => {
@@ -2514,9 +3185,13 @@ describe("a read-only source's brick", () => {
     );
     expect(byTestId('save-copy-to')).toBeNull();
     expect(byTestId('copy-brick-code')?.textContent).toBe('Copy code');
+    // A status region, there from the start, says "Copied" for screen readers
+    const status = byTestId('read-only-source-banner')!.querySelector('[role="status"]')!;
+    expect(status.textContent).toBe('');
     await click(byTestId('copy-brick-code'));
     expect(writeText).toHaveBeenCalledWith(code);
     expect(byTestId('copy-brick-code')?.textContent).toBe('Copied');
+    expect(status.textContent).toBe('Copied');
     expect(sources.copyDagboard).not.toHaveBeenCalled();
   });
 });
@@ -2544,6 +3219,24 @@ describe("a pinned brick's code", () => {
     expect(writeText).toHaveBeenCalledWith(code);
   });
 
+  it('says so when the browser refuses the clipboard, and shows the code selected to copy by hand', async () => {
+    const writeText = vi.fn(async () => Promise.reject(new DOMException('Denied', 'NotAllowedError')));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const sources = fakeSources();
+    sources.pinnedCommit.mockResolvedValue({ repo: 'github.com/acme/fx', commit: 'b'.repeat(40) });
+    await render(sources, <PinnedBrickBanner brick={brick} code={code} />);
+
+    await click(byTestId('copy-brick-code'));
+    expect(byTestId('copy-brick-code')?.textContent).toBe('Copy code');
+    expect(byTestId('pinned-brick-banner')!.querySelector('[role="status"]')!.textContent).toBe(
+      "The browser didn't allow copying, so the text is selected for you to copy."
+    );
+    const field = byTestId('copy-fallback') as HTMLTextAreaElement;
+    expect(field.value).toBe(code);
+    expect(document.activeElement).toBe(field);
+    expect(field.selectionEnd - field.selectionStart).toBe(code.length);
+  });
+
   it("offers Edit this brick in edit mode, and names the user's own commit", async () => {
     const sources = fakeSources();
     sources.pinnedCommit.mockResolvedValue({ repo: 'github.com/acme/fx', commit: 'c'.repeat(40), local: true });
@@ -2555,5 +3248,153 @@ describe("a pinned brick's code", () => {
     );
     await click(byTestId('pinned-brick-edit'));
     expect(onEdit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the sources' dialogs' busy buttons", () => {
+  // As Chrome does to a focused button that turns disabled, which jsdom doesn't: the button
+  // blurs, and the focus falls to the page
+  const dropFocus = () =>
+    act(() => {
+      const away = document.body.appendChild(document.createElement('button'));
+      away.focus();
+      away.remove();
+    });
+
+  /**
+   * Presses the button with the focus on it, while its request waits, and lets the browser take
+   * the focus from it. Returns the button.
+   */
+  async function press(id: string) {
+    const pressed = byTestId<HTMLButtonElement>(id)!;
+    pressed.focus();
+    await act(async () => pressed.click());
+    await settle();
+    expect(pressed.disabled).toBe(true);
+    dropFocus();
+    expect(document.activeElement).toBe(document.body);
+    return pressed;
+  }
+
+  // A request that waits until `fail` refuses it with the message
+  function waiting(message: string) {
+    let fail = () => {};
+    const request = () =>
+      new Promise<never>((_resolve, reject) => {
+        fail = () =>
+          reject(
+            new Response(
+              JSON.stringify({ code: Code.FAILED_PRECONDITION, message, details: [] }),
+              { status: 400 }
+            )
+          );
+      });
+    return { request, fail: () => act(async () => fail()) };
+  }
+
+  it('gives Remove back the focus where the removal fails', async () => {
+    const sources = fakeSources([WORKSPACE, RATES]);
+    const { request, fail } = waiting('The folder Rates is busy');
+    sources.remove.mockImplementationOnce(request);
+    await render(sources);
+    await openSources();
+    await openRow('rates');
+    await click(row('rates').querySelector('[data-testid="source-remove"]'));
+
+    const remove = await press('remove-source-confirm');
+    await fail();
+    await settle();
+    expect(byTestId('remove-source-dialog')!.textContent).toContain(
+      'The folder Rates is busy'
+    );
+    expect(document.activeElement).toBe(remove);
+  });
+
+  it('gives Add source back the focus where adding fails', async () => {
+    const sources = fakeSources();
+    const { request, fail } = waiting('The folder Rates is busy');
+    sources.preview.mockImplementationOnce(request);
+    await render(sources);
+    await addSource();
+    await click(byTestId('source-choose-folder'));
+
+    const add = await press('source-add');
+    await fail();
+    await settle();
+    expect(byTestId('source-failed')!.textContent).toContain('The folder Rates is busy');
+    expect(document.activeElement).toBe(add);
+  });
+
+  it("gives the preview's Add anyway back the focus where adding fails", async () => {
+    const sources = fakeSources();
+    sources.preview.mockResolvedValue({
+      title: 'Rates',
+      library: 'rates',
+      access: 'read-write',
+      workspace: 'py-2026.10',
+      blocked: true,
+      differences: [{ kind: 'not-allowed', package: 'seaborn' }],
+    });
+    const { request, fail } = waiting('The folder Rates is busy');
+    sources.add.mockImplementationOnce(request);
+    await render(sources);
+    await addSource();
+    await click(byTestId('source-choose-folder'));
+    await click(byTestId('source-add'));
+
+    const anyway = await press('source-add-anyway');
+    await fail();
+    await settle();
+    expect(byTestId('source-failed')!.textContent).toContain('The folder Rates is busy');
+    expect(document.activeElement).toBe(anyway);
+  });
+  it("gives the environment's Update back the focus where the update fails", async () => {
+    const sources = fakeSources();
+    sources.environment.mockResolvedValue({
+      pinned: 'py-2026.10',
+      running: 'py-2026.10',
+      current: 'py-2026.11',
+      update: 'py-2026.11',
+      needs: [],
+    });
+    sources.checkEnvironment.mockResolvedValue({
+      release: 'py-2026.11',
+      from: 'py-2026.10',
+      dagboards: [],
+    });
+    const { request, fail } = waiting("The workspace's lock is busy");
+    sources.applyEnvironment.mockImplementationOnce(request);
+    await render(sources);
+    await openEnvironments();
+    await click(byTestId('environment-check'));
+    for (let i = 0; i < 20 && !byTestId('environment-checked'); i++) {
+      await settle();
+    }
+
+    const apply = await press('environment-apply');
+    await fail();
+    await settle();
+    expect(document.body.textContent).toContain("The workspace's lock is busy");
+    expect(document.activeElement).toBe(apply);
+  });
+
+  it("gives a read-only source's Save a copy back the focus where the copy fails", async () => {
+    const sources = fakeSources([WORKSPACE, RATES, FX]);
+    sources.copyDagboard.mockResolvedValue({ id: 'FX', pinned: [], data: [] });
+    await render(
+      sources,
+      <ReadOnlySourceBanner source={FX} org="local" copied={{ kind: 'dagboard', id: 'FX' }} />
+    );
+    await click(byTestId('save-copy-to'));
+    const { request, fail } = waiting('The workspace has an FX already');
+    sources.copyDagboard.mockImplementationOnce(request);
+
+    const copy = await press('save-copy-confirm');
+    await fail();
+    await settle();
+    expect(byTestId('save-copy-dialog')!.textContent).toContain(
+      'The workspace has an FX already'
+    );
+    expect(document.activeElement).toBe(copy);
   });
 });

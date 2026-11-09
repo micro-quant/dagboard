@@ -73,6 +73,10 @@ export interface BoxProps {
   role: 'button' | 'group';
   tabIndex: number;
   'data-box-id': string;
+  /** The keys that move the box, where boxes move */
+  'aria-keyshortcuts'?: string;
+  /** How to move the box, where boxes move */
+  'aria-description'?: string;
   onClick: (event: ReactMouseEvent<HTMLElement>) => void;
   onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
   onFocus: (event: ReactFocusEvent<HTMLElement>) => void;

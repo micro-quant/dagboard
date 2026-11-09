@@ -10,6 +10,7 @@ import {
   type TextInputProps,
 } from '@mantine/core';
 import { DatePicker, DatesProvider, TimeInput } from '@mantine/dates';
+import { useMergedRef } from '@mantine/hooks';
 import {
   dateToLocalText,
   fromWallTime,
@@ -21,6 +22,7 @@ import {
 import moment from 'moment';
 
 import { dayFormat, timeFormat, useDatesSettings } from '../i18n/dates.ts';
+import { calendarLabels, useCalendarKeys } from './calendar-keys.ts';
 import CustomButton from './CustomButton.tsx';
 import CustomIcon from './CustomIcon.tsx';
 import CustomTextInput from './CustomTextInput.tsx';
@@ -91,9 +93,6 @@ const CustomDateTime = forwardRef<HTMLInputElement, CustomDateTimeProps>(
       ? initPlaceholder
       : COMMON_DATE_TIME_FORMAT.replace(/ A$/, '').toLowerCase();
     const commonDates = getCommonDates(true, timeZone);
-    // The calendar and time under the field, which the focus may move to without leaving its time
-    const dropdown = useRef<HTMLDivElement>(null);
-
     // The text last sent, which Tab sends as it leaves the field, so its blur doesn't send it again
     const sent = useRef<string | null>(null);
     // The time typed or pasted, once the user is done with it: a time is sent, an emptied field
@@ -116,6 +115,10 @@ const CustomDateTime = forwardRef<HTMLInputElement, CustomDateTimeProps>(
         setTextValue(dateToLocalText(value, COMMON_DATE_TIME_FORMAT, timeZone));
       }
     };
+    // The calendar and time under the field, which the focus may move to without leaving its time
+    const keys = useCalendarKeys({ opened, setOpened, beforeCalendar: commit });
+    const { dropdown } = keys;
+    const fieldRef = useMergedRef(ref, keys.field);
 
     useEffect(() => {
       setTextValue(
@@ -133,10 +136,13 @@ const CustomDateTime = forwardRef<HTMLInputElement, CustomDateTimeProps>(
         }}
         withinPortal
         position="bottom-start"
+        // The calendar's own keys close it, back to the field
+        closeOnEscape={false}
       >
         <Popover.Target>
           <CustomTextInput
-            ref={ref}
+            ref={fieldRef}
+            {...keys.fieldProps}
             readOnly={readOnly}
             placeholder={placeholder}
             label={label}
@@ -152,7 +158,7 @@ const CustomDateTime = forwardRef<HTMLInputElement, CustomDateTimeProps>(
             onFocus={() => {
               if (readOnly) return;
 
-              setOpened(true);
+              if (keys.showsOnFocus()) setOpened(true);
             }}
             // Leaving the field takes what it holds, as Enter does, unless the focus goes to the
             // calendar or the time under it
@@ -165,6 +171,7 @@ const CustomDateTime = forwardRef<HTMLInputElement, CustomDateTimeProps>(
             onKeyDown={(e) => {
               if (readOnly) return;
 
+              if (keys.onFieldKeyDown(e)) return;
               if (e.key == 'Tab' || e.key == 'Enter') {
                 setOpened(false);
                 commit();
@@ -188,7 +195,11 @@ const CustomDateTime = forwardRef<HTMLInputElement, CustomDateTimeProps>(
             {...props}
           />
         </Popover.Target>
-        <Popover.Dropdown ref={dropdown}>
+        <Popover.Dropdown
+          ref={dropdown}
+          onFocus={keys.onDropdownFocus}
+          onKeyDown={keys.onDropdownKeyDown}
+        >
           <Flex align="center" direction="column" gap="md">
             <DatesProvider settings={datesSettings}>
               <DatePicker
@@ -209,6 +220,7 @@ const CustomDateTime = forwardRef<HTMLInputElement, CustomDateTimeProps>(
                   }
                 }}
                 allowDeselect
+                ariaLabels={calendarLabels()}
               />
             </DatesProvider>
 

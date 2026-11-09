@@ -37,7 +37,7 @@ const scalars = (list: string[]): string => (list.length === 1 ? scalar(list[0])
 const container = (name: string, args: string[]): string => (args.length === 0 ? name : `${name}(${args.join(', ')})`);
 
 /** What a declared type is in R, and its tag's type. */
-export interface RType {
+interface RType {
   /** The tag's type, such as `vector(numeric)`. */
   tag: string;
   /** The kind of value it gives, which checker.R's describe() takes. */

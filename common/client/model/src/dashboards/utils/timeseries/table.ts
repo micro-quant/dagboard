@@ -35,12 +35,13 @@ export const notATimeseries = () =>
   );
 
 /**
- * Whether a chart leaves a value out: it's missing, or not a number. NaN arrives as the string
- * 'NaN', as protobuf JSON sends it, so this needs the global isNaN, which reads a string as a
- * number.
+ * Whether a chart leaves a value out: it's missing, not a number, or infinite, which no axis or
+ * color scale can place, so one such value would leave the chart's scale without a range. NaN and
+ * the infinities arrive as the strings 'NaN', 'Infinity' and '-Infinity', as protobuf JSON sends
+ * them, so this needs the global isFinite, which reads a string as a number.
  */
 export function isMissingNumber(value: unknown): boolean {
-  return value == null || isNaN(value as number);
+  return value == null || !isFinite(value as number);
 }
 
 /**

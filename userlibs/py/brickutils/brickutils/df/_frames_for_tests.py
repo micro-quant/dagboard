@@ -15,14 +15,14 @@ def selected_rows() -> pd.DataFrame:
     '''
     Rows that a table widget emits, such as "Selected Values" in stored dagboard 46.
 
-    - The row index is (Date, Ticker). Its Date level is object dtype holding tz-aware UTC
-      timestamps, as the worker delivers it.
+    - The row index is (Date, Ticker). Its Date level is a UTC DatetimeIndex in nanoseconds,
+      as the worker delivers it.
     - Three tickers, one with a dot in its name, and two fields.
     - MSFT is ragged: it has no row on the second date, so its values there are NaN padding.
     '''
     day1, day2 = pd.Timestamp("2024-09-27", tz="UTC"), pd.Timestamp("2024-09-30", tz="UTC")
     index = pd.MultiIndex.from_arrays(
-        [pd.Index([day1, day1, day1, day2, day2, day2], dtype=object),
+        [pd.DatetimeIndex([day1, day1, day1, day2, day2, day2]).as_unit('ns'),
          ["AAPL", "MSFT", "VOD.L", "AAPL", "MSFT", "VOD.L"]],
         names=["Date", "Ticker"])
     return pd.DataFrame({

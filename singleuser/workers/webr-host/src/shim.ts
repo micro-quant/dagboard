@@ -60,7 +60,7 @@ interface ShimScope {
 }
 
 /** Replaces the worker's eval, importScripts, fetch and XMLHttpRequest, as the module's comment says. */
-export function webrWorkerShim(relayType: string): void {
+function webrWorkerShim(relayType: string): void {
   const scope = self as unknown as ShimScope;
   const realImportScripts = scope.importScripts.bind(scope);
   const realFetch = scope.fetch.bind(scope);

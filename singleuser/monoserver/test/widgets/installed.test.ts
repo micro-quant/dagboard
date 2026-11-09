@@ -132,6 +132,15 @@ describe('installed widgets', () => {
     });
   });
 
+  it('installs packages one at a time, so two installed at once never give the registry two widgets of one type', async () => {
+    const { widgets } = setup();
+    const files = await Promise.all([widgetPackage(), widgetPackage({ name: 'other' })].map((pkg) => writePackageFile(pkg)));
+    const results = await Promise.allSettled(files.map((file, i) => widgets.install(file, `${i}.tgz`)));
+    expect(results.map(({ status }) => status)).toEqual(['fulfilled', 'rejected']);
+    expect((results[1] as PromiseRejectedResult).reason).toMatchObject({ code: Code.ALREADY_EXISTS });
+    expect((await widgets.list()).map(({ record }) => record.name)).toEqual(['@acme/candlestick']);
+  });
+
   it('lists a package whose file changed with why, and leaves it out of the catalogue', async () => {
     const { store, widgets } = setup();
     await widgets.install(await writePackageFile(widgetPackage()), 'candlestick.tgz');

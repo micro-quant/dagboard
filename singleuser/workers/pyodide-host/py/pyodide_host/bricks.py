@@ -5,7 +5,8 @@ importer, where runner.compute finds it."""
 
 import importlib
 import importlib.util
-from importlib.machinery import ModuleSpec
+import sys
+from importlib.machinery import ExtensionFileLoader, ModuleSpec
 from typing import Any
 
 import faasd_pb2
@@ -46,9 +47,11 @@ def answer(method: str, body: Any) -> Answer:
     as SystemExit. A brick's call that runs out of memory outside the brick's code, reading its
     inputs or writing its result, is RESOURCE_EXHAUSTED, saying so: rather than UNAVAILABLE,
     the brick doesn't run again in another worker, where it would fail the same. A brick's own
-    error is no failure: it comes back in the FunctionResponse, a MemoryError in its code too."""
+    error is no failure: it comes back in the FunctionResponse, a MemoryError in its code too.
+    A call that the monoserver interrupts forgets the modules it imported (_forget_imports)."""
     if method not in (COMPUTE, COMPUTE_TMP_FN, EXTRACT_TMP_FN_METADATA, VALIDATE_SYNTAX):
         return UNIMPLEMENTED, f"{method} is not served"
+    imported = set(sys.modules)
     try:
         return OK, _answer(method, bytes_of(body))
     except MissingFunction as err:
@@ -59,7 +62,32 @@ def answer(method: str, body: Any) -> Answer:
         return INTERNAL, str(err) or named(err)
     except BaseException as err:
         # such as SystemExit, or KeyboardInterrupt when the monoserver interrupts the brick
+        if isinstance(err, KeyboardInterrupt):
+            _forget_imports(imported)
         return INTERNAL, named(err)
+
+
+def _forget_imports(kept: set[str]) -> None:
+    """Forgets the modules imported since sys.modules held `kept`, after a call that the monoserver
+    interrupted, which may have stopped in the middle of an import. Python then forgets the module it
+    stopped in, but not those it imported before that: a package's __init__ that ran again would find
+    them, and fail, as scipy.ndimage does reading the name its submodule's first import binds. So the
+    next import of any of them runs it again, and a library brick among them is imported again on
+    its next call. Extension and built-in modules stay, since some, such as numpy's, can't be loaded
+    twice, and their parent's next import finds them as Python's would; so do the modules that no
+    import made, which have no spec, as a package can put in sys.modules."""
+    for name in set(sys.modules) - kept:
+        module = sys.modules.get(name)
+        spec = getattr(module, "__spec__", None)
+        if spec is None or isinstance(spec.loader, ExtensionFileLoader) or spec.origin == "built-in":
+            continue
+        del sys.modules[name]
+        if is_imported(name):
+            importer.delete_function(name)
+        parent, _, child = name.rpartition(".")
+        if parent in kept and getattr(sys.modules.get(parent), child, None) is module:
+            # Else `from <parent> import <child>` would give the module forgotten
+            delattr(sys.modules[parent], child)
 
 
 def is_imported(function_id: str) -> bool:

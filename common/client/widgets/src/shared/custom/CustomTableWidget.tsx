@@ -6,6 +6,7 @@ import { TableVirtuoso } from 'react-virtuoso';
 
 import { useChartLook } from '../chart-theme.ts';
 import { useInReport } from '../report-layout.ts';
+import { useWidgetTitleId } from '../widget-title.ts';
 import { PrintTable } from './PrintTable.tsx';
 import { useTableStyles } from './table-widget/table-styles.ts';
 import type {
@@ -55,6 +56,8 @@ export default function Table({
 }: TableProps) {
   const look = useChartLook();
   const inReport = useInReport();
+  // Its grid is named by its widget's title, so that a screen reader says which widget's it is
+  const titleId = useWidgetTitleId();
   // Its times are in the chosen time zone
   useLocaleChoice();
   const { classes, cx } = useTableStyles();
@@ -146,6 +149,7 @@ export default function Table({
     rowCount,
     columnCount: shownColumns.length,
     multiselectable: onSelect ? selectionType !== 'cell' : undefined,
+    labelledBy: titleId,
   });
 
   // The table scrolls in the app's ScrollArea rather than with the browser's scrollbars:

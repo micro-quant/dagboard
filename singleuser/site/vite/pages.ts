@@ -69,7 +69,7 @@ export const isSitePath = (path: string): boolean =>
 export { DOCS };
 
 /** The app's docs, one HTML file per page, which the site's docs pages show. */
-export const APP_DOCS = fileURLToPath(new URL('../../client/app/src/docs/', import.meta.url));
+const APP_DOCS = fileURLToPath(new URL('../../client/app/src/docs/', import.meta.url));
 
 /**
  * The legal pages, in the footer's order, each at `/legal/<path>/` with microQuant's Termly-hosted document
@@ -184,8 +184,9 @@ export function docsMenu(page: string): string {
 
 /**
  * The site's attributes for a link of the docs: another page at its `/docs/` path, a legal page at
- * its own, and the app's pages and what it opens, such as Settings, in the app at `/`, but for the
- * app's path of a page the site has, the gallery, which is the page's.
+ * its own, and the app's pages in the app, but for the app's path of a page the site has, the
+ * gallery, which is the page's. A Settings section opens in the app at `/?settings=<id>`, as the
+ * link names it, and what no address opens, such as Make, at the app's home page.
  */
 export const siteLink: LinkAttributes = (link) => {
   switch (link.kind) {
@@ -197,8 +198,10 @@ export const siteLink: LinkAttributes = (link) => {
       if (legal !== YOUR_DATA.path && !LEGAL.some(({ path }) => path === legal)) throw new Error(`no legal page ${link.path}`);
       return `href="/legal/${legal}/"`;
     }
-    case 'action':
-      return 'href="/"';
+    case 'action': {
+      const section = /^settings\/([a-z-]+)$/.exec(link.action)?.[1];
+      return section === undefined ? 'href="/"' : `href="/?settings=${section}"`;
+    }
     case 'out':
       return `href="${escape(link.href)}"`;
   }

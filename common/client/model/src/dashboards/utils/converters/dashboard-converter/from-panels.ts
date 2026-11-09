@@ -26,7 +26,7 @@ export interface WidgetEntries {
 }
 
 /** A dagboard's panels as studio holds them, and the widget entries they list. */
-export interface Panels {
+interface Panels {
   /** The widgets of the dagboard's own input panel. */
   inputWidgetIds: number[];
   tabIds: string[];

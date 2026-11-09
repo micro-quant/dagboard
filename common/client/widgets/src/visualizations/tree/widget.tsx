@@ -15,6 +15,7 @@ import type {
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
 import { cellLabel } from '../../shared/utils/cell-label.ts';
+import { useWidgetTitleId } from '../../shared/widget-title.ts';
 import type { TreeVizWidgetProps } from './config.ts';
 import classes from './widget.module.css';
 
@@ -117,8 +118,12 @@ export default function TreeWidget({
     selectNode(dataValue);
   };
 
+  // A tree needs a name: the widget's title, so that a screen reader says which widget's it is
+  const titleId = useWidgetTitleId();
+
   return (
     <Tree
+      aria-labelledby={titleId}
       data={treeData}
       tree={tree}
       classNames={classes}

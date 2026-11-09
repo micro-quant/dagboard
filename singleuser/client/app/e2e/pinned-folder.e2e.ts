@@ -4,9 +4,10 @@
 // in the app with a brick of the workspace, exported, moves onto the same brick in a repo on a fake
 // GitHub, which pins its commit, and the workspace comes back with it in another context, from a
 // repo of its own fake GitHub that holds that backup's files.
-// Kept in a folder, the workspace carries the commit's git objects there, and another context, whose
-// GitHub answers nothing, keeps its workspace in a copy of that folder and computes the dagboard
-// with the commit's code. The fixtures check that no request leaves the origin.
+// Kept in a folder, the workspace carries only the commit's pin there, in its lock, and no library's
+// code. Another context, whose GitHub answers only the library's repo, keeps its workspace in a
+// copy of that folder, fetches the commit from that repo, and computes the dagboard with its code.
+// The fixtures check that no request leaves the origin.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { EXPORT_BUNDLE, IMPORT_BUNDLE } from '@microquant/contracts/bundles';
@@ -27,7 +28,6 @@ const COMMIT = 'e2e5'.repeat(10);
 const PINNED = `${REPO}@${COMMIT}/fx.shout`;
 // One line, since Monaco indents what's typed after a colon
 const SHOUT = 'def handle(txt: str) -> str: return txt.upper() + "!"';
-const PACK = '.dagboard/git/pinned.pack';
 const LOCK = '.dagboard/lock.json';
 const DAGBOARD = { org: '_root', name: '_private', objectType: 'mq.dagboard.Dagboard' };
 const blobSha = (bytes: Uint8Array) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
@@ -42,20 +42,34 @@ const pickFolder = (name: string) => {
 /** The token of the fake GitHub that holds the repo a workspace comes back from. */
 const TOKEN = 'e2e-token-of-ada-for-the-workspace-repo';
 
+/** How GitHub answers a request for the library's repo, as a fetch does. */
+type LibraryRepo = (url: string) => Promise<Response>;
+
 /**
  * A context whose GitHub answers nothing, with the requests it was sent; with `kept`, but for
- * WORKSPACE_REPO there, which the workspace can be kept in.
+ * WORKSPACE_REPO there, which the workspace can be kept in, and with `library`, but for the
+ * library's repo, whose requests it records apart, in `fetched`.
  */
-async function offline(newContext: (options?: object) => Promise<import('@playwright/test').BrowserContext>, fakeHosts: FakeHosts, kept?: FakeGitHub) {
+async function offline(
+  newContext: (options?: object) => Promise<import('@playwright/test').BrowserContext>, fakeHosts: FakeHosts, kept?: FakeGitHub, library?: LibraryRepo,
+) {
   const asked: string[] = [];
-  const context = await newContext(await fakeHosts(GIT_HOSTS, (url, request, sent) => {
+  const fetched: string[] = [];
+  const context = await newContext(await fakeHosts(GIT_HOSTS, async (url, request, sent) => {
     const { href } = url;
     if (kept !== undefined && href.startsWith(`${GIT_HOSTS[0]}/repos/${WORKSPACE_REPO}`)) return repoAnswer(kept, url, request, sent);
+    if (library !== undefined && (href.startsWith(`${GIT_HOSTS[0]}/repos/ada/rates`) || href.startsWith(`${GIT_HOSTS[1]}/ada/rates/`))) {
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-expose-headers': '*' };
+      if (request.method === 'OPTIONS') return { status: 204, headers: cors, body: '' };
+      fetched.push(href);
+      const answer = await library(href);
+      return { status: answer.status, headers: { ...cors, ...Object.fromEntries(answer.headers) }, body: Buffer.from(await answer.arrayBuffer()) };
+    }
     asked.push(href);
     return { status: 503, headers: { 'access-control-allow-origin': '*' }, body: 'GitHub is out of reach' };
   }));
   await context.addInitScript(pickFolder, FOLDER);
-  return { page: await context.newPage(), asked };
+  return { page: await context.newPage(), asked, fetched };
 }
 
 /** The files of the picker's folder, by path. */
@@ -95,9 +109,10 @@ function writeToFolder(page: Page, files: [string, number[]][]): Promise<void> {
 /**
  * The backup, moved onto the repo's brick: the monoserver, in Node, imports it, adds ada/rates from
  * a fake GitHub whose main branch holds the workspace's brick as `fx/shout.py`, with its metadata,
- * saves the dagboard on that brick, which pins its commit, and exports the workspace again.
+ * saves the dagboard on that brick, which pins its commit, and exports the workspace again. With
+ * the export, how that GitHub answers for ada/rates.
  */
-async function pinnedBackup(backup: Uint8Array): Promise<Uint8Array> {
+async function pinnedBackup(backup: Uint8Array): Promise<{ backup: Uint8Array; library: LibraryRepo }> {
   const exported = unzipSync(backup);
   const files = new Map([
     ['pyproject.toml', encoded(pyprojectText('rates'))],
@@ -111,7 +126,7 @@ async function pinnedBackup(backup: Uint8Array): Promise<Uint8Array> {
     const bytes = url.startsWith(raw) ? files.get(url.slice(raw.length)) : undefined;
     if (bytes !== undefined) return new Response(bytes.slice(), { headers: { 'content-length': String(bytes.length) } });
     if (url === api) return json({ default_branch: 'main' });
-    if (url === `${api}/commits/main`) return new Response(COMMIT);
+    if (url === `${api}/commits/main` || url === `${api}/commits/${COMMIT}`) return new Response(COMMIT);
     if (url === `${api}/git/trees/${COMMIT}?recursive=1`) {
       return json({ truncated: false, tree: [...files].map(([path, bytes]) => ({ path, type: 'blob', mode: '100644', sha: blobSha(bytes), size: bytes.length })) });
     }
@@ -132,13 +147,13 @@ async function pinnedBackup(backup: Uint8Array): Promise<Uint8Array> {
       if (node.function?.functionId === '_private/shout') node.function.functionId = `${REPO}/fx.shout`;
     }
     await call('mq.object_store.SimpleObjectStore/PutObject', { bucket: DAGBOARD, objectId: 'Shouting', object });
-    return (await call(EXPORT_BUNDLE, {})) as Uint8Array;
+    return { backup: (await call(EXPORT_BUNDLE, {})) as Uint8Array, library: fetch };
   } finally {
     store.close();
   }
 }
 
-test("in Chromium, a dagboard's pinned commit goes with the workspace's folder, and computes in another context that opens it with GitHub out of reach", async ({ newContext, fakeHosts, browserName }, testInfo) => {
+test("in Chromium, a dagboard's pinned commit goes with the workspace's folder as its lock's pin, and computes in another context that fetches it from its repo", async ({ newContext, fakeHosts, browserName }, testInfo) => {
   test.skip(browserName !== 'chromium', "Only Chromium's windows can pick a folder");
   const first = await offline(newContext, fakeHosts);
   let page = first.page;
@@ -196,7 +211,7 @@ test("in Chromium, a dagboard's pinned commit goes with the workspace's folder, 
   await page.goto('/dagboards');
   const download = testInfo.outputPath('workspace.zip');
   await (await downloadData(page)).saveAs(download);
-  const backup = await pinnedBackup(new Uint8Array(readFileSync(download)));
+  const { backup, library } = await pinnedBackup(new Uint8Array(readFileSync(download)));
   // in another context, whose GitHub answers nothing but the repo that holds the backup's files
   const kept = new FakeGitHub();
   kept.token = TOKEN;
@@ -204,7 +219,7 @@ test("in Chromium, a dagboard's pinned commit goes with the workspace's folder, 
   page = restored.page;
   await restoreFromRepo(page, kept, unzipSync(backup), TOKEN);
 
-  // Kept in a folder, which carries the commit's git objects, with its tree in the lock
+  // Kept in a folder, whose lock pins the commit, and which carries no library's code
   await openSettings(page, 'sidebar');
   await chooseStorage(page, 'Folder on this device');
   await page.getByRole('button', { name: 'Choose folder' }).click();
@@ -213,14 +228,15 @@ test("in Chromium, a dagboard's pinned commit goes with the workspace's folder, 
   await expect(page.getByTestId('storage-folder')).toContainText('Last synced');
   const files = await folderFiles(page);
   const file = (path: string) => new TextDecoder().decode(new Uint8Array(files.find(([name]) => name === path)![1]));
-  expect(files.map(([path]) => path)).toEqual(expect.arrayContaining(['dagboards/Shouting.dgb', PACK]));
+  expect(files.map(([path]) => path)).toContain('dagboards/Shouting.dgb');
+  expect(files.map(([path]) => path).filter((path) => path.startsWith('.dagboard/git/'))).toEqual([]);
   // Its dagboard names the brick by its library, which the lock gives the commit
   expect(file('dagboards/Shouting.dgb')).toContain('"rates/fx.shout"');
   expect(file('dagboards/Shouting.dgb')).not.toContain(PINNED);
-  expect(JSON.parse(file(LOCK)).commits).toEqual([{ repo: REPO, commit: COMMIT, tree: expect.stringMatching(/^[0-9a-f]{40}$/), library: 'rates' }]);
+  expect(JSON.parse(file(LOCK)).commits).toEqual([{ repo: REPO, commit: COMMIT, library: 'rates' }]);
 
-  // Another context, whose GitHub answers nothing too, keeps its workspace in a copy of the folder
-  const second = await offline(newContext, fakeHosts);
+  // Another context, whose GitHub answers only the library's repo, keeps its workspace in a copy of the folder
+  const second = await offline(newContext, fakeHosts, undefined, library);
   const other = second.page;
   await other.goto('/dagboards');
   await writeToFolder(other, files);
@@ -231,7 +247,7 @@ test("in Chromium, a dagboard's pinned commit goes with the workspace's folder, 
   await expect(other.getByTestId('storage-folder')).toContainText('Last synced');
   await other.keyboard.press('Escape');
 
-  // The dagboard computes there with the commit's code, which nothing read from GitHub
+  // The dagboard computes there with the commit's code, fetched from the library's repo at that commit
   await other.goto('/dagboards/Shouting');
   const words = other.getByRole('textbox', { name: 'Words' });
   await words.fill('again');
@@ -240,4 +256,5 @@ test("in Chromium, a dagboard's pinned commit goes with the workspace's folder, 
   expect(first.asked).toEqual([]);
   expect(restored.asked).toEqual([]);
   expect(second.asked).toEqual([]);
+  expect(second.fetched.length).toBeGreaterThan(0);
 });

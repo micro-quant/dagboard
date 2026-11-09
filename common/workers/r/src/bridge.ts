@@ -16,7 +16,11 @@ import type { RLibrary } from './library.ts';
 import { type RData, rList, toR } from './wire.ts';
 
 /** R/'s files, in the order they load. */
-export const R_FILES = ['json.R', 'types.R', 'decode.R', 'encode.R', 'run.R'] as const;
+export const R_FILES = [
+  'json.R', 'types.R', 'decode.R',
+  'encode.R', 'encode-array.R', 'encode-index.R', 'encode-series.R', 'encode-dataframe.R', 'encode-multimap.R',
+  'run.R', 'brick.R', 'describe.R', 'syntax.R', 'log.R', 'environment.R', 'compute.R', 'library.R',
+] as const;
 
 /** What the bridge needs of a webR session, which webR's `WebR` gives. */
 export interface RSession {

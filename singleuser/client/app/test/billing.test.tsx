@@ -17,7 +17,7 @@
 // - while billing is off, the service answers 404 and no price or checkout shows;
 // - without the withdrawal document, or sign-in, nothing is offered.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar } from './app.tsx';
+import { blurWhenDisabled, click, closeApp, eventually, find, openApp, openSettingsFromSidebar, press } from './app.tsx';
 import type { AccountAuth, Session } from '../src/account/types.ts';
 import type { LegalDocument } from '../src/legal.ts';
 
@@ -171,6 +171,15 @@ const signedIn = () => {
   localStorage.setItem(SIGNED_IN_KEY, '1');
 };
 const individual = () => find('[data-tier="individual"]');
+/** Has the account service refuse the requests to `path` from now on. */
+const refuse = (path: string) => {
+  const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+  vi.mocked(globalThis.fetch).mockImplementation(async (input, init) =>
+    new URL(input instanceof Request ? input.url : String(input), location.href).pathname === path
+      ? Response.json({ error: "Billing isn't answering" }, { status: 502 })
+      : answer(input, init),
+  );
+};
 const button = async (within: Element, text: string) =>
   eventually(() => {
     const found = [...within.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(text));
@@ -323,6 +332,31 @@ describe('the plan in Settings → Account', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  it('gives Manage billing and Subscribe back the focus that the browser took from them where they fail', async () => {
+    signedIn();
+    plan = { ...PLUS, state: 'CANCELLED' };
+    await openApp('/');
+    await openSettingsFromSidebar('account');
+    const panel = await find('[data-testid="billing-plan"]');
+    await eventually(() => expect(panel.textContent).toContain('Ended'));
+    const blurred = blurWhenDisabled();
+
+    const manage = await find('[data-testid="billing-portal"]', 'Manage billing');
+    refuse('/v1/billing/portal');
+    await press(manage);
+    await eventually(() => expect(panel.querySelector('[data-testid="billing-error"]')).not.toBeNull());
+    expect(blurred()).toBe(1);
+    await eventually(() => expect(document.activeElement).toBe(manage));
+
+    const subscribe = await button(panel, 'Subscribe to Plus');
+    refuse('/v1/billing/checkout');
+    await press(subscribe);
+    await eventually(() => expect(panel.querySelector('[data-testid="billing-subscribe"] [data-testid="billing-error"]')).not.toBeNull());
+    expect(blurred()).toBe(2);
+    await eventually(() => expect(document.activeElement).toBe(subscribe));
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it('offers no checkout while billing is off', async () => {
     signedIn();
     off = true;
@@ -389,6 +423,23 @@ describe('the wallet and the credit packs', () => {
     });
     // The banked credits before it, which the return waits to rise above
     expect(JSON.parse(sessionStorage.getItem(CHECKOUT_KEY)!)).toEqual({ kind: 'pack', banked: 20 });
+  });
+
+  it("gives a pack's Buy back the focus that the browser took from it where the checkout fails", async () => {
+    signedIn();
+    plan = PLUS;
+    allowance = 1200;
+    await openApp('/');
+    await openSettingsFromSidebar('account');
+    const panel = await find('[data-testid="billing-plan"]');
+    const buy = await button(panel, 'Buy 500 credits');
+    const blurred = blurWhenDisabled();
+    refuse('/v1/billing/checkout');
+    await press(buy);
+    await eventually(() => expect(panel.querySelector('[data-testid="billing-packs"] [data-testid="billing-error"]')).not.toBeNull());
+    expect(blurred()).toBe(1);
+    await eventually(() => expect(document.activeElement).toBe(buy));
+    expect(assign).not.toHaveBeenCalled();
   });
 
   it('prices the packs in dollars, before tax, where the buyer pays in dollars', async () => {

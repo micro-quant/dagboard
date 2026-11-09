@@ -2,11 +2,15 @@
 wire's fields, how the type of a value or of a list of values is found, and which values are
 missing."""
 
+from __future__ import annotations
+
 import collections.abc
 import datetime
 import logging
 import math
 import typing
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any
 
 import numpy
 import pandas
@@ -100,7 +104,8 @@ SCALAR_FIELD_TYPE = {
 }
 
 
-def is_timestamp(scalar_type):
+def is_timestamp(scalar_type: int | None) -> bool:
+    """Whether scalar_type is one of the times that go as a protobuf Timestamp."""
     return scalar_type in (
         tspb.ScalarType.TIMESTAMP,
         tspb.ScalarType.DATETIME,
@@ -110,8 +115,9 @@ def is_timestamp(scalar_type):
 
 
 def tsobj_scalar_type(
-    pbobj: typing.Union[wtpb.Scalar, wtpb.Array, wtpb.MultiMap],
-) -> tspb.ScalarType:
+    pbobj: wtpb.Scalar | wtpb.Array | wtpb.MultiMap | None,
+) -> int | None:
+    """The scalar type of the field a wire Scalar, Array or MultiMap holds its values in."""
     if pbobj is None:
         return None
     field = pbobj.WhichOneof("union")
@@ -121,7 +127,8 @@ def tsobj_scalar_type(
 # A value's own scalar type
 
 
-def get_scalar_type(obj):
+def get_scalar_type(obj: Any) -> int | None:
+    """A value's own scalar type, by its class, or None for a value the wire has none for."""
     st = SCALAR_FIELD_TYPE.get(type(obj))
     if st is not None:
         return st
@@ -140,7 +147,7 @@ def get_scalar_type(obj):
     return None
 
 
-def numpy_scalar_type(obj):
+def numpy_scalar_type(obj: numpy.generic) -> int | None:
     """A numpy scalar's type by its kind, since numpy has two classes for some sizes and
     the names in SCALAR_FIELD_TYPE are aliases of one of them: intc next to int32 in
     Pyodide, longlong next to int64 and longdouble on x86_64"""
@@ -154,13 +161,15 @@ def numpy_scalar_type(obj):
     return None
 
 
-def is_bytes(obj):
+def is_bytes(obj: Any) -> bool:
+    """Whether obj is a container of bytes with a type: none is, for now."""
     # TODO find a container for bytes with type_url and value
     # List and Tuple are not ok
     return False
 
 
-def infer_scalar_type(obj) -> tspb.ScalarType:
+def infer_scalar_type(obj: Any) -> int | None:
+    """A value's scalar type, or None for None and for a value the wire has no type for."""
     if obj is None:
         return None
     return get_scalar_type(obj)
@@ -169,7 +178,8 @@ def infer_scalar_type(obj) -> tspb.ScalarType:
 # The scalar type of many values
 
 
-def infer_map_type(objs) -> tspb.ScalarType:
+def infer_map_type(objs: Any) -> int | None:
+    """The scalar type of a dict's values, or None when they have none or its keys aren't text."""
     if map is None or not isinstance(objs, (dict, typing.Mapping)) or len(objs) == 0:
         return None
     vtype = infer_array_type(list(objs.values()))
@@ -181,7 +191,8 @@ def infer_map_type(objs) -> tspb.ScalarType:
     return vtype
 
 
-def infer_array_type(objs: typing.Iterable) -> tspb.ScalarType:
+def infer_array_type(objs: Iterable[Any] | None) -> int | None:
+    """The one scalar type of many values, leaving out the missing ones, or None if they have none."""
     typed, nans = present_objs(objs)
     if not typed:
         log.debug("Cannot infer type of empty array or array of None")
@@ -204,7 +215,7 @@ def infer_array_type(objs: typing.Iterable) -> tspb.ScalarType:
     return st
 
 
-def ensure_consistent_objs(objs):
+def ensure_consistent_objs(objs: Iterable[Any] | None) -> tuple[Any, bool | None]:
     """Returns the first non null object and whether the set of objects has consistent types
     If objs is empty or contains only nulls, then None is returned. None, pandas.NA and NaT
     are nulls, and so is NaN among objects of another type, as pandas marks a missing one.
@@ -215,7 +226,7 @@ def ensure_consistent_objs(objs):
     return typed[0], len(set(map(type, typed))) == 1
 
 
-def present_objs(objs):
+def present_objs(objs: Iterable[Any] | None) -> tuple[list[Any], bool]:
     """The objects that aren't nulls, as ensure_consistent_objs counts them, and whether a
     NaN was left out among them"""
     if objs is None or not isinstance(objs, collections.abc.Iterable) or len(objs) == 0:
@@ -230,7 +241,9 @@ def present_objs(objs):
     return typed, bool(skip & nans)
 
 
-def get_series_value_type(series, force_object_to_str=False):
+def get_series_value_type(
+    series: pandas.Series | pandas.Index, force_object_to_str: bool = False
+) -> int | None:
     """
     force_object_to_str: if True, object dtype will be converted to string
             we do this b/c pandas series.index.dtype for str is 'object' and our schema doesn't support any other values whereby 'object' would be a valid type
@@ -248,7 +261,12 @@ def get_series_value_type(series, force_object_to_str=False):
     return value_type
 
 
-def read_scalar_type(declared, wire, floats, masked=()):
+def read_scalar_type(
+    declared: int | None,
+    wire: int | None,
+    floats: Callable[[], Iterable[Any]],
+    masked: Iterable[int] = (),
+) -> int | None:
     """The scalar type to read a wire's values as, from the type declared and the wire's own.
 
     A value can come in another field than the declared type's, as an API caller, a model's
@@ -278,7 +296,7 @@ def read_scalar_type(declared, wire, floats, masked=()):
 # Missing values
 
 
-def null_positions(values):
+def null_positions(values: Sequence[Any]) -> list[int]:
     """The positions of the elements pandas.isna finds missing, which include every null
     and NaN that is_null and is_nan find. Vectorised, as checking each element in Python is
     slow."""
@@ -286,18 +304,19 @@ def null_positions(values):
     return [int(i) for i in numpy.flatnonzero(pandas.isna(objs))]
 
 
-def is_null(obj):
+def is_null(obj: Any) -> bool:
     """Whether obj is a missing element of any type: None, pandas.NA or NaT"""
     if obj is None or obj is pandas.NA or obj is pandas.NaT:
         return True
     return isinstance(obj, numpy.datetime64) and bool(numpy.isnat(obj))
 
 
-def is_nan(obj):
+def is_nan(obj: Any) -> bool:
+    """Whether obj is a float NaN, Python's or numpy's."""
     return isinstance(obj, (float, numpy.floating)) and math.isnan(obj)
 
 
-def is_missing(obj, scalar_type):
+def is_missing(obj: Any, scalar_type: int | None) -> bool:
     """Whether an element of an array of scalar_type goes in the null mask. NaN is a value
     in floats, and a missing element of any other type, as pandas marks one."""
     if is_null(obj):

@@ -26,7 +26,7 @@ npm run conformance --workspace @microquant/conformance -- [options] [<fixture n
   --vectors <set>          run the engine or encoder vectors instead: see below
 ```
 
-With fixture numbers, only those run, as with `test.sh`'s further arguments. Relative paths are taken from where `npm` was run. It logs to stderr as `test.sh` does, ends with the same summary line, and exits with 1 when a fixture fails (2 for bad arguments).
+With fixture numbers, only those run, as with `test.sh`'s further arguments, and a number with no fixture fails. Relative paths are taken from where `npm` was run. It logs to stderr as `test.sh` does, ends with the same summary line, and exits with 1 when a fixture fails (2 for bad arguments).
 The bridge-core targets answer only the encoder vectors' calls: the fixtures run against the monoserver, in its tests, and against the multi-user stack.
 
 ## What it checks

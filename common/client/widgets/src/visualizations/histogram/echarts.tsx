@@ -18,6 +18,7 @@ import { useChartLook, type ChartLook } from '../../shared/chart-theme.ts';
 import EChart from '../../shared/custom/EChart.tsx';
 import { darken } from '../../shared/utils/colors-util.ts';
 import { baseOption, valueAxis } from '../../shared/utils/echarts-option.ts';
+import { describeHistogram } from '../../shared/utils/histogram-description.ts';
 import {
   axisTitleOf,
   yAxesOf,
@@ -55,7 +56,7 @@ interface HistogramData {
   /** Each bin's label: where it starts in each series, joined by a slash. */
   labels: string[];
   /** Each series' count of values in each bin. */
-  bars: { name: string; counts: number[] }[];
+  bars: { name: string; labels: string[]; counts: number[] }[];
   /** Each series' kernel density estimate, scaled to add up to 1. */
   densities: Curve[];
   /** Each series' normal distribution. */
@@ -104,7 +105,7 @@ export function histogramData(
         ? `${data.labels[bin]}/${label}`
         : label;
     });
-    data.bars.push({ name, counts });
+    data.bars.push({ name, labels, counts });
     if (showDensity)
       data.densities.push({
         name,
@@ -158,6 +159,8 @@ export function histogramOption(
   );
   return {
     ...baseOption(),
+    // Its own, of its bins, as ECharts' would read each bin's index and each curve's points
+    aria: { enabled: true, label: { description: describeHistogram(bars) } },
     grid: { left: 8, right: 8, top: 16, bottom: 8 },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
     xAxis: [

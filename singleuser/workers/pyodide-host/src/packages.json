@@ -25,11 +25,11 @@
   },
   {
     "name": "microquant-brickutils",
-    "version": "1.4.3"
+    "version": "1.4.8"
   },
   {
     "name": "microquant-examples",
-    "version": "1.4.3"
+    "version": "1.4.8"
   },
   {
     "name": "networkx",

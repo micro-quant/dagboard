@@ -13,6 +13,7 @@ import { Alert, Anchor, Button, Group, PasswordInput, Stack, Text, TextInput } f
 import { t } from '@microquant/model/core/i18n/locale';
 import type { SettingsSection } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { lazyPart } from '@microquant/ui-core/core/common/lazy-part.tsx';
+import { useBusyFocus } from '@microquant/ui-core/core/hooks/useBusyFocus.ts';
 import { pathOpeningSettings } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { SectionIntro, SettingsGroup } from '@microquant/ui-core/core/user-settings/SettingsParts.tsx';
 import { useRouterState } from '@tanstack/react-router';
@@ -53,6 +54,9 @@ function AccountForm({ config }: { config: AccountConfig }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  // Sign out, and the form's buttons, which the browser takes the focus from while they're busy
+  const signOutRef = useBusyFocus(busy);
+  const formRef = useBusyFocus<HTMLFormElement>(busy);
   const [error, setError] = useState<string>();
   const [sent, setSent] = useState(false);
   // What the section says once it signed out for the subscriber, such as after deleting the account
@@ -277,7 +281,7 @@ function AccountForm({ config }: { config: AccountConfig }) {
                 }}
               />
             )}
-            <Button size="xs" variant="default" loading={busy} onClick={() => void signOut()}>
+            <Button ref={signOutRef} size="xs" variant="default" loading={busy} onClick={() => void signOut()}>
               {t('Sign out')}
             </Button>
           </Stack>
@@ -291,7 +295,7 @@ function AccountForm({ config }: { config: AccountConfig }) {
             </Button>
           </SettingsGroup>
           <SettingsGroup>
-            <form onSubmit={(event) => void withEmail(false)(event)}>
+            <form ref={formRef} onSubmit={(event) => void withEmail(false)(event)}>
               <Stack gap="xs">
                 <TextInput label={t('Email')} type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.currentTarget.value)} />
                 <PasswordInput

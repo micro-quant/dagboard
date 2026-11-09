@@ -16,7 +16,7 @@ import type { Session } from './types.ts';
 const groundName = (ground: SuspensionGround): string => (ground === 'LAW' ? t('The law') : t('The terms or acceptable use policy'));
 
 /** The suspension of the subscriber's managed AI, or null while there's none or it can't be read. */
-export async function aiSuspension(config: AccountConfig, session: Session, get: typeof fetch = fetch): Promise<ManagedSuspension | null> {
+async function aiSuspension(config: AccountConfig, session: Session, get: typeof fetch = fetch): Promise<ManagedSuspension | null> {
   const answer = await accountFetch(config, session, MANAGED_CREDITS_PATH, {}, get);
   if (!answer.ok) return null;
   const body = (await answer.json().catch(() => undefined)) as { suspension?: unknown } | undefined;

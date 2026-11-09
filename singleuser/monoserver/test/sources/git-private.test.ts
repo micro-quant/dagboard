@@ -266,4 +266,21 @@ describe('a private repo as a git source', () => {
     expect(err.code).toBe(Code.UNAUTHENTICATED);
     expect(err.message).toBe('github.com refused your token: it may be wrong or expired. Give a new one.');
   });
+
+  it('asks for its token in place once the window gives none, as after a reload, or one GitHub refuses', async () => {
+    const w = world({ token: TOKEN });
+    await add(w.client);
+    expect((await list(w.client))[1]?.status).not.toHaveProperty('askToken');
+
+    // Another tab, as after a reload that forgot the token: the commit opens from the git objects
+    delete w.held.token;
+    expect((await list(w.again()))[1]).toMatchObject({ namespace: NAMESPACE, access: 'read-only', status: { askToken: { host: 'github.com', to: 'read' } } });
+
+    w.held.token = TOKEN;
+    w.accepted.token = 'github-token-2';
+    expect((await list(w.again()))[1]?.status.askToken).toEqual({ host: 'github.com', to: 'read', refused: true });
+
+    w.accepted.token = TOKEN;
+    expect((await list(w.again()))[1]?.status).not.toHaveProperty('askToken');
+  });
 });

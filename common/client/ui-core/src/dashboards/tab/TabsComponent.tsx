@@ -1,12 +1,17 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { memo, useEffect, useLayoutEffect, useState } from 'react';
-import { ActionIcon, Menu, Space, Tabs, Text } from '@mantine/core';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ActionIcon, Menu, rem, Space, Tabs, Text } from '@mantine/core';
 import { createStyles } from '@mantine/emotion';
 import { useHotkeys } from '@mantine/hooks';
 import { modals, openContextModal } from '@mantine/modals';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import { useSearch } from '@tanstack/react-router';
 
+import {
+  focusTargetOnItem,
+  refocusIfLost,
+  useFocusChecks,
+} from '../../core/utils/menu-focus.ts';
 import { useIsLayoutMode } from '../edit-mode/useIsLayoutMode.ts';
 import type { Size } from '../gridstack/gridsize-util.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
@@ -66,6 +71,10 @@ function useSpots(
 // The spot of the + that adds a tab, after the tabs
 const ADD_SPOT = 'add-tab';
 
+// A tab's name wraps, where Mantine's tab keeps it on one line, breaking a word only where it's
+// longer than the row
+const TAB_NAME = { whiteSpace: 'normal', overflowWrap: 'anywhere' } as const;
+
 // Whether a key goes to the page itself, with the focus on no element of it
 const focusOnNothing = (event: KeyboardEvent) =>
   event.target === document.body || event.target === document.documentElement;
@@ -85,12 +94,17 @@ function TabsComponent() {
   const updateTab = useDagboardContext((s) => s.updateTab);
   const isRootDagboard = useDagboardContext((s) => s.isRootDagboard);
   const layoutMode = useIsLayoutMode();
+  const keepFocus = useFocusChecks();
   const isLayoutMode = isRootDagboard && layoutMode;
   const activeTabId = useDagboardContext((s) => s.activeTabId || tabIds[0]!);
   const setActiveTabId = useDagboardContext((s) => s.setActiveTabId);
   const setShowsEveryTab = useDagboardContext((s) => s.setShowsEveryTab);
+  // Edit mode, or a dagboard of more than one tab, shows the tab list
+  const withTabList = isLayoutMode || tabIds.length > 1;
   const [row, setRow] = useState<HTMLDivElement | null>(null);
   const [list, setList] = useState<HTMLDivElement | null>(null);
+  // Each tab's ⋯, by the tab's id, which the dialogs its items open give the focus back to
+  const optionButtons = useRef<Record<string, HTMLButtonElement | null>>({});
   const spots = useSpots(
     list,
     row,
@@ -141,6 +155,13 @@ function TabsComponent() {
         confirmInputText: tabsById[tabId]!.name,
         // The tab whose ⋯ it came from, which may not be the one shown
         onDelete: () => {
+          // The tab's ⋯, which the dialog gives the focus back to, goes with it, so the focus
+          // goes to the tab shown then
+          keepFocus(() =>
+            refocusIfLost(() => [
+              list?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'),
+            ])
+          );
           deleteTab(tabId);
           if (activeTabId == tabId) {
             goToNextTab();
@@ -155,13 +176,15 @@ function TabsComponent() {
   // in a code editor, which types it, or on the graph, its boxes or a resize handle,
   // Tab moves the focus on as the browser does, so it never traps it. A report shows every tab
   // and has no tab list, so there Tab always moves the focus, and the tab shown after it stays.
+  // Only the page's own dagboard takes it: a subdagboard beside it, shown or hidden while Edit is
+  // on, has tabs of its own, and one key switches one tab list.
   const nextTabKey = (event: KeyboardEvent) => {
     if (!focusOnNothing(event)) return;
     event.preventDefault();
     goToNextTab();
   };
   useHotkeys(
-    tabIds.length > 1 && !dashboardInPrintMode
+    isRootDagboard && tabIds.length > 1 && !dashboardInPrintMode
       ? [['tab', nextTabKey, { preventDefault: false }]]
       : [],
     []
@@ -173,7 +196,7 @@ function TabsComponent() {
     })
   ) : (
     <Tabs value={activeTabId}>
-      {isLayoutMode || tabIds.length > 1 ? (
+      {withTabList ? (
         // The tab list holds only the tabs, so the arrow keys move between them and nothing else,
         // and the buttons beside them, each tab's ⋯ and the + that adds a tab, sit over their spots
         //
@@ -191,16 +214,22 @@ function TabsComponent() {
                 onClick={() => {
                   setActiveTabId(tabId);
                 }}
-                style={{ paddingRight: isLayoutMode ? '34px' : undefined }}
+                // Room for its ⋯, in rem as the button is, so the name stays clear of it at
+                // larger text sizes. No wider than the row, so a long name wraps in it, and the ⋯
+                // after it stays on the screen
+                style={{
+                  paddingRight: isLayoutMode ? rem(34) : undefined,
+                  maxWidth: '100%',
+                }}
               >
-                <Text>{tabsById[tabId]!.name}</Text>
+                <Text style={TAB_NAME}>{tabsById[tabId]!.name}</Text>
               </Tabs.Tab>
             ))}
             {isLayoutMode && (
               <div
                 data-spot={ADD_SPOT}
                 aria-hidden
-                style={{ width: '42px' }}
+                style={{ width: rem(42) }}
               />
             )}
           </Tabs.List>
@@ -209,17 +238,20 @@ function TabsComponent() {
               const tabName = tabsById[tabId]!.name;
               const spot = spots[tabId];
               return (
-                // The tab's ⋯, a menu of its actions, at the tab's right
+                // The tab's ⋯, a menu of its actions, at the tab's right, centred on its height
                 <Menu key={tabId} shadow="md" width={200}>
                   <Menu.Target>
                     <ActionIcon
+                      ref={(button) => {
+                        optionButtons.current[tabId] = button;
+                      }}
                       data-tour={`tab-${i}-options-button`}
                       className={classes.editOptions}
                       style={{
                         position: 'absolute',
-                        top: `${(spot?.top ?? 0) + 10}px`,
+                        top: `${(spot?.top ?? 0) + (spot?.height ?? 0) / 2}px`,
                         left: `${(spot?.left ?? 0) + (spot?.width ?? 0)}px`,
-                        transform: 'translateX(-100%)',
+                        transform: 'translate(-100%, -50%)',
                         zIndex: 200,
                       }}
                       aria-label={t('Actions for {name}', { name: tabName })}
@@ -227,7 +259,11 @@ function TabsComponent() {
                       <CustomIcon icon="tabler:dots-vertical" size="sm" />
                     </ActionIcon>
                   </Menu.Target>
-                  <Menu.Dropdown>
+                  <Menu.Dropdown
+                    onClickCapture={focusTargetOnItem(
+                      () => optionButtons.current[tabId]
+                    )}
+                  >
                     <Menu.Label>{t('Tab options')}</Menu.Label>
                     <Menu.Item
                       data-tour={`tab-${i}-options-edit-tab`}
@@ -284,12 +320,17 @@ function TabsComponent() {
         <Space h="md" />
       )}
       {tabIds.map((tabId, i) => {
-        return (
+        const content = activeTabId == tabId && (
+          <TabComponent tabId={tabId} tabIndex={i} />
+        );
+        // With no tab list, the one tab's content is a plain block: a tab panel would be named by
+        // a tab that isn't there
+        return withTabList ? (
           <Tabs.Panel key={tabId} value={tabId}>
-            {activeTabId == tabId && (
-              <TabComponent tabId={tabId} tabIndex={i} />
-            )}
+            {content}
           </Tabs.Panel>
+        ) : (
+          <div key={tabId}>{content}</div>
         );
       })}
     </Tabs>

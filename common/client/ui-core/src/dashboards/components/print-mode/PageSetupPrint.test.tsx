@@ -39,7 +39,14 @@ function render(id: string, header = blank, footer = blank) {
   };
   container = document.body.appendChild(document.createElement('div'));
   const root = createRoot(container);
-  act(() => root.render(<PageSetupPrint />));
+  act(() =>
+    root.render(
+      <>
+        <PageSetupPrint part="header" />
+        <PageSetupPrint part="footer" />
+      </>
+    )
+  );
   unmount = () => act(() => root.unmount());
   const texts = (selector: string) => {
     const fields = container!.querySelector(selector);

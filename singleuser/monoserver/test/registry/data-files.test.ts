@@ -2,7 +2,7 @@
 // and a named folder's files.
 
 import { describe, expect, it } from 'vitest';
-import { dataPathOf, dataPathsIn, namedDataFiles } from '../../src/registry/data-files.ts';
+import { dataPathOf, dataPathsIn, namedDataFiles, valueDataPaths } from '../../src/registry/data-files.ts';
 
 describe('the data files a brick names', () => {
   it('reads the paths under data/ that string literals name, whole, in either quote', () => {
@@ -25,6 +25,12 @@ describe('the data files a brick names', () => {
     expect(['data/a.csv', './data/sales/', 'data/a b.csv', 'data/..', 'see data/a.csv', 'data/', 'data/a\nb.csv'].map(dataPathOf)).toEqual([
       'a.csv', 'sales', 'a b.csv', undefined, undefined, undefined, undefined,
     ]);
+  });
+
+  it("reads every string of a JSON value as a brick's input, at any depth", () => {
+    const value = { a: ' data\\sales.csv ', b: [{ c: 'data/x/' }, 'see data/y.csv', 3, null, true], d: { e: { f: './data/z.csv' } } };
+    expect(valueDataPaths(value)).toEqual(['sales.csv', 'x', 'z.csv']);
+    expect([valueDataPaths(null), valueDataPaths('data/a.csv')]).toEqual([[], ['a.csv']]);
   });
 
   it('reads a value as the bricks read a path: without spaces at either end, and with \\ as /', () => {

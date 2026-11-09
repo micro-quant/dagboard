@@ -11,6 +11,9 @@ protobuf's JSON. Keys are sorted, so the same library gives the same bytes.
 
 It's a host (README.md): it needs the *_pb2 modules on sys.path, and the library's requirements.
 """
+
+from __future__ import annotations
+
 import argparse
 import contextlib
 import json
@@ -18,6 +21,8 @@ import os
 import sys
 import time
 import tomllib
+from collections.abc import Sequence
+from typing import Any
 
 if __name__ == "__main__":
     # Bricks run in UTC, as on the servers, and the host sets it before importing the bridge
@@ -34,10 +39,10 @@ PYPROJECT = "pyproject.toml"
 
 
 class LibraryError(Exception):
-    pass
+    """A library the command can't describe, with what's wrong with it."""
 
 
-def describe(folder, browser=False):
+def describe(folder: str, browser: bool = False) -> dict[str, Any]:
     """The library in `folder`, as the command writes it. With `browser`, without the modules
     that browser-exclude lists, which it doesn't import."""
     folder = os.path.abspath(folder)
@@ -55,7 +60,7 @@ def describe(folder, browser=False):
         if not (os.path.isfile(path + ".py") or os.path.isfile(os.path.join(path, "__init__.py"))):
             raise LibraryError(f"browser-exclude names {prefix}, which isn't a module of {package}")
 
-    def is_excluded(module):
+    def is_excluded(module: str) -> bool:
         path = module[len(package) + 1 :]
         return module.startswith(package + ".") and any(path == p or path.startswith(p + ".") for p in excluded)
 
@@ -81,7 +86,8 @@ def describe(folder, browser=False):
     }
 
 
-def read_pyproject(folder):
+def read_pyproject(folder: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The [project] and [tool.bricks] tables of the library's pyproject.toml, checked for the keys the command needs."""
     try:
         with open(os.path.join(folder, PYPROJECT), "rb") as f:
             pyproject = tomllib.load(f)
@@ -97,11 +103,13 @@ def read_pyproject(folder):
     return project, bricks
 
 
-def to_json(library):
+def to_json(library: dict[str, Any]) -> str:
+    """The library as the command writes it: JSON with sorted keys, so the same library gives the same bytes."""
     return json.dumps(library, sort_keys=True, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
 
 
-def main(argv=None):
+def main(argv: Sequence[str] | None = None) -> None:
+    """Runs the command on argv, or on the command line's arguments."""
     parser = argparse.ArgumentParser(prog="python -m bridge_core.library", description=__doc__.split("\n\n")[0])
     parser.add_argument("folder", help="the library's folder, with its pyproject.toml")
     parser.add_argument("--browser", action="store_true", help="leave out the modules browser-exclude lists")

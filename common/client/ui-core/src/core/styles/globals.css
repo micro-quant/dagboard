@@ -86,6 +86,35 @@
       transparent;
   }
 }
+/* Forced colours (Windows High Contrast) drop the box-shadow that marks AG Grid's keyboard focus
+   on a header cell or a checkbox, and draw every cell's border, so the focused cell's doesn't
+   stand out: an outline in the system's highlight shows them. Important, over the grid's own
+   outline: none and outline: initial */
+@media (forced-colors: active) {
+  .ag-root-wrapper :focus-visible,
+  .ag-root-wrapper .ag-checkbox-input-wrapper:focus-within {
+    outline: 2px solid Highlight !important;
+    outline-offset: -2px;
+  }
+}
+
+/* In the dark scheme the primary's fill, which Mantine draws its focus rings in, is under 3:1 on
+   the cards, dialogs and tables, which are lighter than the page: there a ring, Mantine's own and
+   a switch's, a chip's and a segment's, takes the primary's text colour, as links do. The fills,
+   a button's or a checked box's, keep the primary */
+[data-mantine-color-scheme='dark'] {
+  .mantine-focus-auto:focus-visible,
+  .mantine-focus-always:focus,
+  .mantine-Switch-input:focus-visible + .mantine-Switch-track,
+  .mantine-Chip-input:focus-visible + .mantine-Chip-label {
+    outline-color: var(--mantine-color-anchor);
+  }
+
+  .mantine-SegmentedControl-input[data-focus-ring]:focus:focus-visible
+    + .mantine-SegmentedControl-label {
+    --segmented-control-outline: 2px solid var(--mantine-color-anchor);
+  }
+}
 
 /* print mode styles */
 @media print {

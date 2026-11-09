@@ -1,5 +1,8 @@
 """How the scan reads the names a file binds, its imports, aliases, constants and local functions,
 and what a name or an attribute refers to through them, by dotted name."""
+
+from __future__ import annotations
+
 import ast
 
 from bridge_core.scan.nodes import argument
@@ -11,7 +14,7 @@ class NamesMixin:
     names bound to temporary files, paths and files in memory, with PathsMixin's is_temp and
     is_path, and decodes literals with DecodingMixin's decode."""
 
-    def read_names(self):
+    def read_names(self) -> None:
         """The import aliases, module constants, local functions, and the names bound to temporary
         files, to paths and to files in memory, read before any check, since code may use a name
         above its binding."""
@@ -20,7 +23,7 @@ class NamesMixin:
         self.read_aliases()
         self.read_bindings()
 
-    def read_imports(self):
+    def read_imports(self) -> None:
         """The names that imports bind, by what each refers to, and the functions and classes the
         code defines."""
         for node in self.nodes:
@@ -38,7 +41,7 @@ class NamesMixin:
             elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 self.local.add(node.name)
 
-    def read_constants(self):
+    def read_constants(self) -> None:
         """The constants: each name that one assignment `name = ...` binds, and no other, when its
         value is a string or bytes literal."""
         bound = {}
@@ -51,7 +54,7 @@ class NamesMixin:
             if len(values) == 1 and isinstance(values[0], ast.Constant) and isinstance(values[0].value, (str, bytes))
         }
 
-    def read_aliases(self):
+    def read_aliases(self) -> None:
         """The names that assignments bind to an imported module or function, or to a builtin
         that runs code, as alias_target finds them, by what each refers to."""
         for node in self.nodes:
@@ -61,7 +64,7 @@ class NamesMixin:
                 if name:
                     self.aliases[target] = name
 
-    def read_bindings(self):
+    def read_bindings(self) -> None:
         """The names bound to temporary files, to paths and to files in memory, by assignments,
         walruses and with statements."""
         # Twice, so that a name bound from another is found whatever their order
@@ -84,7 +87,7 @@ class NamesMixin:
                     if isinstance(value, ast.Call) and self.dotted(value.func) in MEMORY_CALLS:
                         self.memory.update(names)
 
-    def alias_target(self, node):
+    def alias_target(self, node: ast.Assign) -> str | None:
         """The name an assignment binds to an imported module or function, or to a builtin that runs
         code, as in `get = requests.get` or `run = exec`, or None."""
         if len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
@@ -98,7 +101,7 @@ class NamesMixin:
             return node.targets[0].id
         return None
 
-    def dotted(self, node):
+    def dotted(self, node: ast.AST) -> str | None:
         """What a name or an attribute refers to, by dotted name, through imports, getattr with a
         literal, __import__ and importlib with a literal, sys.modules and the builtins; or None."""
         name = None
@@ -127,19 +130,19 @@ class NamesMixin:
                 return name[len(prefix):]
         return name
 
-    def is_imported(self, node):
+    def is_imported(self, node: ast.AST) -> bool:
         """Whether an expression is reached through an import, rather than a local name."""
         root = node
         while isinstance(root, (ast.Attribute, ast.Call, ast.Subscript)):
             root = root.func if isinstance(root, ast.Call) else root.value
         return isinstance(root, ast.Name) and root.id in self.aliases
 
-    def text(self, node):
+    def text(self, node: ast.AST | None) -> str | None:
         """A string that literals make, joined or decoded, or None."""
         decoded = self.decode(node) if node is not None else None
         return decoded[0] if decoded and isinstance(decoded[0], str) else None
 
-    def literal(self, node):
+    def literal(self, node: ast.AST | None) -> str | bytes | None:
         """A string or bytes literal's value, through a module constant, or None."""
         if isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)):
             return node.value

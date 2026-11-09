@@ -25,10 +25,14 @@
 //                                     one commit it is, and the release of the managed
 //                                     Python environment the workspace runs on. A whole
 //                                     workspace's export says it's a backup
-//   .dagboard/git/pinned.pack         in an export, a repo to share and a folder the workspace is
-//                                     kept in, the git objects of those commits, their trees and
-//                                     the files the app reads (git-pack.ts), so the dagboards open
-//                                     offline, and after the repo is gone
+//   .dagboard/git/pinned.pack         in an export and a repo to share, the git objects of those
+//                                     commits, their trees and the files the app reads
+//                                     (git-pack.ts), so the dagboards open offline, and after the
+//                                     repo is gone
+//   .dagboard/git/forks.pack          in a folder, drive, account or repo the workspace is kept in,
+//                                     the git objects of the user's own commits alone, back to the
+//                                     repo's commit each starts on: the repo's commits are fetched
+//                                     from their repos, and kept in the browser
 //   .dagboard/sources.json            where the dagboards imported from outside came from, as the
 //                                     user trusted them (sources.ts), when there's one
 //   widgets/<type>/widget.json        each widget, the workspace's own and those from
@@ -88,7 +92,7 @@ export { decode } from './repo/encoding.ts';
 export { isLibraryName, LIBRARY_STYLE, libraryOf, pyprojectText, readPyproject, withLibraryName, WORKSPACE_LIBRARY } from './repo/library.ts';
 export { lockedWidget, lockFile, peekRepo, readLock, refOf, REPO_FORMAT, type LockedWidget, type RepoLock } from './repo/lock.ts';
 export {
-  brickOfPath, brickPath, dgbPath, GITIGNORE, INIT, LOCK, metadataBrick, metadataPath, modulePath, ownedPath, PINNED_PACK, PYPROJECT, README,
+  brickOfPath, brickPath, dgbPath, FORKS_PACK, GITIGNORE, INIT, LOCK, metadataBrick, metadataPath, modulePath, ownedPath, PINNED_PACK, PYPROJECT, README,
   REPO_APPEARANCE, REPO_USER_SETTINGS, repoSnapshotPath, resultsPath, titleFileName, titleOf,
 } from './repo/paths.ts';
 export { gitignoreText, IGNORED, readmeText, type ReadmeContents } from './repo/readme.ts';

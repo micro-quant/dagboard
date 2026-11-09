@@ -1,7 +1,5 @@
 import unittest
 
-import type_system_pb2
-
 import bridge_core.importer as importer
 
 code_a = """
@@ -25,7 +23,7 @@ def handle(x:int) -> int:
 
 class Testing(unittest.TestCase):
     def test_running_tmp_fn(self):
-        meta = importer.find_functions("importer.test\..*", query_is_regex=True)
+        meta = importer.find_functions(r"importer.test\..*", query_is_regex=True)
         self.assertEqual(len(meta), 0)
         fn, meta = importer.get_fn(code_a)
         out_a = fn("x")

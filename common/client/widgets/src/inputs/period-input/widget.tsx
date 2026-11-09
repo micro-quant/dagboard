@@ -1,10 +1,12 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Group, Input } from '@mantine/core';
 import { useDebouncedCallback } from '@mantine/hooks';
 import CustomNumberInput from '@microquant/ui-kit/core/custom/CustomNumberInput.tsx';
 import CustomSelect from '@microquant/ui-kit/core/custom/CustomSelect.tsx';
 import { COMMON_DEBOUNCE } from '@microquant/ui-kit/core/utils/constants.ts';
+import { describedBy } from '@microquant/ui-kit/core/utils/DescribedBy.tsx';
+import { wrapperErrorId } from '@microquant/ui-kit/core/utils/input-error.ts';
 
 import type { PeriodInputWidgetProps } from './config.ts';
 
@@ -65,6 +67,10 @@ function CustomPeriodInput({
   const errorText = isBadNumber
     ? t('Must be a whole number of at least {min}', { min: MIN_PERIOD })
     : t('This field is required');
+  const error = isError ? errorText : undefined;
+  // The error shows under both fields, in the wrapper around them, and describes each of them
+  const wrapperId = useId();
+  const withError = describedBy(wrapperErrorId(wrapperId, error));
 
   useEffect(() => {
     const newVal =
@@ -84,10 +90,7 @@ function CustomPeriodInput({
   }, [periodNum, periodSelect, onChange]);
 
   return (
-    <Input.Wrapper
-      error={isError ? errorText : undefined}
-      required={required}
-    >
+    <Input.Wrapper id={wrapperId} error={error} required={required}>
       <Group gap={0} mb={isError ? 5 : undefined}>
         <CustomNumberInput
           label={label}
@@ -119,9 +122,13 @@ function CustomPeriodInput({
           disabled={disabled}
           required={required}
           error={isError}
+          inputContainer={withError}
         />
         <CustomSelect
+          // A blank label keeps the unit level with the number, whose label is above it, and the
+          // unit takes its name from the period's
           label={label ? ' ' : undefined}
+          aria-label={label ? t('{label} unit', { label }) : t('Period unit')}
           data={[
             { value: 'D', label: 'D' },
             { value: 'W', label: 'W' },
@@ -139,7 +146,11 @@ function CustomPeriodInput({
           value={periodSelect}
           onChange={(val) => setPeriodSelect(val)}
           disabled={disabled}
+          required={required}
+          // the number's label has the asterisk
+          withAsterisk={false}
           error={isError}
+          inputContainer={withError}
         />
       </Group>
     </Input.Wrapper>

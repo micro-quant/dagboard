@@ -1,6 +1,8 @@
 // The focus and the keys on our own graph view's boxes: one box is the tab stop, the last one
 // focused, the arrow keys move the focus along the wires, Enter or Space click a box, and the box
-// the focus reaches comes into view.
+// the focus reaches comes into view. Where boxes move, Shift and an arrow key move the focused box
+// a line of the background's grid, as a drag does, for the keyboard.
+import { t } from '@microquant/model/core/i18n/locale';
 import {
   useMemo,
   useState,
@@ -11,7 +13,7 @@ import {
 } from 'react';
 import { withBrowserModifier } from '@microquant/ui-kit/core/utils/browser-keys.ts';
 
-import type { Rect } from './geometry.ts';
+import { LINE_GAP, snap, type Point, type Rect } from './geometry.ts';
 import { isArrowKey, nextBox } from './navigation.ts';
 import { useLatest } from './useLatest.ts';
 import type { BoxProps, ViewBox, ViewWire } from './view-types.ts';
@@ -26,8 +28,26 @@ interface BoxFocusOptions {
   role: BoxProps['role'];
   /** A box clicked, or Enter or Space on it */
   onClick: (id: string) => void;
+  /**
+   * Moves a box to `position`, its top left on the background's lines: Shift and the arrow keys
+   * move boxes where it's given
+   */
+  onMove?: (id: string, position: Point) => void;
   bringIntoView: (rect: Rect) => void;
 }
+
+/** Where each arrow key moves a box, in lines of the background's grid */
+const STEPS = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+} as const;
+
+/** The keys that move a box, Shift and each arrow, as `aria-keyshortcuts` lists them */
+const MOVE_SHORTCUTS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
+  .map((arrow) => `Shift+${arrow}`)
+  .join(' ');
 
 /**
  * The boxes' tab stop, and the props of each box's element. One set of handlers serves every box,
@@ -57,6 +77,22 @@ export function useBoxFocus(options: BoxFocusOptions) {
           if (withBrowserModifier(event)) {
             return;
           }
+          const { onMove, byId: placed } = latest.current;
+          const box = placed.get(id);
+          // Shift moves the box a line, as a drag does, where boxes move
+          if (event.shiftKey && onMove && box) {
+            const [dx, dy] = STEPS[event.key];
+            const rect = {
+              ...box.rect,
+              x: snap(box.rect.x) + dx * LINE_GAP,
+              y: snap(box.rect.y) + dy * LINE_GAP,
+            };
+            onMove(id, { x: rect.x, y: rect.y });
+            bringIntoView(rect);
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
           const next = nextBox(id, event.key, all, wires);
           if (next !== undefined) {
             pane.current
@@ -83,10 +119,15 @@ export function useBoxFocus(options: BoxFocusOptions) {
     };
   }, [latest, bringIntoView]);
 
+  const movable = options.onMove !== undefined;
   const boxProps = (id: string): BoxProps => ({
     role,
     tabIndex: id === tabStop ? 0 : -1,
     'data-box-id': id,
+    ...(movable && {
+      'aria-keyshortcuts': MOVE_SHORTCUTS,
+      'aria-description': t('Shift and the arrow keys move it.'),
+    }),
     ...handlers,
   });
 

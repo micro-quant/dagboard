@@ -9,8 +9,9 @@ import { t } from '@microquant/model/core/i18n/locale';
 
 import { useBackend } from '../../../core/backend/BackendProvider.tsx';
 import { rejectionMessage } from '../../../core/backend/errors.ts';
+import { useBusyFocus } from '../../../core/hooks/useBusyFocus.ts';
 import {
-  mayAllowAgain,
+  mayAllowAccess,
   useSourceChanges,
 } from '../../../core/sources/workspace-sources.ts';
 import {
@@ -24,7 +25,8 @@ import {
 
 /**
  * A folder the app may not read until the user allows it again, or signs in again to its cloud
- * drive, which needs a click.
+ * drive, which needs a click. Its button takes back the focus that the browser takes from it while
+ * it's busy, where the browser doesn't allow it.
  */
 export function AllowFolder({
   folder,
@@ -36,6 +38,7 @@ export function AllowFolder({
   const { storage } = useBackend();
   const { data } = useStorageStatus();
   const { run, working, failed } = useFolderAction();
+  const ref = useBusyFocus(working);
   const drive = data?.folder?.drive;
   return (
     <Stack align="flex-start">
@@ -52,6 +55,7 @@ export function AllowFolder({
       </Text>
       {storage?.allowFolder && (
         <Button
+          ref={ref}
           size="xs"
           variant="default"
           loading={working}
@@ -67,7 +71,7 @@ export function AllowFolder({
         </Button>
       )}
       {failed && (
-        <Text size="xs" c="red">
+        <Text size="xs" c="red" role="alert">
           {failed}
         </Text>
       )}
@@ -116,7 +120,8 @@ function useAllowSource(
 
 /**
  * A folder source the app may not read until the user allows it again, which the browser asks
- * for on a click, as Settings' Sources does. Its sources are listed again once it's allowed.
+ * for on a click, as Settings' Sources does. Its sources are listed again once it's allowed, and
+ * its button takes back the focus that the browser takes from it while it's busy, where it isn't.
  */
 export function AllowSource({
   source,
@@ -132,6 +137,7 @@ export function AllowSource({
     folder,
     onAllowed
   );
+  const ref = useBusyFocus(working);
   return (
     <Stack align="flex-start">
       <Text size="sm">
@@ -140,8 +146,9 @@ export function AllowSource({
           { source: source.title, folder }
         )}
       </Text>
-      {mayAllowAgain(source) && canAllow && (
+      {mayAllowAccess(source) && canAllow && (
         <Button
+          ref={ref}
           size="xs"
           variant="default"
           loading={working}
@@ -151,7 +158,7 @@ export function AllowSource({
         </Button>
       )}
       {failed && (
-        <Text size="xs" c="red">
+        <Text size="xs" c="red" role="alert">
           {failed}
         </Text>
       )}
@@ -178,7 +185,7 @@ export function AllowRepo({
       </Text>
       <RepoTokenPrompt host={repo.host} action={action} onGiven={onAllowed} />
       {action.failed && (
-        <Text size="xs" c="red">
+        <Text size="xs" c="red" role="alert">
           {action.failed}
         </Text>
       )}

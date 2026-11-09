@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 // The brick page's console keeps its newest lines, however many a run prints, and says how many
-// older ones it left out.
+// older ones it left out. Its status, for screen readers, says the page's own lines only. A line
+// that names a place in the code is a button that goes there.
 import { act } from 'react';
+import { MantineProvider } from '@mantine/core';
+import { emotionTransform, MantineEmotionProvider } from '@mantine/emotion';
 import { createRoot } from 'react-dom/client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
+  BrickConsole,
   MAX_CONSOLE_LINES,
+  pageLine,
   runLogs,
   useConsoleLogs,
   withAdded,
@@ -82,5 +87,93 @@ describe('the brick page console', () => {
     act(() => hook.current.log(first, second));
     expect(hook.current.logs).toEqual([first, second]);
     hook.unmount();
+  });
+});
+
+describe("the brick page console's status", () => {
+  it("says the page's lines, not what the brick printed", () => {
+    const hook = consoleHook();
+    act(() => hook.current.log(pageLine('Executing code...', 'info')));
+    expect(hook.current.status).toBe('Executing code...');
+    act(() => hook.current.log(printed(3), { msg: 'Traceback\n', type: 'stderr' }));
+    expect(hook.current.status).toBe('Executing code...');
+    act(() => hook.current.log(pageLine('Code execution complete (5ms).', 'info')));
+    expect(hook.current.status).toBe('Code execution complete (5ms).');
+    expect(hook.current.logs.at(-1)!.msg).toBe('Code execution complete (5ms).\n');
+    hook.unmount();
+  });
+
+  it('says every status logged before the page draws, such as a save and the run it starts', () => {
+    const hook = consoleHook();
+    act(() => {
+      hook.current.log(pageLine('Save successful (4ms).', 'info'));
+      hook.current.log(pageLine('Executing code...', 'info'));
+    });
+    expect(hook.current.status).toBe('Save successful (4ms). Executing code...');
+    act(() => hook.current.log(pageLine('Code execution complete (5ms).', 'info')));
+    expect(hook.current.status).toBe('Code execution complete (5ms).');
+    hook.unmount();
+  });
+
+  it('says a status of its own where a line has one, and nothing once cleared', () => {
+    const hook = consoleHook();
+    act(() =>
+      hook.current.log({ msg: 'Code execution complete (5ms).\n', type: 'info', status: 'Run failed: boom' })
+    );
+    expect(hook.current.status).toBe('Run failed: boom');
+    act(() => hook.current.clear());
+    expect(hook.current.status).toBe('');
+    hook.unmount();
+  });
+});
+
+describe("the brick page console's lines", () => {
+  it('makes a line that names a place in the code a button that goes there, and keeps the text as it was', () => {
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    const onGoTo = vi.fn();
+    const logs: ConsoleLog[] = [
+      { msg: 'about to fail\n', type: 'stdout' },
+      {
+        msg: 'Traceback (most recent call last):\n  File "/f.py", Line 4, in handle\nValueError: boom\n',
+        type: 'stderr',
+        line: 4,
+        col: 5,
+      },
+      { msg: 'Code execution complete (116ms).\n', type: 'info' },
+    ];
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() =>
+      root.render(
+        <MantineProvider stylesTransform={emotionTransform}>
+          <MantineEmotionProvider>
+            <BrickConsole logs={logs} isRunning={false} onGoTo={onGoTo} />
+          </MantineEmotionProvider>
+        </MantineProvider>
+      )
+    );
+
+    const buttons = [...container.querySelectorAll('button')];
+    expect(buttons).toHaveLength(1);
+    const [button] = buttons as [HTMLButtonElement];
+    // a native button, which Tab reaches and Enter and Space press, named by its text
+    expect(button.type).toBe('button');
+    expect(button.tabIndex).toBe(0);
+    expect(button.textContent).toBe(logs[1]!.msg.slice(0, -1));
+    expect(button.title).toBe('Go to line 4');
+    act(() => button.click());
+    expect(onGoTo).toHaveBeenCalledExactlyOnceWith(4, 5);
+    // the console's text, as it's copied, is the lines' own
+    expect(container.querySelector('pre')!.textContent).toBe(logs.map(({ msg }) => msg).join(''));
+    act(() => root.unmount());
   });
 });

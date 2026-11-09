@@ -382,6 +382,20 @@ describe('converters/wire-types-value-converter', () => {
       fromJson(ValueSchema, toWireTypesValue(value) as JsonValue);
     const specials = [NaN, Infinity, -Infinity];
 
+    test("a number field cleared to '' sends a float as NaN and an int as no value, not 0 or an int of ''", () => {
+      const scalar = (type: 'int' | 'float', value: unknown) =>
+        decode({ name: 'n', type, container: 'scalar', value } as NamedVariable);
+      expect(scalar('float', '')).toMatchObject({ union: { case: 'scalar', value: { union: { case: 'float', value: NaN } } } });
+      expect(scalar('int', '')).toMatchObject({ union: { case: 'none' } });
+      // a value stays as it is, 0 among them
+      expect(scalar('float', 0)).toMatchObject({ union: { case: 'scalar', value: { union: { case: 'float', value: 0 } } } });
+      expect(scalar('int', 0)).toMatchObject({ union: { case: 'scalar', value: { union: { case: 'int', value: '0' } } } });
+      for (const container of ['scalarmap', 'multimap'] as const) {
+        const value = decode({ name: 'w', type: 'float', container, value: [['a', '']] } as NamedVariable);
+        expect(value).toMatchObject({ union: { value: { union: { value: { items: [{ name: 'a', value: NaN }] } } } } });
+      }
+    });
+
     test('a map of floats sends 0 as 0, a missing float as NaN, and the specials', () => {
       for (const container of ['scalarmap', 'multimap'] as const) {
         const value = decode({

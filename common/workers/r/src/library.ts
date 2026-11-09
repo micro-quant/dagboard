@@ -8,7 +8,7 @@ import type { JsonObject } from '@bufbuild/protobuf';
 import type { RLibrary } from '@microquant/contracts/runtime-worker';
 import { describeBrick } from './roxygen.ts';
 
-export { describeBrick, parseType, splitType, UnreadableBrick } from './roxygen.ts';
+export { describeBrick } from './roxygen.ts';
 
 /**
  * An R library, as its folder holds it and a host loads it, which a worker gets with Start in

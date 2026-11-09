@@ -15,7 +15,15 @@ import sys
 
 import pytest
 
-from bridge_core.analysis import MAX_DEPTH, MAX_NESTING, AnalysisError, analyze, magics, notebook, to_json
+from bridge_core.analysis import (
+    MAX_DEPTH,
+    MAX_NESTING,
+    AnalysisError,
+    analyze,
+    magics,
+    notebook,
+    to_json,
+)
 from bridge_core.analysis.__main__ import main
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -243,6 +251,27 @@ def test_magics_are_blanked_in_place_and_listed():
     assert [p["name"] for p in cell.packages] == ["a", "b"]
 
 
+def test_installs_written_as_calls_list_their_packages():
+    # A script exported from a notebook writes !pip and %pip as get_ipython() calls, and
+    # JupyterLite installs with micropip or piplite
+    result = analyse_module("\n".join([
+        "get_ipython().system('pip install yfinance==0.2.40 ta')",
+        "get_ipython().run_line_magic('pip', 'install seaborn')",
+        "out = get_ipython().getoutput('{sys.executable} -m pip install -q beautifulsoup4')",
+        "get_ipython().run_line_magic('matplotlib', 'inline')",
+        "import micropip",
+        "import piplite as pl",
+        "async def setup():",
+        "    await micropip.install(['plotly>=5', 'https://example.org/x.whl', name])",
+        "    await pl.install(requirements='altair')",
+        "other.install('not-this')",
+    ]))
+    assert [(p["name"], p["spec"], p["manager"], p["line"]) for p in result["imports"]["packages"]] == [
+        ("yfinance", "yfinance==0.2.40", "pip", 1), ("ta", "ta", "pip", 1), ("seaborn", "seaborn", "pip", 2),
+        ("beautifulsoup4", "beautifulsoup4", "pip", 3), ("plotly", "plotly>=5", "pip", 8), ("altair", "altair", "pip", 9),
+    ]
+
+
 @pytest.mark.parametrize(
     "command, specs",
     [
@@ -256,6 +285,29 @@ def test_magics_are_blanked_in_place_and_listed():
 )
 def test_installs_list_their_packages(command, specs):
     assert [(p["name"], p["spec"], p["manager"]) for p in magics.installs(1, command)] == specs
+
+
+def test_a_one_line_cell_runs_a_line_magic_by_name():
+    # IPython's automagic, as its transform_cell gives: a magic by name, unless something hides it
+    assert magics.automagic("pip install seaborn", set()) == "%pip install seaborn"
+    assert magics.automagic("\n  cd data\n", set()) == "\n%cd data\n"
+    assert magics.automagic("ls -la", set()) == "%ls -la"
+    for unchanged, shadowed in [
+        ("ls = 3", set()), ("ls, b = 1, 2", set()), ("ls", {"ls"}), ("time", {"time"}), ("pip install a\nimport a", set()),
+        ("matplotlib inline\n\n", set()), ("lsx -l", set()), ("os.path", set()), ("%pip install a", set()),
+    ]:
+        assert magics.automagic(unchanged, shadowed) == unchanged
+
+    result = analyse("pip install yfinance==0.2.40 pandas-ta", "cd data", "import time\nls = []", "ls", "time", "pwd")
+    assert [s["parsed"] for s in result["steps"]] == [True, True, True, True, True, True]
+    assert [(m["name"], m["text"]) for m in step(result, "c1")["magics"]] == [("pip", "pip install yfinance==0.2.40 pandas-ta")]
+    assert [p["spec"] for p in result["imports"]["packages"]] == ["yfinance==0.2.40", "pandas-ta"]
+    assert step(result, "c2")["magics"][0]["name"] == "cd"
+    # A name the code binds hides the magic: the cell shows its value
+    assert step(result, "c4")["uses"] == ["ls"]
+    assert step(result, "c5")["uses"] == ["time"]
+    assert step(result, "c6")["magics"][0]["name"] == "pwd"
+    assert result["issues"] == []
 
 
 def test_cell_magics():
@@ -287,6 +339,30 @@ def test_get_ipython_is_listed_and_not_read():
     assert step(result, "c1")["magics"][1] == {"line": 2, "kind": "kernel", "name": "get_ipython", "text": 'files = get_ipython().getoutput("ls")'}
     assert step(result, "c1")["defines"] == ["files"]
     assert step(result, "c1")["uses"] == []
+
+
+def test_a_cell_is_cleaned_up_as_ipython_does_first():
+    # IPython removes the indent that all of a cell's lines share, and pasted console prompts
+    assert magics.clean_up(["", "    if x:", "        y = 1", "  ", "    z = 2"]) == ["", "if x:", "    y = 1", "", "z = 2"]
+    assert magics.clean_up(["\tx = 1", "\t\ty = 2"]) == ["x = 1", "\ty = 2"]
+    assert magics.clean_up([">>> def f():", "...     return 1", ">>>", ">>> f()"]) == ["def f():", "    return 1", "", "f()"]
+    assert magics.clean_up(["In [3]: for i in range(2):", "   ...:     print(i)"]) == ["for i in range(2):", "    print(i)"]
+    assert magics.clean_up(["[nav] In [1]: x = 1"]) == ["x = 1"]
+    # Code IPython leaves alone stays as it is, a continuation's Ellipsis and a mixed indent too
+    unchanged = ["x = ...", "... ", "  ", "s = '>>> a'"]
+    assert magics.clean_up(unchanged) == unchanged
+    assert magics.clean_up(["  x = 1", "\ty = 2"]) == ["  x = 1", "\ty = 2"]
+
+    result = analyse("    import pandas as pd\n    df = pd.DataFrame()", "df.head()", ">>> x = 1\n>>> x", "In [7]: %time y = x\n   ...: y")
+    assert [s["parsed"] for s in result["steps"]] == [True, True, True, True]
+    assert result["issues"] == []
+    assert step(result, "c1")["defines"] == ["pd", "df"]
+    assert step(result, "c4")["defines"] == ["y"]
+    assert step(result, "c4")["magics"][0]["name"] == "time"
+    assert result["flow"] == [
+        {"from": "c1", "to": "c2", "names": ["df"]}, {"from": "c3", "to": "c4", "names": ["x"]},
+    ]
+    assert [(o["step"], o["line"]) for o in result["outputs"]] == [("c2", 1), ("c3", 2), ("c4", 2)]
 
 
 # Code that doesn't parse

@@ -11,7 +11,8 @@ import { MoreMenu } from './MoreMenu.tsx';
 import { preload } from './preload.ts';
 
 /**
- * The toolbar's buttons, at its end: Edit and Graph, with their labels unless `narrow`, Share,
+ * The toolbar's buttons, at its end: Edit, where `editOffered` or while edit mode is on, and
+ * Graph, with their labels unless `narrow`, Share,
  * Full screen, which goes into ⋯ while `compact`, ⋯, and the header's assistant, on a page whose
  * navbar takes its place.
  */
@@ -19,6 +20,7 @@ export function ToolbarActions({
   isEditing,
   isGraphOn,
   busy,
+  editOffered,
   narrow,
   compact,
   saved,
@@ -31,6 +33,8 @@ export function ToolbarActions({
   isGraphOn: boolean;
   /** The button whose press is pending */
   busy?: PendingSwitch['button'];
+  /** Whether edit mode can be turned on here, which a phone's screen can't */
+  editOffered: boolean;
   narrow: boolean;
   compact: boolean;
   saved: boolean;
@@ -47,15 +51,18 @@ export function ToolbarActions({
       onPointerEnter={preload}
       onFocus={preload}
     >
-      <ToolbarButton
-        label={t('Edit')}
-        icon={EDIT_ICON}
-        pressed={isEditing}
-        busy={busy === 'edit'}
-        showLabel={!narrow}
-        onClick={pressEdit}
-        tourId="dagboard-toolbar-edit"
-      />
+      {/* On a phone, only to turn off edit mode that was on before the window narrowed */}
+      {(editOffered || isEditing) && (
+        <ToolbarButton
+          label={t('Edit')}
+          icon={EDIT_ICON}
+          pressed={isEditing}
+          busy={busy === 'edit'}
+          showLabel={!narrow}
+          onClick={pressEdit}
+          tourId="dagboard-toolbar-edit"
+        />
+      )}
       {/* A toggle, with no menu, that opens the split, or a phone's graph alone */}
       <ToolbarButton
         label={t('Graph')}

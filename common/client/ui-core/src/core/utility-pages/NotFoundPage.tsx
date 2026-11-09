@@ -4,11 +4,14 @@ import CustomButton from '@microquant/ui-kit/core/custom/CustomButton.tsx';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
 import useAppRouter from '../hooks/useAppRouter.tsx';
+import { usePageTitle } from '../overlays/DocumentTitleSyncronizer.tsx';
 import { useScope } from '../tenant/TenantProvider.tsx';
 
 export default function NotFoundPage() {
   const { push } = useAppRouter();
   const scope = useScope();
+  // The tab says it too, as every page's does
+  usePageTitle(t('Page not found'));
   return (
     <Container
       h="100vh"

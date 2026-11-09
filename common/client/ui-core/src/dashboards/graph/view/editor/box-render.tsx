@@ -6,7 +6,7 @@ import type { BoxProps } from '../view-types.ts';
 import type { EditorViewBox } from './editor-boxes.ts';
 
 /** A slot's handle: a dot on its box's edge, which a wire is drawn from or to */
-export function boxHandle({
+function boxHandle({
   type,
   slot,
   'data-tour': dataTour,

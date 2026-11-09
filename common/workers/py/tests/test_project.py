@@ -14,9 +14,31 @@ import zipfile
 
 import pytest
 
-from bridge_core.analysis import AnalysisError, analyze, analyze_project, analyze_sheet, project, read_code, read_sheet, sheet_tables, to_json
+from bridge_core.analysis import (
+    AnalysisError,
+    analyze,
+    analyze_project,
+    analyze_sheet,
+    project,
+    read_code,
+    read_sheet,
+    sheet_tables,
+    to_json,
+)
 from bridge_core.analysis.__main__ import main
-from projects import BOOK, HISTORY, LEFT_OUT, PROJECTS, SAMPLE, book, book_files, history, sample, sample_files, zip_of
+from projects import (
+    BOOK,
+    HISTORY,
+    LEFT_OUT,
+    PROJECTS,
+    SAMPLE,
+    book,
+    book_files,
+    history,
+    sample,
+    sample_files,
+    zip_of,
+)
 from test_analysis import HERE, PYODIDE, nb
 from workbooks import F, Sheet, sales, workbook
 

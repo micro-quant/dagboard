@@ -93,6 +93,29 @@ export function groupExtent(
   return min === undefined ? undefined : [min, max!];
 }
 
+/**
+ * A group's median in a number column, skipping its missing cells and NaN, as pandas does, or
+ * undefined when it has none but those. TanStack's own gives none for a group with any value that
+ * isn't a number, such as one missing cell or a float column's 'NaN', and sorts a NaN number out of
+ * place. Another column has no median
+ */
+export function groupMedian(
+  type: ScalarType,
+  leafRows: LeafRow[],
+  columnId: string
+): number | undefined {
+  if (type !== 'int' && type !== 'float') return undefined;
+  const numbers: number[] = [];
+  for (const row of leafRows) {
+    const value = comparedValue(type, row.getValue(columnId));
+    if (value !== null) numbers.push(value as number);
+  }
+  if (numbers.length === 0) return undefined;
+  numbers.sort((a, b) => a - b);
+  const mid = Math.floor(numbers.length / 2);
+  return numbers.length % 2 ? numbers[mid] : (numbers[mid - 1]! + numbers[mid]!) / 2;
+}
+
 /** The aggregation functions that skip NaN, in place of TanStack's of the same names */
 const EXTENT_AGGREGATIONS: Record<
   string,
@@ -105,12 +128,15 @@ const EXTENT_AGGREGATIONS: Record<
 
 /**
  * The aggregation function of a column of `type` for the aggregate `agg`: the table's own, by its
- * name, or, for min, max and extent, one that skips NaN.
+ * name, or, for min, max, extent and median, one that skips NaN.
  */
 export function aggregationFn(
   type: ScalarType,
   agg: string
 ): string | ((columnId: string, leafRows: LeafRow[]) => unknown) {
+  if (agg === 'median')
+    return (columnId: string, leafRows: LeafRow[]) =>
+      groupMedian(type, leafRows, columnId);
   const fromExtent = EXTENT_AGGREGATIONS[agg];
   return fromExtent
     ? (columnId: string, leafRows: LeafRow[]) =>

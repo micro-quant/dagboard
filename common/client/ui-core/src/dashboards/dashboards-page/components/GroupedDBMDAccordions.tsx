@@ -8,6 +8,10 @@ import {
   ROOT_ORG,
 } from '@microquant/contracts/names';
 import type { Source } from '@microquant/contracts/sources';
+import {
+  accordionName,
+  accordionValue,
+} from '@microquant/ui-kit/core/utils/accordion-value.ts';
 
 import {
   sourceOfBucket,
@@ -108,11 +112,16 @@ function GroupedDBMDAccordions({
     ]);
 
   return (
-    <Accordion multiple value={opened} onChange={onChange}>
+    // A group's key, such as a tag, can have spaces, which the accordion's ids can't
+    <Accordion
+      multiple
+      value={opened.map(accordionValue)}
+      onChange={(values) => onChange(values.map(accordionName))}
+    >
       {data.map((group, i) => (
         <Accordion.Item
           key={`${level}-${group.key}`}
-          value={group.key}
+          value={accordionValue(group.key)}
           styles={{
             item: {
               borderBottom:

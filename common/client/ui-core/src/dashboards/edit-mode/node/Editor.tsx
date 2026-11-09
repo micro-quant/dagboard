@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Stack } from '@mantine/core';
 import type {
   Edge,
@@ -20,8 +20,10 @@ import { LabelField } from './editor/LabelField.tsx';
 import { NodeHeading } from './editor/NodeHeading.tsx';
 import { nodeView } from './editor/node-view.ts';
 import { useFieldErrors } from './editor/useFieldErrors.ts';
+import { useFocusInDialog } from './editor/useFocusInDialog.ts';
 import { useNodeEdits } from './editor/useNodeEdits.ts';
 import FunctionSyncAlert from './FunctionSyncAlert.tsx';
+import { FocusInDialog } from './FocusInDialog.tsx';
 import {
   aliasedOutputs,
   findEdgeActions,
@@ -114,13 +116,19 @@ export function NodeEditor({
     fetchAllFunctions();
   }, [fetchAllFunctions]);
   useTipSetTrigger(EDITOR_TIP_SETS[nodeToEdit.type], !view.isUnknownWidget);
+  // Opened from a picker, in its place in the same dialog
+  const root = useRef<HTMLDivElement>(null);
+  useFocusInDialog(root);
 
   return (
     <Stack
+      ref={root}
       data-tour="node-editor"
       data-node-type={nodeToEdit.type}
       data-node-new={nodeId === -1 || undefined}
     >
+      {/* Shown in place of a picker, or of itself for another type, it takes the focus */}
+      <FocusInDialog />
       {nodeToEdit.type == 'function' && (
         <FunctionSyncAlert
           functionName={nodeToEdit.functionId}

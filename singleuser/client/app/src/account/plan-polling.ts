@@ -16,7 +16,7 @@ export const RETURN_POLL = { everyMs: 2000, forMs: 30_000 };
 export const bought = (plan: BillingPlan) => plan.source === 'STRIPE' && plan.state !== 'CANCELLED';
 
 /** The plan as read so far, and what the panel shows in its place. */
-export interface PlanPolling {
+interface PlanPolling {
   /** The plan, once the account service has answered. */
   plan?: BillingPlan;
   /** Whether the return from a plan's checkout is still waiting for the plan. */

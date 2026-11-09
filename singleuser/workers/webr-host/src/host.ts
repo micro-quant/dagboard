@@ -20,8 +20,9 @@
 //
 // Interrupts: the pool, or the frame that relays the worker's port, writes SIGINT to the buffer
 // that Start gave, and the host, which waits on webR's worker while R runs, reads it every
-// POLL_MILLISECONDS and interrupts R. The bridge catches the interrupt, so webR runs the next call,
-// and the call fails INTERNAL, as a Python brick's KeyboardInterrupt does.
+// POLL_MILLISECONDS and interrupts R, once a call, however often the pool writes SIGINT again. The
+// bridge catches the interrupt, so webR runs the next call, and the call fails INTERNAL, as a Python
+// brick's KeyboardInterrupt does.
 //
 // A webR that fails, as when its worker stops, fails the call it failed in and every later one
 // UNAVAILABLE, for the pool to run them in another worker, and so does Start where it failed while
@@ -111,7 +112,7 @@ export const needsAssetsLibraries = (own: readonly RLibrary[] = [], held: readon
   held.some(({ name }) => !own.some((library) => library.name === name));
 
 /** The libraries `loaded` gives, from the assets, with each of Start's `own` in place of the one of its name, in name order. */
-export function startLibraries(loaded: readonly RLibrary[], own: readonly RLibrary[] = []): RLibrary[] {
+function startLibraries(loaded: readonly RLibrary[], own: readonly RLibrary[] = []): RLibrary[] {
   const byName = new Map(loaded.map((library) => [library.name, library]));
   own.forEach((library) => byName.set(library.name, library));
   return [...byName.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
@@ -272,14 +273,19 @@ async function start(load: WebRHostOptions['load'], request: StartRuntimeWorker,
       throw new RpcError(Code.UNAVAILABLE, `webR failed: ${failed}`);
     }
   };
-  // Interrupts R when the buffer says so, while `call` runs
+  // Interrupts R when the buffer says so, while `call` runs, once: webR keeps each interrupt until
+  // R takes it, and the pool writes SIGINT again until the brick ends, as Pyodide can lose one. A
+  // second interrupt would reach R while the bridge answers the first, or in the next call, where
+  // nothing catches it and webR's session fails.
   const interruptible = async <T>(call: () => Promise<T>): Promise<T> => {
     if (buffer === undefined) {
       return call();
     }
     Atomics.store(buffer, 0, 0);
+    let interrupted = false;
     const timer = setInterval(() => {
-      if (Atomics.exchange(buffer, 0, 0) === SIGINT) {
+      if (Atomics.exchange(buffer, 0, 0) === SIGINT && !interrupted) {
+        interrupted = true;
         webR.interrupt();
       }
     }, poll);

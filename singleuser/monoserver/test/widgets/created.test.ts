@@ -198,6 +198,18 @@ describe('own widgets installed', () => {
     expect(await rejection(widgets.get('Sales Bars'))).toMatchObject({ code: Code.NOT_FOUND });
   });
 
+  it('made at once are made one after another: each change gets its own version, and two types never share a name', async () => {
+    const widgets = setup();
+    const made = await Promise.all(['One.', 'Two.', 'Three.'].map((description) => widgets.create(draft({ description }))));
+    expect(made.map(({ widget }) => widget.record.version)).toEqual(['1.0.0', '1.0.1', '1.0.2']);
+    expect(made.map(({ changed }) => changed)).toEqual([false, true, true]);
+    expect(await widgets.get('Sales Bars')).toEqual(made[2]!.widget);
+
+    const both = await Promise.all([widgets.create(draft({ type: 'Price Line' })), widgets.create(draft({ type: 'Price-Line' }))]);
+    expect(both.map(({ widget }) => widget.record.name)).toEqual(['@workspace/price-line', '@workspace/price-line-2']);
+    expect((await widgets.list()).map(({ pkg }) => pkg?.manifest.widget.subType)).toEqual(['Price Line', 'Price-Line', 'Sales Bars']);
+  });
+
   it("take a name of their own beside an outside package's", async () => {
     const widgets = setup();
     const outside = draftPackage(draft({ type: 'Other' }), { name: '@workspace/sales-bars', version: '3.0.0' });

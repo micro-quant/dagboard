@@ -13,7 +13,7 @@ import {
 import { applyFilter } from './filter.ts';
 import { ADMIN, type Target } from './target.ts';
 
-export interface RunOptions {
+interface RunOptions {
   /** The fixtures folder. Default: DEFAULT_FIXTURES, this package's. */
   fixtures?: string;
   /** Run only these fixture numbers, as test.sh does with further arguments. */
@@ -26,7 +26,7 @@ export interface RunOptions {
   log?: (line: string) => void;
 }
 
-export interface FixtureResult {
+interface FixtureResult {
   n: string;
   method: string;
   /** Why the fixture failed. */
@@ -105,7 +105,12 @@ export async function run(target: Target, options: RunOptions = {}): Promise<Run
   const skips = skipEnterpriseOnly ? enterpriseOnly(dir) : {};
   const smoke = options.smoke ? smokeFixtures(dir) : undefined;
   const only = options.only?.length ? new Set(options.only) : undefined;
-  const selected = requestFiles(dir).map((file) => ({ file, ...parseRequestName(file) }))
+  const entries = requestFiles(dir).map((file) => ({ file, ...parseRequestName(file) }));
+  // A folder with no fixtures, such as a mistyped path, must not pass as a run with no errors
+  if (entries.length === 0) {
+    throw new Error(`No fixtures in: ${dir}`);
+  }
+  const selected = entries
     .filter(({ n }) => (!smoke || Object.hasOwn(smoke, n)) && (!only || only.has(n)));
   refuseOtherUsers(target, dir, selected, skips);
 
@@ -117,6 +122,14 @@ export async function run(target: Target, options: RunOptions = {}): Promise<Run
   for (const entry of selected) {
     if (Object.hasOwn(skips, entry.n)) enterpriseSkips++;
     results.push(await runEntry(target, dir, entry, skips, log));
+  }
+  // A number asked for that has no request file fails, so that a typo isn't a passing run
+  for (const n of only ?? []) {
+    if (!entries.some((entry) => entry.n === n)) {
+      const failure = `No such fixture: ${n}`;
+      log(`> ${n}\n\n${failure}\n`);
+      results.push({ n, method: '', failure });
+    }
   }
   return summarize(target, results, enterpriseSkips, log);
 }

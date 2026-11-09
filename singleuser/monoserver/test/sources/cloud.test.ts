@@ -242,7 +242,7 @@ describe('a cloud source', () => {
     await writeRecords(other.store, await readRecords(first.store));
 
     expect((await list(other))[1]).toMatchObject({
-      namespace: LIBRARY, kind: 'cloud', status: { writable: false, error: 'Sign in to OneDrive for the app to read rates' },
+      namespace: LIBRARY, kind: 'cloud', status: { writable: false, error: 'Sign in to OneDrive for the app to read rates', signIn: 'onedrive' },
     });
     // As the window's DriveToken gives it
     other.drives.setToken('onedrive', drive.token);
@@ -258,7 +258,9 @@ describe('a cloud source', () => {
     await add(u, { drive: folder.ref });
 
     drive.allow(false);
-    expect((await list(u))[1].status).toMatchObject({ writable: false, error: 'Sign in to Google Drive for the app to read rates' });
+    expect((await list(u))[1].status).toEqual({
+      writable: false, lastRead: expect.any(String), error: 'Sign in to Google Drive for the app to read rates', signIn: 'google-drive',
+    });
     drive.allow(true);
     expect((await list(u))[1].status).toEqual({ writable: true, lastRead: expect.any(String) });
 

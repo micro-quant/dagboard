@@ -32,8 +32,10 @@ export const EXTRACTED = [
   'common/client/ui-core/src/core/bundles/sources/drives.tsx',
   'common/client/ui-core/src/core/bundles/untrusted/BundleTrustDialog.tsx',
   'common/client/ui-core/src/core/bundles/untrusted/CodeFindings.tsx',
+  'common/client/ui-core/src/core/bundles/untrusted/CodeFindings',
   'common/client/ui-core/src/core/bundles/untrusted/TrustDialog.tsx',
   'common/client/ui-core/src/core/bundles/untrusted/UntrustedBanner.tsx',
+  'common/client/ui-core/src/core/bundles/untrusted/UntrustedBanner',
   'common/client/ui-core/src/core/code-import',
   'common/client/ui-core/src/core/sources/AddSourceDialog.tsx',
   'common/client/ui-core/src/core/sources/CloudSourceTab.tsx',
@@ -48,6 +50,7 @@ export const EXTRACTED = [
   'common/client/ui-core/src/dashboards/toolbar/ShareDialog.tsx',
   // The home, the welcome, the sidebar, the menus and the app's pages
   'common/client/app-shell/src/Prompt.tsx',
+  'common/client/app-shell/src/prompt',
   'common/client/app-shell/src/Upcoming.tsx',
   'common/client/app-shell/src/docs',
   'common/client/app-shell/src/home',
@@ -107,6 +110,7 @@ export const EXTRACTED = [
   'common/client/ui-core/src/core/sources/NeededLibrariesBanner.tsx',
   'common/client/ui-core/src/core/sources/PinnedBrickBanner.tsx',
   'common/client/ui-core/src/core/sources/SourceUpdateDialog.tsx',
+  'common/client/ui-core/src/core/sources/source-update',
   'singleuser/client/app/src/mcp-app/CantRunHere.tsx',
   'singleuser/client/app/src/mcp-app/main.tsx',
 ];

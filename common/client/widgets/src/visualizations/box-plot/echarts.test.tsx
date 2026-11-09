@@ -93,6 +93,18 @@ describe('boxPlotOption', () => {
     ]);
   });
 
+  it("describes each box's numbers and outliers to screen readers, without ECharts' indexes", () => {
+    const option = boxPlotOption(boxPlotData(MULTIMAP), {}, LOOK) as unknown as {
+      aria: { enabled: boolean; label: { description: string } };
+    };
+    expect(option.aria.enabled).toBe(true);
+    expect(option.aria.label.description).toBe(
+      'Box plot with 2 boxes.' +
+        ' A: low 1, lower quartile 2, median 3, upper quartile 4, high 5. 2 outliers: -10; 30.' +
+        ' B: low 2, lower quartile 4, median 6, upper quartile 8, high 10.'
+    );
+  });
+
   it('names its series, which the legend and the tooltip show, in the chosen language', async () => {
     addLanguage('de', async () => ({ catalog: { 'Series {number}': 'Serie {number}', Outlier: 'Ausreißer' } }));
     await chooseLocale({ ...ENGLISH, language: 'de' });

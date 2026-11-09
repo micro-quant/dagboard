@@ -77,6 +77,7 @@ export function GitSourceTab({
         label={t('A repo on {host}', { host: label })}
         placeholder={exampleRepo(host)}
         value={url}
+        required
         onChange={(event) => change(event.currentTarget.value, ref)}
         error={
           url.trim() !== '' && !input

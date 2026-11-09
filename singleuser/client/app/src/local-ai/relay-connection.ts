@@ -194,6 +194,9 @@ export function relayConnection({
           running.get(message.id)?.abort(message.reason);
           running.delete(message.id);
           return;
+        case undefined:
+          // A message for a socket since replaced, or not one the relay sends
+          return;
       }
     };
     opened.onclose = ({ code: closed }) => {

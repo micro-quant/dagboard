@@ -1,9 +1,11 @@
 // The sources (sources.ts): the git libraries' commits the workspace keeps because dagboards pin
-// them, kept as a git source's brick is pinned, and dropped once no dagboard pins them.
+// them, kept as a git source's brick is pinned, and dropped once no dagboard pins them, and the
+// commit of each library the workspace runs, which a brick added from its source takes.
 
 import { gitReferenceText } from '@microquant/contracts/dgb';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { sourceOfBrick } from '@microquant/contracts/sources';
+import { FUNCTION_INFO } from '../../registry/function-info.ts';
 import type { SourceRecord } from '../driver.ts';
 import { pinsOf } from '../dagboard-bricks.ts';
 import { pinnedKey, readPinOf, readPins, savePin, versionTag, type Pin } from '../pinned.ts';
@@ -64,7 +66,7 @@ export class SourcePins {
   // app read it. With `commit`, it keeps them only when the source is at that commit, and
   // answers undefined otherwise.
   async keepAt(record: SourceRecord, commit?: string): Promise<string | undefined> {
-    const { origin } = await this.ctx.readableConnection(record);
+    const { origin } = await this.ctx.connections.readableConnection(record);
     if (origin?.kind !== 'git') {
       throw new RpcError(Code.UNAVAILABLE, `The app can't keep ${record.title}'s files at its commit`);
     }
@@ -81,6 +83,51 @@ export class SourcePins {
       await savePin(this.ctx.browser.store, pin, pinnedKey(record.namespace, origin.commit));
     }
     return origin.commit;
+  }
+
+  /**
+   * The commit of a git source's library that the workspace runs, which a brick added from the
+   * source takes, so the workspace keeps one version of each library rather than one per brick:
+   * the one the dagboard being saved pins already, given as `inDagboard`, or else the one the
+   * workspace's dagboards pin. Where several are pinned, as by dagboards saved before, it's the
+   * one kept last. Only a commit of the repo's that the user trusted counts, never one of their
+   * own on the library. Undefined when none does, so a brick takes the commit the source is at.
+   */
+  async workspaceCommit(record: SourceRecord, inDagboard: Iterable<string>): Promise<string | undefined> {
+    const repo = record.namespace;
+    const chosen = async (commits: Iterable<string>): Promise<string | undefined> => {
+      const pins = await Promise.all([...new Set(commits)].map((commit) => readPinOf(this.ctx.browser.store, repo, commit)));
+      const usable = pins.filter((pin): pin is Pin => pin !== undefined && pin.local !== true && pin.trusted !== undefined);
+      usable.sort((a, b) => (a.kept === b.kept ? (a.commit < b.commit ? -1 : 1) : a.kept > b.kept ? -1 : 1));
+      return usable[0]?.commit;
+    };
+    const own = await chosen(inDagboard);
+    if (own !== undefined) {
+      return own;
+    }
+    const inWorkspace: string[] = [];
+    for (const { object } of await this.ctx.browser.store.list(DAGBOARD)) {
+      for (const pin of pinsOf(object)) {
+        if (pin.startsWith(`${repo}@`)) {
+          inWorkspace.push(pin.slice(repo.length + 1));
+        }
+      }
+    }
+    return chosen(inWorkspace);
+  }
+
+  /** Whether the workspace's copy of a git library's commit has the brick at `path`, false where it can't tell, as when it can't open the commit. */
+  async hasBrick(repo: string, commit: string, path: string): Promise<boolean> {
+    try {
+      const opened = await this.ctx.pinnedCommits.open(repo, commit);
+      if (opened === undefined) {
+        return false;
+      }
+      await opened.store.metadata(FUNCTION_INFO, path);
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // Drops the workspace's pins of a repo's commits, but for the user's own, and lets go of them

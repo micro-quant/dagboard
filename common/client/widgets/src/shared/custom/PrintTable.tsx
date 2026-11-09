@@ -167,6 +167,13 @@ export function PrintTable({
             </tr>
           );
         })}
+        {rowCount === 0 && (
+          <tr>
+            <td colSpan={Math.max(columns.length + (grouped ? 1 : 0), 1)}>
+              {t('No records to display')}
+            </td>
+          </tr>
+        )}
         {shown < rowCount && (
           <tr>
             <td colSpan={columns.length + (grouped ? 1 : 0)}>

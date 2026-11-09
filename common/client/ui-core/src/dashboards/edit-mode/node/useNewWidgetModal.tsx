@@ -4,6 +4,7 @@ import type { NodeType } from '@microquant/model/dashboards/types/DashboardWrapp
 
 import { useDagboardContext } from '../../providers/DagboardProvider/DagboardProvider.tsx';
 import type { WidgetPlacement } from '../placement.ts';
+import { FocusInDialog } from './FocusInDialog.tsx';
 import { useEditorModal } from './useEditorModal.tsx';
 
 type SelectionComponentProps = {
@@ -65,6 +66,8 @@ export const useNewWidgetModal = <P extends object>({
       closeOnEscape: false,
       children: (
         <div {...{ [PICKER]: true }} style={{ display: 'contents' }}>
+          {/* Shown again as the brick's editor closes, it takes the focus back */}
+          <FocusInDialog />
           <SelectionComponent
             nodesById={nodesById}
             {...additionalProps(placement)}

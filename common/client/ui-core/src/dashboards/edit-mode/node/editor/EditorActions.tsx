@@ -1,4 +1,5 @@
-// The node editor's buttons: a brick's Code and Edit this brick…, then Remove and Save.
+// The node editor's buttons: a brick's Code and Edit this brick…, then Remove and Save. A run-only
+// brick has no Code: its code stays with its owner.
 import { t } from '@microquant/model/core/i18n/locale';
 import { Group, Tooltip } from '@mantine/core';
 import { gitReference } from '@microquant/contracts/sources';
@@ -8,7 +9,11 @@ import CustomButton from '@microquant/ui-kit/core/custom/CustomButton.tsx';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import { DELETE_ICON } from '@microquant/ui-kit/core/utils/constants.ts';
 
-import { useScope } from '../../../../core/tenant/TenantProvider.tsx';
+import { useShellSlotsIfAny } from '../../../../core/layouts/main-layout/ShellSlots.tsx';
+import {
+  useScope,
+  useScopeIfAny,
+} from '../../../../core/tenant/TenantProvider.tsx';
 import { viewFunctionNodeCodeWithInputs } from '../../../utils/viewFunctionNodeCodeWithInputs.ts';
 import { openPinnedBrickCode } from '../edit-git-brick/PinnedBrickCode.tsx';
 
@@ -33,10 +38,17 @@ export function EditorActions({
   onSave: () => void;
   saveDisabled: boolean;
 }) {
+  const scope = useScopeIfAny();
+  const { runOnlyBricks } = useShellSlotsIfAny();
+  // A run-only brick comes with no code to open
+  const runOnly =
+    functionNode !== undefined &&
+    scope !== null &&
+    runOnlyBricks?.isRunOnly(functionNode.functionId, scope) === true;
   return (
     <Group justify="space-between">
       <Group>
-        {functionNode && (
+        {functionNode && !runOnly && (
           <CodeButton
             node={functionNode}
             nodeInputValues={nodeInputValues}

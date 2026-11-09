@@ -19,7 +19,7 @@ export function readDescription(text: string): Record<string, string> {
 }
 
 /** How a requirement compares a version, as a DESCRIPTION writes it. */
-export type RVersionOperator = '>=' | '>' | '<=' | '<' | '==' | '!=';
+type RVersionOperator = '>=' | '>' | '<=' | '<' | '==' | '!=';
 
 /** A package a DESCRIPTION's Depends or Imports names, such as `survival (>= 3.0)`. */
 export interface RRequirement {

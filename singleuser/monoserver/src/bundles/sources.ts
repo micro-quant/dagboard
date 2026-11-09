@@ -78,7 +78,7 @@ export interface SourcePin {
 export type Sources = Map<string, SourceRecord>;
 
 /** The sources as their JSON holds them. Throws INVALID_ARGUMENT, naming `where`, for JSON that doesn't hold them. */
-export function readSources(json: JsonValue | null | undefined, where: string): Sources {
+function readSources(json: JsonValue | null | undefined, where: string): Sources {
   const sources: Sources = new Map();
   if (json === null || json === undefined) {
     return sources;

@@ -1,10 +1,18 @@
 """How the spreadsheet analysis finds a sheet's formula groups, a formula filled down, across or over
 a block, an array formula, or a cell's own, and the areas each group reads, through references,
 defined names and structured references such as Orders[Qty]."""
+
+from __future__ import annotations
+
 import re
+from collections.abc import Container
+from typing import TYPE_CHECKING, Any
 
 from bridge_core.analysis import xlsx
 from bridge_core.analysis.parts import Group, entity_id, union
+
+if TYPE_CHECKING:
+    from bridge_core.analysis.workbook import Sheet
 
 
 class GroupsMixin:
@@ -13,7 +21,7 @@ class GroupsMixin:
     with ReferencesMixin's methods, and finds structured references in the tables that TablesMixin
     found."""
 
-    def groups(self, sheet, formulas, templates):
+    def groups(self, sheet: Sheet, formulas: dict[tuple[int, int], str], templates: dict[tuple[int, int], str]) -> None:
         """Adds the sheet's formula groups: each array formula, then runs of one template down a
         column, as blocks when they stand side by side over the same rows, then what's left, in
         runs across a row, or as single cells."""
@@ -32,7 +40,12 @@ class GroupsMixin:
         for r, c1, c2, _ in across:
             self.group(sheet, (r, c1, r, c2), "across" if c2 > c1 else "single", (r, c1), formulas[(r, c1)])
 
-    def array_groups(self, sheet, formulas, arrays):
+    def array_groups(
+        self,
+        sheet: Sheet,
+        formulas: dict[tuple[int, int], str],
+        arrays: list[tuple[tuple[int, int], tuple[int, int, int, int]]],
+    ) -> set[tuple[int, int]]:
         """Adds a group for each array formula, over its area, and gives the cells that hold them."""
         in_array = set()
         for place, area in arrays:
@@ -40,7 +53,14 @@ class GroupsMixin:
             in_array.add(place)
         return in_array
 
-    def group(self, sheet, area, direction, first, text):
+    def group(
+        self,
+        sheet: Sheet,
+        area: tuple[int, int, int, int],
+        direction: str,
+        first: tuple[int, int],
+        text: str,
+    ) -> Group:
         """Adds a formula group over `area`, of the formula in its `first` cell, in the table its
         first cell is in, if any, and makes it the owner of its cells."""
         group = self.add(Group("group", entity_id(sheet.name, area), sheet.index, area))
@@ -61,7 +81,7 @@ class GroupsMixin:
                     owner[(r, c)] = group.index
         return group
 
-    def group_areas(self, group):
+    def group_areas(self, group: Group) -> list[tuple[int, tuple[int, int, int, int]]]:
         """The areas a group's formulas read, over all its cells: (sheet index, area), with the
         names and tables' columns they reach."""
         sheet = self.book.sheets[group.sheet]
@@ -94,7 +114,7 @@ class GroupsMixin:
         group.fields["names"] = list(dict.fromkeys(names))
         return found
 
-    def table_areas(self, value, group, sheet):
+    def table_areas(self, value: tuple[str | None, str], group: Group, sheet: Sheet) -> list[tuple[int, tuple[int, int, int, int]]]:
         """The areas a structured reference reaches, such as Orders[Qty] or [@Qty]."""
         table_name, spec = value
         table = None
@@ -131,7 +151,7 @@ class GroupsMixin:
         return [(table.sheet, (rows[0], min(wanted), rows[1], max(wanted)))]
 
 
-def array_formulas(sheet, formulas):
+def array_formulas(sheet: Sheet, formulas: dict[tuple[int, int], str]) -> list[tuple[tuple[int, int], tuple[int, int, int, int]]]:
     """The sheet's array formulas over more than one cell: [(their cell, their area)]."""
     arrays = []
     for place in formulas:
@@ -141,10 +161,10 @@ def array_formulas(sheet, formulas):
     return arrays
 
 
-def runs_down(formulas, templates, in_array):
+def runs_down(formulas: dict[tuple[int, int], str], templates: dict[tuple[int, int], str], in_array: Container[tuple[int, int]]) -> list[list[Any]]:
     """The runs of one template down a column, of the formulas outside array formulas, column by
     column: [col, first row, last row, template]."""
-    runs = []
+    runs: list[list[Any]] = []
     for r, c in sorted((p for p in formulas if p not in in_array), key=lambda p: (p[1], p[0])):
         t = templates[(r, c)]
         last = runs[-1] if runs else None
@@ -155,12 +175,12 @@ def runs_down(formulas, templates, in_array):
     return runs
 
 
-def blocks_of(tall):
+def blocks_of(tall: list[list[Any]]) -> list[list[Any]]:
     """The blocks that `tall`, runs down a column of more than one cell, make: runs side by side,
     with one template over the same rows, join into one. [first row, first col, last row, last col,
     template]. It sorts `tall` by template, then rows, then column."""
     tall.sort(key=lambda run: (run[3], run[1], run[2], run[0]))
-    blocks = []
+    blocks: list[list[Any]] = []
     for c, r1, r2, t in tall:
         last = blocks[-1] if blocks else None
         if last and last[4] == t and last[0] == r1 and last[2] == r2 and last[3] == c - 1:
@@ -170,10 +190,10 @@ def blocks_of(tall):
     return blocks
 
 
-def runs_across(templates, singles):
+def runs_across(templates: dict[tuple[int, int], str], singles: list[tuple[int, int]]) -> list[list[Any]]:
     """The runs of one template across a row, of the formulas in no run down a column, `singles`,
     row by row: [row, first col, last col, template]."""
-    across = []
+    across: list[list[Any]] = []
     for r, c in sorted(singles):
         t = templates[(r, c)]
         last = across[-1] if across else None

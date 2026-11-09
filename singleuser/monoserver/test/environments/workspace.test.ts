@@ -261,6 +261,37 @@ describe('what needs a newer release', () => {
     expect(await pinned(store)).toMatchObject({ release: 'py-2026.10' });
   });
 
+  it('forgets what a dagboard brought in needs once the dagboard is deleted', async () => {
+    const { store, client } = await workspace({ pin: 'py-2026.10' });
+    const other = await workspace({ current: 'py-2026.12', known: { ...ASSETS, 'py-2026.12': 'https://app.test/pyodide/cccc/' } });
+    await put(other.client, 'Moon');
+    await vi.waitFor(async () => expect(await pinned(other.store)).toMatchObject({ release: 'py-2026.12' }));
+    const bundle = await other.client.unary(EXPORT_BUNDLE, { dagboards: ['Moon'] }) as Uint8Array;
+    await client.unary(IMPORT_BUNDLE, { bundle, conflicts: 'replace' });
+    expect((await status(client)).needs).toEqual([{ kind: 'dagboard', name: 'Moon', release: 'py-2026.12' }]);
+
+    await client.unary('mq.object_store.SimpleObjectStore/DeleteObject', { bucket: DAGBOARDS, ref: { objectId: 'Moon' } });
+    expect((await status(client)).needs).toEqual([]);
+    // A new dagboard of its name needs nothing
+    await put(client, 'Moon');
+    expect((await status(client)).needs).toEqual([]);
+    await vi.waitFor(async () => expect(await pinned(store)).not.toHaveProperty('dagboards'));
+  });
+
+  it('forgets what a dagboard brought in needs once one from a workspace on its release replaces it', async () => {
+    const { client } = await workspace({ pin: 'py-2026.10' });
+    const newer = await workspace({ current: 'py-2026.12', known: { ...ASSETS, 'py-2026.12': 'https://app.test/pyodide/cccc/' } });
+    await put(newer.client, 'Moon');
+    await vi.waitFor(async () => expect(await pinned(newer.store)).toMatchObject({ release: 'py-2026.12' }));
+    await client.unary(IMPORT_BUNDLE, { bundle: await newer.client.unary(EXPORT_BUNDLE, { dagboards: ['Moon'] }), conflicts: 'replace' });
+    expect((await status(client)).needs).toEqual([{ kind: 'dagboard', name: 'Moon', release: 'py-2026.12' }]);
+
+    const same = await workspace({ pin: 'py-2026.10' });
+    await put(same.client, 'Moon');
+    await client.unary(IMPORT_BUNDLE, { bundle: await same.client.unary(EXPORT_BUNDLE, { dagboards: ['Moon'] }), conflicts: 'replace' });
+    expect((await status(client)).needs).toEqual([]);
+  });
+
   it("takes the release of a backup restored in a new workspace, an earlier one too", async () => {
     const older = await workspace({ pin: 'py-2026.10' });
     await put(older.client, 'FX');

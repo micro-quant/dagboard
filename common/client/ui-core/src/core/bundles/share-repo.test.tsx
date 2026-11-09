@@ -784,6 +784,7 @@ describe("Share via git's commit and push", () => {
     expect(tokenField()!.type).toBe('password');
     expect(tokenField()!.placeholder).toBe('Paste your GitHub token');
     expect(messageField()!.value).toBe('Share my dagboards');
+    expect(messageField()!.required).toBe(true);
     expect(button('Commit and push')!.disabled).toBe(true);
 
     await type(tokenField(), 'a-token-of-ada');
@@ -813,6 +814,20 @@ describe("Share via git's commit and push", () => {
     await click(button('Commit and push'));
     expect(tokens.set).toHaveBeenCalledOnce();
     expect(pushRepo).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the token and the commit message typed while another way to publish shows', async () => {
+    await renderPush();
+    await type(tokenField(), 'a-token-of-ada');
+    await type(messageField(), 'Add the rates');
+
+    await chooseWay('git');
+    expect(tokenField()!.closest('[hidden]')).not.toBeNull();
+    await chooseWay('push');
+
+    expect(tokenField()!.closest('[hidden]')).toBeNull();
+    expect(tokenField()!.value).toBe('a-token-of-ada');
+    expect(messageField()!.value).toBe('Add the rates');
   });
 
   it('shows the commits of a branch that moved since the last push, and pushes on top only once asked', async () => {
@@ -853,6 +868,73 @@ describe("Share via git's commit and push", () => {
     expect(button('Push on top')).toBeUndefined();
   });
 
+  // As Chrome does to a focused button that turns disabled, which jsdom doesn't: the button
+  // blurs, and the focus falls to the page
+  const dropFocus = () =>
+    act(() => {
+      const away = document.body.appendChild(document.createElement('button'));
+      away.focus();
+      away.remove();
+    });
+
+  it('gives Commit and push back the focus that the browser took from it while it pushed', async () => {
+    let done = () => {};
+    const pushRepo = vi.fn(
+      (_request: PushRepoRequest) =>
+        new Promise<RepoPush>((resolve) => {
+          done = () => resolve(PUSHED);
+        })
+    );
+    await renderPush(fakeTokens({ set: true, remember: true }), pushRepo);
+    const push = button('Commit and push')!;
+
+    push.focus();
+    await act(async () => push.click());
+    await settle();
+    expect(push.disabled).toBe(true);
+    dropFocus();
+    expect(document.activeElement).toBe(document.body);
+
+    await act(async () => done());
+    await settle();
+    expect(outcome()?.textContent).toBe('Pushed 12 files to main. See the commit');
+    expect(document.activeElement).toBe(button('Commit and push'));
+  });
+
+  it("gives Connect back the focus that the browser took from it where the host's sign-in fails", async () => {
+    let fail = () => {};
+    const tokens = {
+      ...fakeTokens(),
+      signIns: [{ host: 'github.com' as const }],
+      signIn: vi.fn(
+        () =>
+          new Promise<never>((_resolve, reject) => {
+            fail = () =>
+              reject(
+                errorResponse({
+                  code: Code.UNAVAILABLE,
+                  message: "GitHub's sign-in closed",
+                  details: [],
+                })
+              );
+          })
+      ),
+    };
+    await renderPush(tokens);
+    const connect = button('Connect GitHub')!;
+
+    connect.focus();
+    await act(async () => connect.click());
+    await settle();
+    expect(connect.disabled).toBe(true);
+    dropFocus();
+
+    await act(async () => fail());
+    await settle();
+    expect(modal()?.textContent).toContain("GitHub's sign-in closed");
+    expect(document.activeElement).toBe(button('Connect GitHub'));
+  });
+
   it('says when there was nothing to push, and why a push failed', async () => {
     const pushRepo = vi
       .fn<(request: PushRepoRequest) => Promise<RepoPush>>()
@@ -881,6 +963,38 @@ describe("Share via git's commit and push", () => {
     expect(byTestId('push-failed')?.textContent).toBe(
       'github.com refused your token: it may be wrong or expired. Paste a new one.'
     );
+  });
+
+  it('says how the push went, and why it failed, to screen readers', async () => {
+    const pushRepo = vi
+      .fn<(request: PushRepoRequest) => Promise<RepoPush>>()
+      .mockResolvedValueOnce({
+        kind: 'unchanged',
+        branch: 'main',
+        commit: COMMIT,
+      })
+      .mockRejectedValueOnce(
+        errorResponse({
+          code: Code.UNAUTHENTICATED,
+          message: 'github.com refused your token',
+          details: [],
+        })
+      );
+    await renderPush(fakeTokens({ set: true, remember: true }), pushRepo);
+    // There before the push, so that its change is said
+    const status = byTestId('push-status');
+    expect(status?.getAttribute('role')).toBe('status');
+    expect(status?.textContent).toBe('');
+
+    await click(button('Commit and push'));
+    expect(byTestId('push-status')).toBe(status);
+    expect(status?.textContent).toBe(
+      'Nothing to push: main already has the workspace as it is.'
+    );
+
+    await click(button('Commit and push'));
+    expect(status?.textContent).toBe('');
+    expect(byTestId('push-failed')?.getAttribute('role')).toBe('alert');
   });
 
   it('keeps Remember as it changes, and removes the token', async () => {

@@ -18,9 +18,13 @@ capture of its stdout and stderr, its warnings, and its error's stack trace and 
 import every name from here, so this module re-exports the names of those modules too.
 """
 
+from __future__ import annotations
+
 import copy
+from collections.abc import Callable, Iterable
 from logging import getLogger
 from time import perf_counter as pc
+from typing import TYPE_CHECKING, Any
 
 import faasd_pb2
 import wire_types_pb2 as wtpb
@@ -29,7 +33,12 @@ from bridge_core.encoder import encode_results, value_map_to_obj_map
 from bridge_core.importer import analyze_code, compile_code, find_function, get_fn
 from bridge_core.running.arguments import call_arguments
 from bridge_core.running.brick_code import brick_code_objects, brick_path
-from bridge_core.running.environment import call_env, set_environ, set_working_directory, working_directory
+from bridge_core.running.environment import (
+    call_env,
+    set_environ,
+    set_working_directory,
+    working_directory,
+)
 from bridge_core.running.errors import (
     CAUSE,
     CONTEXT,
@@ -45,6 +54,54 @@ from bridge_core.running.errors import (
 from bridge_core.running.output import CallLog, LogWriter, call_output, log_call, now, terminal_line
 from bridge_core.running.text import SURROGATE, mask_log_entries, mask_secrets, printable
 from bridge_core.running.warning import call_showwarning, call_warnings, warned_from_brick
+
+if TYPE_CHECKING:
+    import runtime_pb2
+
+# What callers import from here: the names of the modules above, and this module's own.
+__all__ = [
+    "BrickImportError",
+    "CAUSE",
+    "CONTEXT",
+    "CallLog",
+    "LogWriter",
+    "MAX_ERROR_TEXT_LENGTH",
+    "RECURSIVE_CUTOFF",
+    "SURROGATE",
+    "analyze_code",
+    "brick_code_objects",
+    "brick_path",
+    "call_arguments",
+    "call_env",
+    "call_output",
+    "call_showwarning",
+    "call_warnings",
+    "compile_code",
+    "compute",
+    "compute_tmp_fn",
+    "encode_results",
+    "exception_chain",
+    "exception_lines",
+    "exception_text",
+    "extract_tmp_fn_metadata",
+    "find_function",
+    "format_error_message",
+    "format_stacktrace",
+    "get_fn",
+    "log_call",
+    "mask_log_entries",
+    "mask_secrets",
+    "now",
+    "printable",
+    "repeated_line",
+    "run",
+    "set_environ",
+    "set_working_directory",
+    "terminal_line",
+    "value_map_to_obj_map",
+    "warned_from_brick",
+    "working_directory",
+]
 
 log = getLogger(__name__)
 
@@ -108,7 +165,17 @@ class BrickImportError(Exception):
     of the call's secure env vars masked."""
 
 
-def run(fn, fnmeta, inputs, env_vars, with_stdouterr, fn_name, code, app_name, import_logs=()):
+def run(
+    fn: Callable[..., Any],
+    fnmeta: faasd_pb2.FunctionMetadata,
+    inputs: wtpb.ValueMap,
+    env_vars: Iterable[runtime_pb2.EnvironmentVariable],
+    with_stdouterr: bool,
+    fn_name: str,
+    code: str | None,
+    app_name: str,
+    import_logs: Iterable[faasd_pb2.LogEntry] = (),
+) -> faasd_pb2.FunctionResponse:
     """Runs fn on inputs, a ValueMap. The logs, after the import_logs of a temporary brick's import, come back with an
     error only when with_stdouterr is set, and always with the outputs, as in faasd-worker."""
     dt_ins_map = {kv.name: kv.spec.data_type for kv in fnmeta.inputs}

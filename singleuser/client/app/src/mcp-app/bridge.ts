@@ -193,6 +193,9 @@ export async function connectToHost({ view = window, host = window.parent, appIn
           return;
         }
         break;
+      default:
+        // Answered below, as a method dagboard.ai doesn't have
+        break;
     }
     post({ id, error: { code: METHOD_NOT_FOUND, message: `dagboard.ai has no method ${method}` } });
   };

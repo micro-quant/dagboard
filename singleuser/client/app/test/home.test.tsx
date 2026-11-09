@@ -295,7 +295,7 @@ describe('once there is a dagboard', () => {
     await click(await find('[aria-label="Add c-mid to favorites"]'));
     await choose(sort, 'favourite');
     await eventually(() => expect(dagboardNames()).toEqual(['c-mid', 'a-new', 'b-old']));
-    expect((await find('[aria-label="Remove c-mid from favorites"]')).getAttribute('aria-pressed')).toBe('true');
+    expect((await find('[aria-label="Remove c-mid from favorites"]')).hasAttribute('data-favorite')).toBe(true);
 
     await click(await find('button[aria-label="List"]'));
     await find('[data-view="list"]');
@@ -329,12 +329,12 @@ describe('once there is a dagboard', () => {
     await openApp('/');
     await click(await find('[aria-label="Hide samples"]'));
     await eventually(() => expect(document.querySelector('section[aria-labelledby="home-samples"]')).toBeNull());
-    const line = await find('[role="status"]');
+    const line = await find('main [role="status"]');
     expect(line.textContent).toBe('Samples hidden. Bring them back in Settings → Home.');
     expect(readHomeSettings().showSamples).toBe(false);
 
     // Its link opens Settings at Home
-    await click(await find('[role="status"] button', 'Settings → Home'));
+    await click(await find('main [role="status"] button', 'Settings → Home'));
     await find('[data-testid="settings-section"] h4', 'Home');
     expect(control(document.querySelector('[data-testid="settings-section"]')!, 'Show samples').checked).toBe(false);
 
@@ -342,7 +342,7 @@ describe('once there is a dagboard', () => {
     await openApp('/');
     await find('h2', 'All dagboards');
     expect(document.querySelector('section[aria-labelledby="home-samples"]')).toBeNull();
-    expect(document.querySelector('[role="status"]')).toBeNull();
+    expect(document.querySelector('main [role="status"]')).toBeNull();
   });
 
   it('shows Recent dagboards in place of All dagboards when it is the start page, from the record of what was opened', async () => {
@@ -429,7 +429,7 @@ describe('Settings → Home', () => {
     await click(control(section, 'Show samples'));
     await eventually(() => expect(document.querySelector('section[aria-labelledby="home-samples"]')).toBeNull());
     // Turned off in Settings, the samples leave no line
-    expect(document.querySelector('[role="status"]')).toBeNull();
+    expect(document.querySelector('main [role="status"]')).toBeNull();
 
     await click(control(section, 'Welcome'));
     await find('h1', QUESTION);

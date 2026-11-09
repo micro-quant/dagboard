@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // A brick page's Outputs show the last run's results only: a run whose brick raises, which the
 // runtime answers with an error and no outputs, leaves Outputs empty rather than showing the
-// results of the run before it as if the failing code had made them.
+// results of the run before it as if the failing code had made them. The console's status region
+// says how each run ended, for screen readers, which don't hear the console.
 import { forwardRef, useImperativeHandle, type PropsWithChildren } from 'react';
 import { fromJson } from '@bufbuild/protobuf';
 import { FunctionMetadataSchema, FunctionResponseSchema } from '@microquant/contracts/shared/faasd';
@@ -90,5 +91,25 @@ describe("a brick page's Outputs", () => {
     await click(await run());
     await eventually(() => expect(document.body.textContent).toContain('No results returned'));
     await eventually(() => expect(document.body.textContent).not.toContain(String(VALUE)));
+  });
+});
+
+describe("a brick page's run status", () => {
+  const status = () => document.querySelector('[data-testid="brick-console-status"]');
+
+  it('says that a run completed, and that a run whose brick raises failed, with its error', async () => {
+    giveHosts(new Map([['_root.lib/pyodide', hostAnswering([
+      outputs,
+      { error: { code: '2', message: RAISED, details: { stacktrace: `Traceback (most recent call last):\n${RAISED}\n`, error_on_line: '3' } } },
+    ])]]));
+    await openApp('/bricks/_new');
+
+    const button = await run();
+    // There before the run, as a region a screen reader follows only once it's on the page
+    expect(status()?.getAttribute('role')).toBe('status');
+    await click(button);
+    await eventually(() => expect(status()?.textContent).toMatch(/^Code execution complete \(\d+ms\)\.$/));
+    await click(await run());
+    await eventually(() => expect(status()?.textContent).toBe(`Run failed: ${RAISED}`));
   });
 });

@@ -17,7 +17,7 @@ const INVALID_ARGUMENT = 3;
 const UNIMPLEMENTED = 12;
 const INTERNAL = 13;
 
-export interface RBridgeTargetOptions {
+interface RBridgeTargetOptions {
   /** Where webR's package is. Default: @microquant/r-bridge's WEBR_DIR. */
   webrDir?: string;
 }

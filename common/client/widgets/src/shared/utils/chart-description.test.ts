@@ -2,7 +2,7 @@ import de from '@microquant/model/core/i18n/catalogs/de.json';
 import { addLanguage, chooseLocale, ENGLISH } from '@microquant/model/core/i18n/locale';
 import { afterEach, describe, expect, test } from 'vitest';
 
-import { describeTimeSeries } from './chart-description.ts';
+import { describeHeatmap, describeTimeSeries, describeTree } from './chart-description.ts';
 
 addLanguage('de', async () => ({ catalog: de }));
 
@@ -64,5 +64,69 @@ describe('describeTimeSeries', () => {
         ' Preis: 2 Werte, von 2,5 bis 1.234,5, der letzte 2,5.'
     );
     expect(describeTimeSeries('fan', [])).toBe('Fächerdiagramm ohne Daten.');
+  });
+});
+
+describe('describeHeatmap', () => {
+  afterEach(() => chooseLocale(ENGLISH));
+
+  test('says its rows and columns, the range of its values in the number format, and its blank cells', async () => {
+    await chooseLocale({ ...ENGLISH, formats: 'en-US' });
+    expect(
+      describeHeatmap({
+        rows: ['1958', '1959', '1960'],
+        columns: ['Jan', 'Feb'],
+        values: [undefined, 315.58, 316.43, 1234.5, 316.89, undefined],
+      })
+    ).toBe(
+      'Heatmap with 3 rows, from 1958 to 1960, and 2 columns, from Jan to Feb.' +
+        ' Its values range from 315.58 to 1,234.5. 2 cells have no value.'
+    );
+    expect(describeHeatmap({ rows: ['A'], columns: ['x'], values: [undefined] })).toBe(
+      'Heatmap with 1 row, from A to A, and 1 column, from x to x. It has no values.'
+    );
+    expect(describeHeatmap({ rows: [], columns: [], values: [] })).toBe('Heatmap with no data.');
+  });
+
+  test('is in the chosen language', async () => {
+    await chooseLocale({ language: 'de', formats: null, timeZone: 'UTC' });
+    expect(describeHeatmap({ rows: ['2024', '2025'], columns: ['EUR'], values: [1.5, undefined] })).toBe(
+      'Heatmap mit 2 Zeilen, von 2024 bis 2025, und 1 Spalte, von EUR bis EUR. Ihre Werte reichen von 1,5 bis 1,5. 1 Zelle hat keinen Wert.'
+    );
+  });
+});
+
+describe('describeTree', () => {
+  afterEach(() => chooseLocale(ENGLISH));
+
+  type Node = { node: { name: string; value?: number }; children: Node[] };
+  const node = (name: string, value?: number, children: Node[] = []): Node => ({
+    node: { name, ...(value !== undefined && { value }) },
+    children,
+  });
+
+  test('says its items and levels, and its top items with their values in the number format', async () => {
+    await chooseLocale({ ...ENGLISH, formats: 'en-US' });
+    const tree = [
+      node('', 395028.48, [
+        node('Smith', 152063.52, [node('Equities', 74441.92), node('TechGrowth', 77621.6)]),
+        node('Johnson', undefined, [node('Value', 71636.31999999999), node('Momentum', 2805.6)]),
+      ]),
+    ];
+    expect(describeTree('sunburst', tree)).toBe(
+      'Sunburst chart with 6 items in 2 levels. At the top: Smith: 152,064; Johnson: 74,441.9.'
+    );
+    expect(describeTree('treemap', [node('A', 1)])).toBe('Tree map with 1 item in 1 level. At the top: A: 1.');
+    expect(describeTree('treemap', [])).toBe('Tree map with no data.');
+  });
+
+  test('names ten top items and counts the rest', async () => {
+    await chooseLocale({ ...ENGLISH, formats: 'en-US' });
+    const tree = Array.from({ length: 12 }, (_, i) => node(`N${i}`, i));
+    expect(describeTree('treemap', tree)).toBe(
+      'Tree map with 12 items in 1 level. At the top: ' +
+        Array.from({ length: 10 }, (_, i) => `N${i}: ${i}`).join('; ') +
+        '; and 2 more.'
+    );
   });
 });

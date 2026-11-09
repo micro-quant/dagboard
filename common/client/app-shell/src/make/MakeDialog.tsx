@@ -13,7 +13,7 @@
 // with the choices one under another. In an AI client's frame, where the client is the assistant,
 // it has no prompt.
 import { useRef, useState, type KeyboardEvent } from 'react';
-import { Button, Group, Modal, Paper, SimpleGrid, Stack, Text, Textarea, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
+import { Button, Group, Modal, Paper, rem, SimpleGrid, Stack, Text, Textarea, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
 import { createStyles } from '@mantine/emotion';
 import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
 import { useAskAssistant, useHasAssistant } from '@microquant/ui-core/core/ai-assistant/hooks/useAskAssistant.ts';
@@ -65,8 +65,8 @@ const useStyles = createStyles((_theme, _params, u) => ({
     // One under another, each a row
     [u.smallerThan('sm')]: { flexDirection: 'row', alignItems: 'center', padding: '10px 12px' },
   },
-  cardTitle: { fontSize: 14.5, fontWeight: 650, lineHeight: 1.3 },
-  cardHint: { fontSize: 12.5, lineHeight: 1.4, color: 'var(--mantine-color-dimmed)' },
+  cardTitle: { fontSize: rem(14.5), fontWeight: 650, lineHeight: 1.3 },
+  cardHint: { fontSize: rem(12.5), lineHeight: 1.4, color: 'var(--mantine-color-dimmed)' },
 }));
 
 /** The dialog, while it's open: the sidebar's layout draws it, so it's on every page with the sidebar. */
@@ -260,7 +260,7 @@ function MakeForm() {
             onKeyDown={onPromptKeyDown}
             disabled={!canPrompt}
             data-autofocus={canPrompt || undefined}
-            styles={{ input: { outline: 'none', border: 0, fontSize: 15.5, lineHeight: 1.5, paddingInline: 4, background: 'transparent' } }}
+            styles={{ input: { outline: 'none', border: 0, fontSize: rem(15.5), lineHeight: 1.5, paddingInline: 4, background: 'transparent' } }}
           />
           <Group justify="space-between" wrap="nowrap" mt={4} gap="xs">
             {assistantMakes && linked?.linked === false ? (

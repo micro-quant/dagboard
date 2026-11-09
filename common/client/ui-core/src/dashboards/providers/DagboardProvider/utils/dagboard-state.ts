@@ -88,6 +88,11 @@ export type DagboardState = DashboardWrapper & {
    * unlocked
    */
   wiresEditable: boolean;
+  /**
+   * Whether the viewer paused the automatic refreshes, the dagboard's and its bricks', so that
+   * their ticks refresh nothing until resumed. It's the view's, not saved with the dagboard.
+   */
+  autoRefreshPaused: boolean;
   isDirty: boolean;
   /**
    * The changes made in edit mode since the dagboard was saved or discarded, counted once
@@ -190,7 +195,7 @@ export interface DagboardActions {
    * A tick of an automatic refresh, the dagboard's or a brick's own: forceDagRecompute, unless a run
    * is in progress or waits for its turn. Then the tick is skipped, and the next one refreshes, so
    * that the ticks of a run longer than the interval don't queue runs that an input change would
-   * wait behind.
+   * wait behind. While the automatic refreshes are paused, a tick refreshes nothing.
    */
   refreshOnTick(nodeId?: number): void;
   /**
@@ -212,6 +217,8 @@ export interface DagboardActions {
   inspect(inspected: Inspected | null): void;
   setShowsEveryTab(showsEveryTab: boolean): void;
   setWiresEditable(wiresEditable: boolean): void;
+  /** Pauses the automatic refreshes, or resumes them with false */
+  setAutoRefreshPaused(autoRefreshPaused: boolean): void;
   /**
    * Reads the given nodes, or every node, that a compute left out of its answer, under the
    * compute lock: from the computation that ran them or, once it's gone, by computing them with

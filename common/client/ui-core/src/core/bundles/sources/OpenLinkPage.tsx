@@ -28,6 +28,7 @@ import { t } from '@microquant/model/core/i18n/locale';
 
 import { useBackend } from '../../backend/BackendProvider.tsx';
 import { rejectionMessage } from '../../backend/errors.ts';
+import { usePageTitle } from '../../overlays/DocumentTitleSyncronizer.tsx';
 import { useScope } from '../../tenant/TenantProvider.tsx';
 import {
   driveNeed,
@@ -333,6 +334,8 @@ function Page({
   color: string;
   children: ReactNode;
 }) {
+  // The tab says what the page asks or reports, as every page's does
+  usePageTitle(title);
   return (
     <Center mih="100%" p="xl">
       <Alert

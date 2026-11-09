@@ -15,7 +15,8 @@
 // backend's fix: updating the workspace to the app's release, which the environment update's
 // check and confirmation follow. The user may add it as it is too, warned that its Logic Bricks
 // may fail.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Modal, Stack, Text } from '@mantine/core';
 import type { WorkspaceSources } from '@microquant/api-core';
 import { t } from '@microquant/model/core/i18n/locale';
@@ -63,6 +64,12 @@ function AddSourceSteps({
 }) {
   const steps = useAddSource(sources, close);
   const { place, shown } = steps;
+  const addButton = useRef<HTMLButtonElement>(null);
+  // The form comes back in place of the preview, whose Back goes with it
+  const back = () => {
+    flushSync(steps.back);
+    addButton.current?.focus();
+  };
 
   if (place === undefined) {
     return (
@@ -93,7 +100,7 @@ function AddSourceSteps({
         <EnvironmentPreview
           preview={shown.preview}
           adding={steps.adding}
-          back={steps.back}
+          back={back}
           confirm={(update) => void steps.confirm(update)}
         />
       ) : (
@@ -107,6 +114,7 @@ function AddSourceSteps({
           nameError={steps.nameError}
           adding={steps.adding}
           onAdd={() => void steps.add()}
+          addRef={addButton}
         />
       )}
     </Stack>

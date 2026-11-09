@@ -1,6 +1,11 @@
 """The outputs of a Python step: the charts it draws, what it prints and displays, the files it
 writes, and the value its last expression shows."""
+
+from __future__ import annotations
+
 import ast
+from collections.abc import Container, Sequence
+from typing import Any
 
 from bridge_core.analysis.names import root
 from bridge_core.analysis.vocabulary import (
@@ -21,13 +26,13 @@ class OutputsMixin:
     """The Walker's reading of outputs, which it adds to the Walker's program. A call read as an
     output goes in the Walker's `shown`, so it isn't read as a change or as another output."""
 
-    def suppressed(self, statement):
+    def suppressed(self, statement: ast.Expr) -> bool:
         """Whether a semicolon after the cell's last expression hides its result, as IPython does."""
         line = self.lines[statement.end_lineno - 1]
         rest = line.encode("utf-8")[statement.end_col_offset :].decode("utf-8", "ignore")
         return rest.lstrip().startswith(";")
 
-    def displays(self, value):
+    def displays(self, value: ast.expr) -> bool:
         """Whether a cell's last expression shows a value: not a literal, an await or a yield, a call
         already read as an output or a parameter, or an expression on a plotting module, ipywidgets, a
         figure or a widget."""
@@ -43,14 +48,22 @@ class OutputsMixin:
             return False
         return name not in self.p.figures and name not in self.p.widgets
 
-    def output(self, node, kind, call, names, chart=None, path=None):
+    def output(
+        self,
+        node: ast.expr,
+        kind: str,
+        call: str | None,
+        names: list[str],
+        chart: str | None = None,
+        path: str | None = None,
+    ) -> None:
         """Adds an output of the step, at the node's line."""
         self.p.outputs.append({
             "step": self.step.id, "line": self.line(node), "kind": kind, "call": call, "names": names, "chart": chart,
             "path": path, "_index": self.step.index, "_seq": self.p.next(),
         })
 
-    def names_in(self, nodes, skip=()):
+    def names_in(self, nodes: Sequence[ast.expr], skip: Container[int] = ()) -> list[str]:
         """The variables that expressions show: the names they read, but for modules, functions,
         figures, builtins and their own comprehensions' and lambdas' names."""
         own, found = set(), []
@@ -73,7 +86,7 @@ class OutputsMixin:
                 found.append(name)
         return found
 
-    def chart(self, node):
+    def chart(self, node: ast.Call) -> bool:
         """Reads a call that draws a chart as an output, and says whether it is one: a plotting module's
         function, a plotly trace, or a plotting method of an object, not of a module or of an instance
         of a class the code defines."""
@@ -87,7 +100,7 @@ class OutputsMixin:
         self.charts.add(id(node))
         return True
 
-    def chart_kind(self, node, func):
+    def chart_kind(self, node: ast.Call, func: ast.expr) -> tuple[str | None, str | None]:
         """The kind of chart a call draws, such as line or bar, or None, and what its function
         resolves to: by the plotting module's function, the plotly trace, or the plotting method."""
         kind = None
@@ -113,7 +126,7 @@ class OutputsMixin:
                 kind = CHART_METHODS[func.attr]
         return kind, resolved
 
-    def plotly_trace(self, node, name):
+    def plotly_trace(self, node: ast.Call, name: str) -> str | None:
         """The kind of chart a plotly trace draws, by its class `name`. A Scatter draws a line unless
         its literal mode leaves out lines."""
         kind = PLOTLY_TRACES.get(name, "other")
@@ -122,7 +135,7 @@ class OutputsMixin:
             kind = "scatter" if isinstance(mode, str) and "lines" not in mode else "line"
         return kind
 
-    def chart_names(self, node, func, resolved):
+    def chart_names(self, node: ast.Call, func: ast.expr, resolved: str | None) -> list[str]:
         """The variables a chart shows: those its arguments read, and, for a method of an object,
         those its object reads."""
         receiver = []
@@ -131,14 +144,14 @@ class OutputsMixin:
         names = self.names_in([*receiver, *node.args, *(k.value for k in node.keywords)])
         return names
 
-    def keyword_literal(self, node, name):
+    def keyword_literal(self, node: ast.Call, name: str) -> Any:
         """The constant value of a call's keyword argument `name`, or None."""
         for keyword in node.keywords:
             if keyword.arg == name and isinstance(keyword.value, ast.Constant):
                 return keyword.value.value
         return None
 
-    def printed(self, node):
+    def printed(self, node: ast.Call) -> bool:
         """Reads a call of print or display as an output, and says whether it is one. A display of
         only figures and widgets adds no output."""
         func = node.func
@@ -156,7 +169,7 @@ class OutputsMixin:
         self.shown.add(id(node))
         return True
 
-    def written(self, node):
+    def written(self, node: ast.Call) -> bool:
         """Reads a call that writes a file as an output, with its path when that's a literal, and says
         whether it is one: open in a mode that writes, a writer function, or a writer method such as
         to_csv or write_text."""
@@ -190,7 +203,7 @@ class OutputsMixin:
         self.shown.add(id(node))
         return True
 
-    def path_argument(self, node):
+    def path_argument(self, node: ast.Call) -> ast.expr | None:
         """The argument a reader or writer takes as its path: its first positional argument, else
         the value of a keyword that names a path, or None."""
         if node.args:

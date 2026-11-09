@@ -206,6 +206,21 @@ handle <- function() {
     expect(output(await compute('handle <- function() 1L')).case).toBe('scalar');
   });
 
+  it('stops a brick in long C calls that SIGINT is written to again and again, as the pool does, and runs the next brick', async () => {
+    // Each solve() takes R about 200 ms, in which it doesn't take interrupts
+    const running = failure(compute('handle <- function() { for (i in 1:100) m <- solve(matrix(runif(250000), 500)); 1 }'));
+    let ended = false;
+    void running.finally(() => (ended = true));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    while (!ended) {
+      Atomics.store(interrupt, 0, SIGINT);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(await running).toMatchObject({ code: Code.INTERNAL, message: 'the call was interrupted' });
+    Atomics.store(interrupt, 0, 0);
+    expect(output(await compute('handle <- function() 1L')).case).toBe('scalar');
+  }, 30_000);
+
   it('fails a brick that calls quit() or q() with its error, at its line, and runs the next brick in the same worker', async () => {
     for (const quit of ['quit(save = "no")', 'q()']) {
       const response = await compute(`#' @return numeric\nhandle <- function() {\n  ${quit}\n  1\n}`);

@@ -17,6 +17,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBackend } from '../backend/BackendProvider.tsx';
 import { rejectionMessage } from '../backend/errors.ts';
 import { refreshImported } from '../bundles/imported-queries.ts';
+import { useBusyFocus } from '../hooks/useBusyFocus.ts';
 import { useFocusReturnOnMount } from '../hooks/useFocusReturnOnMount.ts';
 
 /** The libraries a dagboard waits on, or none. A read that fails counts as none, as the library note's does. */
@@ -149,6 +150,8 @@ function TrustLibrary({
 
   // Mounted open and gone once closed, so Mantine can't give the focus back itself
   useFocusReturnOnMount();
+  // Trust and run takes back the focus the browser takes from it while it's busy, where trusting fails
+  const trustRef = useBusyFocus(trusting);
 
   return (
     <Modal opened onClose={onClose} title={t('Trust {repo} at {commit}?', { repo: library.repo, commit: short })} size="lg">
@@ -182,7 +185,7 @@ function TrustLibrary({
           <Button variant="default" onClick={onClose}>
             {t('Cancel')}
           </Button>
-          <Button loading={trusting} onClick={() => void trust()} data-testid="trust-library-confirm">
+          <Button ref={trustRef} loading={trusting} onClick={() => void trust()} data-testid="trust-library-confirm">
             {t('Trust and run')}
           </Button>
         </Group>

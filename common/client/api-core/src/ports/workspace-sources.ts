@@ -59,8 +59,9 @@ export interface WorkspaceSources {
    */
   pickFolder?(): Promise<StorageFolderHandle | undefined>;
   /**
-   * Asks the browser to let the app write to a folder source again, as it asks after a reload,
-   * which needs a click, and answers whether it may now. With pickFolder.
+   * Asks the browser to let the app use a folder source again, as it asks after a reload, which
+   * needs a click: to write there, or to read alone for a read-only source. Answers whether it may
+   * now. With pickFolder.
    */
   allowFolder?(source: Source): Promise<boolean>;
   /**

@@ -9,6 +9,7 @@ import {
 import { useMarkTipsSeen } from '../../../core/tips/useTipsSaver.ts';
 import { useUserSettings } from '../../../core/user-settings/hooks/useUserSettings.ts';
 import { useDagboardContext } from '../../providers/DagboardProvider/DagboardProvider.tsx';
+import { focusNextPopover } from './usePopoverFocus.ts';
 
 /**
  * Offers the tutorial on this dagboard once it's due, and says whether it's on this one: on a new,
@@ -55,14 +56,16 @@ export function useFirstAppOffer(viewOnly: boolean): boolean {
     if (discards) discardChanges();
   }, [discards, discardChanges]);
 
-  // Saved as seen as it's offered, so a reload doesn't offer it again
+  // Saved as seen as it's offered, so a reload doesn't offer it again. Asked for, its first step's
+  // card takes the focus, as Start gives it
   useEffect(() => {
     if (!due) return;
+    if (asked) focusNextPopover();
     offer(key);
     markSeen(FIRST_APP).catch((error) =>
       console.error('failed to save the first-app tutorial seen', error)
     );
-  }, [due, key, offer, markSeen]);
+  }, [due, asked, key, offer, markSeen]);
 
   return !viewOnly && status !== 'idle' && on === key;
 }

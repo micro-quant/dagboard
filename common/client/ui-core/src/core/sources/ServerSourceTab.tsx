@@ -81,6 +81,7 @@ export function ServerSourceTab({
             : 'https://git.example.com/you/dagboards.git'
         }
         value={url}
+        required
         onChange={(event) => change(event.currentTarget.value, ref)}
         error={
           url.trim() !== '' && !repo

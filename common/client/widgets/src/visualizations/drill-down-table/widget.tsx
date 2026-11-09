@@ -7,6 +7,7 @@ import { PrintTable } from '../../shared/custom/PrintTable.tsx';
 import { useInReport } from '../../shared/report-layout.ts';
 import { useTableSurface } from '../../shared/table-surface.ts';
 import { useTableSelectionReset } from '../../shared/utils/table-selection.ts';
+import { useWidgetTitleId } from '../../shared/widget-title.ts';
 import type { TableVizWidgetProps } from './config.ts';
 import { printRows } from './print-rows.ts';
 import { selectableRowProps } from './row-props.ts';
@@ -49,6 +50,8 @@ export default function TableWidget({
   const surface = useTableSurface();
   const divergingColors = useDivergingColors();
   const inReport = useInReport();
+  // Named by its widget's title, so that a screen reader says which widget's table it is
+  const titleId = useWidgetTitleId();
 
   // The dagboard can clear the selection, and its highlight with it, as a brick that can't use it
   // offers, as a click on the selected row does
@@ -85,6 +88,7 @@ export default function TableWidget({
     expanded,
     onExpandedChange,
     surface,
+    labelledBy: titleId,
   });
 
   if (!inReport) {

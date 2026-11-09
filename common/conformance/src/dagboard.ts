@@ -21,7 +21,7 @@ const names = (list: unknown): unknown[] =>
 const has = (list: unknown[], name: unknown): boolean =>
   list.some((x) => JSON.stringify(x) === JSON.stringify(name));
 
-export interface FunctionNode {
+interface FunctionNode {
   id: string;
   /** The brick's functionId, null if the node has none. */
   fid: unknown;

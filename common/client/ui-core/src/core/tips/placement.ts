@@ -17,12 +17,13 @@ export interface Placement {
 /** The popover's width, its distance from its anchor and from the window's edges */
 export const TIP_WIDTH = 320;
 const GAP = 10;
-const EDGE = 16;
+/** The popover's least distance from the window's edges */
+export const EDGE = 16;
 // What a tip inside its anchor leaves clear at the anchor's end, as for the input panel's Refresh
 const CORNER = 48;
 
 /** What a tip mustn't cover: the dagboard's results, its viz widgets, and the graph's boxes */
-export const RESULTS = '[data-tour^="viz-widget-"], [data-tour="graph-node"]';
+const RESULTS = '[data-tour^="viz-widget-"], [data-tour="graph-node"]';
 
 /** Where the results are on screen */
 export function resultBoxes(): Box[] {
@@ -32,7 +33,7 @@ export function resultBoxes(): Box[] {
 }
 
 /** The shell's drawers: the menu and the assistant's panel */
-export const DRAWERS = '[data-drawer]';
+const DRAWERS = '[data-drawer]';
 
 const holds = (outer: Box, inner: Box) => {
   const x = inner.left + inner.width / 2;
@@ -68,7 +69,8 @@ const overlap = (a: Box, b: Box): number =>
   );
 
 /**
- * Where the popover goes, `height` high: inside a tall anchor, such as the code editor, at its top;
+ * Where the popover goes, `height` high: inside a tall anchor, such as the code editor, at its top,
+ * or higher where that would take it past the window's bottom;
  * else below an anchor in the top half of the window and above one in the bottom half, or failing
  * that on the other side, at its right or at its left, and last inside a wide anchor, such as the
  * input panel, at its top and its end, clear of its corner. Of these, the first that stays inside
@@ -89,7 +91,7 @@ export function placeTip(
   if (anchor.height > window.height * 0.4) {
     return {
       width,
-      top: Math.max(anchor.top, EDGE) + GAP,
+      top: clampTop(Math.max(anchor.top, EDGE) + GAP),
       left: clampLeft(anchor.left + GAP),
     };
   }

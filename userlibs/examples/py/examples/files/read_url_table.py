@@ -26,7 +26,9 @@ def handle(url: str, format: str = '', sheet: str = '', delimiter: str = '', hea
         sheet: Excel only: the sheet's name, or its number from 1; empty for the first sheet that isn't hidden.
             Its empty rows, and the empty columns at the table's sides, are left out.
         delimiter: CSV only: the character between values; empty to guess it. When it isn't a
-            comma, numbers with a decimal comma, such as 1,5, read as numbers, as read_table's.
+            comma, numbers with a decimal comma, such as 1,5, read as numbers, as read_table's;
+            so do numbers whose thousands commas group, such as 1,234.5, and a first line such as
+            sep=; names the delimiter.
         header_row: the row with the column names, counting from 1, after skipping empty lines
             or rows; 0 when there are none.
         columns: the columns to keep, in this order; empty for all.

@@ -27,6 +27,8 @@ import {
   SettingsGroup,
 } from '../user-settings/SettingsParts.tsx';
 import { BuiltInRow } from './settings/BuiltInRow.tsx';
+import { ListFailure, useRetryFocus } from './settings/ListFailure.tsx';
+import { useKeptFailure } from '../hooks/useKeptFailure.ts';
 import { SourceRow } from './settings/SourceRow.tsx';
 import { useWorkspaceSources } from './workspace-sources.ts';
 
@@ -41,7 +43,10 @@ const SOURCES_LIST_HEIGHT = 320;
 
 /** Sources' Trusted sources: a ruled group, with Add source above the list, which scrolls. */
 export function TrustedSources() {
-  const { data, error } = useWorkspaceSources();
+  const { data, error, errorUpdatedAt, isFetching, refetch } =
+    useWorkspaceSources();
+  const failure = useKeptFailure({ error, errorUpdatedAt, isFetching });
+  const { list, retried } = useRetryFocus<HTMLDivElement>(data !== undefined);
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
   const title = t('Trusted sources');
   return (
@@ -58,22 +63,35 @@ export function TrustedSources() {
             {t('Add source')}
           </CardButton>
         </Group>
-        {error && (
-          <Text size="xs" c="red" mb="xs">
-            {t("Couldn't list the sources. Reopen Settings to try again.")}
-          </Text>
+        {failure.error && (
+          <Box mb="xs">
+            <ListFailure
+              text={t("Couldn't list the sources.")}
+              failedAt={failure.failedAt}
+              reading={isFetching}
+              onRetry={() => {
+                retried();
+                void refetch();
+              }}
+              data-testid="workspace-sources-failed"
+            />
+          </Box>
         )}
         <ScrollArea.Autosize
           mah={SOURCES_LIST_HEIGHT}
           type="auto"
           offsetScrollbars="y"
+          // Its rows as wide as the list, so that a long line ends in "…" rather than widening the
+          // rows past the list's edge: Mantine's own rule makes an autosized area's content as wide
+          // as its widest line, which a phone's width then scrolls sideways
+          styles={{ content: { '&&&': { minWidth: 0 } } }}
           data-testid="workspace-sources-list"
           style={{
             border: SETTINGS_RULE,
             borderRadius: 'var(--mantine-radius-md)',
           }}
         >
-          <Box data-testid="workspace-sources">
+          <Box ref={list} data-testid="workspace-sources">
             {data?.sources.map((source) => (
               <SourceRow key={source.namespace} source={source} />
             ))}

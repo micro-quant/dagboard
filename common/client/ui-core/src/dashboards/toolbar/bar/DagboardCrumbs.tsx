@@ -1,6 +1,7 @@
 import { t } from '@microquant/model/core/i18n/locale';
 import type { MouseEvent } from 'react';
-import { Anchor, Breadcrumbs, Group } from '@mantine/core';
+import { Anchor, Group } from '@mantine/core';
+import { Crumbs } from '@microquant/ui-kit/core/common/Crumbs.tsx';
 import { Link } from '@tanstack/react-router';
 
 import { DagboardStar } from '../DagboardStar.tsx';
@@ -26,33 +27,38 @@ export function DagboardCrumbs({
 }) {
   return (
     <Group wrap="nowrap" gap={4} miw={0}>
-      <Breadcrumbs
-        separator="/"
-        separatorMargin={6}
-        miw={0}
-        style={{ flexWrap: 'nowrap' }}
-      >
-        <Anchor
-          component={Link}
-          to={home}
-          onClick={(e: MouseEvent) => {
-            e.preventDefault();
-            push(home);
-          }}
-          size="sm"
-          c="dimmed"
-          // Cut short before the name is, to its first letters, where a chip beside them leaves
-          // the breadcrumb too little room, as Building does on a phone
-          truncate="end"
-          miw="2.5em"
-          flex="0 2 auto"
-          data-tour="dagboard-toolbar-home"
-        >
-          {t('Your dagboards')}
-        </Anchor>
-        {/* Back as it was saved once it's saved under another name */}
-        <DagboardName key={name} name={name} editable={editable} />
-      </Breadcrumbs>
+      <Crumbs
+        crumbs={[
+          {
+            key: 'home',
+            // Cut short before the name is, to its first letters, where a chip beside them leaves
+            // the breadcrumb too little room, as Building does on a phone
+            flex: '0 2 auto',
+            minWidth: '2.5em',
+            content: (
+              <Anchor
+                component={Link}
+                to={home}
+                onClick={(e: MouseEvent) => {
+                  e.preventDefault();
+                  push(home);
+                }}
+                size="sm"
+                c="dimmed"
+                truncate="end"
+                data-tour="dagboard-toolbar-home"
+              >
+                {t('Your dagboards')}
+              </Anchor>
+            ),
+          },
+          {
+            key: 'name',
+            // Back as it was saved once it's saved under another name
+            content: <DagboardName key={name} name={name} editable={editable} />,
+          },
+        ]}
+      />
       {saved && <DagboardStar />}
     </Group>
   );

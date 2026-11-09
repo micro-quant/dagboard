@@ -41,11 +41,20 @@ type PanelActionNode = {
 
 export type PanelAction = PanelActionObject | PanelActionNode;
 
+/** The heading levels a panel's title can be at. */
+export type PanelTitleOrder = 2 | 3 | 4 | 5 | 6;
+
 interface PanelHeaderProps {
   title?: string;
+  /** The level of the title's heading, which looks the same at each. */
+  titleOrder?: PanelTitleOrder;
   panelActions?: PanelAction[];
 }
-export const PanelHeader = ({ title, panelActions }: PanelHeaderProps) => {
+export const PanelHeader = ({
+  title,
+  titleOrder = 2,
+  panelActions,
+}: PanelHeaderProps) => {
   // ** global state ** //
 
   // ** local state ** //
@@ -58,7 +67,8 @@ export const PanelHeader = ({ title, panelActions }: PanelHeaderProps) => {
       justify="space-between"
       style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}
     >
-      <Text ml="xs" fz="sm">
+      {/* A heading, as the title of the panel's part of the page, so it can be found as one */}
+      <Text component={`h${titleOrder}`} ml="xs" fz="sm">
         {title}
       </Text>
 
@@ -76,7 +86,6 @@ export const PanelHeader = ({ title, panelActions }: PanelHeaderProps) => {
                   tooltip,
                   btnType = 'button',
                   rightSection,
-                  // eslint-disable-next-line @typescript-eslint/no-unused-vars
                   type,
                   ...rest
                 } = props as PanelActionObject;

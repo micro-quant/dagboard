@@ -212,6 +212,8 @@ export function closeApp() {
   frameTimers.forEach((timer) => window.clearTimeout(timer));
   frameTimers.clear();
   opened.splice(0).forEach((it) => it.close());
+  blurring?.disconnect();
+  blurring = undefined;
   // A new tab starts with no queries, its drawers as the device keeps them, no overlay, such as
   // Settings, no conversation or conversion in the panel, and nothing in the prompt
   queryClient.clear();
@@ -269,6 +271,37 @@ export async function openSettingsFromSidebar(section?: string) {
   if (section !== undefined) {
     await click(await find(`[data-section="${section}"]`));
   }
+}
+
+let blurring: MutationObserver | undefined;
+
+/**
+ * From now until the page closes, blurs the focused element as it turns disabled, as Chrome does
+ * to a busy button and jsdom doesn't, so that the focus falls to the page. Returns a count of the
+ * elements it blurred so far, so that a test knows the button was busy.
+ */
+export function blurWhenDisabled(): () => number {
+  let blurred = 0;
+  blurring?.disconnect();
+  blurring = new MutationObserver((records) => {
+    for (const { target } of records) {
+      if (target === document.activeElement && (target as HTMLElement).matches(':disabled')) {
+        blurred += 1;
+        // jsdom won't blur a disabled element: the focus moves to one that then goes
+        const away = document.body.appendChild(document.createElement('button'));
+        away.focus();
+        away.remove();
+      }
+    }
+  });
+  blurring.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['disabled'] });
+  return () => blurred;
+}
+
+/** Clicks `button` from the keyboard's focus, as Enter or Space presses it. */
+export async function press(button: HTMLElement) {
+  act(() => button.focus());
+  await click(button);
 }
 
 /** Types `value` into a React-controlled input. */

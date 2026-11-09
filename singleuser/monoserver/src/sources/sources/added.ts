@@ -18,7 +18,7 @@ import { BROWSER_TITLE, DAGBOARD, type SourcesContext } from './context.ts';
 import type { SourcePins } from './pins.ts';
 
 /** A request to add a source, as its kind's driver finds it, with its namespace and access, and the records it's added to. */
-export interface PlannedSource {
+interface PlannedSource {
   located: LocatedSource;
   namespace: string;
   access: SourceAccess;
@@ -119,19 +119,19 @@ export class AddedSources {
         record.title = title.trim();
       }
       if (access !== undefined && access !== record.access) {
-        if (access === 'read-write' && !(await this.ctx.connectionStatus(record)).writable) {
+        if (access === 'read-write' && !(await this.ctx.connections.connectionStatus(record)).writable) {
           throw readOnly(namespace, `The app may not write to ${record.title}, so it stays read-only`);
         }
         record.access = access;
       }
       await this.ctx.save(records.map((r, i) => (i === index ? record : r)));
-      const connection = this.ctx.connections.get(namespace);
-      this.ctx.connections.delete(namespace);
+      const connection = this.ctx.connections.byNamespace.get(namespace);
+      this.ctx.connections.byNamespace.delete(namespace);
       if (record.access !== records[index].access) {
         // It opens again, so its driver reads it, and writes it, as its access now says
         void closeConnection(connection);
       } else if (connection !== undefined) {
-        this.ctx.connections.set(record.namespace, connection);
+        this.ctx.connections.byNamespace.set(record.namespace, connection);
       }
       return this.source(record);
     });
@@ -142,7 +142,7 @@ export class AddedSources {
       const records = await this.ctx.added();
       const index = this.ctx.indexOf(records, namespace);
       await this.ctx.save(records.filter((_, i) => i !== index));
-      const closed = this.ctx.letGo(namespace);
+      const closed = this.ctx.connections.letGo(namespace);
       // What the browser keeps of it goes once it's closed, as an open in flight would make it again
       void Promise.resolve(closed).then(() => this.ctx.drivers.get(records[index].kind)?.forget?.(records[index])).catch(() => {});
       if (removePinned) {
@@ -168,7 +168,7 @@ export class AddedSources {
   async reviewUpdate(namespace: string): Promise<SourceUpdateReview> {
     const records = await this.ctx.added();
     const record = records[this.ctx.indexOf(records, namespace)];
-    const connection = await this.ctx.readableConnection(record);
+    const connection = await this.ctx.connections.readableConnection(record);
     if (connection.review === undefined) {
       throw unversioned(record);
     }
@@ -189,21 +189,23 @@ export class AddedSources {
       if (JSON.stringify(pinned.details) === JSON.stringify(record.details)) {
         return this.source(record);
       }
-      const events = this.ctx.events(namespace);
+      const events = this.ctx.connections.events(namespace);
       const connection = await this.openAt(driver, pinned, version, events);
+      // The release its library requires there, which the workspace's environment names as a need
+      const updated = withRequires(pinned, connection.requires);
       try {
-        await this.ctx.save(records.map((r, i) => (i === index ? pinned : r)));
+        await this.ctx.save(records.map((r, i) => (i === index ? updated : r)));
       } catch (err) {
-        this.ctx.unheard.add(events);
+        this.ctx.connections.unheard.add(events);
         connection.close();
         throw err;
       }
-      const old = this.ctx.connections.get(namespace);
-      this.ctx.hear(namespace, events);
-      this.ctx.keep(namespace, Promise.resolve(connection));
+      const old = this.ctx.connections.byNamespace.get(namespace);
+      this.ctx.connections.hear(namespace, events);
+      this.ctx.connections.keep(namespace, Promise.resolve(connection));
       void closeConnection(old);
       await this.ctx.collect(record.kind);
-      return this.source(pinned);
+      return this.source(updated);
     });
   }
 
@@ -215,12 +217,12 @@ export class AddedSources {
     try {
       connection = await driver.open(record, this.ctx.browser.store, events);
     } catch (err) {
-      this.ctx.unheard.add(events);
+      this.ctx.connections.unheard.add(events);
       throw new RpcError(Code.UNAVAILABLE, `The app can't read ${record.title} at ${version}: ${messageOf(err)}`);
     }
     const { error } = await connection.status();
     if (error !== undefined) {
-      this.ctx.unheard.add(events);
+      this.ctx.connections.unheard.add(events);
       connection.close();
       throw new RpcError(Code.UNAVAILABLE, `The app can't read ${record.title} at ${version}: ${error}`);
     }
@@ -241,7 +243,7 @@ export class AddedSources {
   }
 
   private async source(record: SourceRecord): Promise<Source> {
-    const [{ handle, access: found, ...status }, samples] = await Promise.all([this.ctx.connectionStatus(record), this.samples(record)]);
+    const [{ handle, access: found, ...status }, samples] = await Promise.all([this.ctx.connections.connectionStatus(record), this.samples(record)]);
     const access = found ?? record.access;
     if (access !== record.access) {
       // Kept once the queue gets to it, since this read may be one of the queue's own calls
@@ -250,7 +252,7 @@ export class AddedSources {
     return {
       namespace: record.namespace, kind: record.kind, title: record.title, access, library: record.library,
       published: isPublishedNamespace(record.namespace), ...(record.location !== undefined && { location: record.location }), added: record.added,
-      ...(handle !== undefined && { handle }), ...(this.ctx.untrusted(record) && { untrusted: true }),
+      ...(handle !== undefined && { handle }), ...(this.ctx.connections.untrusted(record) && { untrusted: true }),
       ...(record.details?.private === true && { private: true }),
       status: { ...status, writable: access === 'read-write' && status.writable }, ...(samples.length > 0 && { samples }),
     };
@@ -258,7 +260,7 @@ export class AddedSources {
 
   // The sample dagboards the source's index lists, or none while it can't be opened
   private async samples(record: SourceRecord): Promise<SourceSample[]> {
-    return (await this.ctx.connect(record).catch(() => undefined))?.samples ?? [];
+    return (await this.ctx.connections.connect(record).catch(() => undefined))?.samples ?? [];
   }
 
   private checkName(name: string, taken: string[]): void {
@@ -267,4 +269,16 @@ export class AddedSources {
       throw new RpcError(Code.INVALID_ARGUMENT, problem);
     }
   }
+}
+
+// A source's record with the release its library requires as `requires`, what its connection
+// says of the version it reads, or as it is where the connection says nothing
+function withRequires(record: SourceRecord, requires: SourceConnection['requires']): SourceRecord {
+  if (requires === undefined) {
+    return record;
+  }
+  const { requiresEnvironment, ...rest } = record;
+  return requires.environment === requiresEnvironment
+    ? record
+    : { ...rest, ...(requires.environment !== undefined && { requiresEnvironment: requires.environment }) };
 }

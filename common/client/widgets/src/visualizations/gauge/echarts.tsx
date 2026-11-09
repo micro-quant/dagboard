@@ -307,16 +307,25 @@ export function barElements(
   ];
 }
 
+/**
+ * What a screen reader says of the gauge: that it is one, its value and subtitle as it shows them,
+ * and the bounds of its scale, which the drawing shows the value's place between.
+ */
+export function gaugeDescription(data: GaugeData): string {
+  if (data.value === undefined) return t('Gauge with no value.');
+  return t('Gauge: {value}, on a scale from {min} to {max}.', {
+    value: data.subtitle ? `${data.text} ${data.subtitle}` : data.text,
+    min: data.minText,
+    max: data.maxText,
+  });
+}
+
 /** The chart's option: a custom series that draws the variant to the chart's size. */
 function gaugeOption(data: GaugeData, look: ChartLook): EChartsCoreOption {
   return {
     aria: {
       enabled: true,
-      label: {
-        description: data.subtitle
-          ? `${data.text} ${data.subtitle}`
-          : data.text || t('No value'),
-      },
+      label: { description: gaugeDescription(data) },
     },
     series: [
       {

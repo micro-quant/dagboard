@@ -50,11 +50,11 @@ def prices(seed, bars, start='2024-01-01'):
 
 
 def worker_ts(frames, levels=2):
-    """A timeseries shaped the way faasd-worker delivers it: object-dtype UTC timestamps, and NaN padding to the
+    """A timeseries shaped the way faasd-worker delivers it: a UTC DatetimeIndex timestamp level, and NaN padding to the
     full product of the index levels. Two levels are (timestamp, "id.field") as the feeds emit; three levels are
     (timestamp, id, field)."""
     stamps = sorted(set().union(*(frame.index for frame in frames.values())))
-    timestamps = pd.Index(stamps, dtype=object, name='timestamp')
+    timestamps = pd.DatetimeIndex(stamps, tz='UTC', name='timestamp').as_unit('ns')
     padded = {ticker: frame.reindex(stamps) for ticker, frame in frames.items()}
 
     def column(ticker, field):
@@ -110,7 +110,7 @@ class TestTAPerTicker(unittest.TestCase):
 
     def test_worker_shaped_input(self):
         ts = worker_ts(self.frames)
-        self.assertEqual(ts.index.levels[0].dtype, object)
+        self.assertEqual(str(ts.index.levels[0].dtype), 'datetime64[ns, UTC]')
         self.assertEqual(len(ts), 120 * 15)
         self.assertEqual(int(ts.isna().sum()), 40 * 5)
 

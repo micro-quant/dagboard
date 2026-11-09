@@ -13,6 +13,9 @@ const browserDayAndTime: DayAndTime = (timestamp) => ({
   time: timestamp.toTimeString().substring(0, 5),
 });
 
+/** NaN and the infinities, as a float column holds them. */
+const NOT_FINITE = new Set(['NaN', 'Infinity', '-Infinity']);
+
 /** A row's timestamp, or a `RenderingError` when it isn't a date. */
 function dateOf(timestamp: unknown): Date {
   if (!(timestamp instanceof Date)) {
@@ -38,9 +41,15 @@ export function timeSeriesToLargeHeatmapData(
   }
   const { timestamps, ids, values } = columns;
 
-  // A row with a missing id, timestamp or value has no cell
+  // A row with a missing id, timestamp or value has no cell, nor does one whose value is NaN or
+  // infinite, which the color scale can't place. A float column holds those as the strings
+  // protobuf JSON writes, as String writes the numbers; another value that isn't a number is an
+  // error, below
   const present = (row: number) =>
-    values[row] != null && ids[row] != null && timestamps[row] != null;
+    values[row] != null &&
+    !NOT_FINITE.has(String(values[row])) &&
+    ids[row] != null &&
+    timestamps[row] != null;
 
   // The times of day, in order, which are the rows
   const times: Set<string> = new Set();

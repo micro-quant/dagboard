@@ -3,9 +3,10 @@
 // the tiers beyond free, Individual coming soon and Pro and Enterprise by invitation,
 // with no marketplace link while they are, the clouds' marketplaces as coming on a tier
 // that's open, no price, sign-up or payment in a build with no sign-in, and "Tell me when
-// it's ready" only once the config has a Discord.
+// it's ready" only once the config has a Discord. Compare the tiers scrolls to them, at once
+// where the system asks for reduced motion.
 import { OFFERS } from '@microquant/contracts/offers';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { APP_CONFIG } from '../src/config.ts';
 import { click, eventually, find, openApp } from './app.tsx';
 
@@ -96,6 +97,29 @@ describe('Pro & Enterprise', () => {
     for (const picture of pictures) expect(picture.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('ends every motion of its pictures within 5 seconds, so none moves on beside the page with no way to pause it', async () => {
+    await openApp('/pro');
+    await find('#pro-title');
+    const picture = page().querySelector<SVGElement>('svg[data-picture]')!;
+    const classes = [...picture.classList];
+    // The pictures' rules, as the page's styles hold them, in text or in their sheets
+    const css = [...document.querySelectorAll('style')]
+      .flatMap((style) => [style.textContent ?? '', ...[...(style.sheet?.cssRules ?? [])].map((rule) => rule.cssText)])
+      .join('\n');
+    const animations = [...css.matchAll(/([^{}]*)\{[^{}]*?animation:\s*([^;}]+)/g)]
+      .filter(([, selector]) => classes.some((name) => selector!.includes(`.${name}`)))
+      .map(([, , animation]) => animation!.trim());
+    // flow, rise, draw, pulse, grow and slide, and the delays of rise's and draw's
+    expect(animations.length).toBeGreaterThanOrEqual(6);
+    const seconds = (time: string) => (time.endsWith('ms') ? parseFloat(time) / 1000 : parseFloat(time));
+    for (const animation of animations) {
+      expect(animation).not.toContain('infinite');
+      const [duration = 0, delay = 0] = [...animation.matchAll(/(?<![\w.-])(\d*\.?\d+m?s)\b/g)].map(([time]) => seconds(time!));
+      const count = Number(/\s(\d+)(?:\s|$)/.exec(` ${animation} `)?.[1] ?? 1);
+      expect(delay + duration * count, animation).toBeLessThanOrEqual(5);
+    }
+  });
+
   it("opens the config's Discord to say when it's ready, only once the config has one", async () => {
     await openApp('/pro');
     await find('#pro-title');
@@ -114,5 +138,30 @@ describe('Pro & Enterprise', () => {
     } finally {
       APP_CONFIG.discordUrl = discordUrl;
     }
+  });
+
+  it('scrolls to the tiers from Compare the tiers, smoothly, or at once where the system asks for reduced motion', async () => {
+    // How Compare the tiers scrolls the tiers into view, with or without the system's reduce motion
+    const scrollsWith = async (reduce: boolean) => {
+      window.matchMedia = vi.fn((query: string) => ({
+        matches: query.includes('min-width') || (reduce && query.includes('prefers-reduced-motion: reduce')),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      }));
+      await openApp('/pro');
+      const scrollIntoView = vi.mocked(Element.prototype.scrollIntoView);
+      scrollIntoView.mockClear();
+      await click(await find('button', 'Compare the tiers'));
+      const tiers = document.getElementById('pro-tiers');
+      const calls = scrollIntoView.mock.calls.filter((_, i) => scrollIntoView.mock.contexts[i] === tiers);
+      return calls;
+    };
+    expect(await scrollsWith(false)).toEqual([[{ behavior: 'smooth', block: 'start' }]]);
+    expect(await scrollsWith(true)).toEqual([[{ behavior: 'auto', block: 'start' }]]);
   });
 });

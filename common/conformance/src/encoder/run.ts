@@ -12,7 +12,7 @@ import { canonicalNative } from './description.ts';
 import { canonicalValue } from './protojson.ts';
 import { checkName, DEFAULT_ENCODER_VECTORS, type EncoderVector, loadEncoderVectors, loadKnownFailures } from './vectors.ts';
 
-export interface EncoderRunOptions {
+interface EncoderRunOptions {
   /** The vectors folder. Default: vectors/encoder. */
   vectors?: string;
   /** Run only these vectors: ids such as `timestamps/timestamp-nanos`, or file names such as `timestamps`. */
@@ -23,7 +23,7 @@ export interface EncoderRunOptions {
   log?: (line: string) => void;
 }
 
-export interface CheckResult {
+interface CheckResult {
   id: string;
   direction: Direction;
   /** Why the check failed. */
@@ -32,7 +32,7 @@ export interface CheckResult {
   known?: string;
 }
 
-export interface EncoderRunSummary {
+interface EncoderRunSummary {
   /** Every check, in run order. */
   results: CheckResult[];
   /** The checks that failed and aren't known failures, as `<id> <direction>`. */

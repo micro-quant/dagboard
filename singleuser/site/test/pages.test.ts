@@ -113,7 +113,7 @@ describe("the docs' menu", () => {
 });
 
 describe('the docs pages', () => {
-  it("link another page at its /docs/ path, a legal page at its own, the app's pages and actions in the app on their origin, and its gallery's path to the site's page", () => {
+  it("link another page at its /docs/ path, a legal page at its own, the app's pages and actions in the app on their origin, a Settings section at its ?settings=, and its gallery's path to the site's page", () => {
     const link = siteLink;
     expect(link({ kind: 'doc', page: 'index', hash: '' })).toBe('href="/docs/"');
     expect(link({ kind: 'doc', page: 'assistant', hash: '#where-the-key-is-kept' })).toBe('href="/docs/assistant/#where-the-key-is-kept"');
@@ -122,7 +122,9 @@ describe('the docs pages', () => {
     expect(link({ kind: 'app', path: '/samples' })).toBe('href="/samples/"');
     expect(link({ kind: 'app', path: '/' })).toBe('href="/"');
     expect(link({ kind: 'app', path: '/settings' })).toBe('href="/settings"');
-    expect(link({ kind: 'action', action: 'settings/widgets' })).toBe('href="/"');
+    expect(link({ kind: 'action', action: 'settings/widgets' })).toBe('href="/?settings=widgets"');
+    expect(link({ kind: 'action', action: 'settings/dagboard-to-ai' })).toBe('href="/?settings=dagboard-to-ai"');
+    expect(link({ kind: 'action', action: 'make' })).toBe('href="/"');
     expect(link({ kind: 'out', href: 'https://developer.mozilla.org/' })).toBe('href="https://developer.mozilla.org/"');
     expect(() => link({ kind: 'app', path: '/legal/nowhere' })).toThrow('no legal page /legal/nowhere');
   });
@@ -136,8 +138,8 @@ describe('the docs pages', () => {
     expect(widgets.title).toBe('Widget packages · dagboard.ai docs');
     expect(widgets.description).toBe(DOCS.find(({ path }) => path === 'widgets')!.description);
     expect(widgets.article).toContain('<a href="/docs/dagboards/">Dagboards</a>');
-    expect(widgets.article).toContain('<a href="/"><strong>Settings → Widgets</strong></a>');
-    expect(widgets.article).toContain('<h2 id="install-one">Install one</h2>');
+    expect(widgets.article).toContain('<a href="/">Make</a>');
+    expect(widgets.article).toContain('<h2 id="ask-the-assistant-for-one">Ask the assistant for one</h2>');
     expect(docArticle(`/docs/${DOCS.at(-1)!.path}/`).article).toContain('<p class="next">Back to the <a href="/docs/">docs</a></p>');
     for (const page of ['/docs/nowhere/', '/docs/index/', '/docs/bricks', '/privacy/']) expect(() => docArticle(page)).toThrow(`no docs page for ${page}`);
   });

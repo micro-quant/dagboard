@@ -104,7 +104,7 @@ test.describe('R samples', () => {
     // Another baseline: Python's bricks compute again, with R's forecast
     const metrics = viz(page, 'Errors on the holdout');
     await expect(metrics.getByRole('gridcell', { name: 'ARIMA', exact: true })).toBeVisible();
-    await page.getByRole('textbox', { name: 'Python baseline' }).click();
+    await page.getByRole('combobox', { name: 'Python baseline' }).click();
     await page.getByRole('option', { name: 'Seasonal naive' }).click();
     await expect(metrics.getByRole('gridcell', { name: 'Seasonal naive', exact: true })).toBeVisible({ timeout: 120_000 });
     await expect(metrics.getByRole('gridcell', { name: 'R', exact: true })).toBeVisible();
@@ -130,7 +130,7 @@ test.describe('R samples', () => {
     await expect(viz(page, 'Python: the arms compared').getByRole('gridcell', { name: '0.57 (0.44 to 0.73)', exact: true })).toBeVisible();
     const hazards = viz(page, "R: the Cox model's hazard ratios");
     await expect(hazards.getByRole('gridcell', { name: '0.567', exact: true })).toBeVisible();
-    await page.getByRole('textbox', { name: "R's Cox model: its ties" }).click();
+    await page.getByRole('combobox', { name: "R's Cox model: its ties" }).click();
     await page.getByRole('option', { name: 'breslow' }).click();
     await expect(hazards.getByRole('gridcell', { name: '0.568', exact: true })).toBeVisible({ timeout: 120_000 });
     await noError(page);

@@ -16,7 +16,12 @@ import {
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import useAppRouter, { forcedRoute, leaveAppThen } from './useAppRouter.tsx';
+import useAppRouter, {
+  forcedRoute,
+  hasUnsavedChanges,
+  leaveAppDiscarding,
+  leaveAppThen,
+} from './useAppRouter.tsx';
 
 // Iconify fetches icons over the network
 vi.mock('@iconify/react', () => ({
@@ -223,6 +228,19 @@ describe("leaving the app's document, as a sign-out does", () => {
     act(() => leaveAppThen(leave));
     expect(open).toEqual([]);
     expect(leave).toHaveBeenCalledOnce();
+  });
+  it("tells whether a page has unsaved changes, and leaves without asking once the app's own prompt has discarded them", async () => {
+    const { rerender } = await renderPage(['page']);
+    expect(hasUnsavedChanges()).toBe(true);
+    const leave = vi.fn();
+
+    act(() => leaveAppDiscarding(leave));
+    expect(open).toEqual([]);
+    expect(leave).toHaveBeenCalledOnce();
+    expect(browserAsks()).toBe(false);
+
+    await rerender([]);
+    expect(hasUnsavedChanges()).toBe(false);
   });
 });
 

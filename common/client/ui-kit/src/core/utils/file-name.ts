@@ -1,5 +1,5 @@
 // What a file name can't hold on Windows, macOS or Linux, and control characters
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- control characters are what it replaces
 const NOT_IN_FILE_NAME = /[\\/:*?"<>|\u0000-\u001f\u007f]+/g;
 
 /**

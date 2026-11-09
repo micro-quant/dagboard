@@ -12,7 +12,7 @@ import type { TipSetId } from './tip-set-ids.ts';
 export { TIP_SETS, type TipSetId } from './tip-set-ids.ts';
 
 /** The editions, for a tip that applies to some of them only. */
-export type Edition = 'single-user' | 'studio';
+type Edition = 'single-user' | 'studio';
 
 export interface Tip {
   /** The `data-tour` of the control it points at. */

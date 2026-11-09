@@ -28,6 +28,26 @@ def to_wide(ts: pd.Series, name: str) -> pd.DataFrame:
     return wide.dropna(axis=1, how='all')
 
 
+# A spread smaller than this share of the values' size is floating-point rounding, not movement:
+# the returns of a balance that accrues a fixed rate differ by about 1e-12 of their size
+STILL = 1e-9
+
+
+def still(values, window: int):
+    '''
+    Mark where the last `window` values don't move, for a series or each column of a DataFrame.
+
+    They don't move when their standard deviation is at most STILL times the largest of their
+    absolute values, so that a constant run, or one that differs only by rounding, counts as
+    still. A correlation or beta over such a window divides rounding noise by a variance of
+    about 0, so it gives noise or infinity rather than an answer. False until `window` values
+    are there.
+    '''
+    spread = values.rolling(window, min_periods=window).std()
+    size = values.abs().rolling(window, min_periods=window).max()
+    return spread <= STILL * size
+
+
 def column_key(column) -> tuple:
     '''The non-timestamp index values of a to_wide column, as a tuple: ("AAPL",) or ("AAPL", "close").'''
     return column if isinstance(column, tuple) else (column,)

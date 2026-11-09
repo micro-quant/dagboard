@@ -43,7 +43,7 @@ export interface AccountDriveOptions {
 /** How long an ID token lasts where the window can't read its expiry: Firebase's last an hour. */
 const TOKEN_LASTS_MS = 60 * 60_000;
 /** How long the storage port's status waits for the token as the window starts, in ms. */
-export const READY_WAIT_MS = 10_000;
+const READY_WAIT_MS = 10_000;
 
 export class WindowAccountDrive {
   /** Settles once the monoserver has the token, where the workspace is kept in the account and the browser remembers a session. */

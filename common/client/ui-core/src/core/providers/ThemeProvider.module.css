@@ -1,8 +1,13 @@
 .input {
   border-color: var(--mantine-color-default-border);
 
+  /* The primary, or in the dark scheme its text colour, as the primary's fill is under 3:1 on a
+     field there */
   &:focus {
-    border-color: var(--mantine-primary-color-filled);
+    border-color: light-dark(
+      var(--mantine-primary-color-filled),
+      var(--mantine-color-anchor)
+    );
   }
 
   &[data-error] {
@@ -10,8 +15,34 @@
   }
 }
 
+/* A link among a line's words, in a paragraph, a span of text or an alert's message, is underlined:
+   its colour alone doesn't set it apart from them, as on dimmed text, where the primary is barely
+   darker. A link on its own keeps Mantine's underline on hover, and one that asks for none, none */
+:where(p, span, :global(.mantine-Alert-message)) > .anchor[data-underline='hover'] {
+  text-decoration: underline;
+}
+
 /* A titled notification's message, which Mantine draws in gray.6 or dark.2: in dimmed instead,
    which the theme keeps at AA contrast, as the dark scheme's dark.2 isn't on a notification */
 .notificationDescription[data-with-title] {
   color: var(--mantine-color-dimmed);
+}
+
+/* Forced colours (Windows High Contrast) paint over the background and drop the shadow that mark
+   a segmented control's chosen segment, and draw every tab's transparent line in the text colour.
+   There, in system colours, which they keep: the chosen segment is bordered in the highlight, and
+   only the open tab is underlined, in the highlight */
+@media (forced-colors: active) {
+  .segmentIndicator {
+    border: 2px solid Highlight;
+  }
+
+  .tab:not([data-active]),
+  .tab:hover:not([data-active]) {
+    border-color: Canvas;
+  }
+
+  .tab[data-active] {
+    border-color: Highlight;
+  }
 }

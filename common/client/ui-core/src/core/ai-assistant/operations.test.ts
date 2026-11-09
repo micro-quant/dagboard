@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Scope } from '../tenant/scope.ts';
 import {
+  createdBricks,
   madeOnce,
   operationLine,
   operationToOpen,
@@ -75,6 +76,13 @@ describe("an answer's operations", () => {
     expect(operationToOpen([VIZ, SAVED, BRICK])).toBe(SAVED);
     expect(operationToOpen([BRICK, VIZ])).toBe(BRICK);
     expect(operationToOpen([VIZ, INPUT])).toBeUndefined();
+  });
+});
+
+describe('a brick created', () => {
+  it('is named by its id, which the function list reads again', () => {
+    expect(createdBricks([SAVED, BRICK, VIZ])).toEqual(['mine/double']);
+    expect(createdBricks([SAVED, VIZ])).toEqual([]);
   });
 });
 

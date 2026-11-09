@@ -9,7 +9,7 @@
 import { init, type PlausibleRequestPayload } from '@plausible-analytics/tracker';
 
 /** The query parameters Plausible reads a visit's source from: a page's URL keeps only these. */
-export const SOURCE_PARAMS = ['ref', 'source', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
+const SOURCE_PARAMS = ['ref', 'source', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'];
 
 /** `href` with no hash, and only SOURCE_PARAMS in its query. */
 export function pageUrl(href: string): string {

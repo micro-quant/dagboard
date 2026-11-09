@@ -36,7 +36,7 @@ test("DIY from scratch, on the first visit, opens an empty dagboard in edit mode
   // The grid's empty state, which points at the page's one +, at the canvas's corner, with a callout
   // beside it that describes it, and no Logic Bricks' ƒx tab
   const empty = page.locator('[data-tour="dagboard-empty"]');
-  await expect(empty).toContainText('Start with the + at the bottom right, or ask the assistant');
+  await expect(empty).toContainText('Start with the + Add button at the bottom right, or ask the assistant');
   await expect(empty.getByRole('button', { name: 'Ask the assistant' })).toBeVisible();
   await expect(page.locator('[data-tour="dagboard-bricks-tab"]')).toHaveCount(0);
   const plus = page.locator('[data-tour="dagboard-add-floating"]');

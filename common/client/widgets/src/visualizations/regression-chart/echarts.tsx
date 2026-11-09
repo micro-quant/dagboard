@@ -35,6 +35,7 @@ import {
   type YAxisConfig,
 } from '../../shared/utils/highcharts-config.ts';
 import type { RegressionChartVizWidgetProps } from './config.ts';
+import { describeRegression } from './description.ts';
 
 use([
   CustomChart,
@@ -130,6 +131,11 @@ export function regressionOption(
   const several = regressions.length > 1;
   const option = {
     ...baseOption(),
+    // Its own, of what is plotted against what, as ECharts' would read each point's raw X and Y
+    aria: {
+      enabled: true,
+      label: { description: describeRegression(regressions) },
+    },
     grid: { left: 8, right: 8, top: 32, bottom: 8 },
     toolbox: zoomSelect(),
     tooltip: { trigger: 'item' },

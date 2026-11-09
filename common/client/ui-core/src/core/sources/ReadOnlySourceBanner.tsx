@@ -13,7 +13,6 @@ import { useEffect, useState } from 'react';
 import {
   Alert,
   Button,
-  CopyButton,
   Group,
   List,
   Loader,
@@ -33,10 +32,12 @@ import { formatList, t } from '@microquant/model/core/i18n/locale';
 import { useBackend } from '../backend/BackendProvider.tsx';
 import { rejectionMessage } from '../backend/errors.ts';
 import useAppRouter from '../hooks/useAppRouter.tsx';
+import { useBusyFocus } from '../hooks/useBusyFocus.ts';
 import useOverlayStore from '../hooks/useOverlayStore.ts';
 import { useScope } from '../tenant/TenantProvider.tsx';
 import { useSourceChanges, useWorkspaceSources } from './workspace-sources.ts';
 import { useFocusReturnOnMount } from '../hooks/useFocusReturnOnMount.ts';
+import { CopyText } from '../common/CopyText.tsx';
 
 /** A data file the copy reads, and what the copy does with it. */
 function fileText({ path, state }: CopiedFile): string {
@@ -99,18 +100,21 @@ export function ReadOnlySourceBanner({
           </Text>
           <Group gap="sm">
             {copied.kind === 'brick' ? (
-              <CopyButton value={copied.code}>
-                {({ copied: done, copy }) => (
-                  <Button
-                    size="xs"
-                    variant="default"
-                    onClick={copy}
-                    data-testid="copy-brick-code"
-                  >
-                    {done ? t('Copied') : t('Copy code')}
-                  </Button>
+              <CopyText value={copied.code}>
+                {({ copied: done, copy, feedback }) => (
+                  <>
+                    <Button
+                      size="xs"
+                      variant="default"
+                      onClick={copy}
+                      data-testid="copy-brick-code"
+                    >
+                      {done ? t('Copied') : t('Copy code')}
+                    </Button>
+                    {feedback}
+                  </>
                 )}
-              </CopyButton>
+              </CopyText>
             ) : (
               <>
                 <Button
@@ -240,6 +244,8 @@ export function SaveCopyDialog({
 
   // Mounted open and gone once closed, so Mantine can't give the focus back itself
   useFocusReturnOnMount();
+  // The copy's button takes back the focus the browser takes from it while it's busy, where it fails
+  const copyRef = useBusyFocus(busy);
 
   return (
     <Modal
@@ -347,6 +353,7 @@ export function SaveCopyDialog({
             {t('Cancel')}
           </Button>
           <Button
+            ref={copyRef}
             loading={busy}
             disabled={planned === undefined || conflicts}
             onClick={() => void copy()}

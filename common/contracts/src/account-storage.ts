@@ -112,7 +112,7 @@ export function storageNameProblem(name: unknown): string | undefined {
   if (typeof name !== 'string' || name === '' || name === '.' || name === '..') {
     return 'A name is some text, other than . and ..';
   }
-  // eslint-disable-next-line no-control-regex
+  // eslint-disable-next-line no-control-regex -- control characters are what it refuses
   if (/[/\\\u0000-\u001f\u007f]/.test(name)) {
     return 'A name has no slash, backslash or control character';
   }

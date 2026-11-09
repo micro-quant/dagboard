@@ -29,8 +29,11 @@ export function usePublishersEditor() {
       return false;
     }
   };
+  /** Allows the publisher typed, and says whether it was allowed. */
   const submit = async () => {
-    if (await change(() => allow(publisher))) setPublisher('');
+    const allowed = await change(() => allow(publisher));
+    if (allowed) setPublisher('');
+    return allowed;
   };
 
   return {

@@ -114,9 +114,8 @@ input_fixtures = dict(x=3.0)</code></pre>
         </p>
         <ul>
           <li>
-            the index's timestamps are UTC <code>pd.Timestamp</code>s with the <code>object</code> dtype, not a
-            <code>DatetimeIndex</code>, so convert them, with <code>pd.to_datetime(..., utc=True)</code>, before date
-            arithmetic;
+            the index's timestamps arrive as a <code>DatetimeIndex</code> in UTC, with the
+            <code>datetime64[ns, UTC]</code> dtype, so date arithmetic works on them as they are;
           </li>
           <li>
             a series that crosses from one Logic Brick to another is padded with NaN to every timestamp of every id, so

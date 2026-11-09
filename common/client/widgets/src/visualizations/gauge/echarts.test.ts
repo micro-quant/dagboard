@@ -6,6 +6,7 @@ import {
   barElements,
   dialElements,
   gaugeData,
+  gaugeDescription,
   stopColor,
   trackOf,
 } from './echarts.tsx';
@@ -133,6 +134,32 @@ describe('gaugeData', () => {
       gaugeData(undefined, {}, '{y}', 'speed', 'solidgauge')
     ).toMatchObject({ value: undefined, text: '', subtitle: '' });
     expect(gaugeData(NaN, {}, '{y}', '', 'bar').value).toBeUndefined();
+  });
+});
+
+describe('gaugeDescription', () => {
+  afterEach(() => chooseLocale(ENGLISH));
+
+  it('says it is a gauge, its value and subtitle as it shows them, and its bounds', () => {
+    expect(
+      gaugeDescription(gaugeData(66.666, {}, '{y}%', 'of target', 'solidgauge'))
+    ).toBe('Gauge: 66.67% of target, on a scale from 0 to 200.');
+    expect(
+      gaugeDescription(gaugeData(40, { yAxis: { min: -50, max: 50 } }, '{y}', '', 'bar'))
+    ).toBe('Gauge: 40, on a scale from -50 to 50.');
+  });
+
+  it('says when it has no value', () => {
+    expect(
+      gaugeDescription(gaugeData(undefined, {}, '{y}', 'speed', 'solidgauge'))
+    ).toBe('Gauge with no value.');
+  });
+
+  it('writes its numbers in the chosen formats', async () => {
+    await chooseLocale({ ...ENGLISH, formats: 'de-DE' });
+    expect(
+      gaugeDescription(gaugeData(1234.5, { yAxis: { max: 2000 } }, '{y}', '', 'bar'))
+    ).toBe('Gauge: 1.234,5, on a scale from 0 to 2.000.');
   });
 });
 

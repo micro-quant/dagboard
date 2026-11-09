@@ -32,6 +32,7 @@ import {
   ViewStatesProvider,
   type ViewStates,
 } from '../../shared/view-state.ts';
+import { WidgetTitleIdProvider } from '../../shared/widget-title.ts';
 import type { TableVizWidgetProps } from './config.ts';
 import { expandedState } from './groups.ts';
 import DrillDownTable from './widget.tsx';
@@ -119,11 +120,13 @@ function draw(
     states,
     onWidgetUpdate = () => {},
     table = TABLE,
+    titleId,
   }: {
     inReport: boolean;
     states: ViewStates;
     onWidgetUpdate?: TableVizWidgetProps['onWidgetUpdate'];
     table?: TableType;
+    titleId?: string;
   }
 ) {
   act(() =>
@@ -133,6 +136,7 @@ function draw(
           <ChartThemeProvider value={THEME}>
             <ViewStatesProvider value={states}>
               <ViewStateKeyProvider value="7">
+                <WidgetTitleIdProvider value={titleId}>
                 <ReportLayoutProvider value={inReport}>
                   <DrillDownTable
                     label=""
@@ -147,6 +151,7 @@ function draw(
                     onWidgetUpdate={onWidgetUpdate}
                   />
                 </ReportLayoutProvider>
+                </WidgetTitleIdProvider>
               </ViewStateKeyProvider>
             </ViewStatesProvider>
           </ChartThemeProvider>
@@ -275,6 +280,18 @@ describe('the drill-down table\'s grouping bar', () => {
       )
     ).toEqual(['Region', 'Country']);
     expect(bar!.textContent).toBe('Grouped by Region, then by Country');
+  });
+
+  it('is text in its place, not an alert that a screen reader breaks in with', () => {
+    draw(settings(['Region', 'Country'], []), {
+      inReport: false,
+      states: new Map(),
+    });
+    const bar = [...container.querySelectorAll('.mantine-Alert-root')].find(
+      (alert) => alert.textContent?.startsWith('Grouped by')
+    )!;
+    expect(bar.getAttribute('role')).toBe('none');
+    expect(bar.closest('[role="alert"], [role="status"], [aria-live]')).toBeNull();
   });
 });
 
@@ -534,6 +551,42 @@ describe("the drill-down table's min, max and extent with NaN", () => {
 
   it('shows a blank cell for a group of nothing but NaN and missing cells', () => {
     expect(europe('max', ['NaN', 20, null, 'NaN'])).toBe('Europe(3)');
+  });
+});
+
+describe("the drill-down table's median with NaN and missing cells", () => {
+  // A float column holds NaN as the text protobuf JSON writes
+  const europe = (values: unknown[]) => {
+    draw(
+      {
+        ...settings(['Region'], []),
+        'Column Aggregations': [['Sales', 'median']],
+        'Column Formats': [],
+      },
+      {
+        inReport: false,
+        states: new Map(),
+        table: [
+          TABLE[0]!,
+          { name: 'Sales', type: 'float', values },
+        ] as unknown as TableType,
+      }
+    );
+    return [...container.querySelectorAll('tbody tr')]
+      .map((tr) => tr.textContent ?? '')
+      .find((text) => text.startsWith('Europe'));
+  };
+
+  it("skips a group's NaN and missing cells, as pandas does", () => {
+    // Europe's rows are the first, third and fourth
+    expect(europe([10, 99, 'NaN', 40])).toBe('Europe(3)25.00');
+    expect(europe([10, 99, null, 40])).toBe('Europe(3)25.00');
+    expect(europe([50, 99, NaN, 10])).toBe('Europe(3)30.00');
+  });
+
+  it('takes the middle of an odd count, and shows a blank cell for nothing but NaN', () => {
+    expect(europe([10, 99, 30, 20])).toBe('Europe(3)20.00');
+    expect(europe(['NaN', 99, null, 'NaN'])).toBe('Europe(3)');
   });
 });
 
@@ -1035,5 +1088,98 @@ describe('the drill-down table with a Group By column it does not draw', () => {
       states: new Map(),
     });
     expect(rowTexts()).toEqual(['Europe(3)80.0', 'Asia(1)20.0']);
+  });
+});
+
+describe("the drill-down table's size, for assistive technology", () => {
+  const table = () => container.querySelector('table.mrt-table')!;
+  const rowIndexes = () =>
+    [...table().querySelectorAll('tr')].map((tr) => tr.getAttribute('aria-rowindex'));
+
+  it('states every row it shows, though it draws only those in view, and each drawn row its place', () => {
+    const many: TableType = [
+      {
+        name: 'Region',
+        type: 'str',
+        values: Array.from({ length: 300 }, (_, i) => (i % 2 ? 'Asia' : 'Europe')),
+      },
+      { name: 'Sales', type: 'float', values: Array.from({ length: 300 }, (_, i) => i) },
+    ];
+    draw(settings([], []), { inReport: false, states: new Map(), table: many });
+    expect(table().getAttribute('aria-rowcount')).toBe('301');
+    expect(table().getAttribute('aria-colcount')).toBe('2');
+    const drawn = rowIndexes();
+    expect(drawn.length).toBeLessThan(301);
+    expect(drawn).toEqual(drawn.map((_, i) => String(i + 1)));
+    expect(
+      [...table().querySelectorAll('tbody tr:first-child td')].map((td) =>
+        td.getAttribute('aria-colindex')
+      )
+    ).toEqual(['1', '2']);
+  });
+
+  it('counts the rows of a group the viewer opens', async () => {
+    draw(settings(['Region'], []), { inReport: false, states: new Map() });
+    // The header's row and the two groups', under the expand column, Country and Sales
+    expect(table().getAttribute('aria-rowcount')).toBe('3');
+    expect(table().getAttribute('aria-colcount')).toBe('3');
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('button[aria-label="Expand"]')!.click()
+    );
+    // Europe's three rows below it
+    expect(table().getAttribute('aria-rowcount')).toBe('6');
+    expect(rowIndexes()).toEqual(['1', '2', '3', '4', '5', '6']);
+  });
+});
+
+describe("the drill-down table's expand buttons", () => {
+  // Each expand button's name and expanded state, the header's first
+  const buttons = () =>
+    [...container.querySelectorAll<HTMLButtonElement>('button.mrt-expand-all-button, button.mrt-expand-button')].map(
+      (button) => [
+        button.getAttribute('aria-label'),
+        button.getAttribute('aria-expanded'),
+      ]
+    );
+
+  it('say whether a group is open, and are named for what a click does', async () => {
+    draw(settings(['Region'], []), { inReport: false, states: new Map() });
+    expect(buttons()).toEqual([
+      ['Expand all', 'false'],
+      ['Expand', 'false'],
+      ['Expand', 'false'],
+    ]);
+
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('button.mrt-expand-button')!.click()
+    );
+    // Europe is open, with its three rows, which expand nothing and have no state
+    expect(buttons()).toEqual([
+      ['Expand all', 'false'],
+      ['Collapse', 'true'],
+      ['Expand', null],
+      ['Expand', null],
+      ['Expand', null],
+      ['Expand', 'false'],
+    ]);
+
+    await act(async () =>
+      container.querySelector<HTMLButtonElement>('button.mrt-expand-all-button')!.click()
+    );
+    expect(buttons()[0]).toEqual(['Collapse all', 'true']);
+    expect(buttons().filter(([, open]) => open === 'true')).toHaveLength(3);
+  });
+});
+
+describe("the drill-down table's name", () => {
+  const labelledBy = () =>
+    container.querySelector('table.mrt-table')!.getAttribute('aria-labelledby');
+
+  it("is its widget's title, and none when the widget has no title", () => {
+    const states: ViewStates = new Map();
+    draw(settings([], []), { inReport: false, states, titleId: 'title-7' });
+    expect(labelledBy()).toBe('title-7');
+    draw(settings([], []), { inReport: false, states });
+    expect(labelledBy()).toBeNull();
   });
 });

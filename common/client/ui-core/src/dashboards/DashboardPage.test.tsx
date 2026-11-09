@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The dagboard page under a scope with no orgs, with widgets the app doesn't have, a snapshot, a
 // run, the right-click menu and the first-use tips, a dagboard built with an older library,
-// and a dagboard from outside the app.
+// a dagboard from outside the app, and the subdagboards a phone shows in its place.
 // The toolbar's tests are in DashboardPage.*.test.tsx.
 
 // First, so its mock of Iconify comes before any module that imports Iconify
@@ -9,6 +9,7 @@ import {
   assistantShown,
   closeAssistant,
   container,
+  phoneScreen,
   renderPage,
   renewRoot,
   root,
@@ -367,6 +368,10 @@ describe('a dagboard built with an older library', () => {
 describe('a run on the dagboard page', () => {
   const indicator = () =>
     document.querySelector("[data-tour='dagboard-run-indicator']");
+  // What screen readers say of the run, from its status region
+  const said = () =>
+    document.querySelector('[data-testid="dagboard-run-status"][role="status"]')!
+      .textContent;
 
   it('shows once the run has taken a second, and Cancel stops it, with #finished-computing after', async () => {
     // The run's clock, which moves only as the test moves it, so that the second the run takes
@@ -384,15 +389,19 @@ describe('a run on the dagboard page', () => {
         expect(container.textContent).toContain('Upper case')
       );
       expect(indicator()).toBeNull();
+      expect(said()).toBe('');
 
       // Not yet just before the second, once the indicator's clock has ticked
       vi.advanceTimersByTime(999);
       await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
       expect(indicator()).toBeNull();
+      expect(said()).toBe('');
 
       vi.advanceTimersByTime(1);
       await waitForPage(() => expect(indicator()).not.toBeNull());
       expect(indicator()!.textContent).toContain('of 6 nodes');
+      // Said once, in the same words while it runs, as the region's own clock ticks too
+      await waitForPage(() => expect(said()).toBe('Running'));
       const cancel = document.querySelector<HTMLButtonElement>(
         "[data-tour='dagboard-run-cancel-button']"
       )!;
@@ -400,6 +409,7 @@ describe('a run on the dagboard page', () => {
 
       expect(calls[0]!.signal?.aborted).toBe(true);
       await waitForPage(() => expect(indicator()).toBeNull());
+      expect(said()).toMatch(/^Cancelled after 1s: \d of 6 nodes done$/);
     } finally {
       vi.useRealTimers();
     }
@@ -422,6 +432,10 @@ describe('a run on the dagboard page', () => {
     await waitForPage(() =>
       expect(container.textContent).toContain("Couldn't compute the dagboard")
     );
+    // The error banner, an alert, says it, and the run's status region doesn't say it again
+    expect(
+      document.querySelector('[data-testid="dagboard-run-status"]')!.textContent
+    ).toBe('');
     // with its inputs, its panels and the error's details, which were hidden under a loader
     const tour = (id: string) =>
       document.querySelector(`[data-tour='dagboard-${id}']`);
@@ -458,6 +472,88 @@ describe('a run on the dagboard page', () => {
       document.querySelector("[data-tour='dagboard-error-details-button']")
     ).not.toBeNull();
     expect(container.textContent).toContain('Upper case');
+  });
+
+  describe('on a phone opened on its subdagboards', () => {
+    // node 2, and each node of `more`, a copy of it, picks the subdagboard `other`, which the
+    // repository answers with the same dagboard
+    const openOnPhone = async (more: number[]) => {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)'
+      );
+      const dagboard = structuredClone(
+        settingsAndLayouts
+      ) as unknown as DagboardJson;
+      const nodes = dagboard.dag!.nodes!;
+      nodes['2']!.function!.outputs = [
+        { name: '_target', spec: { dataType: { scalar: 'STRING' } } },
+      ];
+      for (const id of more) {
+        nodes[id] = structuredClone(nodes['2']!);
+        dagboard.subdagboardSelector!.push({
+          id,
+          subdagboardPosition: 'SUBDAGBOARD_RIGHT',
+        });
+      }
+      const { computeStream, calls } = fakeComputeStream();
+      await renderPage(
+        { computeStream },
+        {
+          dagboard,
+          history: createMemoryHistory({
+            initialEntries: ['/?layout=xs&subdag=%220%22'],
+          }),
+        }
+      );
+      await waitForPage(() => expect(calls).toHaveLength(1));
+      act(() => {
+        for (const id of [2, ...more]) {
+          calls[0]!.send(
+            { computationUuid: 'c-1' },
+            {
+              results: {
+                id,
+                results: {
+                  items: [
+                    {
+                      name: '_target',
+                      value: { scalar: { string: 'local.mine/other' } },
+                    },
+                  ],
+                },
+              },
+            }
+          );
+        }
+        calls[0]!.end();
+      });
+      // the subdagboard's runs
+      await waitForPage(() =>
+        expect(calls.length).toBeGreaterThanOrEqual(2)
+      );
+      act(() => calls.slice(1).forEach((call) => call.end()));
+      await waitForPage(() =>
+        expect(container.textContent).toContain('Upper case')
+      );
+    };
+    // The regions shown, each with the text of what names it, or null when nothing does
+    const regions = () =>
+      [...document.querySelectorAll('[role="region"]')].map(
+        (region) =>
+          document.getElementById(region.getAttribute('aria-labelledby') ?? '')
+            ?.textContent ?? null
+      );
+
+    it('shows its one subdagboard as a plain block, with no region named by a control that isn\'t there', async () => {
+      await openOnPhone([]);
+      expect(regions()).toEqual([]);
+    });
+
+    it('shows each of its subdagboards in a region named by the control that opens it', async () => {
+      await openOnPhone([7]);
+      expect(document.querySelectorAll('[role="region"]')).toHaveLength(2);
+      expect(regions()).toEqual(['other', 'other']);
+    });
   });
 
   it('keeps what the user changed in the subdagboard when a run picks it again with the same values, and opens it anew for others', async () => {
@@ -606,6 +702,59 @@ describe('the right-click menu', () => {
     await waitForPage(() =>
       expect(document.body.textContent).toContain('Edit Dashboard')
     );
+  });
+
+  it("leaves a text field's menu, with its Cut, Copy and Paste, to the browser", async () => {
+    await openPage();
+    const field = document.querySelector<HTMLInputElement>(
+      '#dashboard-root input[type="text"], #dashboard-root input:not([type])'
+    )!;
+
+    let browserMenu = false;
+    act(() => {
+      browserMenu = field.dispatchEvent(
+        new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+      );
+    });
+
+    expect(browserMenu).toBe(true);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(document.body.textContent).not.toContain('Edit Dashboard');
+  });
+
+  // Mantine's hotkeys, which the menu's own Escape is one of, skip a key typed in a field
+  it('closes on Escape while the focus is in a field', async () => {
+    await openPage();
+    const field = document.querySelector<HTMLInputElement>(
+      '#dashboard-root input'
+    )!;
+    act(() => field.focus());
+    rightClick();
+    await waitForPage(() =>
+      expect(document.body.textContent).toContain('Edit Dashboard')
+    );
+
+    act(() => {
+      field.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+      );
+    });
+
+    await waitForPage(() =>
+      expect(document.body.textContent).not.toContain('Edit Dashboard')
+    );
+  });
+
+  it("doesn't offer to edit the dagboard on a phone, where a long-press opened it by accident", async () => {
+    phoneScreen();
+    await openPage();
+
+    rightClick();
+
+    await waitForPage(() =>
+      expect(document.body.textContent).toContain('Share…')
+    );
+    expect(document.body.textContent).not.toContain('Edit Dashboard');
   });
 
   it("offers Share…, which opens Share on its PDF tab, the one way to the report and its layout, in place of View Report and Edit Report, here in studio's page too, with no toolbar", async () => {

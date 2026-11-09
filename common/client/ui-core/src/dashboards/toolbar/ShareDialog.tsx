@@ -53,7 +53,8 @@ export function ShareDialog({
   onClose: () => void;
   onSave: (request: ScreenPrintRequest) => void;
   onReport: () => void;
-  onEditReport: () => void;
+  /** Where edit mode can be turned on, so not on a phone */
+  onEditReport?: () => void;
 }) {
   // ** global state ** //
   const { storage } = useBackend();
@@ -141,10 +142,13 @@ export function ShareDialog({
                 onClose();
                 onReport();
               }}
-              onEditReport={() => {
-                onClose();
-                onEditReport();
-              }}
+              onEditReport={
+                onEditReport &&
+                (() => {
+                  onClose();
+                  onEditReport();
+                })
+              }
             />
           </Tabs.Panel>
         </Tabs>

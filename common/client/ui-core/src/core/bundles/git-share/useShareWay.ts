@@ -10,7 +10,7 @@ import { useStorageStatus } from '../../workspace-storage/workspace-storage.ts';
 import type { ShareWay } from '../ShareParts.tsx';
 import { keptWay, offersDrive, shareWays, type Way } from './share-ways.ts';
 
-export interface ShareWayState {
+interface ShareWayState {
   /** The repo's URL, as last saved, or empty. */
   remote: string;
   /** The folder the workspace is kept in, if any. */

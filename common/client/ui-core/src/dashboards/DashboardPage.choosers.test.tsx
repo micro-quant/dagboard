@@ -71,5 +71,25 @@ describe("the Input and Viz Brick choosers' cards", () => {
         expect(tour('node-editor-save-button')).not.toBeNull()
       );
     });
+
+    it(`moves the focus into the editor of the ${chooser} picked with the keyboard`, async () => {
+      await openChooser(kind);
+      await waitForPage(() => expect(card(name)).toBeDefined());
+      const choice = card(name)!;
+      act(() => choice.focus());
+      expect(document.activeElement).toBe(choice);
+
+      await click(choice);
+      await waitForPage(() =>
+        expect(tour('node-editor-save-button')).not.toBeNull()
+      );
+      // On the dialog's Close, as when the editor opens on its own
+      await waitForPage(() =>
+        expect(document.activeElement?.getAttribute('aria-label')).toBe(
+          'Close'
+        )
+      );
+      expect(modal()!.contains(document.activeElement)).toBe(true);
+    });
   }
 });

@@ -55,7 +55,8 @@ use([
 
 /**
  * A series of the fan, as the series' fields give it: a main line, of type `line`, whose points are
- * a time and a value, or a band, whose points are a time and its up and down values.
+ * a time and a value, or a band, whose points are a time and its up and down values. A value or a
+ * bound is null where it's missing, a gap.
  */
 export interface FanSeries {
   name: string;
@@ -120,15 +121,24 @@ export function fanChartOption(
         silent: true,
         tooltip: { show: false },
       };
+      // A time missing either bound is a gap in both, not a band to 0, where Math.min and the
+      // difference would read null
+      const bounded = ([, up, down]: number[]) => up != null && down != null;
       return [
         {
           ...band,
-          data: data.map(([at, up, down]) => [at, Math.min(up!, down!)]),
+          data: data.map((point) => {
+            const [at, up, down] = point;
+            return [at, bounded(point) ? Math.min(up!, down!) : null];
+          }),
         },
         {
           ...band,
           name,
-          data: data.map(([at, up, down]) => [at, Math.abs(up! - down!)]),
+          data: data.map((point) => {
+            const [at, up, down] = point;
+            return [at, bounded(point) ? Math.abs(up! - down!) : null];
+          }),
           areaStyle: { color, opacity: 1 / 3 },
           itemStyle: { color },
         },

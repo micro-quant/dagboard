@@ -1,6 +1,6 @@
 // The parts every row of Settings' Sources is made of: the row, with its rule, its one line, and
 // what a click on the line shows under it.
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import {
   Box,
   Group,
@@ -24,6 +24,8 @@ interface SourceLineProps {
   /** Whether a click shows the rest, and whether it shows. Without it, the line is all there is. */
   opened?: boolean;
   onToggle?: () => void;
+  /** The line's button, where a click shows the rest. */
+  lineRef?: Ref<HTMLButtonElement>;
 }
 
 /** A source's one line: its access, then its name, kind and version, such as `brickutils · Built in · 2026.11.0`. */
@@ -35,6 +37,7 @@ export function SourceLine({
   attention,
   opened,
   onToggle,
+  lineRef,
 }: SourceLineProps) {
   const line = (
     <Group gap={6} wrap="nowrap" px="sm" py={6}>
@@ -81,6 +84,7 @@ export function SourceLine({
   if (onToggle === undefined) return line;
   return (
     <UnstyledButton
+      ref={lineRef}
       w="100%"
       aria-expanded={opened}
       onClick={onToggle}

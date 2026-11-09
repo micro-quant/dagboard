@@ -1,7 +1,8 @@
 // Our own graph view's viewport: d3-zoom on its pane, which pans and zooms it, the pane's size,
 // fitting the graph, and the moves of the zoom bar, the keys and the minimap. Each move draws
 // without React: the layer's transform and the background's lines, and it tells its listeners,
-// such as the minimap and the zoom bar.
+// such as the minimap and the zoom bar. Its parts are in viewport/: d3-zoom on the pane, the pane's
+// size, the eased moves and the viewer's moves.
 import {
   useCallback,
   useImperativeHandle,
@@ -9,24 +10,15 @@ import {
   useRef,
   useState,
   type ForwardedRef,
-  type KeyboardEvent as ReactKeyboardEvent,
   type RefObject,
 } from 'react';
-import { withBrowserModifier } from '@microquant/ui-kit/core/utils/browser-keys.ts';
-import { select, type Selection } from 'd3-selection';
-import {
-  zoom,
-  zoomIdentity,
-  type D3ZoomEvent,
-  type ZoomBehavior,
-} from 'd3-zoom';
+import { zoomIdentity } from 'd3-zoom';
 
 import {
   boundsOf,
   FIT_MAX_ZOOM,
   FIT_PADDING,
   LINE_GAP,
-  MAX_ZOOM,
   MIN_ZOOM,
   panToShow,
   sameViewport,
@@ -38,27 +30,19 @@ import {
 } from './geometry.ts';
 import { useLatest } from './useLatest.ts';
 import type { FitOptions, GraphViewHandle, ViewBox } from './view-types.ts';
+import { animateViewport } from './viewport/animation.ts';
+import { observePaneSize, type PaneSize } from './viewport/pane-size.ts';
+import { viewerMoves } from './viewport/viewer-moves.ts';
+import {
+  attachZoom,
+  type PaneSelection,
+  type PaneZoom,
+} from './viewport/zoom-pane.ts';
 
-/** How far an arrow key moves the view, on the screen */
-const KEY_PAN = 48;
-/** How much a zoom button or key zooms in, or out */
-const ZOOM_STEP = 1.2;
 /** How far from the pane's edge a box or wire the focus moves to comes into view */
 const FOCUS_MARGIN = 16;
 /** How long the view takes to bring the focused box or wire into view */
 const FOCUS_PAN = 200;
-/** How far each arrow key moves the view: the flow moves the other way */
-const KEY_PANS: Record<string, [number, number]> = {
-  ArrowLeft: [KEY_PAN, 0],
-  ArrowRight: [-KEY_PAN, 0],
-  ArrowUp: [0, KEY_PAN],
-  ArrowDown: [0, -KEY_PAN],
-};
-
-interface PaneSize {
-  width: number;
-  height: number;
-}
 
 interface GraphViewportOptions {
   /** The pane, which d3-zoom listens on, and whose background draws the lines */
@@ -91,8 +75,8 @@ export function useGraphViewport(
 ) {
   const { pane, layer, boxes, ready } = options;
   const latest = useLatest(options);
-  const behavior = useRef<ZoomBehavior<HTMLDivElement, unknown>>(undefined);
-  const selection = useRef<Selection<HTMLDivElement, unknown, null, undefined>>(undefined);
+  const behavior = useRef<PaneZoom>(undefined);
+  const selection = useRef<PaneSelection>(undefined);
   const viewport = useRef<Viewport>({ x: 0, y: 0, zoom: 1 });
   const listeners = useRef(new Set<(viewport: Viewport) => void>());
   const animation = useRef<number>(undefined);
@@ -172,19 +156,7 @@ export function useGraphViewport(
         go(target);
         return;
       }
-      // Eased in and out, as d3's transitions are
-      const start = performance.now();
-      const step = (now: number) => {
-        const t = Math.min(1, (now - start) / duration);
-        const eased = t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
-        go({
-          x: from.x + (target.x - from.x) * eased,
-          y: from.y + (target.y - from.y) * eased,
-          zoom: from.zoom + (target.zoom - from.zoom) * eased,
-        });
-        animation.current = t < 1 ? requestAnimationFrame(step) : undefined;
-      };
-      animation.current = requestAnimationFrame(step);
+      animateViewport(animation, from, target, duration, go);
     },
     [stopAnimation]
   );
@@ -258,80 +230,19 @@ export function useGraphViewport(
   // d3-zoom on the pane, once: a drag pans, and a pinch, ctrl and the wheel, or a double click
   // zoom; the wheel alone pans, as the view's own listener does
   useLayoutEffect(() => {
-    const element = pane.current!;
-    const zoomBehavior = zoom<HTMLDivElement, unknown>()
-      .scaleExtent([MIN_ZOOM, MAX_ZOOM])
-      .filter((event: MouseEvent) => {
-        // A drag on a box moves it, and one on a handle draws a wire, where the view lets them
-        const target = event.target as Element | null;
-        if (
-          event.type !== 'wheel' &&
-          target?.closest &&
-          ((latest.current.dragsBoxes && target.closest('[data-box-place]')) ||
-            (latest.current.drawsWires && target.closest('[data-handle-type]')))
-        ) {
-          return false;
-        }
-        return event.type === 'wheel'
-          ? event.ctrlKey || event.metaKey
-          : !event.ctrlKey && !event.button;
-      })
-      .on('start', (event: D3ZoomEvent<HTMLDivElement, unknown>) => {
-        // A drag's, a pinch's or a double click's
-        if (event.sourceEvent) {
-          viewerMove();
-        }
-      })
-      .on('zoom', (event: D3ZoomEvent<HTMLDivElement, unknown>) =>
-        draw({
-          x: event.transform.x,
-          y: event.transform.y,
-          zoom: event.transform.k,
-        })
-      );
-    const zoomSelection = select(element);
-    zoomSelection.call(zoomBehavior);
-    // A double click zooms, unless it does something else on the pane
-    const zoomOnDoubleClick = zoomSelection.on('dblclick.zoom');
-    zoomSelection.on(
-      'dblclick.zoom',
-      function (this: HTMLDivElement, event: MouseEvent, datum: unknown) {
-        if (latest.current.zoomsOnDoubleClick) {
-          zoomOnDoubleClick?.call(this, event, datum);
-        }
-      }
-    );
-    behavior.current = zoomBehavior;
-    selection.current = zoomSelection;
+    const attached = attachZoom(pane.current!, {
+      latest,
+      viewport,
+      size,
+      draw,
+      viewerMove,
+    });
+    behavior.current = attached.behavior;
+    selection.current = attached.selection;
     draw(viewport.current);
-
-    const onWheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.metaKey) {
-        return;
-      }
-      event.preventDefault();
-      // In lines or pages, as some mice scroll, or in pixels
-      const unit =
-        event.deltaMode === 1
-          ? 20
-          : event.deltaMode === 2
-            ? size.current.height
-            : 1;
-      let dx = event.deltaX * unit;
-      let dy = event.deltaY * unit;
-      // Shift and the wheel scroll across, where the system doesn't swap them itself
-      if (event.shiftKey && dx === 0) {
-        [dx, dy] = [dy, 0];
-      }
-      const { zoom: k } = viewport.current;
-      viewerMove();
-      zoomBehavior.translateBy(zoomSelection, -dx / k, -dy / k);
-    };
-    element.addEventListener('wheel', onWheel, { passive: false });
     return () => {
       stopAnimation();
-      element.removeEventListener('wheel', onWheel);
-      zoomSelection.on('.zoom', null);
+      attached.detach();
     };
   }, [pane, latest, draw, viewerMove, stopAnimation]);
 
@@ -350,18 +261,7 @@ export function useGraphViewport(
         fitView();
       }
     };
-    const rect = element.getBoundingClientRect();
-    resized(rect.width, rect.height);
-    if (typeof ResizeObserver === 'undefined') {
-      return;
-    }
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) {
-        resized(entry.contentRect.width, entry.contentRect.height);
-      }
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
+    return observePaneSize(element, resized);
   }, [pane, latest, fitView]);
 
   // Fitted as it opens, once it has its size and its boxes, with their sizes
@@ -373,62 +273,17 @@ export function useGraphViewport(
     setOpened(true);
   }, [opened, ready, boxes, paneSize, fitView]);
 
-  // ** the viewer's moves, by the zoom bar, the keys and the minimap ** //
-  const middle = (): [number, number] => [
-    size.current.width / 2,
-    size.current.height / 2,
-  ];
-  const zoomBy = (factor: number) => {
-    if (behavior.current && selection.current) {
-      viewerMove();
-      behavior.current.scaleBy(selection.current, factor, middle());
-    }
-  };
-  const zoomTo = (to: number) => {
-    if (behavior.current && selection.current) {
-      viewerMove();
-      behavior.current.scaleTo(selection.current, to, middle());
-    }
-  };
-  const zoomIn = () => zoomBy(ZOOM_STEP);
-  const zoomOut = () => zoomBy(1 / ZOOM_STEP);
-  const fit = () => {
-    viewerMove();
-    fitView();
-  };
-  // By `dx` and `dy` on the screen
-  const panBy = (dx: number, dy: number) => {
-    if (behavior.current && selection.current) {
-      const { zoom: k } = viewport.current;
-      viewerMove();
-      behavior.current.translateBy(selection.current, dx / k, dy / k);
-    }
-  };
-  // By `delta` of the flow, as a drag on the minimap does
-  const panFlowBy = (delta: Point) => {
-    const { x, y, zoom: k } = viewport.current;
-    viewerMove();
-    setViewport({ x: x - delta.x * k, y: y - delta.y * k, zoom: k });
-  };
-
-  // The pane's keys: the arrows pan, and + and - zoom. With Ctrl, ⌘ or Alt, a key is the
-  // browser's, such as its zoom or Back
-  const onPaneKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget || withBrowserModifier(event)) {
-      return;
-    }
-    const pan = KEY_PANS[event.key];
-    if (pan) {
-      panBy(...pan);
-    } else if (event.key === '+' || event.key === '=') {
-      zoomIn();
-    } else if (event.key === '-' || event.key === '_') {
-      zoomOut();
-    } else {
-      return;
-    }
-    event.preventDefault();
-  };
+  // The viewer's moves, by the zoom bar, the keys and the minimap
+  const { zoomIn, zoomOut, zoomTo, fit, panFlowBy, onPaneKeyDown } =
+    viewerMoves({
+      behavior,
+      selection,
+      viewport,
+      size,
+      viewerMove,
+      fitView,
+      setViewport,
+    });
 
   return {
     /** The pane's size, as it last rendered */

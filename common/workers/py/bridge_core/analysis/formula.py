@@ -2,7 +2,12 @@
 whole columns and rows, other sheets and other workbooks, its defined names, tables' columns,
 functions and other tokens. A formula can then be moved to another cell, as Excel moves a shared
 formula, and compared with its neighbours' in relative form, as R1C1 notation writes it."""
+
+from __future__ import annotations
+
 import re
+from collections.abc import Iterable
+from typing import Any
 
 MAX_COL = 16384
 MAX_ROW = 1048576
@@ -33,7 +38,21 @@ class Ref:
 
     __slots__ = ("sheet", "external", "kind", "c1", "r1", "c2", "r2", "ac1", "ar1", "ac2", "ar2", "spill")
 
-    def __init__(self, sheet, external, kind, c1, r1, c2, r2, ac1, ar1, ac2, ar2, spill=False):
+    def __init__(
+        self,
+        sheet: str | None,
+        external: str | None,
+        kind: str,
+        c1: int,
+        r1: int,
+        c2: int,
+        r2: int,
+        ac1: bool,
+        ar1: bool,
+        ac2: bool,
+        ar2: bool,
+        spill: bool = False,
+    ):
         self.sheet = sheet
         self.external = external
         self.kind = kind
@@ -41,11 +60,11 @@ class Ref:
         self.ac1, self.ar1, self.ac2, self.ar2 = ac1, ar1, ac2, ar2
         self.spill = spill
 
-    def area(self):
+    def area(self) -> tuple[int, int, int, int]:
         """(r1, c1, r2, c2), ordered."""
         return min(self.r1, self.r2), min(self.c1, self.c2), max(self.r1, self.r2), max(self.c1, self.c2)
 
-    def moved(self, rows, cols):
+    def moved(self, rows: int, cols: int) -> Ref | None:
         """The reference as a formula moved by `rows` and `cols` has it, or None where it leaves the sheet."""
         c1 = self.c1 if self.ac1 or self.kind == "rows" else self.c1 + cols
         c2 = self.c2 if self.ac2 or self.kind == "rows" else self.c2 + cols
@@ -55,12 +74,12 @@ class Ref:
             return None
         return Ref(self.sheet, self.external, self.kind, c1, r1, c2, r2, self.ac1, self.ar1, self.ac2, self.ar2, self.spill)
 
-    def text(self):
+    def text(self) -> str:
         """The reference in A1 notation, as the formula writes it."""
-        def col(c, absolute):
+        def col(c: int, absolute: bool) -> str:
             return ("$" if absolute else "") + column_name(c)
 
-        def row(r, absolute):
+        def row(r: int, absolute: bool) -> str:
             return ("$" if absolute else "") + str(r)
 
         if self.kind == "columns":
@@ -73,9 +92,9 @@ class Ref:
                 body += ":" + col(self.c2, self.ac2) + row(self.r2, self.ar2)
         return sheet_prefix(self.sheet, self.external) + body + ("#" if self.spill else "")
 
-    def relative(self, row, col):
+    def relative(self, row: int, col: int) -> str:
         """The reference relative to the cell at `row` and `col`, as R1C1 notation writes it."""
-        def part(letter, value, absolute, origin):
+        def part(letter: str, value: int, absolute: bool, origin: int) -> str:
             return f"{letter}{value}" if absolute else f"{letter}[{value - origin}]"
 
         rows = (part("R", self.r1, self.ar1, row), part("R", self.r2, self.ar2, row))
@@ -100,13 +119,13 @@ class Token:
 
     __slots__ = ("kind", "text", "value")
 
-    def __init__(self, kind, text, value=None):
+    def __init__(self, kind: str, text: str, value: Any = None):
         self.kind = kind
         self.text = text
         self.value = value
 
 
-def column_name(col):
+def column_name(col: int) -> str:
     """A column's letters, from 1: A, ..., Z, AA, ..."""
     name = ""
     while col:
@@ -115,7 +134,7 @@ def column_name(col):
     return name
 
 
-def column_number(letters):
+def column_number(letters: str) -> int:
     """A column's number from its letters, from 1."""
     col = 0
     for letter in letters.upper():
@@ -123,16 +142,17 @@ def column_number(letters):
     return col
 
 
-def cell_name(row, col):
+def cell_name(row: int, col: int) -> str:
+    """A cell in A1 notation, from its row and column, from 1."""
     return f"{column_name(col)}{row}"
 
 
-def area_name(r1, c1, r2, c2):
+def area_name(r1: int, c1: int, r2: int, c2: int) -> str:
     """An area in A1 notation: a cell, or its corners."""
     return cell_name(r1, c1) if (r1, c1) == (r2, c2) else f"{cell_name(r1, c1)}:{cell_name(r2, c2)}"
 
 
-def parse_area(text):
+def parse_area(text: str) -> tuple[int, int, int, int] | None:
     """(r1, c1, r2, c2) from A1 notation without $, sheet or spill, such as B2 or A1:D20; None for
     anything else."""
     found = AREA.fullmatch(text.replace("$", ""))
@@ -145,7 +165,7 @@ def parse_area(text):
     return min(r1, r2), min(c1, c2), max(r1, r2), max(c1, c2)
 
 
-def sheet_prefix(sheet, external=None):
+def sheet_prefix(sheet: str | None, external: str | None = None) -> str:
     """`Sheet!`, quoted when the name needs it, or nothing for no sheet."""
     if sheet is None:
         return ""
@@ -155,7 +175,7 @@ def sheet_prefix(sheet, external=None):
     return "'" + name.replace("'", "''") + "'!"
 
 
-def tokens(formula):
+def tokens(formula: str) -> list[Token]:
     """The formula's tokens, in order, whose texts join back into it. It never fails: what it can't
     read becomes op tokens of a character each."""
     found, i, n = [], 0, len(formula)
@@ -166,7 +186,8 @@ def tokens(formula):
     return found
 
 
-def read_token(f, i):
+def read_token(f: str, i: int) -> Token:
+    """The token of formula `f` that starts at index `i`, of one character or more."""
     ch = f[i]
     if ch == '"':
         j = i + 1
@@ -221,7 +242,9 @@ def read_token(f, i):
     return Token("op", ch)
 
 
-def word_token(f, i):
+def word_token(f: str, i: int) -> Token:
+    """The token at index `i` that starts with a letter, a digit, $, ., _ or \\: a reference, maybe
+    after a sheet's name, a function, a table's column, a boolean, a name, a number, or else an op."""
     sheet = SHEET.match(f, i)
     if sheet and not f[i].isdigit():
         return after_sheet(f, i, sheet.end(), sheet[2], None)
@@ -250,7 +273,7 @@ def word_token(f, i):
     return Token("op", f[i])
 
 
-def after_sheet(f, start, i, sheet, external):
+def after_sheet(f: str, start: int, i: int, sheet: str, external: str | None) -> Token:
     """The token that a sheet's prefix, from `start` to `i`, starts: a reference, a name scoped to
     the sheet, or #REF!."""
     ref = reference(f, i, sheet, external)
@@ -264,7 +287,7 @@ def after_sheet(f, start, i, sheet, external):
     return Token("op", f[start:i])
 
 
-def reference(f, i, sheet, external):
+def reference(f: str, i: int, sheet: str | None, external: str | None) -> tuple[Ref, int] | None:
     """(Ref, its length) of a reference starting at i, or None."""
     for pattern, kind in ((ROWS, "rows"), (COLS, "columns"), (AREA, None)):
         found = pattern.match(f, i)
@@ -299,7 +322,7 @@ def reference(f, i, sheet, external):
     return None
 
 
-def split_external(quoted):
+def split_external(quoted: str) -> tuple[str | None, str]:
     """(the external workbook's [n] or None, the sheet's name) of a quoted sheet name."""
     if quoted.startswith("["):
         end = quoted.find("]")
@@ -308,7 +331,7 @@ def split_external(quoted):
     return None, quoted
 
 
-def closing(f, i, opening, close):
+def closing(f: str, i: int, opening: str, close: str) -> int:
     """The index just past the bracket that closes the one at i, past strings, or the formula's end."""
     depth, j = 0, i
     while j < len(f):
@@ -330,7 +353,7 @@ def closing(f, i, opening, close):
     return len(f)
 
 
-def moved(formula, rows, cols):
+def moved(formula: str, rows: int, cols: int) -> str:
     """The formula moved by `rows` and `cols`, as Excel fills a shared formula: its relative
     references shift, and those that leave the sheet become #REF!."""
     if not rows and not cols:
@@ -345,7 +368,7 @@ def moved(formula, rows, cols):
     return "".join(out)
 
 
-def template(found, row, col):
+def template(found: Iterable[Token], row: int, col: int) -> str:
     """The formula's tokens in relative form, for the cell at `row` and `col`: two cells whose
     templates are equal hold the same formula filled from one to the other. Names, functions and
     sheets are in capitals, and spaces are left out."""
@@ -363,6 +386,6 @@ def template(found, row, col):
     return "".join(out)
 
 
-def functions(found):
+def functions(found: Iterable[Token]) -> list[str]:
     """The functions the formula calls, by name, in order, each once."""
     return list(dict.fromkeys(token.value for token in found if token.kind == "function"))

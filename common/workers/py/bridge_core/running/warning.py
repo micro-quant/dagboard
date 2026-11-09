@@ -1,17 +1,21 @@
 """The warnings a brick raises, shown in its call's logs on every call, and a temporary brick's
 under its name."""
 
+from __future__ import annotations
+
 import contextlib
 import sys
 import warnings
+from collections.abc import Callable, Iterator
+from typing import TextIO
 
 from bridge_core.running.brick_code import brick_code_objects, brick_path
 
 
 @contextlib.contextmanager
-def call_warnings(fn_name, code):
+def call_warnings(fn_name: str, code: str | None) -> Iterator[None]:
     """Shows the warnings the brick raises in the call's logs, on every call, as R's bricks do (with_log in
-    common/workers/r/R/run.R).
+    common/workers/r/R/log.R).
 
     Python shows a warning once per place in the code, under the default filters, and remembers where in the module's
     __warningregistry__. A library brick's module is imported once for the process, so its warnings would show on its
@@ -26,12 +30,19 @@ def call_warnings(fn_name, code):
         yield
 
 
-def call_showwarning(fn_name, code):
+def call_showwarning(fn_name: str, code: str | None) -> Callable[..., None]:
     """A warnings.showwarning that writes to sys.stderr, the call's log while it runs. A temporary brick's own
     warnings are shown under its name, and others as Python shows them."""
     lines = code.split("\n") if code is not None else []
 
-    def showwarning(message, category, filename, lineno, file=None, line=None):
+    def showwarning(
+        message: Warning | str,
+        category: type[Warning],
+        filename: str,
+        lineno: int,
+        file: TextIO | None = None,
+        line: str | None = None,
+    ) -> None:
         if code is not None and filename == "<string>" and warned_from_brick(code, lineno):
             filename = brick_path(fn_name)
             if line is None and 0 < lineno <= len(lines):
@@ -45,7 +56,7 @@ def call_showwarning(fn_name, code):
     return showwarning
 
 
-def warned_from_brick(code, lineno):
+def warned_from_brick(code: str, lineno: int) -> bool:
     """Whether the "<string>" code that a warning names at lineno is the brick's own: the nearest frame at that place,
     from where the warning is shown outwards, runs a code object compiled from code. Code that exec or eval compiled is
     "<string>" too."""

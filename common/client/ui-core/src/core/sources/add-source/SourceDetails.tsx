@@ -1,8 +1,11 @@
 // Add a source's form: the source's title, suggested from the place's choice, its name where it
 // isn't published, what access it opens with, and adding it.
+import type { Ref } from 'react';
 import { Button, Group, Stack, Text, TextInput } from '@mantine/core';
+import { useMergedRef } from '@mantine/hooks';
 import { t } from '@microquant/model/core/i18n/locale';
 
+import { useBusyFocus } from '../../hooks/useBusyFocus.ts';
 import { suggestedTitle, type LocatedRequest } from '../source-places.ts';
 
 export function SourceDetails({
@@ -15,6 +18,7 @@ export function SourceDetails({
   nameError,
   adding,
   onAdd,
+  addRef,
 }: {
   request: LocatedRequest | undefined;
   published: boolean;
@@ -25,7 +29,12 @@ export function SourceDetails({
   nameError: string | undefined;
   adding: boolean;
   onAdd: () => void;
+  /** Add source's button, which the preview's Back focuses. */
+  addRef?: Ref<HTMLButtonElement>;
 }) {
+  // Add source takes back the focus the browser takes from it while it's busy, where adding fails
+  const busyAdd = useBusyFocus(adding);
+  const addButton = useMergedRef(addRef, busyAdd);
   return (
     <form
       onSubmit={(event) => {
@@ -63,6 +72,7 @@ export function SourceDetails({
         </Text>
         <Group justify="flex-end">
           <Button
+            ref={addButton}
             type="submit"
             loading={adding}
             disabled={!request || nameError !== undefined}

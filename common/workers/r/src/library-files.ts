@@ -7,7 +7,7 @@ import type { RLibrary } from '@microquant/contracts/runtime-worker';
 import { declaredPackages, readDescription } from './description.ts';
 
 /** A library folder's file: its text, or its bytes in UTF-8. */
-export type RLibraryFile = string | Uint8Array;
+type RLibraryFile = string | Uint8Array;
 
 const BRICKS = 'inst/bricks/';
 const SOURCES = 'R/';

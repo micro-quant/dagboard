@@ -23,6 +23,8 @@ beforeAll(() => {
       removeListener: () => {},
       dispatchEvent: () => false,
     }) as MediaQueryList;
+  // nor scrollIntoView, which the list calls on the option it selects as the search changes
+  Element.prototype.scrollIntoView ??= () => {};
   // nor ResizeObserver, which the dropdown's scroll area reads
   globalThis.ResizeObserver ??= class {
     observe() {}
@@ -98,5 +100,49 @@ describe('CustomMultiSelect paste', () => {
     const input = render(<CustomFloatMultiSelect value={[]} onChange={onChange} creatable />);
     paste(input, '1\n2.5\n1e-3\nabc\n-4');
     expect(onChange).toHaveBeenCalledWith([1, 2.5, 0.001, -4]);
+  });
+});
+
+describe('CustomMultiSelect as a screen reader hears it', () => {
+  it('is a combobox whose aria-expanded follows its list', () => {
+    const input = render(<CustomMultiSelect value={[]} data={['USD', 'GBP']} />);
+    expect(input.getAttribute('role')).toBe('combobox');
+    act(() => input.focus());
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    act(() => input.blur());
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  /** Types `text` in `input`, as the field's own change would. */
+  function type(input: HTMLInputElement, text: string) {
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+
+  const status = () =>
+    document.querySelector('[data-testid="custom-multi-select-status"]')?.textContent;
+
+  it('says No results, in its list and to a screen reader, when the search finds nothing', () => {
+    const input = render(<CustomMultiSelect value={[]} data={['USD', 'GBP']} />);
+    act(() => input.focus());
+    expect(status()).toBe('');
+    type(input, 'zzz');
+    expect(document.querySelector('[role="listbox"]')?.textContent).toBe('No results');
+    expect(status()).toBe('No results');
+    type(input, 'us');
+    expect(status()).toBe('');
+    type(input, 'zzz');
+    act(() => input.blur());
+    expect(status()).toBe('');
+  });
+
+  it("doesn't say No results where it offers to create the text", () => {
+    const input = render(<CustomMultiSelect value={[]} data={['USD']} creatable />);
+    act(() => input.focus());
+    type(input, 'zzz');
+    expect(document.querySelector('[role="listbox"]')?.textContent).toBe('+ Create zzz');
+    expect(status()).toBe('');
   });
 });

@@ -752,7 +752,8 @@ describe('the toolbar', () => {
     const state = () =>
       panel()!.querySelector<HTMLElement>("[data-tour='inspect-state']")!;
     // The panel's title: the box's or the wire's name
-    const title = () => panel()!.querySelector('h4')!.textContent;
+    const title = () =>
+      panel()!.querySelector("[data-tour='inspect-title']")!.textContent;
     const values = () => [
       ...panel()!.querySelectorAll<HTMLElement>("[data-tour='inspect-value']"),
     ];
@@ -923,7 +924,7 @@ describe('the toolbar', () => {
       await openRun();
       await waitForPage(() => expect(wire(2, 4)).not.toBeNull());
       expect(wireState(2, 4)).toBe('done');
-      expect(wire(2, 4)!.getAttribute('aria-label')).toBe('Wire 2 upper → 4 Text Output: Done');
+      expect(wire(2, 4)!.getAttribute('aria-label')).toBe('Wire 2 upper → 4 Upper again: Done');
 
       await clickWire(wire(2, 4)!);
       await waitForPage(() => expect(panel()).not.toBeNull());

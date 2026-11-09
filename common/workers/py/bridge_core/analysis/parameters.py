@@ -1,7 +1,11 @@
 """The candidate parameters of a Python step that its calls make: the paths and URLs its readers
 take, command-line arguments from argparse and sys.argv, environment variables, and ipywidgets'
 widgets, made directly or by interact."""
+
+from __future__ import annotations
+
 import ast
+from typing import Any
 
 from bridge_core.analysis.candidates import input_for, parameter
 from bridge_core.analysis.vocabulary import (
@@ -21,7 +25,7 @@ class ParametersMixin:
     """The Walker's reading of parameters, which it adds to the Walker's program. A node read as a
     parameter goes in the Walker's `handled`, so it isn't read as a second one."""
 
-    def visit_Subscript(self, node):
+    def visit_Subscript(self, node: ast.Subscript) -> None:
         """Reads os.environ["KEY"] as an environment variable and sys.argv[n] as a command-line
         argument, each the first time the code reads it."""
         if isinstance(node.ctx, ast.Load) and self.resolve(node.value) == "os.environ":
@@ -36,7 +40,7 @@ class ParametersMixin:
             self.add_parameter("argument", name, node, "sys.argv", None, None, candidate, {"position": position})
         self.generic_visit(node)
 
-    def argv_position(self, node):
+    def argv_position(self, node: ast.expr) -> int | None:
         """n for sys.argv[n], from 1, else None."""
         if not (isinstance(node, ast.Subscript) and self.resolve(node.value) == "sys.argv"):
             return None
@@ -45,7 +49,7 @@ class ParametersMixin:
             return index.value
         return None
 
-    def conversion(self, node):
+    def conversion(self, node: ast.expr | None) -> str | None:
         """What a type or conversion names, such as int or pathlib.Path, or None."""
         if isinstance(node, ast.Call):
             node = node.func
@@ -56,7 +60,7 @@ class ParametersMixin:
             return resolved
         return node.id if isinstance(node, ast.Name) and self.is_builtin(node.id) else None
 
-    def reader(self, node):
+    def reader(self, node: ast.Call) -> None:
         """Reads the path a reader takes, such as open's or pandas.read_csv's: a literal is a path or
         URL parameter, and a name is remembered, so that its constant becomes one."""
         func = node.func
@@ -79,7 +83,7 @@ class ParametersMixin:
         elif isinstance(path, ast.Name) and not self.depth:
             self.p.reader_names.setdefault(path.id, call)
 
-    def urls(self, node):
+    def urls(self, node: ast.Call) -> None:
         """Reads each literal URL a call takes as a parameter, unless it's already read as one."""
         for argument in [*node.args, *(k.value for k in node.keywords)]:
             if (
@@ -89,7 +93,7 @@ class ParametersMixin:
                 self.handled.add(id(argument))
                 self.add_parameter("url", None, argument, self.text(node.func), argument.value, "str", "text", None)
 
-    def argument(self, node):
+    def argument(self, node: ast.Call) -> None:
         """argparse's add_argument: a command-line argument, named by its dest, with its literal
         default and options."""
         func = node.func
@@ -113,7 +117,7 @@ class ParametersMixin:
             self.handled.add(id(part))
         self.add_parameter("argument", dest, node, self.text(func), value, value_type, candidate, options)
 
-    def argument_options(self, flags, keywords):
+    def argument_options(self, flags: list[str], keywords: dict[str, ast.expr]) -> dict[str, Any]:
         """An argument's options: its flags, and each of ARGUMENT_OPTIONS that add_argument gives as a
         literal, such as its action, choices or help."""
         options = {"flags": flags}
@@ -123,7 +127,7 @@ class ParametersMixin:
                 options[key] = found[0]
         return options
 
-    def argument_dest(self, flags, keywords):
+    def argument_dest(self, flags: list[str], keywords: dict[str, ast.expr]) -> str:
         """An argument's name, as argparse names it: its literal dest, else its first long flag, else
         its first flag, without the dashes and with a dash inside as _."""
         dest = (self.literal(keywords["dest"]) or (None,))[0] if "dest" in keywords else None
@@ -132,7 +136,7 @@ class ParametersMixin:
             dest = (longs or flags)[0].lstrip("-").replace("-", "_")
         return dest
 
-    def argument_default(self, keywords, action):
+    def argument_default(self, keywords: dict[str, ast.expr], action: Any) -> tuple[Any, str | None]:
         """An argument's default value and its type: its default when that's a literal or a name bound
         once to one, else, for a flag, the value it has when it isn't given, else (None, None)."""
         value, value_type = None, None
@@ -144,7 +148,14 @@ class ParametersMixin:
             value, value_type = FLAG_ACTIONS[action], "bool"
         return value, value_type
 
-    def argument_candidate(self, keywords, options, action, value, value_type):
+    def argument_candidate(
+        self,
+        keywords: dict[str, ast.expr],
+        options: dict[str, Any],
+        action: Any,
+        value: Any,
+        value_type: str | None,
+    ) -> str:
         """The input an argument suits: a boolean for a flag, an integer for a count, a choice or a
         multi-choice for one with choices, else the one its type converts to, else the one its
         default suits, else text."""
@@ -161,14 +172,14 @@ class ParametersMixin:
             candidate = (input_for(value, value_type) if value is not None else None) or "text"
         return candidate
 
-    def constant_value(self, node):
+    def constant_value(self, node: ast.expr) -> tuple[Any, str] | None:
         """The value and type of a name bound once to a literal, as far as the steps read so far tell."""
         if isinstance(node, ast.Name) and node.id in self.p.constants and self.p.bindings.get(node.id) == 1:
             _, _, value, value_type, _ = self.p.constants[node.id]
             return value, value_type
         return None
 
-    def env_call(self, node):
+    def env_call(self, node: ast.Call) -> None:
         """Reads os.getenv("KEY") and os.environ.get("KEY") as an environment variable, with its
         literal default."""
         if self.resolve(node.func) not in ENV_FUNCTIONS or not node.args:
@@ -180,18 +191,28 @@ class ParametersMixin:
         found = self.literal(default) if default is not None else None
         self.env(key.value, node, self.text(node.func), *(found or (None, None)))
 
-    def env(self, key, node, call, value, value_type):
+    def env(self, key: str, node: ast.expr, call: str, value: Any, value_type: str | None) -> None:
         """Adds an environment variable as a parameter, the first time the code reads it."""
         if key in self.p.env_seen:
             return
         self.p.env_seen.add(key)
         self.add_parameter("env", key, node, call, value, value_type, "text", None)
 
-    def add_parameter(self, kind, name, node, call, value, value_type, candidate, options):
+    def add_parameter(
+        self,
+        kind: str,
+        name: str | None,
+        node: ast.expr,
+        call: str,
+        value: Any,
+        value_type: str | None,
+        candidate: str | None,
+        options: dict[str, Any] | None,
+    ) -> None:
         """Adds a candidate parameter of the step, at the node's line."""
         self.p.parameters.append(parameter(self.step, kind, name, self.line(node), call, value, value_type, candidate, options, self.p.next()))
 
-    def widget_class(self, node):
+    def widget_class(self, node: ast.expr) -> str | None:
         """The name of the ipywidgets widget a call makes, such as IntSlider, or None."""
         if not isinstance(node, ast.Call):
             return None
@@ -201,7 +222,7 @@ class ParametersMixin:
         module, _, name = resolved.rpartition(".")
         return name if module in WIDGET_MODULES and name in WIDGET_INPUTS else None
 
-    def widget(self, node, name):
+    def widget(self, node: ast.Call, name: str | None) -> None:
         """Reads an ipywidgets widget a call makes as a parameter named `name`, with its literal value
         and options."""
         widget = self.widget_class(node)
@@ -219,7 +240,7 @@ class ParametersMixin:
         self.handled.add(id(node))
         self.add_parameter("widget", name, node, self.text(node.func), value, value_type, WIDGET_INPUTS[widget], options or None)
 
-    def interacts(self, node):
+    def interacts(self, node: ast.expr) -> bool:
         """Whether an expression names ipywidgets' interact, interact_manual or interactive."""
         resolved = self.resolve(node)
         if not resolved:
@@ -227,7 +248,7 @@ class ParametersMixin:
         module, _, name = resolved.rpartition(".")
         return module in WIDGET_MODULES and name in INTERACT
 
-    def interact_call(self, node):
+    def interact_call(self, node: ast.Call) -> None:
         """Reads a call of interact: the widgets its keyword arguments make, else those its
         function's defaults make."""
         if id(node) in self.shown or not self.interacts(node.func):
@@ -243,7 +264,7 @@ class ParametersMixin:
             if function and function.node:
                 self.defaults(function.node, call)
 
-    def interact_decorators(self, node):
+    def interact_decorators(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
         """Reads the widgets an interact decorator makes, and says whether there's one."""
         found = False
         for decorator in node.decorator_list:
@@ -261,7 +282,7 @@ class ParametersMixin:
                 self.shown.add(id(decorator))
         return found
 
-    def defaults(self, function, call):
+    def defaults(self, function: ast.FunctionDef | ast.AsyncFunctionDef, call: str) -> None:
         """Reads a function's defaults as the widgets interact makes of them."""
         args = function.args
         positional = [*args.posonlyargs, *args.args]
@@ -270,7 +291,7 @@ class ParametersMixin:
         for arg, default in pairs:
             self.abbreviation(arg.arg, default, call)
 
-    def abbreviation(self, name, node, call):
+    def abbreviation(self, name: str, node: ast.expr, call: str) -> None:
         """An argument of interact, which ipywidgets turns into a widget by its value."""
         if isinstance(node, ast.Call) and self.widget_class(node):
             self.widget(node, name)

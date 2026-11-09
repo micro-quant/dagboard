@@ -10,7 +10,7 @@ import { DagboardSchema, type Dagboard } from '@microquant/contracts/shared/dagb
 import { FunctionMetadataSchema } from '@microquant/contracts/shared/faasd';
 import { RuntimeDescriptorSchema, type RuntimeDescriptor, type RuntimeEnvironmentId } from '@microquant/contracts/shared/runtime';
 import { AppearanceSchema, UserSettingsSchema } from '@microquant/contracts/shared/settings';
-import { dataPathsIn, namedDataFiles } from '../../registry/data-files.ts';
+import { dataPathsIn, namedDataFiles, valueDataPaths } from '../../registry/data-files.ts';
 import type { DataFile } from '../../store/object-store.ts';
 import { GitObjects } from '../../sources/git-objects.ts';
 import { readPinOf } from '../../sources/pinned.ts';
@@ -150,12 +150,14 @@ export class WorkspaceExport {
   // The data files that chosen dagboards' bricks read: those their temporary bricks' code
   // names, and those the dagboards' values or the bricks' defaults name as strings (data-files.ts)
   private async namedData(dagboards: Dagboard[], functions: BundleFunction[]): Promise<DataFile[]> {
-    const texts = [
-      ...functions.flatMap(({ info }) => [info.code, info.metadata === undefined ? '' : JSON.stringify(toJson(FunctionMetadataSchema, info.metadata))]),
-      ...dagboards.map((dagboard) => JSON.stringify(toJson(DagboardSchema, dagboard))),
+    const values = [
+      ...functions.map(({ info }) => (info.metadata === undefined ? null : toJson(FunctionMetadataSchema, info.metadata))),
+      ...dagboards.map((dagboard) => toJson(DagboardSchema, dagboard)),
     ];
+    const texts = [...functions.map(({ info }) => info.code), ...values.map((value) => JSON.stringify(value))];
+    const named = new Set([...texts.flatMap(dataPathsIn), ...valueDataPaths(values)]);
     const files: DataFile[] = [];
-    for (const path of namedDataFiles(new Set(texts.flatMap(dataPathsIn)), await this.ctx.store.dataPaths())) {
+    for (const path of namedDataFiles(named, await this.ctx.store.dataPaths())) {
       const bytes = await this.ctx.store.dataFile(path);
       if (bytes !== undefined) {
         files.push({ path, bytes });

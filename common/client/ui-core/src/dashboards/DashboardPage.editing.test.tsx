@@ -43,6 +43,7 @@ import { useBrickDraft } from '../functions/brick-draft.ts';
 import { LINK_BRICK_TEMPLATE } from '../functions/link-brick.ts';
 import { newFunctionPage } from '../functions/utils/fn-utils.ts';
 import { ADD_ITEMS, addLabel } from './edit-mode/AddMenu.tsx';
+import { CANVAS_ADD_CLEARANCE } from './edit-mode/CanvasAdd.tsx';
 
 describe('the toolbar', () => {
   afterEach(graphOff);
@@ -183,6 +184,24 @@ describe('the toolbar', () => {
       act(() => useLayoutStore.getState().setDashboardEditMode('layout'));
       expect(footer()).toBe(0);
       expect(tour('dagboard-add-floating')).not.toBeNull();
+    });
+
+    it("keeps what Tab scrolls into view clear of the +, with a scroll padding at the dagboard's bottom while Edit is on", async () => {
+      // The dagboard's scroll area, around its root
+      const padding = () =>
+        getComputedStyle(
+          document
+            .getElementById('dashboard-root')!
+            .closest('.mantine-ScrollArea-viewport')!
+        ).scrollPaddingBottom;
+      await openPage();
+      expect(padding()).toBe('');
+      await click(button('Edit'));
+      expect(tour('dagboard-add-floating')).not.toBeNull();
+      expect(padding()).toBe(CANVAS_ADD_CLEARANCE);
+      await click(button('Edit'));
+      expect(tour('dagboard-add-floating')).toBeNull();
+      expect(padding()).toBe('');
     });
 
     it("puts a dagboard its handles narrowed back at the page's width, with that width's layout, once Edit is off", async () => {

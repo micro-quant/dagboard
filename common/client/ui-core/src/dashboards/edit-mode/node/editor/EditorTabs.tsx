@@ -38,7 +38,11 @@ export function EditorTabs({
   const { node, setNode } = edits;
   const settings = node.settings;
   return (
-    <Tabs orientation="horizontal" defaultValue={tabs.first}>
+    // A hidden tab stays mounted, with its fields as they are, inside React's Activity, which
+    // cleans up its effects and runs them again as it shows. The CSS tab's code editor disposes of
+    // itself as its effects are cleaned up and can't run them again, so that tab alone is mounted
+    // only while it shows, and gets a new editor each time.
+    <Tabs orientation="horizontal" defaultValue={tabs.first} keepMounted={false}>
       <Tabs.List data-tour="node-editor-tabs">
         {tabs.inputs && <Tabs.Tab value="inputs">{t('Inputs')}</Tabs.Tab>}
         {tabs.outputs && <Tabs.Tab value="outputs">{t('Outputs')}</Tabs.Tab>}
@@ -46,7 +50,7 @@ export function EditorTabs({
         {tabs.css && <Tabs.Tab value="css">{t('CSS')}</Tabs.Tab>}
       </Tabs.List>
       {tabs.inputs && (
-        <Tabs.Panel value="inputs" pt="xs" data-tour="node-editor-inputs">
+        <Tabs.Panel value="inputs" pt="xs" data-tour="node-editor-inputs" keepMounted>
           <Text size="sm" c="dimmed" data-testid="node-editor-inputs-hint">
             {t('Each input takes its value from another brick or widget, or from a fixed value you enter.')}
           </Text>
@@ -66,7 +70,7 @@ export function EditorTabs({
         </Tabs.Panel>
       )}
       {tabs.outputs && (
-        <Tabs.Panel value="outputs" pt="xs">
+        <Tabs.Panel value="outputs" pt="xs" keepMounted>
           <Text size="sm" c="dimmed" data-testid="node-editor-outputs-hint">
             {t("An alias names an output in the lists of links of other bricks and widgets, in place of its brick's name and the output's.")}
           </Text>
@@ -77,7 +81,7 @@ export function EditorTabs({
         </Tabs.Panel>
       )}
       {tabs.settings && (
-        <Tabs.Panel value="settings" pt="xs">
+        <Tabs.Panel value="settings" pt="xs" keepMounted>
           <SettingsEditor
             settingsConfig={view.tabSettings}
             // A built-in widget's settings show in the app's language

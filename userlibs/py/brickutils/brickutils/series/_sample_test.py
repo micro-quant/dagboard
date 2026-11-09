@@ -9,7 +9,9 @@ class TestSample(unittest.TestCase):
         s = sample_ts()
         self.assertEqual(list(s.index.names), ['timestamp', 'id', 'field'])
         timestamps = s.index.get_level_values('timestamp')
-        self.assertEqual(timestamps.dtype, object)
+        # The level bridge-core decodes: a UTC DatetimeIndex in nanoseconds, not object dtype
+        self.assertIsInstance(s.index.levels[0], pd.DatetimeIndex)
+        self.assertEqual(str(timestamps.dtype), 'datetime64[ns, UTC]')
         self.assertTrue(all(isinstance(t, pd.Timestamp) and str(t.tz) == 'UTC' for t in timestamps))
         # The full product of the levels, with NaN where MSFT has no data yet
         self.assertEqual(len(s), 4 * 3 * 2)

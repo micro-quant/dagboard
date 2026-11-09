@@ -39,6 +39,7 @@ import {
   tableTypeToPieChartData,
 } from '../../shared/utils/table-converter.ts';
 import type { PieChartVizWidgetProps } from './config.ts';
+import { describePie } from './description.ts';
 
 use([
   PieChart,
@@ -185,6 +186,11 @@ export function pieChartOption(
   const encode = (text: string) => format.encodeHTML(text);
   return {
     ...base,
+    // Its own, with each slice's share, as ECharts' would read the raw values only
+    aria: {
+      enabled: true,
+      label: { description: describePie(valueName, slices) },
+    },
     tooltip: {
       trigger: 'item',
       // The tooltip is HTML, and the names are the data's

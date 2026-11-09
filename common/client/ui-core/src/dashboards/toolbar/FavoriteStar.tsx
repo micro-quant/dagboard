@@ -6,7 +6,9 @@ import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
  * A dagboard's star: filled and yellow on a favorite, which a click takes out of the
  * favorites, and empty and grey on another, which a click adds. Its tooltip says which, and its
  * name for a screen reader names the dagboard too where there are several, as on the home's cards.
- * It carries `data-star`, for a card that shows it only on hover.
+ * Since its name says what a click does, it reports no pressed state too, which a screen reader
+ * would read as "Remove from favorites, pressed". It carries `data-star`, for a card that shows it
+ * only on hover, and `data-favorite` on a favorite, whose star such a card shows all the time.
  */
 export function FavoriteStar({
   favorite,
@@ -40,8 +42,8 @@ export function FavoriteStar({
         color={favorite ? 'yellow' : 'gray'}
         size={size}
         aria-label={label}
-        aria-pressed={favorite}
         data-star
+        data-favorite={favorite || undefined}
         data-tour={tourId}
         onClick={onClick}
         {...position}

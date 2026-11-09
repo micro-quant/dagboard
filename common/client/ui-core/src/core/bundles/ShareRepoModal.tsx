@@ -75,18 +75,23 @@ function ShareSteps() {
         value={way}
         onChange={choose}
       >
-        {way === 'push' ? (
-          <PushStep repo={repoOf(remote)} />
-        ) : way === 'drive' ? (
+        {/* Push from the app stays mounted, hidden while another way shows, so the token and
+            the commit message typed there aren't asked for again on coming back to it */}
+        {ways.some(({ value }) => value === 'push') && (
+          <div hidden={way !== 'push'}>
+            <PushStep repo={repoOf(remote)} />
+          </div>
+        )}
+        {way === 'drive' ? (
           <KeptInDrive />
-        ) : (
+        ) : way === 'git' ? (
           <OwnGitStep
             remote={remote}
             folder={folder}
             keepsFolder={keepsFolder}
             keepsInDrive={keepsInDrive}
           />
-        )}
+        ) : null}
       </WayCards>
       <Step title={t("Each dagboard's link")}>
         <DagboardLinks repo={repoOf(remote)} />

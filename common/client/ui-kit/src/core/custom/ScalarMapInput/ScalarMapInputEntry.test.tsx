@@ -87,3 +87,39 @@ it.each<[ScalarMapValueTypes, string | number | boolean]>([
   );
   expect(names).toEqual(['Key 2', 'Value 2']);
 });
+
+it("shows a bytes entry's base64, and keeps it an Any, with its type, as it's typed", () => {
+  const handleEntryChange = vi.fn();
+  act(() =>
+    root.render(
+      <MantineProvider>
+        <MantineEmotionProvider>
+          <ScalarMapInputEntry
+            entry={{ key: 'logo', value: { typeRef: 'image/png', value: 'aGk=' } }}
+            entryIdx={0}
+            handleEntryChange={handleEntryChange}
+            handleRemoveEntry={() => {}}
+            valueSuggestions={[]}
+            valueType="bytes"
+            readOnly={false}
+          />
+        </MantineEmotionProvider>
+      </MantineProvider>
+    )
+  );
+
+  const field = container.querySelector<HTMLInputElement>('input[aria-label="Value 1"]')!;
+  expect(field.value).toBe('aGk=');
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+      field,
+      'aGVsbG8='
+    );
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(handleEntryChange).toHaveBeenLastCalledWith({
+    entryIdx: 0,
+    keyOrValue: 'value',
+    newData: { typeRef: 'image/png', value: 'aGVsbG8=' },
+  });
+});

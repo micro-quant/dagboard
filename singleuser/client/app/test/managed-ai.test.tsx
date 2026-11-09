@@ -341,6 +341,9 @@ describe('Settings → AI, with a subscriber signed in', () => {
     await openApp('/');
     await openSettingsFromSidebar('ai');
     await eventually(async () => expect(await sources()).toEqual([['AI credits', true], ['Own key', false]]));
+    // in a radio group named Source
+    const group = (await part()).querySelector('[role="radiogroup"]')!;
+    expect(document.getElementById(group.getAttribute('aria-labelledby')!)?.textContent).toBe('Source');
     await eventually(async () => expect((await part()).textContent).toContain('Pro plan · 100 credits left'));
     expect((await part()).textContent).toContain('Billed by the provider.');
     await eventually(async () => expect((await modelField()).value).toBe('Claude Opus 5.5'));

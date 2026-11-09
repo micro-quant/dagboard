@@ -57,7 +57,7 @@ export const ISOLATION: Readonly<Record<string, string>> = {
  * API; and GitLab's token endpoint, where the window finishes the user's one-click sign-in to
  * GitLab, whose own window goes to the hosts' sign-in pages, which no policy names.
  */
-export const GIT_HOSTS = ['https://api.github.com', 'https://raw.githubusercontent.com', 'https://gitlab.com/api/v4/', 'https://gitlab.com/oauth/token'] as const;
+const GIT_HOSTS = ['https://api.github.com', 'https://raw.githubusercontent.com', 'https://gitlab.com/api/v4/', 'https://gitlab.com/oauth/token'] as const;
 
 /**
  * Where the monoserver downloads the outside widget packages the user installs by name, a
@@ -73,7 +73,7 @@ export const PACKAGE_REGISTRIES = ['https://registry.npmjs.org'] as const;
  * sends one policy to every visitor, the setting is kept in the browser, which the host never
  * sees, and a policy the page adds itself can only narrow the host's, never widen it.
  */
-export const LOOPBACK_RELAY = 'ws://127.0.0.1:*';
+const LOOPBACK_RELAY = 'ws://127.0.0.1:*';
 
 /**
  * Where the monoserver's worker reaches the git servers the user names by their URLs: any

@@ -158,7 +158,6 @@ class Testing(unittest.TestCase):
         def f(**x: int):
             pass
 
-        annotation = inspect.get_annotations(f)["x"]
         chkx(f, tspb.DataType(multimap=tspb.MultiMapType(values=tspb.ScalarType.INT)))
 
         # Check results
@@ -243,7 +242,7 @@ class Testing(unittest.TestCase):
         message = r'brick_cache is %s: it should be "never", "always", or left out'
         for value, shown in (("'no'", "'no'"), ("False", "False"), ("30", "30"), ("'Never'", "'Never'")):
             with self.assertRaisesRegex(Exception, message % shown):
-                cache("brick_cache = %s\n" % value)
+                cache(f"brick_cache = {value}\n")
 
     def test_fixture_that_cannot_be_encoded(self):
         """An input fixture the encoder can't send logs one warning that names it, and the brick is still described"""
@@ -267,7 +266,7 @@ class Testing(unittest.TestCase):
         doesn't fit its type is called the default, not what the brick returns"""
 
         def fails(signature, exception, message):
-            code = "import typing\n\n\ndef handle(a: int, %s) -> int:\n    return a\n" % signature
+            code = f"import typing\n\n\ndef handle(a: int, {signature}) -> int:\n    return a\n"
             with self.assertRaises(exception) as raised:
                 importer.get_fn(code)
             self.assertEqual(str(raised.exception), message)

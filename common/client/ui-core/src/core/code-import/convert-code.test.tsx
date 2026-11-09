@@ -53,6 +53,11 @@ import { AppearanceProvider } from '../appearance/AppearanceProvider.tsx';
 import { BackendProvider } from '../backend/BackendProvider.tsx';
 import { fakeBackend } from '../backend/fake-backend.ts';
 import { WorkspaceButtons } from '../bundles/WorkspaceButtons.tsx';
+import {
+  blurWhenDisabled,
+  focusFromKeyboard,
+  stopBlurring,
+} from '../hooks/useBusyFocus.testing.ts';
 import useOverlayStore from '../hooks/useOverlayStore.ts';
 import MenuDrawer from '../layouts/main-layout/drawers/MenuDrawer.tsx';
 import {
@@ -286,6 +291,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopBlurring();
   act(() => root.unmount());
   container.remove();
   document.body.innerHTML = '';
@@ -645,6 +651,34 @@ describe('the pick', () => {
     );
     expect(button('Convert')!.disabled).toBe(true);
   });
+
+  // The Remove that had the focus goes with its file, so the focus would fall to the page
+  it("keeps the focus in place as a data file's Remove goes with it", async () => {
+    await render('/dashboards');
+    await click(button('Convert a notebook or code'));
+    await pick('data', [file('a.csv'), file('b.csv'), file('c.csv')]);
+    const remove = (name: string) =>
+      document.querySelector<HTMLElement>(`[aria-label="Remove ${name}"]`);
+    const focusAndClick = async (name: string) => {
+      act(() => remove(name)!.focus());
+      await click(remove(name));
+    };
+
+    // An earlier file's Remove stays, for the file that moves into its place
+    await focusAndClick('a.csv');
+    expect(texts('code-import-data')).toEqual(['b.csv (1 kB)', 'c.csv (1 kB)']);
+    expect(document.activeElement).toBe(remove('b.csv'));
+
+    // The last file's goes, so the focus goes to the file now last
+    await focusAndClick('c.csv');
+    expect(texts('code-import-data')).toEqual(['b.csv (1 kB)']);
+    expect(document.activeElement).toBe(remove('b.csv'));
+
+    // And with none left, to Add data files
+    await focusAndClick('b.csv');
+    expect(texts('code-import-data')).toEqual([]);
+    expect(document.activeElement).toBe(button('Add data files'));
+  });
 });
 
 describe('a file given elsewhere', () => {
@@ -999,6 +1033,31 @@ describe('a conversion', () => {
     );
   });
 
+  it('gives Import back the focus that the browser took from it where the import fails', async () => {
+    const bundles = fakeBundles();
+    let fail = () => {};
+    bundles.import.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(new Error('Your private folder is full'));
+        })
+    );
+    await render('/dashboards', { bundles });
+    await openAndPick();
+    await click(button('Convert'));
+    const blurred = blurWhenDisabled();
+    const importButton = button('Import')!;
+    focusFromKeyboard(importButton);
+    await click(importButton);
+    expect(blurred()).toBe(1);
+    expect(document.activeElement).toBe(document.body);
+
+    await act(async () => fail());
+    await settle();
+    expect(modal()!.textContent).toContain('The import failed');
+    expect(document.activeElement).toBe(importButton);
+  });
+
   it('says the user kept their own dagboard without naming bricks when none were imported', async () => {
     const bundles = fakeBundles();
     bundles.preview.mockResolvedValue({
@@ -1043,6 +1102,83 @@ describe('a conversion', () => {
     expect(texts('code-import-data')).toHaveLength(1);
     expect(bundles.preview).not.toHaveBeenCalled();
     expect(bundles.import).not.toHaveBeenCalled();
+  });
+
+  it('says the conversion as it starts and as its review shows, and gives the focus to Cancel, then Import', async () => {
+    let finish!: () => void;
+    const convert = vi.fn<CodeImport['convert']>(
+      async (_request, onOperation) => {
+        onOperation(OPERATIONS[0]!);
+        await new Promise<void>((resolve) => (finish = resolve));
+        return RESULT;
+      }
+    );
+    await render('/dashboards', { convert });
+    await openAndPick();
+    const status = document.querySelector('[data-testid="code-import-status"]')!;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toBe('');
+
+    const convertButton = button('Convert')!;
+    act(() => convertButton.focus());
+    await click(convertButton);
+    expect(status.isConnected).toBe(true);
+    expect(status.textContent).toBe(`Converting ${NOTEBOOK}…`);
+    // Convert went with the form: the focus is on Cancel, not on the page
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(button('Cancel'))
+    );
+
+    // Each operation shows in the list, without being said again
+    await act(async () => finish());
+    await settle();
+    expect(status.textContent).toBe(
+      'The weekly units and revenue of one region.'
+    );
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(button('Import'))
+    );
+  });
+
+  it('gives Try again the focus where the conversion fails, and Convert once Cancel or Try again goes back', async () => {
+    let fail = () => {};
+    const convert = vi.fn<CodeImport['convert']>(
+      (_request, _onOperation, given) =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(new Error('The AI vendor is busy'));
+          given!.addEventListener('abort', () => reject(given!.reason));
+        })
+    );
+    await render('/dashboards', { convert });
+    await openAndPick();
+    act(() => button('Convert')!.focus());
+    await click(button('Convert'));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(button('Cancel'))
+    );
+
+    await act(async () => fail());
+    await settle();
+    expect(problem()).toContain('The AI vendor is busy');
+    // The alert says the failure, so the status doesn't say it again
+    expect(texts('code-import-status')).toEqual(['']);
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(button('Try again'))
+    );
+
+    await click(button('Try again'));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(button('Convert'))
+    );
+
+    await click(button('Convert'));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(button('Cancel'))
+    );
+    await click(button('Cancel'));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(button('Convert'))
+    );
   });
 
   it('closing at the review saves nothing, and the next opening starts afresh', async () => {
@@ -1445,6 +1581,30 @@ describe('a backend without drafts', () => {
     );
     expect(texts('code-import-saved')).toHaveLength(1);
     expect(button('Keep')!.disabled).toBe(false);
+  });
+
+  it('gives Discard back the focus that the browser took from it where discarding fails', async () => {
+    let fail = () => {};
+    SAVES.discard.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(new Error('Your private folder is read-only'));
+        })
+    );
+    await renderSaving();
+    await openAndPick();
+    await click(button('Convert'));
+    const blurred = blurWhenDisabled();
+    const discard = button('Discard')!;
+    focusFromKeyboard(discard);
+    await click(discard);
+    expect(blurred()).toBe(1);
+    expect(document.activeElement).toBe(document.body);
+
+    await act(async () => fail());
+    await settle();
+    expect(modal()!.textContent).toContain('Discarding failed');
+    expect(document.activeElement).toBe(discard);
   });
 
   it('closing at the review keeps what it saved', async () => {

@@ -310,6 +310,25 @@ class TestFamaFrench(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'no table'):
             clean_up_content('Prose, with commas, and more commas, here.\r\n\r\n')
 
+    def test_reads_the_missing_data_markers_as_nan(self):
+        # An industry file: Soda has no firms before 1963, and the files write -99.99 or -999 for that
+        df = clean_up_content('Missing data are indicated by -99.99 or -999.\r\n\r\n'
+                              '  Average Value Weighted Returns -- Monthly\r\n'
+                              ',Agric,Soda\r\n'
+                              '192607,   2.37, -99.99\r\n'
+                              '192608,   2.23, -99.99\r\n'
+                              '196301,  -0.50,   3.40\r\n\r\n'
+                              '  Number of Firms in Portfolios\r\n'
+                              ',Agric,Soda\r\n'
+                              '192607,      5,   -999\r\n'
+                              '196301,      7,      3\r\n\r\n')
+        self.assertEqual(df['period'].tolist(), ['192607', '192608', '196301', '192607', '196301'])
+        self.assertEqual(df['Agric'].tolist(), [2.37, 2.23, -0.5, 5.0, 7.0])
+        soda = df['Soda'].tolist()
+        self.assertTrue(np.isnan(soda[0]) and np.isnan(soda[1]) and np.isnan(soda[3]))
+        self.assertEqual([soda[2], soda[4]], [3.4, 3.0])
+        self.assertAlmostEqual(df['Soda'].iloc[:3].mean(), 3.4)
+
     def test_an_http_error_raises_with_the_status(self):
         with patch('requests.get', return_value=Response('not here', 404, reason='Not Found')):
             with self.assertRaisesRegex(RuntimeError, 'HTTP 404'):

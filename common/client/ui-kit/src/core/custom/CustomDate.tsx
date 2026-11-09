@@ -15,6 +15,7 @@ import {
   type TextInputProps,
 } from '@mantine/core';
 import { DatePicker, DatesProvider } from '@mantine/dates';
+import { useMergedRef } from '@mantine/hooks';
 import {
   dateToUtcText,
   getCommonDates,
@@ -26,6 +27,7 @@ import { mapValues } from 'lodash-es';
 import moment from 'moment';
 
 import { dayFormat, useDatesSettings } from '../i18n/dates.ts';
+import { calendarLabels, useCalendarKeys } from './calendar-keys.ts';
 import CustomButton from './CustomButton.tsx';
 import CustomIcon from './CustomIcon.tsx';
 import CustomTextInput from './CustomTextInput.tsx';
@@ -92,8 +94,6 @@ const CustomDate = forwardRef<HTMLInputElement, CustomDateProps>(
     // carries a day, its start in UTC
     const commonDates = mapValues(getCommonDates(true), utcDay);
 
-    // The calendar under the field, which the focus may move to without leaving the field's day
-    const dropdown = useRef<HTMLDivElement>(null);
     // The text last sent, which Tab sends as it leaves the field, so its blur doesn't send it again
     const sent = useRef<string | null>(null);
     // The day typed or pasted, once the user is done with it: a date is sent, and other text goes
@@ -108,6 +108,10 @@ const CustomDate = forwardRef<HTMLInputElement, CustomDateProps>(
         setTextValue(dateToUtcText(value, format));
       }
     };
+    // The calendar under the field, which the focus may move to without leaving the field's day
+    const keys = useCalendarKeys({ opened, setOpened, beforeCalendar: commit });
+    const { dropdown } = keys;
+    const fieldRef = useMergedRef(ref, keys.field);
 
     const variableProps = readOnly
       ? { onBlur: onFieldBlur }
@@ -116,7 +120,9 @@ const CustomDate = forwardRef<HTMLInputElement, CustomDateProps>(
             sent.current = null;
             setTextValue(e.currentTarget.value);
           },
-          onFocus: () => setOpened(true),
+          onFocus: () => {
+            if (keys.showsOnFocus()) setOpened(true);
+          },
           // Leaving the field takes what it holds, as Enter does, unless the focus goes to the
           // calendar, whose day then takes its place
           onBlur: (e: FocusEvent<HTMLInputElement>) => {
@@ -126,6 +132,7 @@ const CustomDate = forwardRef<HTMLInputElement, CustomDateProps>(
             onFieldBlur?.(e);
           },
           onKeyDown: (e: React.KeyboardEvent<HTMLInputElement>) => {
+            if (keys.onFieldKeyDown(e)) return;
             if (e.key == 'Tab' || e.key == 'Enter') {
               setOpened(false);
               commit();
@@ -135,9 +142,8 @@ const CustomDate = forwardRef<HTMLInputElement, CustomDateProps>(
             <ActionIcon
               onClick={() => onChange(null)}
               aria-label={t('Clear date')}
-              size="xs"
             >
-              <CustomIcon icon="tabler:x" />
+              <CustomIcon icon="tabler:x" size="sm" />
             </ActionIcon>
           ),
         };
@@ -156,10 +162,13 @@ const CustomDate = forwardRef<HTMLInputElement, CustomDateProps>(
         onChange={setOpened}
         withinPortal
         position="bottom-start"
+        // The calendar's own keys close it, back to the field
+        closeOnEscape={false}
       >
         <Popover.Target>
           <CustomTextInput
-            ref={ref}
+            ref={fieldRef}
+            {...keys.fieldProps}
             placeholder={t('Date')}
             label={label}
             value={textValue}
@@ -172,7 +181,11 @@ const CustomDate = forwardRef<HTMLInputElement, CustomDateProps>(
             {...props}
           />
         </Popover.Target>
-        <Popover.Dropdown ref={dropdown}>
+        <Popover.Dropdown
+          ref={dropdown}
+          onFocus={keys.onDropdownFocus}
+          onKeyDown={keys.onDropdownKeyDown}
+        >
           <Flex align="center" direction="column" gap="md">
             <DatesProvider settings={datesSettings}>
               <DatePicker
@@ -185,6 +198,7 @@ const CustomDate = forwardRef<HTMLInputElement, CustomDateProps>(
                   onChange(newDay == null ? null : pickerDayToUtc(newDay));
                 }}
                 allowDeselect
+                ariaLabels={calendarLabels()}
               />
             </DatesProvider>
 

@@ -25,11 +25,17 @@ it reads them with is beside it, and each module imports only those above it in 
 - values: a literal's value, and whether an expression gives a data frame or a figure;
 - outputs: the charts, prints, displays and files a step's calls make, and what it shows;
 - parameters: the paths, URLs, arguments, environment variables and widgets its calls take;
-- walker: the Walker, which walks a step's syntax tree, with the three modules above as mixins.
+- assignments: the statements that bind or change names, and what an assignment binds;
+- scopes: imports, and the bodies with their own scope, such as functions and comprehensions;
+- walker: the Walker, which walks a step's syntax tree, with the five modules above as mixins.
 
 Callers import every name from here, so this module re-exports the names of those modules too.
 """
+
+from __future__ import annotations
+
 import bisect
+from typing import TYPE_CHECKING, Any
 
 from bridge_core.analysis.candidates import input_for, is_date, parameter, strip
 from bridge_core.analysis.names import (
@@ -90,59 +96,134 @@ from bridge_core.analysis.vocabulary import (
 )
 from bridge_core.analysis.walker import Walker
 
+if TYPE_CHECKING:
+    import ast
+
+# What callers import from here: the names of the modules above, and this module's own.
+__all__ = [
+    "ARGUMENT_OPTIONS",
+    "ARGUMENT_TYPES",
+    "BUILTINS",
+    "CHART_METHODS",
+    "CHART_MODULES",
+    "COMPREHENSIONS",
+    "DATE_CALLS",
+    "DATE_PARSERS",
+    "ENV_FUNCTIONS",
+    "FIGURE_FUNCTIONS",
+    "FLAG_ACTIONS",
+    "FRAME_FUNCTIONS",
+    "FRAME_INDEXERS",
+    "Function",
+    "GROUPERS",
+    "HISTORY",
+    "INTERACT",
+    "IPYTHON_NAMES",
+    "ISO_DATE",
+    "ISO_DATETIME",
+    "MAX_VALUE",
+    "MODULE_NAMES",
+    "MUTATORS",
+    "PANDAS_KINDS",
+    "PATH_KEYWORDS",
+    "PLOTLY_EXPRESS",
+    "PLOTLY_FIGURES",
+    "PLOTLY_TRACES",
+    "PLOTTING",
+    "PURE_METHODS",
+    "PYPLOT",
+    "Program",
+    "READER_FUNCTIONS",
+    "REDUCERS",
+    "SEABORN",
+    "SHOW_METHODS",
+    "Step",
+    "UPPER_CASE",
+    "URL",
+    "VALUE_ATTRIBUTES",
+    "VALUE_METHODS",
+    "WIDGET_INPUTS",
+    "WIDGET_MODULES",
+    "WRITER_FUNCTIONS",
+    "WRITER_METHODS",
+    "Walker",
+    "class_bases",
+    "dotted",
+    "input_for",
+    "is_date",
+    "outer_arguments",
+    "parameter",
+    "parameter_names",
+    "root",
+    "scope_nodes",
+    "strip",
+    "summarize",
+    "type_parameters",
+    "walrus_targets",
+]
+
 
 class Step:
     """One step's names, as the walker finds them."""
 
-    def __init__(self, id, index, tags):
+    def __init__(self, id: str, index: int, tags: list[str]):
         self.id = id
         self.index = index
         self.tags = tags
-        self.defines = {}  # name: line
-        self.uses = {}  # name: (line, column, the function it's read through, or None)
-        self.mutates = {}  # name: line
-        self.magics = []
+        self.defines: dict[str, int] = {}  # name: line
+        self.uses: dict[str, Any] = {}  # name: (line, column, the function it's read through, or None)
+        self.mutates: dict[str, int] = {}  # name: line
+        self.magics: list[dict[str, Any]] = []
         self.opaque = False  # an import * or %run, which may bind any name
 
 
 class Program:
     """The steps read so far, and what they bound, in step order."""
 
-    def __init__(self):
-        self.steps = []
-        self.aliases = {}  # a name an import bound: the module or object it names, as a dotted path
-        self.functions = {}  # a function's or class's name: its Function
-        self.frames = set()  # names bound to a data frame or series, as far as can be told
-        self.figures = set()  # names bound to a figure, axes or chart
-        self.widgets = set()
-        self.classes = set()  # the classes the code defines
-        self.instances = set()  # names bound to an instance of one, in any scope
-        self.bound = set()  # every name a step bound, so far
-        self.bindings = {}  # name: how many times the steps bind it
-        self.mutated = set()
-        self.constants = {}  # name: (step, line, value, value type)
-        self.reader_names = {}  # a name given to a reader as a path: (call, line)
-        self.env_seen = set()
+    def __init__(self) -> None:
+        self.steps: list[Step] = []
+        self.aliases: dict[str, str] = {}  # a name an import bound: the module or object it names, as a dotted path
+        self.functions: dict[str, Function] = {}  # a function's or class's name: its Function
+        self.frames: set[str] = set()  # names bound to a data frame or series, as far as can be told
+        self.figures: set[str] = set()  # names bound to a figure, axes or chart
+        self.widgets: set[str] = set()
+        self.classes: set[str] = set()  # the classes the code defines
+        self.instances: set[str] = set()  # names bound to an instance of one, in any scope
+        self.bound: set[str] = set()  # every name a step bound, so far
+        self.bindings: dict[str, int] = {}  # name: how many times the steps bind it
+        self.mutated: set[str] = set()
+        self.constants: dict[str, tuple[int, int, Any, str, int]] = {}  # name: (step, line, value, value type)
+        self.reader_names: dict[str, str] = {}  # a name given to a reader as a path: (call, line)
+        self.env_seen: set[str] = set()
         self.argparse = False  # whether the code imports argparse
-        self.argv_seen = set()
-        self.parameters = []
-        self.outputs = []
-        self.modules = []
-        self.packages = []
-        self.issues = []
+        self.argv_seen: set[int] = set()
+        self.parameters: list[dict[str, Any]] = []
+        self.outputs: list[dict[str, Any]] = []
+        self.modules: list[dict[str, Any]] = []
+        self.packages: list[dict[str, Any]] = []
+        self.issues: list[dict[str, Any]] = []
         self.seq = 0
 
-    def next(self):
+    def next(self) -> int:
+        """The next number in the order entries are found in, which keeps those at one place in it."""
         self.seq += 1
         return self.seq
 
-    def add(self, step, tree, code, shows_table, displays=True, first=1):
+    def add(
+        self,
+        step: Step,
+        tree: ast.Module,
+        code: str,
+        shows_table: bool,
+        displays: bool = True,
+        first: int = 1,
+    ) -> None:
         """Reads a step's parsed code, which starts on line `first` of its file. `shows_table` says
         its saved result is a table, and `displays` whether its last expression's value is shown, as
         it isn't under %%timeit."""
         Walker(self, step, code, shows_table, displays, first).run(tree)
 
-    def closure(self, name):
+    def closure(self, name: str) -> tuple[list[str], list[str]]:
         """The global names a function or class reads when called, through the functions it names,
         and those it binds, each sorted."""
         reads, writes, seen, stack = set(), set(), set(), [name]
@@ -157,10 +238,13 @@ class Program:
             stack.extend(sorted(function.reads))
         return sorted(reads - {name}), sorted(writes)
 
-    def issue(self, code, message, step, line=None, column=None):
+    def issue(self, code: str, message: str, step: str, line: int | None = None, column: int | None = None) -> None:
+        """Adds an issue with the step whose id is `step`, at a line and a column from 1 when known."""
         self.issues.append({"code": code, "message": message, "step": step, "line": line, "column": column})
 
-    def finish(self):
+    def finish(
+        self,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]], dict[str, list[dict[str, Any]]], list[dict[str, Any]]]:
         """The flow, parameters, outputs, imports and issues, once every step is read."""
         steps = self.steps
         edges = self.link_uses()
@@ -170,7 +254,7 @@ class Program:
         ]
         self.add_constants(edges)
 
-        def rank(p):
+        def rank(p: dict[str, Any]) -> tuple[int, int, int, int]:
             step = steps[p["_index"]]
             if "parameters" in step.tags or p["kind"] == "argument":
                 first = 0
@@ -190,21 +274,24 @@ class Program:
         )
         return flow, parameters, outputs, {"modules": modules, "packages": packages}, issues
 
-    def link_uses(self):
+    def link_uses(self) -> dict[tuple[int, int], set[str]]:
         """Links each step's uses to the step that last defined or changed each name, and reports a
         name no step has defined by then, unless an opaque step at or above it may bind it. A step's
         uses lose the builtins and IPython's history that no step bound. Returns the links, as
         {(from index, to index): names}."""
         steps = self.steps
+        last: dict[str, int]
+        edges: dict[tuple[int, int], set[str]]
+        opaque_from: int | None
         last, edges, opaque_from = {}, {}, None
-        definers = {}  # name: the indexes of the steps that define it, in order
+        definers: dict[str, list[int]] = {}  # name: the indexes of the steps that define it, in order
         for step in steps:
             for name in step.defines:
                 definers.setdefault(name, []).append(step.index)
         for step in steps:
             if step.opaque and opaque_from is None:
                 opaque_from = step.index
-            kept = {}
+            kept: dict[str, None] = {}
             for name, (line, column, via) in step.uses.items():
                 if name in last:
                     edges.setdefault((last[name], step.index), set()).add(name)
@@ -231,7 +318,7 @@ class Program:
                 last[name] = step.index
         return edges
 
-    def add_constants(self, edges):
+    def add_constants(self, edges: dict[tuple[int, int], set[str]]) -> None:
         """Adds the constants that are candidate parameters: each name bound once to a literal and
         never changed, that a step tagged `parameters` binds, a reader takes as its path, or another
         step reads, by the links `edges`."""

@@ -10,6 +10,8 @@ import { listingOrg } from '../../tenant/scope.ts';
 import { useScope } from '../../tenant/TenantProvider.tsx';
 import useAllDashboardSearchMetadata from '../../../dashboards/hooks/useAllDashboardSearchMetadata.ts';
 import { CardButton } from '../../user-settings/SettingsParts.tsx';
+import { ListFailure, useRetryFocus } from './ListFailure.tsx';
+import { useKeptFailure } from '../../hooks/useKeptFailure.ts';
 
 /** One dagboard of the list: its id and its line, with Open and Use. */
 function DagboardItem({
@@ -64,18 +66,28 @@ function DagboardItem({
  */
 export function SourceDagboards({ source }: { source: Source }) {
   const scope = useScope();
-  const { data, error } = useAllDashboardSearchMetadata(listingOrg(scope));
+  const { data, error, errorUpdatedAt, isFetching, refetch } =
+    useAllDashboardSearchMetadata(listingOrg(scope));
+  const failure = useKeptFailure({ error, errorUpdatedAt, isFetching });
+  const { list, retried } = useRetryFocus<HTMLDivElement>(data !== undefined);
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
   const { push } = useAppRouter();
   const dagboards = data
     ?.filter(({ bucket }) => bucket === source.namespace)
     .sort((a, b) => a.dashboardId.localeCompare(b.dashboardId));
 
-  if (error) {
+  if (failure.error) {
     return (
-      <Text size="xs" c="red">
-        {t("Couldn't list its dagboards. Reopen Settings to try again.")}
-      </Text>
+      <ListFailure
+        text={t("Couldn't list its dagboards.")}
+        failedAt={failure.failedAt}
+        reading={isFetching}
+        onRetry={() => {
+          retried();
+          void refetch();
+        }}
+        data-testid="source-dagboards-failed"
+      />
     );
   }
   if (dagboards === undefined) {
@@ -86,7 +98,13 @@ export function SourceDagboards({ source }: { source: Source }) {
     );
   }
   return (
-    <Stack gap={4} pl="md" data-testid="source-dagboards">
+    <Stack
+      ref={list}
+      tabIndex={-1}
+      gap={4}
+      pl="md"
+      data-testid="source-dagboards"
+    >
       {dagboards.length === 0 && (
         <Text size="xs" c="dimmed">
           {t('It has no dagboards.')}

@@ -8,6 +8,7 @@ import { BundleContents } from '../bundles/BundleContents.tsx';
 import { hasExisting } from '../bundles/bundle-preview.ts';
 import { ConflictsChoice } from '../bundles/ConflictsChoice.tsx';
 import { Missing } from '../bundles/Missing.tsx';
+import { useBusyFocus } from '../hooks/useBusyFocus.ts';
 import { ConversionReport } from './ConversionReport.tsx';
 import type { ReviewStep } from './convert-step.ts';
 
@@ -28,6 +29,8 @@ export function BundleReview({
   onImport: () => void;
 }) {
   const { report, preview } = step;
+  // Where the import fails, the review stays to say why, and Import takes back the focus
+  const importRef = useBusyFocus(step.importing === true);
   return (
     <Stack>
       {step.note && <Alert color="blue">{step.note}</Alert>}
@@ -60,7 +63,12 @@ export function BundleReview({
         >
           {t('Start over')}
         </Button>
-        <Button loading={step.importing} onClick={onImport}>
+        <Button
+          ref={importRef}
+          loading={step.importing}
+          onClick={onImport}
+          data-step-action
+        >
           {t('Import')}
         </Button>
       </Group>

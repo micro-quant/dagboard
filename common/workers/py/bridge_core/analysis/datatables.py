@@ -1,12 +1,20 @@
 """How the spreadsheet analysis finds a sheet's tables, which become the dagboard's data files: an
 Excel table's columns of constants, constants under a header row, and constants that formulas read as
 a range."""
+
+from __future__ import annotations
+
 import datetime
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from typing import TYPE_CHECKING
 
 from bridge_core.analysis import formula
 from bridge_core.analysis.cells import heading_text, left_label, text_value
 from bridge_core.analysis.parts import TableEntity, entity_id
 from bridge_core.analysis.references import MAX_SCAN
+
+if TYPE_CHECKING:
+    from bridge_core.analysis.workbook import Cell, Sheet
 
 # At most this many labelled constants give inputs, not a table: those that formulas read as a range,
 # and the rows of a list under a header, such as Assumption | Value, that they read one by one
@@ -18,7 +26,16 @@ class TablesMixin:
     its cells, in the model's owner, so they aren't read as inputs or labels. It reads what
     formulas read, as ReferencesMixin found it, and range_tables the areas the groups read."""
 
-    def table(self, sheet, area, header, body, columns, origin, name):
+    def table(
+        self,
+        sheet: Sheet,
+        area: tuple[int, int, int, int],
+        header: int | None,
+        body: tuple[int, int],
+        columns: list[tuple[int, str]],
+        origin: str,
+        name: str | None,
+    ) -> TableEntity:
         """A table entity. `columns`: [(col, name)], its data columns, each of constants."""
         r1, c1, r2, c2 = area
         entity = self.add(TableEntity("table", entity_id(sheet.name, area), sheet.index, area))
@@ -39,7 +56,7 @@ class TablesMixin:
                     owner.setdefault((header, col), entity.index)
         return entity
 
-    def excel_tables(self, sheet, formulas):
+    def excel_tables(self, sheet: Sheet, formulas: dict[tuple[int, int], str]) -> None:
         """Adds a table for each Excel table on the sheet, of its columns that hold constants,
         down to its last row that has a cell."""
         for table in sheet.tables:
@@ -63,7 +80,7 @@ class TablesMixin:
             entity.fields["calculated"] = {c1 + i: calc for i, (_, calc) in enumerate(table.columns) if calc}
             entity.fields["names"] = {c1 + i: named for i, (named, _) in enumerate(table.columns)}
 
-    def header_tables(self, sheet, formulas, filled):
+    def header_tables(self, sheet: Sheet, formulas: dict[tuple[int, int], str], filled: set[tuple[int, int]]) -> None:
         """Adds a table for each block of touching cells outside the tables found so far, as
         header_table finds it. A merged area counts as filled."""
         owner = self.owner[sheet.index]
@@ -74,7 +91,13 @@ class TablesMixin:
         for component in components(occupied):
             self.header_table(sheet, component, formulas, filled)
 
-    def header_table(self, sheet, component, formulas, filled):
+    def header_table(
+        self,
+        sheet: Sheet,
+        component: list[tuple[int, int]],
+        formulas: dict[tuple[int, int], str],
+        filled: set[tuple[int, int]],
+    ) -> None:
         """Adds the block's table, if it has one: a row of text headings, or of periods across,
         with constants below it, down to an empty row or one where a column's kind changes. A short
         list of labelled settings gives no table, since its values are inputs. The headings of the
@@ -83,11 +106,11 @@ class TablesMixin:
         rows = block_rows(component)
         order = sorted(rows)
 
-        def constant(place):
+        def constant(place: tuple[int, int]) -> bool:
             cell = cells.get(place)
             return cell is not None and place not in formulas and place not in filled and cell.value is not None
 
-        def is_text(place):
+        def is_text(place: tuple[int, int]) -> bool:
             return constant(place) and cells[place].kind == "text"
 
         for at, r in enumerate(order[:-1]):
@@ -110,7 +133,16 @@ class TablesMixin:
             self.add_header_table(sheet, cells, r, end, heads, data, kinds)
             return
 
-    def is_settings_list(self, sheet, cells, r, end, heads, data, is_text):
+    def is_settings_list(
+        self,
+        sheet: Sheet,
+        cells: Mapping[tuple[int, int], Cell],
+        r: int,
+        end: int,
+        heads: list[int],
+        data: list[int],
+        is_text: Callable[[tuple[int, int]], bool],
+    ) -> bool:
         """Whether the rows under header row `r`, down to `end`, are a short list of labelled
         settings, such as Assumption | Value, which gives inputs, not a table: text labels in its
         first column, no formula column, at most one column of values that aren't all text, and
@@ -121,7 +153,16 @@ class TablesMixin:
                 and all(is_text((row, first)) for row in range(r + 1, end + 1))
                 and self.read_one_by_one(sheet.index, (r + 1, first, end, max(heads))))
 
-    def add_header_table(self, sheet, cells, r, end, heads, data, kinds):
+    def add_header_table(
+        self,
+        sheet: Sheet,
+        cells: Mapping[tuple[int, int], Cell],
+        r: int,
+        end: int,
+        heads: list[int],
+        data: list[int],
+        kinds: dict[int, str],
+    ) -> None:
         """Adds the table under header row `r`, down to `end`, of its constant columns, `data`, named
         by their headings, and keeps the headings of its formula columns as their groups' labels."""
         columns = [(c, heading_text(cells.get((r, c)))) for c in data]
@@ -131,7 +172,10 @@ class TablesMixin:
             if kinds.get(c) == "formula":
                 self.header_labels.setdefault(sheet.index, {})[c, r + 1] = heading_text(cells.get((r, c)))
 
-    def range_tables(self, per_sheet):
+    def range_tables(
+        self,
+        per_sheet: Sequence[tuple[dict[tuple[int, int], str], set[tuple[int, int]], dict[tuple[int, int], str]]],
+    ) -> None:
         """Tables of the constants that formulas read as a range, outside any table, with the
         row above as their header when it's all text."""
         for group in [e for e in self.entities if e.kind == "group"]:
@@ -161,7 +205,7 @@ class TablesMixin:
                 self.table(sheet, (header or box[0], box[1], box[2], box[3]), header, (box[0], box[2]), named, "range", None)
 
 
-def components(occupied):
+def components(occupied: Collection[tuple[int, int]]) -> Iterator[list[tuple[int, int]]]:
     """The groups of cells that touch, by side."""
     seen = set()
     for start in sorted(occupied):
@@ -179,15 +223,21 @@ def components(occupied):
         yield group
 
 
-def block_rows(component):
+def block_rows(component: Iterable[tuple[int, int]]) -> dict[int, list[int]]:
     """A block's columns in each row: {row: [col]}."""
-    rows = {}
+    rows: dict[int, list[int]] = {}
     for r, c in component:
         rows.setdefault(r, []).append(c)
     return rows
 
 
-def with_row_labels(cells, r, heads, periods, is_text):
+def with_row_labels(
+    cells: Mapping[tuple[int, int], Cell],
+    r: int,
+    heads: list[int],
+    periods: list[int] | None,
+    is_text: Callable[[tuple[int, int]], bool],
+) -> list[int]:
     """Header row `r`'s columns, `heads`, with the row labels' column first when the row holds
     periods across and the labels, text below it, have no heading above them."""
     label = min(heads) - 1
@@ -196,11 +246,18 @@ def with_row_labels(cells, r, heads, periods, is_text):
     return heads
 
 
-def column_kinds(cells, formulas, filled, r, heads, order):
+def column_kinds(
+    cells: Mapping[tuple[int, int], Cell],
+    formulas: dict[tuple[int, int], str],
+    filled: set[tuple[int, int]],
+    r: int,
+    heads: list[int],
+    order: list[int],
+) -> tuple[dict[int, str], int]:
     """Each of header row `r`'s columns' kind, constant or formula, from its first cell below the
     header, and the table's last row, before an empty row or one where a column's kind changes.
     `order`: the block's rows, in order."""
-    kinds = {}
+    kinds: dict[int, str] = {}
     end = r
     for row in range(r + 1, order[-1] + 1):
         present = [c for c in heads if (row, c) in cells or (row, c) in formulas]
@@ -217,7 +274,7 @@ def column_kinds(cells, formulas, filled, r, heads, order):
     return kinds, end
 
 
-def unique_columns(columns):
+def unique_columns(columns: Iterable[tuple[int, str | None]]) -> list[tuple[int, str]]:
     """Columns' names, each unique, with a line break in one, such as an Excel table's or a header
     row's Total⏎Sales, as a space."""
     used, found = set(), []
@@ -231,7 +288,12 @@ def unique_columns(columns):
     return found
 
 
-def period_heads(cells, row, heads, constant):
+def period_heads(
+    cells: Mapping[tuple[int, int], Cell],
+    row: int,
+    heads: list[int],
+    constant: Callable[[tuple[int, int]], bool],
+) -> list[int] | None:
     """The columns of a header row that hold periods across, such as Item | 2022 | 2023 | 2024, or
     None. Periods are 2 or more whole years, evenly spaced, or dates, each later than the one
     before, and may follow one text cell, the row labels' heading."""

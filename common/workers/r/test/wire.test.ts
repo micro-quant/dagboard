@@ -110,6 +110,14 @@ describe('toR', () => {
     }));
   });
 
+  it("gives a multimap's date with no value, as the client sends one left empty, as missing, and 1970 as itself", () => {
+    expect(value({ multimap: { timestamps: { items: [{ name: 'a', value: '2024-01-02T00:00:00Z' }, { name: 'b' }, { name: 'c', value: '1970-01-01T00:00:00Z' }] } } })).toEqual(rList({
+      kind: chr('multimap'),
+      names: chr('a', 'b', 'c'),
+      values: rList({ type: chr('timestamp'), values: { type: 'double', names: null, values: [1704153600, null, 0] }, nanos: int(0, 0, 0) }),
+    }));
+  });
+
   it('gives an error value its code and message', () => {
     expect(value({ error: { code: '2', message: 'boom' } })).toEqual(rList({ kind: chr('error'), code: chr('2'), message: chr('boom') }));
   });

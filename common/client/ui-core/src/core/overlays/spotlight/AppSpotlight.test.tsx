@@ -37,6 +37,7 @@ import type { Scope } from '../../tenant/scope.ts';
 import { TenantProvider } from '../../tenant/TenantProvider.tsx';
 import { queryClient } from '../../utils/queryClient.tsx';
 import { AppSpotlight } from './AppSpotlight.tsx';
+import { RESULTS_SAID_AFTER_MS } from './SearchBox.tsx';
 import { getSpotlightContext } from './spotlight-context.ts';
 import { useOpenSearch } from './useOpenSearch.ts';
 
@@ -636,6 +637,34 @@ describe('the bricks list', () => {
     expect(said()).toBe('decompose, 2 of 4');
     await press('ArrowUp');
     expect(said()).toBe('double, 1 of 4');
+  });
+
+  it('says how many results the search finds, or that it finds none, once typing stops', async () => {
+    await renderSpotlight({
+      dagboards: [
+        { name: 'Prices', description: 'Closes' },
+        { name: 'Price spreads', description: 'Spreads' },
+      ],
+    });
+    await openSearch();
+    const said = () =>
+      document.querySelector('[role="dialog"] [role="status"][aria-live="polite"]')
+        ?.textContent;
+    // Opening on the empty search says nothing
+    await act(() => new Promise((resolve) => setTimeout(resolve, RESULTS_SAID_AFTER_MS + 50)));
+    expect(said()).toBe('');
+
+    await search('price');
+    // Not at each key
+    expect(said()).toBe('');
+    // The two dagboards and the Link Brick prices
+    await vi.waitFor(() => expect(said()).toBe('3 results'), { timeout: 2000 });
+    await search('upper');
+    await vi.waitFor(() => expect(said()).toBe('1 result'), { timeout: 2000 });
+    await search('zzzz');
+    await vi.waitFor(() => expect(said()).toBe('No results'), { timeout: 2000 });
+    await search('');
+    expect(said()).toBe('');
   });
 
   it('finds bricks by the names of their inputs and outputs', async () => {

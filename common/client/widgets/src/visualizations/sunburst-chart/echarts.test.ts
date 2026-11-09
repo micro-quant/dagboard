@@ -58,6 +58,15 @@ type Option = {
 };
 
 describe('sunburstOption', () => {
+  it('describes its items and its top ones to a screen reader', () => {
+    const option = sunburstOption(DATA, LOOK) as unknown as {
+      aria: { label: { description: string } };
+    };
+    expect(option.aria.label.description).toBe(
+      'Sunburst chart with 4 items in 3 levels. At the top: Alice: 210.'
+    );
+  });
+
   const option = sunburstOption(DATA, LOOK) as unknown as Option;
   const [series] = option.series;
 
@@ -97,5 +106,22 @@ describe('sunburstOption', () => {
     expect(
       option.tooltip.formatter({ data: series!.data[0]!, value: 210 })
     ).toBe('<b>Alice</b><br/><b>market_value:</b> 210');
+  });
+
+  it('colors a single ring by point, and describes its sizes', () => {
+    const ring: FlatNode[] = [
+      { id: 'Tech', parent: '', name: 'Tech', value: 42, custom },
+      { id: 'Energy', parent: '', name: 'Energy', value: 17, custom },
+    ];
+    const one = sunburstOption(ring, LOOK) as unknown as Option & {
+      aria: { label: { description: string } };
+    };
+    expect(one.series[0]!.data.map((item) => item.itemStyle.color)).toEqual([
+      LOOK.colors[0],
+      LOOK.colors[1],
+    ]);
+    expect(one.aria.label.description).toBe(
+      'Sunburst chart with 2 items in 1 level. At the top: Tech: 42; Energy: 17.'
+    );
   });
 });

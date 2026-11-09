@@ -75,6 +75,7 @@ The lock pins R's brick libraries too, at their versions, as Python's pins the P
 - **Data files.** PutDataFiles writes each file at `data/<path>` under R's working directory, after it removes the files `remove` names and the folders they leave empty.
   A path with `..`, `.` or empty parts is `INVALID_ARGUMENT`, before anything changes.
 - **Interrupts.** While a brick runs, the host reads the interrupt buffer that Start gave every 50 ms, and interrupts R on SIGINT.
+  It interrupts R once a call, though the pool writes SIGINT again until the brick ends: webR keeps each interrupt until R takes it, and a second one would reach R where nothing catches it, which ends webR's session.
   The bridge catches the interrupt, so the next brick runs in the same worker.
 - **What it's doing.** The worker's global `mqState()` says what the host is doing and for how long, with the files it waits for, so a test can say where a worker stalled.
 

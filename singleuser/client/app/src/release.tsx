@@ -12,7 +12,7 @@ import { Button, Group, Stack, Text } from '@mantine/core';
 import { onReleaseReady, releaseStatus, type ReleaseController, type ReleaseInfo } from '@microquant/release';
 
 /** The release this tab was built as, which Vite defines as __RELEASE__. */
-export interface AppRelease {
+interface AppRelease {
   build: string;
   schema: number;
 }

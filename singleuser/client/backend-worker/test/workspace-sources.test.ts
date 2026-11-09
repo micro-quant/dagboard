@@ -127,6 +127,15 @@ describe('the sources side by side, from the window', () => {
     expect(requestPermission.mock.calls).toEqual([[{ mode: 'readwrite' }], [{ mode: 'readwrite' }]]);
   });
 
+  it('asks for read access alone to a read-only folder source again, which the app never writes to', async () => {
+    const requestPermission = vi.fn<NonNullable<PickedFolder['requestPermission']>>().mockResolvedValue('granted');
+    const handle: PickedFolder = { kind: 'directory', name: 'Rates', requestPermission };
+    const { workspaceSources } = connect(new FakeGateway(), vi.fn<FolderPicker>());
+
+    await expect(workspaceSources.allowFolder!({ ...RATES, access: 'read-only', handle })).resolves.toBe(true);
+    expect(requestPermission.mock.calls).toEqual([[{ mode: 'read' }]]);
+  });
+
   it('has no folders without a picker', () => {
     const { workspaceSources } = connect(new FakeGateway());
     expect(workspaceSources.pickFolder).toBeUndefined();

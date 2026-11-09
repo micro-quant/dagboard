@@ -1,7 +1,11 @@
 """Whether a value's type fits the type declared, and a type in a brick author's words, for the
 error when it doesn't."""
 
+from __future__ import annotations
+
 import logging
+from collections.abc import Sequence
+from typing import Any
 
 import type_system_pb2 as tspb
 import wire_types_pb2 as wtpb
@@ -38,8 +42,9 @@ _COLLECTIONS = ("series", "dataframe", "multimap")
 
 
 def value_data_type(
-    v: wtpb.Value, series_container: tspb.SeriesContainerType = None
-) -> tspb.DataType:
+    v: wtpb.Value | None, series_container: int | None = None
+) -> tspb.DataType | None:
+    """The data type a wire value holds, by the fields its values are in."""
     if v is None:
         return None
     field = v.WhichOneof("union")
@@ -73,7 +78,8 @@ def value_data_type(
         return tspb.DataType(error=tspb.ErrorType())
 
 
-def compatible_value_data_type(v: wtpb.Value, dt: tspb.DataType) -> bool:
+def compatible_value_data_type(v: wtpb.Value | None, dt: tspb.DataType | None) -> bool:
+    """Whether a wire value's own data type fits dt, the one declared."""
     if v is not None and dt is None:
         # Ignorance is a bliss
         return True
@@ -81,8 +87,9 @@ def compatible_value_data_type(v: wtpb.Value, dt: tspb.DataType) -> bool:
 
 
 def compatible_scalar_types(
-    st1: tspb.ScalarType, st2: tspb.ScalarType, optimistic=True
+    st1: int | None, st2: int | None, optimistic: bool = True
 ) -> bool:
+    """Whether two scalar types convert to each other, or optimistic when either is unknown."""
     if st1 == tspb.ScalarType.UNKNOWN or st2 == tspb.ScalarType.UNKNOWN:
         return optimistic
     if st1 == st2:
@@ -95,7 +102,7 @@ def compatible_scalar_types(
 
 
 def compatible_data_types(
-    dt1: tspb.DataType, dt2: tspb.DataType, optimistic=True
+    dt1: tspb.DataType | None, dt2: tspb.DataType | None, optimistic: bool = True
 ) -> bool:
     """
     Check if dt1 is compatible with dt2
@@ -125,8 +132,9 @@ def compatible_data_types(
 
 
 def compatible_series(
-    s1: tspb.SeriesType, s2: tspb.SeriesType, optimistic=True
+    s1: tspb.SeriesType | None, s2: tspb.SeriesType | None, optimistic: bool = True
 ) -> bool:
+    """Whether two series types' values, containers and indexes fit each other."""
     if s1 is None or s2 is None or s1.ByteSize() == 0 or s2.ByteSize() == 0:
         return optimistic
     if s1 == s2:
@@ -161,7 +169,8 @@ def compatible_series(
     return False
 
 
-def is_timeseries(index_types, optimistic=True):
+def is_timeseries(index_types: Sequence[int] | None, optimistic: bool = True) -> bool:
+    """Whether a series' index types are a time series': a time, and two texts."""
     if not index_types:
         return optimistic
     if len(index_types) != 3:
@@ -175,8 +184,9 @@ def is_timeseries(index_types, optimistic=True):
 
 
 def compatible_dataframes(
-    df1: tspb.DataFrameType, df2: tspb.DataFrameType, optimistic=True
+    df1: tspb.DataFrameType | None, df2: tspb.DataFrameType | None, optimistic: bool = True
 ) -> bool:
+    """Whether two dataframe types have as many columns, each of a type that fits the other's."""
     if df1 is None or df2 is None or df1.ByteSize() == 0 or df2.ByteSize() == 0:
         return optimistic
     if df1 == df2:
@@ -189,7 +199,7 @@ def compatible_dataframes(
     return True
 
 
-def compatible_kinds(dt, expected_dt):
+def compatible_kinds(dt: tspb.DataType | None, expected_dt: tspb.DataType) -> bool:
     """Whether a value of type dt can go where expected_dt is declared, as far as its kind goes:
     one value where a collection is declared can't, nor can a collection where one value is.
     compatible_data_types compares only the types of the value's own kind, so a str where a
@@ -205,7 +215,7 @@ def compatible_kinds(dt, expected_dt):
     return True
 
 
-def declared_values_type(expected_dt, field):
+def declared_values_type(expected_dt: tspb.DataType | None, field: str) -> int | None:
     """The scalar type a declared series or multimap holds, or None"""
     if expected_dt is None or expected_dt.WhichOneof("union") != field:
         return None
@@ -238,7 +248,7 @@ _SCALAR_WORDS = {
 }
 
 
-def type_words(dt, obj=_NO_OBJECT):
+def type_words(dt: tspb.DataType | None, obj: Any = _NO_OBJECT) -> str:
     """A type in a brick author's words, with its article, such as "an int", "a list of float"
     or "a DataFrame". With obj, the value's own type names it where dt says too little."""
     words = None
@@ -250,10 +260,10 @@ def type_words(dt, obj=_NO_OBJECT):
             "ndarray" if dt.series.container == tspb.SeriesContainerType.NDARRAY else "Series"
         )
         values = _SCALAR_WORDS.get(dt.series.values)
-        words = "%s of %s" % (container, values) if values else container
+        words = f"{container} of {values}" if values else container
     elif kind == "multimap":
         values = _SCALAR_WORDS.get(dt.multimap.values)
-        words = "dict of %s" % values if values else "dict"
+        words = f"dict of {values}" if values else "dict"
     elif kind == "dataframe":
         words = "DataFrame"
     elif kind == "none":

@@ -37,7 +37,7 @@ export const PYODIDE_RUNTIME = '_root.lib/pyodide';
 export const R_RUNTIME = '_root.lib/r';
 
 /** Whether the Pyodide hosts run in the frame: everywhere but in `vite dev`. The monoserver's worker interrupts them as it says. */
-export const FRAMED = !import.meta.env.DEV;
+const FRAMED = !import.meta.env.DEV;
 
 /** Starts the monoserver. */
 export const startMonoserverWorker = (): Worker => moduleWorker(new URL(MONOSERVER_WORKER, appBaseUrl()).href, { name: 'monoserver' });

@@ -7,6 +7,13 @@ import {
   type MRT_Updater,
 } from 'mantine-react-table-open';
 
+import {
+  mrtBodyRowIndex,
+  mrtColIndex,
+  mrtHeadRowIndex,
+  mrtTableSize,
+} from '@microquant/ui-kit/core/common/mrt-grid-position.ts';
+
 import type { useTableSurface } from '../../shared/table-surface.ts';
 import type { selectableRowProps } from './row-props.ts';
 import type { DrillDownRow } from './rows.ts';
@@ -29,6 +36,7 @@ export function useDrillDownTable({
   expanded,
   onExpandedChange,
   surface,
+  labelledBy,
 }: {
   columns: ReturnType<typeof useColumns>;
   data: DrillDownRow[];
@@ -41,6 +49,8 @@ export function useDrillDownTable({
   expanded: MRT_ExpandedState;
   onExpandedChange: (updater: MRT_Updater<MRT_ExpandedState>) => void;
   surface: ReturnType<typeof useTableSurface>;
+  /** The id of the widget's title, which names the table */
+  labelledBy: string | undefined;
 }) {
   const tableContainerRef = useRef<HTMLDivElement>(null);
 
@@ -64,7 +74,15 @@ export function useDrillDownTable({
     enableTopToolbar: true,
     enableBottomToolbar: false,
     localization,
-    mantineTableBodyRowProps: rowProps,
+    // It draws only the rows in view, so it tells assistive technology its size and where each
+    // drawn row and cell sits in it
+    mantineTableBodyRowProps: (args) => ({
+      ...rowProps(args),
+      ...mrtBodyRowIndex(args.table, args.renderedRowIndex),
+    }),
+    mantineTableHeadRowProps: ({ headerGroup }) =>
+      mrtHeadRowIndex(headerGroup.depth),
+    mantineTableBodyCellProps: ({ column }) => mrtColIndex(column),
     groupedColumnMode: 'remove',
     // A group's row shows its value as the report prints it, a date as its day, where the
     // table's own would show its key
@@ -87,6 +105,27 @@ export function useDrillDownTable({
     renderToolbarAlertBannerContent: ({ table }) => (
       <GroupedByBar table={table} />
     ),
+    // The bar is a Mantine Alert, role="alert" unless told otherwise, which a screen reader says
+    // at once, cutting in, as the table shows. It holds a setting that doesn't change on screen,
+    // so it is plain text, read in its place before the table
+    mantineToolbarAlertBannerProps: { role: 'none' },
+    // The table names its expand buttons "Expand" and "Expand all" whether they open or close,
+    // with no state, which only their tooltips tell on hover: each exposes whether it's open and
+    // is named for what a click does. A data row's button, which expands nothing, has no state
+    mantineExpandButtonProps: ({ row, table: mrtTable }) => {
+      if (!row.getCanExpand()) return {};
+      const open = row.getIsExpanded();
+      const { collapse, expand } = mrtTable.options.localization;
+      return { 'aria-expanded': open, 'aria-label': open ? collapse : expand };
+    },
+    mantineExpandAllButtonProps: ({ table: mrtTable }) => {
+      const open = mrtTable.getIsAllRowsExpanded();
+      const { collapseAll, expandAll } = mrtTable.options.localization;
+      return {
+        'aria-expanded': open,
+        'aria-label': open ? collapseAll : expandAll,
+      };
+    },
     state: {
       grouping,
       expanded,
@@ -108,9 +147,14 @@ export function useDrillDownTable({
         '--table-border-color': surface.border,
       },
     },
-    mantineTableProps: { striped: 'even' },
-    mantineTableHeadCellProps: {
+    mantineTableProps: ({ table }) => ({
+      striped: 'even',
+      'aria-labelledby': labelledBy,
+      ...mrtTableSize(table),
+    }),
+    mantineTableHeadCellProps: ({ column }) => ({
       style: { backgroundColor: surface.header },
-    },
+      ...mrtColIndex(column),
+    }),
   });
 }

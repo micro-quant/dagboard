@@ -9,7 +9,7 @@
 // - a stale sign-in signs out to sign in again, and the service's refusal shows;
 // - a sign-in that Firebase won't delete is signed out, with the data deleted.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto } from './app.tsx';
+import { blurWhenDisabled, click, closeApp, eventually, find, openApp, openSettingsFromSidebar, press, typeInto } from './app.tsx';
 import type { AccountAuth, Session } from '../src/account/types.ts';
 
 const ACCOUNT = vi.hoisted(() => ({ apiKey: 'AIzaSyA-fake-key-0123456789', projectId: 'dagboard-test', service: 'https://api.dagboard.ai' }));
@@ -120,6 +120,27 @@ describe('Settings → Account: your data', () => {
     await click(await find('[data-testid="account-export"]'));
     await eventually(async () => expect((await find('[data-testid="account-data-error"]')).textContent).toContain("aren't answering"));
     expect(saved).toEqual([]);
+  });
+
+  it('gives Export and Delete account back the focus that the browser took from them while they were busy', async () => {
+    answers['GET /v1/account/export'] = () => Response.json({ error: "Your account's records aren't answering" }, { status: 502 });
+    answers['DELETE /v1/account'] = () => Response.json({ error: "Your account's records aren't answering" }, { status: 502 });
+    await openData();
+    const blurred = blurWhenDisabled();
+
+    const exportButton = await find('[data-testid="account-export"]');
+    await press(exportButton);
+    await find('[data-testid="account-data-error"]');
+    expect(blurred()).toBe(1);
+    await eventually(() => expect(document.activeElement).toBe(exportButton));
+
+    await click(await find('[data-testid="account-delete"]'));
+    await typeInto(await find<HTMLInputElement>('[data-testid="account-delete-email"]'), 'ada@example.com');
+    const deleteButton = await find('[data-testid="account-delete-now"]');
+    await press(deleteButton);
+    await eventually(() => expect(blurred()).toBe(2));
+    await find('[data-testid="account-data-error"]');
+    await eventually(() => expect(document.activeElement).toBe(deleteButton));
   });
 
   it("says what deletion deletes, keeps and doesn't touch, and deletes only with the email typed", async () => {

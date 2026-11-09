@@ -15,7 +15,7 @@ import { STORAGE_SYNC, STORAGE_USE_FOLDER, type StorageRepo, type StorageStatus 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { StorageService, type SyncReport } from '../../src/store/index.ts';
 import type { Repos } from '../../src/store/repo/index.ts';
-import { DAGBOARD, dagboardUsing, FUNCTION_INFO, saveBrick, searchMetadata, type Workspace } from '../bundles/fixtures.ts';
+import { DAGBOARD, dagboardUsing, FUNCTION_INFO, saveBrick, saveSettings, searchMetadata, type Workspace } from '../bundles/fixtures.ts';
 import { Clock } from './folder-fakes.ts';
 import { device, tab, type Tab } from './folder-fixtures.ts';
 import { FakeGitServer } from './git-server-fake.ts';
@@ -313,6 +313,31 @@ describe.each(TARGETS)('the first sync with %s that keeps another workspace', (_
     expect(await dagboards(a)).toEqual(['D1', 'D2']);
     expect(target.paths(other)).toEqual(before);
     expect(await a.driver.status()).toMatchObject({ review });
+  });
+
+  it("leaves the target's package folder as it is while it waits, where the browser names the library otherwise, and moves it once the user chooses", async () => {
+    const { a, other } = await unrelated();
+    // The browser's own name for the library, newer than the target's pyproject.toml, wins
+    await saveSettings(a, { userSettings: { siteAppearance: { styles: { workspaceLibrary: 'lab' } } } });
+    clock.tick();
+    const before = target.paths(other);
+
+    const report = await target.choose(a, other);
+
+    expect(report.review?.first).toMatchObject({ another: true, toBrowser: [THERE[0], { kind: 'brick', name: 'triple', path: 'lab/triple.py' }] });
+    expect(report).toMatchObject({ written: [], removed: [] });
+    expect(target.paths(other)).toEqual(before);
+    a.timers.advance(30_000);
+    await a.settled();
+    expect(target.paths(other)).toEqual(before);
+
+    const confirmed = await a.driver.sync({ confirm: true });
+
+    expect(confirmed?.review).toBeUndefined();
+    expect(await bricks(a)).toEqual(['triple']);
+    const paths = target.paths(other);
+    expect(paths).toEqual(expect.arrayContaining(['dagboards/Rates.dgb', 'lab/triple.py']));
+    expect(paths.filter((path) => path.startsWith('workspace/'))).toEqual([]);
   });
 
   it('stops again when, since the user saw it, the browser has more', async () => {

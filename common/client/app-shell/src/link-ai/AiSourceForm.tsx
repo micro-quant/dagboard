@@ -1,8 +1,10 @@
 // The AI's form, which the dialog and Settings → AI both show.
 import type { ReactNode } from 'react';
-import { Radio, Stack, VisuallyHidden } from '@mantine/core';
+import { Stack } from '@mantine/core';
 import type { AiSource } from '@microquant/api-core';
 import { t } from '@microquant/model/core/i18n/locale';
+import { useBusyFocus } from '@microquant/ui-core/core/hooks/useBusyFocus.ts';
+import CustomRadioGroup from '@microquant/ui-kit/core/custom/CustomRadioGroup.tsx';
 import { CreditsSource } from './CreditsSource.tsx';
 import { FormButtons } from './FormButtons.tsx';
 import { KeyFields } from './KeyFields.tsx';
@@ -28,6 +30,9 @@ export interface AiSourceFormProps extends AiSourceFormOptions {
  */
 export function AiSourceForm({ intro, action, dismiss, initialVendor, onLinked, onDismiss, onLeave }: AiSourceFormProps) {
   const form = useAiSourceForm({ initialVendor, onLinked, onLeave });
+  // Where saving fails, the form stays to say why, and the button pressed, or the field Enter saved
+  // from, takes back the focus
+  const formRef = useBusyFocus<HTMLFormElement>(form?.busy === true);
   if (form === undefined) {
     return null;
   }
@@ -50,16 +55,14 @@ export function AiSourceForm({ intro, action, dismiss, initialVendor, onLinked, 
   );
 
   return (
-    <form onSubmit={(event) => void form.save(event)}>
+    <form ref={formRef} onSubmit={(event) => void form.save(event)}>
       <Stack gap="md">
         {intro}
         {form.offersCredits ? (
-          // The hidden label as a block, so its empty line doesn't push the sources down
-          <Radio.Group
+          <CustomRadioGroup
             value={shown.source}
             onChange={(value) => form.setSource(value as AiSource)}
-            label={<VisuallyHidden>{t('Source')}</VisuallyHidden>}
-            styles={{ label: { display: 'block' } }}
+            aria-label={t('Source')}
           >
             <Stack gap="sm">
               <CreditsSource credits={form.credits} checked={shown.onCredits} onAccount={form.toAccount} />
@@ -69,7 +72,7 @@ export function AiSourceForm({ intro, action, dismiss, initialVendor, onLinked, 
                 </Stack>
               </Source>
             </Stack>
-          </Radio.Group>
+          </CustomRadioGroup>
         ) : (
           // The key is the one source, so it has no radio
           <Stack gap="sm">{keyFields}</Stack>

@@ -10,6 +10,7 @@ import { t } from '@microquant/model/core/i18n/locale';
 import { BundleContents } from '../BundleContents.tsx';
 import { hasExisting } from '../bundle-preview.ts';
 import { ConflictsChoice } from '../ConflictsChoice.tsx';
+import { useBusyFocus } from '../../hooks/useBusyFocus.ts';
 import { Missing } from '../Missing.tsx';
 import { BundlePicker } from './BundlePicker.tsx';
 import type { PreviewStep } from './restore-step.ts';
@@ -34,6 +35,8 @@ export function BackupPreview({
   onAddSource?: () => void;
 }) {
   const { preview, picked } = step;
+  // Where the import fails, the preview stays to say why, and Import takes back the focus
+  const importRef = useBusyFocus(step.importing === true);
   if (!preview.readable) {
     return <NewerBackup name={picked.name} preview={preview} onPick={onPick} />;
   }
@@ -70,7 +73,7 @@ export function BackupPreview({
           onPick={onPick}
           disabled={step.importing}
         />
-        <Button loading={step.importing} onClick={onImport}>
+        <Button ref={importRef} loading={step.importing} onClick={onImport}>
           {t('Import')}
         </Button>
       </Group>

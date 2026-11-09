@@ -312,5 +312,7 @@ export function buildCompatibleVizWidgetData({
         label: widgetConfig.subType,
         value: widgetConfig.subType!,
       }));
+    case 'scalarmap':
+      return undefined;
   }
 }

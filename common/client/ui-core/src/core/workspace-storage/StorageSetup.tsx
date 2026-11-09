@@ -153,7 +153,7 @@ export function StorageSetup({
     <Stack gap={6} align="flex-start" data-testid="storage-setup">
       {setup}
       {failed && (
-        <Text size="xs" c="red" data-testid="storage-folder-failed">
+        <Text size="xs" c="red" role="alert" data-testid="storage-folder-failed">
           {failed}
         </Text>
       )}

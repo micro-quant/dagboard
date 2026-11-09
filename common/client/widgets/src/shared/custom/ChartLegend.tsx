@@ -80,6 +80,8 @@ export default function ChartLegend({
               display: 'flex',
               alignItems: 'center',
               gap: 4,
+              // At least WCAG's 24 px pointer target, as wrapped rows sit only 2 px apart
+              minHeight: 24,
               padding: 0,
               border: 'none',
               background: 'none',

@@ -2,7 +2,7 @@ import { Stack, Table, Text } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { t } from '@microquant/model/core/i18n/locale';
 
-import { tabFocusKey } from '../../functions/components/editor/tabFocusKey.ts';
+import { KEYS_HELP_KEY, tabFocusKey } from '../../functions/components/editor/tabFocusKey.ts';
 import {
   useShellSlotsIfAny,
   type KeyboardShortcut,
@@ -11,8 +11,8 @@ import { NARROW } from '../layouts/main-layout/drawers/drawer-store.ts';
 
 /**
  * The keys of the pages every edition has: Save and Run in the brick editor, the key that lets Tab
- * leave its code editor, Save in a dagboard's Edit, and Tab between a dagboard's tabs. This dialog
- * is the only place that shows them.
+ * leave its code editor and the one that lists its keys, Save in a dagboard's Edit, and Tab
+ * between a dagboard's tabs. This dialog is the only place that shows them.
  */
 export const PAGE_SHORTCUTS: KeyboardShortcut[] = [
   {
@@ -51,6 +51,18 @@ export const PAGE_SHORTCUTS: KeyboardShortcut[] = [
     },
     get description() {
       return t('Makes Tab move the focus out of the code editor, rather than indent, until you press it again.');
+    },
+  },
+  {
+    get pages() {
+      return t('Bricks');
+    },
+    shortcut: KEYS_HELP_KEY,
+    get action() {
+      return t('Code editor keys');
+    },
+    get description() {
+      return t("Lists the code editor's keys, such as F8, which goes to the next problem in the code.");
     },
   },
   {

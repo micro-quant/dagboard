@@ -15,8 +15,8 @@ import type { AnyRouter } from '@tanstack/react-router';
  * The events the app counts besides page views, with each one's props: the shared shell's, the
  * prompt's Go and an AI linked, which it counts through the shell slots' `track` (shell-slots.ts).
  */
-export interface AnalyticsEvents extends ShellEvents {
-  /** A sample opened from the gallery, the home or its link (router.tsx), by its file name. */
+interface AnalyticsEvents extends ShellEvents {
+  /** A sample opened from the gallery, the home or its link (router/pages.tsx), by its file name. */
   'Sample opened': { sample: string };
 }
 
@@ -29,12 +29,17 @@ const segments = (path: string) => path.split('/').filter(Boolean).length;
 /** The route's pattern for the router's matches, with :name for each param and * for the rest of a path, or /404. */
 export function routePattern(router: AnyRouter): string {
   const { location, matches } = router.state;
+  const fullPath = matches.at(-1)?.fullPath ?? '/';
   // A page whose loader found nothing, such as a dagboard the workspace lacks, or a path no route
-  // has, where the router matches the routes the path starts with and leaves the rest unmatched
-  if (matches.some((match) => match.status === 'notFound') || segments(matches.at(-1)?.pathname ?? '/') < segments(location.pathname)) {
+  // has: the not-found page's route, the splat at the root, or where the router matches the routes
+  // the path starts with and leaves the rest unmatched
+  if (
+    matches.some((match) => match.status === 'notFound') ||
+    fullPath === '/$' ||
+    segments(matches.at(-1)?.pathname ?? '/') < segments(location.pathname)
+  ) {
     return '/404';
   }
-  const fullPath = matches.at(-1)?.fullPath ?? '/';
   return fullPath.replace(/\$([A-Za-z_]\w*)/g, ':$1').replace(/\/\$$/, '/*');
 }
 

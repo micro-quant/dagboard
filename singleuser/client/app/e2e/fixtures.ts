@@ -71,7 +71,7 @@ export const EARLIER_RELEASE = 'py-2000.01';
 /** Its folder in the release. */
 export const EARLIER_FOLDER = 'pyodide/0000000000002000/';
 /** The environment variable that names the fake site's port, which global-setup.ts builds the release for. */
-export const SITE_PORT = 'E2E_SITE_PORT';
+const SITE_PORT = 'E2E_SITE_PORT';
 
 /** The site that hands off to the release (APP_SITE_URL), which the hand-off's tests serve on a port of their own. */
 export const siteUrl = (): string => `http://127.0.0.1:${process.env[SITE_PORT] || '47319'}/`;
@@ -149,7 +149,7 @@ function watchMemory(): () => string {
 const SAMPLE_ANSWERS = readAnswers(answersFolder());
 
 /** The web APIs that the samples' bricks call, which a test that computes the samples fakes with their recorded answers. */
-export const SAMPLE_HOSTS = [...new Set([...SAMPLE_ANSWERS.keys()].map((key) => new URL(key.slice(key.indexOf(' ') + 1)).origin))];
+const SAMPLE_HOSTS = [...new Set([...SAMPLE_ANSWERS.keys()].map((key) => new URL(key.slice(key.indexOf(' ') + 1)).origin))];
 
 /** A fake host's answer to a request: its status, 200 by default, headers and body. */
 export interface FakeAnswer {
@@ -433,8 +433,11 @@ export async function computed(page: Page, timeout = 120_000): Promise<void> {
   }
 }
 
-/** The dagboard's widgets, as the accessibility tree has them: their titles, series and data ranges. */
-export const widgets = (page: Page): Locator => page.getByRole('tabpanel');
+/**
+ * The dagboard's widgets, as the accessibility tree has them: their titles, series and data ranges.
+ * The shown tab's content, which is a tab panel only where the dagboard has a tab list.
+ */
+export const widgets = (page: Page): Locator => page.locator('[data-tour="tab-input-widgets"]');
 
 /**
  * The aria snapshot of `locator`, each AG Grid in it first told to draw the rows of its viewport's

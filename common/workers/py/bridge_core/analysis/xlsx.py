@@ -21,8 +21,12 @@ module imports only those above it in this list:
 
 Callers import every name from here, so this module re-exports the names of those modules too.
 """
+
+from __future__ import annotations
+
 import re
 import xml.etree.ElementTree as ET
+from collections.abc import Iterator
 
 from bridge_core.analysis import formula
 from bridge_core.analysis.charts import read_chart, read_chartsheet, read_drawing, read_series
@@ -53,8 +57,80 @@ from bridge_core.analysis.ooxml import (
     unescape,
 )
 from bridge_core.analysis.package import MAX_PART, MAX_UNPACKED, Package
-from bridge_core.analysis.workbook import Cell, Chart, Name, Series, Sheet, Table, Validation, Workbook, WorkbookError
+from bridge_core.analysis.workbook import (
+    Cell,
+    Chart,
+    Name,
+    Series,
+    Sheet,
+    Table,
+    Validation,
+    Workbook,
+    WorkbookError,
+)
 from bridge_core.analysis.worksheet import read_cell, read_table, read_validation
+
+# What callers import from here: the names of the modules above, and this module's own.
+__all__ = [
+    "BUILTIN_DATES",
+    "BUILTIN_DATETIMES",
+    "BUILTIN_PERCENTS",
+    "BUILTIN_TIMES",
+    "BytesReader",
+    "CELL_REF",
+    "Cell",
+    "Chart",
+    "ESCAPE",
+    "FORMAT_NOISE",
+    "LAST_DAY",
+    "MAX_CELLS",
+    "MAX_PART",
+    "MAX_SIZE",
+    "MAX_UNPACKED",
+    "Name",
+    "OLE",
+    "Package",
+    "Series",
+    "Sheet",
+    "Table",
+    "Validation",
+    "Workbook",
+    "WorkbookError",
+    "attr",
+    "check_xml",
+    "child",
+    "children",
+    "column_of",
+    "descendants",
+    "fill_shared_formulas",
+    "format_meaning",
+    "formula",
+    "has_formulas",
+    "iso_value",
+    "local",
+    "note_formula",
+    "number_value",
+    "open_book",
+    "parse_xml",
+    "read",
+    "read_cell",
+    "read_chart",
+    "read_chartsheet",
+    "read_defined_names",
+    "read_drawing",
+    "read_formats",
+    "read_linked_parts",
+    "read_row",
+    "read_series",
+    "read_sheet",
+    "read_strings",
+    "read_table",
+    "read_validation",
+    "serial_date",
+    "text_of",
+    "unescape",
+    "worksheets",
+]
 
 MAX_SIZE = 20 * 1024 * 1024
 MAX_CELLS = 500_000
@@ -62,7 +138,7 @@ MAX_CELLS = 500_000
 OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
 
-def open_book(filename, data):
+def open_book(filename: str, data: bytes) -> tuple[Package, ET.Element, dict[str | None, tuple[str, str | None]]]:
     """The workbook's package, its main part's XML and that part's relationships. Raises
     WorkbookError for a file that isn't an Excel workbook that can be read."""
     data = bytes(data)
@@ -88,7 +164,11 @@ def open_book(filename, data):
     return package, workbook_xml, package.rels(main)
 
 
-def worksheets(package, workbook_xml, rels):
+def worksheets(
+    package: Package,
+    workbook_xml: ET.Element,
+    rels: dict[str | None, tuple[str, str | None]],
+) -> Iterator[tuple[ET.Element, str | None, str | None]]:
     """Each of the workbook's sheets, in order, as (its entry, its kind, its part or None)."""
     sheets = child(workbook_xml, "sheets")
     for entry in [] if sheets is None else children(sheets, "sheet"):
@@ -96,7 +176,7 @@ def worksheets(package, workbook_xml, rels):
         yield entry, kind, part if part is not None and package.has(part) else None
 
 
-def read(filename, data):
+def read(filename: str, data: bytes) -> Workbook:
     """The workbook, from its name and bytes. Raises WorkbookError for a file it can't read."""
     package, workbook_xml, rels = open_book(filename, data)
     book = Workbook()
@@ -124,7 +204,7 @@ def read(filename, data):
     return book
 
 
-def read_defined_names(workbook_xml, book):
+def read_defined_names(workbook_xml: ET.Element, book: Workbook) -> None:
     """Reads the workbook's defined names into the book, each local to its sheet or to none."""
     names = child(workbook_xml, "definedNames")
     for entry in [] if names is None else children(names, "definedName"):
@@ -133,13 +213,13 @@ def read_defined_names(workbook_xml, book):
         book.names.append(Name(entry.get("name") or "", sheet, (entry.text or "").strip(), entry.get("hidden") in ("1", "true")))
 
 
-def read_strings(package, part):
+def read_strings(package: Package, part: str | None) -> list[str]:
     """The workbook's shared strings, which its cells refer to by index."""
     root = None if part is None else package.xml(part)
     return [] if root is None else [text_of(item) for item in children(root, "si")]
 
 
-def has_formulas(filename, data):
+def has_formulas(filename: str, data: bytes) -> bool:
     """Whether a cell of one of the workbook's worksheets holds a formula, found without reading
     the cells' values, as a project's overview asks of a workbook it holds. Its rows are dropped
     once parsed, as read_sheet drops them. Raises WorkbookError for a file read() refuses too."""
@@ -149,7 +229,7 @@ def has_formulas(filename, data):
             continue
         xml = package.read(part)
         check_xml(filename, part, xml)
-        open_ = []
+        open_: list[str] = []
         sheet_data = None
         try:
             for event, element in ET.iterparse(BytesReader(xml), events=("start", "end")):
@@ -169,7 +249,15 @@ def has_formulas(filename, data):
     return False
 
 
-def read_sheet(package, part, sheet, strings, formats, date1904, count):
+def read_sheet(
+    package: Package,
+    part: str,
+    sheet: Sheet,
+    strings: list[str],
+    formats: list[str | None],
+    date1904: bool,
+    count: int,
+) -> int:
     """Reads a worksheet's cells and what it links to; returns the workbook's cell count so far.
     Its rows are read as they're parsed, and dropped once read, so a large sheet's tree is never
     held whole."""
@@ -177,8 +265,8 @@ def read_sheet(package, part, sheet, strings, formats, date1904, count):
     if data is None:
         return count
     check_xml(package.filename, part, data)
-    shared = {}
-    pending = []
+    shared: dict[int, tuple[int, int, str]] = {}
+    pending: list[tuple[int, int, int]] = []
     links = []
     sheet_data = None
     row_number = 0
@@ -211,7 +299,7 @@ def read_sheet(package, part, sheet, strings, formats, date1904, count):
     return count
 
 
-def fill_shared_formulas(sheet, shared, pending):
+def fill_shared_formulas(sheet: Sheet, shared: dict[int, tuple[int, int, str]], pending: list[tuple[int, int, int]]) -> None:
     """Gives each cell that shares a formula, but holds none of its own, the formula of the cell
     that holds it, moved to the cell. It runs once the sheet's rows are read, since that cell may
     come after those that share its formula."""
@@ -225,7 +313,7 @@ def fill_shared_formulas(sheet, shared, pending):
         cell.shared = (r0, c0, index)
 
 
-def read_linked_parts(package, part, sheet, links):
+def read_linked_parts(package: Package, part: str, sheet: Sheet, links: list[tuple[str, str | None]]) -> None:
     """Reads the tables and drawings the worksheet links to into the sheet, and notes its pivot
     tables and query tables, which the reader doesn't read."""
     rels = package.rels(part)
@@ -245,7 +333,7 @@ CELL_REF = re.compile(r"([A-Za-z]{1,3})([0-9]{1,7})")
 _columns = {}
 
 
-def column_of(letters):
+def column_of(letters: str) -> int:
     """A column's number by its letters, such as 28 for AB, worked out once for each."""
     found = _columns.get(letters)
     if found is None:
@@ -253,7 +341,18 @@ def column_of(letters):
     return found
 
 
-def read_row(filename, row, row_number, sheet, strings, formats, date1904, count, shared, pending):
+def read_row(
+    filename: str,
+    row: ET.Element,
+    row_number: int,
+    sheet: Sheet,
+    strings: list[str],
+    formats: list[str | None],
+    date1904: bool,
+    count: int,
+    shared: dict[int, tuple[int, int, str]],
+    pending: list[tuple[int, int, int]],
+) -> int:
     """Reads a row element's cells into the sheet; returns the workbook's cell count so far.
     Raises WorkbookError once the workbook has more than MAX_CELLS cells."""
     ns = row.tag[: row.tag.find("}") + 1]
@@ -289,7 +388,14 @@ def read_row(filename, row, row_number, sheet, strings, formats, date1904, count
     return count
 
 
-def note_formula(f, cell, row_number, col_number, shared, pending):
+def note_formula(
+    f: ET.Element,
+    cell: Cell,
+    row_number: int,
+    col_number: int,
+    shared: dict[int, tuple[int, int, str]],
+    pending: list[tuple[int, int, int]],
+) -> None:
     """Notes a cell's formula when it reaches past the cell: the first cell of a shared formula in
     `shared`, by the formula's index, a cell that shares one in `pending`, and an array formula's
     area in the cell."""

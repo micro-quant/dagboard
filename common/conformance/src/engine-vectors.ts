@@ -81,7 +81,7 @@ export function engineVectorFiles(dir: string): string[] {
 }
 
 /** Loads one vector. Throws when it isn't valid JSON or lacks a field. */
-export function loadEngineVector(dir: string, file: string): EngineVector {
+function loadEngineVector(dir: string, file: string): EngineVector {
   const bad = (what: string) => new Error(`${file}: ${what}`);
   let raw: unknown;
   try {
@@ -161,7 +161,7 @@ export function engineBricks(vectors: EngineVector[]): Record<string, FakeBrick>
 }
 
 /** An answer as the vectors store it: normalised, as the comparison sees it. */
-export function answerOf(reply: Reply): Answer {
+function answerOf(reply: Reply): Answer {
   return reply.ok ? { response: normalize(reply.response) } : { error: normalize(reply.error) };
 }
 
@@ -202,7 +202,7 @@ export function matchAnswer(answers: Answer[], reply: Reply): { index: number } 
   };
 }
 
-export interface EngineVectorOptions {
+interface EngineVectorOptions {
   /** The vectors folder. Default: vectors/engine. */
   vectors?: string;
   /** Run only the vectors with these names. */
@@ -215,7 +215,7 @@ export interface EngineVectorOptions {
   log?: (line: string) => void;
 }
 
-export interface VectorResult {
+interface VectorResult {
   name: string;
   method: string;
   /** Why the vector failed. */
@@ -224,7 +224,7 @@ export interface VectorResult {
   skipped?: string;
 }
 
-export interface VectorSummary {
+interface VectorSummary {
   /** Every vector considered, in run order. */
   results: VectorResult[];
   /** How many vectors ran, passed or failed. */

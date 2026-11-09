@@ -15,24 +15,25 @@
 // runs. It reads them at start.
 //
 // This module keeps what it knows and the order of its steps: the events' handlers, loading and
-// saving the state, the precache, serving and dropping old releases. Its parts are in
+// saving the state, and when it precaches, serves and drops old releases. Its parts are in
 // service-worker/: the global scope it uses (scope.ts), the caches' names (names.ts), where a
 // request goes (request.ts), the ready releases and the lookups over them (known.ts), a release's
-// files as they download (files.ts) and their check (verify.ts), the precache's concurrency
-// (pool.ts), the clients' releases (clients.ts), the stored state (state.ts) and the messages
-// with the windows (messages.ts).
+// files as they download (files.ts), their check (verify.ts) and their way into its cache
+// (precache.ts), the precache's concurrency (pool.ts), serving from the caches (serve.ts), the
+// clients' releases (clients.ts), the stored state and releases (state.ts), the messages with the
+// windows (messages.ts) and the warnings (warn.ts).
 
-import { INDEX_FILE, isExternal, parseRelease, RELEASE_FILE, releaseInfo, type Release, type ReleaseFile, type ReleaseInfo, type ReleaseStatus } from './protocol.ts';
+import { isExternal, parseRelease, RELEASE_FILE, releaseInfo, type Release, type ReleaseInfo, type ReleaseStatus } from './protocol.ts';
 import { keptReleases, markRunning, settleClients } from './service-worker/clients.ts';
-import { copyKey, downloadInit, downloadSources } from './service-worker/files.ts';
-import { copySources, findHit, homesOf, knownRelease, type CopySource, type Hit, type Known } from './service-worker/known.ts';
+import { findHit, knownRelease, otherNames, type Hit, type Known } from './service-worker/known.ts';
 import { announce, requestType, sourceId } from './service-worker/messages.ts';
-import { fileUrl, scopeNames } from './service-worker/names.ts';
-import { pool } from './service-worker/pool.ts';
+import { scopeNames } from './service-worker/names.ts';
+import { fillInstall, fillOthers } from './service-worker/precache.ts';
 import { inScope, isHostNavigation, isReserved, pageUrl } from './service-worker/request.ts';
 import type { Extendable, ReleaseFetchEvent, ServiceWorkerScope } from './service-worker/scope.ts';
-import { readStoredState, writeState, type State } from './service-worker/state.ts';
-import { verified } from './service-worker/verify.ts';
+import { cachedCopy, cachedElsewhere, downloadElsewhere, keepCopy } from './service-worker/serve.ts';
+import { readStoredState, storedReleases, writeState, type State } from './service-worker/state.ts';
+import { warn } from './service-worker/warn.ts';
 
 export { NEW_CLIENT_GRACE } from './service-worker/clients.ts';
 export type { Extendable, ReleaseFetchEvent, ReleaseMessageEvent, ServiceWorkerScope } from './service-worker/scope.ts';
@@ -47,7 +48,6 @@ export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: S
   const scope = sw.registration.scope;
   const names = scopeNames(scope);
   const { origin, prefix, stateCache, stateUrl, manifestUrl, indexUrl } = names;
-  const urlOf = (file: ReleaseFile): string => fileUrl(scope, file);
 
   let state: State = { current: null, maxSchema: 0, clients: {} };
   const known = new Map<string, Known>();
@@ -79,12 +79,8 @@ export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: S
         if (stored) {
           state = stored;
         }
-        for (const name of await sw.caches.keys()) {
-          // A cache without its release.json is one whose precache stopped, which cleanup() drops
-          const manifest = name.startsWith(prefix) ? await sw.caches.match(manifestUrl, { cacheName: name }) : undefined;
-          if (manifest) {
-            remember(parseRelease(await manifest.json()));
-          }
+        for await (const release of storedReleases(sw.caches, prefix, manifestUrl)) {
+          remember(release);
         }
       } catch (error) {
         warn('reading the caches', error);
@@ -127,44 +123,28 @@ export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: S
   // The cached copy of a hit: from its release's cache, or for an immutable name from any
   // release's that lists the same file under it. What the caches can't give comes from the
   // network, as with no Service Worker.
-  async function cached(url: string, hit: Hit): Promise<Response | undefined> {
-    const homes = homesOf(url, hit, known.values());
-    try {
-      for (const other of homes) {
-        const response = await sw.caches.match(url, { cacheName: other.cache });
-        if (response) {
-          return response;
-        }
-      }
-    } catch (error) {
-      warn(hit.file.path, error);
-    }
-    return undefined;
-  }
+  const cached = (url: string, hit: Hit): Promise<Response | undefined> => cachedCopy(sw.caches, url, hit, known.values());
 
   // Serves a hit from the caches, or from the network, keeping what the network gives once it
-  // matches release.json
+  // matches release.json. An immutable file may be one the caches hold under another name, or one
+  // the host no longer serves under its own, as for a window that runs an earlier release than
+  // the host's: then it comes from another name that a ready release lists it under.
   async function respond(request: Request, url: string, hit: Hit, event: Extendable): Promise<Response> {
     const response = await cached(url, hit);
     if (response) {
       return response;
     }
+    const others = otherNames(url, hit, current(), known.values());
+    const copy = await cachedElsewhere(sw.caches, hit, others);
+    if (copy) {
+      return copy;
+    }
     const fetched = await sw.fetch(request);
-    if (fetched.ok) {
-      event.waitUntil(keep(hit, url, fetched.clone()));
+    const kept = fetched.ok ? fetched : await downloadElsewhere(sw, hit, others);
+    if (kept) {
+      event.waitUntil(keepCopy(sw.caches, hit, url, kept.clone(), known));
     }
-    return fetched;
-  }
-
-  async function keep({ file, home }: Hit, url: string, response: Response): Promise<void> {
-    try {
-      const body = await verified(file, response);
-      if (known.get(home.release.id) === home && (await sw.caches.has(home.cache))) {
-        await (await sw.caches.open(home.cache)).put(url, body);
-      }
-    } catch (error) {
-      warn(file.path, error);
-    }
+    return kept ?? fetched;
   }
 
   async function navigate(event: ReleaseFetchEvent): Promise<Response> {
@@ -196,11 +176,7 @@ export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: S
     const name = prefix + release.id;
     installing.add(release.id);
     try {
-      const cache = await sw.caches.open(name);
-      const copies = copySources(known.values());
-      await pool(release.files.filter((file) => file.install || file.path === INDEX_FILE), (file) => fill(cache, file, copies, true, release.fallbacks));
-      // Its release.json goes in last, and marks it ready
-      await cache.put(manifestUrl, new Response(JSON.stringify(release), { headers: { 'content-type': 'application/json' } }));
+      await fillInstall(sw, scope, name, release, known, manifestUrl);
       return remember(release);
     } catch (error) {
       await sw.caches.delete(name);
@@ -208,42 +184,6 @@ export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: S
     } finally {
       installing.delete(release.id);
     }
-  }
-
-  // Caches a file, copied from a ready release's cache or, unless `download` is false, downloaded:
-  // an external file from its folder's fallback where `fallbacks` names one and the first fails
-  async function fill(
-    cache: Cache, file: ReleaseFile, copies: Map<string, CopySource[]>, download = true, fallbacks: Record<string, string> = {},
-  ): Promise<void> {
-    const url = urlOf(file);
-    if (await cache.match(url)) {
-      return;
-    }
-    for (const source of copies.get(copyKey(file)) ?? []) {
-      const copy = await sw.caches.match(source.url, { cacheName: source.cache });
-      if (copy) {
-        await cache.put(url, copy);
-        return;
-      }
-    }
-    if (!download) {
-      return;
-    }
-    const sources = downloadSources(url, fallbacks);
-    let failure: unknown;
-    for (const source of sources) {
-      try {
-        const response = await sw.fetch(source, downloadInit(file, source));
-        if (!response.ok) {
-          throw new Error(`${file.path}: HTTP ${response.status}${source === url ? '' : ` from ${source}`}`);
-        }
-        await cache.put(url, await verified(file, response));
-        return;
-      } catch (error) {
-        failure ??= error;
-      }
-    }
-    throw failure;
   }
 
   // Caches the rest of the current release's files, in the background, once per start unless a
@@ -258,18 +198,8 @@ export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: S
       return filling.done;
     }
     const run = async (): Promise<void> => {
-      const cache = await sw.caches.open(release.cache);
-      const copies = copySources(known.values());
-      let failed = false;
-      await pool(release.release.files.filter((file) => !file.install && file.path !== INDEX_FILE), async (file) => {
-        if (current() === release) {
-          await fill(cache, file, copies, !file.lazy, release.release.fallbacks).catch((error: unknown) => {
-            failed = true;
-            warn(file.path, error);
-          });
-        }
-      });
-      if (!failed && current() === release) {
+      const filled = await fillOthers(sw, scope, release, known, () => current() === release);
+      if (filled && current() === release) {
         complete.add(release.release.id);
       }
     };
@@ -315,15 +245,19 @@ export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: S
           warn(`precaching release ${release.id}`, error);
         }
       }
-      await cleanup().catch((error: unknown) => warn('dropping old releases', error));
     })().finally(() => {
       checking = undefined;
     });
     return checking;
   }
 
-  // Checks, then keeps the Service Worker alive until the rest is cached
-  const checkAndFill = (): Promise<void> => check().then(fillRest);
+  // Drops the releases no client runs, once the current release's rest has been cached, since it
+  // copies from their caches: while a rest is being cached, it drops none, and leaves them to the
+  // check after it. It never rejects.
+  const dropOld = (): Promise<void> => (filling ? Promise.resolve() : cleanup().catch((error: unknown) => warn('dropping old releases', error)));
+
+  // Checks, then keeps the Service Worker alive until the rest is cached and the old releases dropped
+  const checkAndFill = (): Promise<void> => check().then(fillRest).then(dropOld);
 
   // Drops the release caches that no live client runs, except the current one and those being
   // precached. It deletes only caches it named.
@@ -357,7 +291,7 @@ export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: S
     // network, which the rest would share
     const activated = sw.clients.claim().then(load);
     event.waitUntil(activated);
-    const precaching = activated.then(() => (state.current === null ? check() : checkAndFill())).catch((error: unknown) => warn('activating', error));
+    const precaching = activated.then(() => (state.current === null ? check().then(dropOld) : checkAndFill())).catch((error: unknown) => warn('activating', error));
     sw.background?.(precaching);
   });
 
@@ -433,10 +367,9 @@ export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: S
       // On a first install, a window may ask before the release is ready, as one whose Pyodide
       // loaded first does: the rest follows once it is
       await (current() ? fillRest() : checkAndFill());
+      if (type === 'mq-release:check') {
+        await dropOld();
+      }
     })());
   });
-}
-
-function warn(what: string, error: unknown): void {
-  console.warn(`[release] ${what}:`, error);
 }

@@ -12,8 +12,6 @@ import { createRunLifecycle } from './run-engine/run-lifecycle.ts';
 import { createRunStates } from './run-engine/run-states.ts';
 import { createWaits } from './run-engine/waits.ts';
 
-export type { RunEngineDeps } from './run-engine/engine-context.ts';
-
 /**
  * The run engine of one dagboard. It computes the dagboard's DAG, or the part of it that a change
  * or a refresh needs, one run at a time with the app's other dagboards, and streams each node's

@@ -90,8 +90,7 @@ export const extractShadowValues = (shadowValue: string) => {
         /(.*rgba\((\d+), (\d+), (\d+), ([\d.]+)\))(.*)/
       );
       if (rgbaMatch) {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        const [_, original, r, g, b, a, rest] = rgbaMatch;
+        const [, original, r, g, b, a, rest] = rgbaMatch;
 
         return {
           r: parseInt(r!),
@@ -196,7 +195,20 @@ export function getCappedCssSize(
   return `clamp(${minCap}px, ${pxVal}, ${maxCap}px)`;
 }
 
+/**
+ * A size in rem, such as `1rem` or Mantine's `calc(1rem * var(--mantine-scale))`, in pixels at the
+ * page's root font size, which the browser's text size sets: 16 px by default, 32 px at 200%. A
+ * component that takes its font size in pixels, such as the code editor, then grows with the
+ * browser's text size as the rest of the page does. A size in px stays as it is.
+ */
 export function remStringToPxNumber(remString: string) {
-  const remStringWithoutRem = remString.replace('rem', '');
-  return parseFloat(remStringWithoutRem) * 16;
+  const rem = /(\d*\.?\d+)\s*rem/.exec(remString);
+  return rem ? Number(rem[1]) * rootFontSize() : parseFloat(remString);
+}
+
+/** The page's root font size in pixels, or the browsers' default, 16, where there's no page. */
+function rootFontSize(): number {
+  if (typeof document === 'undefined') return 16;
+  const size = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return size > 0 ? size : 16;
 }

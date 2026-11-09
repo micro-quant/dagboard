@@ -2,18 +2,25 @@
 but for the runner's own frame and with a temporary brick's frames named after it, the line of the
 brick's code it was raised on, and the message shown to whoever computed the brick."""
 
+from __future__ import annotations
+
 import traceback
-from typing import List, Tuple, Union
+from collections.abc import Iterable, Sequence
+from typing import TYPE_CHECKING
 
 from bridge_core.running.brick_code import brick_code_objects, brick_path
 from bridge_core.running.text import mask_secrets, printable
 
+if TYPE_CHECKING:
+    import types
+
+    import runtime_pb2
 
 # the exception text in an error message is cut to this length; the full text stays in the stacktrace
 MAX_ERROR_TEXT_LENGTH = 300
 
 
-def format_stacktrace(e: Exception, fn_name: str, code: Union[str, None]) -> Tuple[List[str], int]:
+def format_stacktrace(e: Exception, fn_name: str, code: str | None) -> tuple[list[str], int]:
     """
     Formats the stack trace of what fn raised, without the runner's own frame, and the line of the brick's code it
     was raised on.
@@ -50,7 +57,7 @@ CONTEXT = "During handling of the above exception, another exception occurred:"
 RECURSIVE_CUTOFF = 3
 
 
-def exception_chain(e: BaseException) -> List[Tuple[BaseException, Union[str, None]]]:
+def exception_chain(e: BaseException) -> list[tuple[BaseException, str | None]]:
     """e, then the exception it was raised from or while handling, and so on, newest first, each with the sentence
     that follows it in the stack trace: none for e, and for an earlier one how it led to the one before it in the
     list. An exception met again ends the chain, as in traceback."""
@@ -69,7 +76,13 @@ def exception_chain(e: BaseException) -> List[Tuple[BaseException, Union[str, No
     return chain
 
 
-def exception_lines(exception, skip, fn_name, brick_codes, lines) -> List[str]:
+def exception_lines(
+    exception: BaseException,
+    skip: int,
+    fn_name: str,
+    brick_codes: frozenset[types.CodeType],
+    lines: Sequence[str],
+) -> list[str]:
     """One exception's part of the stack trace: its frames from the skip-th on, then its line and notes."""
     formatted = ["Traceback (most recent call last):"]
     tb = traceback.extract_tb(exception.__traceback__)
@@ -99,13 +112,13 @@ def exception_lines(exception, skip, fn_name, brick_codes, lines) -> List[str]:
     return formatted
 
 
-def repeated_line(count: int) -> List[str]:
+def repeated_line(count: int) -> list[str]:
     """The line that counts a frame's repeats past RECURSIVE_CUTOFF, if any, in traceback's words."""
     more = count - RECURSIVE_CUTOFF
     return [f"  [Previous line repeated {more} more time{'s' if more > 1 else ''}]"] if more > 0 else []
 
 
-def exception_text(value) -> str:
+def exception_text(value: object) -> str:
     """str(value), or what traceback shows when that fails."""
     try:
         return str(value)
@@ -113,7 +126,9 @@ def exception_text(value) -> str:
         return "<exception str() failed>"
 
 
-def format_error_message(e: Exception, error_on_line: int, fn_name: str, env_vars) -> str:
+def format_error_message(
+    e: Exception, error_on_line: int, fn_name: str, env_vars: Iterable[runtime_pb2.EnvironmentVariable]
+) -> str:
     """
     The message shown to whoever computed the function, for example in a dagboard: the exception's own text,
     then where it was raised.

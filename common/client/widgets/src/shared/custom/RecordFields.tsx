@@ -15,6 +15,7 @@ import { CustomMultiSelect } from '@microquant/ui-kit/core/custom/CustomMultiSel
 import CustomNumberInput from '@microquant/ui-kit/core/custom/CustomNumberInput.tsx';
 import CustomSelect from '@microquant/ui-kit/core/custom/CustomSelect.tsx';
 import CustomTextInput from '@microquant/ui-kit/core/custom/CustomTextInput.tsx';
+import { wrapperErrorId } from '@microquant/ui-kit/core/utils/input-error.ts';
 
 import {
   fieldLabel,
@@ -151,6 +152,9 @@ function FieldControl({
         >
           <Switch
             id={id}
+            // The error shows in the wrapper, under the switch, which Mantine ties to no field
+            aria-describedby={wrapperErrorId(id, error)}
+            aria-invalid={error ? true : undefined}
             size="md"
             disabled={disabled}
             checked={value === true}

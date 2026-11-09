@@ -9,6 +9,8 @@ TIMEOUT_SECONDS = 60
 # period such as "192607" or "  1927"
 HEADER = re.compile(r'^\s*,\s*[^,\s]')
 ROW = re.compile(r'^\s*\d+\s*,')
+# The files write a missing value as one of these numbers ("Missing data are indicated by -99.99 or -999.")
+MISSING = (-99.99, -999.0)
 
 
 def fetch_and_extract_zip(url):
@@ -50,6 +52,7 @@ def clean_up_content(content):
     a table, however many commas it has. A table without a header names its columns by position.
     Returns a DataFrame with a RangeIndex and the columns "table" (that text line), "period"
     (the first column of the table, as text, such as "192607" or "1927"), then the table's columns.
+    A value of -99.99 or -999, which the files write for missing data, is NaN.
     '''
     tables = []  # (name, lines)
     is_in_csv = False
@@ -74,6 +77,8 @@ def clean_up_content(content):
         first = df.columns[0]
         df = df.rename(columns={first: "period"})
         df["period"] = df["period"].astype(str).str.strip()
+        values = [col for col in df.columns[1:] if pd.api.types.is_numeric_dtype(df[col])]
+        df[values] = df[values].mask(df[values].isin(MISSING))
         df.insert(0, "table", name)
         csv_dfs.append(df)
     if not csv_dfs:
@@ -110,8 +115,9 @@ def handle(url: str) -> pd.DataFrame:
     "file" (the CSV's name), "table" (the line of text above the table, such as
     "Annual Factors: January-December"), "period" (the table's first column as text, such as
     "192607" for July 1926 or "1927" for a year), then the table's own columns. Values are as
-    published, usually returns in percent; tables with other columns leave NaN in the ones they
-    don't have. Raises an error with the HTTP status when the download fails.
+    published, usually returns in percent, except that a missing value, which the files write as
+    -99.99 or -999, is NaN; tables with other columns leave NaN in the ones they don't have.
+    Raises an error with the HTTP status when the download fails.
     '''
     ## TODO: return as multiple outputs, using timeseries were appropriate and datframes
 

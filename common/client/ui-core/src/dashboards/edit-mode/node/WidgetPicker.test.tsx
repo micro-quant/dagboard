@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The Input and Viz Brick pickers' search: it lists the widgets whose names match, and
-// says so when none does, beside Ask the assistant.
+// says so when none does, beside Ask the assistant, and tells a screen reader how many match.
 import { act, forwardRef, type ReactNode } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { emotionTransform, MantineEmotionProvider } from '@mantine/emotion';
@@ -76,6 +76,9 @@ async function search(text: string) {
 const empty = () =>
   container.querySelector('[data-testid="no-widget-matches"]')?.textContent;
 
+const said = () =>
+  container.querySelector('[data-testid="widget-search-status"]')?.textContent;
+
 const cards = () => container.querySelectorAll('.mantine-Card-root').length;
 
 describe("the Input and Viz Brick pickers' search", () => {
@@ -139,5 +142,40 @@ describe("the Input and Viz Brick pickers' search", () => {
 
     await search('zzzz ');
     expect(empty()).toBe('No Viz Brick matches "zzzz"');
+  });
+
+  it('tells a screen reader how many Input Bricks match, from a status region that stays mounted', async () => {
+    await render(<InputWidgetSelection onSelect={() => {}} />);
+    const region = container.querySelector('[data-testid="widget-search-status"]');
+    expect(region?.getAttribute('role')).toBe('status');
+    expect(said()).toBe('');
+
+    await search('date');
+    expect(said()).toBe(`${cards()} Input Bricks match`);
+    await search('zzzz');
+    expect(said()).toBe('No Input Brick matches "zzzz"');
+    // The same region, not one that arrives with its text
+    expect(container.querySelector('[data-testid="widget-search-status"]')).toBe(region);
+    expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
+    await search(' ');
+    expect(said()).toBe('');
+  });
+
+  it('tells a screen reader how many Viz Bricks match, one in the singular', async () => {
+    await render(
+      <VizWidgetSelection
+        onSelect={() => {}}
+        activeOutputPanel={undefined}
+        nodesById={{}}
+      />
+    );
+    await search('chart');
+    expect(cards()).toBeGreaterThan(1);
+    expect(said()).toBe(`${cards()} Viz Bricks match`);
+    await search('sunburst');
+    expect(cards()).toBe(1);
+    expect(said()).toBe('1 Viz Brick matches');
+    await search('zzzz');
+    expect(said()).toBe('No Viz Brick matches "zzzz"');
   });
 });

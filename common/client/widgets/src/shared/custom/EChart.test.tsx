@@ -1,12 +1,18 @@
 // @vitest-environment jsdom
 // jsdom provides the browser globals that React and ECharts' SVG renderer read.
 import { act } from 'react';
-import { getInstanceByDom, use, type ECElementEvent } from 'echarts/core';
+import {
+  getInstanceByDom,
+  use,
+  type ECElementEvent,
+  type ECharts,
+} from 'echarts/core';
 import { LineChart, PieChart, ScatterChart } from 'echarts/charts';
 import {
   GridComponent,
   LegendComponent,
   ToolboxComponent,
+  TooltipComponent,
 } from 'echarts/components';
 import { SVGRenderer } from 'echarts/renderers';
 import { createRoot, type Root } from 'react-dom/client';
@@ -20,6 +26,7 @@ use([
   GridComponent,
   LegendComponent,
   ToolboxComponent,
+  TooltipComponent,
   LineChart,
   PieChart,
   ScatterChart,
@@ -95,6 +102,178 @@ describe('EChart', () => {
       chart.getZr().trigger('click', { offsetX: 1, offsetY: 1, target: {} })
     );
     expect(onBlankClick).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes the keyboard where a click selects: the arrows show each point's tooltip, and Enter selects it as a click does", () => {
+    const onPlotClick = vi.fn();
+    act(() =>
+      root.render(
+        <EChart
+          option={{
+            xAxis: { type: 'value', min: 0, max: 30 },
+            yAxis: { type: 'value', min: 0, max: 10 },
+            tooltip: { trigger: 'axis' },
+            series: [
+              { type: 'line', name: 'a', data: [[10, 1], [20, 2]] },
+              { type: 'line', name: 'b', data: [[10, 5], [20, 6]] },
+            ],
+          }}
+          look={LOOK}
+          onPlotClick={onPlotClick}
+        />
+      )
+    );
+    const box = container.querySelector<HTMLElement>('[role="group"]')!;
+    expect(box.tabIndex).toBe(0);
+    expect(box.getAttribute('aria-label')).toMatch(/arrow keys/);
+    const tooltip = () =>
+      container.querySelector<HTMLElement>('.echarts-tooltip');
+    const spoken = () => box.querySelector('[aria-live]')!.textContent;
+    const press = (key: string) =>
+      act(() => {
+        box.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      });
+    // A focus from the keyboard shows the first point, with the ring
+    act(() => box.focus());
+    expect(box.querySelector('[data-chart-focus-ring]')).not.toBeNull();
+    expect(tooltip()?.style.display).not.toBe('none');
+    expect(spoken()).toContain('10');
+    press('ArrowRight');
+    expect(spoken()).toContain('20');
+    // Enter selects it, as a click on it does: its x, and a pixel on its line
+    press('Enter');
+    expect(onPlotClick).toHaveBeenCalledOnce();
+    const [chart, x, pixel] = onPlotClick.mock.calls[0]!;
+    expect(x).toBeCloseTo(20);
+    expect((chart as ECharts).convertFromPixel({ yAxisIndex: 0 }, pixel[1])).toBeCloseTo(2);
+    // Down to the second series, at the same place
+    press('ArrowDown');
+    press(' ');
+    const [, , below] = onPlotClick.mock.calls[1]!;
+    expect((chart as ECharts).convertFromPixel({ yAxisIndex: 0 }, below[1])).toBeCloseTo(6);
+    // Leaving the chart hides the tooltip and the ring
+    act(() => box.blur());
+    expect(box.querySelector('[data-chart-focus-ring]')).toBeNull();
+  });
+
+  it("selects a pie's slice with Enter as a click on it does, and skips the slices its legend hides", () => {
+    const onPointClick = vi.fn();
+    act(() =>
+      root.render(
+        <EChart
+          option={{
+            tooltip: { trigger: 'item' },
+            series: [
+              {
+                type: 'pie',
+                data: [
+                  { name: 'x', value: 1 },
+                  { name: 'y', value: 2 },
+                  { name: 'z', value: 3 },
+                ],
+              },
+            ],
+          }}
+          look={LOOK}
+          legend
+          onPointClick={onPointClick}
+        />
+      )
+    );
+    const box = container.querySelector<HTMLElement>('[role="group"][tabindex="0"]')!;
+    const press = (key: string) =>
+      act(() => {
+        box.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      });
+    // The legend hides y
+    act(() =>
+      container.querySelector<HTMLButtonElement>('button[aria-label="Show y"]')!.click()
+    );
+    act(() => box.focus());
+    press('ArrowRight');
+    press('Enter');
+    const chart = getInstanceByDom(
+      container.querySelector('[_echarts_instance_]') as HTMLElement
+    )!;
+    expect(onPointClick).toHaveBeenCalledWith(
+      expect.objectContaining({ componentType: 'series', seriesIndex: 0, dataIndex: 2, name: 'z' }),
+      chart
+    );
+  });
+
+  it('gives Enter to the widget in place of a click where it acts on a point itself, with its own name', () => {
+    const onPointKey = vi.fn();
+    act(() =>
+      root.render(
+        <EChart
+          option={{
+            tooltip: { trigger: 'item' },
+            series: [{ type: 'pie', data: [{ name: 'x', value: 1 }] }],
+          }}
+          look={LOOK}
+          onPointKey={onPointKey}
+          keysLabel="Slices: Enter does something"
+        />
+      )
+    );
+    const box = container.querySelector<HTMLElement>('[role="group"]')!;
+    expect(box.getAttribute('aria-label')).toBe('Slices: Enter does something');
+    act(() => box.focus());
+    act(() => {
+      box.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+      );
+    });
+    expect(onPointKey).toHaveBeenCalledWith(
+      { series: 0, index: 0 },
+      getInstanceByDom(
+        container.querySelector('[_echarts_instance_]') as HTMLElement
+      )
+    );
+  });
+
+  it("leaves the keyboard alone where a click selects nothing, or where the widget's own buttons take it", () => {
+    act(() => root.render(<EChart option={{}} look={LOOK} />));
+    expect(container.querySelector('[tabindex="0"]')).toBeNull();
+    act(() =>
+      root.render(
+        <EChart option={{}} look={LOOK} onPointClick={vi.fn()} pointKeys={false} />
+      )
+    );
+    expect(container.querySelector('[tabindex="0"]')).toBeNull();
+  });
+
+  it('hides its tooltip on Escape, with the pointer still over the plot', async () => {
+    act(() =>
+      root.render(
+        <EChart
+          option={{
+            xAxis: { type: 'category', data: ['a', 'b', 'c'] },
+            yAxis: { type: 'value' },
+            tooltip: { trigger: 'axis' },
+            series: [{ type: 'line', data: [1, 2, 3] }],
+          }}
+          look={LOOK}
+        />
+      )
+    );
+    const chart = getInstanceByDom(
+      container.querySelector('[_echarts_instance_]') as HTMLElement
+    )!;
+    const tooltip = () =>
+      container.querySelector<HTMLElement>('.echarts-tooltip');
+    act(() => {
+      chart.dispatchAction({ type: 'showTip', seriesIndex: 0, dataIndex: 1 });
+    });
+    expect(tooltip()?.style.display).not.toBe('none');
+    expect(tooltip()?.textContent).toContain('b');
+    expect(tooltip()?.style.visibility).not.toBe('hidden');
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    // ECharts hides it after its hide delay
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(tooltip()?.style.visibility).toBe('hidden');
   });
 
   it('shows the series in its legend, whose buttons hide and show them', () => {
@@ -340,8 +519,19 @@ describe('EChart', () => {
     // It gives the widget the range, whose rows it sends only where they changed
     expect(onRange).toHaveBeenCalledOnce();
     expect(onRange).toHaveBeenCalledWith([100, 200], chart);
-    act(() => reset()!.click());
+    // Pressed from the keyboard, the button goes, and its focus stays on the chart's box
+    const button = reset()!;
+    const box = button.parentElement!;
+    button.focus();
+    act(() => button.click());
     expect(onRange).toHaveBeenLastCalledWith(undefined, chart);
+    expect(reset()).toBeUndefined();
+    expect(document.activeElement).toBe(box);
+    expect(box.tabIndex).toBe(-1);
+    // With its ring over the chart, which goes as the focus does
+    expect(box.querySelector('[data-chart-focus-ring]')).not.toBeNull();
+    act(() => box.blur());
+    expect(box.querySelector('[data-chart-focus-ring]')).toBeNull();
   });
 
   it('starts at its whole range without a range, or without a way to send one', () => {

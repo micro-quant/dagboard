@@ -15,7 +15,7 @@ import { dagFunctionNodes, outOfSyncNodes } from '@microquant/model/dashboards/u
 import { unifiedDiff } from '../bundles/diff.ts';
 import { compare } from '../bundles/files.ts';
 import { readBundleFiles, type BundleDagboard } from '../bundles/format.ts';
-import { isRepo, readRepo } from '../bundles/repo.ts';
+import { decode, isRepo, PYPROJECT, readPyproject, readRepo } from '../bundles/repo.ts';
 import { WorkspaceBundles } from '../bundles/workspace.ts';
 import { sameBytes } from '../bytes.ts';
 import { BrickExecutor } from '../hosts/executor.ts';
@@ -25,6 +25,7 @@ import { toGatewayJson } from '../protojson.ts';
 import { RuntimeCatalogue } from '../runtimes.ts';
 import { ObjectStore } from '../store/object-store.ts';
 import { EmptyDriver, OverlayDriver } from '../store/overlay.ts';
+import type { SourceConnection } from './driver.ts';
 import { bundleSamples } from './samples.ts';
 
 export interface BundledSourceOptions {
@@ -130,6 +131,24 @@ export function changes(before: Map<string, Uint8Array>, after: Map<string, Uint
     files.push({ path, change, diff: unifiedDiff(path, text(was), text(now)), ...(now !== undefined && { text: text(now) }) });
   }
   return files;
+}
+
+/**
+ * What a source's library requires at the version its files are, as its pyproject.toml says: the
+ * environment release in `[tool.bricks]` requires-environment, if any. Undefined for files with no
+ * pyproject.toml the app can read, which say nothing of it.
+ */
+export function requiresOf(files: Map<string, Uint8Array>): SourceConnection['requires'] {
+  const pyproject = files.get(PYPROJECT);
+  if (pyproject === undefined) {
+    return undefined;
+  }
+  try {
+    const { requiresEnvironment } = readPyproject(decode(PYPROJECT, pyproject));
+    return requiresEnvironment === undefined ? {} : { environment: requiresEnvironment };
+  } catch {
+    return undefined;
+  }
 }
 
 const text = (bytes: Uint8Array | undefined): string | undefined => (bytes === undefined ? undefined : new TextDecoder().decode(bytes));

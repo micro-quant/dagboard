@@ -2,7 +2,7 @@
 // with a hairline border that tints on hover, a tile of the panels' grey with the picture, which a
 // card without one shows its icon on, tinted, then the title and a line in the monospace font.
 import type { ReactNode } from 'react';
-import { Box, Text } from '@mantine/core';
+import { Box, rem, Text } from '@mantine/core';
 import { createStyles } from '@mantine/emotion';
 import type { PreviewChart } from '../preview.ts';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
@@ -81,7 +81,7 @@ export const useCardStyles = createStyles((_theme, _params, u) => ({
   line: {
     padding: '2px 4px 4px',
     fontFamily: 'var(--mantine-font-family-monospace)',
-    fontSize: 11.5,
+    fontSize: rem(11.5),
     color: 'var(--card-muted)',
   },
 }));

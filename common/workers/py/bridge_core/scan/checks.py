@@ -1,6 +1,11 @@
 """Code, one file's or literal's code scanned: it reads the names the code binds, then checks each
 node, with the mixins of the modules beside it."""
+
+from __future__ import annotations
+
 import ast
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 from bridge_core.analysis.python import PATH_KEYWORDS, WRITER_METHODS
 from bridge_core.scan.decoding import DecodingMixin
@@ -29,6 +34,9 @@ from bridge_core.scan.vocabulary import (
     WRITE_METHODS,
 )
 
+if TYPE_CHECKING:
+    from bridge_core.scan.imports import Available
+
 # How many times code that a literal hands to exec is scanned in turn
 MAX_NESTED = 3
 
@@ -37,7 +45,7 @@ class Code(NamesMixin, ImportsMixin, NetworkMixin, PathsMixin, DecodingMixin):
     """One file's or literal's code, scanned. `depth` counts the literals that handed it to exec.
     Its checks of each kind, and the reading they need, are in its mixins."""
 
-    def __init__(self, text, available, depth=0):
+    def __init__(self, text: str, available: Available | None, depth: int = 0):
         self.lines = text.split("\n")
         self.available = available
         self.depth = depth
@@ -66,16 +74,16 @@ class Code(NamesMixin, ImportsMixin, NetworkMixin, PathsMixin, DecodingMixin):
             if isinstance(node, (ast.Name, ast.Attribute)) and id(node) not in called and id(node) not in aliased:
                 self.check_reference(node)
 
-    def add(self, rule, name, node, message, hosts=()):
+    def add(self, rule: str, name: str | None, node: ast.expr | ast.stmt, message: str, hosts: Iterable[str] = ()) -> None:
         """Adds a finding of `rule` at `node`."""
         self.findings.append(finding(rule, name, node.lineno, self.column(node), message, hosts))
 
-    def column(self, node):
+    def column(self, node: ast.expr | ast.stmt) -> int:
         """A node's column from 1, in characters: the AST counts UTF-8 bytes from 0."""
         line = self.lines[node.lineno - 1] if node.lineno <= len(self.lines) else ""
         return len(line.encode("utf-8")[: node.col_offset].decode("utf-8", "ignore")) + 1
 
-    def check_call(self, node):
+    def check_call(self, node: ast.Call) -> None:
         """A call, by what its function refers to: each rule's calls, the calls that run code,
         open, write or fetch, and methods the scan can't follow."""
         name = self.dotted(node.func)
@@ -112,26 +120,26 @@ class Code(NamesMixin, ImportsMixin, NetworkMixin, PathsMixin, DecodingMixin):
         else:
             self.check_url(name, node)
 
-    def check_system(self, name, node):
+    def check_system(self, name: str, node: ast.Call) -> None:
         """A call that runs a command or a program, or starts or signals a process, such as os.system
         or os.execv, with what it does, by its name or the prefix its name starts with."""
         what = SYSTEM_CALLS.get(name) or next(SYSTEM_PREFIXES[p] for p in SYSTEM_PREFIXES if name.startswith(p))
         self.add("system", name, node, f"Calls {name}, which {what}")
 
-    def check_code_call(self, name, node):
+    def check_code_call(self, name: str, node: ast.Call) -> None:
         """A call that runs code it loads, such as pickle.load, and that may fetch a URL it's given."""
         self.add("dynamic-code", name, node, f"Calls {name}, which {CODE_CALLS[name]}")
         # It may fetch a URL it's given too, as pandas.read_pickle does
         self.check_url(name, node)
 
-    def check_os_open(self, name, node):
+    def check_os_open(self, name: str, node: ast.Call) -> None:
         """os.open, which writes when its flags name one that does, such as os.O_WRONLY."""
         flags = argument(node, 1, {"flags"})
         names = {n.attr if isinstance(n, ast.Attribute) else n.id for n in ast.walk(flags) if isinstance(n, (ast.Attribute, ast.Name))} if flags else set()
         if names & WRITE_FLAGS:
             self.writes(name, node, argument(node, 0, {"path"}))
 
-    def check_method(self, node, name):
+    def check_method(self, node: ast.Call, name: str) -> None:
         """A method call on what the scan may not follow: a write, by the method's name, or a URL it's given."""
         method, receiver = node.func.attr, node.func.value
         if method in WRITE_METHODS or (method in PATH_WRITE_METHODS and self.is_path(receiver)):
@@ -145,7 +153,7 @@ class Code(NamesMixin, ImportsMixin, NetworkMixin, PathsMixin, DecodingMixin):
         else:
             self.check_url(name, node)
 
-    def check_pickle_flag(self, name, node):
+    def check_pickle_flag(self, name: str, node: ast.Call) -> None:
         """A call that unpickles when its flag isn't a literal False, as numpy.load with allow_pickle."""
         position, keyword = PICKLE_FLAGS[name]
         flag = argument(node, position, {keyword})
@@ -155,7 +163,7 @@ class Code(NamesMixin, ImportsMixin, NetworkMixin, PathsMixin, DecodingMixin):
             self.add("dynamic-code", name, node, f"Calls {name} with {keyword}, which {UNPICKLES}")
         self.check_url(name, node)
 
-    def check_exec(self, name, node):
+    def check_exec(self, name: str, node: ast.Call) -> None:
         """eval, exec or compile: a finding when the code isn't a literal, or is hidden in one, and
         the findings of the code a literal gives, on the call's line."""
         source = argument(node, 0, {"source", "expression", "object"})
@@ -180,7 +188,7 @@ class Code(NamesMixin, ImportsMixin, NetworkMixin, PathsMixin, DecodingMixin):
                 found.update(line=node.lineno, column=self.column(node), message=f"In the code that {name} runs: {message[0].lower()}{message[1:]}")
                 self.findings.append(found)
 
-    def check_getattr(self, node):
+    def check_getattr(self, node: ast.Call) -> None:
         """getattr with eval, exec, compile or __import__ as a literal name, or with a computed name
         on the builtins or a module that can hide what the code uses."""
         if len(node.args) < 2:
@@ -195,14 +203,14 @@ class Code(NamesMixin, ImportsMixin, NetworkMixin, PathsMixin, DecodingMixin):
         if root in ("builtins", "__builtins__") or (root in HIDING_MODULES and self.is_imported(node.args[0])):
             self.add("dynamic-code", "getattr", node, f"Gets an attribute of {base} by a name that isn't a literal, which hides what the code uses")
 
-    def check_lookup(self, node):
+    def check_lookup(self, node: ast.Subscript) -> None:
         """A subscript whose literal key is eval, exec, compile or __import__, as in
         `__builtins__["exec"]`."""
         key = self.text(node.slice)
         if key in CODE_BUILTINS:
             self.add("dynamic-code", key, node, f"Looks up {key} by name, which hides that it runs code")
 
-    def check_reference(self, node):
+    def check_reference(self, node: ast.Name | ast.Attribute) -> None:
         """eval, exec, compile or __import__ used as a value rather than called, which hides the call."""
         if not isinstance(node.ctx, ast.Load) or (isinstance(node, ast.Name) and node.id in self.local):
             return

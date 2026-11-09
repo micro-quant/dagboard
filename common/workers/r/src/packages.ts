@@ -9,7 +9,7 @@
 export const R_REPOSITORY = 'https://repo.r-wasm.org/bin/emscripten/contrib/4.6';
 
 /** A package from webR's repository, pinned by its version and SHA-256. */
-export interface BridgePackage {
+interface BridgePackage {
   name: string;
   version: string;
   sha256: string;

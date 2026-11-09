@@ -83,7 +83,8 @@ wire_column <- function(c, st = NULL) {
     string = as.character(c$values),
     bool = as.logical(c$values),
     timestamp = decode_times(c$values, c$nanos, st),
-    bytes = Map(function(value, ref) structure(value, type_ref = ref), c$values, c$refs),
+    # a missing file is NULL, as a Python brick gets None
+    bytes = Map(function(value, ref) if (is.null(value)) NULL else structure(value, type_ref = ref), c$values, c$refs),
     stop(sprintf("can't decode a column of type %s", c$type), call. = FALSE)
   )
 }
@@ -149,6 +150,25 @@ is_range <- function(levels) {
   length(levels) == 0 || (length(levels) == 1 && is.null(levels[[1]]$values))
 }
 
+# A data.frame of columns, keeping a list column, such as one of files' bytes, as one column:
+# as.data.frame() would spread a list into a column for each of its elements
+frame_of <- function(columns) {
+  df <- as.data.frame(lapply(columns, function(c) if (is.list(c)) seq_along(c) else c), stringsAsFactors = FALSE, optional = TRUE)
+  for (i in which(vapply(columns, is.list, TRUE))) df[[i]] <- columns[[i]]
+  df
+}
+
+# Values in C order, as the wire holds an ndarray's, as an array of these sizes, which R holds in
+# column-major order. Each element is taken from its place, so that the values keep their class,
+# as a POSIXct, a Date or an integer64 has it: array() drops it, which would give the times'
+# seconds or the dates' days as plain numbers, and send such an array back as floats.
+shaped <- function(values, sizes) {
+  places <- aperm(array(seq_along(values), dim = rev(sizes)))
+  out <- values[as.vector(places)]
+  dim(out) <- sizes
+  out
+}
+
 # A series: a vector, its names a single unnamed index of strings. A series with any other index
 # is a data.frame of its index levels and its values, the levels named in its "index" attribute.
 decode_series <- function(v, st) {
@@ -163,7 +183,7 @@ decode_series <- function(v, st) {
     if (length(sizes) == 0) {
       return(values)
     }
-    return(aperm(array(values, dim = rev(sizes))))
+    return(shaped(values, sizes))
   }
   if (is_range(levels)) {
     return(values)
@@ -177,7 +197,7 @@ decode_series <- function(v, st) {
   index <- index_names(levels)
   # appended, so that a level named "value", as value_counts() names one, stays a column of its own
   columns <- c(level_product(decoded, index), list(value = values))
-  df <- as.data.frame(columns, stringsAsFactors = FALSE, optional = TRUE)
+  df <- frame_of(columns)
   attr(df, "index") <- index
   df
 }
@@ -196,7 +216,8 @@ decode_dataframe <- function(v, dt) {
     labels <- lapply(cols, decode_level)
     product <- level_product(labels, seq_along(labels))
     names(arrays) <- do.call(paste, c(lapply(product, as.character), sep = "."))
-    # a column index of several levels: each column's value of each level, which encode.R reads
+    # a column index of several levels: each column's value of each level, which
+    # encode-dataframe.R reads
     if (length(cols) > 1) {
       column_levels <- unname(product)
       names(column_levels) <- index_names(cols)
@@ -210,7 +231,7 @@ decode_dataframe <- function(v, dt) {
     index <- index_names(rows)
     arrays <- c(level_product(levels, index), arrays)
   }
-  df <- as.data.frame(arrays, stringsAsFactors = FALSE, optional = TRUE)
+  df <- frame_of(arrays)
   if (length(arrays) == 0 && length(rows) == 1) {
     df <- data.frame(row.names = seq_len(rows[[1]]$size))
   }

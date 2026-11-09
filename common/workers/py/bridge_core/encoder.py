@@ -4,9 +4,13 @@ This module picks the encoder or decoder for each value; the code for each kind 
 the bridge_core.encoding package. Callers import every name from here, so this module
 re-exports the names of those modules too."""
 
+from __future__ import annotations
+
 import collections
 import logging
 import typing
+from collections.abc import Callable, Mapping
+from typing import Any
 
 import numpy
 import pandas
@@ -129,6 +133,117 @@ from bridge_core.encoding.series import (
     untyped_values_type,
 )
 
+# What callers import from here: the names of the modules above, and this module's own.
+__all__ = [
+    "ASSUME_LOCAL_TZ",
+    "COMPATIBLE_SCALARS",
+    "CannotConvertObject",
+    "CannotConvertValue",
+    "DEFAULT_OUTPUT_KEY",
+    "EMPTY_DTYPES",
+    "FLOAT_FIELDS",
+    "InconsistentDataType",
+    "LOCAL_TZ_ADJUST",
+    "MULTIMAP_FIELDS",
+    "NANOSECOND_SECONDS",
+    "NANOSECOND_TIMES",
+    "NOT_A_FILE_WITH_TYPE",
+    "NULLABLE_DTYPES",
+    "NULLABLE_KINDS",
+    "SCALAR_FIELD_TYPE",
+    "SCALAR_TYPE_STRING",
+    "STRING_SCALAR_TYPE",
+    "TICKS_PER_SECOND",
+    "TS_INDEX_TYPES",
+    "TYPE_TO_ENCODER",
+    "UNDECODED_TEXT",
+    "UnexpectedObjectType",
+    "align_dataframe_columns",
+    "align_dataframe_rows",
+    "align_series_index",
+    "array_floats",
+    "array_scalar_type",
+    "compatible_data_types",
+    "compatible_dataframes",
+    "compatible_kinds",
+    "compatible_scalar_types",
+    "compatible_series",
+    "compatible_value_data_type",
+    "dataframe_column_type",
+    "datetime64_values",
+    "declared_multimap_type",
+    "declared_values_type",
+    "decode_array",
+    "decode_bytes",
+    "decode_column",
+    "decode_dataframe",
+    "decode_dimension",
+    "decode_index",
+    "decode_multimap",
+    "decode_ndarray",
+    "decode_pbseries",
+    "decode_scalar",
+    "decode_series",
+    "decode_times",
+    "decode_timeseries",
+    "decode_timestamp",
+    "encode_array",
+    "encode_bytes",
+    "encode_dataframe",
+    "encode_datetime64",
+    "encode_dimension",
+    "encode_empty_multimap",
+    "encode_error",
+    "encode_floats",
+    "encode_index",
+    "encode_list",
+    "encode_multimap",
+    "encode_ndarray",
+    "encode_none",
+    "encode_results",
+    "encode_scalar",
+    "encode_series",
+    "encode_timestamp",
+    "ensure_consistent_objs",
+    "extract_union_value",
+    "flatten",
+    "get_encoder",
+    "get_scalar_type",
+    "get_series_value_type",
+    "group_pairs",
+    "infer_array_type",
+    "infer_map_type",
+    "infer_scalar_type",
+    "ints_as_floats",
+    "is_bytes",
+    "is_datetime_level",
+    "is_dst",
+    "is_missing",
+    "is_nan",
+    "is_null",
+    "is_ordered_multimap",
+    "is_single_output",
+    "is_timeseries",
+    "is_timestamp",
+    "null_positions",
+    "numpy_scalar_type",
+    "obj_map_to_value_map",
+    "obj_to_value",
+    "present_objs",
+    "read_scalar_type",
+    "timedelta_hint",
+    "timestamp_items_bytes",
+    "tsobj_scalar_type",
+    "type_words",
+    "untyped_values_type",
+    "utc_datetime",
+    "utc_timestamp",
+    "value_data_type",
+    "value_map_to_obj_map",
+    "value_to_obj",
+    "varint_columns",
+]
+
 
 # The encoder logs under one name, whichever of its modules logs
 log = logging.getLogger("bridge_core.encoder")
@@ -139,7 +254,9 @@ DEFAULT_OUTPUT_KEY = ""
 # A brick's results and inputs
 
 
-def encode_results(results, dt_map):
+def encode_results(results: Any, dt_map: Mapping[str, tspb.DataType] | None) -> wtpb.ValueMap:
+    """Encodes what a brick returns as its outputs: a tuple's values by position, a dict's by name
+    when the brick declares several outputs, and any other result as its one output."""
     # TODO distinguish between returning a series and returning multiple outputs
     if isinstance(results, tuple):
         # Should we require for a typing.Tuple annotation in this case?
@@ -155,12 +272,15 @@ def encode_results(results, dt_map):
     return vmap
 
 
-def is_single_output(dt_map):
+def is_single_output(dt_map: Mapping[str, tspb.DataType] | None) -> bool:
     """Whether the function declares one output, such as -> dict[str, float]"""
     return dt_map is not None and list(dt_map) == [DEFAULT_OUTPUT_KEY]
 
 
-def obj_map_to_value_map(obj_map, dt_map):
+def obj_map_to_value_map(
+    obj_map: Mapping[str, Any], dt_map: Mapping[str, tspb.DataType] | None
+) -> wtpb.ValueMap:
+    """Encodes named values as a ValueMap, each as the type dt_map declares for its name."""
     outitems = []
     for k, obj in obj_map.items():
         dt = None
@@ -172,14 +292,17 @@ def obj_map_to_value_map(obj_map, dt_map):
             value, dt = obj_to_value(obj, dt)
         except (CannotConvertObject, UnexpectedObjectType) as e:
             # Name the output, since the brick's code doesn't show which one failed
-            what = "the result" if k == DEFAULT_OUTPUT_KEY else "output %r" % k
-            raise type(e)("Cannot send %s: %s" % (what, e)) from e
+            what = "the result" if k == DEFAULT_OUTPUT_KEY else f"output {k!r}"
+            raise type(e)(f"Cannot send {what}: {e}") from e
         outitems.append(wtpb.NamedValue(name=k, value=value))
     vmap = wtpb.ValueMap(items=outitems)
     return vmap
 
 
-def value_map_to_obj_map(vmap: wtpb.ValueMap, dt_map):
+def value_map_to_obj_map(
+    vmap: wtpb.ValueMap, dt_map: Mapping[str, tspb.DataType] | None
+) -> dict[str, Any]:
+    """Decodes a ValueMap's named values, each as the type dt_map declares for its name."""
     out = {}
     for kv in vmap.items:
         k, v = (kv.name, kv.value)
@@ -193,7 +316,8 @@ def value_map_to_obj_map(vmap: wtpb.ValueMap, dt_map):
 # Decoding: the decoder for each kind of wire value
 
 
-def value_to_obj(value: wtpb.Value, data_type: tspb.DataType = None):
+def value_to_obj(value: wtpb.Value | None, data_type: tspb.DataType | None = None) -> Any:
+    """Decodes a wire value as what a brick that declares data_type receives."""
     if value is None or value.ByteSize() == 0:
         return None
     if data_type is None:
@@ -213,7 +337,9 @@ def value_to_obj(value: wtpb.Value, data_type: tspb.DataType = None):
     raise CannotConvertValue(value)
 
 
-def extract_union_value(obj, field="union", recursive=True):
+def extract_union_value(obj: Any, field: str = "union", recursive: bool = True) -> Any:
+    """The value a protobuf message holds in its oneof field, down through nested oneofs when
+    recursive, or obj itself when it has no such field."""
     try:
         field_name = obj.WhichOneof(field)
     except ValueError:
@@ -231,20 +357,21 @@ TYPE_TO_ENCODER = {
     list: encode_list,
     set: encode_list,
     tuple: encode_list,
-    typing.List: encode_list,
+    typing.List: encode_list,  # noqa: UP006 (a key, as an annotation may name it)
     pandas.Series: encode_series,
     pandas.DataFrame: encode_dataframe,
     numpy.ndarray: encode_ndarray,
     dict: encode_multimap,
     collections.OrderedDict: encode_multimap,
-    typing.Dict: encode_multimap,
+    typing.Dict: encode_multimap,  # noqa: UP006 (a key, as an annotation may name it)
     typing.Mapping: encode_multimap,
     Exception: encode_error,
     wtpb.Error: encode_error,
 }
 
 
-def get_encoder(obj):
+def get_encoder(obj: Any) -> Callable[..., tuple[wtpb.Value | None, tspb.DataType]] | None:
+    """The encoder for a value, by its type, or None for a value the wire has no type for."""
     # A missing value, such as the NaT of a time that pandas gives for the latest of no times,
     # goes as None does
     if is_null(obj):
@@ -261,7 +388,9 @@ def get_encoder(obj):
     return TYPE_TO_ENCODER.get(type(obj))
 
 
-def obj_to_value(obj, expected_dt=None, what=None) -> typing.Tuple[wtpb.Value, tspb.DataType]:
+def obj_to_value(
+    obj: Any, expected_dt: tspb.DataType | None = None, what: str | None = None
+) -> tuple[wtpb.Value, tspb.DataType]:
     """obj as a wire value, with its type: the one declared, expected_dt, when obj fits it. what names obj
     in the error when it doesn't fit, such as "the default of x"; without it, obj is the brick's result."""
     encoder = get_encoder(obj)
@@ -276,7 +405,11 @@ def obj_to_value(obj, expected_dt=None, what=None) -> typing.Tuple[wtpb.Value, t
     return v, dt
 
 
-def _encode(encoder, obj, expected_dt):
+def _encode(
+    encoder: Callable[..., tuple[wtpb.Value | None, tspb.DataType]],
+    obj: Any,
+    expected_dt: tspb.DataType | None,
+) -> tuple[wtpb.Value | None, tspb.DataType]:
     """obj encoded by encoder, with the type and the value it infers"""
     try:
         if encoder is encode_multimap:
@@ -291,7 +424,9 @@ def _encode(encoder, obj, expected_dt):
         raise CannotConvertObject(UNDECODED_TEXT) from e
 
 
-def _check_declared(obj, dt, expected_dt, what):
+def _check_declared(
+    obj: Any, dt: tspb.DataType, expected_dt: tspb.DataType, what: str | None
+) -> None:
     """Raises UnexpectedObjectType when obj, of the inferred type dt, can't go where expected_dt
     is declared"""
     if compatible_kinds(dt, expected_dt) and compatible_data_types(
@@ -307,7 +442,9 @@ def _check_declared(obj, dt, expected_dt, what):
     raise UnexpectedObjectType(text % words)
 
 
-def _as_declared_floats(obj, v, dt, expected_dt):
+def _as_declared_floats(
+    obj: Any, v: wtpb.Value | None, dt: tspb.DataType, expected_dt: tspb.DataType
+) -> wtpb.Value | None:
     """The wire value v of obj, with its ints as floats where expected_dt declares floats"""
     if (
         expected_dt.WhichOneof("union") == "scalar"

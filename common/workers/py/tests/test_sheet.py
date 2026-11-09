@@ -23,9 +23,32 @@ import zipfile
 
 import pytest
 
-from bridge_core.analysis import AnalysisError, analyze_sheet, csvbook, formula, read_sheet, sheet, sheet_tables, to_json, xlsx
+from bridge_core.analysis import (
+    AnalysisError,
+    analyze_sheet,
+    csvbook,
+    formula,
+    read_sheet,
+    sheet,
+    sheet_tables,
+    to_json,
+    xlsx,
+)
 from bridge_core.analysis.__main__ import main
-from workbooks import DATE, DATETIME, ISO_DATE, PERCENT, REL, TIME, F, Sheet, Styled, rels_xml, sales, workbook
+from workbooks import (
+    DATE,
+    DATETIME,
+    ISO_DATE,
+    PERCENT,
+    REL,
+    TIME,
+    F,
+    Sheet,
+    Styled,
+    rels_xml,
+    sales,
+    workbook,
+)
 
 HERE = pathlib.Path(__file__).resolve().parent
 SAMPLE = HERE / "analysis" / "workbooks" / "sales.xlsx"
@@ -368,6 +391,25 @@ def test_elapsed_hours_keep_their_whole_days():
     }
     assert xlsx.format_meaning(46, None) is None and xlsx.format_meaning(21, None) == "time"
 
+
+def test_elapsed_codes_with_doubled_letters_keep_their_whole_days():
+    # [hh]:mm, [mm]:ss and [ss] count past a day too, as [h] does, so 1.25 days isn't 06:00:00
+    for code in ("[hh]:mm:ss", "[hh]:mm", "[HH]:MM", "[mm]:ss", "[mm]:ss.0", "[ss]", "[m]", "[Red][hh]:mm"):
+        assert xlsx.format_meaning(200, code) is None, code
+    assert xlsx.format_meaning(200, "hh:mm") == "time" and xlsx.format_meaning(200, "mm:ss") == "time"
+    openpyxl = pytest.importorskip("openpyxl")
+    book = openpyxl.Workbook()
+    hours = book.active
+    hours.title = "Hours"
+    hours.append(["Task", "Spent", "Laps"])
+    hours.append(["Build", 1.25, 0.5])
+    hours["B2"].number_format = "[hh]:mm:ss"
+    hours["C2"].number_format = "[mm]:ss"
+    out = io.BytesIO()
+    book.save(out)
+    cells = {c["cell"]: (c["type"], c["value"]) for c in read_sheet("hours.xlsx", out.getvalue(), ["Hours!B2:C2"])["cells"]}
+    assert cells == {"Hours!B2": ("number", 1.25), "Hours!C2": ("number", 0.5)}
+
 def test_inputs_have_labels_choices_and_names():
     lists = {"A1": "Low", "A2": "Mid", "A3": "High"}
     cells = {
@@ -701,6 +743,15 @@ def test_a_csv_file_reads_as_a_workbook_with_one_table():
         (b"a;b\n1,5;1.200\n2.25;3\n", "a,b\n1.5,1.200\n2.25,3\n"),
         # A comma parts the values of a file without semicolons, so a quoted 1,5 is text
         (b'a,b\n"1,5",1.200\n', 'a,b\n"1,5",1.2\n'),
+        # but a comma may group thousands, as Excel saves a number it shows as 1,234.50
+        (b'a,b,c\n"1,234.50","12,000",1\n"-987.5","1,000,000","1,2345"\n', "a,b,c\n1234.5,12000,1\n-987.5,1000000,\"1,2345\"\n"),
+        (b'a,b\n"01,234",5\n', 'a,b\n"01,234",5\n'),
+        # With tabs, only in a column whose values show a decimal point
+        (b"a\tb\tc\n1,234.50\t1,234\t1,234\n7\t2.5\tx\n", 'a,b,c\n1234.5,1234,"1,234"\n7,2.5,x\n'),
+        # A first line sep= names the delimiter and isn't a row
+        (b"sep=;\na;b\n1;2,5\n", "a,b\n1,2.5\n"),
+        (b"\xef\xbb\xbfSEP=,\r\na,b\r\n1,2\r\n", "a,b\n1,2\n"),
+        (b"sep=|\na|b\n1|2\n", "a,b\n1,2\n"),
     ],
 )
 def test_a_csv_file_is_read_as_its_delimiter_and_values_say(data, text):
@@ -710,7 +761,7 @@ def test_a_csv_file_is_read_as_its_delimiter_and_values_say(data, text):
 
 def test_a_semicolon_csv_reads_thousands_grouped_by_dots():
     # As Excel saves "CSV (semicolon)" in a German, French, Italian or Spanish locale
-    data = "Datum;Umsatz;Menge\n2024-01-02;1.234,56;1.200\n2024-01-03;987,10;950\n2024-01-04;2.000,00;1.050\n".encode()
+    data = b"Datum;Umsatz;Menge\n2024-01-02;1.234,56;1.200\n2024-01-03;987,10;950\n2024-01-04;2.000,00;1.050\n"
     [found] = sheet_tables("umsatz.csv", data)
     assert found["text"] == "Datum,Umsatz,Menge\n2024-01-02,1234.56,1200\n2024-01-03,987.1,950\n2024-01-04,2000.0,1050\n"
     [table] = analyse(data, "umsatz.csv")["tables"]

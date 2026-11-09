@@ -1,9 +1,13 @@
 """What a Python expression's value is, as far as the code tells without running it: a literal's
 value, and whether an expression gives a data frame or series, or a figure."""
+
+from __future__ import annotations
+
 import ast
 import datetime
 import json
 import math
+from typing import Any
 
 from bridge_core.analysis.candidates import is_date
 from bridge_core.analysis.names import root
@@ -30,7 +34,7 @@ class ValuesMixin:
     """The Walker's reading of values. It reads the names the code has bound so far, from the
     Walker's program, and resolves imports with the Walker's resolve."""
 
-    def literal(self, node):
+    def literal(self, node: ast.expr) -> tuple[Any, str] | None:
         """A literal's value as JSON and its type's name, or None for code that isn't one. Dates
         built from literals are ISO strings."""
         try:
@@ -41,7 +45,7 @@ class ValuesMixin:
             return None
         return value, value_type
 
-    def _literal(self, node):
+    def _literal(self, node: ast.expr) -> tuple[Any, str]:
         if isinstance(node, ast.Constant):
             value = node.value
             if isinstance(value, bool):
@@ -80,7 +84,7 @@ class ValuesMixin:
                     return text, "date" if ISO_DATE.match(text) else "datetime"
         raise ValueError("not a literal")
 
-    def frame_valued(self, node):
+    def frame_valued(self, node: ast.expr) -> bool:
         """Whether an expression gives a pandas data frame or series, as far as can be told."""
         if isinstance(node, ast.Name):
             return node.id in self.p.frames
@@ -109,7 +113,7 @@ class ValuesMixin:
             return False
         return self.frame_valued(func.value)
 
-    def grouped(self, node):
+    def grouped(self, node: ast.expr) -> bool:
         """Whether a reduction's receiver is a frame grouped, resampled or windowed first, as in
         df.groupby("k").sum(), which gives a frame."""
         while isinstance(node, (ast.Attribute, ast.Subscript, ast.Call)):
@@ -118,7 +122,7 @@ class ValuesMixin:
             node = node.func if isinstance(node, ast.Call) else node.value
         return False
 
-    def figure_valued(self, node):
+    def figure_valued(self, node: ast.expr) -> bool:
         """Whether an expression gives a figure, axes or chart: a figure's, a chart's or an axes'
         call, or a method of one."""
         if not isinstance(node, ast.Call):

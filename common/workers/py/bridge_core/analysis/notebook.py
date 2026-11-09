@@ -1,10 +1,14 @@
 """Reads a Jupyter notebook's JSON as nbformat 4 writes it, with no nbformat package: its kernel,
 its cells, the Markdown headings above them, and their saved outputs, without image or HTML bytes."""
+
+from __future__ import annotations
+
 import base64
 import binascii
 import hashlib
 import json
 import re
+from typing import Any
 
 MAX_SIZE = 20 * 1024 * 1024
 # The most of each saved text the result keeps, in UTF-8 bytes
@@ -25,19 +29,30 @@ class NotebookError(ValueError):
 
 
 class Cell:
-    def __init__(self, id, kind, source, execution_count, tags, outputs):
+    """A notebook's cell: its id, kind, source, execution count, tags and saved outputs, and the
+    Markdown heading above it."""
+
+    def __init__(
+        self,
+        id: str,
+        kind: str,
+        source: str,
+        execution_count: int | None,
+        tags: list[str],
+        outputs: list[dict[str, Any]],
+    ):
         self.id = id
         self.kind = kind
         self.source = source
         self.execution_count = execution_count
         self.tags = tags
         self.outputs = outputs
-        self.heading = None
+        self.heading: str | None = None
         # Whether its saved result, its last expression's, is an HTML table, as a data frame's is
         self.shows_table = False
 
 
-def read(filename, data):
+def read(filename: str, data: bytes) -> tuple[dict[str, Any], list[Cell]]:
     """The notebook's source description and its cells. Raises NotebookError for a file that isn't
     an nbformat 4 notebook with a Python kernel, or that is over MAX_SIZE."""
     notebook = load(filename, data)
@@ -58,8 +73,9 @@ def read(filename, data):
             f"in {kernel['language']}, and only Python notebooks can be read"
         )
 
+    ids: set[str]
     cells, ids = [], set()
-    heading = None
+    heading: str | None = None
     for n, raw in enumerate(notebook.get("cells", []), start=1):
         if not isinstance(raw, dict):
             raise NotebookError(f"{filename} isn't a notebook: its cell {n} isn't an object")
@@ -92,7 +108,7 @@ def read(filename, data):
     return source, cells
 
 
-def load(filename, data):
+def load(filename: str, data: bytes) -> dict[str, Any]:
     """The notebook's JSON, a dict, in any nbformat. Raises NotebookError for a file that isn't a
     JSON object, or that is over MAX_SIZE."""
     if len(data) > MAX_SIZE:
@@ -112,7 +128,7 @@ def load(filename, data):
     return notebook
 
 
-def cell_id(raw, n, ids):
+def cell_id(raw: dict[str, Any], n: int, ids: set[str]) -> str:
     """The n-th cell's id, from 1: its own, or cell-<n> when it has none or an earlier cell has it.
     `ids` holds the ids given so far."""
     id = raw.get("id")
@@ -122,7 +138,7 @@ def cell_id(raw, n, ids):
     return id
 
 
-def sources(notebook):
+def sources(notebook: dict[str, Any]) -> list[tuple[str, str, str]]:
     """Every cell's id, kind and source, in any nbformat and for any kernel, with the analysis's ids.
     nbformat 3 keeps its cells in worksheets, a code cell's source in `input`, and its headings in
     cells of their own, which are Markdown here."""
@@ -132,6 +148,7 @@ def sources(notebook):
         cells = [c for w in sheets if isinstance(w, dict) and isinstance(w.get("cells"), list) for c in w["cells"]]
     else:
         cells = notebook.get("cells") if isinstance(notebook.get("cells"), list) else []
+    ids: set[str]
     found, ids = [], set()
     for n, raw in enumerate(cells, start=1):
         if not isinstance(raw, dict):
@@ -145,13 +162,13 @@ def sources(notebook):
     return found
 
 
-def line_count(source):
+def line_count(source: str) -> int:
     """How many lines a cell's source has, not counting the empty one after a final newline."""
     lines = source.split("\n")
     return len(lines) - 1 if len(lines) > 1 and lines[-1] == "" else len(lines)
 
 
-def nests_too_deep(content):
+def nests_too_deep(content: str) -> bool:
     """Whether JSON nests arrays and objects more than MAX_NESTING deep, found without parsing it."""
     depth = 0
     for match in JSON_TOKENS.finditer(content):
@@ -165,13 +182,15 @@ def nests_too_deep(content):
     return False
 
 
-def read_kernel(metadata):
+def read_kernel(metadata: dict[str, Any]) -> dict[str, str | None] | None:
+    """The kernel the notebook's metadata names, from its kernelspec and language_info: its name,
+    display name, language and language version, each None when not given, or None when it has neither."""
     spec = metadata.get("kernelspec") if isinstance(metadata.get("kernelspec"), dict) else {}
     info = metadata.get("language_info") if isinstance(metadata.get("language_info"), dict) else {}
     if not spec and not info:
         return None
 
-    def string(value):
+    def string(value: Any) -> str | None:
         return value if isinstance(value, str) and value else None
 
     return {
@@ -182,7 +201,7 @@ def read_kernel(metadata):
     }
 
 
-def text(source):
+def text(source: Any) -> str:
     """A source or text field, which nbformat stores as a string or a list of lines."""
     if isinstance(source, str):
         return source
@@ -191,7 +210,7 @@ def text(source):
     return ""
 
 
-def headings(markdown):
+def headings(markdown: str) -> list[str]:
     """The headings in a Markdown cell, in order: ATX (`# Title`) and setext (a line underlined with
     = or -), outside fenced code."""
     found, fence, previous = [], None, ""
@@ -219,7 +238,7 @@ def headings(markdown):
     return found
 
 
-def read_outputs(outputs):
+def read_outputs(outputs: Any) -> list[dict[str, Any]]:
     """A code cell's saved outputs: stream text, text/plain, an error's name and value, and the type,
     size and SHA-256 of each other MIME type's data, with at most MAX_TEXT of each text."""
     result = []
@@ -239,7 +258,8 @@ def read_outputs(outputs):
     return result
 
 
-def saved(kind, name, value, data):
+def saved(kind: str, name: Any, value: str | None, data: list[dict[str, Any]]) -> dict[str, Any]:
+    """A saved output's entry, its text cut to at most MAX_TEXT, with `truncated` saying whether it was."""
     truncated = False
     if value is not None:
         encoded = value.encode("utf-8", "surrogatepass")
@@ -248,7 +268,7 @@ def saved(kind, name, value, data):
     return {"kind": kind, "name": name if isinstance(name, str) else None, "text": value, "truncated": truncated, "data": data}
 
 
-def describe(mime, value):
+def describe(mime: str, value: Any) -> dict[str, Any]:
     """A MIME type's data by its size and SHA-256: of the JSON with sorted keys and no spaces for a
     JSON type, of the decoded bytes for a binary type, which nbformat stores in base64, and of the
     UTF-8 text otherwise."""
@@ -264,5 +284,6 @@ def describe(mime, value):
     return {"mime": mime, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
-def is_binary(mime):
+def is_binary(mime: str) -> bool:
+    """Whether a MIME type's data is binary, which nbformat stores in base64."""
     return (mime.startswith("image/") and not mime.endswith("+xml")) or mime in ("application/pdf", "application/octet-stream")

@@ -55,6 +55,11 @@ import {
 import type { DefaultAppearance } from '../../appearance/Appearance.types.ts';
 import { AppearanceProvider } from '../../appearance/AppearanceProvider.tsx';
 import { BackendProvider } from '../../backend/BackendProvider.tsx';
+import {
+  blurWhenDisabled,
+  focusFromKeyboard,
+  stopBlurring,
+} from '../../hooks/useBusyFocus.testing.ts';
 import { fakeBackend, type FakePorts } from '../../backend/fake-backend.ts';
 import useOverlayStore from '../../hooks/useOverlayStore.ts';
 import { ShellSlotsProvider } from '../../layouts/main-layout/ShellSlots.tsx';
@@ -331,6 +336,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopBlurring();
   act(() => root.unmount());
   container.remove();
   document.body.innerHTML = '';
@@ -587,6 +593,73 @@ describe('Import from a repo or folder', () => {
     expect(text).toContain("Couldn't open github.com/ada/gone");
     expect(text).toContain("There's no public repo github.com/ada/gone.");
     expect(held()).toBeNull();
+  });
+
+  it('says the read as it starts, keeps the focus on Cancel while it reads, and gives it back to Open the repo where it fails', async () => {
+    const sources = fakeSources();
+    let fail = () => {};
+    sources.readRepo.mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(new Error('The network is down'));
+        })
+    );
+    await render('/', { bundles: fakeBundles(), sources });
+    await addSource();
+    const status = byTestId('source-reading-status')!;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toBe('');
+
+    await type(byTestId<HTMLInputElement>('source-repo')!, 'github.com/ada/dagboards');
+    const open = byTestId('source-open-repo')!;
+    act(() => open.focus());
+    await click(open);
+    expect(status.isConnected).toBe(true);
+    expect(status.textContent).toBe('Reading github.com/ada/dagboards…');
+    // The form went as the read started: the focus is on Cancel, not on the page
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(byTestId('source-cancel'))
+    );
+
+    await act(async () => fail());
+    await settle();
+    expect(document.querySelector('.mantine-Modal-content')!.textContent).toContain(
+      "Couldn't open github.com/ada/dagboards"
+    );
+    expect(status.textContent).toBe('');
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(byTestId('source-open-repo'))
+    );
+  });
+
+  it('Cancel stops waiting for a read, goes back to the form with the focus on the button that started it, and opens nothing', async () => {
+    const bundles = fakeBundles();
+    const sources = fakeSources();
+    let finish = () => {};
+    sources.pickFolder.mockImplementation(
+      () => new Promise((resolve) => (finish = () => resolve(READ)))
+    );
+    await render('/', { bundles, sources });
+    await addSource();
+    const folder = byTestId('source-folder')!;
+    act(() => folder.focus());
+    await click(folder);
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(byTestId('source-cancel'))
+    );
+
+    await click(byTestId('source-cancel')!);
+    expect(byTestId('source-repo')).not.toBeNull();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(byTestId('source-folder'))
+    );
+
+    // The read's answer, once it comes, is dropped
+    await act(async () => finish());
+    await settle();
+    expect(bundles.preview).not.toHaveBeenCalled();
+    expect(held()).toBeNull();
+    expect(byTestId('source-repo')).not.toBeNull();
   });
 
   it("trusting it imports it with its origin, which the dagboards' sources record", async () => {
@@ -1082,6 +1155,37 @@ describe('Update', () => {
       "didn't come from outside the app"
     );
     expect(titles()).toContain('Review and trust github.com/ada/dagboards');
+  });
+
+  it('gives Trust and update back the focus that the browser took from it where the update fails', async () => {
+    const bundles = updatingBundles();
+    await render('/', { bundles, sources: fakeSources(UPDATED) });
+    await update(0);
+    let fail = () => {};
+    bundles.update.mockImplementationOnce(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          fail = () =>
+            reject(
+              errorResponse({
+                code: Code.NOT_FOUND,
+                message: 'the dagboard "rates" didn\'t come from outside the app',
+                details: [],
+              })
+            );
+        })
+    );
+    const blurred = blurWhenDisabled();
+    const trust = button('Trust and update')!;
+    focusFromKeyboard(trust);
+    await click(trust);
+    expect(blurred()).toBe(1);
+    expect(document.activeElement).toBe(document.body);
+
+    await act(async () => fail());
+    await settle();
+    expect(document.body.textContent).toContain("It wasn't trusted");
+    expect(document.activeElement).toBe(trust);
   });
 
   it('says when the source changed none of its files, and records the commit it is at once the user agrees', async () => {

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import {
   Button,
   Group,
@@ -36,7 +36,8 @@ const FIELD = { flex: '1 1 auto' };
  * The Share dialog's PDF tab: a PDF of the dagboard as the screen shows it, on the
  * paper and in the orientation picked here, the locale's paper in landscape at first, which
  * `onSave` asks for; `onReport`, which lays the dagboard out as its report and prints that; or
- * `onEditReport`, which opens the report's layout to edit, its Page Setup included.
+ * `onEditReport`, which opens the report's layout to edit, its Page Setup included, where edit
+ * mode can be turned on.
  */
 export function PdfDialog({
   onSave,
@@ -45,13 +46,14 @@ export function PdfDialog({
 }: {
   onSave: (request: ScreenPrintRequest) => void;
   onReport: () => void;
-  onEditReport: () => void;
+  onEditReport?: () => void;
 }) {
   const [paper, setPaper] = useState<ReportModePaperSize>(() =>
     localePaper(reportLocale())
   );
   const [orientation, setOrientation] =
     useState<ReportModeOrientation>('Landscape');
+  const orientationId = useId();
 
   return (
     <Stack data-tour="pdf-dialog">
@@ -73,8 +75,14 @@ export function PdfDialog({
           }
           data-tour="pdf-dialog-paper"
         />
-        <Input.Wrapper style={FIELD} label={t('Orientation')}>
+        <Input.Wrapper
+          id={orientationId}
+          style={FIELD}
+          label={t('Orientation')}
+        >
           <SegmentedControl
+            // Named by the wrapper's label, whose for= names no element of it
+            aria-labelledby={`${orientationId}-label`}
             fullWidth
             data={[...REPORT_ORIENTATIONS].reverse().map((value) => ({
               value,
@@ -96,13 +104,15 @@ export function PdfDialog({
           >
             {t('Lay out as a report')}
           </Button>
-          <Button
-            variant="subtle"
-            onClick={onEditReport}
-            data-tour="pdf-dialog-edit-report"
-          >
-            {t('Edit report layout')}
-          </Button>
+          {onEditReport && (
+            <Button
+              variant="subtle"
+              onClick={onEditReport}
+              data-tour="pdf-dialog-edit-report"
+            >
+              {t('Edit report layout')}
+            </Button>
+          )}
         </Group>
         <Button
           leftSection={<CustomIcon icon="tabler:file-type-pdf" size="sm" />}

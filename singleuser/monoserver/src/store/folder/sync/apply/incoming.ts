@@ -34,7 +34,7 @@ export function incomingOf(plan: ReadonlyMap<string, Outcome>): { pulls: string[
 }
 
 /** The widget types taken, each by its package's name, and those packages' types, by name. */
-export interface WidgetsKept {
+interface WidgetsKept {
   types: Map<string, string>;
   names: Map<string, string>;
 }

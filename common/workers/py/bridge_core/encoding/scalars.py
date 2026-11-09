@@ -3,9 +3,12 @@
 Times and bytes are encoded here one by one for every kind of value: the arrays, dicts and
 index levels that hold them call encode_timestamp and encode_bytes too."""
 
+from __future__ import annotations
+
 import datetime
 import math
 import time
+from typing import Any
 
 import numpy
 import pandas
@@ -21,7 +24,8 @@ LOCAL_TZ_ADJUST = pandas.Timedelta(time.altzone if is_dst else time.timezone, "s
 ASSUME_LOCAL_TZ = True
 
 
-def encode_none(obj):
+def encode_none(obj: Any) -> tuple[wtpb.Value, tspb.DataType]:
+    """Encodes a missing value, such as None or NaN, as the wire's none."""
     if not is_null(obj):
         raise Exception("None value expected")
     v = wtpb.Value(none=wtpb.google_dot_protobuf_dot_empty__pb2.Empty())
@@ -29,7 +33,8 @@ def encode_none(obj):
     return v, dt
 
 
-def encode_scalar(obj):
+def encode_scalar(obj: Any) -> tuple[wtpb.Value, tspb.DataType]:
+    """Encodes one value, such as a number, a text, a time or a file's bytes, as a Scalar."""
     st = infer_scalar_type(obj)
     if st is None:
         raise CannotConvertObject(obj)
@@ -52,7 +57,7 @@ def encode_scalar(obj):
     return v, dt
 
 
-def decode_scalar(v, scalar_type):
+def decode_scalar(v: Any, scalar_type: int | None) -> Any:
     """The value that a Scalar's field holds, v, as a brick that declares scalar_type gets it"""
     if isinstance(v, wtpb.google_dot_protobuf_dot_timestamp__pb2.Timestamp):
         return decode_timestamp(v, scalar_type)
@@ -69,7 +74,8 @@ def decode_scalar(v, scalar_type):
     return v
 
 
-def encode_error(obj):
+def encode_error(obj: Any) -> tuple[wtpb.Value, tspb.DataType]:
+    """Encodes an exception, or a wire Error, as the wire's error."""
     dt = tspb.DataType(error=tspb.ErrorType())
     # TODOP better error info
     if isinstance(obj, Exception):
@@ -95,7 +101,7 @@ NANOSECOND_SECONDS = (
 )
 
 
-def utc_timestamp(obj, assume_local_tz=ASSUME_LOCAL_TZ):
+def utc_timestamp(obj: Any, assume_local_tz: bool = ASSUME_LOCAL_TZ) -> Any:
     """If object does not contain tz info, it assumes the timezone is UTC"""
     if isinstance(obj, pandas.Timestamp):
         if obj.tz is None and assume_local_tz:
@@ -114,7 +120,8 @@ def utc_timestamp(obj, assume_local_tz=ASSUME_LOCAL_TZ):
     return obj
 
 
-def encode_timestamp(obj):
+def encode_timestamp(obj: Any) -> wtpb.google_dot_protobuf_dot_timestamp__pb2.Timestamp:
+    """Encodes a time, a date or an epoch in seconds as a protobuf Timestamp in UTC."""
     # From the time's integer ticks in its own unit, since a float epoch holds about 16 digits,
     # and nanoseconds hold only the years 1677 to 2262, where a time in seconds or microseconds,
     # such as one of a date, holds any year. divmod floors, so the nanos stay positive before
@@ -128,13 +135,14 @@ def encode_timestamp(obj):
     return ts
 
 
-def utc_datetime(ts):
+def utc_datetime(ts: wtpb.google_dot_protobuf_dot_timestamp__pb2.Timestamp) -> datetime.datetime:
     """A datetime.datetime, which holds microseconds, from a protobuf Timestamp"""
-    epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
+    epoch = datetime.datetime(1970, 1, 1, tzinfo=datetime.UTC)
     return epoch + datetime.timedelta(seconds=ts.seconds, microseconds=ts.nanos // 1000)
 
 
-def decode_timestamp(ts, st):
+def decode_timestamp(ts: wtpb.google_dot_protobuf_dot_timestamp__pb2.Timestamp, st: int | None) -> Any:
+    """Decodes a protobuf Timestamp as the kind of time st names, such as a datetime or an epoch."""
     epoch = ts.seconds
     if ts.nanos > 0:
         epoch += ts.nanos / 10e8
@@ -166,7 +174,8 @@ NOT_A_FILE_WITH_TYPE = (
 )
 
 
-def encode_bytes(obj):
+def encode_bytes(obj: Any) -> wtpb.Any:
+    """Encodes a file with its media type, the bytes of a serialized wire Any or the Any itself."""
     if isinstance(obj, bytes):
         ab = wtpb.Any()
         try:
@@ -181,6 +190,7 @@ def encode_bytes(obj):
     raise CannotConvertObject(obj)
 
 
-def decode_bytes(obj, st):
+def decode_bytes(obj: wtpb.Any, st: int | None) -> wtpb.Any:
+    """Decodes a file's bytes as the wire Any itself, which keeps its media type."""
     # Bricks get the wire_types.Any itself, with its type_ref (such as a MIME type)
     return obj

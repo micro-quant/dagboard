@@ -29,8 +29,8 @@ export interface RuntimeHost {
   compute(request: ComputeWorkerRequest, signal: AbortSignal, files?: readonly BrickFile[], waiting?: (waits: boolean) => void): Promise<FunctionResponse>;
   /** Runs a temporary brick, from its code, where it reads `files` at `data/<path>`, calling `waiting` as compute() does. */
   computeTmpFn(request: ComputeTmpFnRequest, signal: AbortSignal, files?: readonly BrickFile[], waiting?: (waits: boolean) => void): Promise<FunctionResponse>;
-  /** Reads a temporary brick's metadata from its code. */
-  extractTmpFnMetadata(request: ExtractTmpFnMetadataRequest, signal: AbortSignal): Promise<FunctionMetadata>;
+  /** Reads a temporary brick's metadata from its code, calling `waiting` as compute() does. */
+  extractTmpFnMetadata(request: ExtractTmpFnMetadataRequest, signal: AbortSignal, waiting?: (waits: boolean) => void): Promise<FunctionMetadata>;
   /** Checks that a brick's code compiles, and rejects saying where it doesn't. */
   validateSyntax(request: ExtractTmpFnMetadataRequest, signal: AbortSignal): Promise<void>;
   /**

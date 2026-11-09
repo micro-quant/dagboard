@@ -4,4 +4,3 @@ export {
   favoriteDashboardKey,
   useUserSettingsMutations,
 } from './hooks/useUserSettingsSaver.ts';
-export { default as useUserSettingsSaver } from './hooks/useUserSettingsSaver.ts';

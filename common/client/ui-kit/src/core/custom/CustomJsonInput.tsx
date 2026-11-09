@@ -1,6 +1,6 @@
-import { t } from '@microquant/model/core/i18n/locale';
 import React, { forwardRef, useState, type ReactNode } from 'react';
 import { JsonInput } from '@mantine/core';
+import { invalidJson } from '@microquant/model/dashboards/utils/variable-error';
 
 interface CustomJsonInputProps
   extends Omit<
@@ -45,7 +45,7 @@ const CustomJsonInput = forwardRef<HTMLTextAreaElement, CustomJsonInputProps>(
         formatOnBlur
         autosize
         error={error}
-        validationError={t('Invalid JSON')}
+        validationError={invalidJson()}
         onBlur={(e) => {
           onChange(value!);
           initOnBlur && initOnBlur(e);

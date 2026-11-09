@@ -772,6 +772,89 @@
         ],
         "removed": []
       }
+    },
+    {
+      "version": "1.4.4",
+      "previous": "1.4.3",
+      "bricks": {
+        "added": [],
+        "changed": [
+          "examples/files.read_table",
+          "examples/files.read_url_table"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "version": "1.4.5",
+      "previous": "1.4.4",
+      "bricks": {
+        "added": [],
+        "changed": [
+          "examples/files.read_table",
+          "examples/files.read_url_table"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "version": "1.4.6",
+      "previous": "1.4.5",
+      "bricks": {
+        "added": [],
+        "changed": [
+          "examples/files.read_table",
+          "examples/files.read_url_table"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "version": "1.4.7",
+      "previous": "1.4.6",
+      "bricks": {
+        "added": [],
+        "changed": [
+          "brickutils/cast.series_to_df",
+          "brickutils/series.align_ts_start",
+          "brickutils/series.apply_lag",
+          "brickutils/series.filter",
+          "brickutils/series.filter_single",
+          "brickutils/series.merge",
+          "brickutils/series.multiply",
+          "brickutils/series.sub_series",
+          "examples/feeds.fama_and_french.fandf_df",
+          "examples/performance.aggregate_returns",
+          "examples/performance.cumulative_returns",
+          "examples/performance.distribution",
+          "examples/performance.drawdown",
+          "examples/performance.monthly_return_matrix",
+          "examples/performance.pct_change",
+          "examples/performance.rolling_beta",
+          "examples/performance.rolling_sharpe",
+          "examples/performance.rolling_sortino",
+          "examples/performance.rolling_volatility",
+          "examples/performance.volatility_matched_returns"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "version": "1.4.8",
+      "previous": "1.4.7",
+      "bricks": {
+        "added": [],
+        "changed": [
+          "examples/stats.average_correlation",
+          "examples/stats.correlation_history",
+          "examples/stats.correlation_significance",
+          "examples/stats.ols",
+          "examples/stats.pair_correlation",
+          "examples/stats.rolling_betas",
+          "examples/stats.seasonal_decomposition"
+        ],
+        "removed": []
+      }
     }
   ]
 }

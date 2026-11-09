@@ -3,11 +3,11 @@
 // bundles in the app's samples/: opening a sample at its link, which imports it with its snapshot
 // and lands on its dagboard's URL; a sample opened before, which keeps the user's dagboard, and its
 // ⋯'s Start over, which replaces it once confirmed, and only a sample's dagboard has; a sample
-// the index lacks, a failed download; each sample's picture, which its dagboard keeps when
-// the import writes it; the welcome's row of samples, and its and the menu's links to
-// the gallery, the site's page, which the app's router has no page of; and no request that
-// the browser keep the workspace until the tab's first save, which reaches the window once, and
-// changes nothing in a browser without persist().
+// the index lacks, a failed download, and its Try again, which keeps the focus when it fails again;
+// each sample's picture, which its dagboard keeps when the import writes it; the welcome's row of
+// samples, and its and the menu's links to the gallery, the site's page, which the app's router has
+// no page of; and no request that the browser keep the workspace until the tab's first save, which
+// reaches the window once, and changes nothing in a browser without persist().
 import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, store, typeInto, type OpenApp } from './app.tsx';
 import { create, fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { DagResultsSchema } from '@microquant/contracts/shared/dag';
@@ -225,6 +225,27 @@ describe('a sample', () => {
 
     await landsOn(router, '/dagboards/Euro rates');
     expect(await descriptions()).toEqual({ 'Euro rates': 'Euro rates, as it ships' });
+  });
+
+  it('gives the focus back to Try again when the sample fails to download again, so Enter tries once more', async () => {
+    files.delete(RATES.bundle);
+    const { text } = await openApp('/samples/euro-rates');
+    await eventually(() => expect(text()).toContain("This sample didn't open"));
+    const first = await find('button', 'Try again');
+    first.focus();
+    // Answered after the router's wait for a slow page, so it shows its loading page meanwhile
+    const answer = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (input) => {
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      return answer(input);
+    });
+
+    await click(first);
+
+    const tryAgain = () => [...document.querySelectorAll('button')].find((button) => button.textContent === 'Try again');
+    // The page that failed again is a new one, with a new button
+    await eventually(() => expect([undefined, first]).not.toContain(tryAgain()), 3000);
+    await eventually(() => expect(document.activeElement).toBe(tryAgain()), 500);
   });
 });
 

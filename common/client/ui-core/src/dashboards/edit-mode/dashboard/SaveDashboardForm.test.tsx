@@ -7,6 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import type { DefaultAppearance } from '../../../core/appearance/Appearance.types.ts';
 import { renderWithAppearance } from '../../../core/appearance/render-with-appearance.tsx';
 import {
+  blurWhenDisabled,
+  focusFromKeyboard,
+  stopBlurring,
+} from '../../../core/hooks/useBusyFocus.testing.ts';
+import {
   ShellSlotsProvider,
   type ShellSlots,
 } from '../../../core/layouts/main-layout/ShellSlots.tsx';
@@ -42,6 +47,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopBlurring();
   unmount?.();
   unmount = undefined;
 });
@@ -247,6 +253,46 @@ describe("the dagboard's save form", () => {
         [],
         true
       );
+    });
+
+    it('gives Save back the focus that the browser took from it while it asked', async () => {
+      let answer!: (there: boolean) => void;
+      const exists = vi.fn(
+        () => new Promise<boolean>((resolve) => (answer = resolve))
+      );
+      const rendered = await renderWithAppearance(
+        <ShellSlotsProvider slots={{}}>
+          <SaveDashboardForm
+            onSave={vi.fn()}
+            dashboardId="Prices"
+            org="acme"
+            bucket="shared"
+            description="Daily prices"
+            icon="tabler:chart-line"
+            tags={[]}
+            nodesById={{}}
+            name="Alpha"
+            exists={exists}
+          />
+        </ShellSlotsProvider>,
+        { defaults: DEFAULTS }
+      );
+      unmount = rendered.unmount;
+      const save = [...rendered.container.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Save'
+      )!;
+      const blurred = blurWhenDisabled();
+      focusFromKeyboard(save);
+      await act(async () => save.click());
+      expect(exists).toHaveBeenCalledTimes(1);
+      expect(blurred()).toBe(1);
+      expect(document.activeElement).toBe(document.body);
+
+      await act(async () => answer(true));
+      expect(rendered.container.textContent).toContain(
+        'A dagboard called Alpha exists already.'
+      );
+      expect(document.activeElement).toBe(save);
     });
 
     it("names the place as the edition's field for it does", async () => {

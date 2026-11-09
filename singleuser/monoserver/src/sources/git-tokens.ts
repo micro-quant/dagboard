@@ -7,6 +7,7 @@
 
 import type { HostedRepo } from '@microquant/contracts/bundles';
 import { Code, RpcError } from '@microquant/contracts/rpc';
+import type { RepoHost } from '@microquant/contracts/storage';
 import { isPublicRepo, type GitHostsOptions } from '../bundles/git-hosts.ts';
 
 /**
@@ -22,7 +23,15 @@ export async function readWithToken<T>(
 ): Promise<{ value: T; token?: string }> {
   const token = tokens(repo);
   if (hidden === true && token !== undefined) {
-    return { value: await read(token), token };
+    try {
+      return { value: await read(token), token };
+    } catch (error) {
+      // The host refused the token, as a wrong or expired one: the window offers to replace it
+      if (isRefusal(error)) {
+        throw new TokenNeeded(repo, error.message, true);
+      }
+      throw error;
+    }
   }
   try {
     // A commit the git objects keep needs no token
@@ -32,7 +41,7 @@ export async function readWithToken<T>(
       throw error;
     }
     if (hidden === true) {
-      throw new RpcError(Code.UNAUTHENTICATED, `${repo.host}/${repo.path} is a private repo: give your ${repo.host} token to read it`);
+      throw new TokenNeeded(repo, `${repo.host}/${repo.path} is a private repo: give your ${repo.host} token to read it`);
     }
     // A repo the host has no public one of, which the user's token may read, as one made private
     // since the source was added, whose record says nothing of it
@@ -42,3 +51,22 @@ export async function readWithToken<T>(
     throw error;
   }
 }
+
+/**
+ * The refusal of a private repo that the app reads only once the window gives the user's token for
+ * its host, or for the git server it's on, or a new one for a token the host refused, which names
+ * the host.
+ */
+export class TokenNeeded extends RpcError {
+  readonly host: RepoHost;
+  readonly refused: boolean;
+
+  constructor(repo: { host: RepoHost; path: string }, message: string, refused = false) {
+    super(Code.UNAUTHENTICATED, message);
+    this.host = repo.host;
+    this.refused = refused;
+  }
+}
+
+/** Whether a host refused the user's token, as a wrong or expired one. */
+export const isRefusal = (error: unknown): error is RpcError => error instanceof RpcError && error.code === Code.UNAUTHENTICATED;

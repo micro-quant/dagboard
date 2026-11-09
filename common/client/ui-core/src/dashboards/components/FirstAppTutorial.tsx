@@ -32,7 +32,7 @@ export default memo(FirstAppTutorial);
 
 /** The offer, the step to show, or the end */
 function FirstAppGuide() {
-  const { status, state, index, step, next, shown, editionHints } =
+  const { status, state, index, step, next, shown, dialog, editionHints } =
     useFirstAppProgress();
   useTryStep(status === 'running' && step?.id === 'try');
 
@@ -60,6 +60,7 @@ function FirstAppGuide() {
       fill={hint?.fill}
       part={hint && partOf(step, hint)}
       next={index < next ? next : undefined}
+      dialog={dialog}
     />
   );
 }

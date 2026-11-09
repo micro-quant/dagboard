@@ -7,7 +7,11 @@ import CustomTextInput from '@microquant/ui-kit/core/custom/CustomTextInput.tsx'
 import { useWidgetRegistry } from '../../../widgets/widgetRegistry.ts';
 import { WidgetChoice } from '../../../widgets/WidgetChoice.tsx';
 import { AskForWidget } from '../AskForWidget.tsx';
-import { matchesSearch, NoWidgetMatches } from '../WidgetPicker.tsx';
+import {
+  matchesSearch,
+  NoWidgetMatches,
+  WidgetSearchStatus,
+} from '../WidgetPicker.tsx';
 
 export function InputWidgetSelection({
   onSelect,
@@ -33,6 +37,11 @@ export function InputWidgetSelection({
         />
       </Box>
       <AskForWidget kind="input" />
+      <WidgetSearchStatus
+        kind="input"
+        search={search}
+        count={inputWidgets.length}
+      />
       {inputWidgets.length === 0 && search.trim() !== '' && (
         <NoWidgetMatches kind="input" search={search} />
       )}

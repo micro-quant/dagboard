@@ -28,6 +28,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useBackend } from '../backend/BackendProvider.tsx';
 import { rejectionMessage } from '../backend/errors.ts';
+import { useBusyFocus } from '../hooks/useBusyFocus.ts';
 import { useShellSlotsIfAny } from '../layouts/main-layout/ShellSlots.tsx';
 import { hostTokenInfo, TOKEN_DOCS } from './share-repo.ts';
 
@@ -94,6 +95,8 @@ export function HostTokenField({
   const queryClient = useQueryClient();
   const offered = hostTokens?.signIns?.find((one) => one.host === host);
   const [connecting, setConnecting] = useState(false);
+  // Connect takes back the focus the browser takes from it while it's busy, as where the sign-in fails
+  const connectRef = useBusyFocus(connecting || busy);
   const [failed, setFailed] = useState<string>();
   const [guided, setGuided] = useState(false);
   const steps = named.steps?.(reads);
@@ -191,6 +194,7 @@ export function HostTokenField({
           )}
           <Group gap="xs">
             <Button
+              ref={connectRef}
               size="xs"
               loading={connecting}
               disabled={busy}

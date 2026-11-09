@@ -5,6 +5,8 @@ import { openConfirmModal } from '@microquant/ui-kit/core/common/modals/useConfi
 
 import useLayoutStore from '../../core/hooks/useLayoutStore.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
+import { useLastingFocusChecks } from '../../core/utils/menu-focus.ts';
+import { keepFocusInToolbar } from './dashboard/toolbar-focus.ts';
 import { useSaveDashboard } from './dashboard/useSaveDashboard.tsx';
 
 /**
@@ -27,15 +29,22 @@ export function useHasUnsavedChanges(): boolean {
 function useDiscardChanges() {
   const discardChanges = useDagboardContext((s) => s.discardChanges);
   const changeCount = useDagboardContext((s) => s.changeCount);
+  const keepFocus = useLastingFocusChecks();
+
+  // The changes' Discard goes with them
+  const discard = () => {
+    discardChanges();
+    keepFocus(keepFocusInToolbar);
+  };
 
   return () => {
     if (changeCount <= 1) {
-      discardChanges();
+      discard();
       return;
     }
     openConfirmModal({
       title: t('Discard changes'),
-      onConfirm: discardChanges,
+      onConfirm: discard,
       alert: {
         title: t("This can't be undone"),
         text: t(

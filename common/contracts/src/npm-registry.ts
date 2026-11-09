@@ -114,7 +114,7 @@ export async function downloadPackage(
   if (response.status === 404) {
     throw new NpmRegistryError('missing', `${host} has no package ${asked}`);
   }
-  const document = (await body(response, host, () => response.json())) as VersionDocument;
+  const document = (await body(host, () => response.json())) as VersionDocument;
   const found = document.version;
   if (document.name !== name || typeof found !== 'string' || (version !== undefined && found !== version)) {
     throw new NpmRegistryError('unavailable', `${host} answered another package than ${asked}`);
@@ -133,7 +133,7 @@ export async function downloadPackage(
   if (download.status === 404) {
     throw new NpmRegistryError('missing', `${host} has no tarball for ${name}@${found}`);
   }
-  const file = await body(download, host, () => read(download));
+  const file = await body(host, () => read(download));
   if (file === undefined) {
     throw new NpmRegistryError('refused', `${name}@${found}'s tarball has more than the ${MAX_PACKAGE_BYTES} bytes a package may have`);
   }
@@ -198,7 +198,7 @@ async function attestations(document: VersionDocument, what: string, fetch: Fetc
     throw new NpmRegistryError('refused', `${what}'s attestations aren't on ${host}, so the app doesn't read them`);
   }
   const response = await get(fetch, url, host, { Accept: 'application/json' });
-  return response.status === 404 ? undefined : body(response, host, () => response.json());
+  return response.status === 404 ? undefined : body(host, () => response.json());
 }
 
 // The answer, a 404 included, or why there's none
@@ -216,7 +216,7 @@ async function get(fetch: Fetch, url: string, host: string, headers?: Record<str
 }
 
 // An answer's body, or why it couldn't be read
-async function body<T>(response: Response, host: string, read: () => Promise<T>): Promise<T> {
+async function body<T>(host: string, read: () => Promise<T>): Promise<T> {
   try {
     return await read();
   } catch (err) {

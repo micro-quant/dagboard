@@ -13,6 +13,7 @@ import {
   Pill,
   PillsInput,
   ScrollArea,
+  VisuallyHidden,
   useCombobox,
   type ComboboxItem,
   type ComboboxProps,
@@ -242,6 +243,12 @@ export const CustomMultiSelect = forwardRef<
       combobox.selectFirstOption();
     }, [search]);
 
+    // What the list says when the typed search finds nothing to pick or to create: a screen reader
+    // hears it from the status region below the field, as the field keeps the focus while its list
+    // changes
+    const nothingFound =
+      options.length === 0 && created !== '' && !(creatable && creatableText);
+
     return (
       <Combobox
         {...comboboxProps}
@@ -267,7 +274,6 @@ export const CustomMultiSelect = forwardRef<
                 rightSection
               ) : _value !== null && !readOnly ? (
                 <CloseButton
-                  size="sm"
                   onMouseDown={(event) => event.preventDefault()}
                   onClick={() => {
                     setValue([]);
@@ -310,7 +316,8 @@ export const CustomMultiSelect = forwardRef<
                 );
               })}
 
-              <Combobox.EventsTarget>
+              {/* A combobox, whose aria-expanded says whether its list is open */}
+              <Combobox.EventsTarget withExpandedAttribute>
                 <PillsInput.Field
                   pointer={!readOnly}
                   ref={ref}
@@ -358,7 +365,7 @@ export const CustomMultiSelect = forwardRef<
               <ScrollArea.Autosize type="scroll" mah={300}>
                 {options}
 
-                {!options.length && search.trim().length > 0 && !creatable && (
+                {nothingFound && (
                   <Combobox.Option disabled value="no-result">
                     {t('No results')}
                   </Combobox.Option>
@@ -376,6 +383,9 @@ export const CustomMultiSelect = forwardRef<
             </Combobox.Options>
           </Combobox.Dropdown>
         )}
+        <VisuallyHidden role="status" data-testid="custom-multi-select-status">
+          {nothingFound && combobox.dropdownOpened ? t('No results') : ''}
+        </VisuallyHidden>
       </Combobox>
     );
   }

@@ -1,5 +1,8 @@
 """How the scan reads literals that hide code: their value through base64, hex, zlib and the other
 decoders, as code handed to exec would get it, and the long literals that hold encoded data."""
+
+from __future__ import annotations
+
 import ast
 import base64
 import binascii
@@ -54,7 +57,7 @@ class DecodingMixin:
     """Code's reading of literals: their decoded value, for check_exec and the names' text, and the
     finding for one that holds encoded data. It reads constants with NamesMixin's literal."""
 
-    def decode(self, node, depth=0):
+    def decode(self, node: ast.AST | None, depth: int = 0) -> tuple[str | bytes, list[str]] | None:
         """A literal's value through the decoders, as (str or bytes, the decoders' names for the
         user), or None for anything else."""
         value = self.literal(node)
@@ -82,7 +85,7 @@ class DecodingMixin:
             return self.decode_text(node, depth)
         return self.decode_call(node, name, depth)
 
-    def decode_join(self, node, depth):
+    def decode_join(self, node: ast.Call, depth: int) -> tuple[str | bytes, list[str]] | None:
         """A literal's join of literals, as in `"".join([...])`, or None."""
         func = node.func
         joiner = self.literal(func.value)
@@ -92,7 +95,7 @@ class DecodingMixin:
             return None
         return joiner.join(d[0] for d in decoded), [*(s for d in decoded for s in d[1]), "joining"]
 
-    def decode_text(self, node, depth):
+    def decode_text(self, node: ast.Call, depth: int) -> tuple[str | bytes, list[str]] | None:
         """A literal's str.encode or bytes.decode, in one of TEXT_ENCODINGS, or None."""
         func = node.func
         inner = self.decode(func.value, depth + 1)
@@ -105,7 +108,7 @@ class DecodingMixin:
         except UnicodeError:
             return None
 
-    def decode_call(self, node, name, depth):
+    def decode_call(self, node: ast.Call, name: str | None, depth: int) -> tuple[str | bytes, list[str]] | None:
         """A literal through one of DECODERS, or through codecs.decode with a text encoding or one
         of CODECS, or None."""
         if not node.args or (name not in DECODERS and name != "codecs.decode"):
@@ -137,13 +140,13 @@ class DecodingMixin:
         return result, [*steps, kind] if kind else steps
 
     @staticmethod
-    def literal_int(node):
+    def literal_int(node: ast.AST | None) -> int | None:
         """An int literal's value, negative ones too, or None."""
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub) and isinstance(node.operand, ast.Constant):
             return -node.operand.value if type(node.operand.value) is int else None
         return node.value if isinstance(node, ast.Constant) and type(node.value) is int else None
 
-    def check_literal(self, node):
+    def check_literal(self, node: ast.Constant) -> None:
         """A literal that holds encoded data, which can hide code: bytes with a compressed or
         marshalled header, or a long base64 or hex text."""
         value = node.value
@@ -171,12 +174,12 @@ class DecodingMixin:
         self.add("dynamic-code", kind, node, f"Holds a {kind} literal of {len(packed)} characters, which can hide code or data")
 
 
-def is_zlib(data):
+def is_zlib(data: bytes) -> bool:
     """Whether bytes start with a zlib header."""
     return len(data) >= 2 and data[0] == 0x78 and data[1] in (0x01, 0x5E, 0x9C, 0xDA) and (data[0] * 256 + data[1]) % 31 == 0
 
 
-def inflate(data, wbits):
+def inflate(data: object, wbits: int) -> bytes | None:
     """Decompressed zlib or gzip data, or None when it's more than MAX_DECODED."""
     if not isinstance(data, bytes):
         return None

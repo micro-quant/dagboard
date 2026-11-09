@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { TreeVizWidgetProps } from './config.ts';
+import { WidgetTitleIdProvider } from '../../shared/widget-title.ts';
 import TreeWidget, { convertTableToTreeData, nodeLabel } from './widget.tsx';
 
 (
@@ -71,7 +72,10 @@ describe("the Tree's labels", () => {
 
 // Draws the widget with a table of two levels, its first node picked, and gives the page's element
 // and a way to remove it
-function drawTree(onWidgetUpdate: TreeVizWidgetProps['onWidgetUpdate'] = () => {}) {
+function drawTree(
+  onWidgetUpdate: TreeVizWidgetProps['onWidgetUpdate'] = () => {},
+  titleId?: string
+) {
   window.matchMedia ??= vi.fn((query: string) => ({
     matches: false,
     media: query,
@@ -97,19 +101,23 @@ function drawTree(onWidgetUpdate: TreeVizWidgetProps['onWidgetUpdate'] = () => {
         createElement(
           MantineEmotionProvider,
           null,
-          createElement(TreeWidget, {
-            label: '',
-            disabled: false,
-            required: false,
-            settings: { CSS: '' },
-            inputs: { '': table },
-            outputs: {
-              Selection: [{ ...table[0]!, values: ['Europe'] }] as TableType,
-              'Selected Column': 0,
-              'Selected Row': 0,
-            },
-            onWidgetUpdate,
-          })
+          createElement(
+            WidgetTitleIdProvider,
+            { value: titleId },
+            createElement(TreeWidget, {
+              label: '',
+              disabled: false,
+              required: false,
+              settings: { CSS: '' },
+              inputs: { '': table },
+              outputs: {
+                Selection: [{ ...table[0]!, values: ['Europe'] }] as TableType,
+                'Selected Column': 0,
+                'Selected Row': 0,
+              },
+              onWidgetUpdate,
+            })
+          )
         )
       )
     )
@@ -179,6 +187,22 @@ describe('the Tree widget', () => {
     const tree = container.querySelector<HTMLElement>('[data-tree-root]')!;
     expect(tree.style.overflow).toBe('auto');
     expect(tree.style.height).toBe('100%');
+    remove();
+  });
+});
+
+describe("the Tree widget's name", () => {
+  it("is the widget's title, as a tree needs a name", () => {
+    const { container, remove } = drawTree(undefined, 'widget-7-title');
+    const tree = container.querySelector('[role=tree]')!;
+    expect(tree.getAttribute('aria-labelledby')).toBe('widget-7-title');
+    remove();
+  });
+
+  it('refers to no title when the widget is drawn with none', () => {
+    const { container, remove } = drawTree();
+    const tree = container.querySelector('[role=tree]')!;
+    expect(tree.hasAttribute('aria-labelledby')).toBe(false);
     remove();
   });
 });

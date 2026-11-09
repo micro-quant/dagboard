@@ -12,10 +12,3 @@ export const LEGAL: readonly LegalDocument[] = legalDocuments('su');
 
 /** The page of the document at `path`, the site's. */
 export const legalPage = (path: string) => `/legal/${path}/`;
-
-
-/**
- * The site's Your data page, beside the documents: how to get, correct or delete one's
- * personal data, which the privacy policy links for requests about it.
- */
-export const YOUR_DATA_PAGE = legalPage('your-data');

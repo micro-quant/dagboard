@@ -1,51 +1,46 @@
-// What the parts of the workspace's bundles (workspace.ts) share: the options, the bundle as read, and the helpers each part uses.
+// What the parts of the workspace's bundles (workspace.ts) share: the options, and the BundlesContext
+// that reads and checks a bundle for export, import and updates. The helpers each part uses are in
+// context/, and this module re-exports them:
+//   bundle.ts, the bundle as read and what the workspace has before an import;
+//   hashes.ts, the hashes and pins of a source's dagboards, bricks and widgets;
+//   changes.ts, the files an update changes, and a widget's changed files;
+//   settings.ts, the user settings' browser styles and the workspace's library they name;
+//   stored.ts, the store's objects as their messages;
+//   files.ts, the dagboard and brick files an import or update writes.
 
-import { clone, create, toJson, type DescMessage, type JsonObject, type MessageShape } from '@bufbuild/protobuf';
+import { clone, create, toJson, type DescMessage, type MessageShape } from '@bufbuild/protobuf';
 import { widgetCatalog } from '@microquant/contracts/ai';
-import type {
-  BundleConflicts, BundleIds, BundleImport, BundleOrigin, BundleWidget, DagboardSource, UpdatedFile,
-} from '@microquant/contracts/bundles';
+import type { BundleConflicts, BundleImport, BundleOrigin, BundleWidget } from '@microquant/contracts/bundles';
 import { gitReference } from '@microquant/contracts/dgb';
-import type { PinnedCommit } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { widgetFileSha256s, widgetFilesSha256 } from '@microquant/contracts/widget-packages';
 import type { WidgetPackage } from '@microquant/contracts/widgets';
-import { DagboardSchema, type Dagboard } from '@microquant/contracts/shared/dagboard';
 import { FunctionInfoSchema, type FunctionInfo, type FunctionMetadata } from '@microquant/contracts/shared/faasd';
 import {
   RuntimeEnvironmentIdSchema, type RuntimeDescriptor, type RuntimeEnvironmentId, type RuntimeEnvironmentIdJson,
 } from '@microquant/contracts/shared/runtime';
-import { AppearanceSchema, UserSettingsSchema, type UserSettings } from '@microquant/contracts/shared/settings';
 import { messageOf } from '../../errors.ts';
-import { fromGatewayJson, toGatewayJson } from '../../protojson.ts';
 import type { FunctionRegistry } from '../../registry/registry.ts';
 import { PYODIDE_PYTHON, type RuntimeCatalogue } from '../../runtimes.ts';
-import type { DataFile, ObjectKey, ObjectStore } from '../../store/object-store.ts';
+import type { ObjectStore } from '../../store/object-store.ts';
 import { DAGBOARD } from '../../store/service.ts';
 import { InstalledWidgets, listed } from '../../widgets/installed.ts';
-import { unifiedDiff } from '../diff.ts';
-import { canonicalJson, compare, invalid, sha256 } from '../files.ts';
+import { compare, invalid } from '../files.ts';
 import type { GitHostsOptions } from '../git-hosts.ts';
-import {
-  APPEARANCE, bricksOf, EDITION, readBundleFiles, runtimeKey, USER_SETTINGS, widgetTypesOf, type Bundle, type BundleDagboard, type BundleFunction,
-} from '../format.ts';
-import {
-  brickPath, decode, dgbFile, isRepo, LIBRARY_STYLE, readRepo, repoBrickIds, ownWidgetFiles, WORKSPACE_LIBRARY, workspaceBrickName, type Repo,
-} from '../repo.ts';
-import {
-  changedBricks, changedWidgetFiles, changedWidgets, codeHash, dagboardSource, type SourcePin, type SourceRecord, type Sources, type WidgetHashes,
-} from '../sources.ts';
+import { APPEARANCE, bricksOf, EDITION, readBundleFiles, runtimeKey, USER_SETTINGS, type BundleFunction } from '../format.ts';
+import { brickPath, isRepo, readRepo, WORKSPACE_LIBRARY, workspaceBrickName } from '../repo.ts';
+import { codeHash, type WidgetHashes } from '../sources.ts';
+import { carried, type Existing, type ReadBundle } from './context/bundle.ts';
+import { PRIVATE } from './context/hashes.ts';
+import { settingKey } from './context/settings.ts';
+import { stored } from './context/stored.ts';
 
-/** The id the user's settings and the appearance are kept under, as ui-core saves them through backend-worker. */
-export const SETTINGS_ID = 'studio.settings';
-
-// The user settings' styles that are about this browser's copies of the work rather than the
-// user's choices: the export reminder's state. They stay with the browser, so export
-// leaves them out, and import keeps the workspace's own.
-const BROWSER_STYLES = ['exportReminder'];
-
-/** The commit of the workspace's last push to each repo, by `<host>/<path>`, which stays in the browser. */
-export const PUSHES: ObjectKey = { type: 'google.protobuf.Struct', id: 'repo.pushes' };
+export { carried, ids, type ReadBundle } from './context/bundle.ts';
+export { type Change, widgetChanges, widgetTexts } from './context/changes.ts';
+export { dgbText, topModules, withRuntime } from './context/files.ts';
+export { dagboardHash, pick, pinOf, sourceHashes, sourceOf, widgetsOf, workspaceBricks } from './context/hashes.ts';
+export { libraryStyle, SETTINGS_ID, settingKey, withBrowserStyles, withLibrary } from './context/settings.ts';
+export { any, PUSHES, stored } from './context/stored.ts';
 
 export interface WorkspaceBundlesOptions {
   store: ObjectStore;
@@ -88,26 +83,6 @@ export interface ImportOptions {
    * origin of a source the user added. The import records it as the source of each dagboard it writes.
    */
   source?: string | BundleOrigin;
-}
-
-// A bundle as read, in either format, with a repo's library, its files, a backup's sources, and a
-// repo's widget packages, the git libraries' commits its lock pins, and the pack of those it carries
-export type ReadBundle = Bundle & {
-  library?: string; files: Map<string, Uint8Array>; backup: boolean; sources: Sources; widgets: Repo['widgets']; commits: PinnedCommit[]; pack?: Uint8Array;
-  environment?: string;
-};
-
-/** The commits a bundle carries the git objects of, `<repo>@<commit>`, each with its tree. */
-export const carried = ({ commits, pack }: Pick<ReadBundle, 'commits' | 'pack'>): (PinnedCommit & { tree: string })[] =>
-  pack === undefined ? [] : commits.filter((pin): pin is PinnedCommit & { tree: string } => pin.tree !== undefined);
-
-// The ids the workspace has, before an import. Settings are by settingKey, and widget packages by name.
-interface Existing {
-  dagboards: Set<string>;
-  functions: Set<string>;
-  data: Set<string>;
-  settings: Set<string>;
-  widgets: Set<string>;
 }
 
 /** What the parts of WorkspaceBundles share: the stores they work on, and the reading and checking that export, import and updates all do. */
@@ -303,193 +278,3 @@ export class BundlesContext {
     };
   }
 }
-
-export const ids = (): BundleIds => ({ dagboards: [], functions: [], data: [], settings: [] });
-
-// A temporary brick's id, `_private/<name>`
-export const PRIVATE = /^_private\/[^/]+$/;
-
-/** The names of the workspace's bricks a dagboard uses, `<name>` of `_private/<name>`. */
-export const workspaceBricks = (dagboard: Dagboard): string[] => bricksOf(dagboard).filter((id) => PRIVATE.test(id)).map((id) => id.slice('_private/'.length));
-
-/** The hashes of the bricks named, those `hashes` has. */
-export const pick = (hashes: ReadonlyMap<string, string>, names: string[]): Record<string, string> =>
-  Object.fromEntries(names.filter((name) => hashes.has(name)).sort(compare).map((name) => [name, hashes.get(name)!]));
-
-/** A record's `widgets` and `widgetFiles`: the hashes of the installed widgets the dagboard uses, and of their files, by type, as `hashes` gives them, or nothing when it uses none. */
-export function widgetsOf(hashes: ReadonlyMap<string, WidgetHashes>, dagboard: Dagboard): Pick<SourceRecord, 'widgets' | 'widgetFiles'> {
-  const types = [...new Set(widgetTypesOf(dagboard))].filter((type) => hashes.has(type)).sort(compare);
-  return types.length > 0
-    ? {
-      widgets: Object.fromEntries(types.map((type) => [type, hashes.get(type)!.sha256])),
-      widgetFiles: Object.fromEntries(types.map((type) => [type, { ...hashes.get(type)!.files }])),
-    }
-    : {};
-}
-
-/** A dagboard's source as source() answers it: with the bricks and widgets another import changed, as `hashes` and `types` give the workspace's now, and those widgets' files. */
-export function sourceOf(
-  id: string, record: SourceRecord, dagboard: Dagboard, sources: Sources, hashes: ReadonlyMap<string, string>, types: ReadonlyMap<string, WidgetHashes>,
-): DagboardSource {
-  const changedTypes = changedWidgets(id, widgetTypesOf(dagboard), sources, types);
-  return dagboardSource(id, record, changedBricks(id, workspaceBricks(dagboard), sources, hashes), changedTypes, changedWidgetFiles(record, changedTypes, types));
-}
-
-// A file an update changes, with what it writes: the source's dagboard, brick or data file, unless
-// kept, or a widget, with the files it changes
-export type Change = UpdatedFile & {
-  dagboard?: BundleDagboard; brick?: BundleFunction; data?: DataFile; widget?: ReadBundle['widgets'][number]; files?: WidgetFileChange[];
-};
-
-// One of a widget's files that an update changes
-type WidgetFileChange = Pick<UpdatedFile, 'path' | 'change' | 'text' | 'diff'>;
-
-// A widget's files, by path, as text, in `widgets/<type>/`
-export const widgetTexts = (pkg: WidgetPackage): Map<string, string> =>
-  new Map([...ownWidgetFiles(pkg)].map(([path, bytes]) => [path, decode(path, bytes)]));
-
-// The files of a widget that differ from the workspace's version, `ours`, to the source's, in path order
-export function widgetChanges(ours: WidgetPackage | undefined, theirs: WidgetPackage): WidgetFileChange[] {
-  const before = ours === undefined ? new Map<string, string>() : widgetTexts(ours);
-  const after = widgetTexts(theirs);
-  return [...new Set([...before.keys(), ...after.keys()])].sort(compare).flatMap((path) => {
-    const [was, is] = [before.get(path), after.get(path)];
-    if (was === is) {
-      return [];
-    }
-    const change = was === undefined ? 'added' : is === undefined ? 'removed' : 'changed';
-    return [{ path, change, ...(is !== undefined && { text: is }), diff: unifiedDiff(path, was, is) }];
-  });
-}
-
-// The hashes of a bundle's bricks' code, by name, of its data files, by path, and of its widgets'
-// files, by name, as a pin has them
-interface BundleHashes {
-  bricks: Map<string, string>;
-  data: Map<string, string>;
-  widgets: Map<string, string>;
-}
-
-export async function sourceHashes(bundle: Pick<ReadBundle, 'functions' | 'data' | 'widgets'>): Promise<BundleHashes> {
-  const bricks = new Map<string, string>();
-  for (const { id, info } of bundle.functions) {
-    if (PRIVATE.test(id)) {
-      bricks.set(id.slice('_private/'.length), await codeHash(info.code));
-    }
-  }
-  return {
-    bricks,
-    data: new Map(await Promise.all(bundle.data.map(async ({ path, bytes }) => [path, await sha256(bytes)] as const))),
-    widgets: new Map(await Promise.all(bundle.widgets.map(async ({ pin, pkg }) => [pin.name, await widgetFilesSha256(pkg)] as const))),
-  };
-}
-
-/** What a source has of one of its dagboards, for the pin of its source, with the widget packages it carries, if any. */
-export async function pinOf(dagboard: BundleDagboard, { bricks, data, widgets }: BundleHashes): Promise<SourcePin> {
-  return {
-    bricks: pick(bricks, workspaceBricks(dagboard.dagboard)),
-    dagboard: await dagboardHash(dagboard),
-    data: Object.fromEntries([...data].sort(([a], [b]) => compare(a, b))),
-    ...(widgets.size > 0 && { widgets: Object.fromEntries([...widgets].sort(([a], [b]) => compare(a, b))) }),
-  };
-}
-
-/**
- * A dagboard's SHA-256, in base64, with its description, icon and tags: the same for the same
- * dagboard, as the workspace keeps it and as a source has it.
- */
-export function dagboardHash({ dagboard, searchMetadata }: Pick<BundleDagboard, 'dagboard' | 'searchMetadata'>): Promise<string> {
-  const singleValue = Object.entries(searchMetadata?.singleValue ?? {}).filter(([, value]) => value !== '');
-  const multiValue = Object.entries(searchMetadata?.multiValue ?? {}).filter(([, { items }]) => items.length > 0);
-  return sha256(canonicalJson({
-    dagboard: toJson(DagboardSchema, dagboard),
-    singleValue: Object.fromEntries(singleValue),
-    multiValue: Object.fromEntries(multiValue.map(([key, { items }]) => [key, items])),
-  }));
-}
-
-/** The top-level Python modules that files give, by their paths, as bridge_core.scan's local_modules() reads them. */
-export function topModules(paths: string[]): string[] {
-  const modules = new Set<string>();
-  for (const path of paths) {
-    const parts = path.split('/');
-    if (parts.length > 1 && parts[0] === 'src') {
-      parts.shift();
-    }
-    const top = parts.length === 1 ? parts[0]!.replace(/\.py$/, '') : parts[0]!;
-    if (/^[A-Za-z_][A-Za-z0-9_]*$/.test(top)) {
-      modules.add(top);
-    }
-  }
-  return [...modules].sort(compare);
-}
-
-/** A brick with the runtime its metadata would have once read, for checks that don't read it. */
-export const withRuntime = (info: FunctionInfo, runtimeEnvId: RuntimeEnvironmentId): FunctionInfo =>
-  info.metadata === undefined ? create(FunctionInfoSchema, { code: info.code, metadata: { runtimeEnvId } }) : info;
-
-/** A dagboard's file, as the repo layout writes it, or its JSON when format dgb/1 can't hold it. */
-export function dgbText(dagboard: BundleDagboard, ids: ReturnType<typeof repoBrickIds>): string {
-  try {
-    return new TextDecoder().decode(dgbFile(dagboard, ids));
-  } catch {
-    return `${JSON.stringify(toJson(DagboardSchema, dagboard.dagboard), null, 2)}\n`;
-  }
-}
-
-export const settingKey = (type: string, id: string) => `${type}\0${id}`;
-
-/** The user's settings with the browser's styles taken from `own`, the workspace's, or left out. */
-export function withBrowserStyles(settings: UserSettings, own?: UserSettings): UserSettings {
-  const result = clone(UserSettingsSchema, settings);
-  const styles = { ...result.siteAppearance?.styles };
-  const ownStyles = own?.siteAppearance?.styles ?? {};
-  for (const name of BROWSER_STYLES) {
-    delete styles[name];
-    if (Object.hasOwn(ownStyles, name)) {
-      styles[name] = ownStyles[name];
-    }
-  }
-  if (result.siteAppearance?.styles !== undefined || Object.keys(styles).length > 0) {
-    result.siteAppearance ??= create(AppearanceSchema);
-    result.siteAppearance.styles = styles;
-  }
-  return result;
-}
-
-/** The workspace's library the user's settings name, when they name one. */
-export const libraryStyle = (settings: UserSettings | undefined): string | undefined => {
-  const name = settings?.siteAppearance?.styles?.[LIBRARY_STYLE];
-  return typeof name === 'string' ? name : undefined;
-};
-
-/** The user's settings naming `library` as the workspace's, or none, the default, when it's that or undefined. */
-export function withLibrary(settings: UserSettings, library: string | undefined): UserSettings {
-  const result = clone(UserSettingsSchema, settings);
-  const styles = { ...result.siteAppearance?.styles };
-  delete styles[LIBRARY_STYLE];
-  if (library !== undefined && library !== WORKSPACE_LIBRARY) {
-    styles[LIBRARY_STYLE] = library;
-  }
-  if (result.siteAppearance?.styles !== undefined || Object.keys(styles).length > 0) {
-    result.siteAppearance ??= create(AppearanceSchema);
-    result.siteAppearance.styles = styles;
-  }
-  return result;
-}
-
-/** A stored object as its message: undefined when it's another type, and empty when the save had none. */
-export function stored<Desc extends DescMessage>(schema: Desc, type: string, object: JsonObject | null): MessageShape<Desc> | undefined {
-  if (object === null) {
-    return create(schema);
-  }
-  const { '@type': typeUrl, ...fields } = object;
-  if (typeof typeUrl !== 'string' || typeUrl.slice(typeUrl.lastIndexOf('/') + 1) !== type) {
-    return undefined;
-  }
-  return fromGatewayJson(schema, fields);
-}
-
-/** A message as the store saves it: a google.protobuf.Any in the gateway's JSON. */
-export const any = <Desc extends DescMessage>(schema: Desc, type: string, message: MessageShape<Desc>): JsonObject =>
-  ({ '@type': type, ...(toGatewayJson(schema, message) as JsonObject) });

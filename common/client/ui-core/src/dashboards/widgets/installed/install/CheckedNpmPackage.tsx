@@ -10,6 +10,7 @@ import {
   type CheckedFile,
   type FindingsWords,
 } from '../../../../core/bundles/untrusted/CodeFindings.tsx';
+import { useBusyFocus } from '../../../../core/hooks/useBusyFocus.ts';
 import { BuiltFrom } from '../BuiltFrom.tsx';
 
 /**
@@ -30,6 +31,8 @@ export function CheckedNpmPackage({
   onCancel: () => void;
 }) {
   const { pin, pkg, provenance } = checked;
+  // Where the install fails, the package stays, and Install takes back the focus
+  const installRef = useBusyFocus(installing);
   return (
     <Paper withBorder p="xs" mt="xs" data-testid="npm-checked">
       <Stack gap={6}>
@@ -51,6 +54,7 @@ export function CheckedNpmPackage({
         <Group gap="xs">
           <Button
             size="xs"
+            ref={installRef}
             loading={installing}
             data-testid="install-checked"
             onClick={onInstall}

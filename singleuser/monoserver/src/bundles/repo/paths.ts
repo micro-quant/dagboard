@@ -15,6 +15,8 @@ export const GITIGNORE = '.gitignore';
 export const LOCK = '.dagboard/lock.json';
 /** The git objects of the commits an export's dagboards pin. */
 export const PINNED_PACK = '.dagboard/git/pinned.pack';
+/** The git objects of the user's own commits that a workspace's dagboards pin, in the place it's kept. */
+export const FORKS_PACK = '.dagboard/git/forks.pack';
 export const REPO_USER_SETTINGS = '.dagboard/settings/user.json';
 export const REPO_APPEARANCE = '.dagboard/settings/appearance.json';
 /** The package's marker, in its folder and each folder of it that holds bricks. */

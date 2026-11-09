@@ -37,7 +37,7 @@ export interface RLibraryNeeds {
 }
 
 /** The folder a workspace keeps its R libraries in. */
-export const R_FOLDER = 'r';
+const R_FOLDER = 'r';
 const DESCRIPTION = 'DESCRIPTION';
 /** The most R libraries' DESCRIPTIONs the app reads of a source, and the most bytes of each. */
 const R_LIBRARIES_LIMIT = 32;
@@ -65,7 +65,7 @@ export function rDescriptionPaths(paths: Iterable<string>): string[] {
  * What the R library whose DESCRIPTION is at `path` requires, from its bytes. Throws
  * INVALID_ARGUMENT, naming the file, for a Depends or Imports that names a package R wouldn't take.
  */
-export function rLibraryNeeds(path: string, bytes: Uint8Array): RLibraryNeeds {
+function rLibraryNeeds(path: string, bytes: Uint8Array): RLibraryNeeds {
   // A DESCRIPTION may be in Latin-1, as its Encoding says, and the fields read here are ASCII
   const description = readDescription(new TextDecoder().decode(bytes));
   const folder = path.split('/').at(-2)!;
@@ -86,7 +86,7 @@ export async function readRLibraries(paths: readonly string[], read: (path: stri
 }
 
 /** Whether a place's files, by path, are a workspace's: `pyproject` is its pyproject.toml's text, where it has one. */
-export function isWorkspace(paths: Iterable<string>, pyproject?: string): boolean {
+function isWorkspace(paths: Iterable<string>, pyproject?: string): boolean {
   for (const path of paths) {
     if (path === LOCK || isDagboardFile(path)) {
       return true;
@@ -100,7 +100,7 @@ const isDagboardFile = (path: string): boolean =>
   path.startsWith(`${DAGBOARDS_FOLDER}/`) && path.endsWith(DGB_EXTENSION) && !path.slice(DAGBOARDS_FOLDER.length + 1).includes('/');
 
 /** What a folder, on the device or in a drive, has of a workspace's files. */
-export interface WorkspaceFolder {
+interface WorkspaceFolder {
   /** Whether it's a workspace's (isWorkspace). */
   workspace: boolean;
   /** Whether it has nothing but what the sync leaves alone, such as hidden files. */

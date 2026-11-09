@@ -20,7 +20,7 @@ import {
 } from './RepoChooser.tsx';
 
 /** One of the dropdown's entries: a place, or Git server's group of places. */
-export type StorageOption = ComboboxItem | ComboboxItemGroup<ComboboxItem>;
+type StorageOption = ComboboxItem | ComboboxItemGroup<ComboboxItem>;
 
 /** The dropdown's value for keeping the workspace in this browser only. */
 export const BROWSER = 'browser';

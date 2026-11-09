@@ -45,7 +45,7 @@ The docs are for someone using the app: `docs/index.html` and a page per entry o
 The app's Learn more, Search and Make open these pages, and its Search reads their headings from the app's own files.
 So each page's text is the app's file of it, `<path>.html` in [the app's `src/docs/`](../client/app/src/docs/), and `DOCS`, with each page's title and description, is the app's `src/docs/pages.ts`.
 Each page here is a shell, whose `<main class="docs">` holds the menu and `<article data-doc></article>`, which the plugin makes the page's `<article class="prose">`, with its title, its text and the next page.
-It links another page at its `/docs/` path, a legal page, which the app links as `/legal/<path>`, at its own, `/legal/<path>/`, the app's gallery at the gallery's page, `/samples/`, and the app's other pages and what the app opens, such as Settings, in the app, at `/`.
+It links another page at its `/docs/` path, a legal page, which the app links as `/legal/<path>`, at its own, `/legal/<path>/`, the app's gallery at the gallery's page, `/samples/`, the app's other pages in the app, a Settings section at `/?settings=<id>`, which the app opens at that section, and what no address opens, such as Make, at the app's home page, `/`.
 
 - **Sources.** Each claim comes from what the code does, through the READMEs of the app, the monoserver, backend-worker, the Pyodide host, the samples and the two libraries, and the labels the app shows (ui-core, ui-kit and the app's own). A change there that a page states should change the page too.
 - **No sizes or timings,** which change with each release, and no links to the source while the repository is private.

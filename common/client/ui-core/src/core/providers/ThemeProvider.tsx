@@ -2,6 +2,8 @@ import { useEffect, type ReactNode } from 'react';
 import {
   Accordion,
   ActionIcon,
+  Alert,
+  Anchor,
   AppShell,
   Badge,
   Box,
@@ -12,9 +14,11 @@ import {
   Input,
   MantineProvider,
   Menu,
+  Modal,
   Notification,
   Paper,
   ScrollArea,
+  SegmentedControl,
   Switch,
   Tabs,
   Tooltip,
@@ -27,7 +31,7 @@ import { useColorScheme } from '@mantine/hooks';
 import type { AnyRouter } from '@tanstack/react-router';
 import clsx from 'clsx';
 import { merge } from 'lodash-es';
-import { ContextMenuProvider } from 'mantine-contextmenu';
+import { ContextMenuProvider, useContextMenu } from 'mantine-contextmenu';
 
 import classes from '../styles/global-style.module.css';
 import { default as themeClasses } from './ThemeProvider.module.css';
@@ -55,11 +59,33 @@ import {
   KIND_TINT,
   KIND_TINT_VARIABLE,
 } from '../../dashboards/graph/runtime-box.ts';
+import { wireColorVariables } from '../../dashboards/graph/wire-state.ts';
 import { useAppearance } from '../appearance/hooks/useAppearance.ts';
 import { useForcedTheme, type ForcedTheme } from '../hooks/useForcedTheme.ts';
 import { RendererLogger } from '../logging/utils/logger.ts';
 import { useAppliedColorScheme } from '../user-settings/index.ts';
 import { LIGHT_VARIANT_TEXT, primaryLightText } from './light-variant-text.ts';
+
+/** How long, in ms, a tooltip stays open once the pointer leaves its target, time to cross onto it */
+const TOOLTIP_CLOSE_DELAY = 150;
+
+/**
+ * Escape closes the right-click menu wherever the focus is. The menu's own Escape is one of
+ * Mantine's hotkeys, which skip a key pressed in a field, so with the focus on one, such as a
+ * switch the menu key opened it on, the menu stayed open.
+ */
+function CloseContextMenuOnEscape() {
+  const { isContextMenuVisible, hideContextMenu } = useContextMenu();
+  useEffect(() => {
+    if (!isContextMenuVisible) return;
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') hideContextMenu();
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [isContextMenuVisible, hideContextMenu]);
+  return null;
+}
 
 /**
  * Provides the Mantine theme, from the appearance and the user's color scheme. It sits above the
@@ -115,12 +141,15 @@ export default function ThemeProvider({
           ...BRICK_COLORS.light,
           // how much of it a compact graph box's background has
           [KIND_TINT_VARIABLE]: KIND_TINT.light,
+          // the graph's wires, darker on the light canvas
+          ...wireColorVariables('light'),
         },
         dark: {
           // make dimmed 1 shade lighter than default(2) otherwise it causes accessibility issues
           '--mantine-color-dimmed': 'var(--mantine-color-dark-1)',
           ...BRICK_COLORS.dark,
           [KIND_TINT_VARIABLE]: KIND_TINT.dark,
+          ...wireColorVariables('dark'),
         },
       },
       appearanceResolver
@@ -141,6 +170,9 @@ export default function ThemeProvider({
       {
         primaryColor: 'customPrimary',
         cursorType: 'pointer' as const,
+        // With the system's reduce motion on, Mantine's dialogs, drawers, menus, popovers and
+        // collapses show and hide at once, as the app's own motion stops for it
+        respectReducedMotion: true,
         components: {
           InputWrapper: Input.Wrapper.extend({
             styles: {
@@ -148,6 +180,10 @@ export default function ThemeProvider({
                 color: 'var(--mantine-color-dimmed)',
               },
             },
+          }),
+          // A link among a line's words is underlined, as its colour alone doesn't set it apart
+          Anchor: Anchor.extend({
+            classNames: { root: themeClasses.anchor },
           }),
           ActionIcon: ActionIcon.extend({
             defaultProps: {
@@ -160,10 +196,14 @@ export default function ThemeProvider({
           }),
           // A tooltip is never wider than the screen: a long one, as a phone's tap shows, wraps
           // rather than running off the edge and widening the page. A short one keeps to one
-          // line, and one given its own width keeps it
+          // line, and one given its own width keeps it. The pointer can move from its target onto
+          // it, as a magnifier user does to read it: it takes the pointer, and stays open over the
+          // short gap between them, then while the pointer is on it
           Tooltip: Tooltip.extend({
+            defaultProps: { closeDelay: TOOLTIP_CLOSE_DELAY },
             styles: {
               tooltip: {
+                pointerEvents: 'auto',
                 width: 'max-content',
                 maxWidth: 'calc(100vw - 16px)',
                 whiteSpace: 'normal',
@@ -228,6 +268,25 @@ export default function ThemeProvider({
             classNames: {
               description: themeClasses.notificationDescription,
             },
+            // A word longer than the line, such as a brick's path in an error, wraps, where
+            // Mantine cuts it with an ellipsis and its end is lost, as on a phone or with wider
+            // letter spacing
+            styles: {
+              title: { overflowWrap: 'anywhere' },
+              description: { overflowWrap: 'anywhere' },
+            },
+          }),
+          // A word longer than the line, such as a dagboard named in one long word, wraps in a
+          // dialog's title and in an alert's title and message, as a delete's warning names what
+          // it deletes, where it ran past the dialog's edge and was cut
+          Modal: Modal.extend({
+            styles: { title: { overflowWrap: 'anywhere' } },
+          }),
+          Alert: Alert.extend({
+            styles: {
+              title: { overflowWrap: 'anywhere' },
+              message: { overflowWrap: 'anywhere' },
+            },
           }),
           Paper: Paper.extend({
             styles: {
@@ -239,6 +298,14 @@ export default function ThemeProvider({
           Tabs: Tabs.extend({
             classNames: {
               list: classes.tabsList,
+              // The open tab's line, in forced colours too
+              tab: themeClasses.tab,
+            },
+          }),
+          // The chosen segment, in forced colours too
+          SegmentedControl: SegmentedControl.extend({
+            classNames: {
+              indicator: themeClasses.segmentIndicator,
             },
           }),
           Menu: Menu.extend({
@@ -319,7 +386,10 @@ export default function ThemeProvider({
             !theme.other?.showShadows && classes.hideShadows
           )}
         >
-          <ContextMenuProvider>{children}</ContextMenuProvider>
+          <ContextMenuProvider>
+            <CloseContextMenuOnEscape />
+            {children}
+          </ContextMenuProvider>
         </Box>
       </MantineEmotionProvider>
     </MantineProvider>

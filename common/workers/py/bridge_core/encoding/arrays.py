@@ -4,7 +4,11 @@ column, of one scalar type, with a null mask for the missing ones.
 Arrays of times go from their datetime64 ticks at once, as numpy writes their wire bytes, and
 other arrays element by element."""
 
+from __future__ import annotations
+
 import math
+from collections.abc import Callable, Iterable, Sequence
+from typing import Any
 
 import numpy
 import pandas
@@ -55,7 +59,11 @@ EMPTY_DTYPES = {
 # Encoding
 
 
-def encode_array(values, scalar_type):
+def encode_array(values: Iterable[Any] | None, scalar_type: int | None) -> wtpb.Array | None:
+    """Encodes values of one scalar type as an Array, with a null mask for the missing ones.
+
+    It's None for values with no scalar type, unless there are none, which give an empty Array.
+    """
     if values is None:
         return None
     if scalar_type is None:
@@ -73,7 +81,7 @@ def encode_array(values, scalar_type):
     # (wire_types.proto)
     masked = {i for i in null_positions(values) if is_missing(values[i], scalar_type)}
 
-    def items(encode=None, default=None):
+    def items(encode: Callable[[Any], Any] | None = None, default: Any = None) -> list[Any]:
         if not masked:
             return values if encode is None else [encode(v) for v in values]
         return [
@@ -104,7 +112,7 @@ def encode_array(values, scalar_type):
     return arr
 
 
-def encode_floats(values):
+def encode_floats(values: Iterable[float]) -> wtpb.Array:
     """doubles when a finite value has no float32 equal, such as 0.1, and floats
     otherwise, so float32 data keeps the smaller field that old readers know. NaN, the
     infinities and -0 fit both."""
@@ -118,7 +126,7 @@ def encode_floats(values):
     return wtpb.Array(floats=wtpb.FloatArray(items=x.tolist()))
 
 
-def ints_as_floats(arr):
+def ints_as_floats(arr: wtpb.Array) -> wtpb.Array:
     """An IntArray as the FLOAT array of the same numbers, with its null mask, and NaN in
     the masked slots, as encode_array leaves them in a float array"""
     values = [
@@ -133,7 +141,7 @@ def ints_as_floats(arr):
 # Encoding times at once
 
 
-def datetime64_values(values):
+def datetime64_values(values: Any) -> numpy.ndarray | None:
     """A datetime64 column, index or array, naive or in a zone, as a numpy datetime64 array
     of its UTC times, or None for anything else, such as a list or an object column"""
     dtype = getattr(values, "dtype", None)
@@ -144,7 +152,7 @@ def datetime64_values(values):
     return numpy.asarray(values)
 
 
-def encode_datetime64(values):
+def encode_datetime64(values: Any) -> wtpb.Array | None:
     """A TimestampArray of a datetime64 column, from its integer ticks, as encode_timestamp
     gives each element: naive times are UTC. It is None for anything that isn't
     datetime64 in seconds down to nanoseconds, which encode_array encodes element by
@@ -174,7 +182,9 @@ def encode_datetime64(values):
     return arr
 
 
-def varint_columns(values, present):
+def varint_columns(
+    values: numpy.ndarray, present: numpy.ndarray
+) -> tuple[list[numpy.ndarray], list[numpy.ndarray]]:
     """The varint bytes of uint64 values, one array of n bytes for each byte of the longest,
     and for each, which values have it: those present that are that long"""
     top = int(values.max()) if len(values) else 0
@@ -190,7 +200,7 @@ def varint_columns(values, present):
     return columns, valid
 
 
-def timestamp_items_bytes(seconds, nanos):
+def timestamp_items_bytes(seconds: numpy.ndarray, nanos: numpy.ndarray) -> bytes:
     """The wire bytes of a TimestampArray's items, from int64 arrays of their seconds and nanos,
     as protobuf writes them: each a length-delimited message of field 1, the seconds, and field
     2, the nanos, as varints, each left out when it is 0"""
@@ -207,7 +217,7 @@ def timestamp_items_bytes(seconds, nanos):
         size += valid
     every = numpy.ones(n, dtype=bool)
 
-    def tag(byte):
+    def tag(byte: int) -> numpy.ndarray:
         return numpy.full(n, byte, dtype=numpy.uint8)
 
     rows = numpy.column_stack(
@@ -220,19 +230,19 @@ def timestamp_items_bytes(seconds, nanos):
 # Decoding
 
 
-def array_floats(arr):
+def array_floats(arr: wtpb.Array) -> Sequence[float]:
     """An Array's floats, from whichever of its float fields it holds"""
     return arr.doubles.items if arr.WhichOneof("union") == "doubles" else arr.floats.items
 
 
-def array_scalar_type(arr, scalar_type):
+def array_scalar_type(arr: wtpb.Array, scalar_type: int | None) -> int | None:
     """The scalar type decode_array reads an Array's elements as (read_scalar_type)"""
     return read_scalar_type(
         scalar_type, tsobj_scalar_type(arr), lambda: array_floats(arr), arr.masked
     )
 
 
-def decode_array(arr, scalar_type):
+def decode_array(arr: wtpb.Array, scalar_type: int | None) -> list[Any]:
     """An Array's elements, with None for each one its null mask marks"""
     if arr.ByteSize() == 0:
         return []
@@ -271,7 +281,7 @@ def decode_array(arr, scalar_type):
     return values
 
 
-def decode_times(arr):
+def decode_times(arr: wtpb.Array) -> pandas.api.extensions.ExtensionArray:
     """A TimestampArray as a pandas array of UTC times, NaT where its null mask marks one:
     in nanoseconds, or in microseconds when a time is outside the years nanoseconds hold,
     so that the column has one unit"""
@@ -292,7 +302,7 @@ def decode_times(arr):
     return pandas.DatetimeIndex(times).tz_localize("UTC").array
 
 
-def decode_column(arr, scalar_type, level=False):
+def decode_column(arr: wtpb.Array, scalar_type: int | None, level: bool = False) -> Any:
     """decode_array's elements for a pandas Series, column or index level. An empty
     column or series keeps its type, the declared one or else its array's field's;
     an index level takes its dtype in decode_dimension."""
@@ -304,6 +314,10 @@ def decode_column(arr, scalar_type, level=False):
         dtype = EMPTY_DTYPES.get(read_type)
         if dtype is not None:
             return pandas.array([], dtype=dtype)
+        if read_type == tspb.ScalarType.STRING:
+            # The dtype pandas gives text, str in pandas 3 and object in 2, so that .str
+            # works; a frame makes an empty list float64
+            return pandas.Series([""]).array[:0]
     if len(arr.masked) > 0:
         dtype = NULLABLE_DTYPES.get(read_type)
         if dtype is not None:

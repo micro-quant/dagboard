@@ -24,6 +24,11 @@ interface ToolbarButtonProps {
   showLabel?: boolean;
   onClick?: () => void;
   tourId: string;
+  /**
+   * The id of a text that says more about it, such as why it's off, which a screen reader reads
+   * with its name
+   */
+  describedBy?: string;
 }
 
 /**
@@ -46,16 +51,19 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
       showLabel = false,
       onClick,
       tourId,
+      describedBy,
       ...wrapperProps
     },
     ref
   ) => {
     // The icon's tooltip closes once it's clicked, as when Full screen moves the button from under
-    // the pointer, and opens again once the pointer or the focus has left it
+    // the pointer, and opens again once the pointer comes back or the focus has left it. Not as the
+    // pointer leaves: the tooltip, which stays open a moment after the pointer leaves so that it
+    // can move onto it, would show again for that moment, and take an Escape meant for the page
     const [quiet, setQuiet] = useState(false);
     // A Tooltip around it, such as a disabled one's reason, listens for these too
     const passed = wrapperProps as {
-      onMouseLeave?: (e: MouseEvent) => void;
+      onMouseEnter?: (e: MouseEvent) => void;
       onBlur?: (e: FocusEvent) => void;
     };
     const shared = {
@@ -70,6 +78,9 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
       'aria-pressed': pressed,
       'aria-disabled': disabled || undefined,
       'aria-busy': busy || undefined,
+      // Its own description stays while a Tooltip around it, which describes it only while
+      // open, is closed
+      ...(describedBy && { 'aria-describedby': describedBy }),
       'data-disabled': disabled || undefined,
       onClick: (e: MouseEvent) => {
         if (disabled) {
@@ -79,9 +90,9 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
         setQuiet(true);
         onClick?.();
       },
-      onMouseLeave: (e: MouseEvent) => {
+      onMouseEnter: (e: MouseEvent) => {
         setQuiet(false);
-        passed.onMouseLeave?.(e);
+        passed.onMouseEnter?.(e);
       },
       onBlur: (e: FocusEvent) => {
         setQuiet(false);

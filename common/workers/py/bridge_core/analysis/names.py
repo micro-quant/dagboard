@@ -1,7 +1,11 @@
 """How the Python analysis reads names from a syntax tree without running it: the dotted path an
 attribute chain names, the name an expression starts from, and the global names a function, class,
 lambda, comprehension or type statement reads and binds when it runs."""
+
+from __future__ import annotations
+
 import ast
+from collections.abc import Iterable, Iterator, Sequence
 
 COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
@@ -10,13 +14,13 @@ class Function:
     """A function, class or type statement a step defines: the global names it reads when it runs,
     those it binds, and a function's syntax tree, whose defaults interact reads."""
 
-    def __init__(self, reads, writes, node):
+    def __init__(self, reads: set[str], writes: set[str], node: ast.FunctionDef | ast.AsyncFunctionDef | None):
         self.reads = reads
         self.writes = writes
         self.node = node
 
 
-def dotted(node):
+def dotted(node: ast.expr | None) -> str | None:
     """`a.b.c` for a chain of names and attributes, else None."""
     parts = []
     while isinstance(node, ast.Attribute):
@@ -28,7 +32,7 @@ def dotted(node):
     return ".".join(reversed(parts))
 
 
-def root(node):
+def root(node: ast.expr) -> str | None:
     """The name an expression starts from, such as df for df["a"].fillna(0), or None."""
     while True:
         if isinstance(node, (ast.Attribute, ast.Subscript)):
@@ -41,7 +45,7 @@ def root(node):
             return None
 
 
-def walrus_targets(comprehension):
+def walrus_targets(comprehension: ast.AST) -> list[ast.Name]:
     """The names a comprehension's assignment expressions bind, as Name nodes, which belong to the
     scope around it (PEP 572), through the comprehensions it holds but not its lambdas."""
     found, stack = [], [comprehension]
@@ -54,9 +58,33 @@ def walrus_targets(comprehension):
     return found
 
 
-def summarize(node):
+def summarize(
+    node: ast.FunctionDef
+    | ast.AsyncFunctionDef
+    | ast.Lambda
+    | ast.ClassDef
+    | ast.TypeAlias
+    | ast.ListComp
+    | ast.SetComp
+    | ast.DictComp
+    | ast.GeneratorExp,
+) -> tuple[set[str], set[str]]:
     """The global names a function, class, lambda or comprehension reads when it runs, and those it
     binds through a global statement."""
+    loads: set[str]
+    stores: set[str]
+    nested: list[
+        ast.FunctionDef
+        | ast.AsyncFunctionDef
+        | ast.Lambda
+        | ast.ClassDef
+        | ast.TypeAlias
+        | ast.ListComp
+        | ast.SetComp
+        | ast.DictComp
+        | ast.GeneratorExp
+    ]
+    body: list[ast.stmt] | list[ast.expr]
     bound, declared, loads, stores, nested = set(), set(), set(), set(), []
     params = type_parameters(node)
     bound |= params
@@ -110,7 +138,7 @@ def summarize(node):
     return reads, writes
 
 
-def scope_nodes(nodes):
+def scope_nodes(nodes: Sequence[ast.AST]) -> Iterator[ast.AST]:
     """The nodes evaluated in a scope: inside a nested function, class, lambda or comprehension, only
     what runs where it's defined (decorators, defaults, bases), and nothing of a type statement's
     value or of an annotation, which are read only when asked."""
@@ -136,22 +164,23 @@ def scope_nodes(nodes):
             stack += reversed(list(ast.iter_child_nodes(node)))
 
 
-def outer_arguments(args):
+def outer_arguments(args: ast.arguments) -> list[ast.expr]:
     """A function's or lambda's defaults, which run where it's defined."""
     return [*args.defaults, *(d for d in args.kw_defaults if d)]
 
 
-def type_parameters(node):
+def type_parameters(node: ast.AST) -> set[str]:
     """The names of a generic function's, class's or type statement's type parameters, such as T for
     class Box[T]."""
     return {param.name for param in getattr(node, "type_params", ())}
 
 
-def class_bases(node):
+def class_bases(node: ast.ClassDef) -> list[ast.expr]:
+    """A class's bases and its keywords' values, such as a metaclass, which run where it's defined."""
     return [*node.bases, *(k.value for k in node.keywords)]
 
 
-def parameter_names(nodes, params):
+def parameter_names(nodes: Iterable[ast.AST], params: set[str]) -> list[ast.Name]:
     """The Name nodes in expressions that read one of a generic class's type parameters, which its
     bases can, as Base[T]."""
     if not params:

@@ -208,6 +208,29 @@ describe('the Form', () => {
     expect(name.trim()).toBe('active');
   });
 
+  it("ties a required yes/no field's error to its switch", () => {
+    draw({
+      settings: {
+        Fields: JSON.stringify([
+          { name: 'agree', label: 'I agree', type: 'boolean', required: true },
+        ]),
+      },
+    });
+    const toggle = input('agree', 'input[type="checkbox"]');
+    expect(toggle.hasAttribute('aria-describedby')).toBe(false);
+
+    click(button('Submit'));
+    const error = document.getElementById(
+      toggle.getAttribute('aria-describedby') ?? ''
+    );
+    expect(error?.textContent).toBe('This field is required');
+    expect(toggle.getAttribute('aria-invalid')).toBe('true');
+
+    click(toggle);
+    expect(toggle.hasAttribute('aria-describedby')).toBe(false);
+    expect(toggle.hasAttribute('aria-invalid')).toBe(false);
+  });
+
   it('sends the record on Submit, not as the user types', () => {
     const { sent } = draw();
     type('name', 'Alice');

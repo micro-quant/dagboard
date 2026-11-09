@@ -146,3 +146,23 @@ test('says the delete failed when the failure has no message', async () => {
   expect(input.disabled).toBe(false);
   expect(failure(container)).toBe('Failed to delete');
 });
+
+test("the copy's popover timer ends with the dialog, which a delete closes just after a copy", async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn(async () => {}) } });
+    const container = render();
+    const copy = container.querySelector<HTMLButtonElement>('button[aria-label="Copy Delete"]')!;
+    await act(async () => copy.click());
+    expect(container.querySelector('[role="status"]')!.textContent).toBe('Copied to clipboard');
+    // Past what the mount and the focus started: only the popover's wait is left
+    act(() => vi.advanceTimersByTime(1000));
+    expect(vi.getTimerCount()).toBe(1);
+
+    act(() => root?.unmount());
+    root = undefined;
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
+});

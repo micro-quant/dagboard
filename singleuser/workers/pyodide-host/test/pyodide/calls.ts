@@ -59,7 +59,7 @@ export class TestHost {
   }
 }
 
-export const inputs = (values: Record<string, ValueJson>) =>
+const inputs = (values: Record<string, ValueJson>) =>
   fromJson(ValueMapSchema, { items: Object.entries(values).map(([name, value]) => ({ name, value })) } satisfies ValueMapJson);
 export const float = (x: number): ValueJson => ({ scalar: { float: x } });
 export const codeRequest = (code: string) => toBinary(ExtractTmpFnMetadataRequestSchema, create(ExtractTmpFnMetadataRequestSchema, { code }));

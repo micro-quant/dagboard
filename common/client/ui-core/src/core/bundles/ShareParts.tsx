@@ -3,8 +3,16 @@
 // and one line, the chosen one's details under them, and where the dagboard is kept as a row with
 // its icon. The icons are the app's own, from its subset, so nothing is fetched to show them.
 import type { ReactNode } from 'react';
-import { Group, Radio, SimpleGrid, Stack, Text, ThemeIcon } from '@mantine/core';
+import {
+  Group,
+  Radio,
+  SimpleGrid,
+  Stack,
+  Text,
+  ThemeIcon,
+} from '@mantine/core';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
+import CustomRadioGroup from '@microquant/ui-kit/core/custom/CustomRadioGroup.tsx';
 
 // The app's border and tint where the shell has them, else Mantine's
 const BORDER = 'var(--app-control-border, var(--mantine-color-default-border))';
@@ -53,7 +61,7 @@ export function WayCards<K extends string>({
 }) {
   return (
     <Stack gap="md">
-      <Radio.Group
+      <CustomRadioGroup
         value={value}
         onChange={(chosen) => onChange(chosen as K)}
         aria-label={label}
@@ -98,7 +106,7 @@ export function WayCards<K extends string>({
             );
           })}
         </SimpleGrid>
-      </Radio.Group>
+      </CustomRadioGroup>
       {children}
     </Stack>
   );

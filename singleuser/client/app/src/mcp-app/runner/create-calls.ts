@@ -1,0 +1,145 @@
+// Creates the runner of the calls: the call the client shows the app for, the fallback where the
+// frame can't run bricks, the app's own tools, and the calls the local server's relay passes the tab.
+import { appOperation } from '@microquant/contracts/mcp-app';
+import { createStore } from 'zustand';
+import { appBaseUrl } from '../../app-origin.ts';
+import { messageOf } from '../../errors.ts';
+import type { AccountSide } from '../account.ts';
+import type { CallToolResult, HostBridge } from '../bridge.ts';
+import {
+  APP_TOOLS, appLink, cantRunContext, cut, declinedContext, followUp, pageOf, ranCalls, ranContext, toolCallOf, type ToolCall,
+} from '../calls.ts';
+import { keptFiles } from '../import-files.ts';
+import { inTab, trimmed } from './entries.ts';
+import { createRuns } from './run.ts';
+import type { CallEntry, Calls, CallsOptions, CallsState } from './types.ts';
+
+export function createCalls({ operations, navigate, ran = ranCalls(), kept = keptFiles(), appBase = appBaseUrl(), account }: CallsOptions): Calls {
+  const side: AccountSide | undefined = account === undefined ? undefined : { ...account, operations };
+  const store = createStore<CallsState>(() => ({ entries: [] }));
+  let nextKey = 1;
+  let shownBridge: HostBridge | undefined;
+  // Why the frame can't run bricks, once it's found it can't
+  let cantRunReason: string | undefined;
+
+  const add = (entry: Omit<CallEntry, 'key'>): number => {
+    const key = nextKey++;
+    store.setState(({ entries }) => ({ entries: trimmed([...entries, { key, ...entry }]) }));
+    return key;
+  };
+  const update = (key: number, change: Partial<Omit<CallEntry, 'key'>>) =>
+    store.setState(({ entries }) => ({ entries: entries.map((entry) => (entry.key === key ? { ...entry, ...change } : entry)) }));
+  const entry = (key: number) => store.getState().entries.find((it) => it.key === key);
+  const { run, answer, pick } = createRuns({ operations, kept, side, navigate, ran, update });
+
+  // Runs the shown call, and hands the model what came of it
+  const runAndTell = async (key: number, call: ToolCall, bridge: HostBridge) => {
+    const result = await run(key, call);
+    try {
+      if (result === undefined) {
+        await bridge.updateModelContext({ text: declinedContext(call) });
+        await bridge.sendMessage(followUp(call, 'declined'));
+      } else {
+        await bridge.updateModelContext({ text: ranContext(call, result) });
+        await bridge.sendMessage(followUp(call, result.isError ? 'failed' : 'ran'));
+      }
+      update(key, { told: { ok: true } });
+    } catch (error) {
+      update(key, { told: { ok: false, reason: messageOf(error) } });
+    }
+  };
+
+  return {
+    store,
+    tools: {
+      list: () => APP_TOOLS,
+      call: async (name, args) => {
+        const operation = appOperation(name);
+        if (operation === undefined) {
+          throw new Error(`dagboard.ai has no tool ${name}`);
+        }
+        const call: ToolCall = { operation, arguments: args };
+        if (cantRunReason !== undefined) {
+          return { content: [{ type: 'text', text: cantRunContext(call, cantRunReason, appLink(call, appBase)) }], isError: true };
+        }
+        const result = await run(add({ shown: false, call, state: { step: 'running' } }), call);
+        return result === undefined
+          ? { content: [{ type: 'text', text: declinedContext(call) }], isError: true }
+          : { content: [{ type: 'text', text: cut(result.output) }], isError: result.isError };
+      },
+    },
+    runShown: async (bridge) => {
+      shownBridge = bridge;
+      const key = add({ shown: true, state: { step: 'waiting' } });
+      let call: ToolCall;
+      let answer: CallToolResult;
+      try {
+        const [args, result] = await Promise.all([bridge.toolArguments, bridge.toolResult]);
+        answer = result;
+        call = toolCallOf(args, result, bridge.context());
+      } catch (error) {
+        update(key, { state: { step: 'not-a-call', reason: messageOf(error) } });
+        return;
+      }
+      if (call.ranInTab) {
+        // The model has its outcome, and the frame's workspace isn't the one it ran on
+        update(key, { call, state: inTab(answer) });
+        return;
+      }
+      if (call.id !== undefined && ran.has(call.id)) {
+        update(key, { call, state: { step: 'ran-before' } });
+        const page = pageOf(call);
+        if (page !== undefined) {
+          navigate(page);
+        }
+        return;
+      }
+      await runAndTell(key, call, bridge);
+    },
+    cantRun: async (bridge, reason) => {
+      cantRunReason = reason;
+      const key = add({ shown: true, state: { step: 'cant-run', reason, link: appLink(undefined, appBase) } });
+      let call: ToolCall;
+      let answer: CallToolResult;
+      try {
+        const [args, result] = await Promise.all([bridge.toolArguments, bridge.toolResult]);
+        answer = result;
+        call = toolCallOf(args, result, bridge.context());
+      } catch (error) {
+        update(key, { state: { step: 'not-a-call', reason: messageOf(error) } });
+        return;
+      }
+      if (call.ranInTab) {
+        update(key, { call, state: inTab(answer) });
+        return;
+      }
+      const link = appLink(call, appBase);
+      update(key, { call, state: { step: 'cant-run', reason, link } });
+      try {
+        await bridge.updateModelContext({ text: cantRunContext(call, reason, link) });
+        await bridge.sendMessage(followUp(call, 'cant-run', link));
+        update(key, { told: { ok: true } });
+      } catch (error) {
+        update(key, { told: { ok: false, reason: messageOf(error) } });
+      }
+    },
+    answer,
+    pick,
+    again: async (key) => {
+      const { call, shown } = entry(key) ?? {};
+      if (call !== undefined && shown && shownBridge !== undefined && !call.ranInTab) {
+        update(key, { told: undefined });
+        await runAndTell(key, call, shownBridge);
+      }
+    },
+    relayed: async (name, args, { confirm = false, signal } = {}) => {
+      const operation = appOperation(name);
+      if (operation === undefined) {
+        return { text: `dagboard.ai has no tool ${name}.`, isError: true };
+      }
+      const call: ToolCall = { operation, arguments: args };
+      const result = await run(add({ shown: false, call, state: { step: 'running' } }), call, { confirm, ...(signal !== undefined && { signal }) });
+      return result === undefined ? { text: declinedContext(call), isError: true } : { text: cut(result.output), isError: result.isError };
+    },
+  };
+}

@@ -17,7 +17,7 @@ export interface GoogleRoots {
   upload: string;
 }
 
-export const GOOGLE_ROOTS: GoogleRoots = {
+const GOOGLE_ROOTS: GoogleRoots = {
   api: 'https://www.googleapis.com/drive/v3',
   upload: 'https://www.googleapis.com/upload/drive/v3',
 };
@@ -26,7 +26,7 @@ export const GOOGLE_ROOTS: GoogleRoots = {
 const FOLDER_TYPE = 'application/vnd.google-apps.folder';
 
 /** The largest file that goes up in one request: larger ones take a resumable upload. */
-export const SIMPLE_UPLOAD = 5 * 1024 * 1024;
+const SIMPLE_UPLOAD = 5 * 1024 * 1024;
 
 const FIELDS = 'id,name,mimeType,modifiedTime,size,trashed,ownedByMe,capabilities(canAddChildren,canEdit)';
 

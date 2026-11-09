@@ -17,6 +17,7 @@ import {
 } from '../../shared/chart-theme.ts';
 import { ChartGuidance } from '../../shared/custom/ChartGuidance.tsx';
 import EChart from '../../shared/custom/EChart.tsx';
+import { describeTree } from '../../shared/utils/chart-description.ts';
 import { baseOption } from '../../shared/utils/echarts-option.ts';
 import {
   contrastOf,
@@ -86,6 +87,7 @@ export function treeMapOption(
   const { legend: _legend, ...base } = baseOption();
   return {
     ...base,
+    aria: { enabled: true, label: { description: describeTree('treemap', tree) } },
     tooltip: {
       trigger: 'item',
       // The tooltip is HTML, and the names are the data's

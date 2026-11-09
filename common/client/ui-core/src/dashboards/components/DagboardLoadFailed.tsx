@@ -5,6 +5,7 @@ import CustomButton from '@microquant/ui-kit/core/custom/CustomButton.tsx';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
 import { rejectionMessage } from '../../core/backend/errors.ts';
+import { useBusyFocus } from '../../core/hooks/useBusyFocus.ts';
 import { useDagboardName } from './NoDagboardFound.tsx';
 
 /**
@@ -31,6 +32,8 @@ export const DagboardLoadFailed = ({
 }) => {
   // ** global state ** //
   const named = useDagboardName(org, bucket, dashboardId);
+  // Try again is disabled while it reads, which takes its focus: it gets it back once it's done
+  const tryAgain = useBusyFocus(retrying);
 
   // ** local state ** //
   // The backend's message for the failure, which a rejection's body may hold, read once it's there
@@ -66,6 +69,7 @@ export const DagboardLoadFailed = ({
           </Text>
         )}
         <CustomButton
+          ref={tryAgain}
           onClick={onRetry}
           loading={retrying}
           leftSection={<CustomIconWrapper icon="tabler:refresh" />}

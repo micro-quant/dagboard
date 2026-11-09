@@ -18,6 +18,7 @@ import { useChartLook, type ChartLook } from '../../shared/chart-theme.ts';
 import EChart from '../../shared/custom/EChart.tsx';
 import { darken } from '../../shared/utils/colors-util.ts';
 import { baseOption, valueAxis } from '../../shared/utils/echarts-option.ts';
+import { describeSingleHistogram } from '../../shared/utils/histogram-description.ts';
 import { binsOf, kernelDensity } from '../../shared/utils/histogram-utils.ts';
 import { histogramAxes } from '../histogram/echarts.tsx';
 import type { SingleHistogramVizWidgetProps } from './config.ts';
@@ -50,7 +51,7 @@ interface SingleHistogramData {
  * The histogram of the values in `binCount` bins, split as the Highcharts widget splits them: from
  * the left, the bins whose running share of the values stays within `tailMinPercent` are the low
  * tail, and those that start once `tailMaxPercent` of them are left are the high tail. A part with
- * no bins is left out. A missing or NaN value is too.
+ * no bins is left out. A missing, NaN or infinite value is too.
  */
 export function singleHistogramData(
   values: readonly (number | null)[] | undefined,
@@ -59,8 +60,10 @@ export function singleHistogramData(
   tailMinPercent: number | undefined,
   tailMaxPercent: number | undefined
 ): SingleHistogramData {
+  // The global isFinite reads the strings a float array holds NaN and the infinities as, which
+  // no bin can hold: one infinity would make every bin infinitely wide
   const numbers = (values ?? []).filter(
-    (value): value is number => value != null && !isNaN(value)
+    (value): value is number => value != null && isFinite(value)
   );
   if (!numbers.length) return { labels: [], parts: [], density: [] };
   const { counts, labels, min, max, step } = binsOf(numbers, binCount);
@@ -112,6 +115,20 @@ export function singleHistogramOption(
   const color = darken(look.colors[0]!, 0.3);
   return {
     ...baseOption(),
+    // Its own, of its bins and tails, as ECharts' would read each bin's index and each curve's points
+    aria: {
+      enabled: true,
+      label: {
+        description: describeSingleHistogram(
+          labels,
+          parts.map(({ name, counts }) => ({
+            name: partNames()[name],
+            counts,
+            tail: name != 'Values',
+          }))
+        ),
+      },
+    },
     grid: { left: 8, right: 8, top: 16, bottom: 8 },
     tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
     xAxis: [

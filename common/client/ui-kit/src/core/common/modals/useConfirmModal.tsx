@@ -70,6 +70,15 @@ export function openConfirmModal({
     variant: cancelVariant = 'outline',
   } = cancelBtn || {};
 
+  // What has the focus as it opens, which gets it back once it has closed
+  const opener =
+    document.activeElement instanceof HTMLElement &&
+    document.activeElement !== document.body
+      ? document.activeElement
+      : null;
+  // The dialog, found from its content
+  let dialog: Element | null = null;
+
   mantineOpenConfirmModal({
     title,
     modalId,
@@ -79,10 +88,26 @@ export function openConfirmModal({
     },
     onCancel,
     onClose,
+    // Mantine gives the focus back as it starts to close, unless the focus has moved by then. An
+    // Escape pressed as the dialog appears, before its focus trap's timer has moved the focus in,
+    // closes it with the focus still on the opener: the trap then moves the focus into the closing
+    // dialog, Mantine leaves it there, and it drops to the page as the dialog goes. Once it has
+    // gone, a focus still in it, or on the page, goes back to the opener.
+    onExitTransitionEnd: () => {
+      const focused = document.activeElement;
+      const lost =
+        focused === null ||
+        focused === document.body ||
+        (dialog?.contains(focused) ?? false);
+      if (lost && opener?.isConnected) opener.focus({ preventScroll: true });
+    },
     closeOnConfirm: false,
     ...(zIndex !== undefined && { zIndex }),
     children: (
       <Alert
+        ref={(alertNode) => {
+          if (alertNode) dialog = alertNode.closest('[role="dialog"]');
+        }}
         title={alertTitle}
         color={alertColor}
         icon={<CustomIcon icon={alertIcon} />}

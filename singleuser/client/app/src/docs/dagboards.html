@@ -54,8 +54,10 @@
 <h2>Save it</h2>
 <p>
   Save asks for the dagboard's name, which is also its address, and a description, tags and an icon. A name
-  has at least two letters, doesn't start with an underscore, and holds only letters, digits, spaces,
-  underscores and dashes. Saving under another name keeps the original and saves a copy under the new name.
+  has at least two letters, in any language, since its files are named after it: it doesn't start with an
+  underscore, start or end with a period, or hold any of <code>/ \ : * ? " &lt; &gt; |</code>, and it isn't a
+  name Windows keeps for a device, such as CON, or too long. Saving under another name keeps the original and
+  saves a copy under the new name.
 </p>
 
 <h2>How it computes</h2>
@@ -66,13 +68,17 @@
   </li>
   <li>Logic Bricks that don't depend on each other run at the same time, each in its own Python worker.</li>
   <li>
-    A run that takes a while shows its progress, how many of its Logic Bricks are done, with Details and
+    A run that takes a while shows its progress, how many of its bricks are done, with
     <strong>Cancel</strong>. Cancel stops the Logic Bricks still running. A brick that didn't update shows Not
     updated, and keeps its last values.
   </li>
   <li>
+    In the graph, clicking a brick opens its run details beside it: its state and time, its error and logs, then
+    its outputs and its inputs. Clicking a wire shows the value it carries.
+  </li>
+  <li>
     When a Logic Brick fails, the dagboard shows its error, and the bricks after it don't update. Show details
-    and logs opens Run details, with each Logic Brick's state, error and logs.
+    and logs opens the failed Logic Brick's run details.
   </li>
 </ul>
 <p>

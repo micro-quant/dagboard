@@ -22,13 +22,19 @@ import {
 } from 'react-resizable-panels';
 
 import classes from './Panel.module.css';
-import { PanelHeader, type PanelAction } from './PanelHeader.tsx';
+import {
+  PanelHeader,
+  type PanelAction,
+  type PanelTitleOrder,
+} from './PanelHeader.tsx';
 import { useResizablePanelContext } from './store/ResizablePanelProvider.tsx';
 
 interface CustomPanelProps extends PanelProps {
   panelId: string;
   withCard?: boolean;
   title?: string;
+  /** The level of the title's heading, 2 unless the panel is under a level 2 heading. */
+  titleOrder?: PanelTitleOrder;
   panelActions?: PanelAction[];
   withScrollArea?: boolean;
   cardProps?: CardProps;
@@ -46,6 +52,7 @@ const Panel = forwardRef<HTMLDivElement, CustomPanelProps>(
       panelId,
       withCard = false,
       title,
+      titleOrder,
       panelActions,
       withScrollArea = false,
       minSize = 10,
@@ -91,10 +98,14 @@ const Panel = forwardRef<HTMLDivElement, CustomPanelProps>(
     const Header = useMemo(() => {
       return (
         <Box>
-          <PanelHeader title={title} panelActions={panelActions} />
+          <PanelHeader
+            title={title}
+            titleOrder={titleOrder}
+            panelActions={panelActions}
+          />
         </Box>
       );
-    }, [title, panelActions]);
+    }, [title, titleOrder, panelActions]);
 
     const Content = useMemo(() => {
       return (

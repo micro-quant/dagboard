@@ -8,6 +8,7 @@ import {
   Code,
   errorResponse,
   type AssistantCredits,
+  type ChatMessageJson,
   type CodeImport,
   type CodeImportOperation,
   type CodeImportResult,
@@ -401,7 +402,7 @@ describe("the assistant's panel", () => {
     expect(document.activeElement).toBe(questionInput());
   });
 
-  it('shows what an answer made, one line each, and opens the dagboard it saved, with the panel still open, reading it and the Dagboards list again', async () => {
+  it('shows what an answer made, one line each, and opens the dagboard it saved, with the panel still open, reading it, the Dagboards list, the bricks it created and the function list again', async () => {
     const createThread = vi
       .fn()
       .mockResolvedValue({ thread: { id: 't-1', title: '' } });
@@ -433,6 +434,11 @@ describe("the assistant's panel", () => {
     for (const key of [saved, other, ['dashboard-search-data', 'local']]) {
       queryClient.setQueryData(key, {});
     }
+    // The function list read before the answer, which leaves its bricks out, and a brick's page
+    const listed = { items: {} };
+    queryClient.setQueryData(['functions'], listed);
+    queryClient.setQueryData(['function', 'mine/prices'], {});
+    queryClient.setQueryData(['function', 'mine/other'], {});
     const router = await renderPanel(
       {},
       { assistant: { createThread, ask: ask_, history } },
@@ -472,6 +478,9 @@ describe("the assistant's panel", () => {
     expect(invalidated(saved)).toBe(true);
     expect(invalidated(['dashboard-search-data', 'local'])).toBe(true);
     expect(invalidated(other)).toBe(false);
+    expect(queryClient.getQueryData(['functions'])).not.toBe(listed);
+    expect(invalidated(['function', 'mine/prices'])).toBe(true);
+    expect(invalidated(['function', 'mine/other'])).toBe(false);
   });
 
   it('shows each Input and Viz Brick an answer made once, opening the dagboard it saved', async () => {
@@ -653,6 +662,148 @@ describe("the assistant's panel", () => {
       'Then a table of them',
     ]);
     expect(questionInput()?.value).toBe('');
+  });
+
+  it('puts the focus back in its input once Send sends, as Send turns disabled', async () => {
+    const createThread = vi
+      .fn()
+      .mockResolvedValue({ thread: { id: 't-1', title: '' } });
+    const ask_ = vi.fn().mockReturnValue(new Promise(() => {}));
+    const history = vi.fn().mockResolvedValue({ messages: [] });
+    await renderPanel({}, { assistant: { createThread, ask: ask_, history } });
+
+    const input = questionInput()!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value'
+      )!.set!.call(input, 'Show the prices of a stock');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const send = container.querySelector<HTMLButtonElement>(
+      'button[aria-label="Send"]'
+    )!;
+    act(() => send.focus());
+    expect(document.activeElement).toBe(send);
+    act(() => send.click());
+    await eventually(() => expect(createThread).toHaveBeenCalledTimes(1));
+    expect(send.disabled).toBe(true);
+    expect(document.activeElement).toBe(questionInput());
+  });
+
+  it("says it's working on a question and then its answer, for screen readers, and not a conversation opened from the history", async () => {
+    const createThread = vi
+      .fn()
+      .mockResolvedValue({ thread: { id: 't-1', title: '' } });
+    let answer: (value: unknown) => void = () => {};
+    const ask_ = vi
+      .fn()
+      .mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const question: ChatMessageJson = { role: 'user', content: 'Chart AAPL', id: 'q-1' };
+    const answered: ChatMessageJson = {
+      role: 'assistant',
+      content: 'Here it **is**.',
+      id: 'a-1',
+    };
+    let messages: ChatMessageJson[] = [question];
+    const history = vi.fn(async () => ({ messages }));
+    const queryClient = new QueryClient();
+    await renderPanel({}, { assistant: { createThread, ask: ask_, history } }, queryClient);
+    const status = () =>
+      container.querySelector('[data-testid="assistant-status"]');
+    expect(status()?.getAttribute('role')).toBe('status');
+    expect(status()?.textContent).toBe('');
+
+    ask('Chart AAPL');
+    await eventually(() => expect(status()?.textContent).toBe('Working on it…'));
+
+    // The conversation, read again, has the answer
+    messages = [question, answered];
+    await act(async () => answer({ response: answered }));
+    await act(async () => queryClient.invalidateQueries());
+    await eventually(() => expect(status()?.textContent).toBe('Here it is.'));
+
+    // Another conversation opened from the history says nothing, nor coming back to this one
+    messages = [
+      { role: 'user', content: 'Older question', id: 'q-0' },
+      { role: 'assistant', content: 'Older answer', id: 'a-0' },
+    ];
+    await act(async () => useAiChatStore.setState({ thread: { id: 't-0' } }));
+    await eventually(() => expect(container.textContent).toContain('Older answer'));
+    expect(status()?.textContent).toBe('');
+    messages = [question, answered];
+    await act(async () => useAiChatStore.setState({ thread: { id: 't-1' } }));
+    await eventually(() => expect(container.textContent).toContain('Here it is.'));
+    expect(status()?.textContent).toBe('');
+  });
+
+  it("says an answer's paragraphs, list items, code and table cells apart, for screen readers", async () => {
+    const createThread = vi
+      .fn()
+      .mockResolvedValue({ thread: { id: 't-1', title: '' } });
+    const question: ChatMessageJson = { role: 'user', content: 'Prices', id: 'q-1' };
+    const answered: ChatMessageJson = {
+      role: 'assistant',
+      content:
+        '## Prices\n\nTwo stocks:\n\n- AAPL\n- MSFT\n\n```python\nx = 1\ny = 2\n```\n\n| Ticker | Close |\n|---|---|\n| AAPL | 190.55 |\n\nDone.',
+      id: 'a-1',
+    };
+    const ask_ = vi.fn().mockResolvedValue({ response: answered });
+    const history = vi
+      .fn()
+      .mockResolvedValueOnce({ messages: [question] })
+      .mockResolvedValue({ messages: [question, answered] });
+    const queryClient = new QueryClient();
+    await renderPanel({}, { assistant: { createThread, ask: ask_, history } }, queryClient);
+    const status = () =>
+      container.querySelector('[data-testid="assistant-status"]');
+
+    ask('Prices');
+    await eventually(() => expect(ask_).toHaveBeenCalledTimes(1));
+    await act(async () => queryClient.invalidateQueries());
+    await eventually(() =>
+      expect(status()?.textContent).toBe(
+        'Prices Two stocks: AAPL MSFT x = 1 y = 2 Ticker Close AAPL 190.55 Done.'
+      )
+    );
+  });
+
+  it('clears its "Working on it…" once a question fails, so that the next one says it again', async () => {
+    vi.spyOn(notifications, 'show').mockReturnValue('');
+    const createThread = vi
+      .fn()
+      .mockResolvedValue({ thread: { id: 't-1', title: '' } });
+    const question: ChatMessageJson = { role: 'user', content: 'Chart AAPL', id: 'q-1' };
+    const answered: ChatMessageJson = { role: 'assistant', content: 'Here it is.', id: 'a-1' };
+    let fail: (error: unknown) => void = () => {};
+    const ask_ = vi
+      .fn()
+      .mockResolvedValueOnce({ response: answered })
+      .mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)))
+      .mockReturnValue(new Promise(() => {}));
+    const history = vi
+      .fn()
+      .mockResolvedValueOnce({ messages: [question] })
+      .mockResolvedValue({ messages: [question, answered] });
+    const queryClient = new QueryClient();
+    await renderPanel({}, { assistant: { createThread, ask: ask_, history } }, queryClient);
+    const status = () =>
+      container.querySelector('[data-testid="assistant-status"]');
+
+    ask('Chart AAPL');
+    await eventually(() => expect(ask_).toHaveBeenCalledTimes(1));
+    await act(async () => queryClient.invalidateQueries());
+    await eventually(() => expect(status()?.textContent).toBe('Here it is.'));
+
+    ask('Chart MSFT');
+    await eventually(() => expect(status()?.textContent).toBe('Working on it…'));
+    await act(async () =>
+      fail(errorResponse({ code: Code.INTERNAL, message: 'Failed', details: [] }))
+    );
+    await eventually(() => expect(status()?.textContent).toBe(''));
+
+    ask('Chart MSFT');
+    await eventually(() => expect(status()?.textContent).toBe('Working on it…'));
   });
 
   it('asks about the dagboard or brick beside it, which it says above its input and over each question', async () => {
@@ -1398,6 +1549,52 @@ describe('a conversion asked from elsewhere', () => {
         it.textContent?.startsWith('Review')
       )
     ).toBe(false);
+  });
+
+  it("says it's working and then its summary, for screen readers, and Try again gives the focus to Cancel", async () => {
+    useLinked.setState({ linked: true });
+    let finish!: (result: CodeImportResult) => void;
+    const convert = vi
+      .fn<CodeImport['convert']>()
+      .mockImplementationOnce(
+        (_request, _onOperation, signal) =>
+          new Promise((_resolve, reject) =>
+            signal!.addEventListener('abort', () => reject(signal!.reason))
+          )
+      )
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (finish = resolve))
+      );
+    convertInPanel('');
+    await renderPanel(LINKED_SETUP, { codeImport: { convert } });
+    const status = () =>
+      container.querySelector('[data-testid="conversion-status"]');
+    const button = (name: string) =>
+      [...container.querySelectorAll('button')].find(
+        (it) => it.textContent === name
+      );
+    await eventually(() => expect(convert).toHaveBeenCalledTimes(1));
+    expect(status()?.getAttribute('role')).toBe('status');
+    await eventually(() => expect(status()?.textContent).toBe('Working on it…'));
+
+    // Cancelled, the alert says why, and the status says nothing more
+    act(() => button('Cancel')!.click());
+    await eventually(() => expect(button('Try again')).toBeDefined());
+    expect(status()?.textContent).toBe('');
+
+    const tryAgain = button('Try again')!;
+    act(() => tryAgain.focus());
+    act(() => tryAgain.click());
+    await eventually(() => expect(convert).toHaveBeenCalledTimes(2));
+    await eventually(() => expect(document.activeElement).toBe(button('Cancel')));
+    expect(status()?.textContent).toBe('Working on it…');
+
+    await act(async () => finish(CONVERTED));
+    await eventually(() =>
+      expect(status()?.textContent).toBe(
+        'The monthly sales of four regions, with a forecast.'
+      )
+    );
   });
 
   it('Cancel stops it and says nothing was saved, and Try again runs it again', async () => {

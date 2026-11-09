@@ -829,6 +829,13 @@ describe('pools that share seats', () => {
     expect(told).toEqual([['first', true], ['first', false]]);
   });
 
+  it("say while a metadata read waits for a new worker's start, as a brick does", async () => {
+    const { pool } = poolOf({ workerLimit: 1 });
+    const told: boolean[] = [];
+    await pool.extractTmpFnMetadata(create(ExtractTmpFnMetadataRequestSchema, { code: 'def handle(): ...' }), NEVER, (waits) => void told.push(waits));
+    expect(told).toEqual([true, false]);
+  });
+
   it('stop waiting for a seat when the pool closes, failing the call', async () => {
     const seats = lockSeats(new FakeLocks(), 1);
     const a = poolOf({ workerLimit: 1, seats, yieldMilliseconds: 60_000 });

@@ -11,28 +11,37 @@ export type WidgetPlacement =
   | { tabId: string }
   | { graph: XYPosition };
 
-// The positions of the nodes added on the graph, by dagboard and node, until the graph lays them
-// out: the node only exists once its editor applies, and the graph keeps its own layout
-const positionsOnGraph = new Map<string, XYPosition>();
+// Where the nodes just added go on the graph, by dagboard and node, until the graph lays them out:
+// the node only exists once its editor applies, and the graph keeps its own layout. A node added on
+// the graph has the point it was added at, and one added elsewhere null, for the automatic layout's
+// place. Either way, the graph gives a new node no place it kept under its id, which a removed node
+// may have left.
+const positionsOnGraph = new Map<string, XYPosition | null>();
 
-/** Puts a node added on the graph where it was added, once the graph lays it out. */
+/**
+ * Puts a node just added where it was added on the graph, `position`, or, with null, where the
+ * automatic layout puts it, once the graph lays it out.
+ */
 export function placeOnGraph(
   dashboardId: string,
   nodeId: number,
-  position: XYPosition
+  position: XYPosition | null
 ) {
   positionsOnGraph.set(`${dashboardId}/${nodeId}`, position);
 }
 
-/** Where a node added on the graph goes, if it was. */
+/**
+ * Where a node just added goes on the graph: the point it was added at, null for the automatic
+ * layout's place, or undefined for a node that wasn't just added.
+ */
 export function placedOnGraph(
   dashboardId: string,
   nodeId: number
-): XYPosition | undefined {
+): XYPosition | null | undefined {
   return positionsOnGraph.get(`${dashboardId}/${nodeId}`);
 }
 
-/** Forgets where a node added on the graph went, once the graph keeps it. */
+/** Forgets where a node just added went, once the graph keeps it. */
 export function forgetPlacedOnGraph(dashboardId: string, nodeId: number) {
   positionsOnGraph.delete(`${dashboardId}/${nodeId}`);
 }

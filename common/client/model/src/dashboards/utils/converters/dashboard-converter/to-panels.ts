@@ -19,7 +19,7 @@ import { toWidget } from '../widget-converter.ts';
 // widget entries each panel lists, in the order studio shows them.
 
 /** The parts of a dagboard that its panels are read from. */
-export type PanelParts = Pick<
+type PanelParts = Pick<
   DashboardWrapper,
   'tabsById' | 'outputPanelsById' | 'nodesById'
 >;

@@ -1,16 +1,25 @@
 """How the spreadsheet analysis links a workbook's parts: what each formula group reads and what
 reads it, which parts each chart draws, and the issues of the functions groups call and of what a
 sheet holds that isn't read."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from bridge_core.analysis import formula
 from bridge_core.analysis.cells import json_value
 from bridge_core.analysis.references import MAX_SCAN
+
+if TYPE_CHECKING:
+    from bridge_core.analysis.parts import Entity
+    from bridge_core.analysis.workbook import Sheet
 
 
 class LinksMixin:
     """The model's links between its parts, once they're all found. It fills each part's reads and
     read_by, and the model's chart_entries, and notes issues with the model's issue."""
 
-    def link(self):
+    def link(self) -> None:
         """Links each group to the parts it reads, and each part to the groups that read it, and
         notes the functions each group calls, with an issue for the volatile ones."""
         for group in [e for e in self.entities if e.kind == "group"]:
@@ -33,11 +42,11 @@ class LinksMixin:
             if volatile:
                 self.issue("volatile", f"{group.id} calls {', '.join(volatile)}, whose values change on their own, so it can't be checked against the sheet", group.id)
 
-    def reached(self, sheet_index, area):
+    def reached(self, sheet_index: int, area: tuple[int, int, int, int]) -> list[tuple[Entity, set[str]]]:
         """The entities an area reaches, each with the table columns it reaches, by name."""
         owner = self.owner[sheet_index]
         r1, c1, r2, c2 = area
-        found = {}
+        found: dict[int, set[str]] = {}
         if (r2 - r1 + 1) * (c2 - c1 + 1) <= MAX_SCAN:
             places = ((r, c) for r in range(r1, r2 + 1) for c in range(c1, c2 + 1))
             for place in places:
@@ -58,7 +67,7 @@ class LinksMixin:
                         columns.update(n for c, n in entity.columns if c1 <= c <= c2)
         return [(self.entities[index], columns) for index, columns in found.items()]
 
-    def charts(self):
+    def charts(self) -> None:
         """Lists each sheet's charts, with the parts their series draw, and notes the parts of a
         sheet that aren't read: newer kinds of chart, pivot tables and tables a query fills."""
         for sheet in self.book.sheets:
@@ -88,7 +97,7 @@ class LinksMixin:
                 elif kind == "queryTable":
                     self.issue("query", f"{sheet.name} has a table that a query fills, which isn't read: its cells are read as values", None)
 
-    def ref_text(self, text, sheet):
+    def ref_text(self, text: str | None, sheet: Sheet) -> str | None:
         """The text a series' name refers to, as the sheet saved it."""
         for sheet_index, area in self.ref_areas(text, sheet):
             cell = self.book.sheets[sheet_index].cells.get(area[:2])

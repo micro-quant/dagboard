@@ -169,6 +169,47 @@ describe("the graph editor's wires", () => {
     expect(editorWires(EDGES, new Map(), MEASURES, {})).toEqual([]);
   });
 
+  it("names a widget, its box and its wires, by the label its box shows, or its type where it has none", () => {
+    const widget = (type: 'inpWidget' | 'vizWidget', label: string, subType: string) =>
+      ({
+        type,
+        label,
+        subType,
+        inputs: type === 'vizWidget' ? [slot('input')] : [],
+        outputs: type === 'inpWidget' ? [slot('selections')] : [],
+        settings: [],
+      }) as unknown as NodeType;
+    const stored: Record<number, NodeType & AdditionalNodeProps> = {
+      1: { ...widget('inpWidget', 'Service', 'Single Select'), ...at(0, 0) },
+      2: { ...fnNode(['service'], ['o0']), ...at(240, 0) },
+      3: { ...widget('vizWidget', '', 'Line Chart'), ...at(480, 0) },
+    };
+    const boxes = editorBoxes(stored, SOURCES);
+    expect(boxes.map(({ data }) => data.label)).toEqual([
+      '1 Service',
+      '2 f',
+      '3 Line Chart',
+    ]);
+    const measures: ReadonlyMap<string, BoxMeasure> = new Map([
+      ['1', { width: 200, height: 80, handles: [{ slot: 'selections', type: 'source', x: 200, y: 40 }] }],
+      ['2', { width: 200, height: 80, handles: [{ slot: 'service', type: 'target', x: 0, y: 40 }, { slot: 'o0', type: 'source', x: 200, y: 40 }] }],
+      ['3', { width: 200, height: 80, handles: [{ slot: 'input', type: 'target', x: 0, y: 40 }] }],
+    ]);
+    const wires = editorWires(
+      [
+        { sourceNodeId: 1, sourceVariableName: 'selections', targetNodeId: 2, targetVariableName: 'service' },
+        { sourceNodeId: 2, sourceVariableName: 'o0', targetNodeId: 3, targetVariableName: 'input' },
+      ],
+      new Map(boxes.map((box) => [box.id, box])),
+      measures,
+      {}
+    );
+    expect(wires.map(({ label }) => label)).toEqual([
+      '1 Service selections → 2 f service',
+      '2 f o0 → 3 Line Chart input',
+    ]);
+  });
+
   it('finds the edge a wire draws', () => {
     const [wire] = editorWires(EDGES, byId, MEASURES, {});
     expect(edgeOfWire(EDGES, wire!)).toBe(EDGES[0]);

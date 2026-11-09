@@ -1,13 +1,18 @@
 // The parts the Link tab's views share: Check again, the link with its Copy button, and a repo's
 // link pinned to a commit or naming its branch.
-import { useState } from 'react';
-import { Button, CopyButton, Group, Stack, Switch, TextInput } from '@mantine/core';
+import { useRef, useState } from 'react';
+import { Button, Group, Stack, Switch, TextInput } from '@mantine/core';
 import type { HostedRepo } from '@microquant/contracts/bundles';
 import { t } from '@microquant/model/core/i18n/locale';
 
+import { useBusyFocus } from '../../../core/hooks/useBusyFocus.ts';
 import { gitLink, shortCommit } from '../share.ts';
+import { CopyText } from '../../../core/common/CopyText.tsx';
 
-/** Asks the storage again where the dagboard is kept. */
+/**
+ * Asks the storage again where the dagboard is kept. It takes back the focus that the browser
+ * takes from it while it checks, where the check finds nothing new.
+ */
 export function CheckAgain({
   checking,
   onClick,
@@ -15,8 +20,15 @@ export function CheckAgain({
   checking: boolean;
   onClick: () => void;
 }) {
+  const ref = useBusyFocus(checking);
   return (
-    <Button size="xs" variant="default" loading={checking} onClick={onClick}>
+    <Button
+      ref={ref}
+      size="xs"
+      variant="default"
+      loading={checking}
+      onClick={onClick}
+    >
       {t('Check again')}
     </Button>
   );
@@ -62,23 +74,28 @@ export function PinnedLink({
 
 /** The link, read-only and selected on focus, with its Copy button. */
 export function LinkField({ link }: { link: string }) {
+  const field = useRef<HTMLInputElement>(null);
   return (
-    <Group gap="xs" wrap="nowrap" align="flex-end">
-      <TextInput
-        label={t('Link')}
-        value={link}
-        readOnly
-        flex={1}
-        data-testid="share-link"
-        onFocus={(event) => event.currentTarget.select()}
-      />
-      <CopyButton value={link}>
-        {({ copied, copy }) => (
-          <Button variant="default" onClick={copy}>
-            {copied ? t('Copied') : t('Copy')}
-          </Button>
-        )}
-      </CopyButton>
-    </Group>
+    <CopyText value={link} select={field}>
+      {({ copied, copy, feedback }) => (
+        <Stack gap={4}>
+          <Group gap="xs" wrap="nowrap" align="flex-end">
+            <TextInput
+              ref={field}
+              label={t('Link')}
+              value={link}
+              readOnly
+              flex={1}
+              data-testid="share-link"
+              onFocus={(event) => event.currentTarget.select()}
+            />
+            <Button variant="default" onClick={copy}>
+              {copied ? t('Copied') : t('Copy')}
+            </Button>
+          </Group>
+          {feedback}
+        </Stack>
+      )}
+    </CopyText>
   );
 }

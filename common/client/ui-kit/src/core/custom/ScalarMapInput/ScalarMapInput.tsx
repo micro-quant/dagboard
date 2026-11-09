@@ -1,5 +1,6 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import {
   ActionIcon,
   Box,
@@ -16,6 +17,7 @@ import { isEqual } from 'lodash-es';
 import { type ItemProps, Virtuoso } from 'react-virtuoso';
 
 import { ADD_ICON, cv } from '../../utils/constants.ts';
+import { wrapperErrorId } from '../../utils/input-error.ts';
 import CustomIconWrapper from '../CustomIcon.tsx';
 import { useOnBlur } from './hooks/useOnBlur.ts';
 import { useScalarMap } from './hooks/useScalarMap.ts';
@@ -76,6 +78,14 @@ export const ScalarMapInput = ({
     onCommit: onChange,
   });
 
+  // The wrapper's id, for its error text, which describes the group
+  const wrapperId = useId();
+
+  // The entries' list and Add new entry, where the focus goes once the last entry's Remove entry
+  // goes with it
+  const listRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+
   const inputTouchedRef = useRef<boolean>(false);
   const prevValueRef = useRef<ScalarMap>(value);
 
@@ -88,6 +98,19 @@ export const ScalarMapInput = ({
   const listHeight = Math.min(entries.length * ROW_HEIGHT, MAX_LIST_HEIGHT);
 
   // ** handlers ** //
+  // The entries are drawn by their place, so removing one keeps the focus on the Remove entry of
+  // the one that moves into its place. Removing the last one takes its button with it, and the
+  // focus would fall to the page, where a screen reader loses its place: it goes to the Remove
+  // entry of the entry now last, else to Add new entry
+  const removeEntry = (idx: number) => {
+    flushSync(() => onRemove(idx));
+    const focused = document.activeElement;
+    if (focused !== null && focused !== document.body) return;
+    const removes =
+      listRef.current?.querySelectorAll<HTMLElement>('[data-remove-entry]') ??
+      [];
+    (removes[removes.length - 1] ?? addRef.current)?.focus();
+  };
 
   // ** effects ** //
   useEffect(() => {
@@ -98,10 +121,11 @@ export const ScalarMapInput = ({
   }, [value, onBlur, commit]);
 
   return (
-    <Input.Wrapper error={error}>
+    <Input.Wrapper id={wrapperId} error={error}>
       <Fieldset
         ref={fieldsetRef}
         legend={label}
+        aria-describedby={wrapperErrorId(wrapperId, error)}
         disabled={disabled}
         w="100%"
         styles={{
@@ -114,7 +138,7 @@ export const ScalarMapInput = ({
         }}
       >
         <Stack gap="xs" h="100%">
-          <Box style={{ height: listHeight }}>
+          <Box ref={listRef} style={{ height: listHeight }}>
             <Virtuoso
               data={entries}
               style={{ height: '100%', width: '100%' }}
@@ -126,7 +150,7 @@ export const ScalarMapInput = ({
                   entry={entry}
                   entryIdx={index}
                   handleEntryChange={onEntryChange}
-                  handleRemoveEntry={onRemove}
+                  handleRemoveEntry={removeEntry}
                   disableKeys={disableKeys}
                   disableValues={disableValues}
                   allowRemoveEntry={allowRemoveEntry}
@@ -142,6 +166,7 @@ export const ScalarMapInput = ({
           {allowAddEntry && !readOnly && (
             <Tooltip label={t('Add new entry')}>
               <ActionIcon
+                ref={addRef}
                 onClick={onAdd}
                 aria-label={t('Add new entry')}
                 {...(dataAutofocus ? { 'data-autofocus': true } : {})}
@@ -156,5 +181,5 @@ export const ScalarMapInput = ({
   );
 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const RowWrapper = (props: ItemProps<any>) => <Box {...props} pb="xs" />;
+// The list's row, which only spaces the entry that itemContent draws, whatever its type
+const RowWrapper = (props: ItemProps<unknown>) => <Box {...props} pb="xs" />;

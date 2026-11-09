@@ -9,7 +9,7 @@ import type { Plugin } from 'vite';
 import { APP_MARK } from '../src/brand-mark.ts';
 
 /** The manifest's file, at the base. */
-export const MANIFEST_FILE = 'manifest.webmanifest';
+const MANIFEST_FILE = 'manifest.webmanifest';
 
 /** The icons' sizes, in px: public/icon-<size>.png. */
 export const ICON_SIZES = [192, 512];

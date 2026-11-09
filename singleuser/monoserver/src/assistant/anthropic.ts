@@ -8,7 +8,7 @@ import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
 import { abortableSleep, declined, postToVendor } from './vendor.ts';
 
-export { abortableSleep, vendorError } from './vendor.ts';
+export { vendorError } from './vendor.ts';
 
 /** The one URL the engine fetches. */
 export const ANTHROPIC_MESSAGES_URL = 'https://api.anthropic.com/v1/messages';

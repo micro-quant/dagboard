@@ -14,11 +14,11 @@ export function startInputWidgetDrag(event: DragEvent, widgetId: number): void {
 }
 
 /** Whether the drag is an input widget's, which a drag over a target tells by its types alone. */
-export const isInputWidgetDrag = (event: DragEvent): boolean =>
+const isInputWidgetDrag = (event: DragEvent): boolean =>
   [...event.dataTransfer.types].includes(INPUT_WIDGET_DRAG);
 
 /** The id of the input widget dropped, or undefined for any other drop. */
-export function droppedInputWidget(event: DragEvent): number | undefined {
+function droppedInputWidget(event: DragEvent): number | undefined {
   if (!isInputWidgetDrag(event)) return undefined;
   const id = Number(event.dataTransfer.getData(INPUT_WIDGET_DRAG));
   return Number.isInteger(id) ? id : undefined;

@@ -28,14 +28,14 @@ export async function workspaceRead<T>(name: string, read: () => Promise<T>): Pr
 }
 
 /** What a repo's R libraries require, from their DESCRIPTIONs, as GitObjects.fetch() read them beside its bundle. */
-export const rLibrariesOf = (files: Map<string, Uint8Array> | undefined): Promise<RLibraryNeeds[]> =>
+const rLibrariesOf = (files: Map<string, Uint8Array> | undefined): Promise<RLibraryNeeds[]> =>
   readRLibraries([...(files?.keys() ?? [])].sort(), async (path) => files?.get(path));
 
 /**
  * What a repo's bundle says of its library, and of the environment its lock says it was made in.
  * Throws FAILED_PRECONDITION for a lock of a newer format than the app reads.
  */
-export function workspaceOf(bundle: Uint8Array): PyprojectLibrary & { locked?: LockedEnvironment } {
+function workspaceOf(bundle: Uint8Array): PyprojectLibrary & { locked?: LockedEnvironment } {
   const files = unzip(bundle);
   const library = readPyproject(decode(PYPROJECT, files.get(PYPROJECT)!));
   const locked = lockedEnvironment(files.get(LOCK), (err) =>

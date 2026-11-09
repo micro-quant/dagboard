@@ -78,11 +78,14 @@ export function AppearanceEditor() {
         subtitle: t("This can't be undone"),
         confirmButtonText: t('Delete'),
         confirmInputText: 'DELETE',
-        // Closes at once, and says so where the reset fails, as a failed save does
+        // Closes at once, and says how the reset went, as a save does, so that a screen reader
+        // hears it worked: the form remounts to show the defaults, which says nothing itself
         onDelete: () => {
-          deleteAppearance().catch(() => {
-            notifyError(t("Couldn't reset the appearance"), t('Try again.'));
-          });
+          deleteAppearance()
+            .then(() => notifySuccess(t('Appearance reset to the defaults')))
+            .catch(() => {
+              notifyError(t("Couldn't reset the appearance"), t('Try again.'));
+            });
         },
       },
     });

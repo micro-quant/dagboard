@@ -23,7 +23,7 @@ export const WEBR_DIR = fileURLToPath(new URL('../.webr/', import.meta.url));
 export const PACKAGES_DIR = 'packages';
 
 /** webR 0.6.0, with R 4.6.0. */
-export const WEBR = {
+const WEBR = {
   version: '0.6.0',
   url: 'https://registry.npmjs.org/webr/-/webr-0.6.0.tgz',
   sha256: '5821c8bd87484add59064fa13fa62a65f686032f3f64dacf4b0aa34c4325e959',
@@ -49,7 +49,7 @@ function download(url: string, file: string, sha256: string): void {
 }
 
 /** Fetches the bridge's R packages that `dir`'s packages/ lacks. Resolves to how many it fetched. */
-export function fetchPackages(dir: string = WEBR_DIR, log: (line: string) => void = console.error): number {
+function fetchPackages(dir: string = WEBR_DIR, log: (line: string) => void = console.error): number {
   const folder = join(dir, PACKAGES_DIR);
   mkdirSync(folder, { recursive: true });
   let fetched = 0;
@@ -69,7 +69,7 @@ export function fetchPackages(dir: string = WEBR_DIR, log: (line: string) => voi
 }
 
 /** Fetches webR unless `dir` has it. Resolves to whether it did. */
-export function fetchWebR(dir: string = WEBR_DIR, log: (line: string) => void = console.error): boolean {
+function fetchWebR(dir: string = WEBR_DIR, log: (line: string) => void = console.error): boolean {
   if (existsSync(join(dir, 'webr.mjs'))) {
     log(`webR is in ${dir}`);
     return false;

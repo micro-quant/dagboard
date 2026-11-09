@@ -88,6 +88,9 @@ class Undo extends SyncWriter {
       return this.report;
     }
     await this.keepFolderVersions(restoring.filter(({ entry }) => entry.left !== undefined).map(({ entry }) => entry.path));
+    if (this.report.conflicts.length > 0) {
+      await this.o.copied?.();
+    }
     this.check();
     const result = await this.o.commit(async () => {
       for (const { entry, key, now } of restoring) {

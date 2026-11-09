@@ -26,7 +26,7 @@ const strictKeywords = new Set([
 const types = new Set(['string', 'number', 'integer', 'boolean', 'object', 'array', 'null']);
 
 /** Nesting deeper than this many objects is refused by some strict-mode versions. */
-export const maxDepth = 5;
+const maxDepth = 5;
 
 export const namePattern = /^[a-zA-Z0-9_-]{1,64}$/;
 

@@ -12,8 +12,8 @@ from scipy import stats as scipy_stats
 
 from examples.feeds.mock import sector_prices
 from examples.performance.pct_change import handle as pct_change
-from examples.stats import (correlation_history, correlation_pairs, correlation_significance, hierarchical_order, pair_correlation,
-                            significant_correlations)
+from examples.stats import (average_correlation, correlation_history, correlation_pairs, correlation_significance,
+                            hierarchical_order, pair_correlation, rolling_betas, significant_correlations)
 from examples.tests.test_stats import with_gaps, worker_ts
 
 DAYS = pd.bdate_range('2025-01-06', periods=5)
@@ -251,6 +251,65 @@ class TestCorrelationHistory(unittest.TestCase):
             btc = correlation_history.handle(ts.rename_axis(['timestamp', 'id']), 'BTC', window=20)
             self.assertEqual(len(btc['history']), len(days))
             np.testing.assert_allclose(btc['correlation'].to_numpy(), expected.to_numpy(), rtol=1e-10)
+
+
+class TestSeriesThatDontMove(unittest.TestCase):
+    '''A window where a series doesn't move has no correlation or beta, rather than one made of rounding noise.'''
+
+    def setUp(self):
+        rng = np.random.default_rng(3)
+        self.days = pd.bdate_range('2025-01-06', periods=60)
+        self.a = rng.normal(0, 0.01, len(self.days))
+        self.b = 0.8 * self.a + rng.normal(0, 0.006, len(self.days))
+        # Exactly 0.01 for the first 15 days, then moving: the windows that end before day 19 don't move
+        self.k = np.r_[np.full(15, 0.01), rng.normal(0, 0.01, len(self.days) - 15)]
+        # A balance accruing a fixed rate: its returns are equal up to rounding
+        self.balance = 100 * 1.0002 ** np.arange(len(self.days))
+
+    def returns(self, columns):
+        return worker_ts({id: list(values) for id, values in columns.items()}, self.days)
+
+    def test_average_correlation_leaves_out_the_still_windows(self):
+        window = 5
+        for gap in (False, True):  # every pair at once, and each pair over its own timestamps
+            k = self.k.copy()
+            if gap:
+                k[-1] = np.nan
+            result = average_correlation.handle(self.returns({'A': self.a, 'B': self.b, 'K': k}), window)
+            values = result.droplevel('id')
+            self.assertTrue(np.isfinite(values).all(), msg=f'gap={gap}')
+            self.assertTrue(values.between(-1, 1).all(), msg=f'gap={gap}')
+            # While K's window doesn't move, the average is A and B's correlation alone
+            for end in range(window, 16):
+                expected = np.corrcoef(self.a[end - window:end], self.b[end - window:end])[0, 1]
+                self.assertAlmostEqual(values.iloc[end - window], expected, msg=f'gap={gap} end={end}')
+
+    def test_pair_correlation_leaves_out_the_still_windows(self):
+        result = pair_correlation.handle(self.returns({'A': self.a, 'K': self.k}), 'A', 'K', 5)
+        lines = result['rolling'].unstack()
+        self.assertTrue(np.isfinite(lines.to_numpy()).all())
+        # The first window that moves is the one that ends on day 16, the first day K moves
+        self.assertEqual(lines.index[0], pd.Timestamp(self.days[15], tz='UTC'))
+        self.assertEqual(len(lines), len(self.days) - 15)
+        balance = pct_change(self.returns({'A': 100 * np.cumprod(1 + self.a), 'BAL': self.balance}))
+        result = pair_correlation.handle(balance, 'A', 'BAL', 20)
+        self.assertTrue(result['rolling'].empty)
+        self.assertTrue(math.isnan(result['overall']))
+
+    def test_correlation_history_leaves_out_a_fixed_rate(self):
+        prices = self.returns({'A': 100 * np.cumprod(1 + self.a), 'B': 100 * np.cumprod(1 + self.b), 'BAL': self.balance})
+        correlation = correlation_history.handle(prices, 'A', 20)['correlation']
+        self.assertEqual(set(correlation.index.get_level_values('id')), {'B'})
+
+    def test_rolling_betas_has_no_beta_on_a_fixed_rate(self):
+        prices = self.returns({'A': 100 * np.cumprod(1 + self.a), 'B': 100 * np.cumprod(1 + self.b), 'BAL': self.balance})
+        returns = pct_change(prices)
+        dependent = returns[returns.index.get_level_values('id') == 'A']
+        regressors = returns[returns.index.get_level_values('id') != 'A']
+        betas = rolling_betas.handle(dependent, regressors, 20)
+        self.assertEqual(set(betas.index.get_level_values('id')), {'B'})
+        with self.assertRaisesRegex(ValueError, 'no beta'):
+            rolling_betas.handle(dependent, returns[returns.index.get_level_values('id') == 'BAL'], 20)
 
 
 if __name__ == '__main__':

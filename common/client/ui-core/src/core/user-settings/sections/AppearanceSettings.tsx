@@ -1,5 +1,7 @@
 import { Box, Center, Input, Select, Stack } from '@mantine/core';
+import { useElementSize } from '@mantine/hooks';
 import { t } from '@microquant/model/core/i18n/locale';
+import { useId } from 'react';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import CustomSegmentedControl from '@microquant/ui-kit/core/custom/CustomSegmentedControl.tsx';
 
@@ -24,6 +26,23 @@ import {
 } from './appearance-choices.ts';
 import { useTheme } from './useTheme.ts';
 
+// The room the Theme's three choices need side by side, in rem: about 15 at any text size, with
+// one to spare for a longer word in another language
+const THEMES_SIDE_BY_SIDE = 17;
+
+/**
+ * Whether `width`, in pixels, is too narrow for the Theme's choices side by side, as on a phone
+ * with large text. In rem, the page's root font size, which the control's own size follows, so
+ * that a browser's larger text stacks the choices as soon as they'd stick out past the section.
+ */
+function themesStack(width: number, rootFontSize: number): boolean {
+  return width > 0 && width / (rootFontSize || 16) < THEMES_SIDE_BY_SIDE;
+}
+
+/** The page's root font size, in pixels. */
+const rootFontSize = () =>
+  parseFloat(getComputedStyle(document.documentElement).fontSize);
+
 // No button to the appearance's editor, for an edition that doesn't say who can edit it
 const useCannotEditAppearance = () => false;
 
@@ -36,13 +55,20 @@ export function AppearanceSettings() {
   const { data: userSettings } = useUserSettings();
   const { setColorScheme, setSpotlightResults } = useUserSettingsMutations();
   const { spotlightResults = 'global' } = userSettings || {};
+  // The wrapper's label, Theme, names the group, as Mantine gives it the id <id>-label
+  const themeId = useId();
+  // The choices stack, one above the other, where they don't fit side by side
+  const { ref: themeRef, width: themeWidth } = useElementSize();
+  const stacked = themesStack(themeWidth, rootFontSize());
 
   return (
     <Stack gap={0}>
       <SettingsGroup>
-        <Input.Wrapper label={t('Theme')} data-testid="theme">
-          <Box mt={6}>
+        <Input.Wrapper id={themeId} label={t('Theme')} data-testid="theme">
+          <Box mt={6} ref={themeRef}>
             <CustomSegmentedControl
+              aria-labelledby={`${themeId}-label`}
+              orientation={stacked ? 'vertical' : 'horizontal'}
               value={theme}
               onChange={(value) => {
                 const picked = value as Theme;

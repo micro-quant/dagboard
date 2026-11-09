@@ -124,6 +124,13 @@ describe('chartLookOf', () => {
     });
   });
 
+  it('draws without animation while the system asks to reduce motion', () => {
+    expect(chartLookOf({}, MANTINE, 'light', false, true)).toMatchObject({
+      renderer: 'canvas',
+      animation: false,
+    });
+  });
+
   it("keeps Highcharts' palette and color axis where the appearance sets none", () => {
     const look = chartLookOf({}, MANTINE, 'light', false);
     expect(look.colors[0]).toBe('#2caffe');

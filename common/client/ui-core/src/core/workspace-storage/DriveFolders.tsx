@@ -4,7 +4,7 @@
 // listing, so a sign-in that expired shows as the drive's refusal, with a button that signs in
 // again, from the click. The subscriber's dagboard.ai account lists the folders in its
 // top folder, which only they open.
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Group, Radio, Stack, Text, TextInput } from '@mantine/core';
 import {
   Code,
@@ -13,6 +13,7 @@ import {
   type WorkspaceDriveId,
 } from '@microquant/api-core';
 import { t } from '@microquant/model/core/i18n/locale';
+import CustomRadioGroup from '@microquant/ui-kit/core/custom/CustomRadioGroup.tsx';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useBackend } from '../backend/BackendProvider.tsx';
@@ -76,6 +77,8 @@ export function DriveFolderChooser({
   });
   const [choice, setChoice] = useState<string>();
   const [name, setName] = useState(NEW_FOLDER);
+  // The line above the folders, which names their choice
+  const headingId = useId();
 
   const folders = data && 'folders' in data ? data.folders : undefined;
   // The first folder there, or a new one where there's none
@@ -97,7 +100,7 @@ export function DriveFolderChooser({
 
   return (
     <Stack gap="xs" data-testid="drive-folders">
-      <Text size="sm" fw={500}>
+      <Text size="sm" fw={500} id={headingId}>
         {t('Choose a folder in {drive, select, dagboard {your dagboard.ai account} other {{name}}}', driveOf(drive))}
       </Text>
       <Text size="xs" c="dimmed">
@@ -128,7 +131,11 @@ export function DriveFolderChooser({
         </Stack>
       )}
       {folders && (
-        <Radio.Group value={chosen} onChange={setChoice}>
+        <CustomRadioGroup
+          value={chosen}
+          onChange={setChoice}
+          aria-labelledby={headingId}
+        >
           <Stack gap="xs">
             {folders.map((folder) => (
               <Radio key={folder.id} value={folder.id} label={folder.name} />
@@ -143,7 +150,7 @@ export function DriveFolderChooser({
               />
             )}
           </Stack>
-        </Radio.Group>
+        </CustomRadioGroup>
       )}
       <Group gap="xs">
         <CardButton

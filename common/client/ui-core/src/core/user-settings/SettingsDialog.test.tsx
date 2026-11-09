@@ -987,6 +987,14 @@ describe('Appearance', () => {
         (label) => label.textContent
       )
     ).toEqual(['Light', 'Dark', 'System']);
+    // in a radio group named by its label, Theme
+    const group = document.querySelector<HTMLElement>(
+      '[data-testid="theme"] [role="radiogroup"]'
+    )!;
+    expect(
+      document.getElementById(group.getAttribute('aria-labelledby') ?? '')
+        ?.textContent
+    ).toBe('Theme');
     expect(option('Light')?.checked).toBe(true);
     expect(link('appearance')?.textContent).toContain('Theme: light');
 
@@ -1176,6 +1184,23 @@ describe('on a phone', () => {
 
     expect(openTitle()).toBeUndefined();
     expect(ids()).toHaveLength(3);
+  });
+
+  it("moves the focus to the section's title as it opens, and back to its line on Back", async () => {
+    await render({ bundles: {} }, { settingsSections: [LINK_AI] });
+    await open();
+
+    // The line pressed goes as the section takes the list's place
+    link('appearance')!.focus();
+    await click(link('appearance'));
+    const title = document.querySelector('[data-testid="settings-section"] h4');
+    expect(document.activeElement).toBe(title);
+
+    // So does Back, as the list comes back
+    const back = document.querySelector<HTMLElement>('[aria-label="Back"]')!;
+    back.focus();
+    await click(back);
+    expect(document.activeElement).toBe(link('appearance'));
   });
 
   it('opens at the section asked for, with its back button, and the close button in the header', async () => {

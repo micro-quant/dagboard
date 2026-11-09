@@ -1,0 +1,101 @@
+// A folder's sync, the library's name (read.ts, sync.ts): the name the sync keeps, from the user's
+// settings and pyproject.toml, which side renamed it last, and the package's files moved to the
+// folder of a new name. SyncLibrary is the first class SyncReader builds on.
+
+import { UserSettingsSchema } from '@microquant/contracts/shared/settings';
+import { invalid } from '../../../../bundles/files.ts';
+import { USER_SETTINGS } from '../../../../bundles/format.ts';
+import { committedResults, decode, isLibraryName, LIBRARY_STYLE, libraryOf, PYPROJECT, readPyproject, repoBrickIds } from '../../../../bundles/repo.ts';
+import { SETTINGS_ID, stored } from '../../../../bundles/workspace.ts';
+import { findFile, listFiles, writeFile } from '../../handles.ts';
+import { alsoNaming, fatal, SyncState } from '../state.ts';
+
+export abstract class SyncLibrary extends SyncState {
+  // The library's old name, whose package's files go to the folder of its new one, where a sync
+  // that may stop for the user's word moves them only once it goes on: until then the folder's
+  // files there are read as if moved (SyncFolderReader), so a sync that stops writes nothing
+  protected moving?: string;
+
+  // ** The library ** //
+
+  // The library's name, from the user's settings and pyproject.toml, as the comment at the top says,
+  // the package's files moved when the app renamed it, and the dagboards' and bricks' last states
+  // forgotten where they named the old one
+  protected async chooseLibrary(): Promise<void> {
+    const { folder, workingCopy } = this.o;
+    const user = await workingCopy.get(USER_SETTINGS, SETTINGS_ID);
+    const own = user && stored(UserSettingsSchema, USER_SETTINGS, user.object);
+    this.localLibrary = libraryOf(own, this.appLibraries);
+    this.committed = committedResults(own);
+    const file = await findFile(folder, PYPROJECT);
+    const blob = file && (await this.stat(file));
+    if (file !== undefined && blob !== undefined) {
+      this.pyproject = { file, blob };
+      try {
+        this.pyproject.text = decode(PYPROJECT, new Uint8Array(await blob.arrayBuffer()));
+        const { name } = readPyproject(this.pyproject.text);
+        if (!isLibraryName(name, this.appLibraries)) {
+          throw invalid(`${PYPROJECT} names the library ${JSON.stringify(name)}, which isn't a Python identifier, or is one of the app's libraries`);
+        }
+        this.pyproject.library = name;
+      } catch (err) {
+        fatal(err);
+        this.skip(PYPROJECT);
+      }
+    }
+    const last = this.base.get(PYPROJECT)?.meta;
+    const named = this.pyproject?.library;
+    this.library = this.localLibrary;
+    if (named !== undefined && named !== this.localLibrary && named !== last) {
+      // The folder renamed it: it wins, unless the app renamed it too, later. Settings that name no
+      // library have the default, which a folder's own name replaces.
+      const explicit = own?.siteAppearance?.styles?.[LIBRARY_STYLE] !== undefined;
+      const appTime = this.localLibrary !== last && explicit ? Date.parse(user?.metadata.mtimeUtc ?? '') || 0 : 0;
+      this.library = appTime > this.pyproject!.blob.lastModified ? this.localLibrary : named;
+    }
+    this.relabel = (last !== undefined && last !== this.library) || (named !== undefined && named !== this.library);
+    this.ids = repoBrickIds(this.library, this.appLibraries);
+    this.readIds = alsoNaming(this.ids, [last, named].filter((name) => name !== undefined && name !== this.library && isLibraryName(name, this.appLibraries)) as string[]);
+    if (last !== undefined && last !== this.library) {
+      // The bricks' last states were under the old name: they merge as a first sync's do
+      const forget = [...this.base.keys()].filter((path) => path.startsWith(`${last}/`));
+      await this.record([], forget);
+      forget.forEach((path) => this.base.delete(path));
+    }
+    if (named !== undefined && named !== this.library) {
+      if (this.o.review) {
+        this.moving = named;
+      } else {
+        await this.moveLibrary(named, this.library);
+      }
+    }
+  }
+
+  // The package's files, moved from the folder of its old name to its new one: a file the new one
+  // has already stays where it is, and is skipped
+  protected async moveLibrary(from: string, to: string): Promise<void> {
+    const { folder } = this.o;
+    for (const file of await listFiles(folder, from, true)) {
+      const path = `${to}/${file.path.slice(from.length + 1)}`;
+      const blob = await this.stat(file);
+      if (blob === undefined) {
+        continue;
+      }
+      this.check();
+      try {
+        if ((await findFile(folder, path)) !== undefined) {
+          throw invalid(`${path} is there already`);
+        }
+        await writeFile(folder, path, new Uint8Array(await blob.arrayBuffer()));
+        await file.parent.removeEntry(file.handle.name);
+      } catch (err) {
+        fatal(err);
+        this.skip(file.path);
+        continue;
+      }
+      this.report.written.push(path);
+      this.report.removed.push(file.path);
+    }
+    await this.removeEmpty(from);
+  }
+}

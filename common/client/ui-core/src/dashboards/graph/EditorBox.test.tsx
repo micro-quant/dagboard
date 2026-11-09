@@ -13,7 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NodeRunState } from '../providers/DagboardProvider/utils/runProgress.ts';
 import EditorBox from './EditorBox.tsx';
 import type { BoxData } from './graph-model.ts';
-import RuntimeBox, { boxKindOf, kindColor, type BoxKind } from './RuntimeBox.tsx';
+import { boxKindOf, kindColor, type BoxKind } from './box-kind.ts';
+import RuntimeBox from './RuntimeBox.tsx';
 
 vi.mock('../hooks/useWidgetContextMenu.tsx', () => ({
   default: () => () => undefined,

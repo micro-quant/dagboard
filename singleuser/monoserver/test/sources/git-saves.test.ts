@@ -226,9 +226,11 @@ const BRICK = brickMeta({ x: t.float }, { '': t.float });
 const fakeHost = () => new FakeHost({ code: {}, metadata: () => BRICK });
 
 // A router over a workspace in IndexedDB, with the git driver over the hub, whose main branch is at
-// its first commit, which v1.0.0 tags too, and which holds the user's token unless `token` is false.
+// its first commit, which v1.0.0 tags too, and which holds the user's token unless `token` is false,
+// as `keys.token` says from then on, where a string is a token of the user's that the host refuses.
 // Saves wait for no other.
 function world({ token = true }: { token?: boolean } = {}) {
+  const keys: { token: boolean | string } = { token };
   const indexedDB = new IDBFactory();
   const hub = new Hub();
   const first = hub.commit(FILES, 'Rates\n');
@@ -240,7 +242,7 @@ function world({ token = true }: { token?: boolean } = {}) {
     closing.push(() => store.close());
     const git = new GitSources({
       git: { fetch: hub.fetch, roots: ROOTS }, library: [], now: () => new Date(clock.at), saveBatch: 0,
-      tokens: (repo) => (repo.host === 'github.com' && token ? TOKEN : undefined),
+      tokens: (repo) => (repo.host !== 'github.com' || keys.token === false ? undefined : keys.token === true ? TOKEN : keys.token),
       hosts: () => ({ hosts: new Map([['_root.lib/pyodide', fakeHost()]]), close: () => {} }),
     });
     const router = createRouter({ store, hosts: new Map([['_root.lib/pyodide', fakeHost()]]), library: [], sourceDrivers: [git] });
@@ -250,7 +252,7 @@ function world({ token = true }: { token?: boolean } = {}) {
     return { client: new Client(port1), store };
   };
   const { client, store } = open();
-  return { client, store, again: () => open().client, hub, first, clock };
+  return { client, store, again: () => open().client, hub, first, clock, keys };
 }
 
 const add = (client: Client, request: object = {}) => client.unary(SOURCES_ADD, { kind: 'git', repo: 'https://github.com/Acme/Rates', ...request }) as Promise<Source>;
@@ -366,6 +368,74 @@ describe('a save into a git source the user may push to', () => {
     expect(w.hub.commits.get(pushed)).toMatchObject({ parent: w.first });
     expect(w.hub.files(pushed)[DGB]).toContain('Main');
     await expect.poll(async () => (await sourceOf(w.client)).status.version).toBe(pushed);
+  });
+
+  it("asks for the host's token while its saves wait for one, as after a reload that forgot it, and pushes them once given", async () => {
+    const w = world();
+    await add(w.client);
+    expect((await sourceOf(w.client)).status.askToken).toBeUndefined();
+    // A save its push couldn't send, kept to push again
+    w.hub.down = true;
+    await save(w.client);
+    await expect.poll(async () => (await sourceOf(w.client)).status.error).toContain('kept to push again');
+    // Another tab, as after a reload, whose window has no token for the host. The host stays down
+    // for requests with a token until then, so the first tab's tries to push again fail meanwhile
+    w.keys.token = false;
+    const other = w.again();
+    await expect.poll(async () => (await sourceOf(other)).status.askToken).toEqual({ host: 'github.com', to: 'push' });
+    expect((await sourceOf(other)).status.error).toBe("Your saves aren't pushed to main: give your github.com token to push them");
+    expect(w.hub.branches.main).toBe(w.first);
+
+    // The window gives the token: the push is tried again with it, and the source says nothing of the wait meanwhile
+    w.hub.down = false;
+    w.keys.token = true;
+    const given = await sourceOf(other);
+    expect(given.status.askToken).toBeUndefined();
+    expect(given.status.error).toBeUndefined();
+    await expect.poll(() => w.hub.branches.main, { timeout: 5_000 }).not.toBe(w.first);
+    expect(w.hub.files(w.hub.branches.main!)[DGB]).toContain('Main');
+  });
+
+  it("stays read-write after a reload that forgot the host's token, which it asks for, though no save waits", async () => {
+    const w = world();
+    await add(w.client);
+    // Another tab, as after a reload, whose window has no token for the host
+    w.keys.token = false;
+    const other = w.again();
+
+    const asking = await sourceOf(other);
+    expect(asking).toMatchObject({ access: 'read-write', status: { writable: true, pushesTo: 'main', askToken: { host: 'github.com', to: 'push' } } });
+    expect(asking.status).not.toHaveProperty('error');
+    // The record keeps the access, so the next tab asks too
+    expect((await sourceOf(w.again())).status.askToken).toEqual({ host: 'github.com', to: 'push' });
+
+    w.keys.token = true;
+    const given = await sourceOf(other);
+    expect(given).toMatchObject({ access: 'read-write', status: { writable: true } });
+    expect(given.status).not.toHaveProperty('askToken');
+  });
+
+  it("asks for a new token in place of one the host refused, keeps the saves meanwhile, and pushes them with the new one", async () => {
+    const w = world();
+    await add(w.client);
+    // The token expired: the host refuses it, which says nothing of what the user may do
+    w.keys.token = 'an-expired-token';
+    expect(await sourceOf(w.client)).toMatchObject({
+      access: 'read-write', status: { writable: true, askToken: { host: 'github.com', to: 'push', refused: true } },
+    });
+
+    await save(w.client);
+    await expect.poll(async () => (await sourceOf(w.client)).status.error).toContain('github.com refused your token');
+    expect((await sourceOf(w.client)).status.askToken).toEqual({ host: 'github.com', to: 'push', refused: true });
+    expect(w.hub.branches.main).toBe(w.first);
+
+    // The window gives a new token: the refusal goes at once, and the saves are pushed with it
+    w.keys.token = true;
+    const given = await sourceOf(w.client);
+    expect(given.status).not.toHaveProperty('askToken');
+    expect(given.status).not.toHaveProperty('error');
+    await expect.poll(() => w.hub.branches.main, { timeout: 5_000 }).not.toBe(w.first);
+    expect(w.hub.files(w.hub.branches.main!)[DGB]).toContain('Main');
   });
 
   it("gives Share the repo's branch at the commit pushed, which a save not pushed yet doesn't count as in", async () => {

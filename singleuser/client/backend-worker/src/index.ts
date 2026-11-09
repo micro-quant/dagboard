@@ -40,11 +40,11 @@ import {
   followVisibility, REPO_HOSTS, windowPicker, windowStorage, type FolderPicker, type PageVisibility, type StorageManagerLike,
 } from './workspace-storage.ts';
 
-export { expiry, READY_WAIT_MS, WindowAccountDrive, type AccountDriveOptions, type AccountSignIn } from './account-drive.ts';
+export { expiry, WindowAccountDrive, type AccountDriveOptions, type AccountSignIn } from './account-drive.ts';
 export type { KeyStorage, KeyStore } from './assistant-key.ts';
 export type { AccountAccess } from './managed-ai.ts';
 export {
-  RENEW_BEFORE_MS, RENEW_RETRY_MS, SIGN_IN_GRACE_MS, SIGN_IN_WAIT_MS, WindowDriveSignIn, WindowSignIn, type DrivePick, type DriveSignInConfig, type DriveSignInOptions,
+  RENEW_BEFORE_MS, RENEW_RETRY_MS, SIGN_IN_GRACE_MS, SIGN_IN_WAIT_MS, WindowDriveSignIn, type DrivePick, type DriveSignInConfig, type DriveSignInOptions,
   type SignInChannel, type SignInOptions, type SignInWindow, type Timers,
 } from './drive-sign-in.ts';
 export type { GitSignInConfig, GitSignInOptions } from './host-tokens.ts';

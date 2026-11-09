@@ -17,6 +17,7 @@
     "moment": "2.31.0"
   },
   "peerDependencies": {
+    "@emotion/cache": "^11.14.0",
     "@emotion/styled": "^11.14.0",
     "@iconify/react": "^6.0.3",
     "@mantine/core": "^9.7.4",

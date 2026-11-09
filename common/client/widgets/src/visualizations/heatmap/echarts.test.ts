@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { echartsTheme, type ChartLook } from '../../shared/chart-theme.ts';
 import { cellLabelColors } from '../../shared/utils/heatmap-utils.ts';
-import { evenColors, heatmapData, heatmapOption } from './echarts.tsx';
+import { evenColors, heatmapData, heatmapOption, widestOf } from './echarts.tsx';
 
 use([
   HeatmapChart,
@@ -62,6 +62,17 @@ type Option = {
 };
 
 describe('heatmapOption', () => {
+  it("describes its rows, columns and values to a screen reader, not ECharts' cell indexes", () => {
+    const option = heatmapOption(DATA, {}, LOOK) as unknown as {
+      aria: { enabled: boolean; label: { description: string } };
+    };
+    expect(option.aria.enabled).toBe(true);
+    expect(option.aria.label.description).toBe(
+      'Heatmap with 2 rows, from 2024 to 2025, and 2 columns, from EUR to USD.' +
+        ' Its values range from -0.25 to 1. 1 cell has no value.'
+    );
+  });
+
   it('draws each cell by its column and row, the first row on top, within the values', () => {
     const option = heatmapOption(DATA, {}, LOOK) as unknown as Option;
     expect(option.xAxis.data).toEqual(['EUR', 'USD']);
@@ -331,6 +342,36 @@ describe('the Heatmap drawn', () => {
     expect(few.xAxis.axisLabel.rotate).toBe(0);
   });
 
+  it('has no color bar without values, unless the Config gives its bounds', () => {
+    const blanks = {
+      columns: ['a', 'b'],
+      rows: ['x', 'y'],
+      cells: [
+        [0, 0, null],
+        [1, 1, 'NaN'],
+      ] as [number, number, unknown][],
+    };
+    const empty = { columns: ['a'], rows: [], cells: [] };
+    for (const data of [blanks, empty]) {
+      const option = heatmapOption(data, {}, LOOK) as unknown as {
+        visualMap: { show?: boolean }[];
+      };
+      expect(option.visualMap[0]!.show).toBe(false);
+      // Neither of the made-up bounds, 0 and 1, is drawn
+      expect(draw(option, 600, 400)).not.toMatch(/>[01]</);
+    }
+    const bounded = heatmapOption(
+      blanks,
+      { colorAxis: { min: -1, max: 1 } },
+      LOOK
+    ) as unknown as { visualMap: { show?: boolean }[] };
+    expect(bounded.visualMap[0]!.show).toBe(true);
+    const drawn = heatmapOption(DATA, {}, LOOK) as unknown as {
+      visualMap: { show?: boolean }[];
+    };
+    expect(drawn.visualMap[0]!.show).toBe(true);
+  });
+
   it('shortens its color bar on a short chart, so that the bar and both bounds stay on it', () => {
     const data = {
       columns: ['a', 'b'],
@@ -457,6 +498,24 @@ describe('the Heatmap drawn', () => {
     expect(sizesOf(draw(option, 600, 400))).toEqual(new Set([12]));
     expect(sizesOf(draw(option, 300, 200))).toEqual(new Set([10]));
     expect(sizesOf(draw(option, 160, 120))).toEqual(new Set());
+  });
+});
+
+describe('widestOf', () => {
+  it('gives the widest width, measuring each different text once', () => {
+    const measured: string[] = [];
+    const width = (text: string) => {
+      measured.push(text);
+      return text.length;
+    };
+    expect(widestOf(['1.00', '-12,345.67', '2', '1.00'], width)).toBe(10);
+    expect(measured).toEqual(['1.00', '-12,345.67', '2']);
+    expect(widestOf([], width)).toBe(0);
+  });
+
+  it("measures a 400 by 400 matrix's labels without running out of stack", () => {
+    const texts = Array.from({ length: 160_000 }, (_, i) => `${i}`);
+    expect(widestOf(texts, (text) => text.length)).toBe(6);
   });
 });
 

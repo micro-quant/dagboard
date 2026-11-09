@@ -1,27 +1,35 @@
 <h1>Widget packages</h1>
 <p>
   The app has 42 Input and Viz Bricks built in (<a href="dagboards.html">Dagboards</a>). Others come in a
-  widget package: a file that holds one widget, an input or a visualization. Once you install it, a dagboard's
-  Input or Viz Brick picker lists it beside the built-in ones.
+  widget package: a file that holds one widget, an input or a visualization. A dagboard's Input or Viz Brick
+  picker lists your workspace's packages beside the built-in ones.
 </p>
 
-<h2>Install one</h2>
+<h2>Ask the assistant for one</h2>
 <p>
-  Widget packages are in <a href="app:settings/widgets"><strong>Settings → Widgets</strong></a>, which
-  <a href="app:make">Make</a>'s Input Brick and Viz Brick open too.
-  A package is installed by its name from a package registry, never from a file you pick. The app doesn't offer
-  a package registry yet, so it downloads no package.
+  With an AI set up (<a href="assistant.html">The assistant and your key</a>), the assistant makes a widget for
+  you, as a package of your workspace's own:
 </p>
+<ul>
+  <li>
+    while editing a dagboard, its Input or Viz Brick picker asks the assistant for a new one: say what it should
+    take or show, and choose <strong>Ask</strong>. The picker then lists the widget, for you to add;
+  </li>
+  <li>
+    or choose <a href="app:make">Make</a>'s Input Brick or Viz Brick, in the sidebar, and describe it in the
+    prompt, then add it to a dagboard from its picker. Without a prompt, they open this page.
+  </li>
+</ul>
 <p>
-  The list there shows each package with its widget, its licence, its source repository and its SHA-256, and
-  Remove. A bundle or a repo that carries a package lists it before you import or trust it.
+  The app doesn't install packages from a package registry or from a file you pick. A bundle or a repo that
+  carries a package lists it before you import or trust it.
 </p>
 
 <h2>It runs in a sandbox</h2>
 <p>
-  Each outside widget runs in a sandboxed frame of its own. It gets only its own slot's values, its settings and
-  the app's colours and fonts, and it can't reach your data, your AI key or the network. What it sends back is
-  checked against the outputs it declares.
+  Each widget from a package runs in a sandboxed frame of its own. It gets only its own slot's values, its
+  settings and the app's colours and fonts, and it can't reach your data, your AI key or the network. What it
+  sends back is checked against the outputs it declares.
 </p>
 
 <h2>What a package holds</h2>

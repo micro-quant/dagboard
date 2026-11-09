@@ -34,7 +34,7 @@ export const SIGN_IN_WAIT_MS = 10 * 60_000;
 export const SIGN_IN_GRACE_MS = 3_000;
 
 /** What waiting for an answer uses of the window. */
-export interface Answering<P extends string> {
+interface Answering<P extends string> {
   /** Opens the channel the sign-in page answers on. */
   channel: (name: string) => SignInChannel;
   timers: Timers;

@@ -1,6 +1,11 @@
 """A pandas DataFrame, as the wire's DataFrame: an index for its rows and one for its columns,
 and an Array for each column, of its own scalar type."""
 
+from __future__ import annotations
+
+from collections.abc import Hashable, Sequence
+from typing import Any
+
 import numpy
 import pandas
 import type_system_pb2 as tspb
@@ -10,13 +15,10 @@ from bridge_core.encoding.arrays import decode_column, encode_array
 from bridge_core.encoding.errors import UNDECODED_TEXT, CannotConvertObject
 from bridge_core.encoding.index import decode_index, encode_index
 from bridge_core.encoding.scalar_types import STRING_SCALAR_TYPE, infer_array_type, is_nan, is_null
-from bridge_core.encoding.series import timedelta_hint
-
-# The nullable dtypes that hold a missing value of a numpy dtype's kind: int, unsigned or bool
-NULLABLE_KINDS = {"i": "Int64", "u": "UInt64", "b": "boolean"}
+from bridge_core.encoding.series import NULLABLE_KINDS, timedelta_hint
 
 
-def align_dataframe_columns(df):
+def align_dataframe_columns(df: pandas.DataFrame) -> pandas.DataFrame:
     """A frame whose columns have several levels, with its columns in the order of the
     product of each level's distinct values, as the wire reads them, such as
     groupby().agg({'a': ['sum', 'mean'], 'b': ['mean', 'sum']}) needs. A
@@ -35,7 +37,7 @@ def align_dataframe_columns(df):
     return df.reindex(columns=product)
 
 
-def align_dataframe_rows(df):
+def align_dataframe_rows(df: pandas.DataFrame) -> pandas.DataFrame:
     """A frame whose row index has several levels, with its rows in the order of the product
     of each level's distinct values, as the wire reads them. A combination the
     frame lacks is a row of missing values, as align_series_index fills a series: its int
@@ -61,7 +63,8 @@ def align_dataframe_rows(df):
     return df.reindex(product)
 
 
-def encode_dataframe(df):
+def encode_dataframe(df: pandas.DataFrame) -> tuple[wtpb.Value, tspb.DataType]:
+    """Encodes a pandas DataFrame as a DataFrame: its rows' and columns' indexes and its columns."""
     df = align_dataframe_columns(align_dataframe_rows(df))
     rows_index, dtrows = encode_index(df.index)
     cols_index, dtcols = encode_index(df.columns)
@@ -95,7 +98,7 @@ def encode_dataframe(df):
     return v, dt
 
 
-def dataframe_column_type(name, column, values):
+def dataframe_column_type(name: Hashable, column: pandas.Series, values: Sequence[Any]) -> int:
     """A column's scalar type, by its values, else by its dtype, as a series is typed.
     An empty column, or one of only missing values, is a string column."""
     st = infer_array_type(values)
@@ -115,7 +118,10 @@ def dataframe_column_type(name, column, values):
     return st
 
 
-def decode_dataframe(pbdf, dt):
+def decode_dataframe(
+    pbdf: wtpb.DataFrame | None, dt: tspb.DataFrameType
+) -> pandas.DataFrame | None:
+    """Decodes a DataFrame as a pandas DataFrame, with its rows' and columns' indexes."""
     if pbdf is None or pbdf.ByteSize() == 0:
         return None
     rows_index = None
@@ -135,7 +141,8 @@ def decode_dataframe(pbdf, dt):
             dtarrays = dt.arrays
         else:
             dtarrays = [None] * len(cols_index)
-        names = list(cols_index.values)
+        # The labels themselves, not .values, whose times have lost their zone
+        names = list(cols_index)
         if cols_index.is_unique:
             keys = names
         else:
@@ -147,6 +154,10 @@ def decode_dataframe(pbdf, dt):
         df = pandas.DataFrame.from_dict(vdict)
         if not cols_index.is_unique:
             df.columns = pandas.Index(names)
+        # The columns' names, as pivot(columns="ticker") gives them, which a dict's keys lack,
+        # so that the next brick can stack or select by them. No columns have one level.
+        if df.columns.nlevels == cols_index.nlevels:
+            df.columns = df.columns.set_names(cols_index.names)
         if rows_index is not None:
             df.index = rows_index
     else:

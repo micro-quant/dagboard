@@ -20,6 +20,12 @@ const log = byId<HTMLDivElement>('log');
 let host: FrameHost | undefined;
 let manifest: WidgetManifest | undefined;
 
+// The values given to the controls drawn before, by each control's name and label. Reload draws the
+// controls from the widget.json it read, so a slot or setting added without a new version gets a
+// control and a removed one loses its, and a control of the same name and label keeps its value
+let given = new Map<string, string | boolean>();
+const givenKey = (name: string, label: string) => `${name}\n${label}`;
+
 const write = (line: string) => {
   log.textContent = `${new Date().toISOString().slice(11, 23)} ${line}\n${log.textContent ?? ''}`;
 };
@@ -37,6 +43,12 @@ function initial(slot: ManifestSlot): WireValue {
 
 function field(name: string, label: string, element: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement) {
   element.name = name;
+  const before = given.get(givenKey(name, label));
+  if (element instanceof HTMLInputElement && element.type === 'checkbox') {
+    if (typeof before === 'boolean') element.checked = before;
+  } else if (typeof before === 'string') {
+    element.value = before;
+  }
   const wrapper = document.createElement('label');
   wrapper.textContent = label;
   wrapper.append(element);
@@ -58,6 +70,14 @@ function json(name: string, label: string, value: unknown) {
 }
 
 function drawControls(m: WidgetManifest) {
+  given = new Map(
+    [...controls.querySelectorAll('label')].flatMap((wrapper) => {
+      const element = wrapper.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select');
+      const label = wrapper.firstChild?.textContent;
+      if (!element || label == null) return [];
+      return [[givenKey(element.name, label), element instanceof HTMLInputElement && element.type === 'checkbox' ? element.checked : element.value] as const];
+    }),
+  );
   controls.replaceChildren();
   input('label', 'Label', 'text', m.widget.subType);
   input('disabled', 'Disabled', 'checkbox', false);
@@ -71,7 +91,23 @@ function drawControls(m: WidgetManifest) {
   m.widget.inputs.forEach((slot) => json(`input:${slot.name}`, `Input "${slot.name}" (${slot.type} ${slot.container})`, initial(slot)));
   m.widget.outputs.forEach((slot) => json(`output:${slot.name}`, `Output "${slot.name}" (${slot.type} ${slot.container})`, initial(slot)));
   const settings = Object.fromEntries(m.widget.settings.map((s) => [s.name, (s.value ?? s.defaultValue ?? null) as JsonValue]));
-  json('settings', 'Settings', settings);
+  json('settings', 'Settings', keptSettings(settings));
+}
+
+// The settings given before, for the settings the package still has, and the defaults of the others
+function keptSettings(defaults: Record<string, JsonValue>): Record<string, JsonValue> {
+  const key = givenKey('settings', 'Settings');
+  const before = given.get(key);
+  given.delete(key);
+  try {
+    const old: unknown = typeof before === 'string' ? JSON.parse(before) : undefined;
+    if (typeof old === 'object' && old !== null && !Array.isArray(old)) {
+      return Object.fromEntries(Object.entries(defaults).map(([name, value]) => [name, Object.hasOwn(old, name) ? (old as Record<string, JsonValue>)[name]! : value]));
+    }
+  } catch {
+    // Settings that weren't JSON start again from the defaults
+  }
+  return defaults;
 }
 
 const control = (name: string) => controls.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
@@ -128,7 +164,7 @@ async function load() {
     }
     const m = value as WidgetManifest;
     const [script, stylesheet] = await Promise.all([text(m.script), m.stylesheet === undefined ? undefined : text(m.stylesheet)]);
-    if (manifest?.name !== m.name || manifest.version !== m.version) drawControls(m);
+    drawControls(m);
     manifest = m;
     byId('title').textContent = `${m.widget.subType}: ${m.name} ${m.version} (${m.widget.kind})`;
     frame.style.height = m.widget.kind === 'input' ? '36px' : `${Number(control('height')?.value ?? 240)}px`;

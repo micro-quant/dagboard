@@ -1,7 +1,7 @@
 // How the folder the workspace is kept in syncs, or why it doesn't: what it needs first, if
 // anything, as the row's line and its buttons both read it, then what Undo last sync brings back
 // and the folder's conflict copies and skipped files.
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Stack, Text } from '@mantine/core';
 import type { WorkspaceFolder, WorkspaceSyncUndo } from '@microquant/api-core';
 import { formatDate, t } from '@microquant/model/core/i18n/locale';
@@ -16,7 +16,7 @@ import { SyncUndoNote } from './SyncReview.tsx';
  * browser blocked access, or its layout needs an upgrade. Otherwise it syncs, or its sync waits
  * for the user's review.
  */
-export type FolderCondition =
+type FolderCondition =
   | 'missing'
   | 'token'
   | 'prompt'
@@ -138,18 +138,21 @@ function folderCounts({ conflicts, skipped }: WorkspaceFolder): string[] {
 
 /**
  * The folder's line, then what Undo last sync brings back, where it's offered, and the folder's
- * conflict copies and skipped files.
+ * conflict copies and skipped files. It takes the focus from a review that goes, so it may be
+ * focused, though not tabbed to.
  */
 export function FolderDetails({
+  ref,
   folder,
   undo,
 }: {
+  ref?: Ref<HTMLDivElement>;
   folder: WorkspaceFolder;
   /** The last sync's undo, where the row offers Undo last sync. */
   undo: WorkspaceSyncUndo | undefined;
 }) {
   return (
-    <Stack gap={4} data-testid="storage-folder">
+    <Stack ref={ref} gap={4} tabIndex={-1} data-testid="storage-folder">
       <FolderStatus folder={folder} />
       {undo && <SyncUndoNote folder={folder} undo={undo} />}
       {folderCounts(folder).map((line) => (

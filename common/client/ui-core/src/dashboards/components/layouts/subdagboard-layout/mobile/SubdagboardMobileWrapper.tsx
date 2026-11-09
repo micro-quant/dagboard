@@ -63,19 +63,27 @@ const SubdagboardMobileWrapper = ({
   }
 
   // ** handlers ** //
-  return selectorHasTarget ? (
+  if (!selectorHasTarget) {
+    return null;
+  }
+  const subdagboard = (
+    <SubdashboardDataLoader
+      org={targetOrg}
+      dashboardId={targetId}
+      bucket={targetBucket}
+      outputFixtures={convertedTargetValues}
+      isSubdagboard={true}
+    />
+  );
+  // One subdagboard has no control to open it, so its content is a plain block: an accordion's
+  // panel is a region named by its control, which wouldn't be there
+  return singleSubdagboard ? (
+    <div>{subdagboard}</div>
+  ) : (
     <Accordion.Item value={index.toString()}>
-      {!singleSubdagboard && <Accordion.Control>{targetId}</Accordion.Control>}
-      <Accordion.Panel>
-        <SubdashboardDataLoader
-          org={targetOrg}
-          dashboardId={targetId}
-          bucket={targetBucket}
-          outputFixtures={convertedTargetValues}
-          isSubdagboard={true}
-        />
-      </Accordion.Panel>
+      <Accordion.Control>{targetId}</Accordion.Control>
+      <Accordion.Panel>{subdagboard}</Accordion.Panel>
     </Accordion.Item>
-  ) : null;
+  );
 };
 export default SubdagboardMobileWrapper;

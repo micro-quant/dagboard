@@ -21,7 +21,19 @@ const CustomSegmentedControl = forwardRef<
   SegmentedControlProps
 >(
   (
-    { value, data, size: initSize = 'sm', onChange, disabled, readOnly },
+    {
+      value,
+      data,
+      size: initSize = 'sm',
+      onChange,
+      disabled,
+      readOnly,
+      orientation,
+      'aria-label': ariaLabel,
+      'aria-labelledby': ariaLabelledBy,
+      'aria-describedby': ariaDescribedBy,
+      'aria-invalid': ariaInvalid,
+    },
     ref
   ) => {
     const { width } = useViewportSize();
@@ -39,6 +51,13 @@ const CustomSegmentedControl = forwardRef<
         className={classes.responsiveSegmentedControl}
         disabled={disabled}
         readOnly={readOnly}
+        orientation={orientation}
+        // The group's name, such as its wrapper's label, whose for= names no element of it
+        aria-label={ariaLabel}
+        aria-labelledby={ariaLabelledBy}
+        // The error of the wrapper around it, which Mantine ties to no element of the group
+        aria-describedby={ariaDescribedBy}
+        aria-invalid={ariaInvalid}
       />
     );
   }

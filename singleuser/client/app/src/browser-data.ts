@@ -8,19 +8,35 @@
 // session storage, the AI key with them. A folder or repo the workspace syncs to is the user's own,
 // and stays as it is. Restore factory settings clears only the settings this browser keeps in
 // local and session storage, and keeps the AI key and the account's sign-in: the workspace, its
-// storage and its sources stay as they are.
+// storage and its sources stay as they are, with the tokens their syncs and reads send.
 
 /** Where a page leaves what the next one clears. */
 export const CLEAR_KEY = 'dagboard.clear';
 
 /** What a page can ask the next one to clear. */
-export type Clear = 'everything' | 'settings';
+type Clear = 'everything' | 'settings';
 
 /** The caches of the app's own releases, which hold the app's files and none of the user's. */
 const RELEASE_CACHE = /^mq-release:/;
 
-/** What Restore factory settings keeps: the AI key, and the account's sign-in. */
-const KEPT_ON_RESTORE = ['microquant.assistant.key', 'dagboard.account.signed-in', 'dagboard.fake-account'];
+/**
+ * What Restore factory settings keeps: the AI key, with the vendor, id and settings beside it, since
+ * a key without its vendor reads as the default vendor's and would be sent there; and the account's
+ * sign-in.
+ */
+const KEPT_ON_RESTORE = [
+  'microquant.assistant.key', 'microquant.assistant.key-vendor', 'microquant.assistant.key-id', 'microquant.assistant.settings',
+  'dagboard.account.signed-in', 'dagboard.fake-account',
+];
+
+/**
+ * What else it keeps, by prefix: the git hosts' tokens, their Remember and the private sources'
+ * tokens, and the drives' sign-ins, which the workspace's storage and sources need.
+ */
+const KEPT_PREFIXES_ON_RESTORE = ['microquant.git.', 'microquant.drive.'];
+
+/** Whether Restore factory settings keeps the item `key`. */
+const keptOnRestore = (key: string): boolean => KEPT_ON_RESTORE.includes(key) || KEPT_PREFIXES_ON_RESTORE.some((prefix) => key.startsWith(prefix));
 
 /** How long a database the app's other tabs keep open is waited for. */
 const BLOCKED_WAIT_MS = 5_000;
@@ -49,7 +65,7 @@ function asked(): Clear | undefined {
 }
 
 /** The outcome of a clear: done, or blocked by the app's other tabs, which keep a database open. */
-export type Cleared = 'nothing' | 'cleared' | 'blocked';
+type Cleared = 'nothing' | 'cleared' | 'blocked';
 
 /**
  * Clears what the page before asked to, before the app starts. It's `blocked` while another tab
@@ -62,8 +78,8 @@ export async function clearAsked(browser: Partial<ClearedBrowser> = {}, blockedW
   }
   const { local, session, indexedDB: databases, caches: cacheStorage, storage } = { ...defaultBrowser(), ...browser };
   if (what === 'settings') {
-    clearStorage(local, KEPT_ON_RESTORE);
-    clearStorage(session, KEPT_ON_RESTORE);
+    clearStorage(local, keptOnRestore);
+    clearStorage(session, keptOnRestore);
     return 'cleared';
   }
   const deleted = await deleteDatabases(databases, blockedWaitMs);
@@ -71,9 +87,9 @@ export async function clearAsked(browser: Partial<ClearedBrowser> = {}, blockedW
   if (deleted === 'blocked') {
     return 'blocked';
   }
-  clearStorage(session, []);
+  clearStorage(session, () => false);
   // Last, since it holds the request
-  clearStorage(local, []);
+  clearStorage(local, () => false);
   return 'cleared';
 }
 
@@ -103,12 +119,12 @@ function defaultBrowser(): ClearedBrowser {
   };
 }
 
-/** Removes every key of `storage` but those in `kept`. */
-function clearStorage(storage: Storage | undefined, kept: readonly string[]): void {
+/** Removes every key of `storage` but those `kept` says to keep. */
+function clearStorage(storage: Storage | undefined, kept: (key: string) => boolean): void {
   if (storage === undefined) return;
   try {
     for (const key of Object.keys(storage)) {
-      if (!kept.includes(key)) {
+      if (!kept(key)) {
         storage.removeItem(key);
       }
     }

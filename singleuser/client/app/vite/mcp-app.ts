@@ -19,7 +19,7 @@ const MCP_APP_INPUT = 'mcp-app';
 const MCP_APP_MODULE = 'src/mcp-app/main.tsx';
 
 /** The name the build gives an entry chunk: APP_ENTRY for the frame's, Vite's own for the others. */
-export const entryFileNames = (chunk: { name: string }): string => (chunk.name === MCP_APP_INPUT ? APP_ENTRY : 'assets/[name]-[hash].js');
+const entryFileNames = (chunk: { name: string }): string => (chunk.name === MCP_APP_INPUT ? APP_ENTRY : 'assets/[name]-[hash].js');
 
 /**
  * Builds the frame's entry beside the root's index.html, both resolved against the root, and

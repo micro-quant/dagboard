@@ -733,7 +733,8 @@ describe('whether the user may push to a branch', () => {
     expect(await may(github(repo, { push: false }))).toBe(false);
     // A tag or a commit isn't a branch
     expect(await may(github(repo), 'v1.0.0')).toBe(false);
-    expect(await may(github(repo), 'main', 'an-old-token')).toBe(false);
+    // A token the host refuses says nothing of what the user may do
+    expect(await rejection(may(github(repo), 'main', 'an-old-token'))).toMatchObject({ code: Code.UNAUTHENTICATED });
     const asked = github(repo);
     expect(await mayPush(ADA, 'main', { fetch: asked.fetch })).toBe(false);
     expect(asked.asked).toEqual([]);

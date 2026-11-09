@@ -119,4 +119,30 @@ describe('NeededLibrariesBanner', () => {
     expect(document.querySelector('[role="alert"]')?.textContent).toContain('The workspace is full');
     expect(byTestId('trust-library-confirm')).toHaveLength(1);
   });
+  it('gives Trust and run back the focus that the browser took from it, where the trust fails', async () => {
+    let fail = () => {};
+    trustGitVersion.mockImplementationOnce(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          fail = () => reject(new Error('The workspace is full'));
+        })
+    );
+    render([RATES]);
+    act(() => byTestId('trust-library')[0]!.click());
+    const confirm = byTestId('trust-library-confirm')[0] as HTMLButtonElement;
+    confirm.focus();
+    await act(async () => confirm.click());
+    expect(confirm.disabled).toBe(true);
+    // As Chrome does to a focused button that turns disabled, which jsdom doesn't
+    act(() => {
+      const away = document.body.appendChild(document.createElement('button'));
+      away.focus();
+      away.remove();
+    });
+    expect(document.activeElement).toBe(document.body);
+
+    await act(async () => fail());
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain('The workspace is full');
+    expect(document.activeElement).toBe(confirm);
+  });
 });

@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 from typing import TypedDict
 
-from examples.stats.series_helpers import to_wide
+from examples.stats.series_helpers import still, to_wide
 from examples.utils.frames import empty_timeseries
 
 
@@ -19,7 +19,8 @@ def handle(ts: pd.Series, id: str = '', window: int = 36) -> CorrelationHistory:
     The changes are returns, each value over the id's previous one, minus 1, as
     performance.pct_change gives them. The correlation at a timestamp where both ids have a change
     is Pearson's over the last `window` timestamps where both have one, so a stock's weekends
-    beside a crypto, or a holiday in one market, are skipped.
+    beside a crypto, or a holiday in one market, are skipped. A window where either id's changes
+    don't move, such as a fixed rate's, has no correlation and is left out.
 
     Args:
         ts: levels, such as prices or exchange rates, indexed by (timestamp, id), with two ids or
@@ -56,7 +57,8 @@ def handle(ts: pd.Series, id: str = '', window: int = 36) -> CorrelationHistory:
         if other != chosen:
             # Over the timestamps where both ids have a change
             both = changes[[chosen, other]].dropna()
-            rolling[other] = both[chosen].rolling(window, min_periods=window).corr(both[other])
+            values = both[chosen].rolling(window, min_periods=window).corr(both[other])
+            rolling[other] = values.where(~still(both[chosen], window) & ~still(both[other], window))
     correlation = pd.DataFrame(rolling, index=wide.index).dropna(how='all')
     correlation = correlation.rename_axis(index='timestamp', columns='id').stack().dropna() \
         if not correlation.empty else empty_timeseries()

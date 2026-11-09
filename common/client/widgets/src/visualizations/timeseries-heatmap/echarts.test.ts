@@ -29,6 +29,7 @@ type Option = {
     };
   };
   yAxis: { data: string[]; inverse: boolean };
+  aria: { enabled: boolean; label: { description: string } };
   visualMap: { min: number; max: number; inRange: { color: string[] } };
   series: { data: unknown[] }[];
 };
@@ -164,6 +165,19 @@ describe('timeseriesHeatmapOption', () => {
     );
   });
 
+  it('has no color bar without values, unless the Config gives its bounds', () => {
+    const empty = { ...DATA, cells: [] };
+    const showOf = (config: unknown) =>
+      (timeseriesHeatmapOption(empty, config) as unknown as { visualMap: { show: boolean } })
+        .visualMap.show;
+    expect(showOf({})).toBe(false);
+    expect(showOf({ colorAxis: { min: 0, max: 10 } })).toBe(true);
+    expect(
+      (timeseriesHeatmapOption(DATA, {}) as unknown as { visualMap: { show: boolean } })
+        .visualMap.show
+    ).toBe(true);
+  });
+
   it("has the dark card's grey for its white stops on a dark card, as the Heatmap does", () => {
     const dark = '#2e2e2e';
     const grey = neutralOn(['#ffffff'], dark)[0];
@@ -186,5 +200,19 @@ describe('timeseriesHeatmapOption', () => {
     expect(option.tooltip.formatter({ value: [3, 1, 1] })).toBe(
       'SIM<br/>2 Feb, 2025<br/><b>1</b>'
     );
+  });
+
+  it('describes its times of day, its days as dates, its values and its blank cells to a screen reader', () => {
+    const option = timeseriesHeatmapOption(DATA, {}) as unknown as Option;
+    expect(option.aria.enabled).toBe(true);
+    expect(option.aria.label.description).toBe(
+      'Heatmap with 2 rows, from 09:00 to 18:30, and 4 columns, from 30 Jan, 2025 to 2 Feb, 2025.' +
+        ' Its values range from -2 to 4. 5 cells have no value.'
+    );
+    const empty = timeseriesHeatmapOption(
+      { cells: [], categories: [], symbol: 'SIM' },
+      {}
+    ) as unknown as Option;
+    expect(empty.aria.label.description).toBe('Heatmap with no data.');
   });
 });

@@ -78,7 +78,6 @@ export const CustomFileInput = ({
         <Flex>
           {value?.value && !hideDownload && (
             <ActionIcon
-              size="sm"
               onClick={() =>
                 downloadFile(
                   value,
@@ -94,7 +93,6 @@ export const CustomFileInput = ({
 
           {value?.value && (
             <ActionIcon
-              size="sm"
               onClick={() => onChange?.(null)}
               aria-label={t('Clear file')}
             >
@@ -103,7 +101,8 @@ export const CustomFileInput = ({
           )}
         </Flex>
       }
-      rightSectionWidth="xl"
+      // Room for both buttons at the theme's default size, which is over WCAG's 24 px target
+      rightSectionWidth={60}
     />
   );
 };

@@ -23,8 +23,10 @@
   cursor: grabbing;
 }
 
+/* An outline inside its edge, not a box-shadow, which forced colours (Windows High Contrast) drop */
 .pane:focus-visible {
-  box-shadow: inset 0 0 0 2px var(--mantine-primary-color-filled);
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -2px;
 }
 
 /* The flow, moved and scaled as one layer */

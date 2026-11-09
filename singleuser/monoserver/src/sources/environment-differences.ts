@@ -37,7 +37,7 @@ interface ROff {
 }
 
 /** What compareEnvironment() found of a source's environment beside the workspace's. */
-export interface Compared {
+interface Compared {
   workspace?: string;
   /** The app's own release. */
   app?: string;

@@ -321,4 +321,45 @@ describe("Storage's methods for a sync that stops for the user's word", () => {
     expect(await dagboards(a)).toEqual([]);
     listening.abort();
   });
+
+  it("tell another tab's window, at its next sync, that a tab's sync changed the review or did what it says", async () => {
+    const on = device();
+    const a = tab(on, clock);
+    await sample(a);
+    const folder = new MemoryFolder({ clock: clock.ms });
+    await a.use(folder);
+    clock.tick();
+    const b = tab(on, clock);
+    await b.settled();
+    folder.remove('dagboards/D1.dgb');
+    clock.tick();
+    await a.driver.sync();
+    const service = new StorageService(b.store, b.driver);
+    const listening = new AbortController();
+    const changes = service.changes(listening.signal);
+    await changes.next();
+    b.timers.advance(30_000);
+    await b.settled();
+    expect(await b.driver.status()).toMatchObject({ review: { deleted: [DELETED[0]] } });
+
+    const grew = changes.next();
+    folder.remove('dagboards/D2.dgb');
+    clock.tick();
+    await a.driver.sync();
+    b.timers.advance(30_000);
+    await b.settled();
+    expect((await grew).value).toEqual({ bricks: [], dagboards: [], status: true });
+    expect(await b.driver.status()).toMatchObject({ review: { deleted: DELETED.slice(0, 2) } });
+
+    // The window hears the dagboards the confirmed sync deleted too, maybe first
+    await a.driver.sync({ confirm: true });
+    b.timers.advance(30_000);
+    await b.settled();
+    let heard = (await changes.next()).value;
+    while (heard?.status !== true) {
+      heard = (await changes.next()).value;
+    }
+    expect(await b.driver.status()).not.toHaveProperty('review');
+    listening.abort();
+  });
 });

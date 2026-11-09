@@ -25,7 +25,7 @@ import {
  */
 
 /** The domain of the assistant's reasons. */
-export const AI_CHAT_DOMAIN = 'mq.ai_chat';
+const AI_CHAT_DOMAIN = 'mq.ai_chat';
 /** The assistant doesn't know the thread: its messages, resent, start a new one. */
 export const THREAD_NOT_FOUND = 'THREAD_NOT_FOUND';
 /** The thread, or the history resent to rebuild it, is too long to ask in. */

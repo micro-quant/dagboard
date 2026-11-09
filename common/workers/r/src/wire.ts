@@ -76,7 +76,7 @@ function masking<T>(values: T[], masked: { [key: string]: unknown }): (T | null)
 const seconds = (t: Timestamp | undefined): number => Number(t?.seconds ?? 0n);
 
 /** An array's elements, as a column: list(type, values), with nanos for times and refs for bytes. */
-export function column(array: WireArray | undefined): RData {
+function column(array: WireArray | undefined): RData {
   const masked = array?.masked ?? {};
   const union = array?.union;
   switch (union?.case) {
@@ -162,12 +162,14 @@ function multimap(mm: MultiMap): RData {
     case 'bools':
       return rList({ kind: chr(['multimap']), names, values: rList({ type: chr(['bool']), values: lgl(union.value.items.map((i) => i.value)) }) });
     case 'timestamps':
+      // A date with no value, as the client sends a map's row whose date is left empty, is NA,
+      // rather than the unset Timestamp's 1970-01-01
       return rList({
         kind: chr(['multimap']),
         names,
         values: rList({
           type: chr(['timestamp']),
-          values: dbl(union.value.items.map((i) => seconds(i.value))),
+          values: dbl(union.value.items.map((i) => (i.value === undefined ? null : seconds(i.value)))),
           nanos: int(union.value.items.map((i) => i.value?.nanos ?? 0)),
         }),
       });

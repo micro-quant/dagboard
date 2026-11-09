@@ -33,19 +33,23 @@ function valuesByTimestampBySymbol(timeseries: TableType): Record<string, Record
 /**
  * A Regression Chart's scatters, one for each of the independent series' symbols: at each time
  * where both have a value, [independent value, dependent value], in the independent value's
- * order. The dependent series has exactly one symbol, and the independent ones at least one.
+ * order. The dependent series has one symbol. A series with no values, such as one with no rows
+ * yet or whose values are all missing, gives no scatters, which the chart draws as empty.
  */
 export function seriesToRegressionData(
   dependantTimeseries: TableType,
   independantTimeseries: TableType
 ): RegressionSeries[] {
   const dependantValueByTimestampBySymbol = valuesByTimestampBySymbol(dependantTimeseries);
-  if (Object.keys(dependantValueByTimestampBySymbol).length != 1) {
+  if (Object.keys(dependantValueByTimestampBySymbol).length > 1) {
     throw new Error(`Dependant Timeseries must have exactly one symbol`);
   }
   const independantValueByTimestampBySymbol = valuesByTimestampBySymbol(independantTimeseries);
-  if (Object.keys(independantValueByTimestampBySymbol).length == 0) {
-    throw new Error(`Independant Timeseries must have at least one symbol`);
+  if (
+    Object.keys(dependantValueByTimestampBySymbol).length == 0 ||
+    Object.keys(independantValueByTimestampBySymbol).length == 0
+  ) {
+    return [];
   }
   const [dependantSymbol, dependantValuesByTimestamp] = Object.entries(
     dependantValueByTimestampBySymbol

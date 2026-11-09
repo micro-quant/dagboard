@@ -14,6 +14,7 @@ import { Link, useLocation, useSearch } from '@tanstack/react-router';
 
 import useReportModeControls from '../../../../dashboards/components/print-mode/hooks/useReportModeControls.ts';
 import { useDagboardMenuStore } from '../../../../dashboards/edit-mode/dagboard-menu.ts';
+import { useEditOffered } from '../../../../dashboards/edit-mode/edit-offered.ts';
 import { newFunctionPage } from '../../../../functions/utils/fn-utils.ts';
 import {
   useAssistantReady,
@@ -72,6 +73,7 @@ const MenuDrawer = () => {
     (state) => state.setDashboardEditMode
   );
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
+  const editOffered = useEditOffered();
 
   // Only while a dagboard is open, whose page gives it
   const explainDagboard = useTipsStore((state) => state.explainDagboard);
@@ -115,7 +117,9 @@ const MenuDrawer = () => {
             !isViewingDashboard ||
             (dashboardEditMode === undefined && layout !== 'report'),
         },
-        isViewingDashboard && {
+        // Not on a phone, where a dagboard is only viewed
+        isViewingDashboard &&
+          editOffered && {
           title: 'Edit Dagboard',
           icon: 'tabler:edit',
           type: 'button',
@@ -239,6 +243,7 @@ const MenuDrawer = () => {
     }),
     [
       isViewingDashboard,
+      editOffered,
       dashboardEditMode,
       setDashboardEditMode,
       exitReportMode,

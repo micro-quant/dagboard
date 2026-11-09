@@ -4,11 +4,12 @@
 // worker answers, it may or may not have them, so a put that fails leaves them to send or remove
 // again for the next brick.
 
-import type { DataFiles } from '@microquant/contracts/runtime-worker';
+import type { Client } from '@microquant/contracts/rpc';
+import { PUT_DATA_FILES, type DataFiles } from '@microquant/contracts/runtime-worker';
 import type { BrickFile } from '../host.ts';
 
 /** What a worker gets before a brick runs: the files it lacks, and the paths it removes. */
-export interface DataFilesPut {
+interface DataFilesPut {
   lacking: BrickFile[];
   remove: string[];
 }
@@ -43,4 +44,19 @@ export function markSending(have: Map<string, string>, put: DataFilesPut): void 
 export function markSent(have: Map<string, string>, put: DataFilesPut): void {
   put.remove.forEach((path) => have.delete(path));
   put.lacking.forEach(({ path, digest }) => have.set(path, digest));
+}
+
+/**
+ * Gives a worker, over `client`, the files of `files` it lacks and removes the others it has, as
+ * `have` keeps them: settles once it has them, or is undefined where it has them already, so the
+ * brick starts at once. The files the put sends or removes stay ones the worker may have until it
+ * answers, so a put that fails leaves them to send or remove again.
+ */
+export function putDataFiles(client: Pick<Client, 'unary'>, have: Map<string, string>, files: readonly BrickFile[]): Promise<void> | undefined {
+  const put = dataFilesPut(have, files);
+  if (!changesFiles(put)) {
+    return undefined;
+  }
+  markSending(have, put);
+  return client.unary(PUT_DATA_FILES, putRequest(put)).then(() => markSent(have, put));
 }

@@ -33,17 +33,18 @@ if [ -d userlibs/release ] && changed "userlibs/|$venv"; then python+=("userlibs
 
 {
   echo "python=$(jq -nc '$ARGS.positional' --args "${python[@]}")"
-  # The npm workspace: its packages, the root's package.json and lockfile, and the library's R code,
-  # dagboards and recorded answers, which its tests read
-  echo "workspace=$(changed 'package(-lock)?\.json$|common/|singleuser/|userlibs/(r|[^/]+/r|dagboards|answers)/' && echo true || echo false)"
+  # The npm workspace: its packages, the library's checks among them, the root's package.json and
+  # lockfile, and the library's R code, dagboards and recorded answers, which its tests read
+  echo "workspace=$(changed 'package(-lock)?\.json$|common/|singleuser/|userlibs/(r|[^/]+/r|dagboards|answers|checks)/' && echo true || echo false)"
   echo "bridge=$(changed common/workers/py/ && echo true || echo false)"
   # test:pyodide: bridge-core, the package that boots it under Pyodide, the generated *_pb2 modules,
   # the encoder vectors with the targets that run them, the Pyodide host, the monoserver that runs
   # bricks on it, the user libraries whose wheels it loads and the script that releases them, which
   # the host's build runs, the client, whose release build carries the host's assets, and the
-  # samples, whose snapshots it records again, with their dagboards and recorded answers, and the
+  # samples, whose snapshots it records again, with their dagboards and recorded answers, the
+  # library's checks, which compute those dagboards on the monoserver's Pyodide harness, and the
   # root's package.json and lockfile.
-  echo "pyodide=$(changed 'common/workers/(py|pyodide)/|common/contracts/shared/py/|common/conformance/(src/encoder|vectors/encoder)/|singleuser/(workers|monoserver|client|samples)/|userlibs/(py|r|[^/]+/(py|r))/|userlibs/release/release\.py$|userlibs/(dagboards|answers)/|package(-lock)?\.json$' && echo true || echo false)"
+  echo "pyodide=$(changed 'common/workers/(py|pyodide)/|common/contracts/shared/py/|common/conformance/(src/encoder|vectors/encoder)/|singleuser/(workers|monoserver|client|samples)/|userlibs/(py|r|[^/]+/(py|r))/|userlibs/release/release\.py$|userlibs/(dagboards|answers|checks)/|package(-lock)?\.json$' && echo true || echo false)"
   # The app's browser tests: the pyodide area's paths, and the client code and contracts that the
   # app bundles from source
   echo "appe2e=$(changed 'common/workers/(py|pyodide)/|common/(client|contracts)/|common/conformance/(src/encoder|vectors/encoder)/|singleuser/(workers|monoserver|client|samples)/|userlibs/(py|r|[^/]+/(py|r))/|userlibs/release/release\.py$|userlibs/(dagboards|answers)/|package(-lock)?\.json$' && echo true || echo false)"

@@ -71,10 +71,10 @@ export async function isPublicRepo(
  * on GitHub, where the repo's `permissions.push` says so, and on GitLab, where the branch's
  * `can_push` says so, which a protected branch, as GitLab makes a project's default branch, says for
  * Maintainers alone; where a branch doesn't say, where the project's or its group's access level is
- * Developer or above. False without a token, for a token the host
- * refuses or that can't read the repo, and for a ref that isn't a branch, such as a tag or a commit.
- * Rejects with RESOURCE_EXHAUSTED once the host's limit of requests is used up, and UNAVAILABLE
- * when the host can't be reached or fails.
+ * Developer or above. False without a token, for a token that can't read the repo, and for a ref
+ * that isn't a branch, such as a tag or a commit. Rejects with UNAUTHENTICATED for a token the host
+ * refuses, as a wrong or expired one, which says nothing of what the user may do, RESOURCE_EXHAUSTED
+ * once the host's limit of requests is used up, and UNAVAILABLE when the host can't be reached or fails.
  */
 export async function mayPush(
   repo: HostedRepo, ref: string, { fetch = (url, init) => globalThis.fetch(url, init), roots = HOST_ROOTS }: GitHostsOptions = {}, token?: string,
@@ -86,7 +86,7 @@ export async function mayPush(
   try {
     return await (repo.host === 'github.com' ? githubMayPush(host, ref, roots) : gitlabMayPush(host, ref, roots));
   } catch (error) {
-    if (error instanceof RpcError && (error.code === Code.NOT_FOUND || error.code === Code.UNAUTHENTICATED || error.code === Code.PERMISSION_DENIED)) {
+    if (error instanceof RpcError && (error.code === Code.NOT_FOUND || error.code === Code.PERMISSION_DENIED)) {
       return false;
     }
     throw error;

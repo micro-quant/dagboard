@@ -4,23 +4,27 @@ import { outOfSyncNodes } from '@microquant/model/dashboards/utils/brick-api';
 import CommonMultiErrorNotification from '@microquant/ui-kit/core/common/CommonMultiErrorNotification.tsx';
 import { notifyError } from '@microquant/ui-kit/core/utils/notification-utils.tsx';
 
+import { useShellSlotsIfAny } from '../../core/layouts/main-layout/ShellSlots.tsx';
 import { useScopeIfAny } from '../../core/tenant/TenantProvider.tsx';
 import { missingFunctionMessage, removeOrgPrefix } from '../../functions/utils/fn-utils.ts';
 import useAllFunctions from '../hooks/useAllFunctions.ts';
 import useDashboardStore from '../hooks/useDashboardStore.ts';
 import usePinnedBricks, { pinnedBricks } from '../hooks/usePinnedBricks.ts';
+import useRunOnlyBricks from '../hooks/useRunOnlyBricks.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 
 /**
  * This component is responsible for checking if the function nodes in the dagboard are out of sync with the function in faasd,
  * with the brick API check that the monoserver and the library's checks run too. A git
- * brick pinned to a commit, which the function list leaves out, is checked by its own metadata.
+ * brick pinned to a commit, which the function list leaves out, is checked by its own metadata,
+ * and so is a run-only brick that the edition lists, such as one another org shares to run.
  * This may be able to be moved to a hook.
  */
 function FunctionValidator() {
   const hasNotified = useRef(false);
+  const scope = useScopeIfAny();
   // The libraries the edition names short, whose bricks' messages name them as a library's
-  const shortLibraries = useScopeIfAny()?.shortLibraries;
+  const shortLibraries = scope?.shortLibraries;
   const allNodes = useDagboardContext((s) => s.nodesById);
   const setFunctionErrors = useDashboardStore(
     (state) => state.setFunctionErrors
@@ -28,18 +32,36 @@ function FunctionValidator() {
   const { data: allFunctions } = useAllFunctions();
   const pinnedIds = useMemo(() => pinnedBricks(allNodes), [allNodes]);
   const pinned = usePinnedBricks(pinnedIds);
+  // The edition's run-only bricks, read only for a dagboard with a node of one
+  const { runOnlyBricks } = useShellSlotsIfAny();
+  const usesRunOnly = useMemo(
+    () =>
+      runOnlyBricks !== undefined &&
+      scope !== null &&
+      Object.values(allNodes).some(
+        (node) =>
+          node.type === 'function' &&
+          runOnlyBricks.isRunOnly(node.functionId, scope)
+      ),
+    [allNodes, runOnlyBricks, scope]
+  );
+  const runOnly = useRunOnlyBricks(usesRunOnly);
   // A dagboard from outside brings its own bricks, which the workspace doesn't have yet
   const locked = useDagboardContext((s) => s.locked);
 
   useEffect(() => {
-    if (!allFunctions || !pinned || locked) return;
+    if (!allFunctions || !pinned || runOnly.isPending || locked) return;
 
     const newFunctionErrors: Record<string, string> = {};
     const missing: Record<string, true> = {};
     const errorMessages: string[] = [];
 
     Object.entries(
-      outOfSyncNodes(allNodes, { ...allFunctions.items, ...pinned })
+      outOfSyncNodes(allNodes, {
+        ...runOnly.items,
+        ...allFunctions.items,
+        ...pinned,
+      })
     ).forEach(([nodeId, sync]) => {
       const errMsg =
         sync.kind === 'missing'
@@ -61,7 +83,16 @@ function FunctionValidator() {
         <CommonMultiErrorNotification errors={errorMessages} />
       );
     }
-  }, [allNodes, allFunctions, pinned, setFunctionErrors, locked, shortLibraries]);
+  }, [
+    allNodes,
+    allFunctions,
+    pinned,
+    runOnly.isPending,
+    runOnly.items,
+    setFunctionErrors,
+    locked,
+    shortLibraries,
+  ]);
 
   return null;
 }

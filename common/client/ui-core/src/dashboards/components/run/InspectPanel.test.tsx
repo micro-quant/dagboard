@@ -278,6 +278,34 @@ describe("the run details' table pages", () => {
     rerender();
     expect(rowsText()).toBe('Rows 1–50 of 120');
   });
+
+  it("is a navigation region named by the table, whose arrows say which page they go to", () => {
+    dagboard.state = {
+      ...dagboard.state,
+      nodesById: { 1: OUT, 2: OUT },
+      resultsByNodeId: { 1: results(500) },
+      inspected: { nodeId: 1 },
+    };
+    rerender();
+    // The table's field is remade for each page, and its pager with it
+    const pager = () => document.querySelector('[role="navigation"]')!;
+    expect(pager().getAttribute('aria-label')).toBe('Pages of Value');
+    const named = (name: string) =>
+      pager().querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
+    expect(named('Previous page')!.disabled).toBe(true);
+    expect(named('Next page')!.disabled).toBe(false);
+    // Every button of the pager has a name: an arrow's, or its page's number
+    const buttons = [...pager().querySelectorAll('button')];
+    expect(
+      buttons.filter(
+        (button) => !button.getAttribute('aria-label') && !button.textContent
+      )
+    ).toEqual([]);
+    expect(pageButton(1)!.getAttribute('aria-current')).toBe('page');
+    act(() => named('Next page')!.click());
+    expect(rowsText()).toBe('Rows 51–100 of 500');
+    expect(named('Previous page')!.disabled).toBe(false);
+  });
 });
 
 describe("the run details' long list", () => {
@@ -333,5 +361,80 @@ describe("the run details' line on a wire's source", () => {
     dagboard.state.nodeRunStates = { 1: 'queued' };
     render();
     expect(sourceLine()).toBe('Seine Quelle, f: in der Warteschlange, wartet auf seine Eingaben');
+  });
+});
+
+// What a screen reader has: a non-modal dialog, named by its title, and a heading per section
+describe("the run details' structure", () => {
+  const dialog = () => document.querySelector('[role="dialog"]')!;
+  const headings = () =>
+    [...dialog().querySelectorAll('h1, h2, h3, h4, h5, h6')].map(
+      (heading) => `${heading.tagName} ${heading.textContent}`
+    );
+  // Mantine sets the dialog's attributes again as it draws, and the panel takes them off
+  const settle = () => act(async () => {});
+
+  it("is a non-modal dialog, named by its title and with no description, as the page around it stays in use", async () => {
+    dagboard.state.inspected = { nodeId: 1 };
+    render();
+    await settle();
+    expect(dialog().getAttribute('aria-labelledby')).toBeTruthy();
+    expect(dialog().hasAttribute('aria-modal')).toBe(false);
+    expect(dialog().hasAttribute('aria-describedby')).toBe(false);
+
+    // and stays one when it shows a wire
+    dagboard.state.inspected = {
+      sourceNodeId: 1,
+      targetNodeId: 2,
+      edge: { sourceVariableName: 'o1', targetVariableName: 'i1' },
+    };
+    act(() =>
+      root.render(
+        <MantineProvider stylesTransform={emotionTransform}>
+          <MantineEmotionProvider>
+            <InspectPanel {...({ 'data-render': 1 } as object)} />
+          </MantineEmotionProvider>
+        </MantineProvider>
+      )
+    );
+    await settle();
+    expect(dialog().hasAttribute('aria-modal')).toBe(false);
+    expect(dialog().hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it("has one heading for its title, one under it for each section, and one under that for each value", async () => {
+    dagboard.state = {
+      ...dagboard.state,
+      nodesById: {
+        1: {
+          ...NODE,
+          inputs: [{ name: 'x', container: 'scalar', type: 'int' }],
+          outputs: [{ name: 'y', container: 'scalar', type: 'int' }],
+        } as NodeType,
+      },
+      nodeRunStates: { 1: 'done' },
+      resultsByNodeId: {
+        1: {
+          values: [{ name: 'y', container: 'scalar', type: 'int', value: 2 }],
+          logs: [{ message: 'hello', type: 'STDOUT' }],
+        },
+      },
+      valuesByNodeId: {
+        1: { values: [{ name: 'x', container: 'scalar', type: 'int', value: 1 }] },
+      },
+      inspected: { nodeId: 1 },
+    };
+    render();
+    await settle();
+    expect(headings()).toEqual([
+      'H2 fLogic Brick',
+      'H3 Last run',
+      'H3 Logs',
+      'H3 Outputs',
+      'H4 y int',
+      'H3 Inputs',
+      'H4 x int',
+    ]);
+    expect(document.querySelector('h2')!.querySelector('h1, h2, h3, h4, h5, h6')).toBeNull();
   });
 });

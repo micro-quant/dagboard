@@ -12,6 +12,7 @@ import {
   useOpenAssistant,
 } from '../../core/ai-assistant/hooks/useAskAssistant.ts';
 import useLayoutStore from '../../core/hooks/useLayoutStore.ts';
+import { useEditOffered } from '../edit-mode/edit-offered.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import { useIsToolbarShown } from '../toolbar/useIsToolbarShown.ts';
 
@@ -33,7 +34,8 @@ export function useIsEmptyDagboard(tabIndex: number): boolean {
  * do first, and Ask the assistant, which opens its panel, in an edition that has an assistant of
  * its own. While Edit is on, it points at the page's one +, at the dagboard's corner,
  * which has a callout of its own; while it's off, there's no +, so it offers Edit, which
- * turns it on as the toolbar's does.
+ * turns it on as the toolbar's does. A phone's screen has no edit mode, so there it says to
+ * open the dagboard on a larger screen.
  */
 function EmptyDagboard() {
   // ** global state ** //
@@ -43,6 +45,7 @@ function EmptyDagboard() {
     (state) => state.dashboardEditMode !== undefined
   );
   const graphShown = useLayoutStore((state) => state.dashboardGraphShown);
+  const editOffered = useEditOffered();
   const setDashboardEditMode = useLayoutStore(
     (state) => state.setDashboardEditMode
   );
@@ -50,9 +53,11 @@ function EmptyDagboard() {
   // ** local vars ** //
   const text = isEditing
     ? hasAssistant
-      ? t('Start with the + at the bottom right, or ask the assistant')
-      : t('Start with the + at the bottom right')
-    : t('This dagboard is empty. Turn on Edit to add bricks');
+      ? t('Start with the + Add button at the bottom right, or ask the assistant')
+      : t('Start with the + Add button at the bottom right')
+    : editOffered
+      ? t('This dagboard is empty. Turn on Edit to add bricks')
+      : t('This dagboard is empty. Open it on a larger screen to add bricks');
 
   return (
     <Stack
@@ -74,7 +79,7 @@ function EmptyDagboard() {
         {text}
       </Text>
       <Group justify="center" gap="sm">
-        {!isEditing && (
+        {!isEditing && editOffered && (
           <Button
             leftSection={<CustomIcon icon={EDIT_ICON} size="sm" />}
             onClick={() =>

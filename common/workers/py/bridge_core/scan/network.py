@@ -1,10 +1,19 @@
 """How the scan reads the URLs and hosts code names: the calls that contact a host, the literal URLs
 given to calls that may fetch them, and the hosts a file's literals name."""
+
+from __future__ import annotations
+
 import ast
 import re
 
 from bridge_core.scan.nodes import docstrings
-from bridge_core.scan.vocabulary import CODE_BUILTINS, FETCH_METHODS, HOST_CALLS, URL_KEYWORDS, URL_TOOLS
+from bridge_core.scan.vocabulary import (
+    CODE_BUILTINS,
+    FETCH_METHODS,
+    HOST_CALLS,
+    URL_KEYWORDS,
+    URL_TOOLS,
+)
 
 URL = re.compile(r"(?i)^(?:https?|wss?|ftps?)://(?:[^/?#@]*@)?(\[[0-9a-f:.]*\]|[^/?#:@\s]*)(?=[:/?#]|$)")
 HOST = re.compile(r"(?i)^(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*)$")
@@ -14,7 +23,7 @@ class NetworkMixin:
     """Code's reading of URLs and hosts. It follows names with NamesMixin's dotted and is_imported,
     and adds its findings with Code's add."""
 
-    def contacts(self, name, node, target):
+    def contacts(self, name: str, node: ast.Call, target: ast.expr | None) -> None:
         """A call that contacts a host, with the host its `target` names when that's a literal."""
         hosts, readable = self.hosts(target, name in HOST_CALLS)
         if hosts:
@@ -25,7 +34,7 @@ class NetworkMixin:
             message = f"Calls {name} on a host the scan can't read, since it isn't a literal"
         self.add("network", name, node, message, hosts)
 
-    def check_url(self, name, node):
+    def check_url(self, name: str, node: ast.Call) -> None:
         """A call given a literal URL, which it may fetch: imported functions and methods whose
         names fetch, apart from those that only handle URLs."""
         func = node.func
@@ -41,7 +50,7 @@ class NetworkMixin:
                 self.add("network", name, node, f"Gives {name} {url}, which it may fetch", hosts)
                 return
 
-    def text_prefix(self, node):
+    def text_prefix(self, node: ast.AST | None) -> tuple[str | None, bool]:
         """The literal start of a string expression and whether that's all of it, or (None, False)."""
         value = self.literal(node)
         if isinstance(value, str):
@@ -73,7 +82,7 @@ class NetworkMixin:
             return (None, False) if left is None else (left.partition("{")[0], False)
         return None, False
 
-    def hosts(self, node, bare=False):
+    def hosts(self, node: ast.expr | None, bare: bool = False) -> tuple[set[str], bool]:
         """The host that a URL argument names, or with `bare` a host or a (host, port) address, as a
         set, and whether it's readable."""
         if bare and isinstance(node, ast.Tuple) and node.elts:
@@ -86,7 +95,7 @@ class NetworkMixin:
             host = prefix.lower()
         return ({host} if host else set()), host is not None
 
-    def literal_hosts(self):
+    def literal_hosts(self) -> set[str]:
         """The hosts that the code's string literals name in URLs, its docstrings aside."""
         skipped = docstrings(self.nodes)
         # Literals that go on in another string, so their host may be cut short
@@ -105,7 +114,7 @@ class NetworkMixin:
         return {host for host in hosts if host}
 
 
-def host_of(text, whole):
+def host_of(text: str, whole: bool) -> str | None:
     """The host a URL names at the start of `text`, lowercased, or None. When `whole` is False, the
     text may go on, so a host that reaches its end may be cut short and isn't one."""
     match = URL.match(text)

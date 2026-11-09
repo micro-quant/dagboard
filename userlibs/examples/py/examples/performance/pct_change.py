@@ -11,11 +11,13 @@ def handle(ts: pd.Series) -> pd.Series:
 
     Returns:
         A series indexed by (timestamp, id) with returns as fractions (0.01 = 1%), one per period of
-        the input: daily returns for daily prices, hourly returns for hourly prices. A missing price
-        is carried forward, so it gives a return of 0. Each id's first period, and periods after a
-        price of zero, have no return and are left out.
+        the input: daily returns for daily prices, hourly returns for hourly prices. Each return is
+        over the id's own previous price, so a timestamp where the id has no price, such as a
+        stock's weekend beside a crypto, has no return and is left out, and the next return spans
+        the gap. Each id's first period, and periods after a price of zero, have no return and are
+        left out.
     '''
-    prices = ts.groupby(level='id').ffill()
+    prices = ts.dropna()
     returns = prices.groupby(level='id').pct_change(fill_method=None)
     return returns.replace([np.inf, -np.inf], np.nan).dropna()
 

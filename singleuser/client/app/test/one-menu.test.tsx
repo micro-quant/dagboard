@@ -279,7 +279,7 @@ describe("the dagboard's toolbar", () => {
 });
 
 describe('on a phone', () => {
-  it("has the sidebar's sheet as its only menu, from the header's start, with Make, and the robot ends the header", async () => {
+  it("has the sidebar's sheet as its only menu, from the header's start, with Make and no tutorial, and the robot ends the header", async () => {
     phone();
     await openApp('/');
     await find('[aria-label="Open the menu"]');
@@ -294,6 +294,12 @@ describe('on a phone', () => {
     expect(await makeChoices()).toEqual(MAKE);
     await click(await find('.mantine-Modal-close'));
     await eventually(() => expect(document.querySelector('[role="dialog"] [role="radio"]')).toBeNull());
+
+    // Learn more has no tutorial, which builds in edit mode, which a phone's screen doesn't have
+    await click(await find('[data-testid="sidebar"] button', 'Learn more'));
+    await menuItem('About dagboard.ai');
+    expect(menuItems()).not.toContain('Tutorial: build your first app');
+    await press('Escape', {}, document.activeElement ?? document.body);
 
     await openPrices();
     // The header has the assistant, and ⋯ Full screen below 600 px
@@ -393,6 +399,7 @@ describe('the shortcuts', () => {
       ['⌘ + S', 'Save'],
       ['⌘ + R', 'Run'],
       ['Ctrl + M', 'Tab leaves the code editor'],
+      ['Alt + F1', 'Code editor keys'],
       ['Tab', 'Next tab'],
     ]);
   });

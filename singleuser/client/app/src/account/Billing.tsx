@@ -24,6 +24,7 @@ import { buyerCurrency, dayText, offerText, planName, planStatus, type BillingOf
 import { numberFormat, t } from '@microquant/model/core/i18n/locale';
 import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
 import { formatCredits } from '@microquant/ui-core/core/ai-assistant/credits/credits.ts';
+import { useBusyFocus } from '@microquant/ui-core/core/hooks/useBusyFocus.ts';
 import { useEffect, useState } from 'react';
 import { messageOf } from '../errors.ts';
 import type { AccountConfig } from './config.ts';
@@ -55,6 +56,7 @@ export function PlanPanel({ config, session, documents, returning }: PlanPanelPr
   const planReturn = returning?.kind === 'plan';
   const { plan, waiting, off, error, setError } = usePlanPolling(config, session, returning);
   const [busy, setBusy] = useState(false);
+  const portalRef = useBusyFocus(busy);
   // The buyer's currency, as the page opened, which the prices are asked in
   const [currency] = useState(() => buyerCurrency());
 
@@ -116,7 +118,7 @@ export function PlanPanel({ config, session, documents, returning }: PlanPanelPr
         </Alert>
       )}
       {status?.stripe && (
-        <Button size="xs" variant="default" loading={busy} onClick={() => void portal()} data-testid="billing-portal">
+        <Button ref={portalRef} size="xs" variant="default" loading={busy} onClick={() => void portal()} data-testid="billing-portal">
           {t('Manage billing')}
         </Button>
       )}
@@ -170,6 +172,8 @@ function Subscribe({ config, session, documents, currency }: Omit<PlanPanelProps
   const [offers, setOffers] = useState<BillingOffer[]>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<string>();
+  // The offers' Subscribe, which the browser takes the focus from while they're busy
+  const busyRef = useBusyFocus<HTMLDivElement>(busy !== undefined);
 
   useEffect(() => {
     let live = true;
@@ -196,7 +200,7 @@ function Subscribe({ config, session, documents, currency }: Omit<PlanPanelProps
   };
 
   return (
-    <Stack gap="xs" align="flex-start" data-testid="billing-subscribe">
+    <Stack ref={busyRef} gap="xs" align="flex-start" data-testid="billing-subscribe">
       {offers !== undefined && offers.length === 0 && (
         <Text size="sm" c="dimmed">
           {t('The subscription isn’t on sale yet.')}
@@ -286,6 +290,8 @@ function CreditPacks({ config, session, documents, currency, sell, returning }: 
   const { credits, waiting, late } = useCreditsPolling(config, session, returning);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<string>();
+  // The packs' Buy, which the browser takes the focus from while they're busy
+  const busyRef = useBusyFocus<HTMLDivElement>(busy !== undefined);
 
   useEffect(() => {
     if (!sell) return;
@@ -330,7 +336,7 @@ function CreditPacks({ config, session, documents, currency, sell, returning }: 
       )}
       {packs !== undefined && packs.length > 0 && (
         <>
-          <Group gap="xs" align="flex-start">
+          <Group ref={busyRef} gap="xs" align="flex-start">
             {packs.map((pack) => (
               <Stack key={pack.price} gap={2} align="flex-start" data-testid="billing-pack">
                 <Button size="xs" variant="default" loading={busy === pack.price} disabled={busy !== undefined} onClick={() => void buy(pack)}>

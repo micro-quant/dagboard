@@ -1,6 +1,6 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { useCallback, useMemo, useState } from 'react';
-import { Code, Stack, Text } from '@mantine/core';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Code, Stack, Text, UnstyledButton } from '@mantine/core';
 import type { LogEntryJson } from '@microquant/contracts/shared/faasd';
 import { CommonLoadingBar } from '@microquant/ui-kit/core/common/common-loaders/CommonLoadingBar.tsx';
 
@@ -11,6 +11,17 @@ export interface ConsoleLog {
   /** Where in the code an error was raised, which a click on the line goes to */
   line?: number;
   col?: number;
+  /**
+   * What the console's status region says for the line, for screen readers, which don't hear the
+   * console itself: set on the page's own lines on a run or a save, such as that it started or
+   * how it ended, and not on what the brick printed.
+   */
+  status?: string;
+}
+
+/** A line that the page writes about what it did, which the status region says too. */
+export function pageLine(text: string, type: ConsoleLog['type']): ConsoleLog {
+  return { msg: `${text}\n`, type, status: text };
 }
 
 /**
@@ -44,14 +55,31 @@ const EMPTY: ConsoleLines = { lines: [], leftOut: 0 };
 /**
  * The console's lines, with `log` to add lines at its end, one by one or as arrays, and `clear` to
  * empty it. Past MAX_CONSOLE_LINES, a first line says how many earlier ones it left out.
+ * `status` is what the status region says: the statuses of the lines logged since the page last
+ * drew, so that a save's end and the run it starts are both said, and none once cleared.
  */
 export function useConsoleLogs() {
   const [kept, setKept] = useState<ConsoleLines>(EMPTY);
+  const [status, setStatus] = useState('');
+  // Whether the next status starts what the region says, rather than adding to it
+  const drawn = useRef(true);
+  useEffect(() => {
+    drawn.current = true;
+  });
   const log = useCallback((...added: (ConsoleLog | readonly ConsoleLog[])[]) => {
     const lines = added.flat();
     if (lines.length > 0) setKept((old) => withAdded(old, lines));
+    const said = lines.flatMap(({ status }) => (status ? [status] : [])).join(' ');
+    if (said !== '') {
+      const adds = !drawn.current;
+      drawn.current = false;
+      setStatus((old) => (adds && old !== '' ? `${old} ${said}` : said));
+    }
   }, []);
-  const clear = useCallback(() => setKept(EMPTY), []);
+  const clear = useCallback(() => {
+    setKept(EMPTY);
+    setStatus('');
+  }, []);
   const logs = useMemo(
     () =>
       kept.leftOut === 0
@@ -65,7 +93,7 @@ export function useConsoleLogs() {
           ],
     [kept]
   );
-  return { logs, log, clear };
+  return { logs, status, log, clear };
 }
 
 /** The lines a run printed, each as stdout or stderr, leaving out those without a message or a type. */
@@ -90,8 +118,48 @@ const LOG_COLORS: Partial<Record<ConsoleLog['type'], string>> = {
 };
 
 /**
+ * A line that names a place in the code, as a button that goes there, by a click or by keyboard.
+ * Its title, which screen readers read as its description and a pointer shows, says which line.
+ * It looks like the other lines: its text keeps the console's font, colour and wrapping, and
+ * underlines on hover. A button is a box of its own, so the line's ending newline follows it, as
+ * it would make an empty line inside it.
+ */
+function GoToLine({
+  msg,
+  color,
+  line,
+  col,
+  onGoTo,
+}: {
+  msg: string;
+  color: string | undefined;
+  line: number;
+  col: number | undefined;
+  onGoTo: (line: number, column: number) => void;
+}) {
+  const text = msg.endsWith('\n') ? msg.slice(0, -1) : msg;
+  return (
+    <>
+      <UnstyledButton
+        type="button"
+        fz="xs"
+        ff="inherit"
+        lh="inherit"
+        title={t('Go to line {line}', { line })}
+        onClick={() => onGoTo(line, col || 1)}
+        style={{ color, whiteSpace: 'inherit' }}
+        sx={{ '&:hover': { textDecoration: 'underline' } }}
+      >
+        {text}
+      </UnstyledButton>
+      {text === msg ? '' : '\n'}
+    </>
+  );
+}
+
+/**
  * The console's lines, under a loading bar while the brick runs. A line that names a place in the
- * code goes there on a click.
+ * code is a button that goes there.
  */
 export function BrickConsole({
   logs,
@@ -115,16 +183,14 @@ export function BrickConsole({
         {logs.map(({ msg, type, line, col }, i) => {
           const color = LOG_COLORS[type];
           return line != undefined ? (
-            <Text
+            <GoToLine
               key={i}
-              span
-              fz="xs"
-              style={{ color, cursor: 'pointer' }}
-              onClick={() => onGoTo(line, col || 1)}
-              sx={{ '&:hover': { textDecoration: 'underline' } }}
-            >
-              {msg}
-            </Text>
+              msg={msg}
+              color={color}
+              line={line}
+              col={col}
+              onGoTo={onGoTo}
+            />
           ) : (
             <Text key={i} span fz="xs" style={{ color }}>
               {msg}

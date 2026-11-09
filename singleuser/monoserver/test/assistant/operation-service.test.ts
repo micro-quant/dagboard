@@ -144,6 +144,19 @@ describe('singleuser.Operations/Run', () => {
     });
   });
 
+  it('gives every widget for widget_catalog with subtypes null or left out, and only those asked for otherwise', async () => {
+    const { client } = monoserver(new ScriptedEngine([]).factory());
+    const every = (await run(client, 'widget_catalog', { subtypes: null })) as { output: string; isError: boolean };
+    expect(every.isError).toBe(false);
+    expect(JSON.parse(every.output).widgets.length).toBeGreaterThan(1);
+    await expect(run(client, 'widget_catalog', {})).resolves.toEqual(every);
+    const line = (await run(client, 'widget_catalog', { subtypes: ['Line Chart'] })) as { output: string };
+    expect((JSON.parse(line.output) as { widgets: { subType: string }[] }).widgets.map(({ subType }) => subType)).toEqual(['Line Chart']);
+    await expect(run(client, 'widget_catalog', { subtypes: 'Line Chart' })).resolves.toEqual({
+      output: 'widget_catalog failed: subtypes must be a list of widget subtypes, or null', isError: true,
+    });
+  });
+
   it("answers a failed operation's reason for the model", async () => {
     const { client } = monoserver(new ScriptedEngine([]).factory());
     await expect(run(client, 'get_dagboard', { resource_id: 'mq.dagboard.Dagboard/_root/_private/Missing' })).resolves.toEqual({

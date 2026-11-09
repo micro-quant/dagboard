@@ -126,6 +126,43 @@ describe("the welcome's suggestions", () => {
     expect(typed().textContent).toBe(FIRST.slice(0, 3));
   });
 
+  it('stays while ↵ has the focus, which it keeps, and holds again once the focus leaves', async () => {
+    const prompt = await welcome();
+    advance(FIRST.length * TYPING.type + TYPING.hold);
+    act(() => useButton()!.focus());
+    advance(TYPING.hold + TYPING.fade + TYPING.pause + 5000);
+    expect(typed().textContent).toBe(FIRST);
+    expect(typed().parentElement!.style.opacity).toBe('1');
+    expect(document.activeElement).toBe(useButton());
+    expect(prompt.placeholder).toBe(FIRST);
+
+    act(() => useButton()!.blur());
+    advance(TYPING.hold - 1);
+    expect(prompt.placeholder).toBe(FIRST);
+    advance(TYPING.fade + TYPING.pause + 1);
+    expect(prompt.placeholder).toBe(SECOND);
+  });
+
+  it('stays while ↵ has the pointer, not faded, and goes on once the pointer leaves', async () => {
+    const prompt = await welcome();
+    advance(FIRST.length * TYPING.type + TYPING.hold + 1);
+    // Fading, as the pointer reaches ↵
+    expect(typed().parentElement!.style.opacity).toBe('0');
+    act(() => {
+      useButton()!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }));
+    });
+    expect(typed().parentElement!.style.opacity).toBe('1');
+    advance(TYPING.hold + TYPING.fade + TYPING.pause + 5000);
+    expect(typed().textContent).toBe(FIRST);
+    expect(prompt.placeholder).toBe(FIRST);
+
+    act(() => {
+      useButton()!.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
+    });
+    advance(TYPING.hold + TYPING.fade + TYPING.pause);
+    expect(prompt.placeholder).toBe(SECOND);
+  });
+
   it('shows each one whole, with no caret, for a few seconds with reduced motion', async () => {
     window.matchMedia = vi.fn((query: string) => ({
       matches: query.includes('min-width') || query.includes('prefers-reduced-motion: reduce'),

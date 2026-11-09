@@ -63,8 +63,9 @@ export function SourceFacts({
           {lapsedText()}
         </Text>
       )}
+      {/* Said as it shows, since the press that failed changes nothing else the user hears */}
       {failed && (
-        <Text size="xs" c="red">
+        <Text size="xs" c="red" role="alert" data-testid="source-failed-change">
           {failed}
         </Text>
       )}

@@ -69,7 +69,7 @@ test("Portfolio and PnL recomputes with another fund, the daily PnL's brick amon
 
   // pms.get_daily_pnl's strategy, substrategy and symbol default to None, which the DAG the
   // dagboard builds for the run leaves out, and the run gives back with the brick's other inputs
-  await page.getByRole('textbox', { name: 'Fund' }).click();
+  await page.getByRole('combobox', { name: 'Fund' }).click();
   await page.getByRole('option', { name: 'BetaFund' }).click();
   await expect.poll(async () => valuesOf(await pnl.ariaSnapshot()), { timeout: 60_000 }).not.toBe(valuesOf(alpha));
   await expect(page.getByText("Couldn't compute the dagboard")).toHaveCount(0);
@@ -205,10 +205,11 @@ test("Personal health's Form logs a day, which its week's table shows, and a cli
   await expect(days.getByRole('gridcell', { name: '2025-06-02', exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(days.getByRole('gridcell', { name: '2025-12-29', exact: true })).toHaveCount(0);
   await expect(days.getByRole('gridcell', { name: /^2025-\d\d-\d\d$/ })).toHaveCount(7);
-  // No night of that week met the sleep goal: its gauge says 0%, which its chart describes, since it
-  // draws on a canvas. The gauge's unit tests place the label in the chart
+  // No night of that week met the sleep goal: its gauge says 0%, which its chart's description
+  // says, with the gauge's scale, since it draws on a canvas. The gauge's unit tests place the label
+  // in the chart
   const sleep = page.locator('[data-tour^="viz-widget-"]').filter({ hasText: 'Sleep goal met' });
-  await expect(sleep.locator('[_echarts_instance_]')).toHaveAttribute('aria-label', '0%');
+  await expect(sleep.locator('[_echarts_instance_]')).toHaveAttribute('aria-label', 'Gauge: 0%, on a scale from 0 to 100.');
   await expect(page.getByText("Couldn't compute the dagboard")).toHaveCount(0);
 });
 

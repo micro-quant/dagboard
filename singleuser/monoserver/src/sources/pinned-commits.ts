@@ -34,7 +34,8 @@ export class PinnedCommits {
   /**
    * A git library's commit the workspace keeps, `<repo>@<commit>`, open, once the user trusted its
    * code, or undefined when the workspace doesn't keep it. Throws FAILED_PRECONDITION, with
-   * UNTRUSTED_SOURCE, for one the user hasn't trusted, and UNAVAILABLE for one it can't open.
+   * UNTRUSTED_SOURCE, for one the user hasn't trusted, and UNAVAILABLE, naming it, for one it can't
+   * open, such as a repo's commit it hasn't fetched yet from a repo it can't reach.
    */
   async open(repo: string, commit: string): Promise<OpenSource | undefined> {
     const namespace = `${repo}@${commit}`;
@@ -57,7 +58,11 @@ export class PinnedCommits {
       if (err === NOT_KEPT) {
         return undefined;
       }
-      throw err instanceof RpcError ? err : new RpcError(Code.UNAVAILABLE, `The app can't read ${namespace} now: ${messageOf(err)}`);
+      // A commit it can't fetch from its repo, which it doesn't keep, names the library's repo and commit
+      if (!(err instanceof RpcError) || err.code === Code.UNAVAILABLE) {
+        throw new RpcError(Code.UNAVAILABLE, `The app can't read ${namespace} now: ${messageOf(err)}`, err instanceof RpcError ? err.details : []);
+      }
+      throw err;
     }
     return {
       namespace, browser: false, pinned: true, store: connection.store, untrusted: true,

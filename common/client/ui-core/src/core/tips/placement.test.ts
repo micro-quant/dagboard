@@ -122,6 +122,13 @@ describe('placeTip', () => {
     });
   });
 
+  test("moves up inside a tall anchor low in the window, such as the dagboard's grid, so its end stays inside", () => {
+    // A tip as tall as large text makes it
+    const tall = 410;
+    const place = placeTip(box(170, 497, 1060, 700), tall, [], WINDOW);
+    expect(place).toEqual({ width: TIP_WIDTH, top: WINDOW.height - 16 - tall, left: 180 });
+  });
+
   test('keeps the tip inside a window too small for any side, as far as it goes', () => {
     const small = { width: 300, height: 150 };
     const place = placeTip(box(150, 60, 100, 30), HEIGHT, [], small);

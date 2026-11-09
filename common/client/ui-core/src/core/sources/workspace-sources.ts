@@ -190,6 +190,17 @@ export const mayAllowAgain = (source: Source): boolean =>
   source.handle !== undefined &&
   source.status.error === undefined;
 
+/**
+ * Whether the window can ask the browser to let the app use a folder source again: one whose write
+ * access lapsed (mayAllowAgain), or one the browser asks again for before the app may read it, as a
+ * read-only folder after a reload.
+ */
+export const mayAllowAccess = (source: Source): boolean =>
+  mayAllowAgain(source) ||
+  (source.kind === 'folder' &&
+    source.handle !== undefined &&
+    source.status.asksAccess === true);
+
 /** What the app says of a private repo's source. */
 export const privateText = (): string =>
   t(

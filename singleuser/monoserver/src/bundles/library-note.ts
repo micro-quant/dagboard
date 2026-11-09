@@ -68,7 +68,7 @@ export function builtWithWrite(id: string, version: string | undefined): { save:
 }
 
 /** The version dagboard `id` was built with, as the store keeps it, if it does. */
-export async function builtWith(store: ObjectStore, id: string): Promise<string | undefined> {
+async function builtWith(store: ObjectStore, id: string): Promise<string | undefined> {
   const key = builtWithKey(id);
   let object: JsonObject | null;
   try {

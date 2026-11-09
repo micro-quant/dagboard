@@ -13,10 +13,10 @@ import { PICK, resultStep, type Step } from './convert-step.ts';
 import { usePanelConversion } from './usePanelConversion.ts';
 
 /** Shows a step, unless the flow it belongs to has ended. */
-export type ShowStep = (next: Step) => void;
+type ShowStep = (next: Step) => void;
 
 /** A conversion's flow, as `begin` starts it. */
-export interface Run {
+interface Run {
   show: ShowStep;
   /** Aborted when the flow ends. */
   signal: AbortSignal;

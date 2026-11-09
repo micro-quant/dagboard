@@ -65,10 +65,12 @@ export function windowWorkspaceSources(
           throw err;
         }
       },
-      allowFolder: async ({ handle }) => {
-        // Asked at once, while the click's activation lasts
+      allowFolder: async ({ handle, access }) => {
+        // Asked at once, while the click's activation lasts: for reading alone where the source is
+        // read-only, since the app never writes there, and the browser may not let it
         const folder = handle as PickedFolder | undefined;
-        return folder?.requestPermission !== undefined && (await folder.requestPermission({ mode: 'readwrite' })) === 'granted';
+        const mode = access === 'read-only' ? 'read' : 'readwrite';
+        return folder?.requestPermission !== undefined && (await folder.requestPermission({ mode })) === 'granted';
       },
     }),
   };

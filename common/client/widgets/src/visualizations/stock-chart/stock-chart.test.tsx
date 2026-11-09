@@ -42,6 +42,8 @@ interface FakeChart {
   series: { options: Record<string, unknown> }[];
   shown: ({ from: number; to: number } | 'fit')[];
   sized?: () => void;
+  // Where the crosshair is set, at a price and a time, or null once it's cleared
+  crosshair?: { price: number; time: number } | null;
 }
 
 // The fake chart's plot: right of a left scale 40 pixels wide, 500 wide and 300 high, with two
@@ -75,9 +77,13 @@ vi.mock('lightweight-charts', async (importOriginal) => ({
           chart.shown.push(range),
         width: () => 500,
         coordinateToLogical: (x: number) => x / 250,
+        getVisibleLogicalRange: () => null,
         subscribeSizeChange: (handler: () => void) => (chart.sized = handler),
       }),
       subscribeClick: () => {},
+      setCrosshairPosition: (price: number, time: number) =>
+        (chart.crosshair = { price, time }),
+      clearCrosshairPosition: () => (chart.crosshair = null),
       resize: () => {},
       remove: () => {},
     };
@@ -193,6 +199,7 @@ describe("the Stock Chart on ECharts' candlestick, for print", () => {
   const candles = [{ name: 'AAPL', data: [[DAY, 1, 4, 0.5, 3]] }];
   const lines = [{ name: 'MACD', data: [[DAY, 0.2]] }];
   type Option = {
+    aria: { enabled: boolean; label: { description: string } };
     grid: unknown[];
     xAxis: { gridIndex: number }[];
     yAxis: { gridIndex: number; position: string }[];
@@ -215,6 +222,22 @@ describe("the Stock Chart on ECharts' candlestick, for print", () => {
       yAxisIndex: 0,
       color: '#222222',
     });
+  });
+
+  it('describes its series to a screen reader as the chart on screen does', () => {
+    expect(option({ axes: [], linesOn: 'candles' }).aria).toEqual({
+      enabled: true,
+      label: {
+        description:
+          'Stock chart with 2 series: AAPL, MACD. Data ranges from 1/2/1970 to 1/2/1970. ' +
+          'AAPL: 1 value, from 3 to 3, the last 3. MACD: 1 value, from 0.2 to 0.2, the last 0.2.',
+      },
+    });
+    const empty = stockChartOption(
+      { candles: [], lines: [], axes: [], linesOn: 'candles' },
+      LOOK
+    ) as unknown as Option;
+    expect(empty.aria.label.description).toBe('Stock chart with no data.');
   });
 
   it('draws the additional lines in a pane below for stacked axes, and on a scale of their own for others', () => {
@@ -390,6 +413,79 @@ describe('the Stock Chart', () => {
     expect(charts[1]!.series[1]!.options.visible).toBe(true);
   });
 
+  it('lets the keyboard move along its times, hear their values, and select one, as a click does', () => {
+    const sent: Record<string, unknown>[] = [];
+    act(() =>
+      root.render(
+        chart({ onWidgetUpdate: (outputs) => sent.push({ ...outputs }) })
+      )
+    );
+    const box = container.querySelector<HTMLElement>('[role="group"]')!;
+    expect(box.tabIndex).toBe(0);
+    expect(box.getAttribute('aria-label')).toBe(
+      'Points: the arrow keys move between them, and Enter selects one'
+    );
+    const spoken = () => box.querySelector('[aria-live]')!.textContent;
+    const press = (key: string) => {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        bubbles: true,
+        cancelable: true,
+      });
+      act(() => {
+        box.dispatchEvent(event);
+      });
+      return event.defaultPrevented;
+    };
+
+    // Focus from the keyboard shows the first time, with the crosshair at the candle's close
+    act(() => box.focus());
+    expect(charts[0]!.crosshair).toEqual({ price: 3, time: DAY / 1000 });
+    expect(spoken()).toMatch(
+      /^.+\. SIM: open 1, high 4, low 0\.5, close 3\. sma: 2$/
+    );
+
+    expect(press('ArrowRight')).toBe(true);
+    expect(charts[0]!.crosshair).toEqual({ price: 4, time: (2 * DAY) / 1000 });
+    expect(spoken()).toMatch(/SIM: open 3, high 5, low 2, close 4\. sma: 3$/);
+    // The last time stays the last
+    press('ArrowRight');
+    expect(charts[0]!.crosshair).toEqual({ price: 4, time: (2 * DAY) / 1000 });
+    press('Home');
+    expect(charts[0]!.crosshair).toEqual({ price: 3, time: DAY / 1000 });
+    press('End');
+    expect(charts[0]!.crosshair).toEqual({ price: 4, time: (2 * DAY) / 1000 });
+
+    // A series the legend hides isn't heard
+    act(() => button('Show SIM')!.click());
+    act(() => box.focus());
+    press('ArrowLeft');
+    expect(spoken()).toMatch(/^.+\. sma: 2$/);
+    expect(charts[0]!.crosshair).toEqual({ price: 2, time: DAY / 1000 });
+    act(() => button('Show SIM')!.click());
+    act(() => box.focus());
+
+    // Enter selects the time as a click on it does, and so does Space
+    expect(sent).toHaveLength(0);
+    expect(press('Enter')).toBe(true);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!['Selected Timestamp']).toEqual(new Date(DAY));
+    expect((sent[0]!['Selection at Timestamp'] as TableType)[2]!.values).toEqual(
+      [1, 4, 0.5, 3, 2]
+    );
+    press('End');
+    press(' ');
+    expect(sent[1]!['Selected Timestamp']).toEqual(new Date(2 * DAY));
+
+    // Escape and leaving the chart take the crosshair off, and other keys are the page's
+    press('Escape');
+    expect(charts[0]!.crosshair).toBeNull();
+    expect(press('a')).toBe(false);
+    press('Home');
+    act(() => box.blur());
+    expect(charts[0]!.crosshair).toBeNull();
+  });
+
   it("selects the range a drag across its plot spans, which it zooms to, until Reset zoom, as Highcharts' zoomType does", () => {
     const sent: Record<string, unknown>[] = [];
     act(() =>
@@ -526,9 +622,14 @@ describe('the Stock Chart', () => {
       ({ textContent }) => textContent == 'Reset zoom'
     );
     expect(sent).toEqual([]);
+    // Pressed from the keyboard, the button goes, and its focus stays on the chart's box
+    const box = resetZoom!.parentElement!;
+    resetZoom!.focus();
     act(() => resetZoom!.click());
     expect(charts[0]!.shown.at(-1)).toBe('fit');
     expect((sent[0]!['Selected Range'] as TableType)[2]!.values).toEqual([]);
+    expect(resetZoom!.isConnected).toBe(false);
+    expect(document.activeElement).toBe(box);
   });
 
   it("draws on ECharts' candlestick as SVG in a report, which prints as vectors, with the same legend", () => {

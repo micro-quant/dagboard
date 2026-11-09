@@ -268,7 +268,9 @@ class Testing(unittest.TestCase):
             self.assertFalse(response.HasField("error"), response.error.message)
             return response.outputs.items[0].value.scalar
 
-        ints = lambda *values: {"series": {"values": {"ints": {"items": list(values)}}}}
+        def ints(*values):
+            return {"series": {"values": {"ints": {"items": list(values)}}}}
+
         self.assertEqual(
             compute("def handle(*xs: int) -> int:\n    return sum(xs)\n", [{"name": "xs", "value": ints(1, 2, 3)}]).int,
             6,
@@ -1014,6 +1016,19 @@ class Testing(unittest.TestCase):
                 self.assertEqual(os.path.realpath(os.getcwd()), os.path.realpath(start))
             finally:
                 os.chdir(cwd)
+
+    def test_logging_disable_at_import_is_undone(self):
+        self.addCleanup(logging.disable, logging.root.manager.disable)
+        logging.disable(logging.NOTSET)
+        # given: a brick that silences logging at its top level
+        code = "import logging\nlogging.disable(logging.CRITICAL)\ndef handle() -> int:\n    return 1\n"
+        # when: it's described, and computed
+        runner.extract_tmp_fn_metadata(faasd_pb2.ExtractTmpFnMetadataRequest(code=code))
+        described = logging.root.manager.disable
+        runner.compute_tmp_fn(faasd_pb2.ComputeTmpFnRequest(code=code, function_name="t.silencer"))
+        # then: the bricks after it, and the host, log as before
+        self.assertEqual(described, logging.NOTSET)
+        self.assertEqual(logging.root.manager.disable, logging.NOTSET)
 
     def test_working_directory_removed_by_a_brick(self):
         # given: a brick that removes the folder it runs in

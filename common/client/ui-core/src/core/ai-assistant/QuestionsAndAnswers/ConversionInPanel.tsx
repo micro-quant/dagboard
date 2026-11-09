@@ -1,5 +1,5 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Box,
   Button,
@@ -8,6 +8,7 @@ import {
   Stack,
   Text,
   useMantineTheme,
+  VisuallyHidden,
 } from '@mantine/core';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
@@ -18,6 +19,7 @@ import {
 } from '../../code-import/usePanelConversion.ts';
 import useOverlayStore from '../../hooks/useOverlayStore.ts';
 import { useShellSlots } from '../../layouts/main-layout/ShellSlots.tsx';
+import { refocusIfLost, useFocusChecks } from '../../utils/menu-focus.ts';
 import classes from './QuestionsAndAnswers.module.css';
 
 /**
@@ -25,6 +27,9 @@ import classes from './QuestionsAndAnswers.module.css';
  * under it, then, once the assistant can take it, each operation as a step while it works, checked
  * when it succeeded and crossed out in red with its error when it failed, and its summary, whose
  * Review and import opens the conversion's review, where nothing is saved until Import.
+ * Its polite status region, there from the start, tells screen readers "Working on it…" while it
+ * runs and then its summary; a failure is said by its alert. Try again gives the focus to Cancel,
+ * as Try again goes while it runs.
  */
 export const ConversionInPanel = ({
   conversion,
@@ -43,6 +48,11 @@ export const ConversionInPanel = ({
   const { assistantSetup } = useShellSlots();
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
 
+  // ** local state ** //
+  const [said, setSaid] = useState('');
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const keepFocus = useFocusChecks();
+
   // ** local vars ** //
   const questionColor = getThemeColor(
     theme.components.Button?.defaultProps?.color,
@@ -58,6 +68,15 @@ export const ConversionInPanel = ({
     ...picked.data.map(({ name }) => name),
   ];
   const prompt = picked.prompt.trim();
+  const summary = result?.report?.summary ?? result?.answer;
+
+  // ** effects ** //
+  // Set once the region is on the page, so that screen readers say each change
+  useEffect(() => {
+    if (status === 'converting') setSaid(t('Working on it…'));
+    else if (status === 'converted') setSaid(summary ?? '');
+    else if (status === 'failed') setSaid('');
+  }, [status, summary]);
 
   // ** handlers ** //
   const review = () =>
@@ -65,9 +84,16 @@ export const ConversionInPanel = ({
       type: 'convertCode',
       handedOff: { ...picked, converted: result },
     });
+  const retry = () => {
+    onRetry();
+    keepFocus(() => refocusIfLost(() => [cancelButton.current]));
+  };
 
   return (
     <Stack gap={14} pt={16} pb={16} pl={18} pr={6}>
+      <VisuallyHidden role="status" data-testid="conversion-status">
+        {said}
+      </VisuallyHidden>
       <Box className={classes.question} bg={questionColor}>
         {prompt}
         <Group gap={6} mt={prompt === '' ? 0 : 8} data-testid="question-files">
@@ -126,7 +152,13 @@ export const ConversionInPanel = ({
             <span className={classes.dot} aria-hidden />
             {t('Working on it…')}
           </Group>
-          <Button variant="subtle" color="gray" size="xs" onClick={cancel}>
+          <Button
+            ref={cancelButton}
+            variant="subtle"
+            color="gray"
+            size="xs"
+            onClick={cancel}
+          >
             {t('Cancel')}
           </Button>
         </Group>
@@ -154,7 +186,7 @@ export const ConversionInPanel = ({
                 {t('Set another key')}
               </Button>
             )}
-            <Button variant="default" radius={10} onClick={onRetry}>
+            <Button variant="default" radius={10} onClick={retry}>
               {t('Try again')}
             </Button>
           </Group>

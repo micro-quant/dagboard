@@ -90,8 +90,15 @@ vi.mock('@monaco-editor/react', () => ({
             CompletionItemKind: { Function: 1 },
             CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
           },
-          editor: { defineTheme: () => undefined, setTheme: () => undefined, setModelMarkers: () => undefined },
+          editor: {
+            defineTheme: () => undefined,
+            setTheme: () => undefined,
+            setModelMarkers: () => undefined,
+            onDidChangeMarkers: () => ({ dispose: () => undefined }),
+          },
           MarkerSeverity: { Warning: 4 },
+          KeyMod: { Alt: 512 },
+          KeyCode: { F1: 59 },
           Range: class {},
         }
       );

@@ -21,6 +21,11 @@ import settingsAndLayouts from '@microquant/model/dashboards/utils/converters/da
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { FakePorts } from '../core/backend/fake-backend.ts';
+import {
+  blurWhenDisabled,
+  focusFromKeyboard,
+  stopBlurring,
+} from '../core/hooks/useBusyFocus.testing.ts';
 import useLayoutStore from '../core/hooks/useLayoutStore.ts';
 import { fakeComputeStream } from '../core/backend/fake-compute-stream.ts';
 
@@ -36,6 +41,7 @@ vi.mock('@monaco-editor/react', () => ({
 
 describe('Edit this brick', () => {
   afterEach(() => {
+    stopBlurring();
     act(() => modals.closeAll());
     act(() => useLayoutStore.getState().setDashboardEditMode(undefined));
     graphOff();
@@ -44,7 +50,7 @@ describe('Edit this brick', () => {
   const dialog = () => document.querySelector<HTMLElement>('[data-testid="edit-git-brick"]');
   const editor = () => dialog()?.querySelector<HTMLTextAreaElement>('textarea[data-editor="code"]');
 
-  async function openDialog() {
+  async function openDialog(commitGitBrick?: () => Promise<never>) {
     const dagboard = JSON.parse(
       JSON.stringify(settingsAndLayouts).replaceAll('test.shared/examples/upper', BRICK)
     ) as DagboardJson;
@@ -63,6 +69,7 @@ describe('Edit this brick', () => {
         workspaceSources: {
           list: async () => ({ sources: [], kinds: [] }),
           libraryNote: async () => null,
+          ...(commitGitBrick && { commitGitBrick }),
         } as FakePorts['workspaceSources'],
       }
     );
@@ -103,6 +110,27 @@ describe('Edit this brick', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 300)));
     expect(dialog()).not.toBeNull();
     expect(editor()!.value).toContain('# mine');
+  });
+
+  it('gives Save as my commit back the focus that the browser took from it where the commit fails', async () => {
+    let fail = () => {};
+    await openDialog(
+      () =>
+        new Promise<never>((_resolve, reject) => {
+          fail = () => reject(new Error('The library ada/lib is busy'));
+        })
+    );
+    await typeCode(`${CODE}# mine\n`);
+    const blurred = blurWhenDisabled();
+    const save = dialog()!.querySelector<HTMLButtonElement>('[data-testid="edit-git-brick-save"]')!;
+    focusFromKeyboard(save);
+    await click(save);
+    await waitForPage(() => expect(blurred()).toBe(1));
+    expect(document.activeElement).toBe(document.body);
+
+    await act(async () => fail());
+    await waitForPage(() => expect(dialog()!.textContent).toContain('The library ada/lib is busy'));
+    await waitForPage(() => expect(document.activeElement).toBe(save));
   });
 
   it('asks before a reload drops its changed code', async () => {

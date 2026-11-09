@@ -25,6 +25,10 @@ import {
   useWidgetRegistry,
   type AppWidgetRegistry,
 } from '../../../widgets/widgetRegistry.ts';
+import {
+  clearsInput,
+  inputField,
+} from '../../../../functions/components/InputsSection.tsx';
 import { removeOrgPrefix } from '../../../../functions/utils/fn-utils.ts';
 import ReferenceToggleWrapper from './ReferenceToggleWrapper.tsx';
 
@@ -186,6 +190,16 @@ const InputSlotConnector = forwardRef<InputSlotHandle, InputSlotConnectorProps>(
         {}
       )
     );
+    // the defaulted inputs whose fields were cleared, which show empty until typed in again
+    const [cleared, setCleared] = useState<ReadonlySet<string>>(new Set());
+    const setClearedInput = (name: string, clears: boolean) =>
+      setCleared((old) => {
+        if (old.has(name) === clears) return old;
+        const next = new Set(old);
+        if (clears) next.add(name);
+        else next.delete(name);
+        return next;
+      });
 
     return (
       <>
@@ -203,19 +217,30 @@ const InputSlotConnector = forwardRef<InputSlotHandle, InputSlotConnectorProps>(
           if (!isRef || dataRefs.length == 0) {
             // is an InputFixture, contains Value OR null
             const tableHint = fixtureTableHint(input.container);
+            // A defaulted input cleared shows empty, with its default as the placeholder, as on
+            // the brick page
+            const shown = cleared.has(varName)
+              ? inputField(input, true)
+              : { field: input, value: fixture ?? defaultValue };
             const field = (
               <FormField
-                field={input}
-                value={fixture ?? defaultValue}
+                field={shown.field}
+                value={shown.value}
                 error={errorsMap[varName] ?? undefined}
                 onChange={(_, newValue) => {
+                  // a defaulted input cleared has no fixture, so a run uses its default, rather
+                  // than the empty field's '', which is no number
+                  const clears =
+                    defaultValue != null && clearsInput(input, newValue);
+                  const fixtureValue = clears ? undefined : newValue;
+                  setClearedInput(varName, clears);
                   const updatedNode: NodeType = {
                     ...node,
                     inputs: node.inputs.map((input) =>
                       input.name == varName
                         ? ({
                             ...input,
-                            fixtureValue: newValue,
+                            fixtureValue,
                           } as NamedVariable)
                         : input
                     ),
@@ -224,7 +249,7 @@ const InputSlotConnector = forwardRef<InputSlotHandle, InputSlotConnectorProps>(
                   onModifyNode(updatedNode);
 
                   if (errorsMap[varName] != null) {
-                    const err = validateField(input, newValue);
+                    const err = validateField(input, fixtureValue);
                     onFieldValidationChange(varName, err);
                   }
                 }}
@@ -294,6 +319,7 @@ const InputSlotConnector = forwardRef<InputSlotHandle, InputSlotConnectorProps>(
                   if (errorsMap[varName] != null) {
                     onFieldValidationChange(varName, null);
                   }
+                  setClearedInput(varName, false);
                   if (!isRef) {
                     // remove inputFixuture for slotKey
 

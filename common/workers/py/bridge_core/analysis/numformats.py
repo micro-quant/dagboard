@@ -1,23 +1,32 @@
 """How the workbook reader reads a number cell: what its style's number format shows, a date, a
 time, both, a percent or a plain number, and the date and time of an Excel serial number."""
+
+from __future__ import annotations
+
 import datetime
 import re
+from typing import TYPE_CHECKING
 
 from bridge_core.analysis.ooxml import child, children
 
+if TYPE_CHECKING:
+    from bridge_core.analysis.package import Package
+
 # Excel's built-in number formats that show dates, times or both, and percentages, by id.
 # 46, [h]:mm:ss, shows elapsed hours, such as 30:00:00, so it isn't a time of day: its cells
-# read as numbers of days, as those of a custom [h], [m] or [s] code do
+# read as numbers of days, as those of a custom [h], [m] or [s] code do, or [hh], [mm] or [ss]
 BUILTIN_DATES = {14, 15, 16, 17, 22, 27, 28, 29, 30, 31, 34, 35, 36, 50, 51, 52, 53, 54, 57, 58}
 BUILTIN_DATETIMES = {22}
 BUILTIN_TIMES = {18, 19, 20, 21, 32, 33, 45, 47, 55, 56}
 BUILTIN_PERCENTS = {9, 10}
 # What a format code shows, once its quoted text, escapes and [colours] are left out
 FORMAT_NOISE = re.compile(r'"[^"]*"|\\.|_.|\*.|\[(?![hms]+\])[^\]]*\]', re.IGNORECASE)
+# An elapsed time's bracket, such as [h] or [mm], which counts past a day, so it isn't a time of day
+ELAPSED = re.compile(r"\[(h+|m+|s+)\]")
 LAST_DAY = 2958465  # 9999-12-31
 
 
-def read_formats(package, part):
+def read_formats(package: Package, part: str | None) -> list[str | None]:
     """What each cell style's number format shows: date, datetime, time, percent or None, by index."""
     root = None if part is None else package.xml(part)
     if root is None:
@@ -35,7 +44,7 @@ def read_formats(package, part):
     return meanings
 
 
-def format_meaning(id, code):
+def format_meaning(id: int, code: str | None) -> str | None:
     """What a number format shows, by its id and its custom code, or None for a built-in one:
     date, datetime, time, percent or None."""
     if code is None:
@@ -49,7 +58,7 @@ def format_meaning(id, code):
     shown = FORMAT_NOISE.sub("", code.split(";")[0]).lower()
     has_date = "d" in shown or "y" in shown or ("m" in shown and "h" not in shown and "s" not in shown)
     has_time = "h" in shown or "s" in shown
-    if "[h]" in shown or "[m]" in shown or "[s]" in shown:
+    if ELAPSED.search(shown):
         return None
     if has_date and has_time:
         return "datetime"
@@ -60,7 +69,7 @@ def format_meaning(id, code):
     return "percent" if "%" in shown else None
 
 
-def serial_date(serial, date1904):
+def serial_date(serial: float, date1904: bool) -> datetime.datetime | None:
     """The date and time of an Excel serial number, or None outside the dates Excel shows."""
     if serial < 0 or serial > LAST_DAY:
         return None
@@ -80,7 +89,11 @@ def serial_date(serial, date1904):
     return moment.replace(microsecond=0) + rounded
 
 
-def number_value(text, meaning, date1904):
+def number_value(
+    text: str,
+    meaning: str | None,
+    date1904: bool,
+) -> tuple[float | str | datetime.date | datetime.time, str, str | None]:
     """A number cell's (value, kind, format), with dates and times as Python's."""
     try:
         number = float(text)
@@ -99,7 +112,7 @@ def number_value(text, meaning, date1904):
     return number, "number", meaning if meaning == "percent" else None
 
 
-def iso_value(text):
+def iso_value(text: str) -> tuple[str | datetime.date, str]:
     """A cell saved as an ISO 8601 date (t="d"): (value, kind)."""
     try:
         moment = datetime.datetime.fromisoformat(text.rstrip("Z"))

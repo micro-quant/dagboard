@@ -116,7 +116,10 @@ export class WorkspaceEnvironment {
         void this.start();
       }
     });
-    this.unsaved = store.onCommit(() => void this.pinFirst());
+    this.unsaved = store.onCommit(() => {
+      void this.pinFirst();
+      void this.forgetDeleted();
+    });
   }
 
   /** Has the runtime hosts run the workspace's release, once the store says which. Never rejects: they run the app's own where it can't. */
@@ -148,12 +151,14 @@ export class WorkspaceEnvironment {
   /** The pin, what runs, the app's release, the update it offers, and what needs one. */
   async status(): Promise<EnvironmentStatus> {
     const [{ release: pinned, dagboards }, current, running] = await Promise.all([this.read(), this.releases.current(), this.running()]);
+    // Only the dagboards the workspace still holds, which a folder's sync may have deleted meanwhile
+    const held = dagboards.size === 0 ? new Set<string>() : new Set((await this.store.list(DAGBOARD)).map(({ id }) => id));
     const base = pinned ?? current;
     const newer = (release: string): boolean => base === undefined || compareEnvironmentReleases(release, base) > 0;
     const needs: EnvironmentNeed[] = [
       ...(await this.libraries()).filter(({ release }) => newer(release))
         .map(({ name, source, release }): EnvironmentNeed => ({ kind: 'library', name, source, release })),
-      ...[...dagboards].filter(([, release]) => newer(release)).map(([name, release]): EnvironmentNeed => ({ kind: 'dagboard', name, release })),
+      ...[...dagboards].filter(([id, release]) => held.has(id) && newer(release)).map(([name, release]): EnvironmentNeed => ({ kind: 'dagboard', name, release })),
     ].sort((a, b) => compareEnvironmentReleases(a.release, b.release) || a.name.localeCompare(b.name));
     const update = current !== undefined && pinned !== undefined && compareEnvironmentReleases(current, pinned) > 0 ? current : undefined;
     return {
@@ -227,16 +232,23 @@ export class WorkspaceEnvironment {
     });
   }
 
-  /** Records that the dagboards brought in, by id, come from a lock that pins `release`, where it's newer than the workspace's. */
+  /**
+   * Records that the dagboards brought in, by id, come from a lock that pins `release`, where it's
+   * newer than the workspace's. Where it isn't, or the lock pins none, they replaced any dagboard
+   * of theirs that needed a newer one, and need none.
+   */
   brought(release: string | undefined, dagboards: readonly string[]): Promise<void> {
-    if (release === undefined || !isEnvironmentRelease(release) || dagboards.length === 0) {
+    if (dagboards.length === 0) {
       return Promise.resolve();
     }
+    const pinned = release !== undefined && isEnvironmentRelease(release) ? release : undefined;
     return this.serially(async () => {
       const pin = await this.read();
       const base = pin.release ?? (await this.releases.current());
-      if (base === undefined || compareEnvironmentReleases(release, base) > 0) {
-        await this.write({ ...pin, dagboards: new Map([...pin.dagboards, ...dagboards.map((id) => [id, release] as const)]) });
+      if (pinned !== undefined && (base === undefined || compareEnvironmentReleases(pinned, base) > 0)) {
+        await this.write({ ...pin, dagboards: new Map([...pin.dagboards, ...dagboards.map((id) => [id, pinned] as const)]) });
+      } else if (dagboards.some((id) => pin.dagboards.has(id))) {
+        await this.write({ ...pin, dagboards: new Map([...pin.dagboards].filter(([id]) => !dagboards.includes(id))) });
       }
     });
   }
@@ -265,6 +277,21 @@ export class WorkspaceEnvironment {
         await this.write({ ...pin, release: current });
       }
     }).catch((err: unknown) => console.warn(`The workspace's lock pins no Python environment yet: ${messageOf(err)}`));
+  }
+
+  // Forgets what each dagboard brought in needs once it's deleted, so that a new dagboard of its
+  // name needs nothing
+  private forgetDeleted(): Promise<void> {
+    return this.serially(async () => {
+      const pin = await this.read();
+      if (pin.dagboards.size === 0) {
+        return;
+      }
+      const held = new Set((await this.store.list(DAGBOARD)).map(({ id }) => id));
+      if ([...pin.dagboards.keys()].some((id) => !held.has(id))) {
+        await this.write({ ...pin, dagboards: new Map([...pin.dagboards].filter(([id]) => held.has(id))) });
+      }
+    }).catch((err: unknown) => console.warn(`The workspace still says what a deleted dagboard needs of the Python environment: ${messageOf(err)}`));
   }
 
   private async assetsOf(release: string): Promise<string> {

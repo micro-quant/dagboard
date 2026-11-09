@@ -1,6 +1,7 @@
 import { t } from '@microquant/model/core/i18n/locale';
 import { useState } from 'react';
-import { ActionIcon, Group, Select, Tooltip } from '@mantine/core';
+import { ActionIcon, Group, Tooltip } from '@mantine/core';
+import { SearchableSelect } from '@microquant/ui-kit/core/custom/SearchableSelect.tsx';
 import { fromFunctionMetdata } from '@microquant/model/core/utils/converters/function-metadata-converter';
 import type { NodeType } from '@microquant/model/dashboards/types/DashboardWrapper';
 import type {
@@ -206,7 +207,7 @@ export const SelectedNodeAlternator = ({
   };
 
   return (
-    <Select
+    <SearchableSelect
       styles={{ label: { width: '100%' } }}
       label={
         <Group justify="space-between" w="100%">
@@ -254,7 +255,6 @@ export const SelectedNodeAlternator = ({
           </Group>
         </Group>
       }
-      searchable
       data={data}
       value={isFunction ? node.functionId : node.subType}
       onChange={handleNodeChange}

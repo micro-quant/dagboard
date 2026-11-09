@@ -61,8 +61,9 @@ export function Expanded({ classes, narrow }: { classes: Classes; narrow: boolea
         </UnstyledButton>
       </Stack>
 
-      {/* The padding is the viewport's, which clips, so the active row's ring shows whole */}
-      <ScrollArea style={{ flex: 1 }} mx={-12} type="auto" styles={{ viewport: { paddingInline: 12, paddingBlock: 1 } }}>
+      {/* The padding is the viewport's, which clips, so the active row's ring shows whole. It
+          keeps three rows' height in a short window, where the whole panel scrolls instead */}
+      <ScrollArea style={{ flex: 1, minHeight: 120 }} mx={-12} type="auto" styles={{ viewport: { paddingInline: 12, paddingBlock: 1 } }}>
         {sections.length > 0 && (
           <Stack gap={2} mb={18}>
             {sections.map((item) => (

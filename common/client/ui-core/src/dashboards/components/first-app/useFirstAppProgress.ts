@@ -27,6 +27,8 @@ interface FirstAppProgress {
   next: number;
   /** The anchors on screen, but in a dialog only while one's open */
   shown: string[];
+  /** Whether a dialog is open, while a step whose control is on the page waits */
+  dialog: boolean;
   /** The edition's hints, which go before a step's own */
   editionHints: EditionTips['firstApp'];
 }
@@ -87,6 +89,7 @@ export function useFirstAppProgress(): FirstAppProgress {
     step: FIRST_APP_STEPS[index],
     next,
     shown: page.shown,
+    dialog: page.dialog,
     editionHints: editionTips?.firstApp,
   };
 }

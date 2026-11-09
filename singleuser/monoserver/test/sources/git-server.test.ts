@@ -51,7 +51,8 @@ function world() {
     serve(port2, router);
     return new Client(port1);
   };
-  return { client: open(server.repos()), again: () => open(server.repos()) };
+  const repos = server.repos();
+  return { client: open(repos), repos, again: (options?: { token?: boolean }) => open(server.repos(options)) };
 }
 
 const urlOf = (repo: StorageRepo) => `${server.host}/${repo.path}`;
@@ -123,5 +124,37 @@ describe('a repo on a git server as a git source', () => {
     expect((await errorOf(add(w.client, `${server.host}/ada/missing.git`))).code).toBe(Code.NOT_FOUND);
     expect((await errorOf(add(w.client, 'http://192.168.1.20:3000/ada/rates.git'))).code).toBe(Code.INVALID_ARGUMENT);
     expect((await list(w.client)).map(({ namespace }) => namespace)).toEqual(['workspace']);
+  });
+
+  it("asks for the server's token in place once a review finds the server refused it, until the window gives another", async () => {
+    const repo = server.repo('ada/rates.git', FILES);
+    const w = world();
+    await add(w.client, urlOf(repo));
+    expect((await list(w.client))[1]?.status).not.toHaveProperty('askToken');
+    // The server's token changed since the window gave it
+    server.token = 'server-token-2';
+    server.commit(repo, 'Triple', { 'rates/fx.py': CONVERT_2 });
+
+    const err = await errorOf(w.client.unary(SOURCES_REVIEW_UPDATE, { namespace: 'rates' }));
+    expect(err.code).toBe(Code.UNAUTHENTICATED);
+    expect(err.message).toBe('http://localhost:3000 refused your token: it may be wrong or expired. Give a new one to read http://localhost:3000/ada/rates.git');
+    expect((await list(w.client))[1]?.status.askToken).toEqual({ host: server.host, to: 'read', refused: true });
+
+    // The window gives the new token: the source asks no more, and its review goes through
+    w.repos.setToken(server.host, 'server-token-2');
+    expect((await list(w.client))[1]?.status).not.toHaveProperty('askToken');
+    expect(await w.client.unary(SOURCES_REVIEW_UPDATE, { namespace: 'rates' })).toMatchObject({ files: [{ path: 'rates/fx.py', change: 'changed' }] });
+  });
+
+  it("asks for the server's token in place once a review finds the server asks for one the window didn't give, as on a new start", async () => {
+    const repo = server.repo('ada/rates.git', FILES);
+    const w = world();
+    await add(w.client, urlOf(repo));
+    const later = w.again({ token: false });
+
+    const err = await errorOf(later.unary(SOURCES_REVIEW_UPDATE, { namespace: 'rates' }));
+    expect(err.code).toBe(Code.UNAUTHENTICATED);
+    expect(err.message).toBe('http://localhost:3000 asks for a token to read http://localhost:3000/ada/rates.git: give your token for it');
+    expect((await list(later))[1]?.status.askToken).toEqual({ host: server.host, to: 'read' });
   });
 });

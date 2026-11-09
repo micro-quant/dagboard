@@ -3,12 +3,13 @@
 // the commit, and the tag it was pinned at, and copies its code for the user to paste by hand. In a
 // dagboard's edit mode, "Edit this brick…" makes a commit of the user's own instead, on the
 // same local branch when the commit is already theirs.
-import { Alert, Button, CopyButton, Group, Stack, Text } from '@mantine/core';
+import { Alert, Button, Group, Stack, Text } from '@mantine/core';
 import { gitReference } from '@microquant/contracts/sources';
 import { t } from '@microquant/model/core/i18n/locale';
 import { useQuery } from '@tanstack/react-query';
 
 import { useBackend } from '../backend/BackendProvider.tsx';
+import { CopyText } from '../common/CopyText.tsx';
 
 export function PinnedBrickBanner({
   brick,
@@ -55,30 +56,33 @@ export function PinnedBrickBanner({
                 "To change it, choose Edit this brick… on its node in a dagboard's edit mode, or copy its code to use elsewhere."
               )}
         </Text>
-        <Group gap="sm">
-          <CopyButton value={code}>
-            {({ copied, copy }) => (
-              <Button
-                size="xs"
-                variant="default"
-                onClick={copy}
-                data-testid="copy-brick-code"
-              >
-                {copied ? t('Copied') : t('Copy code')}
-              </Button>
-            )}
-          </CopyButton>
-          {onEdit && (
-            <Button
-              size="xs"
-              variant="default"
-              onClick={onEdit}
-              data-testid="pinned-brick-edit"
-            >
-              {t('Edit this brick…')}
-            </Button>
+        <CopyText value={code}>
+          {({ copied, copy, feedback }) => (
+            <>
+              <Group gap="sm">
+                <Button
+                  size="xs"
+                  variant="default"
+                  onClick={copy}
+                  data-testid="copy-brick-code"
+                >
+                  {copied ? t('Copied') : t('Copy code')}
+                </Button>
+                {onEdit && (
+                  <Button
+                    size="xs"
+                    variant="default"
+                    onClick={onEdit}
+                    data-testid="pinned-brick-edit"
+                  >
+                    {t('Edit this brick…')}
+                  </Button>
+                )}
+              </Group>
+              {feedback}
+            </>
           )}
-        </Group>
+        </CopyText>
       </Stack>
     </Alert>
   );

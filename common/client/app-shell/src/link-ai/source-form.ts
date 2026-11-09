@@ -17,7 +17,7 @@ export interface FormPicks {
 }
 
 /** What the form shows. */
-export interface ShownForm {
+interface ShownForm {
   source: AiSource;
   /** Whether the credits are the source shown, so the model is theirs. */
   onCredits: boolean;

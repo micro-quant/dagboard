@@ -14,6 +14,7 @@
 // place of closed, as the sidebar has no close button; and the sheet that the phone's header
 // opens and its collapse button closes. one-menu.test.tsx has what the header's main menu had, and
 // make.test.tsx Make's dialog.
+import { spotlight } from '@mantine/spotlight';
 import { act } from 'react';
 import { saveHomeSettings, type HomeSettings } from '@microquant/app-shell/home/settings.ts';
 import { RAIL_WIDTH, SIDEBAR_WIDTH } from '@microquant/app-shell/sidebar/rail.ts';
@@ -443,7 +444,7 @@ describe('the favorites, separate from the recent ones', () => {
     expect(sections()).toEqual(['Favorites', 'Recent bricks']);
 
     const star = sidebar()!.querySelector<HTMLButtonElement>('section[aria-label="Favorites"] [aria-label="Remove rates from favorites"]')!;
-    expect(star.getAttribute('aria-pressed')).toBe('true');
+    expect(star.hasAttribute('data-favorite')).toBe(true);
     expect(star.closest('a')).toBeNull();
     await click(star);
     await eventually(() => expect(group('Favorites').names).toEqual(['prices']));
@@ -469,13 +470,13 @@ describe('the favorites, separate from the recent ones', () => {
     await eventually(() => expect(group('Recent dagboards').names).toEqual(['prices']));
     const star = () => document.querySelector<HTMLButtonElement>('[data-tour="dagboard-toolbar"] [data-tour="dagboard-toolbar-star"]')!;
     await eventually(() => expect(star().getAttribute('aria-label')).toBe('Add to favorites'));
-    expect(star().getAttribute('aria-pressed')).toBe('false');
+    expect(star().hasAttribute('data-favorite')).toBe(false);
 
     await click(star());
     await eventually(() => expect(group('Favorites').names).toEqual(['prices']));
     expect(sections()).toEqual(['Favorites', 'Recent bricks']);
     expect(star().getAttribute('aria-label')).toBe('Remove from favorites');
-    expect(star().getAttribute('aria-pressed')).toBe('true');
+    expect(star().hasAttribute('data-favorite')).toBe(true);
 
     await click(star());
     await eventually(() => expect(sections()).toEqual(['Recent dagboards', 'Recent bricks']));
@@ -515,9 +516,9 @@ describe('the favorites and the recent ones, by kind', () => {
   /** The open menu's rows, each with ★ where it has a favorite's mark. */
   const menuRows = () =>
     [...document.querySelectorAll('[role="menuitem"]')].map((item) => `${item.textContent}${item.querySelector('[aria-label="Favorite"]') ? ' ★' : ''}`);
-  /** The stars of a group's rows, by whether each is pressed, in their order. */
+  /** The stars of a group's rows, by whether each is a favorite's, in their order. */
   const stars = (title: string) =>
-    [...(sidebar()?.querySelectorAll<HTMLElement>(`section[aria-label="${title}"] [data-star]`) ?? [])].map((star) => star.getAttribute('aria-pressed') === 'true');
+    [...(sidebar()?.querySelectorAll<HTMLElement>(`section[aria-label="${title}"] [data-star]`) ?? [])].map((star) => star.hasAttribute('data-favorite'));
   const savedSettings = async (app: OpenApp) => app.backend.settingsRepository.getUserSettings('_root', '_private');
   const savedBricks = async (app: OpenApp) => ((await savedSettings(app))?.siteAppearance?.styles as { favoriteBricks?: string[] } | undefined)?.favoriteBricks;
 
@@ -985,5 +986,33 @@ describe('on a phone', () => {
     await find('[aria-label="Open the menu"]');
     expect(sidebar()).not.toBeNull();
     expect(rail()).toBeNull();
+  });
+
+  it('gives the focus to the menu button once Settings, opened from the sheet that it put away, closes', async () => {
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    await openApp('/about');
+    // The spotlight's store outlives an app, and an earlier test leaves it open
+    act(() => spotlight.close());
+    const button = await find('[aria-label="Open the menu"]');
+    await click(button);
+    expect(useLeftDrawer.getState().sheet).toBe(true);
+    const settings = await row('Settings');
+    settings.focus();
+    await click(settings);
+    // Settings puts the sheet away, so its row is out of reach as Settings closes
+    const close = await find('[role="dialog"] [aria-label="Close"]');
+    expect(useLeftDrawer.getState().sheet).toBe(false);
+    await click(close);
+    await eventually(() => expect(close.isConnected).toBe(false));
+    await eventually(() => expect(document.activeElement).toBe(document.querySelector('[aria-label="Open the menu"]')));
   });
 });

@@ -3,7 +3,7 @@
 //
 // The Dagboards page's tag chips: on the bar above the list, with their counts, and on a
 // dagboard's card, whose link a chip doesn't follow.
-import { act, forwardRef } from 'react';
+import { act, forwardRef, useState } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { emotionTransform, MantineEmotionProvider } from '@mantine/emotion';
 import { createRoot, type Root } from 'react-dom/client';
@@ -134,6 +134,38 @@ describe('the tag chip bar', () => {
     expect(match('any').checked).toBe(true);
     act(() => match('all').click());
     expect(onMatch).toHaveBeenCalledWith('all');
+  });
+
+  it("gives the focus to the bar's first chip as Clear goes", async () => {
+    function Bar() {
+      const [selected, setSelected] = useState(['fx']);
+      return (
+        <TagChipBar
+          counts={COUNTS}
+          selectedTags={selected}
+          tagMatch="any"
+          onToggle={vi.fn()}
+          onClear={() => setSelected([])}
+          onMatch={vi.fn()}
+        />
+      );
+    }
+    await render(<Bar />);
+
+    const clear = [...container.querySelectorAll('button')].find(
+      (b) => b.textContent === 'Clear'
+    )!;
+    clear.focus();
+    act(() => clear.click());
+    // The focus falls to the page as Clear goes, and is given back within a moment
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 150));
+    });
+
+    expect(clear.isConnected).toBe(false);
+    const first = container.querySelector('[data-tag]');
+    expect(first?.textContent).toBe('Favorites1');
+    expect(document.activeElement).toBe(first);
   });
 
   it('is left out where the list has no tags', async () => {

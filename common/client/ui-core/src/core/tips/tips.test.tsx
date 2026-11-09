@@ -381,6 +381,9 @@ describe('the first-use tips', () => {
     });
     await waitFor(() => expect(shownTip()?.set).toBe('dagboard-edit'));
     expect(popover()!.style.zIndex).toBe('199');
+    // No taller than the window, as with large text: it scrolls instead
+    expect(popover()!.style.maxHeight).toBe('calc(100dvh - 32px)');
+    expect(popover()!.style.overflowY).toBe('auto');
     await click(button('Next'));
     expect(shownTip()?.title).toBe('Layout');
 

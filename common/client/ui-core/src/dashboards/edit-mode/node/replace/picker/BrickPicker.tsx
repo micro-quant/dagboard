@@ -2,7 +2,8 @@
 // other versions, the user's own copy of it, or every other brick of its kind. A git brick's
 // other versions are its library's, which it moves to after a review.
 import { t } from '@microquant/model/core/i18n/locale';
-import { Button, Group, Select, Stack, Text } from '@mantine/core';
+import { Button, Group, Stack, Text } from '@mantine/core';
+import { SearchableSelect } from '@microquant/ui-kit/core/custom/SearchableSelect.tsx';
 import { gitReference } from '@microquant/contracts/sources';
 import type { FunctionNode } from '@microquant/model/dashboards/types/DashboardWrapper';
 import type { Wiring } from '@microquant/model/dashboards/utils/slot-mapping';
@@ -77,10 +78,9 @@ export function BrickPicker({
           {t("There's no other brick of its kind to put in its place.")}
         </Text>
       ) : (
-        <Select
+        <SearchableSelect
           label={t('Replace with')}
           placeholder={t('Pick a brick')}
-          searchable
           data-autofocus
           data={groups}
           onChange={(id) => {

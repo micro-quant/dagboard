@@ -38,7 +38,10 @@ function typeOf(variable: NamedVariable): string {
     : `${variable.container} of ${variable.type}`;
 }
 
-/** A value, with its type, a page of it if it's a big table, and its download */
+/**
+ * A value, with its type, a page of it if it's a big table, and its download. Its name is a
+ * level-4 heading, under its section's.
+ */
 export function Value({
   variable,
   baseName,
@@ -58,7 +61,7 @@ export function Value({
   return (
     <Stack gap={6} data-tour="inspect-value" data-name={variable.name}>
       <Group justify="space-between" wrap="nowrap" gap="xs">
-        <Text size="sm" fw={500} truncate="end">
+        <Text component="h4" size="sm" fw={500} truncate="end">
           {label}{' '}
           <Text span size="xs" c="dimmed" ff="monospace">
             {typeOf(variable)}
@@ -106,7 +109,11 @@ export function Value({
   );
 }
 
-/** A big table's pager: the rows its page shows, and the pages, counted from 0 */
+/**
+ * A big table's pager: the rows its page shows, and the pages, counted from 0. Mantine's pager is
+ * a plain element, which a name alone doesn't expose, so it's a navigation region named by the
+ * table, and its arrows, which have only an icon, are named for what they do.
+ */
 function TablePager({
   page,
   pages,
@@ -130,7 +137,12 @@ function TablePager({
         total={pages}
         value={page + 1}
         onChange={(to) => onPage(to - 1)}
+        role="navigation"
         aria-label={t('Pages of {name}', { name: label })}
+        getControlProps={(control) => ({
+          'aria-label':
+            control === 'previous' ? t('Previous page') : t('Next page'),
+        })}
       />
     </Group>
   );

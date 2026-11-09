@@ -74,7 +74,7 @@ export type Fetch = (url: string) => Promise<Response>;
  * connection, or that its server couldn't answer (5xx): the libraries are read once per page, so one
  * failed request would otherwise leave the page with none.
  */
-export const LIBRARY_RETRY_MILLISECONDS = [1_000, 4_000];
+const LIBRARY_RETRY_MILLISECONDS = [1_000, 4_000];
 
 // A file that isn't there, or whose body isn't JSON, which another try wouldn't change
 class Final extends Error {}

@@ -22,7 +22,11 @@ export function toWireScalar(value: SetVariable<'scalar'>): ValueJson {
     case 'bool':
       return { scalar: { bool: value.value } };
     case 'int':
-      return { scalar: { int: `${value.value}` } };
+      // A cleared number field gives '', which is no int: it is sent as no value, which protobuf
+      // JSON can read, as it can't an int of ''
+      return (value.value as unknown) === ''
+        ? { none: {} }
+        : { scalar: { int: `${value.value}` } };
     case 'float':
       return { scalar: { float: toWireFloat(value.value) } };
     case 'date':

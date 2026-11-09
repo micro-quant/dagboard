@@ -18,6 +18,7 @@ import {
   isDirty,
   openPage,
   openPdf,
+  phoneScreen,
   pickPaper,
   pressed,
   renderPage,
@@ -38,6 +39,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeComputeStream } from '../core/backend/fake-compute-stream.ts';
 import useLayoutStore from '../core/hooks/useLayoutStore.ts';
+import { closeShareDialog } from './toolbar/share-dialog.ts';
 import { useViewSwitch } from './toolbar/view-switch.ts';
 
 // html2pdf, which the report's PDF as an image draws with, and the jsPDF document it gives
@@ -96,12 +98,34 @@ describe('the toolbar', () => {
     expect(toolbar()!.textContent).not.toContain('Export');
   });
 
+  it("puts the way home and the name in a breadcrumb that a screen reader reads as a navigation list ending at the current page, without the separator", async () => {
+    await openPage();
+
+    const nav = toolbar()!.querySelector('nav')!;
+    expect(nav.getAttribute('aria-label')).toBe('Breadcrumb');
+    const items = [...nav.querySelectorAll(':scope > ol > li')];
+    expect(items.map((item) => item.querySelector('a, p')?.textContent)).toEqual([
+      'Your dagboards',
+      'prices',
+    ]);
+    expect(items.map((item) => item.getAttribute('aria-current'))).toEqual([null, 'page']);
+    const separators = nav.querySelectorAll('[aria-hidden="true"]');
+    expect([...separators].map((s) => s.textContent)).toEqual(['/']);
+
+    // The name's field takes the name's place while Edit is on, still the current page
+    await click(button('Edit'));
+    const current = toolbar()!.querySelector('nav li[aria-current="page"]')!;
+    expect(current.querySelector('input')!.getAttribute('aria-label')).toBe('Dagboard name');
+  });
+
   it("has the dagboard's star beside its name, whose tooltip says what it does, and which adds it to the user settings' favorites", async () => {
     const { saveUserSettings } = await openPage();
     const star = () => button('star');
     expect(star().previousElementSibling?.textContent).toContain('prices');
     expect(star().getAttribute('aria-label')).toBe('Add to favorites');
-    expect(star().getAttribute('aria-pressed')).toBe('false');
+    // Its name says what a click does, so it reports no pressed state too, which a screen reader
+    // would read as "Remove from favorites, pressed"
+    expect(star().hasAttribute('aria-pressed')).toBe(false);
     const tooltip = () =>
       document.querySelector<HTMLElement>('[role="tooltip"]')?.textContent;
     act(() => {
@@ -120,7 +144,7 @@ describe('the toolbar', () => {
         })
       )
     );
-    // The app's tests have it pressed after, and Remove from favorites, which this page's own
+    // The app's tests have it a favorite after, and Remove from favorites, which this page's own
     // query client, apart from the saver's, doesn't show
   });
 
@@ -169,27 +193,17 @@ describe('the toolbar', () => {
     await waitForPage(() => expect(tooltip()).toBe('Share'));
   });
 
-  it('under 600 px, shows Edit and Graph as icons only, and puts Full screen in ⋯, after Share', async () => {
-    // a phone: under 48em and 37.5em
-    window.matchMedia = vi.fn((query: string) => ({
-      matches: query.includes('max-width'),
-      media: query,
-      onchange: null,
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    }));
+  it('on a phone, has no Edit, shows Graph as an icon only, and puts Full screen in ⋯, after Share', async () => {
+    phoneScreen();
     await openPage();
     expect(
       [...toolbar()!.querySelectorAll('button')].map((b) =>
         b.getAttribute('aria-label')
       )
-    ).toEqual(['Add to favorites', 'Edit', 'Graph', 'Share', 'More']);
+    ).toEqual(['Add to favorites', 'Graph', 'Share', 'More']);
     expect(
       [...toolbar()!.querySelectorAll('button')].map((b) => b.textContent)
-    ).toEqual(['', '', '', '', '']);
+    ).toEqual(['', '', '', '']);
 
     await click(button('More'));
     const item = () =>
@@ -207,6 +221,35 @@ describe('the toolbar', () => {
       expect(useLayoutStore.getState().dashboardFullView).toBe(true)
     );
     act(() => useLayoutStore.getState().setDashboardFullView(false));
+  });
+
+  it("on a phone, nothing turns edit mode on, and edit mode on from a wider window keeps Edit, to turn it off, after which it's gone", async () => {
+    phoneScreen();
+    await openPage();
+    act(() => useLayoutStore.getState().setDashboardEditMode('layout'));
+    expect(editMode()).toBeUndefined();
+    act(() => useLayoutStore.getState().setDashboardEditMode('graph'));
+    expect(editMode()).toBeUndefined();
+
+    // Share's PDF tab prints and lays out the report, with no way to edit its layout
+    await openPdf();
+    expect(dialogPart('report')).not.toBeNull();
+    expect(
+      dialog()!.querySelector("[data-tour='pdf-dialog-edit-report']")
+    ).toBeNull();
+    act(() => closeShareDialog());
+    await waitForPage(() => expect(dialog()).toBeNull());
+
+    // As when the window narrowed while editing
+    act(() => useLayoutStore.setState({ dashboardEditMode: 'layout' }));
+    await waitForPage(() => expect(pressed('Edit')).toBe(true));
+    // switches between the layout and the graph while it's on
+    act(() => useLayoutStore.getState().setDashboardEditMode('graph'));
+    expect(editMode()).toBe('graph');
+    act(() => useLayoutStore.getState().setDashboardEditMode('layout'));
+    await click(button('Edit'));
+    expect(editMode()).toBeUndefined();
+    expect(toolbar()!.querySelector("[aria-label='Edit']")).toBeNull();
   });
 
   it('puts Full screen in ⋯ too where the toolbar itself is under 600 px, as beside a docked panel, on a wide screen', async () => {
@@ -1107,7 +1150,8 @@ describe('the toolbar', () => {
       )!;
       expect(home.textContent).toBe('Your dagboards');
       expect(home.getAttribute('data-truncate')).toBe('end');
-      expect(getComputedStyle(home).flexShrink).toBe('2');
+      // Its part of the breadcrumb shrinks first
+      expect(getComputedStyle(home.closest('li')!).flexShrink).toBe('2');
     } finally {
       window.matchMedia = matchMedia;
     }

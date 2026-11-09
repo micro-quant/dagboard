@@ -6,6 +6,7 @@ The Python bridge between microQuant's DAG engines and Python bricks: it imports
 |---|---|
 | `bridge_core.importer` | Imports bricks: a library's from a folder, a library's bundle as a tree of modules, a temporary brick from its code |
 | `bridge_core.meta` | Describes a brick from its signature and annotations, as `FunctionMetadata` |
+| `bridge_core.describing` | The describer's code, one module per part of a brick's description: what its module says in `brick_kind`, `brick_cache` and `brick_secrets`, the data type of a type hint, and its inputs' and outputs' specs. Callers import it from `bridge_core.meta`, which re-exports the names of these modules |
 | `bridge_core.encoder` | Decodes `wire_types.Value` into what a brick receives, and encodes what it returns |
 | `bridge_core.encoding` | The encoder's code, one module per kind of value: scalars, arrays, index, series, dataframes and multimaps, with the scalar types and their compatibility. Callers import it from `bridge_core.encoder`, which picks the module for each value |
 | `bridge_core.runner` | Runs a brick on a request: faasd-worker's compute path, without gRPC |

@@ -11,7 +11,7 @@ import { accountServiceOf } from './service-origin.ts';
 export type AccountConfig = NonNullable<typeof __ACCOUNT__>;
 
 /** Where a test asks a browser for the fake account: '1' in its localStorage. */
-export const FAKE_ACCOUNT_KEY = 'dagboard.fake-account';
+const FAKE_ACCOUNT_KEY = 'dagboard.fake-account';
 
 // The fake, where a test asked for it, with its service on the app's origin. A worker has no localStorage
 function fakeAccount(config: AccountConfig): AccountConfig | null {

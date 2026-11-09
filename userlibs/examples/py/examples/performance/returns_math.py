@@ -128,8 +128,9 @@ def frequency_alias(freq: str) -> str:
 def datetime_timestamps(series: pd.Series) -> pd.Series:
     '''
     Returns series with its timestamp level as a DatetimeIndex, which pandas needs to group by time.
-    faasd-worker delivers that level as object dtype. The series itself is returned when the level
-    is already a DatetimeIndex, and a converted copy otherwise.
+    The worker delivers that level as a UTC DatetimeIndex, but a caller in Python may pass object
+    timestamps. The series itself is returned when the level is already a DatetimeIndex, and a
+    converted copy otherwise.
     '''
     index = series.index
     level = index.names.index('timestamp')

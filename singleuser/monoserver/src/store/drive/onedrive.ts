@@ -9,10 +9,10 @@ import { Code, RpcError } from '@microquant/contracts/rpc';
 import { DriveClient, DriveError, type DriveApi, type DriveFailure, type DriveItem, type DriveSession, type Fetch } from './api.ts';
 
 /** Where Graph's API answers for the user's drive. */
-export const GRAPH_DRIVE = 'https://graph.microsoft.com/v1.0/me/drive';
+const GRAPH_DRIVE = 'https://graph.microsoft.com/v1.0/me/drive';
 
 /** The largest file that goes up in one request: larger ones take an upload session. */
-export const SIMPLE_UPLOAD = 4 * 1024 * 1024;
+const SIMPLE_UPLOAD = 4 * 1024 * 1024;
 
 /** The size of an upload session's pieces: a multiple of the 320 KiB Graph asks for. */
 const UPLOAD_PIECE = 32 * 320 * 1024;

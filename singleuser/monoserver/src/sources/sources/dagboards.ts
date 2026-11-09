@@ -43,7 +43,7 @@ export class SourceDagboards {
     }
     const records = await this.ctx.added();
     const record = records[this.ctx.indexOf(records, bucket)];
-    const connection = await this.ctx.readableConnection(record);
+    const connection = await this.ctx.connections.readableConnection(record);
     if (connection.share === undefined) {
       throw noShare(record.title);
     }
@@ -96,13 +96,25 @@ export class SourceDagboards {
       const where = source.browser ? BROWSER_TITLE : await this.ctx.title(source.namespace);
       throw crossSource(title, source.namespace, where, [...new Set(others)].sort());
     }
+    // A brick added from a git source takes the commit of its library the workspace runs, where
+    // that commit has it, and otherwise the commit the source is at, which the workspace keeps
     const commits = new Map<string, string>();
-    for (const [namespace, record] of toPin) {
-      commits.set(namespace, (await this.pins.keepAt(record))!);
+    const sourceCommits = new Map<string, string>();
+    for (const [namespace, { record, paths }] of toPin) {
+      const inDagboard = [...pinnedAt.values()].filter((pinned) => pinned.record.namespace === namespace).map(({ commit }) => commit);
+      const inUse = await this.pins.workspaceCommit(record, inDagboard);
+      for (const path of paths) {
+        let commit = inUse !== undefined && (await this.pins.hasBrick(namespace, inUse, path)) ? inUse : sourceCommits.get(namespace);
+        if (commit === undefined) {
+          commit = (await this.pins.keepAt(record))!;
+          sourceCommits.set(namespace, commit);
+        }
+        commits.set(`${namespace}/${path}`, commit);
+      }
     }
     // A commit it pins that a source is at is kept too, as one its bricks were picked at
     for (const { record, commit } of pinnedAt.values()) {
-      if (commits.get(record.namespace) !== commit && (await readPinOf(this.ctx.browser.store, record.namespace, commit)) === undefined) {
+      if (sourceCommits.get(record.namespace) !== commit && (await readPinOf(this.ctx.browser.store, record.namespace, commit)) === undefined) {
         // Never in the way of the save
         await this.pins.keepAt(record, commit).catch(() => undefined);
       }
@@ -114,7 +126,7 @@ export class SourceDagboards {
         return id;
       }
       if (of.namespace !== source.namespace) {
-        return gitReferenceText({ repo: of.namespace, commit: commits.get(of.namespace)!, path: of.path });
+        return gitReferenceText({ repo: of.namespace, commit: commits.get(`${of.namespace}/${of.path}`)!, path: of.path });
       }
       return `${BROWSER_BUCKET}/${of.path}`;
     });
@@ -154,7 +166,7 @@ export class SourceDagboards {
       pinned.push({ from: brick, to: reference });
       references.set(`${BROWSER_BUCKET}/${name}`, reference);
     }
-    await plan.named(source, JSON.stringify(object));
+    await plan.named(source, JSON.stringify(object), object);
     if (!dryRun) {
       await plan.check();
       const copied = object === null ? object : mapBricks(object, (brick) => references.get(brick) ?? brick);
@@ -210,15 +222,15 @@ async function savesBeside(store: ObjectStore, id: string): Promise<SaveRequest[
 
 /**
  * The bricks of a dagboard saved into the source `namespace` that are other sources' the user
- * added: the git sources whose bricks it uses, to pin, by namespace; the git sources at a commit
- * it pins already, by `<namespace>@<commit>`; and the ids of other plain-file sources' bricks,
- * which it can't use.
+ * added: the git sources whose bricks it uses, to pin, by namespace, with those bricks' module
+ * paths; the git sources at a commit it pins already, by `<namespace>@<commit>`; and the ids of
+ * other plain-file sources' bricks, which it can't use.
  */
 function otherSourcesBricks(object: JsonObject, records: SourceRecord[], namespace: string): {
-  toPin: Map<string, SourceRecord>; pinnedAt: Map<string, { record: SourceRecord; commit: string }>; others: string[];
+  toPin: Map<string, { record: SourceRecord; paths: Set<string> }>; pinnedAt: Map<string, { record: SourceRecord; commit: string }>; others: string[];
 } {
   const namespaces = records.map((record) => record.namespace);
-  const toPin = new Map<string, SourceRecord>();
+  const toPin = new Map<string, { record: SourceRecord; paths: Set<string> }>();
   const pinnedAt = new Map<string, { record: SourceRecord; commit: string }>();
   const others: string[] = [];
   for (const id of brickIdsOf(object)) {
@@ -231,7 +243,9 @@ function otherSourcesBricks(object: JsonObject, records: SourceRecord[], namespa
     if (of !== undefined && of.namespace !== namespace) {
       const record = records.find((other) => other.namespace === of.namespace);
       if (record?.kind === 'git') {
-        toPin.set(of.namespace, record);
+        const pinning = toPin.get(of.namespace) ?? { record, paths: new Set<string>() };
+        pinning.paths.add(of.path);
+        toPin.set(of.namespace, pinning);
       } else {
         others.push(id);
       }

@@ -3,7 +3,8 @@ import type { StoreAccess } from './slice-deps.ts';
 
 /**
  * What the view shows of the dagboard: the tab in front, the run details in the side panel,
- * whether every tab shows at once, and whether the side panel may delete wires
+ * whether every tab shows at once, whether the side panel may delete wires, and whether the
+ * viewer paused the automatic refreshes
  */
 export type ViewSlice = Pick<
   DagboardState,
@@ -11,10 +12,12 @@ export type ViewSlice = Pick<
   | 'inspected'
   | 'showsEveryTab'
   | 'wiresEditable'
+  | 'autoRefreshPaused'
   | 'setActiveTabId'
   | 'inspect'
   | 'setShowsEveryTab'
   | 'setWiresEditable'
+  | 'setAutoRefreshPaused'
 >;
 
 /** The view's state, which shows `shownTabId` first, and the actions that change it */
@@ -27,6 +30,7 @@ export function createViewSlice(
     inspected: null,
     showsEveryTab: false,
     wiresEditable: false,
+    autoRefreshPaused: false,
     setActiveTabId: (tabId) => {
       set((state) => {
         state.activeTabId = tabId;
@@ -45,6 +49,11 @@ export function createViewSlice(
     setWiresEditable: (wiresEditable) => {
       set((state) => {
         state.wiresEditable = wiresEditable;
+      });
+    },
+    setAutoRefreshPaused: (autoRefreshPaused) => {
+      set((state) => {
+        state.autoRefreshPaused = autoRefreshPaused;
       });
     },
   };

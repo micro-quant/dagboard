@@ -434,6 +434,20 @@ export function renewRoot() {
 export const graphOff = () =>
   act(() => useLayoutStore.getState().setDashboardGraphShown(false));
 
+/** A phone's screen, under 48em and 37.5em, for the rest of the test: each test starts wide. */
+export function phoneScreen() {
+  window.matchMedia = vi.fn((query: string) => ({
+    matches: query.includes('max-width'),
+    media: query,
+    onchange: null,
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    dispatchEvent: vi.fn(),
+  }));
+}
+
 export const toolbar = () =>
   document.querySelector<HTMLElement>("[data-tour='dagboard-toolbar']");
 export const button = (label: string) =>

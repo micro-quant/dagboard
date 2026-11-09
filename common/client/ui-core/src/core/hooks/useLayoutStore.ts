@@ -5,6 +5,7 @@ import { isEqual } from 'lodash-es';
 import { create } from 'zustand';
 
 import type { DataListProcessingType } from '../../dashboards/dashboards-page/components/data-list-processing/DataListProcessingTypes.ts';
+import { isPhoneScreen } from '../../dashboards/edit-mode/edit-offered.ts';
 import type { Size } from '../../dashboards/gridstack/gridsize-util.ts';
 import {
   useLeftDrawer,
@@ -12,6 +13,7 @@ import {
 } from '../layouts/main-layout/drawers/drawer-store.ts';
 import type { SpotlightSearchType } from '../overlays/spotlight/spotlight-context.ts';
 import { useUserSettings } from '../user-settings/index.ts';
+import { getIsMobile } from '../utils/getIsMobile.ts';
 
 export interface LayoutStoreState {
   dashboardEditMode?: DashboardEditMode;
@@ -183,13 +185,21 @@ const useLayoutStore = create<LayoutStoreState & LayoutStoreActions>((set) => ({
   dashboardSplitSize: storedSplitSize(),
   setAppLayout: (appLayout) => set(() => ({ ...appLayout })),
   setDashboardEditMode: (dashboardEditMode) =>
-    set((state) => ({
-      dashboardEditMode,
-      dashboardGraphShown:
-        dashboardEditMode === undefined
-          ? state.dashboardGraphShown
-          : dashboardEditMode === 'graph',
-    })),
+    set((state) =>
+      // A phone's screen doesn't turn edit mode on, whatever asks; edit mode already on, from
+      // before the window narrowed, still switches between the layout and the graph, and off
+      state.dashboardEditMode === undefined &&
+      dashboardEditMode !== undefined &&
+      isPhoneScreen()
+        ? state
+        : {
+            dashboardEditMode,
+            dashboardGraphShown:
+              dashboardEditMode === undefined
+                ? state.dashboardGraphShown
+                : dashboardEditMode === 'graph',
+          }
+    ),
   setDashboardGraphShown: (dashboardGraphShown) =>
     set(() => ({ dashboardGraphShown })),
   keepDashboardGraphShown: (dashboardGraphShown) =>
@@ -232,6 +242,16 @@ export function useHeaderShown(): boolean {
   const leftClosed = useLeftDrawer((drawer) => drawer.state === 'closed');
   const wide = useWide();
   return header || !wide || (hasNavbar && leftClosed && !fullView);
+}
+
+/**
+ * Whether the header holds a list page's search and controls, such as the Dagboards page's: a
+ * page's own header does, but for on a phone, while a page that shows its navbar in place of the
+ * header has none there at any width. Where the header doesn't hold them, the page shows them.
+ */
+export function useListControlsInHeader(): boolean {
+  const header = useLayoutStore((state) => state.header);
+  return header && !getIsMobile();
 }
 
 /**

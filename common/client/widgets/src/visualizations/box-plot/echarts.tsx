@@ -19,6 +19,7 @@ import EChart from '../../shared/custom/EChart.tsx';
 import { baseOption, valueAxis } from '../../shared/utils/echarts-option.ts';
 import { axisTitleOf, yAxesOf } from '../../shared/utils/highcharts-config.ts';
 import type { BoxPlotVizWidgetProps } from './config.ts';
+import { describeBoxPlot } from './description.ts';
 
 use([
   BoxplotChart,
@@ -85,6 +86,11 @@ export function boxPlotOption(
   const color = look.colors[0];
   return {
     ...baseOption(),
+    // Its own, naming each box's numbers, as ECharts' would read them unnamed after its index
+    aria: {
+      enabled: true,
+      label: { description: describeBoxPlot(names, boxes, outliers) },
+    },
     grid: { left: 8, right: 8, top: 16, bottom: 8 },
     tooltip: { trigger: 'item' },
     xAxis: { type: 'category', data: names },

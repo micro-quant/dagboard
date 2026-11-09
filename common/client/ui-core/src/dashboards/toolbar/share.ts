@@ -53,13 +53,21 @@ export function pushCommands(share: GitShare, dagboard: string): string {
   lines.push(
     share.upstream
       ? 'git push'
-      : `git push -u origin ${share.branch ?? 'main'}`
+      : `git push -u origin ${word(share.branch ?? 'main')}`
   );
   return lines.join('\n');
 }
 
-// A shell's double-quoted string of `text`
-const quoted = (text: string) => `"${text.replace(/["$`\\]/g, '\\$&')}"`;
+// A shell's double-quoted string of `text`. A `!` is quoted on its own, outside the double quotes,
+// since bash and zsh read one inside them as history expansion when they're interactive, as a
+// terminal the commands are pasted into is.
+const quoted = (text: string) =>
+  `"${text.replace(/["$`\\]/g, '\\$&').replaceAll('!', `"'!'"`)}"`;
+
+// A branch's name as a shell word: as it is when it holds only letters, digits and `. _ - /`, and
+// quoted otherwise, since git's names may hold `&`, `;`, `$` or `(`
+const word = (text: string) =>
+  /^[\w./-]+$/.test(text) ? text : quoted(text);
 
 /** A commit's id as git shows it short. */
 export const shortCommit = (id: string) => id.slice(0, 7);

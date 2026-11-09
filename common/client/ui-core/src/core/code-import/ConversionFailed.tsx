@@ -27,7 +27,9 @@ export function NoDagboard({
         <Button variant="default" onClick={onClose}>
           {t('Close')}
         </Button>
-        <Button onClick={onTryAgain}>{t('Try again')}</Button>
+        <Button onClick={onTryAgain} data-step-action>
+          {t('Try again')}
+        </Button>
       </Group>
     </Stack>
   );
@@ -58,6 +60,7 @@ export function ConversionFailed({
         <Button
           variant={onSetKey ? 'default' : undefined}
           onClick={onTryAgain}
+          data-step-action
         >
           {t('Try again')}
         </Button>

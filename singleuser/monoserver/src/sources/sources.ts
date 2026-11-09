@@ -283,9 +283,10 @@ export class Sources {
   /**
    * A dagboard the app saves into a source, as the source stores it: its own bricks as
    * `_private/<name>`, the app's libraries' by their stored ids, `_root.lib/<library>/<module.path>`,
-   * in whichever form it names them, and a git source's pinned to the commit the source is at,
-   * `<repo>@<commit>/<module.path>`, whose files the workspace keeps from then on, with the
-   * source's version tag, if it was added at one. Throws FAILED_PRECONDITION, with CROSS_SOURCE,
+   * in whichever form it names them, and a git source's pinned, `<repo>@<commit>/<module.path>`,
+   * to the commit of its library that the workspace runs (SourcePins.workspaceCommit) where that
+   * commit has the brick, and otherwise to the commit the source is at, whose files the workspace
+   * keeps from then on, with the source's version tag, if it was added at one. Throws FAILED_PRECONDITION, with CROSS_SOURCE,
    * when it uses another plain-file source's bricks: a dagboard uses its own source's, the app's
    * libraries' and git libraries', of one commit or several of each. Throws
    * UNAVAILABLE when the app can't read a git source it pins now. An id that's no source's, such

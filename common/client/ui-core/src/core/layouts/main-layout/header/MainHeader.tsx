@@ -20,7 +20,7 @@ import DataListProcessing from '../../../../dashboards/dashboards-page/component
 import { useHasAssistant } from '../../../ai-assistant/hooks/useAskAssistant.ts';
 import OpenAIAssistantButton from '../../../ai-assistant/OpenAiAssistantButton.tsx';
 import useAppRouter from '../../../hooks/useAppRouter.tsx';
-import useLayoutStore from '../../../hooks/useLayoutStore.ts';
+import useLayoutStore, { useListControlsInHeader } from '../../../hooks/useLayoutStore.ts';
 import useOverlayStore from '../../../hooks/useOverlayStore.ts';
 import SearchBar from '../../../overlays/spotlight/SearchBar.tsx';
 import { getIsMobile } from '../../../utils/getIsMobile.ts';
@@ -37,9 +37,10 @@ const useStyles = createStyles((theme) => ({
 
 /**
  * The header: the left drawer's menu button at its start while the drawer isn't docked, the
- * logo, the search, and the assistant's robot always last, with no menu on the right.
+ * logo, the search, and the assistant's robot always last, with no menu on the right. It's
+ * `inert` while a phone's sheet is over it.
  */
-export function MainHeader() {
+export function MainHeader({ inert = false }: { inert?: boolean }) {
   // global state
   const pathname = useLocation({
     select: (location) => location.pathname,
@@ -65,12 +66,14 @@ export function MainHeader() {
   // local vars
 
   const isMobile = getIsMobile();
+  const listControls = useListControlsInHeader();
   // A phone shows a dagboard's inputs in a drawer, which its button opens, before the robot: on
   // any page with one, such as a source's preview
   const hasInputsDrawer = useOverlayStore((s) => s.inputsDrawers > 0);
 
   return (
     <AppShell.Header
+      inert={inert}
       style={{
         backgroundColor: 'var(--mantine-color-header-background)',
       }}
@@ -140,7 +143,7 @@ export function MainHeader() {
             >
               <SearchBar />
 
-              {!isMobile && <DataListProcessing />}
+              {listControls && <DataListProcessing />}
             </Group>
           )}
 

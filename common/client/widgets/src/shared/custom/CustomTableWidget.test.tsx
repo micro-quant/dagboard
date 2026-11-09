@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { ChartThemeProvider } from '../chart-theme.ts';
 import { ReportLayoutProvider } from '../report-layout.ts';
+import { WidgetTitleIdProvider } from '../widget-title.ts';
 import Table, {
   type CoordinateRange,
   type SelectionType,
@@ -138,6 +139,38 @@ describe('the table on screen', () => {
       expect(el.style.overflow + el.style.overflowY).not.toMatch(/auto|scroll/);
     }
     act(() => root.unmount());
+  });
+});
+
+describe('a table with no rows', () => {
+  const EMPTY: TableType = TABLE.map((col) => ({ ...col, values: [] }));
+
+  test('says so under its header, in a row of the grid that spans its columns', () => {
+    const container = document.createElement('div');
+    const root = createRoot(container);
+    act(() =>
+      root.render(
+        <MantineProvider stylesTransform={emotionTransform}>
+          <MantineEmotionProvider cache={createCache({ key: 'test' })}>
+            <VirtuosoMockContext.Provider value={{ viewportHeight: 400, itemHeight: 30 }}>
+              <Table table={EMPTY} height={400} />
+            </VirtuosoMockContext.Provider>
+          </MantineEmotionProvider>
+        </MantineProvider>
+      )
+    );
+    const grid = container.querySelector('[role="grid"]')!;
+    const row = grid.querySelector('tbody tr')!;
+    expect(row.textContent).toBe('No records to display');
+    expect(row.getAttribute('aria-rowindex')).toBe('2');
+    expect(row.querySelector('td')!.getAttribute('colspan')).toBe('3');
+    expect(grid.getAttribute('aria-rowcount')).toBe('2');
+    act(() => root.unmount());
+  });
+
+  test('says so in a report\'s print table too', () => {
+    const markup = renderToStaticMarkup(tableIn('light', undefined, EMPTY));
+    expect(markup).toContain('<td colSpan="3">No records to display</td>');
   });
 });
 
@@ -375,3 +408,36 @@ describe('a column of files', () => {
   });
 });
 
+
+describe("the grid's name", () => {
+  // The grid drawn below a widget title whose id is `titleId`, or with none
+  function gridUnder(titleId: string | undefined) {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    act(() =>
+      root.render(
+        <MantineProvider stylesTransform={emotionTransform}>
+          <MantineEmotionProvider cache={createCache({ key: 'test' })}>
+            <WidgetTitleIdProvider value={titleId}>
+              <VirtuosoMockContext.Provider value={{ viewportHeight: 400, itemHeight: 30 }}>
+                <Table table={TABLE} height={400} />
+              </VirtuosoMockContext.Provider>
+            </WidgetTitleIdProvider>
+          </MantineEmotionProvider>
+        </MantineProvider>
+      )
+    );
+    const labelledBy = container
+      .querySelector('[role="grid"]')!
+      .getAttribute('aria-labelledby');
+    act(() => root.unmount());
+    container.remove();
+    return labelledBy;
+  }
+
+  test("is its widget's title, and none when the widget has no title", () => {
+    expect(gridUnder('title-7')).toBe('title-7');
+    expect(gridUnder(undefined)).toBeNull();
+  });
+});

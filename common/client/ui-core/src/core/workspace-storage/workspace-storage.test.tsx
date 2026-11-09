@@ -696,6 +696,60 @@ describe('the Settings dialog', () => {
     expect(button('Ask the browser')).toBeDefined();
   });
 
+  it("keeps the focus in the dialog after the browser's yes, on the line that says it, as the button goes", async () => {
+    await render({ storage: fakeStorage() });
+    await openSettings();
+    button('Ask the browser')!.focus();
+
+    await click(button('Ask the browser'));
+
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="storage-persisted"]')
+    );
+    expect(document.activeElement?.textContent).toBe(KEEPS);
+    // The focus reads it, so the status region doesn't say it too
+    expect(row('storage-answer')).toBe('');
+  });
+
+  it("says the browser's yes in the status region when the focus went elsewhere meanwhile", async () => {
+    const storage = fakeStorage();
+    await render({ storage });
+    await openSettings();
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    storage.persist.mockImplementationOnce(async () => {
+      elsewhere.focus();
+      storage.state.persisted = true;
+      return true;
+    });
+
+    await click(button('Ask the browser'));
+
+    expect(document.activeElement).toBe(elsewhere);
+    expect(document.querySelector('[data-testid="storage-answer"]')?.getAttribute('role')).toBe('status');
+    expect(row('storage-answer')).toBe(KEEPS);
+    elsewhere.remove();
+  });
+
+  it("says the browser's no each time it's asked, and leaves the focus on the button", async () => {
+    await render({ storage: fakeStorage({ grants: false }) });
+    await openSettings();
+    button('Ask the browser')!.focus();
+
+    await click(button('Ask the browser'));
+    expect(row('storage-answer')).toBe(row('storage-refused'));
+    expect(document.activeElement).toBe(button('Ask the browser'));
+
+    // Said again for a second press: the region empties as the browser is asked
+    const said: string[] = [];
+    const region = document.querySelector('[data-testid="storage-answer"]')!;
+    const observer = new MutationObserver(() => said.push(region.textContent ?? ''));
+    observer.observe(region, { childList: true, characterData: true, subtree: true });
+    await click(button('Ask the browser'));
+    observer.disconnect();
+    expect(said).toEqual(['', row('storage-refused')]);
+  });
+
   it('shows Yes, with no button, once the workspace is persisted, and the sizes as not known when the browser gives none', async () => {
     await render({ storage: fakeStorage({ persisted: true, sizes: false }) });
     await openSettings();
@@ -907,6 +961,134 @@ describe("the Settings dialog's folder", () => {
     expect(row('storage-folder')).toContain(lastSynced);
   });
 
+  it("says the folder's new line as Sync now's sync ends, again on each sync, and nothing where it fails", async () => {
+    const storage = fakeStorage({
+      folders: true,
+      folder: { lastSync: '2026-10-18T09:30:00.000Z' },
+    });
+    await render({ storage });
+    await openSettings();
+    const said = () =>
+      document.querySelector('[data-testid="storage-sync-said"]');
+    // There before the sync, so a screen reader reads what changes in it
+    expect(said()).not.toBeNull();
+    expect(said()!.getAttribute('role')).toBe('status');
+    expect(said()!.textContent).toBe('');
+
+    await click(button('Sync now'));
+    expect(said()!.textContent).toBe(lastSynced);
+    const first = said()!.firstElementChild;
+
+    // The same line, said again as a new one
+    await click(button('Sync now'));
+    expect(said()!.textContent).toBe(lastSynced);
+    expect(said()!.firstElementChild).not.toBe(first);
+
+    storage.sync!.mockRejectedValueOnce(new Error("Couldn't reach the folder"));
+    await click(button('Sync now'));
+    expect(said()!.textContent).toBe('');
+    expect(
+      document.querySelector('[data-testid="storage-folder-failed"]')
+    ).not.toBeNull();
+  });
+
+  // As Chrome does to a focused button that turns disabled, which jsdom doesn't: the button
+  // blurs, and the focus falls to the page
+  const dropFocus = () =>
+    act(() => {
+      const away = document.body.appendChild(document.createElement('button'));
+      away.focus();
+      away.remove();
+    });
+
+  it('gives Sync now back the focus that the browser took from it while it was busy', async () => {
+    const storage = fakeStorage({ folders: true, folder: {} });
+    let done = () => {};
+    storage.sync!.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          done = () => resolve({ ...storage.state });
+        })
+    );
+    await render({ storage });
+    await openSettings();
+    const sync = () =>
+      document.querySelector<HTMLButtonElement>('[data-testid="storage-sync"]')!;
+
+    sync().focus();
+    await act(async () => sync().click());
+    expect(sync().disabled).toBe(true);
+    dropFocus();
+    expect(document.activeElement).toBe(document.body);
+
+    await act(async () => done());
+    await settle();
+    expect(sync().disabled).toBe(false);
+    expect(document.activeElement).toBe(sync());
+  });
+
+  it("gives the review's Continue back the focus where its sync fails and the review stays", async () => {
+    const storage = fakeStorage({ folders: true, folder: {} });
+    storage.sync!.mockImplementationOnce(async () => {
+      storage.state.folder = { ...storage.state.folder!, review: REVIEW };
+      return { ...storage.state };
+    });
+    let fail = () => {};
+    storage.confirmSync!.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () =>
+            reject(
+              new Response(
+                JSON.stringify({ code: 14, message: "Couldn't reach the folder" }),
+                { status: 503 }
+              )
+            );
+        })
+    );
+    await render({ storage });
+    await openSettings();
+    await click(button('Sync now'));
+    const continueButton = () => dialogButton('Continue')!;
+
+    continueButton().focus();
+    await act(async () => continueButton().click());
+    expect(continueButton().disabled).toBe(true);
+    dropFocus();
+
+    await act(async () => fail());
+    await settle();
+    expect(
+      document.querySelector('[data-testid="storage-sync-review"]')
+    ).not.toBeNull();
+    expect(document.activeElement).toBe(continueButton());
+  });
+
+  it('leaves the focus where the user moved it while Sync now was busy', async () => {
+    const storage = fakeStorage({ folders: true, folder: {} });
+    let done = () => {};
+    storage.sync!.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          done = () => resolve({ ...storage.state });
+        })
+    );
+    await render({ storage });
+    await openSettings();
+    const sync = () =>
+      document.querySelector<HTMLButtonElement>('[data-testid="storage-sync"]')!;
+
+    sync().focus();
+    await act(async () => sync().click());
+    dropFocus();
+    const other = document.querySelector<HTMLElement>('.mantine-Modal-close')!;
+    act(() => other.focus());
+
+    await act(async () => done());
+    await settle();
+    expect(document.activeElement).toBe(other);
+  });
+
   // What a sync that stopped would delete in this browser, and replace
   const REVIEW = {
     deleted: [
@@ -1008,6 +1190,49 @@ describe("the Settings dialog's folder", () => {
     expect(row('storage-folder')).toContain(lastSynced);
   });
 
+  it("moves the focus to the folder's lines once Undo last sync is done, since its button goes", async () => {
+    const storage = fakeStorage({ folders: true, folder: { review: REVIEW } });
+    await render({ storage });
+    await click(button('Not now'));
+    await openSettings();
+    await click(dialogButton('Continue'));
+    const lines = () => document.querySelector('[data-testid="storage-folder"]');
+
+    dialogButton('Undo last sync')!.focus();
+    await click(dialogButton('Undo last sync'));
+
+    expect(dialogButton('Undo last sync')).toBeUndefined();
+    expect(document.activeElement).toBe(lines());
+    expect(lines()?.textContent).toContain(lastSynced);
+  });
+
+  it("says aloud why Undo last sync failed, with the focus on the folder's lines", async () => {
+    const message =
+      'Nothing of the last sync to undo: what it deleted or replaced changed in this browser since';
+    const storage = fakeStorage({ folders: true, folder: { review: REVIEW } });
+    // The backend forgets the undo before it finds there's nothing to bring back
+    storage.undoSync!.mockImplementationOnce(async () => {
+      const { undo: _undo, ...undone } = storage.state.folder!;
+      storage.state.folder = undone;
+      throw new Response(JSON.stringify({ code: 9, message }), { status: 400 });
+    });
+    await render({ storage });
+    await click(button('Not now'));
+    await openSettings();
+    await click(dialogButton('Continue'));
+
+    dialogButton('Undo last sync')!.focus();
+    await click(dialogButton('Undo last sync'));
+
+    const failed = document.querySelector('[data-testid="storage-folder-failed"]');
+    expect(failed?.textContent).toBe(message);
+    expect(failed?.getAttribute('role')).toBe('alert');
+    expect(dialogButton('Undo last sync')).toBeUndefined();
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-testid="storage-folder"]')
+    );
+  });
+
   it('offers no Undo last sync where no sync the user confirmed is kept', async () => {
     const storage = fakeStorage({ folders: true, folder: { lastSync: SYNCED } });
     await render({ storage });
@@ -1049,6 +1274,58 @@ describe("the Settings dialog's folder", () => {
     await click(button('Sync now'));
 
     expect(row('storage-sync-review')).toContain('1 Logic Brick: double');
+  });
+
+  it('moves the focus into the review as it shows, and to the folder\'s lines as it goes', async () => {
+    const storage = fakeStorage({ folders: true, folder: {} });
+    storage.sync!.mockImplementationOnce(async () => {
+      storage.state.folder = { ...storage.state.folder!, review: REVIEW };
+      return { ...storage.state };
+    });
+    await render({ storage });
+    await openSettings();
+    const review = () =>
+      document.querySelector('[data-testid="storage-sync-review"]');
+    const lines = () => document.querySelector('[data-testid="storage-folder"]');
+
+    button('Sync now')!.focus();
+    await click(button('Sync now'));
+    expect(review()?.getAttribute('role')).toBe('alertdialog');
+    expect(document.activeElement).toBe(review());
+
+    dialogButton('Cancel')!.focus();
+    await click(dialogButton('Cancel'));
+    expect(review()).toBeNull();
+    expect(document.activeElement).toBe(lines());
+    expect(lines()?.textContent).toContain('Sync paused');
+
+    dialogButton('Review sync')!.focus();
+    await click(dialogButton('Review sync'));
+    expect(document.activeElement).toBe(review());
+
+    dialogButton('Continue')!.focus();
+    await click(dialogButton('Continue'));
+    expect(review()).toBeNull();
+    expect(document.activeElement).toBe(lines());
+    expect(lines()?.textContent).toContain(lastSynced);
+  });
+
+  it("leaves the focus in a field the user is typing in as a review shows", async () => {
+    const storage = fakeStorage({ folders: true, folder: {} });
+    await render({ storage });
+    await openSettings();
+    const field = document.createElement('input');
+    document.querySelector('[data-testid="workspace-storage"]')!.appendChild(field);
+    field.focus();
+
+    await act(async () => {
+      storage.state.folder = { ...storage.state.folder!, review: REVIEW };
+      await queryClient.invalidateQueries();
+    });
+    await settle();
+
+    expect(row('storage-sync-review')).toContain('2 dagboards');
+    expect(document.activeElement).toBe(field);
   });
 
   // What the first sync with a folder just chosen adds to it, and to this browser
@@ -1406,6 +1683,12 @@ describe("the Settings dialog's cloud drives", () => {
     expect(storage.driveFolders).toHaveBeenCalledWith('onedrive');
     expect(row('drive-folders')).toContain('Choose a folder in OneDrive');
     expect(radio('reports')?.checked).toBe(true);
+    // The folders are a radio group named by the line above them
+    const folders = radio('reports')!.closest('[role="radiogroup"]')!;
+    expect(
+      document.getElementById(folders.getAttribute('aria-labelledby') ?? '')
+        ?.textContent
+    ).toBe('Choose a folder in OneDrive');
     expect(radio('models')).toBeDefined();
     expect(newFolderName()).toBeNull();
 
@@ -1555,6 +1838,15 @@ describe("the Settings dialog's cloud drives", () => {
   });
 });
 
+/** The error a field shows and is described by, or undefined where it isn't marked invalid. */
+function fieldError(input: HTMLInputElement | null): string | undefined {
+  if (input?.getAttribute('aria-invalid') !== 'true') return undefined;
+  return (input.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => document.getElementById(id))
+    .find((it) => it?.className.includes('error'))?.textContent ?? undefined;
+}
+
 describe("the Settings dialog's git repos", () => {
   const repoPath = () =>
     document.querySelector<HTMLInputElement>('[data-testid="repo-path"]');
@@ -1623,9 +1915,16 @@ describe("the Settings dialog's git repos", () => {
     await openSettings();
 
     await pick('GitHub');
+    expect(repoPath()?.required).toBe(true);
+    expect(fieldError(repoPath())).toBeUndefined();
     await type(repoPath(), 'ada');
     expect(button('Use this repo')?.disabled).toBe(true);
+    // It says what's wrong, and what to type
+    expect(fieldError(repoPath())).toBe(
+      "That's not a GitHub repo. Type it as owner/name, or paste its URL."
+    );
     await type(repoPath(), 'ada/notes');
+    expect(fieldError(repoPath())).toBeUndefined();
     await click(button('Use this repo'));
 
     expect(hostTokens.port.set).not.toHaveBeenCalled();
@@ -1710,6 +2009,10 @@ describe("the Settings dialog's git repos", () => {
 
     await pick('GitLab');
     expect(repoPath()?.placeholder).toBe('group/name');
+    await type(repoPath(), 'dagboards');
+    expect(fieldError(repoPath())).toBe(
+      "That's not a GitLab repo. Type it as group/name, or paste its URL."
+    );
     await type(repoPath(), 'https://gitlab.com/team/research/dagboards');
     await click(button('Use this repo'));
 
@@ -1836,8 +2139,11 @@ describe("the Settings dialog's git servers by URL", () => {
     ]) {
       await type(repoUrl(), typed);
       expect(button('Use this repo')?.disabled, typed).toBe(true);
+      expect(fieldError(repoUrl()), typed).toBe("That's not a repo's https URL.");
     }
+    expect(repoUrl()?.required).toBe(true);
     await type(repoUrl(), ' https://git.example.com/ada/dagboards.git/ ');
+    expect(fieldError(repoUrl())).toBeUndefined();
     // The server's own token, which it may not ask for
     expect(row('repo-chooser')).toContain(
       'goes only to https://git.example.com, with each sync'
@@ -1877,8 +2183,12 @@ describe("the Settings dialog's git servers by URL", () => {
     ]) {
       await type(repoUrl(), typed);
       expect(button('Use this repo')?.disabled, typed).toBe(true);
+      expect(fieldError(repoUrl()), typed).toBe(
+        "That's not a repo URL on this device."
+      );
     }
     await type(repoUrl(), `${LOCAL}/ada/dagboards.git`);
+    expect(fieldError(repoUrl())).toBeUndefined();
     // GitHub's token is GitHub's alone
     expect(tokenField()?.placeholder).toBe('Paste your localhost:3000 token');
     await type(tokenField(), 'server-token');

@@ -83,7 +83,9 @@ const NoOutputs = () => (
   </Center>
 );
 
-// The error with its stacktrace, and, with withAllDetails, its other details too
+// The error with its stacktrace, and, with withAllDetails, its other details too. Its message may
+// hold a word longer than the panel is wide, such as a brick's module path, which a centred flex
+// item would push past both edges, so it breaks anywhere it must.
 export const NodeError = ({
   error,
   withAllDetails = false,
@@ -96,7 +98,7 @@ export const NodeError = ({
   return (
     <Stack gap="xs">
       <Center>
-        <Text c="red">
+        <Text c="red" style={{ overflowWrap: 'anywhere' }}>
           {t('Error {code}: {message}', { code: error.code, message: error.msg })}
         </Text>
       </Center>

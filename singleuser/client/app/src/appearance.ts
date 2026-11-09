@@ -5,7 +5,7 @@ import type { DefaultAppearance } from '@microquant/ui-core/core/appearance/Appe
 import { APP_BASE } from './app-origin.ts';
 import APP_APPEARANCE_FIELDS from './appearance.json';
 
-export const APP_NAME = 'dagboard.ai';
+const APP_NAME = 'dagboard.ai';
 
 export const APP_APPEARANCE: DefaultAppearance = {
   fields: APP_APPEARANCE_FIELDS as unknown as DefaultAppearance['fields'],

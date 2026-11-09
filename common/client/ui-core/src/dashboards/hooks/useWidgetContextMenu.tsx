@@ -10,6 +10,7 @@ import {
 
 import { useBackend } from '../../core/backend/BackendProvider.tsx';
 import useLayoutStore from '../../core/hooks/useLayoutStore.ts';
+import { useShellSlotsIfAny } from '../../core/layouts/main-layout/ShellSlots.tsx';
 import { useScope } from '../../core/tenant/TenantProvider.tsx';
 import { openPinnedBrickCode } from '../edit-mode/node/edit-git-brick/PinnedBrickCode.tsx';
 import { useEditGitBrickModal } from '../edit-mode/node/edit-git-brick/useEditGitBrickModal.tsx';
@@ -23,6 +24,8 @@ import {
 } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import { BRICK_NAMES } from '../utils/brick-names.ts';
 import { viewFunctionNodeCodeWithInputs } from '../utils/viewFunctionNodeCodeWithInputs.ts';
+import { keepFocusAfterRemoving } from '../edit-mode/removal-focus.ts';
+import { useLastingFocusChecks } from '../../core/utils/menu-focus.ts';
 import useDashboardContextMenu, {
   type ContextMenuOption,
 } from './useDashboardContextMenu.tsx';
@@ -45,10 +48,12 @@ export const useNodeActions = ({ node, nodeId }: WidgetContextMenuProps) => {
   const openPublishGitBranch = usePublishGitBranchModal();
   const { workspaceSources, hostTokens } = useBackend();
   const scope = useScope();
+  const { runOnlyBricks } = useShellSlotsIfAny();
 
   // Read when View Code opens, since every brick's results change them
   const dagboardState = useDagboardState();
   const removeNode = useDagboardContext((s) => s.removeNode);
+  const keepFocus = useLastingFocusChecks();
 
   const isLayoutOrGraphMode = useLayoutStore(
     (state) =>
@@ -100,7 +105,9 @@ export const useNodeActions = ({ node, nodeId }: WidgetContextMenuProps) => {
               condition: isLayoutOrGraphMode,
             }
           : null,
-        node.type === 'function'
+        // A run-only brick comes with no code to view
+        node.type === 'function' &&
+        runOnlyBricks?.isRunOnly(node.functionId, scope) !== true
           ? {
               key: 'view-code',
               icon: <CustomIcon icon="tabler:code" size="sm" />,
@@ -133,13 +140,17 @@ export const useNodeActions = ({ node, nodeId }: WidgetContextMenuProps) => {
           onClick: () => openDebugger(node, nodeId),
           condition: isLayoutOrGraphMode,
         },
-        // As the editor's Remove does, which Discard puts back
+        // As the editor's Remove does, which Discard puts back. The ⋯ goes with the widget, so
+        // the focus it would get back moves on to the next widget's control
         {
           key: 'remove-node',
           icon: <CustomIcon icon={DELETE_ICON} size="sm" />,
           title: t('Remove {brick}', { brick: BRICK_NAMES[node.type] }),
           color: 'red',
-          onClick: () => removeNode(nodeId),
+          onClick: () => {
+            keepFocus(() => keepFocusAfterRemoving(document.activeElement));
+            removeNode(nodeId);
+          },
           condition: isLayoutOrGraphMode,
         },
       ].filter(Boolean) as ContextMenuOption[],
@@ -149,6 +160,7 @@ export const useNodeActions = ({ node, nodeId }: WidgetContextMenuProps) => {
       nodeId,
       dagboardState,
       removeNode,
+      keepFocus,
       openNodeEditor,
       openDebugger,
       openReplaceBrick,
@@ -157,6 +169,7 @@ export const useNodeActions = ({ node, nodeId }: WidgetContextMenuProps) => {
       workspaceSources,
       hostTokens,
       scope,
+      runOnlyBricks,
     ]
   );
 };

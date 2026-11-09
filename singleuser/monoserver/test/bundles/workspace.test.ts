@@ -345,6 +345,19 @@ describe('export', () => {
     expect((await readExport(await ws.bundles.export(['Sales', 'Sales']))).data).toHaveLength(4);
   });
 
+  it("exports a chosen dagboard with the data file its value names as a brick reads it, with spaces at its ends or Windows' separator", async () => {
+    const ws = workspace();
+    await ws.store.write({ data: ['prices.csv', 'sales/Orders.csv', 'rates.csv', 'other.csv'].map((path, i) => ({ path, bytes: new Uint8Array([i]) })) });
+    const dagboard = dagboardUsing('_root.lib/examples/math.sqrt', '_root.lib/examples/math.sqrt', '_root.lib/examples/math.sqrt') as { dag: { nodes: Record<string, { function: JsonObject }> } };
+    dagboard.dag.nodes['1'].function.inputs = [{ name: 'x', spec: { fixture: { scalar: { string: 'data\\prices.csv' } } } }];
+    dagboard.dag.nodes['2'].function.inputs = [{ name: 'x', spec: { fixture: { scalar: { string: ' data/sales/Orders.csv ' } } } }];
+    dagboard.dag.nodes['3'].function.inputs = [{ name: 'x', spec: { fixture: { scalar: { string: '.\\data\\rates.csv\n' } } } }];
+    await ws.store.save({ type: DAGBOARD, id: 'Sales', object: dagboard as JsonObject });
+
+    const repo = await readExport(await ws.bundles.export(['Sales']));
+    expect(repo.data.map(({ path }) => path)).toEqual(['prices.csv', 'rates.csv', 'sales/Orders.csv']);
+  });
+
   it("names the workspace's bricks by their module path, relative, and the library's <library>/<module.path> in the dagboards' files, and imports them as their ids", async () => {
     const ws = workspace();
     const UPPER = 'def handle(text):\n    return text.upper()\n';

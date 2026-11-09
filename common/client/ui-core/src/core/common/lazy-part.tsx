@@ -14,10 +14,10 @@ import { Alert, Button, Modal, Stack, Text } from '@mantine/core';
  * dialog says so in a dialog of its own, for a part that is a dialog: open while `useOpened` says
  * the part is, and `close` closing it, as the part's own would.
  */
-export type PartFallback = 'notice' | 'none' | { dialog: { useOpened: () => boolean; close: () => void } };
+type PartFallback = 'notice' | 'none' | { dialog: { useOpened: () => boolean; close: () => void } };
 
 /** What a part that didn't load says, and its Reload button. */
-export function PartLoadFailed({ reload = () => location.reload() }: { reload?: () => void }) {
+function PartLoadFailed({ reload = () => location.reload() }: { reload?: () => void }) {
   return (
     <Alert color="red" title={t("This part of the app didn't load")} m="md">
       <Stack gap="xs" align="flex-start">

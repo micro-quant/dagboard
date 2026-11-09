@@ -3,7 +3,7 @@
 // has them, its own pages, such as the single-user app's Pro & Enterprise with its Upcoming
 // badge, Keyboard shortcuts, Hide tips or Show tips again, which the header's main menu had
 // and which says whether tips are on and what they are, the app's one
-// tutorial, which builds a first app on a new dagboard, its links out, such as Discord and GitHub, the Terms of Service and Privacy
+// tutorial, which builds a first app on a new dagboard where edit mode is offered, its links out, such as Discord and GitHub, the Terms of Service and Privacy
 // Policy among its legal documents, and the third-party licences it ships. The
 // shell has its pages; the edition gives the rest through the `learnMore` and `docs` slots.
 // The docs and the legal documents are the host's pages, which their items load, when the edition's
@@ -15,6 +15,7 @@ import { useEditionName } from '@microquant/ui-core/core/appearance/AppearancePr
 import { useShellSlots, type LearnMoreSlot, type PageLink, type SitePages } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { useTipsToggle } from '@microquant/ui-core/core/tips/useTipsSaver.ts';
 import { useShowFirstAppAgain } from '@microquant/ui-core/core/tips/useShowFirstAppAgain.ts';
+import { useEditOffered } from '@microquant/ui-core/dashboards/edit-mode/edit-offered.ts';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import { INFO_ICON } from '@microquant/ui-kit/core/utils/constants.ts';
 import { Link } from '@tanstack/react-router';
@@ -83,13 +84,16 @@ export function LearnMore({ target, position }: LearnMoreProps) {
   const edition = useEditionName();
   const tips = useTipsToggle();
   const showFirstApp = useShowFirstAppAgain();
+  // The tutorial builds in edit mode, which a phone's screen doesn't have: there it would only
+  // open an empty dagboard
+  const editOffered = useEditOffered();
   const above = position === 'top';
   return (
     <Menu position={position} width={above ? 'target' : undefined} offset={above ? 4 : 8} shadow="md" withinPortal>
       <Menu.Target>{target}</Menu.Target>
       <Menu.Dropdown miw={above ? undefined : 220}>
         <Menu.Label>{t('Learn more')}</Menu.Label>
-        {learnMoreItems(edition, learnMore, { docs: docs !== undefined, licenses, sitePages, tips, showFirstApp }).map((item) => {
+        {learnMoreItems(edition, learnMore, { docs: docs !== undefined, licenses, sitePages, tips, showFirstApp: editOffered ? showFirstApp : undefined }).map((item) => {
           const sections = {
             leftSection: <CustomIconWrapper icon={item.icon} size="sm" />,
             rightSection: item.badge && <UpcomingBadge label={item.badge} />,

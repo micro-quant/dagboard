@@ -44,6 +44,14 @@ export function BundleTrustDialog() {
   const [trusting, setTrusting] = useState(false);
   const [note, setNote] = useState<string>();
   const [failed, setFailed] = useState<string>();
+  // Each review starts with Keep mine, as an import's preview does: the dialog stays mounted, so a
+  // Replace mine picked in a review the user cancelled, or for another file, would otherwise
+  // overwrite the workspace's own with no choice made for this one
+  const [reviewed, setReviewed] = useState(review);
+  if (review !== reviewed) {
+    setReviewed(review);
+    setConflicts('skip');
+  }
 
   if (!bundles || !bundle) return null;
 
@@ -72,7 +80,6 @@ export function BundleTrustDialog() {
       const ids = bundle.untrusted.dagboards.map(({ id }) => id);
       const opened = ids.find((id) => id === review?.dagboard) ?? ids[0];
       useUntrustedStore.getState().discard();
-      setConflicts('skip');
       if (opened !== undefined) {
         push(
           scope.links.storedDashboard(

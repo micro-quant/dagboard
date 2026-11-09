@@ -33,6 +33,7 @@ import {
   zoomSelect,
 } from '../../shared/utils/echarts-option.ts';
 import type { StockChartVizWidgetProps } from './config.ts';
+import { describeStock } from './lightweight/describe.ts';
 import { useStockData, type StockData } from './stock-data.ts';
 
 use([
@@ -91,6 +92,9 @@ export function stockChartOption(
         ];
   return {
     ...baseOption(),
+    // What a screen reader says of it: the same as of the chart on screen, rather than ECharts' own
+    // description, which reads out each point's raw time
+    aria: { enabled: true, label: { description: describeStock(candles, lines) } },
     grid: grids,
     toolbox: zoomSelect(),
     tooltip: { trigger: 'axis' },

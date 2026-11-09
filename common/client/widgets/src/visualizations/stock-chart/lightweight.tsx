@@ -18,10 +18,22 @@
 // (describe.ts), the legend's items (legend.ts), the plot (plot.ts), the drag (drag.ts), the rows
 // it sends (selection.ts), the drawing and what it holds (useLightweightChart.ts), and the views
 // over the chart: its image, the plot's marker, the drag's span and Reset zoom.
-import { useMemo } from 'react';
+import { t } from '@microquant/model/core/i18n/locale';
+import {
+  useMemo,
+  useRef,
+  type FocusEvent,
+  type KeyboardEvent,
+} from 'react';
 
 import { useChartLogoShown } from '../../shared/chart-credits.ts';
 import { useChartLook } from '../../shared/chart-theme.ts';
+import {
+  ChartFocusRing,
+  focusChartBox,
+  focusVisible,
+  useChartBoxFocus,
+} from '../../shared/custom/chart-focus.tsx';
 import ChartLegend from '../../shared/custom/ChartLegend.tsx';
 import { useInReport } from '../../shared/report-layout.ts';
 import type { StockChartVizWidgetProps } from './config.ts';
@@ -59,15 +71,52 @@ function LightweightStockChart(props: StockChartVizWidgetProps) {
   const logo = useChartLogoShown();
   const data = useStockData(props);
   const { candles, lines } = data;
-  const { element, hidden, toggle, zoomed, plot, brush, resetZoom, locale } =
-    useLightweightChart(props, data, look, logo);
+  const {
+    element,
+    hidden,
+    toggle,
+    zoomed,
+    plot,
+    brush,
+    resetZoom,
+    keys,
+    spoken,
+    locale,
+  } = useLightweightChart(props, data, look, logo);
   const { timeZone, formats, language } = locale;
+  const box = useRef<HTMLDivElement>(null);
+  const boxFocus = useChartBoxFocus();
 
   // What a screen reader says of the chart, in the chosen language, formats and time zone
   const description = useMemo(
     () => describeStock(candles, lines),
     [candles, lines, timeZone, formats, language]
   );
+
+  // The plot is one Tab stop, whose keys move along the times and select one, as a click does.
+  // Only the box's own keys: Enter on its Reset zoom button presses the button
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    if (event.key == 'Escape') {
+      keys.current.hide();
+      return;
+    }
+    const done =
+      event.key == 'Enter' || event.key == ' '
+        ? keys.current.select()
+        : keys.current.move(event.key);
+    if (done) event.preventDefault();
+  };
+  // Only a focus from the keyboard shows a time: a click shows the crosshair where it is
+  const onFocus = (event: FocusEvent<HTMLDivElement>) => {
+    boxFocus.onFocus(event);
+    if (event.target === event.currentTarget && focusVisible(event.currentTarget))
+      keys.current.show();
+  };
+  const onBlur = (event: FocusEvent<HTMLDivElement>) => {
+    boxFocus.onBlur(event);
+    if (event.target === event.currentTarget) keys.current.hide();
+  };
 
   return (
     <div
@@ -78,15 +127,38 @@ function LightweightStockChart(props: StockChartVizWidgetProps) {
         width: '100%',
       }}
     >
-      <div style={{ position: 'relative', flex: 1, minHeight: 0 }}>
+      <div
+        ref={box}
+        tabIndex={0}
+        role="group"
+        aria-label={t(
+          'Points: the arrow keys move between them, and Enter selects one'
+        )}
+        onKeyDown={onKeyDown}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        style={{
+          position: 'relative',
+          flex: 1,
+          minHeight: 0,
+          outline: 'none',
+        }}
+      >
+        {boxFocus.ringed && <ChartFocusRing />}
         <ChartImage element={element} description={description} />
         {plot && <PlotMarker plot={plot} />}
         {brush && plot && <DragBrush brush={brush} plot={plot} look={look} />}
+        <div aria-live="polite" style={VISUALLY_HIDDEN}>
+          {spoken}
+        </div>
         {zoomed && (
           <ResetZoom
             plot={plot}
             look={look}
-            onReset={() => resetZoom.current()}
+            onReset={() => {
+              focusChartBox(box.current);
+              resetZoom.current();
+            }}
           />
         )}
       </div>
@@ -98,3 +170,13 @@ function LightweightStockChart(props: StockChartVizWidgetProps) {
     </div>
   );
 }
+
+// Read by a screen reader, and not drawn
+const VISUALLY_HIDDEN = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap',
+} as const;

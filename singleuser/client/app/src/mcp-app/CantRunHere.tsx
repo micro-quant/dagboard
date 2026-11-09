@@ -25,7 +25,7 @@ const inTabText = (answer: string | undefined): string =>
     ? t('It ran in your dagboard.ai tab, on your own workspace.')
     : t('It went to your dagboard.ai tab, on your own workspace. The tab answered: {answer}', { answer });
 
-export function CantRunHere({ calls, host, theme, open }: CantRunHereProps) {
+function CantRunHere({ calls, host, theme, open }: CantRunHereProps) {
   const shown = useStore(calls.store, (state) => state.entries.find((entry) => entry.shown));
   const state = shown?.state;
   const dark = theme === 'dark';

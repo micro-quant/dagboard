@@ -83,7 +83,7 @@ export async function gitlabVersions(host: Host, roots: HostRoots): Promise<Repo
  * What the app reads of a GitLab project. Asked without a token, GitLab leaves out empty_repo, and
  * an empty project's default branch is null; asked with one, empty_repo says it.
  */
-export interface GitLabProject {
+interface GitLabProject {
   default_branch?: string | null;
   empty_repo?: boolean;
 }

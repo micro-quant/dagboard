@@ -26,6 +26,29 @@ export function dataPathOf(value: string): string | undefined {
   return match === null ? undefined : folderless(match[1]);
 }
 
+/**
+ * The paths that the strings in `value`, a JSON value such as a dagboard's, name under `data/`, each
+ * read as dataPathOf reads an input's value, so an export or a copy takes the files a run gives
+ * the bricks: a path typed with spaces at its ends, or with Windows' separator, too.
+ */
+export function valueDataPaths(value: unknown): string[] {
+  const paths: string[] = [];
+  const visit = (part: unknown): void => {
+    if (typeof part === 'string') {
+      const path = dataPathOf(part);
+      if (path !== undefined) {
+        paths.push(path);
+      }
+    } else if (Array.isArray(part)) {
+      part.forEach(visit);
+    } else if (part !== null && typeof part === 'object') {
+      Object.values(part).forEach(visit);
+    }
+  };
+  visit(value);
+  return paths;
+}
+
 /** Of the workspace's data files' paths, those named: each named path, and each path under a named folder. */
 export function namedDataFiles(named: ReadonlySet<string>, paths: readonly string[]): string[] {
   if (named.size === 0) {

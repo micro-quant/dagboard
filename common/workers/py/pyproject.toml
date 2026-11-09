@@ -20,7 +20,8 @@ dependencies = ["numpy>=2.1.0,<3", "pandas>=2.3.1,<4", "protobuf>=6.31.1,<8"]
 # The tests run from this folder without installing the package, so they need its dependencies too:
 # Pyodide 314's numpy and pandas, and protobuf 6.33.5: the gencode's 6.31.1 has CVE-2026-0994.
 # openpyxl checks the workbook reader against a second reader and writer (tests/test_sheet.py).
-dev = ["import-linter>=2.15,<3", "jsonschema>=4.23,<5", "openpyxl>=3.1,<4", "pytest>=8", "numpy==2.4.6", "pandas==3.0.2", "protobuf==6.33.6"]
+# ruff lints the package and its tests ([tool.ruff], tests/test_ruff.py).
+dev = ["import-linter>=2.15,<3", "jsonschema>=4.23,<5", "openpyxl>=3.1,<4", "pytest>=8", "ruff>=0.17,<0.18", "numpy==2.4.6", "pandas==3.0.2", "protobuf==6.33.6"]
 
 [tool.setuptools.packages.find]
 include = ["bridge_core*"]
@@ -31,6 +32,41 @@ testpaths = ["tests"]
 markers = ["slow: takes more than 5 s with its setup, so only the slow suite runs it"]
 # bridge_core, and the generated *_pb2 modules it imports, as a host puts them on sys.path
 pythonpath = [".", "../../contracts/shared/py"]
+
+# Ruff checks the package and its tests: pyflakes, pycodestyle, isort, pyupgrade, and a docstring
+# and type annotations on each public function. tests/test_ruff.py runs it with the tests.
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+# The tests import their helpers, such as projects and workbooks, from their own folder.
+src = [".", "tests"]
+# The sample notebooks, modules, projects, libraries and scanned files that the tests read: some
+# are invalid or untidy on purpose.
+extend-exclude = ["tests/analysis", "tests/library", "tests/scan"]
+
+[tool.ruff.lint]
+select = ["F", "E", "W", "I", "UP", "D1", "ANN"]
+ignore = [
+  # Line length is left to review: many comments are prose wrapped by hand.
+  "E501",
+  # Docstrings for __init__ and magic methods: the class's docstring says what they do.
+  "D105", "D107",
+  # Any is the honest type for what a brick receives and returns.
+  "ANN401",
+  # StrEnum formats its members as their values, unlike (str, Enum), so it would change messages.
+  "UP042",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The tests need no docstrings or annotations: their names say what they check.
+"tests/**" = ["D1", "ANN"]
+
+[tool.ruff.lint.flake8-annotations]
+# __init__ needs no "-> None" once its arguments are annotated.
+mypy-init-return = true
+
+[tool.ruff.lint.isort]
+known-first-party = ["bridge_core"]
 
 # bridge_core runs in Pyodide, which has no processes, threads or sockets, and it has no gRPC or
 # cluster access in either edition: those stay in faasd-worker's gRPC adapter.

@@ -58,6 +58,10 @@ export function createRefreshes(
 
   /** A tick of an automatic refresh: see the store's `refreshOnTick` */
   const refreshOnTick = (nodeId?: number) => {
+    // The viewer paused the automatic refreshes: the timers go on, and their ticks do nothing
+    if (get().autoRefreshPaused) {
+      return;
+    }
     // A tick whose refresh is already running, waiting, or covered by a whole one adds
     // nothing, so a run longer than the interval doesn't pile refreshes up behind it
     const key = refreshKeyOf(nodeId);
@@ -83,9 +87,10 @@ export function createRefreshes(
         await whenRunsEnd();
       }
       ticksWaiting.delete(key);
-      // the timers tick in view mode only, and a dagboard that closed cancelled its runs
+      // the timers tick in view mode only, and a dagboard that closed cancelled its runs; a
+      // pause meanwhile drops the tick that waited
       const editing = useLayoutStore.getState().dashboardEditMode !== undefined;
-      if (!cancelled() && !editing) {
+      if (!cancelled() && !editing && !get().autoRefreshPaused) {
         get().forceDagRecompute(nodeId);
       }
     })();

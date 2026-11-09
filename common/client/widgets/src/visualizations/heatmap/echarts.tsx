@@ -33,6 +33,7 @@ import {
   formatChartValue,
 } from '../../shared/utils/chart-utils.ts';
 import { formatColumnValue } from '../../shared/utils/col-utils.ts';
+import { describeHeatmap } from '../../shared/utils/chart-description.ts';
 import { baseOption } from '../../shared/utils/echarts-option.ts';
 import {
   CELL_LABEL_CONTOUR,
@@ -101,15 +102,22 @@ export function fitCellLabels(widest: number) {
   });
 }
 
-/** The width of the widest of `texts`, in pixels, in `font`. */
-function widestOf(texts: string[], font: string): number {
-  return Math.max(
-    0,
-    ...[...new Set(texts)].map(
-      (text) =>
-        new graphic.Text({ style: { text, font } }).getBoundingRect().width
-    )
-  );
+/** A text's width, in pixels, in `font`, as ECharts draws it. */
+const textWidth = (font: string) => (text: string) =>
+  new graphic.Text({ style: { text, font } }).getBoundingRect().width;
+
+/**
+ * The widest of `texts`, as `width` measures each different one. A loop, not
+ * Math.max(...widths), which runs out of stack on a large heatmap's labels, such as a 400 by 400
+ * matrix's.
+ */
+export function widestOf(
+  texts: readonly string[],
+  width: (text: string) => number
+): number {
+  let widest = 0;
+  for (const text of new Set(texts)) widest = Math.max(widest, width(text));
+  return widest;
 }
 
 /** The columns past which the x axis's labels slant, so that it can show them all. */
@@ -152,6 +160,15 @@ export function colorBarMedia(): { query?: Option; option: Option }[] {
 }
 
 /**
+ * Whether a heatmap shows its color bar: when it has values to scale, or the Config gives both its
+ * bounds. With neither, its bounds would be 0 and 1, a range the data doesn't have.
+ */
+export const showsColorBar = (
+  values: readonly number[],
+  { min, max }: { min?: number; max?: number }
+): boolean => values.length > 0 || (min !== undefined && max !== undefined);
+
+/**
  * The chart's option: the cells, colored on the Config's color axis or else the theme's, within the
  * Config's bounds, with a white on it as the card's grey (`neutralOn`). A cell without a value is
  * hatched, so that it reads apart from a weak one on the card's color.
@@ -189,6 +206,17 @@ export function heatmapOption(
   const { legend: _legend, ...base } = baseOption();
   return {
     ...base,
+    // Not ECharts' own, which reads each cell as its column's name and its indexes
+    aria: {
+      enabled: true,
+      label: {
+        description: describeHeatmap({
+          rows,
+          columns,
+          values: cells.map(([, , value]) => valueOf(value)),
+        }),
+      },
+    },
     grid: { left: 8, right: 72, top: 8, bottom: 8 },
     tooltip: {
       // The tooltip is HTML, and the names are the data's
@@ -212,6 +240,8 @@ export function heatmapOption(
         type: 'continuous',
         // The cells with values, not the blanks
         seriesIndex: 0,
+        // Not without values, where its bounds would be made up, unless the Config gives them
+        show: showsColorBar(values, bounds),
         min,
         max,
         // As a color bar reads, the high end on top, with the bounds at its ends
@@ -274,7 +304,9 @@ export function heatmapOption(
             labelLayout: fitCellLabels(
               widestOf(
                 values.map(labelOf),
-                `${fontWeight} ${CELL_LABEL_SIZES[0]}px ${look.fontFamily}`
+                textWidth(
+                  `${fontWeight} ${CELL_LABEL_SIZES[0]}px ${look.fontFamily}`
+                )
               )
             ),
           }),

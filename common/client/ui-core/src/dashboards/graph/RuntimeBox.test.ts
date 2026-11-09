@@ -16,7 +16,7 @@ import {
   kindColor,
   kindTint,
   type BoxKind,
-} from './RuntimeBox.tsx';
+} from './box-kind.ts';
 
 type Rgba = [number, number, number, number];
 

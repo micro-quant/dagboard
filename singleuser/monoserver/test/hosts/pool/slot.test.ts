@@ -1,8 +1,8 @@
-// What the pool keeps of each worker: its interrupt, its Start, a promise that rejects once it
-// stops, and what it's doing.
+// What the pool keeps of each worker: its interrupt, its Start and the libraries it waits for, a
+// promise that rejects once it stops, and what it's doing.
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { describe, expect, it } from 'vitest';
-import { markIdle, markRunning, newInterrupt, startRequest, untilStopped } from '../../../src/hosts/pool/slot.ts';
+import { markIdle, markRunning, newInterrupt, startFiles, startRequest, untilStopped } from '../../../src/hosts/pool/slot.ts';
 
 describe('a worker of the pool', () => {
   it('gets a buffer, the Interrupt call or nothing to be interrupted with', () => {
@@ -18,6 +18,24 @@ describe('a worker of the pool', () => {
     const packages = [{ path: 'pyproject.toml', data: new Uint8Array() }];
     expect(startRequest('https://app.test/a/', 'call', [])).toEqual({ assets: 'https://app.test/a/' });
     expect(startRequest('https://app.test/a/', interrupt, packages)).toEqual({ assets: 'https://app.test/a/', interrupt, packages });
+  });
+
+  it('gets Start at once without libraries to wait for, and otherwise the libraries\' packages before its own', async () => {
+    const own = [{ path: 'pyproject.toml', data: new Uint8Array() }];
+    const library = [{ path: 'mq/__init__.py', data: new Uint8Array() }];
+    const rLibrary = { name: 'rexamples', version: '1.0.0', packages: [], sources: [], bricks: [] };
+    expect(startFiles({ packages: own })).toBeUndefined();
+    expect(startFiles({})).toBeUndefined();
+    await expect(startFiles({ packages: own, libraries: Promise.resolve(library) })).resolves.toEqual([[...library, ...own], undefined]);
+    await expect(startFiles({ libraries: Promise.resolve(library), rLibraries: Promise.resolve([rLibrary]) })).resolves.toEqual([library, [rLibrary]]);
+    await expect(startFiles({ packages: own, rLibraries: Promise.resolve([rLibrary]) })).resolves.toEqual([own, [rLibrary]]);
+  });
+
+  it('gets its own packages alone, and no R libraries, where the libraries it waits for reject', async () => {
+    const own = [{ path: 'pyproject.toml', data: new Uint8Array() }];
+    const failed = Promise.reject(new Error('no archive'));
+    await expect(startFiles({ packages: own, libraries: failed, rLibraries: failed })).resolves.toEqual([own, undefined]);
+    await expect(startFiles({ libraries: failed })).resolves.toEqual([undefined, undefined]);
   });
 
   it('settles as its call does, or rejects with why it stopped', async () => {

@@ -1,14 +1,16 @@
-import { useCallback, useMemo } from 'react';
-import { Box, Grid, Group, Skeleton, Stack } from '@mantine/core';
+import { t } from '@microquant/model/core/i18n/locale';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { Box, Grid, Group, Skeleton, Stack, VisuallyHidden } from '@mantine/core';
 
 import { WorkspaceButtons } from '../../core/bundles/WorkspaceButtons.tsx';
 import {
-  useHeaderShown,
   useInitializedLayoutStore,
+  useListControlsInHeader,
 } from '../../core/hooks/useLayoutStore.ts';
 import { listingOrg } from '../../core/tenant/scope.ts';
 import { useScope } from '../../core/tenant/TenantProvider.tsx';
 import { useUserSettings } from '../../core/user-settings/index.ts';
+import { refocusIfLost, useFocusChecks } from '../../core/utils/menu-focus.ts';
 import useAllDashboardSearchMetadata from '../hooks/useAllDashboardSearchMetadata.ts';
 import DataListProcessing from './components/data-list-processing/DataListProcessing.tsx';
 import { useDagboardTagView } from './components/data-list-processing/hooks/useDagboardTagView.ts';
@@ -36,7 +38,9 @@ export default function DashboardsPage() {
 
   const [processingState, update] = useDBMDListProcessingStore();
   const [tagView] = useDagboardTagView();
-  const headerShown = useHeaderShown();
+  const controlsInHeader = useListControlsInHeader();
+  const page = useRef<HTMLDivElement>(null);
+  const keepFocus = useFocusChecks();
 
   // ** local state ** //
   const processed = useProcessedDBMDList(
@@ -61,7 +65,6 @@ export default function DashboardsPage() {
     [tagView, DBMD, searchTerm, favoriteDashboards, selectedTags]
   );
   // How many dagboards the search and the tags picked leave, which says whether the list is empty
-  //
   const matching = useMemo(
     () =>
       filterDBMDByTags(
@@ -73,13 +76,31 @@ export default function DashboardsPage() {
     [DBMD, searchTerm, selectedTags, favoriteDashboards, tagMatch]
   );
 
+  // What the list's status region says for screen readers while a search or a tag is picked: how
+  // many dagboards are left, or that none is, as the list changes under the search box silently.
+  // With no dagboards at all, the page says that itself.
+  const filtering = searchTerm !== '' || selectedTags.length > 0;
+  const searchStatus =
+    status !== 'success' || DBMD.length === 0 || !filtering
+      ? ''
+      : matching === 0
+        ? t('No dagboard matches')
+        : t('{count, plural, one {# dagboard matches} other {# dagboards match}}', {
+            count: matching,
+          });
+
   // ** handlers ** //
+  // The wait before the list's first dagboard takes the focus from a search: one at a time, and
+  // none left once the page has gone, which would move the focus on the page shown then
+  const focusFirstCard = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(focusFirstCard.current), []);
   const handleSearchChange = useCallback(
     (value: string) => {
       update({ searchTerm: value });
 
+      clearTimeout(focusFirstCard.current);
       if (value.length > 0) {
-        setTimeout(() => {
+        focusFirstCard.current = setTimeout(() => {
           // focus first dashboard card
           const el = document.querySelector<HTMLElement>('.dashboard-card');
           if (el && el instanceof HTMLElement) {
@@ -90,6 +111,17 @@ export default function DashboardsPage() {
     },
     [update]
   );
+
+  // The empty list's Clear goes as the list comes back, so the focus it had goes to the list's
+  // first dagboard rather than falling to the page
+  const clearAll = () => {
+    keepFocus(() =>
+      refocusIfLost(() => [
+        page.current?.querySelector<HTMLElement>('.dashboard-card'),
+      ])
+    );
+    update({ searchTerm: '', selectedTags: [] });
+  };
 
   // ** effects ** //
   useDashboardsPageKeybindings(processed, searchTerm, handleSearchChange);
@@ -102,11 +134,15 @@ export default function DashboardsPage() {
   );
 
   return (
-    <Stack gap={5}>
-      {headerShown ? (
+    <Stack gap={5} ref={page}>
+      <VisuallyHidden role="status" data-testid="dagboards-search-status">
+        {searchStatus}
+      </VisuallyHidden>
+      {controlsInHeader ? (
         <WorkspaceButtons />
       ) : (
-        // The list's controls, which the header has, and which a page without it shows here
+        // The list's controls, which a page's own header has, and which the page shows where the
+        // header doesn't, such as on a phone
         <Group justify="space-between" align="flex-start" wrap="nowrap">
           <Box pl="sm" pt="sm">
             <DataListProcessing />
@@ -131,7 +167,7 @@ export default function DashboardsPage() {
           {status === 'success' && matching === 0 ? (
             <DashboardsEmpty
               dagboards={DBMD.length}
-              onClear={() => update({ searchTerm: '', selectedTags: [] })}
+              onClear={clearAll}
             />
           ) : (
             <GroupedDBMDAccordionsWrapper

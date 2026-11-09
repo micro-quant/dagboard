@@ -9,6 +9,7 @@ import {
   Transition,
 } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
+import { useState } from 'react';
 import { t } from '@microquant/model/core/i18n/locale';
 import CustomButton from '@microquant/ui-kit/core/custom/CustomButton.tsx';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
@@ -26,6 +27,13 @@ import {
   pageSetupValues,
   reportFromPageSetup,
 } from './utils/page-setup-form.ts';
+import {
+  keepFocusOnToolbar,
+  keepFocusOnPdfOptions,
+  useFocusChecks,
+} from './utils/report-focus.ts';
+
+type FocusChecks = ReturnType<typeof useFocusChecks>;
 
 /** The bar's height, which the report keeps free above the dagboard */
 const BAR_HEIGHT = '66.8px';
@@ -43,6 +51,8 @@ export const ReportControls = () => {
   );
   const imagePdf = useImagePdf();
   const [pageSetupOpened, pageSetup] = useDisclosure(false);
+  // The bar stays as the report closes, unlike its buttons, so it owns their focus checks
+  const keepFocus = useFocusChecks();
 
   return (
     <Transition
@@ -80,18 +90,19 @@ export const ReportControls = () => {
             >
               <Group justify="space-between" h="100%" my="auto">
                 {isPreviewOrViewMode ? (
-                  <SavePdfButtons {...imagePdf} />
+                  <SavePdfButtons {...imagePdf} keepFocus={keepFocus} />
                 ) : (
                   <CustomButton
                     onClick={pageSetup.open}
                     leftSection={<CustomIconWrapper icon="tabler:file-pencil" />}
+                    data-tour="report-page-setup"
                   >
                     {t('Page Setup')}
                   </CustomButton>
                 )}
 
                 <Group>
-                  <ExitReportButton />
+                  <ExitReportButton keepFocus={keepFocus} />
                 </Group>
               </Group>
             </Card>
@@ -107,7 +118,8 @@ export const ReportControls = () => {
 function SavePdfButtons({
   isGenerating,
   generate,
-}: ReturnType<typeof useImagePdf>) {
+  keepFocus,
+}: ReturnType<typeof useImagePdf> & { keepFocus: FocusChecks }) {
   return (
     <Button.Group>
       <CustomButton
@@ -132,7 +144,10 @@ function SavePdfButtons({
         <Menu.Dropdown>
           <Menu.Item
             leftSection={<CustomIconWrapper icon="tabler:photo" />}
-            onClick={generate}
+            // The menu gives the focus back to its button, which is disabled until the PDF is made
+            onClick={() =>
+              void generate().then(() => keepFocus(keepFocusOnPdfOptions))
+            }
           >
             {t('Download PDF (image)')}
           </Menu.Item>
@@ -142,17 +157,22 @@ function SavePdfButtons({
   );
 }
 
-/** Leaves the report, and its editing with it. */
-function ExitReportButton() {
+/** Leaves the report, and its editing with it, with the focus on the toolbar's Share. */
+function ExitReportButton({ keepFocus }: { keepFocus: FocusChecks }) {
   const { exitReportMode } = useReportModeControls();
   const setDashboardEditMode = useLayoutStore(
     (state) => state.setDashboardEditMode
   );
   return (
     <CloseButton
+      // The theme's own "Close" wouldn't say what it closes: the bar isn't a dialog
+      aria-label={t('Close the report')}
+      data-tour="report-close"
       onClick={() => {
         exitReportMode();
         setDashboardEditMode(undefined);
+        // The bar goes with the report
+        keepFocus(keepFocusOnToolbar);
       }}
     />
   );
@@ -166,11 +186,6 @@ function PageSetupModal({
   opened: boolean;
   onClose: () => void;
 }) {
-  const settings = useDagboardContext((state) => state.dashboard.settings);
-  const updateDagboardSettings = useDagboardContext(
-    (s) => s.updateDagboardSettings
-  );
-
   return (
     <Modal
       withinPortal={false}
@@ -178,21 +193,39 @@ function PageSetupModal({
       onClose={onClose}
       title={t('Page Setup')}
     >
-      <UncontrolledCommonForm
-        initialValues={pageSetupValues(settings.report)}
-        sectionsDefaultClosed
-        fields={pageSetupFields()}
-        onSubmit={(values) => {
-          updateDagboardSettings({
-            ...settings,
-            report: reportFromPageSetup(values),
-          });
-          onClose();
-        }}
-        submitButtonOptions={{
-          label: t('Apply'),
-        }}
-      />
+      <PageSetupForm onClose={onClose} />
     </Modal>
+  );
+}
+
+/**
+ * The Page Setup's form, which starts from the report's settings as the dialog opens and keeps
+ * those values until it closes. Apply's new settings would otherwise reset the form as the dialog
+ * closes, and its first field would take the focus, which the dialog then wouldn't give back to
+ * the Page Setup button.
+ */
+function PageSetupForm({ onClose }: { onClose: () => void }) {
+  const settings = useDagboardContext((state) => state.dashboard.settings);
+  const updateDagboardSettings = useDagboardContext(
+    (s) => s.updateDagboardSettings
+  );
+  const [initialValues] = useState(() => pageSetupValues(settings.report));
+
+  return (
+    <UncontrolledCommonForm
+      initialValues={initialValues}
+      sectionsDefaultClosed
+      fields={pageSetupFields()}
+      onSubmit={(values) => {
+        updateDagboardSettings({
+          ...settings,
+          report: reportFromPageSetup(values),
+        });
+        onClose();
+      }}
+      submitButtonOptions={{
+        label: t('Apply'),
+      }}
+    />
   );
 }

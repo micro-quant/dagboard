@@ -53,7 +53,9 @@ function InputPanelComponent() {
       {...dropHandlers}
     >
       <Group justify="space-between" wrap="nowrap" align="flex-start">
-        <Group align="flex-start">
+        {/* Shrinks below its widest field's width, which then wraps its pills or shortens, so
+            on a narrow screen Refresh and the fields' own buttons stay inside the card */}
+        <Group align="flex-start" miw={0}>
           {inputWidgetIds.length != 0 &&
             inputWidgetIds
               .filter((id) => !hiddenNodeIds.includes(id))

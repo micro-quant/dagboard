@@ -10,7 +10,7 @@ import { type BridgeCoreHost, BridgeCoreTarget, type HostReply } from './bridge-
 
 const HOST = fileURLToPath(new URL('./bridge_core_host.py', import.meta.url));
 
-export interface BridgeCorePyodideTargetOptions {
+interface BridgeCorePyodideTargetOptions {
   /** Where Pyodide's packages are. Default: @microquant/bridge-core-pyodide's PACKAGE_DIR. */
   packageDir?: string;
 }

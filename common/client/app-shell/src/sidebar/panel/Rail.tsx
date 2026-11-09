@@ -31,7 +31,9 @@ export function Rail({ classes }: { classes: Classes }) {
   const isOpen = useIsOpen();
 
   return (
-    <Stack className={classes.panel} gap={8} align="center" py={14} px={10} data-testid="sidebar-rail">
+    // A scrollbar would leave its buttons no room in its width: it scrolls, in a short window,
+    // with none
+    <Stack className={classes.panel} gap={8} align="center" py={14} px={10} style={{ scrollbarWidth: 'none' }} data-testid="sidebar-rail">
       <RailHome classes={classes} />
       <RailButton classes={classes} label={t('Expand the sidebar')} icon={icon(EXPAND_ICON, 'md')} onClick={() => setRail(false)} />
       <RailButton classes={classes} label={t('Make')} icon={icon(MAKE_ICON, 'md')} className={classes.railNew} variant="filled" onClick={openMakeDialog} />

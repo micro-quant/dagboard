@@ -8,7 +8,7 @@ import { queryClient } from '@microquant/ui-core/core/utils/queryClient.tsx';
 import type { QueryClient } from '@tanstack/react-query';
 
 /** Makes `client`'s queries and mutations run whatever the browser's online state, keeping its other defaults. */
-export function runOffline(client: QueryClient): QueryClient {
+function runOffline(client: QueryClient): QueryClient {
   const { queries, mutations } = client.getDefaultOptions();
   client.setDefaultOptions({ queries: { ...queries, networkMode: 'always' }, mutations: { ...mutations, networkMode: 'always' } });
   return client;

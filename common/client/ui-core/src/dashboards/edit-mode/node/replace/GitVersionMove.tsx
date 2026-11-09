@@ -32,7 +32,6 @@ import { VersionReview } from './move/VersionReview.tsx';
 export {
   apiText,
   planMove,
-  type Planned,
   type VersionMove,
 } from './move/move-plan.ts';
 

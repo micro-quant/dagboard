@@ -44,12 +44,12 @@ export const widgetKey = (name: string): ObjectKey => ({ type: WIDGET_TYPE, id: 
 type PackageFrom = Pick<WidgetPin, 'name' | 'version'> & Pick<WidgetRecord, 'ref' | 'registry' | 'provenance'>;
 
 /** A package as the store keeps it: its record, and its file. */
-export interface StoredWidget {
+interface StoredWidget {
   record: WidgetRecord;
   file: Uint8Array;
 }
 
-export interface InstalledWidgetsOptions {
+interface InstalledWidgetsOptions {
   store: ObjectStore;
   /** The clock for when a package is installed. */
   now?: () => Date;
@@ -58,6 +58,10 @@ export interface InstalledWidgetsOptions {
 export class InstalledWidgets {
   private readonly store: ObjectStore;
   private readonly now: () => Date;
+  // The creates, installs and removes, one at a time: each reads the packages, checks them and
+  // writes, so two at once would both read the packages as they were, and both take a version, a
+  // name or a widget's type
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor({ store, now = () => new Date() }: InstalledWidgetsOptions) {
     this.store = store;
@@ -109,7 +113,11 @@ export class InstalledWidgets {
    * INVALID_ARGUMENT, with every problem, for a draft that can't be made, and ALREADY_EXISTS for the
    * type of a built-in widget or of a package from outside.
    */
-  async create(draft: WidgetDraft): Promise<CreateWidgetResponse> {
+  create(draft: WidgetDraft): Promise<CreateWidgetResponse> {
+    return this.serially(() => this.createNow(draft));
+  }
+
+  private async createNow(draft: WidgetDraft): Promise<CreateWidgetResponse> {
     const problems = await draftProblems(draft);
     if (problems.length > 0) {
       throw new RpcError(Code.INVALID_ARGUMENT, `the widget can't be made: ${problems.join('; ')}`);
@@ -148,7 +156,11 @@ export class InstalledWidgets {
    * the file. A package of a name already installed replaces it, at whatever version. The
    * record keeps the reference, registry and provenance `from` has. Throws as check() does.
    */
-  async install(file: Uint8Array, source: string, from?: PackageFrom): Promise<InstalledWidget> {
+  install(file: Uint8Array, source: string, from?: PackageFrom): Promise<InstalledWidget> {
+    return this.serially(() => this.installNow(file, source, from));
+  }
+
+  private async installNow(file: Uint8Array, source: string, from?: PackageFrom): Promise<InstalledWidget> {
     const read = await this.check(file, source, from);
     const { ref, registry, provenance } = from ?? {};
     const record: WidgetRecord = {
@@ -192,15 +204,23 @@ export class InstalledWidgets {
   }
 
   /** Removes the package `name`. Throws NOT_FOUND when it isn't installed. */
-  async remove(name: string): Promise<void> {
-    const key = widgetKey(name);
-    try {
-      await this.store.delete(key.type, key.id);
-    } catch (err) {
-      throw err instanceof RpcError && err.code === Code.NOT_FOUND
-        ? new RpcError(Code.NOT_FOUND, `${name} isn't installed`)
-        : err;
-    }
+  remove(name: string): Promise<void> {
+    return this.serially(async () => {
+      const key = widgetKey(name);
+      try {
+        await this.store.delete(key.type, key.id);
+      } catch (err) {
+        throw err instanceof RpcError && err.code === Code.NOT_FOUND
+          ? new RpcError(Code.NOT_FOUND, `${name} isn't installed`)
+          : err;
+      }
+    });
+  }
+
+  private serially<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(work);
+    this.queue = result.catch(() => {});
+    return result;
   }
 }
 

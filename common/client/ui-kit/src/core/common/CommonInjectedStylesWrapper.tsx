@@ -1,6 +1,8 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
 import styled from '@emotion/styled';
 import { Box, type BoxProps } from '@mantine/core';
+
+import { scopedCss } from './scoped-css.ts';
 
 type StyledBoxProps = BoxProps & {
   cssString: string;
@@ -25,8 +27,10 @@ export const CommonInjectedStylesWrapper = ({
   children: ReactNode;
   style?: CSSProperties;
 }) => {
+  // Only the rules for the box and what it holds, so the CSS can't style the rest of the page
+  const scoped = useMemo(() => scopedCss(cssString), [cssString]);
   return (
-    <StyledBox cssString={cssString} style={style} id="styled-box">
+    <StyledBox cssString={scoped} style={style} id="styled-box">
       {children}
     </StyledBox>
   );

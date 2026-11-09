@@ -40,11 +40,39 @@ describe('the repo layout', () => {
     expect(() => readPyproject('[project]\nname = "x"\n')).toThrow(new RepoLayoutError('pyproject.toml has no [tool.bricks] name'));
   });
 
+  it('renames the library in the one [tool.bricks] table, so the file stays TOML', () => {
+    // A table without a name gets one under its header, not a second [tool.bricks], which TOML refuses
+    expect(withLibraryName('[tool.bricks]\npackages = ["scipy"]\n\n[tool.ruff]\nline-length = 100\n', 'lab'))
+      .toBe('[tool.bricks]\nname = "lab"\npackages = ["scipy"]\n\n[tool.ruff]\nline-length = 100\n');
+    expect(withLibraryName('[project]\r\nname = "p"\r\n\r\n[tool.bricks]\r\n', 'lab')).toBe('[project]\r\nname = "p"\r\n\r\n[tool.bricks]\r\nname = "lab"\r\n');
+    // A triple-quoted name that closes on its line is read, and replaced whole
+    expect(readPyproject('[tool.bricks]\nname = """research"""\n').name).toBe('research');
+    expect(readPyproject("[tool.bricks]\nname = '''research'''\n").name).toBe('research');
+    expect(withLibraryName('[project]\nname = """research"""\n\n[tool.bricks]\nname = """research""" # the package\n', 'lab'))
+      .toBe('[project]\nname = "lab"\n\n[tool.bricks]\nname = "lab" # the package\n');
+    expect(() => readPyproject('[tool.bricks]\nname = """research\n"""\n')).toThrow(new RepoLayoutError('pyproject.toml has no [tool.bricks] name'));
+    // A file without the table still gets one at its end
+    expect(withLibraryName('[project]\nname = "p"\n', 'lab')).toBe('[project]\nname = "p"\n\n[tool.bricks]\nname = "lab"\n');
+  });
+
   it('tells a pyproject.toml with a [tool.bricks] table, as a workspace has, from a Python project\'s', () => {
     expect(hasBricksTable(pyprojectText('research'))).toBe(true);
     expect(hasBricksTable('[project]\nname = "x"\n\n[ tool . bricks ]  # the library\n')).toBe(true);
     expect(hasBricksTable('[project]\nname = "x"\n\n[tool.bricks.extra]\nname = "y"\n')).toBe(false);
     expect(hasBricksTable('[project]\nname = "bricks"\n# [tool.bricks]\n')).toBe(false);
+  });
+
+  it('reads a table header with quoted parts as TOML does, so its keys are never [tool.bricks]\'s', () => {
+    // The keys under a quoted header belong to its table, not to the [tool.bricks] above it
+    expect(readPyproject('[tool.bricks]\nname = "research"\n\n[tool.hatch.build.targets."wheel"]\npackages = ["src/research"]\n'))
+      .toEqual({ name: 'research', browserExclude: [], packages: [] });
+    expect(readPyproject("[tool.bricks]\nname = \"research\"\n\n[ tool . 'my.tool' ] # its own\nname = \"other\"\n").name).toBe('research');
+    // A quoted part that is a bare key is that key; one with a dot names another table
+    expect(readPyproject('[tool."bricks"]\nname = "research"\n').name).toBe('research');
+    expect(hasBricksTable('[ "tool" . \'bricks\' ]\n')).toBe(true);
+    expect(hasBricksTable('["tool.bricks"]\nname = "research"\n')).toBe(false);
+    expect(readPyproject('[tool.bricks]\nname = "research"\n["tool.bricks"]\nname = "other"\n').name).toBe('research');
+    expect(withLibraryName('[tool."bricks"]\nname = "research"\n', 'lab')).toBe('[tool."bricks"]\nname = "lab"\n');
   });
 
   it("reads the environment release a library requires, and orders releases by year, month and number", () => {

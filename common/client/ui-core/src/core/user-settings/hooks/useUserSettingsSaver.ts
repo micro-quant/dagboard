@@ -146,15 +146,16 @@ export const useUserSettingsMutations = () => {
       });
     },
     // Stars the brick with this id, or unstars it, and saves none once there's none. A library's
-    // brick starred by its stored id, as an earlier release named it, is the same brick as by the
-    // id the app gives it now, whose star it is
+    // brick is starred by its stored id, as the stores keep it, so a release that names it
+    // otherwise, such as one without default sources, still finds it; either form of its id is
+    // the same brick, whose star it is
     toggleFavoriteBrick: async (id: string) => {
       const brick = brickIds.short(id);
       const same = (favorite: string) => brickIds.short(favorite) === brick;
       saveUserSettings(({ favoriteBricks = [], ...rest }) => {
         const ids = favoriteBricks.some(same)
           ? favoriteBricks.filter((favorite) => !same(favorite))
-          : [...favoriteBricks, id];
+          : [...favoriteBricks, brickIds.stored(id)];
         return {
           ...rest,
           ...(ids.length > 0 && { favoriteBricks: ids }),

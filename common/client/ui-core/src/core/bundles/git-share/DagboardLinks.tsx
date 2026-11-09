@@ -1,9 +1,11 @@
-import { Anchor, Button, CopyButton, Stack, Table, Text } from '@mantine/core';
+import { useRef } from 'react';
+import { Anchor, Button, Stack, Table, Text } from '@mantine/core';
 import type { HostedRepo } from '@microquant/contracts/bundles';
 import { t } from '@microquant/model/core/i18n/locale';
 
 import { dagboardLink } from '../share-repo.ts';
 import { useDagboardIds } from './useDagboardIds.ts';
+import { CopyText } from '../../common/CopyText.tsx';
 
 /**
  * Each dagboard's link, once the URL names a repo on GitHub or GitLab: it opens the
@@ -43,30 +45,7 @@ export function DagboardLinks({ repo }: { repo?: HostedRepo }) {
               <Table.Tr key={id}>
                 <Table.Td>{id}</Table.Td>
                 <Table.Td>
-                  <Stack gap={4} align="flex-start">
-                    <Anchor
-                      href={link}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      size="xs"
-                      style={{ wordBreak: 'break-all' }}
-                    >
-                      {link}
-                    </Anchor>
-                    <CopyButton value={link}>
-                      {({ copied, copy }) => (
-                        <Button
-                          size="xs"
-                          variant="default"
-                          fw={400}
-                          aria-label={t('Copy the link of {name}', { name: id })}
-                          onClick={copy}
-                        >
-                          {copied ? t('Copied') : t('Copy the link')}
-                        </Button>
-                      )}
-                    </CopyButton>
-                  </Stack>
+                  <LinkCell id={id} link={link} />
                 </Table.Td>
               </Table.Tr>
             );
@@ -74,5 +53,38 @@ export function DagboardLinks({ repo }: { repo?: HostedRepo }) {
         </Table.Tbody>
       </Table>
     </Stack>
+  );
+}
+
+/** A dagboard's link, with its Copy button, which selects the link where the copy is refused. */
+function LinkCell({ id, link }: { id: string; link: string }) {
+  const anchor = useRef<HTMLAnchorElement>(null);
+  return (
+    <CopyText value={link} select={anchor}>
+      {({ copied, copy, feedback }) => (
+        <Stack gap={4} align="flex-start">
+          <Anchor
+            ref={anchor}
+            href={link}
+            target="_blank"
+            rel="noopener noreferrer"
+            size="xs"
+            style={{ wordBreak: 'break-all' }}
+          >
+            {link}
+          </Anchor>
+          <Button
+            size="xs"
+            variant="default"
+            fw={400}
+            aria-label={t('Copy the link of {name}', { name: id })}
+            onClick={copy}
+          >
+            {copied ? t('Copied') : t('Copy the link')}
+          </Button>
+          {feedback}
+        </Stack>
+      )}
+    </CopyText>
   );
 }

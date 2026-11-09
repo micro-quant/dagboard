@@ -95,7 +95,7 @@ test("the assistant's Viz Brick draws in its frame, and its Input Brick's value 
 
   // What it made, each once, and the dagboard, which the panel opens
   const panel = page.getByRole('complementary').filter({ has: page.getByRole('heading', { name: 'Assistant' }) });
-  await expect(panel.getByText(MADE)).toBeVisible();
+  await expect(panel.getByTestId('assistant-answer').getByText(MADE)).toBeVisible();
   await expect(panel.getByTestId('assistant-operations').getByRole('listitem')).toHaveText([
     'Created the Viz Brick Sales Bars', 'Created the Input Brick Count Field', 'Created the Logic Brick count_bars', `Saved the dagboard ${DAGBOARD}`,
   ]);
@@ -126,5 +126,5 @@ test("the assistant's Viz Brick draws in its frame, and its Input Brick's value 
   await page.getByTestId('ask-for-widget-submit').click();
   await expect(page.getByTestId('ask-for-widget')).toHaveCount(0);
   await expect(panel).toContainText('Make a new Viz Brick for this dagboard with create_widget: A pie chart of the counts');
-  await expect(panel.getByText(ANSWER)).toBeVisible();
+  await expect(panel.getByTestId('assistant-answer').getByText(ANSWER)).toBeVisible();
 });

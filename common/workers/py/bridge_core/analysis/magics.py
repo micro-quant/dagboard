@@ -1,6 +1,9 @@
 """IPython's own syntax in a notebook cell, blanked in place so that the rest parses as Python with
 its line numbers unchanged.
 
+- A cell is cleaned up first, as IPython does before it runs one: the indent that all its lines
+  share is removed, and so are the prompts of code pasted from a console, `>>> ` and `... `, or
+  IPython's `In [3]: ` and `...: `.
 - Line magics (`%matplotlib inline`), shell escapes (`!ls`) and help (`df?`, `?df`) become a blank
   line, or `pass` inside a block, as IPython reads them: at the start of a statement, not inside a
   string or brackets. `%time <statement>` keeps its statement, which IPython runs.
@@ -10,13 +13,36 @@ its line numbers unchanged.
   as Python, so only that line is blanked (`%%capture out` binds out). Any other makes the cell
   unsupported, since its body isn't Python that runs.
 - `%pip install` and `!pip install`, and conda's, list the packages they install.
+- A cell of one line that starts with a line magic's name, without the `%`, runs as that magic
+  (IPython's automagic, `pip install seaborn` or `cd data`), unless a name the code binds, a
+  builtin or a keyword has that name, or the line assigns to it (`ls = 3`): `automagic` adds the `%`.
 """
+
+from __future__ import annotations
+
+import keyword
 import re
 import shlex
+from collections.abc import Container
+from typing import Any
 
 # Cell magics whose cell is Python that runs as written
 PYTHON_CELL_MAGICS = {"time", "timeit", "capture"}
 
+# IPython's line magics, and the shell commands it names as aliases, which automagic runs by name
+LINE_MAGICS = {
+    "alias", "alias_magic", "autoawait", "autocall", "automagic", "bookmark", "cat", "cd", "clear", "code_wrap",
+    "colors", "conda", "config", "connect_info", "cp", "debug", "dhist", "dirs", "doctest_mode", "ed", "edit", "env",
+    "gui", "hist", "history", "killbgscripts", "ldir", "less", "lf", "lk", "ll", "load", "load_ext", "loadpy",
+    "logoff", "logon", "logstart", "logstate", "logstop", "ls", "lsmagic", "lx", "macro", "magic", "mamba", "man",
+    "matplotlib", "micromamba", "mkdir", "more", "mv", "notebook", "page", "pastebin", "pdb", "pdef", "pdoc",
+    "pfile", "pinfo", "pinfo2", "pip", "popd", "pprint", "precision", "prun", "psearch", "psource", "pushd", "pwd",
+    "pycat", "pylab", "qtconsole", "quickref", "recall", "rehashx", "reload_ext", "rep", "rerun", "reset",
+    "reset_selective", "rm", "rmdir", "run", "save", "sc", "set_env", "store", "sx", "system", "tb", "time",
+    "timeit", "unalias", "unload_ext", "uv", "who", "who_ls", "whos", "xdel", "xmode",
+}
+# A line's first word, as IPython's automagic reads it, and the rest
+FIRST_WORD = re.compile(r"([\w.*]*)\s*(.*)")
 ASSIGNED = re.compile(r"^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)\s*=\s*([%!])")
 INSTALLERS = {"pip", "pip3", "conda", "mamba", "micromamba"}
 # Options of pip and conda install that take a value, as their own word
@@ -27,6 +53,13 @@ VALUE_OPTIONS = {
 }
 SHELL_OPERATORS = {"&&", "||", ";", "|", ">", ">>", "<", "&"}
 PACKAGE_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?(?=$|[\[<>=!~;@ ])")
+# The indent at a line's start
+INDENT = re.compile(r"[ \t]*")
+# Python's console prompts: a first one, and any one, a continuation's too
+PYTHON_PROMPT = re.compile(r"^>>>(?: |$)")
+PYTHON_PROMPTS = re.compile(r"^(?:>>>|\.\.\.)(?: |$)")
+# IPython's prompts, `In [3]: ` and a continuation's `   ...: `, after vi mode's [nav] or [ins]
+IPYTHON_PROMPTS = re.compile(r"^(?:(?:\[nav\] |\[ins\] )?In \[\d+\]: |\s*\.{3,}: ?)")
 
 
 class Cell:
@@ -34,16 +67,24 @@ class Cell:
     is Python. `magics` lists what was blanked, `packages` what the installs name, and `unsupported`
     names the cell magic that makes the cell unsupported, or is None."""
 
-    def __init__(self, code, magics, packages, unsupported):
+    def __init__(
+        self,
+        code: str,
+        magics: list[dict[str, Any]],
+        packages: list[dict[str, Any]],
+        unsupported: str | None,
+    ):
         self.code = code
         self.magics = magics
         self.packages = packages
         self.unsupported = unsupported
 
 
-def blank(source):
+def blank(source: str) -> Cell:
     """The Cell for a code cell's source."""
-    lines = source.split("\n")
+    lines = clean_up(source.split("\n"))
+    magics: list[dict[str, Any]]
+    packages: list[dict[str, Any]]
     magics, packages = [], []
     start = 0
     while True:
@@ -118,11 +159,35 @@ def blank(source):
     return Cell("\n".join(lines), magics, packages, None)
 
 
-def magic(line, kind, name, text):
+def clean_up(lines: list[str]) -> list[str]:
+    """A cell's lines as IPython cleans them up before it reads its own syntax, one for each: without
+    the indent that all its lines that aren't blank share, then without the prompts of code pasted
+    from Python's console, when its first line has one, or from IPython's, when its first or
+    second line has one. A blank line becomes empty when the indent is removed."""
+    text = [line for line in lines if line.strip()]
+    if not text:
+        return lines
+    shared = INDENT.match(text[0]).group(0)
+    for line in text[1:]:
+        indent = INDENT.match(line).group(0)
+        while not indent.startswith(shared):
+            shared = shared[:-1]
+    if shared:
+        lines = [line[len(shared) :] if line.strip() else "" for line in lines]
+    first = [line for line in lines if line][:2]
+    if PYTHON_PROMPT.match(first[0]):
+        lines = [PYTHON_PROMPTS.sub("", line, count=1) for line in lines]
+    elif any(IPYTHON_PROMPTS.match(line) for line in first):
+        lines = [IPYTHON_PROMPTS.sub("", line, count=1) for line in lines]
+    return lines
+
+
+def magic(line: int, kind: str, name: str, text: str) -> dict[str, Any]:
+    """A magic's entry: its line from 1, its kind, its name and its text as written."""
     return {"line": line, "kind": kind, "name": name, "text": text}
 
 
-def installs(line, command):
+def installs(line: int, command: str) -> list[dict[str, Any]]:
     """The packages that a %pip or %conda magic, or a shell escape running pip or conda, installs:
     `command` is what follows the % or !."""
     try:
@@ -153,20 +218,22 @@ class Scanner:
     """Follows strings, brackets and backslash continuations line by line, to tell whether a line
     starts a statement, which is where IPython reads its own syntax."""
 
-    def __init__(self):
-        self.quote = None  # the open string's quote, ''' or \"\"\" across lines
+    def __init__(self) -> None:
+        self.quote: str | None = None  # the open string's quote, ''' or \"\"\" across lines
         self.depth = 0
         self.continued = False
 
-    def at_statement_start(self):
+    def at_statement_start(self) -> bool:
+        """Whether the next line starts a statement: it isn't inside a string or brackets, or continued."""
         return self.quote is None and self.depth == 0 and not self.continued
 
-    def code_part(self, line):
+    def code_part(self, line: str) -> str:
         """The line up to its comment, for a line that starts a statement."""
         end = self._walk(line, dry=True)
         return line if end is None else line[:end]
 
-    def scan(self, line):
+    def scan(self, line: str) -> None:
+        """Moves past a line, following the strings, brackets and continuations it opens and closes."""
         comment = self._walk(line)
         if self.quote in ("'", '"'):
             # A one-quote string ends at the line's end, unless a backslash continues it
@@ -174,7 +241,7 @@ class Scanner:
                 self.quote = None
         self.continued = self.quote is None and comment is None and line.endswith("\\")
 
-    def _walk(self, line, dry=False):
+    def _walk(self, line: str, dry: bool = False) -> int | None:
         """Moves through the line, and returns where its comment starts, or None."""
         quote, depth = self.quote, self.depth
         i, n, comment = 0, len(line), None
@@ -205,3 +272,19 @@ class Scanner:
         if not dry:
             self.quote, self.depth = quote, depth
         return comment
+
+
+def automagic(source: str, shadowed: Container[str]) -> str:
+    """A code cell's source with a `%` before its line when IPython runs it as a line magic by name:
+    a cell of one line, after any blank ones, whose first word is a line magic, which the rest
+    doesn't assign to, and which isn't a keyword or in `shadowed`, the names that hide a magic."""
+    lines = source.split("\n")
+    text = [n for n, line in enumerate(lines) if line.strip()]
+    if len(text) != 1 or text[0] < len(lines) - 2 or (text[0] == len(lines) - 2 and lines[-1]):
+        return source
+    line = lines[text[0]].strip()
+    word, rest = FIRST_WORD.fullmatch(line).groups()
+    if word not in LINE_MAGICS or rest[:1] in ("=", ",") or keyword.iskeyword(word) or word in shadowed:
+        return source
+    lines[text[0]] = "%" + line
+    return "\n".join(lines)

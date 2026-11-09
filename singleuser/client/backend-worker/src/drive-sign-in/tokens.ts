@@ -8,7 +8,7 @@ import type { DriveSignInConfig } from './request.ts';
 import { scopeOf, type Session } from './session.ts';
 
 /** What a call to the token endpoint needs besides its fields. */
-export interface TokenRequest {
+interface TokenRequest {
   /** Calls the endpoint. */
   fetch: (url: string, init: RequestInit) => Promise<Response>;
   /** The provider's name, as a sentence says it. */

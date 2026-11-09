@@ -58,7 +58,7 @@ export function pinsOf(object: JsonObject | null): Set<string> {
 }
 
 /** A git library's commit that a dagboard pins, with the paths of the bricks of it the dagboard uses. */
-export interface PinnedBricks {
+interface PinnedBricks {
   /** The repo's namespace, in lower case. */
   repo: string;
   commit: string;

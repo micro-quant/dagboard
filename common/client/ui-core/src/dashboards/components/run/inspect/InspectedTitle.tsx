@@ -1,4 +1,4 @@
-import { Group, Stack, Text, Title } from '@mantine/core';
+import { Group, Stack, Text } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
 import type { NodeType } from '@microquant/model/dashboards/types/DashboardWrapper';
 
@@ -15,6 +15,27 @@ const KINDS: Record<NodeType['type'], () => string> = {
   vizWidget: () => t('Chart'),
 };
 
+/**
+ * The name in the drawer's title, styled as a level-4 heading. The drawer wraps its title in a
+ * heading of its own, so the name is plain text there: one heading names the panel.
+ */
+function TitleName({ children }: { children: string }) {
+  return (
+    <Text
+      span
+      display="block"
+      ff="heading"
+      fz="h4"
+      fw="var(--mantine-h4-font-weight)"
+      lh="h4"
+      style={{ wordBreak: 'break-word' }}
+      data-tour="inspect-title"
+    >
+      {children}
+    </Text>
+  );
+}
+
 /** The drawer's title: a box's name and kind, or a wire's two boxes with its Delete */
 export function InspectedTitle({ inspected }: { inspected: Inspected }) {
   // ** global state ** //
@@ -24,9 +45,7 @@ export function InspectedTitle({ inspected }: { inspected: Inspected }) {
     const node = nodesById[inspected.nodeId];
     return (
       <Stack gap={0}>
-        <Title order={4} style={{ wordBreak: 'break-word' }}>
-          {nodeName(node, inspected.nodeId)}
-        </Title>
+        <TitleName>{nodeName(node, inspected.nodeId)}</TitleName>
         {node && (
           <Text size="xs" c="dimmed">
             {KINDS[node.type]()}
@@ -39,9 +58,9 @@ export function InspectedTitle({ inspected }: { inspected: Inspected }) {
   return (
     <Group justify="space-between" wrap="nowrap" align="flex-start" gap="sm">
       <Stack gap={0} miw={0}>
-        <Title order={4} style={{ wordBreak: 'break-word' }}>
+        <TitleName>
           {`${nodeName(nodesById[sourceNodeId], sourceNodeId)} → ${nodeName(nodesById[targetNodeId], targetNodeId)}`}
-        </Title>
+        </TitleName>
         <Text size="xs" c="dimmed">
           {t('Wire')}
         </Text>

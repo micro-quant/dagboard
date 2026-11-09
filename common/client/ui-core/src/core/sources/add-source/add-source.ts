@@ -15,7 +15,7 @@ import { rejectionMessage } from '../../backend/errors.ts';
 import type { LocatedRequest, SourcePlace } from '../source-places.ts';
 
 /** How the source is named: by its URI where it's published, else by the name the user typed, if any. */
-export interface SourceNaming {
+interface SourceNaming {
   /** Published, as a repo is, so the dialog asks for no name. */
   published: boolean;
   /** A local source the user typed a name for. */

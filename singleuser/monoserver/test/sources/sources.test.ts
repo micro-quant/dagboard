@@ -22,6 +22,7 @@ import { ENVIRONMENT, type EnvironmentReleases } from '../../src/environments/wo
 import { createRouter, type RouterOptions } from '../../src/router.ts';
 import { PYODIDE_PYTHON } from '../../src/runtimes.ts';
 import { Sources } from '../../src/sources/index.ts';
+import { TokenNeeded } from '../../src/sources/git-tokens.ts';
 import { ScriptedEngine } from '../../src/assistant/index.ts';
 import { ObjectStore, type DriverStatus } from '../../src/store/index.ts';
 import { brickMeta, fn, t, v, vmJson } from '../engine/builders.ts';
@@ -475,6 +476,22 @@ describe('the sources', () => {
     w.folders.places.get('Rates')!.gone = false;
     expect((await list(later))[1]).toMatchObject({ status: { writable: true } });
   });
+
+  it("list a private repo the app reads only once the window gives the host's token with the token it asks for", async () => {
+    const w = world();
+    w.repos.place('https://github.com/Acme/Rates', { library: 'rates', commit: 'a'.repeat(40) });
+    await add(w.client, { kind: 'git', repo: 'https://github.com/Acme/Rates' });
+    const place = w.repos.places.get('https://github.com/Acme/Rates')!;
+    place.refusal = new TokenNeeded({ host: 'github.com', path: 'Acme/Rates' }, 'github.com/Acme/Rates is a private repo: give your github.com token to read it');
+    expect((await list(w.again()))[1]).toMatchObject({
+      namespace: 'github.com/acme/rates',
+      status: {
+        writable: false, error: 'github.com/Acme/Rates is a private repo: give your github.com token to read it', askToken: { host: 'github.com', to: 'read' },
+      },
+    });
+    delete place.refusal;
+    expect((await list(w.again()))[1]?.status).not.toHaveProperty('askToken');
+  });
 });
 
 describe("the sources' bricks", () => {
@@ -672,6 +689,17 @@ describe("the sources' dagboards", () => {
     expect(await errorOf(w.client.unary(SOURCES_COPY_DAGBOARD, { from: 'rates', id: 'Rates', to: 'workspace' }))).toMatchObject({
       code: Code.ALREADY_EXISTS, message: 'Workspace has data/fx.csv already, with other contents: rename one of them first',
     });
+  });
+
+  it("move to another source with the data file a value names as a brick reads it, with spaces at its ends or Windows' separator", async () => {
+    const w = world();
+    const { rates } = await twoFolders(w);
+    await rates.write({ data: [{ path: 'curve.csv', bytes: encode('t,r\n1,0.1\n') }] });
+    await rates.save({ type: DAGBOARD, id: 'Curve', object: sqrtOf(' data\\curve.csv ') });
+
+    const plan = await w.client.unary(SOURCES_COPY_DAGBOARD, { from: 'rates', id: 'Curve', to: 'workspace', move: true }) as CopyDagboardResponse;
+    expect(plan.data).toEqual([{ path: 'curve.csv', state: 'copy' }]);
+    expect(decode(await w.store.dataFile('curve.csv'))).toBe('t,r\n1,0.1\n');
   });
 
   it('are read-only in a read-only source, which still keeps their snapshots', async () => {

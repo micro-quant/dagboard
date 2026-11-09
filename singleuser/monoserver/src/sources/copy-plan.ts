@@ -6,7 +6,7 @@ import type { JsonObject } from '@bufbuild/protobuf';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { CopiedFile } from '@microquant/contracts/sources';
 import { sameBytes } from '../bytes.ts';
-import { dataPathsIn, namedDataFiles } from '../registry/data-files.ts';
+import { dataPathsIn, namedDataFiles, valueDataPaths } from '../registry/data-files.ts';
 import type { DataFile } from '../store/object-store.ts';
 import type { OpenSource, Sources } from './sources.ts';
 
@@ -37,15 +37,20 @@ export class CopyPlan {
     } catch (err) {
       throw err instanceof RpcError && err.code === Code.NOT_FOUND ? new RpcError(Code.NOT_FOUND, `${this.sources.brickId(source, name)} isn't there`) : err;
     }
-    await this.named(source, `${code(brick.object)}\n${JSON.stringify(brick.object?.metadata ?? null)}`);
+    const metadata = brick.object?.metadata ?? null;
+    await this.named(source, `${code(brick.object)}\n${JSON.stringify(metadata)}`, metadata);
   }
 
-  /** The data files of `source` that `text` names. */
-  async named(source: OpenSource, text: string): Promise<void> {
+  /**
+   * The data files of `source` that `text` names, and that the strings in `values`, such as a
+   * dagboard's, name as a brick's inputs do (valueDataPaths).
+   */
+  async named(source: OpenSource, text: string, values: unknown = null): Promise<void> {
     if (source.namespace === this.target.namespace) {
       return;
     }
-    for (const path of namedDataFiles(new Set(dataPathsIn(text)), await source.store.dataPaths())) {
+    const named = new Set([...dataPathsIn(text), ...valueDataPaths(values)]);
+    for (const path of namedDataFiles(named, await source.store.dataPaths())) {
       if (this.seen.has(path)) {
         continue;
       }

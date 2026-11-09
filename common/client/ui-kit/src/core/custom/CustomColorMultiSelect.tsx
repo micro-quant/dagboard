@@ -1,29 +1,12 @@
-import { t } from '@microquant/model/core/i18n/locale';
-import {
-  useEffect,
-  useRef,
-  useState,
-  type JSX,
-  type ReactNode,
-} from 'react';
-import {
-  ActionIcon,
-  Badge,
-  Box,
-  ColorPicker,
-  Group,
-  Input,
-  Popover,
-  Stack,
-  Tooltip,
-} from '@mantine/core';
+import { useEffect, useRef, useState, type FocusEvent, type JSX, type ReactNode } from 'react';
+import { Box, Input, Popover } from '@mantine/core';
 import { useClickOutside } from '@mantine/hooks';
-import { throttle } from 'lodash-es';
 
-import CustomIcon from './CustomIcon.tsx';
-import { cv } from '../utils/constants.ts';
 import { CustomGroup } from './CustomGroup.tsx';
-import CustomTextInput from './CustomTextInput.tsx';
+import { ColorBadge } from './CustomColorMultiSelect/ColorBadge.tsx';
+import { ColorInputRightSection } from './CustomColorMultiSelect/ColorInputRightSection.tsx';
+import { ColorPickerDropdown } from './CustomColorMultiSelect/ColorPickerDropdown.tsx';
+import { DEFAULT_PICKER_COLOR } from './CustomColorMultiSelect/colors.ts';
 
 interface Props {
   onBlur?: () => void;
@@ -53,16 +36,6 @@ function isUncontrolled(props: Props): props is UncontrolledProps {
   return 'defaultValue' in props;
 }
 
-function generateRandomRGBA(): string {
-  const red = Math.floor(Math.random() * 256);
-  const green = Math.floor(Math.random() * 256);
-  const blue = Math.floor(Math.random() * 256);
-
-  return `rgba(${red}, ${green}, ${blue}, 1)`;
-}
-
-const DEFAULT_PICKER_COLOR = `rgba(62, 129, 133, 1)`;
-
 export function CustomColorMultiSelect(props: ControlledProps): JSX.Element;
 export function CustomColorMultiSelect(props: UncontrolledProps): JSX.Element;
 export function CustomColorMultiSelect(
@@ -91,6 +64,10 @@ export function CustomColorMultiSelect(
     DEFAULT_PICKER_COLOR
   );
   const ref = useClickOutside(() => handleClosePopover());
+  // The swatches and the plus button, which the focus goes back to as the picker closes
+  const field = useRef<HTMLDivElement>(null);
+  // The swatch the picker was open on, by its place, or the plus button, while the picker closes
+  const refocus = useRef<number | 'add' | null>(null);
 
   // ** local vars ** //
   const values = isControlled(props) ? props.value : uncontrolledValue;
@@ -112,6 +89,7 @@ export function CustomColorMultiSelect(
   };
 
   const handleClosePopover = () => {
+    if (popoverOpen) refocus.current = colorToEditIdx ?? 'add';
     setPopoverOpen(false);
     setColorToEditIdx(undefined);
   };
@@ -160,6 +138,34 @@ export function CustomColorMultiSelect(
     setter(newColors);
   };
 
+  // The picker's button that closed it goes with it: the focus goes back to the swatch at the
+  // place edited, or to the last one where it was deleted, or to the plus button, else the last
+  // swatch, as an add can leave no room for another. Only while the focus is in the closing picker
+  // or lost, not after a click elsewhere took it.
+  useEffect(() => {
+    const at = refocus.current;
+    if (popoverOpen || at === null) return;
+    refocus.current = null;
+    const active = document.activeElement;
+    if (active && active !== document.body && !ref.current?.contains(active)) return;
+    const swatches = [
+      ...(field.current?.querySelectorAll<HTMLElement>('[data-color-swatch]') ?? []),
+    ];
+    const plus = field.current?.querySelector<HTMLElement>('[data-add-color]');
+    const target =
+      at === 'add'
+        ? (plus ?? swatches[swatches.length - 1])
+        : (swatches[Math.min(at, swatches.length - 1)] ?? plus);
+    target?.focus();
+  });
+
+  // A Mantine dialog around the field closes on Escape from a listener on the window, ahead of
+  // the picker's, unless the key's target carries data-mantine-stop-propagation: each control in
+  // the picker carries it as it takes the focus, so Escape closes the picker only
+  const markStopsEscape = (event: FocusEvent<HTMLDivElement>) => {
+    event.target.setAttribute('data-mantine-stop-propagation', 'true');
+  };
+
   const handleAddNewColor = () => {
     if (readOnly) return;
 
@@ -182,7 +188,15 @@ export function CustomColorMultiSelect(
       })}
       labelElement="div"
     >
-      <Popover opened={popoverOpen} position="bottom-start" trapFocus>
+      <Popover
+        opened={popoverOpen}
+        // Escape closes the picker, with the list as it was
+        onChange={(opened) => {
+          if (!opened) handleClosePopover();
+        }}
+        position="bottom-start"
+        trapFocus
+      >
         <Popover.Target>
           <Input<'div'>
             component="div"
@@ -211,6 +225,7 @@ export function CustomColorMultiSelect(
             {...(dataAutofocus ? { 'data-autofocus': true } : {})}
           >
             <CustomGroup
+              ref={field}
               align="center"
               wrap="nowrap"
               justify="space-between"
@@ -241,7 +256,7 @@ export function CustomColorMultiSelect(
             </CustomGroup>
           </Input>
         </Popover.Target>
-        <Popover.Dropdown>
+        <Popover.Dropdown onFocus={markStopsEscape}>
           <Box ref={ref}>
             <ColorPickerDropdown
               pickerColor={pickerColor || ''}
@@ -262,247 +277,3 @@ export function CustomColorMultiSelect(
     </Input.Wrapper>
   );
 }
-
-const ColorInputRightSection = ({
-  handleAddNewColor,
-  canAddNewColor,
-}: {
-  handleAddNewColor: () => void;
-  canAddNewColor: boolean;
-}) => {
-  return canAddNewColor ? (
-    <ActionIcon onClick={handleAddNewColor} aria-label={t('Add new color')}>
-      <CustomIcon icon="tabler:plus" size="sm" />
-    </ActionIcon>
-  ) : null;
-};
-
-// matches hex, rgb, and rgba colors
-const VALID_COLOR_REGEX =
-  '#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})|rgb\\(\\s*(1?[0-9]{1,2}|2[0-4][0-9]|25[0-5])\\s*,\\s*(1?[0-9]{1,2}|2[0-4][0-9]|25[0-5])\\s*,\\s*(1?[0-9]{1,2}|2[0-4][0-9]|25[0-5])\\s*\\)|rgba\\(\\s*(1?[0-9]{1,2}|2[0-4][0-9]|25[0-5])\\s*,\\s*(1?[0-9]{1,2}|2[0-4][0-9]|25[0-5])\\s*,\\s*(1?[0-9]{1,2}|2[0-4][0-9]|25[0-5])\\s*,\\s*(0|0?\\.\\d+|1(\\.0)?)\\s*\\)';
-
-const isValidColor = (color: string): boolean => {
-  return new RegExp(VALID_COLOR_REGEX).test(color);
-};
-
-const ColorPickerDropdown = ({
-  pickerColor,
-  setPickerColor,
-  handleAddColor,
-  handleRemoveColor,
-  handleEditColor,
-  handleMoveColor,
-  setColorToEditIdx,
-  valuesLength,
-  colorToEditIdx,
-  editOrNew,
-  canRemoveColor,
-}: {
-  pickerColor: string;
-  setPickerColor: (color: string) => void;
-  handleAddColor: (color: string) => void;
-  handleRemoveColor: (color: string) => void;
-  handleEditColor: (color: string) => void;
-  handleMoveColor: (from: number, to: number) => void;
-  setColorToEditIdx: (idx: number) => void;
-  colorToEditIdx: number | undefined;
-  valuesLength: number;
-  editOrNew: 'edit' | 'new';
-  canRemoveColor: boolean;
-}) => {
-  // ** local state ** //
-  const [colorTextInput, setColorTextInput] = useState<string>(pickerColor);
-  const throttledSetPickerColor = useRef(
-    throttle((color: string) => setPickerColor(color), 150)
-  );
-
-  // ** handlers ** //
-  const validateTextInput = () => {
-    if (isValidColor(colorTextInput)) {
-      setPickerColor(colorTextInput);
-    } else {
-      setColorTextInput(pickerColor);
-    }
-  };
-
-  // ** effects ** //
-  useEffect(() => {
-    setColorTextInput(pickerColor);
-  }, [pickerColor]);
-
-  return (
-    <Stack align="center">
-      <ColorPicker
-        onChange={(color) => throttledSetPickerColor.current(color)}
-        value={pickerColor}
-        format="rgba"
-      />
-
-      <CustomTextInput
-        key={pickerColor}
-        value={colorTextInput}
-        onChange={(e) => setColorTextInput(e.target.value)}
-        onBlur={validateTextInput}
-      />
-
-      <Group wrap="nowrap" justify="space-between" w="100%">
-        <Group>
-          <Tooltip label={t('Random Color')}>
-            <ActionIcon
-              onClick={() => setPickerColor(generateRandomRGBA())}
-              aria-label={t('Random Color')}
-            >
-              <CustomIcon icon="tabler:arrows-random" />
-            </ActionIcon>
-          </Tooltip>
-
-          {colorToEditIdx !== undefined && (
-            <Tooltip label={t('Move Color Left')}>
-              <ActionIcon
-                disabled={colorToEditIdx === 0}
-                onClick={() => {
-                  if (colorToEditIdx !== undefined) {
-                    handleMoveColor(colorToEditIdx, colorToEditIdx - 1);
-                    setColorToEditIdx(colorToEditIdx - 1);
-                  }
-                }}
-                aria-label={t('Move Color Left')}
-              >
-                <CustomIcon icon="tabler:arrow-left" />
-              </ActionIcon>
-            </Tooltip>
-          )}
-
-          {colorToEditIdx !== undefined && (
-            <Tooltip label={t('Move Color Right')}>
-              <ActionIcon
-                disabled={colorToEditIdx === valuesLength - 1}
-                onClick={() => {
-                  if (colorToEditIdx !== undefined) {
-                    handleMoveColor(colorToEditIdx, colorToEditIdx + 1);
-                    setColorToEditIdx(colorToEditIdx + 1);
-                  }
-                }}
-                aria-label={t('Move Color Right')}
-              >
-                <CustomIcon icon="tabler:arrow-right" />
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </Group>
-        <Group>
-          {canRemoveColor && (
-            <Tooltip label={t('Delete Color')}>
-              <ActionIcon
-                onClick={() => {
-                  if (pickerColor && canRemoveColor) {
-                    handleRemoveColor(pickerColor);
-                  }
-                }}
-                aria-label={t('Delete Color')}
-              >
-                <CustomIcon icon="tabler:trash" />
-              </ActionIcon>
-            </Tooltip>
-          )}
-
-          {editOrNew === 'new' ? (
-            <Tooltip label={t('Add Color')}>
-              <ActionIcon
-                onClick={() => {
-                  if (pickerColor) {
-                    handleAddColor(pickerColor);
-                  }
-                }}
-                aria-label={t('Add Color')}
-              >
-                <CustomIcon icon="tabler:device-floppy" />
-              </ActionIcon>
-            </Tooltip>
-          ) : (
-            <Tooltip label={t('Edit Color')}>
-              <ActionIcon
-                onClick={() => {
-                  if (pickerColor) {
-                    handleEditColor(pickerColor);
-                  }
-                }}
-                aria-label={t('Edit Color')}
-              >
-                <CustomIcon icon="tabler:device-floppy" />
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </Group>
-      </Group>
-    </Stack>
-  );
-};
-
-const ColorBadge = ({
-  color,
-  colorToEdit,
-  index,
-  readOnly,
-  setPickerColor,
-  setPopoverOpen,
-  setEditOrNew,
-  setColorToEditIdx,
-}: {
-  color: string;
-  colorToEdit: string | undefined;
-  index: number;
-  readOnly: boolean;
-  setPickerColor: (color: string) => void;
-  setPopoverOpen: (isOpen: boolean) => void;
-  setEditOrNew: (editOrNew: 'edit' | 'new') => void;
-  setColorToEditIdx: (idx: number) => void;
-}) => {
-  return (
-    <Badge
-      onClick={() => {
-        if (readOnly) return;
-
-        setPickerColor(color);
-        setPopoverOpen(true);
-        setEditOrNew('edit');
-        setColorToEditIdx(index);
-      }}
-      sx={(theme, u) => {
-        return {
-          outline: color === colorToEdit ? `2px solid ${cv.primary}` : 'none',
-          outlineOffset: '2px',
-          display: 'flex',
-          justifyContent: 'center',
-          background: color,
-          width: '30px',
-          [u.dark]: {
-            color: theme.colors.dark[0],
-            border: `0.0625rem solid ${theme.colors.dark[3]}`,
-          },
-          [u.light]: {
-            color: theme.black,
-            border: `0.0625rem solid ${theme.colors.gray[4]}`,
-          },
-          height: '22px',
-          fontSize: '0.75rem',
-          textOverflow: 'ellipsis',
-          whiteSpace: 'nowrap',
-          fontWeight: 300,
-          lineHeight: 1.55,
-          textTransform: 'none',
-          borderRadius: `${theme.radius.sm}!important`,
-          padding: 0,
-          cursor: readOnly ? undefined : 'pointer',
-          pointerEvents: 'auto',
-
-          paddingLeft: 'calc(0.75rem / 1.5)',
-          '& .mantine-Badge-rightSection': {
-            display: 'flex',
-            alignItems: 'center',
-          },
-        };
-      }}
-    />
-  );
-};

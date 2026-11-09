@@ -5,7 +5,7 @@
 // your data, which clears everything this browser keeps for the app; and Restore factory settings,
 // which clears the settings only (browser-data.ts), both asking first and reloading the app; and
 // microQuant's privacy policy, the site's page of it, which loads in this tab.
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Anchor, Stack, Switch, Text } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
 import { useBackend } from '@microquant/ui-core/core/backend/BackendProvider.tsx';
@@ -19,16 +19,24 @@ import { clearOnReload } from './browser-data.ts';
 import { SENDS_ERROR_REPORTS, setErrorReports, useErrorReports } from './error-reports.ts';
 import { legalPage } from './legal.ts';
 
-/** One of the data's actions: its label, its line where it needs one, its button, and what it says after. */
+// Over the Settings dialog, whose z-index is 202, so that each confirmation shows above it
+const OVER_SETTINGS = 203;
+
+/**
+ * One of the data's actions: its label, its line where it needs one, its button, and what it says
+ * after. It's a group named by its label, so that a screen reader names the action with its button,
+ * whose own word, such as Delete, doesn't say what it acts on.
+ */
 function DataAction({ label, text, button, children }: { label: string; text?: string; button: ReactNode; children?: ReactNode }) {
+  const id = useId();
   return (
     <SettingsGroup>
-      <Stack gap={4} align="flex-start">
-        <Text size="sm" fw={500}>
+      <Stack gap={4} align="flex-start" role="group" aria-labelledby={`${id}-label`} aria-describedby={text === undefined ? undefined : `${id}-text`}>
+        <Text id={`${id}-label`} size="sm" fw={500}>
           {label}
         </Text>
         {text !== undefined && (
-          <Text size="xs" c="dimmed">
+          <Text id={`${id}-text`} size="xs" c="dimmed">
             {text}
           </Text>
         )}
@@ -55,6 +63,7 @@ function PrivacySettingsForm() {
         color: 'red',
       },
       confirmBtn: { label: t('Delete'), color: 'red', icon: 'tabler:trash' },
+      zIndex: OVER_SETTINGS,
     });
 
   const confirmRestore = () =>
@@ -68,6 +77,7 @@ function PrivacySettingsForm() {
         })(),
       alert: { text: t('The settings go back to their defaults. The workspace, its storage and sources, and the AI key stay as they are.') },
       confirmBtn: { label: t('Restore'), icon: 'tabler:restore' },
+      zIndex: OVER_SETTINGS,
     });
 
   return (
@@ -91,7 +101,7 @@ function PrivacySettingsForm() {
           }
         >
           {exporting?.failed !== undefined && (
-            <Text size="xs" c="red" data-testid="export-failed">
+            <Text size="xs" c="red" role="alert" data-testid="export-failed">
               {t("Couldn't export the workspace: {error}", { error: exporting.failed })}
             </Text>
           )}

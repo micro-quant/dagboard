@@ -1,6 +1,11 @@
 """The modules code may import, by the runtime's lock or the files' own, and the checks of what an
 import reaches: the network, the browser or the system, or a module that isn't available."""
+
+from __future__ import annotations
+
 import ast
+from collections.abc import Iterable, Mapping
+from typing import Any, Self
 
 from bridge_core.scan.nodes import argument
 from bridge_core.scan.vocabulary import BROWSER_MODULES, NETWORK_MODULES, SYSTEM_MODULES
@@ -14,18 +19,19 @@ UNLISTED = "the runtime's lock doesn't list"
 class Available(frozenset):
     """The top-level modules that code may import, with why one that isn't among them is a finding."""
 
-    def __new__(cls, names, why):
+    def __new__(cls, names: Iterable[str], why: str) -> Self:
+        """The modules `names`, which a finding for another module explains with `why`."""
         available = super().__new__(cls, names)
         available.why = why
         return available
 
 
-def lock_modules(lock):
+def lock_modules(lock: Mapping[str, Any]) -> list[str]:
     """The top-level modules that a Pyodide lock's packages give, by their `imports`, sorted."""
     return sorted({name for package in lock.get("packages", {}).values() for name in package.get("imports", [])})
 
 
-def local_modules(paths):
+def local_modules(paths: Iterable[str]) -> set[str]:
     """The top-level modules that files give, by their paths: a/b.py gives a, and src/a/b.py gives a too."""
     found = set()
     for path in paths:
@@ -40,7 +46,7 @@ def local_modules(paths):
     return found
 
 
-def matching(name, table):
+def matching(name: str, table: Mapping[str, str]) -> str | None:
     """The entry of `table` that module `name` is, or is under, or None."""
     parts = name.split(".")
     for i in range(len(parts), 0, -1):
@@ -54,7 +60,7 @@ class ImportsMixin:
     """Code's import checks. It reads Code's available modules, follows a module name's literal
     with NamesMixin's literal, and adds its findings with Code's add."""
 
-    def check_import(self, node):
+    def check_import(self, node: ast.Import | ast.ImportFrom) -> None:
         """An import statement: what it imports, by full name, as imported() checks it. A relative
         import is the files' own."""
         if isinstance(node, ast.ImportFrom):
@@ -65,7 +71,7 @@ class ImportsMixin:
             names = [alias.name for alias in node.names]
             self.imported(names, names, node)
 
-    def imported(self, names, modules, node):
+    def imported(self, names: Iterable[str], modules: Iterable[str], node: ast.stmt | ast.expr) -> None:
         """The findings for importing `names`, modules or what they hold, by full name: once per rule
         and module matched, and once per top-level module of `modules` that isn't available."""
         seen = set()
@@ -81,7 +87,7 @@ class ImportsMixin:
             if top not in self.available:
                 self.add("unlisted-import", top, node, f"Imports {top}, which {self.available.why}")
 
-    def check_dynamic_import(self, name, node):
+    def check_dynamic_import(self, name: str, node: ast.Call) -> None:
         """__import__ or importlib.import_module: on a literal, the import it makes, and otherwise
         a finding, since the scan can't tell what it imports."""
         module_name = self.literal(argument(node, 0, {"name"}))

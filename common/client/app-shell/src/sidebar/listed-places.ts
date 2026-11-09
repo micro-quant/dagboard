@@ -23,10 +23,11 @@ const dagboardsIn = (org: string, bucket: string) => favoriteDashboardKey(org, b
  */
 export function listedPlaces(scope: Scope, sources: readonly Source[] | undefined): ListedPlaces {
   const { org, rootOrg, privateBucket } = scope;
-  // The buckets of the sources that the app can't read now, which the lists leave out
+  // The buckets of the sources that the app can't read now, which the lists leave out: a default
+  // source's libraries' too, whose bricks are `<library>/<module.path>`, such as the samples' R library's
   const unread = (sources ?? [])
     .filter((source) => source.status.error !== undefined)
-    .map((source) => (source.namespace === BROWSER_NAMESPACE ? BROWSER_BUCKET : source.namespace));
+    .flatMap((source) => [source.namespace === BROWSER_NAMESPACE ? BROWSER_BUCKET : source.namespace, ...(source.libraries ?? [])]);
   // A brick's id names its bucket alone, as a source's and the private bucket's do, or after its org
   const brickIn = (id: string, bucket: string) => id.startsWith(`${bucket}/`) || id.startsWith(`${rootOrg}.${bucket}/`);
   return {

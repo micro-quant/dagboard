@@ -79,6 +79,21 @@ export function leaveAppThen(leave: () => void) {
   }, false);
 }
 
+/** Whether a page has unsaved changes, which it warns about before the user leaves it. */
+export function hasUnsavedChanges(): boolean {
+  return WARNINGS.size > 0;
+}
+
+/**
+ * Runs `leave`, which leaves the app for another document, once the user has chosen to discard
+ * the unsaved changes in a prompt of the app's own, other than the one `leaveAppThen` asks, so that
+ * the browser's own "Leave site?" doesn't ask again as the document unloads.
+ */
+export function leaveAppDiscarding(leave: () => void) {
+  leavingAgreed = true;
+  leave();
+}
+
 // Every other way off the page asks too: a router link, such as the sidebar's, the browser's Back
 // and Forward, or a navigation in code. Only a change of page asks: a change of the page's
 // search, such as its tab or layout, or a history entry of its own, such as the graph's, is the

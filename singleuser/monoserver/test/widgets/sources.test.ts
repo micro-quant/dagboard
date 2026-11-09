@@ -161,6 +161,19 @@ describe('the publishers packages may come from', () => {
     expect(await later.listPublishers()).toEqual([ACME, bot]);
   });
 
+  it('change one at a time, so changes made at once all stay', async () => {
+    const { sources } = setup();
+    await sources.addPublisher({ channel: 'npm', publisher: '@gone' });
+    await Promise.all([
+      sources.add({ kind: 'npm', url: NPM_REGISTRY }),
+      sources.addPublisher({ channel: 'npm', publisher: '@acme' }),
+      sources.removePublisher({ channel: 'npm', publisher: '@gone' }),
+      sources.addPublisher({ channel: 'npm', publisher: 'acme-bot' }),
+    ]);
+    expect(await sources.list()).toEqual([NPM]);
+    expect((await sources.listPublishers()).map(({ publisher }) => publisher)).toEqual(['@acme', 'acme-bot']);
+  });
+
   it("refuse one npm doesn't spell so, or of another channel", async () => {
     const { sources } = setup();
     for (const publisher of ['', '@', 'acme corp', '@acme/candlestick', '-acme', 'a'.repeat(215)]) {

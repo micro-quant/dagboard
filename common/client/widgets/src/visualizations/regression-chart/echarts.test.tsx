@@ -126,6 +126,17 @@ describe('regressionOption', () => {
     expect(untitled.series[1]!.showSymbol).toBe(true);
   });
 
+  it("describes what it plots against what to screen readers, without ECharts' raw points", () => {
+    const option = regressionOption(regressions, true, {}, LOOK) as unknown as {
+      aria: { enabled: boolean; label: { description: string } };
+    };
+    expect(option.aria.enabled).toBe(true);
+    expect(option.aria.label.description).toBe(
+      'Regression chart of rhr against sleep. 2 points, sleep from 6 to 8, rhr from 50 to 60.' +
+        ' The regression line runs from 58 at 6 to 52 at 8.'
+    );
+  });
+
   it('draws only the points without an estimated Y, each named by its X id when there are several', () => {
     // Points colored by group: each group's X values are a series of their own, against one Y
     const groups = [
@@ -260,6 +271,41 @@ describe('the Regression Chart on ECharts', () => {
         button.getAttribute('aria-label')
       )
     ).toEqual(['Show rhr', 'Show Linear Regression']);
+  });
+
+  it('draws an empty chart, which says it has no data, for a Y with no rows or no values', () => {
+    const noRows = Y.map((column) => ({ ...column, values: [] })) as TableType;
+    const noValues = Y.map((column) =>
+      column.isIndex ? column : { ...column, values: column.values.map(() => 'NaN') }
+    ) as TableType;
+    for (const y of [noRows, noValues]) {
+      act(() =>
+        root.render(
+          <MantineProvider>
+            <ReportLayoutProvider value>
+              <RegressionChartWidget
+                label=""
+                disabled={false}
+                required={false}
+                inputs={{ X, Y: y, 'Estimated Y': ESTIMATE }}
+                settings={
+                  {
+                    Config: '{}',
+                    CSS: '',
+                    'Display Errorbars': true,
+                  } as RegressionChartVizWidgetProps['settings']
+                }
+                outputs={{} as RegressionChartVizWidgetProps['outputs']}
+                onWidgetUpdate={() => {}}
+              />
+            </ReportLayoutProvider>
+          </MantineProvider>
+        )
+      );
+      expect(
+        container.querySelector('[_echarts_instance_]')!.getAttribute('aria-label')
+      ).toBe('Regression chart with no data.');
+    }
   });
 
   it('has no legend for a lone series of points, which its axes name', () => {

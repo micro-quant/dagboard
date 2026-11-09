@@ -27,9 +27,10 @@ import { CanvasRenderer, SVGRenderer } from 'echarts/renderers';
 import { neutralOn, useChartLook } from '../../shared/chart-theme.ts';
 import EChart from '../../shared/custom/EChart.tsx';
 import { colorBarBound, formatChartNumber } from '../../shared/utils/chart-utils.ts';
+import { describeHeatmap } from '../../shared/utils/chart-description.ts';
 import { baseOption, formatTime } from '../../shared/utils/echarts-option.ts';
 import { colorAxisOf } from '../../shared/utils/highcharts-config.ts';
-import { evenColors } from '../heatmap/echarts.tsx';
+import { evenColors, showsColorBar } from '../heatmap/echarts.tsx';
 import type { TimeseriesHeatmapVizWidgetProps } from './config.ts';
 
 use([
@@ -113,8 +114,21 @@ export function timeseriesHeatmapOption(
     (values.length ? values.reduce((most, v) => Math.max(most, v)) : 1);
   const { legend: _legend, ...base } = baseOption();
   const monthOf = (day: number) => localMoment(new Date(day)).month();
+  // Each day and time of day with no value is a blank cell
+  const blanks = Math.max(0, days.length * categories.length - cells.length);
   return {
     ...base,
+    // Not ECharts' own, which reads each cell as its day's timestamp and its indexes
+    aria: {
+      enabled: true,
+      label: {
+        description: describeHeatmap({
+          rows: categories,
+          columns: days.map((day) => formatTime(day, '{d} {MMM}, {yyyy}')),
+          values: [...values, ...Array<undefined>(blanks).fill(undefined)],
+        }),
+      },
+    },
     grid: { left: 8, right: 16, top: 8, bottom: 56, containLabel: true },
     tooltip: {
       // The tooltip is HTML, and the symbol is the data's
@@ -135,6 +149,8 @@ export function timeseriesHeatmapOption(
     yAxis: { type: 'category', data: categories, inverse: true },
     visualMap: {
       type: 'continuous',
+      // Not without values, where its bounds would be made up, unless the Config gives them
+      show: showsColorBar(values, axis),
       min,
       max,
       calculable: false,

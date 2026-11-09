@@ -22,6 +22,7 @@ import {
   NEW_PAGE_ID,
 } from '@microquant/ui-kit/core/utils/constants.ts';
 
+import { useBusyFocus } from '../../../core/hooks/useBusyFocus.ts';
 import { useWherePicker } from '../../../core/layouts/main-layout/save-pickers.ts';
 import type { SavePicker } from '../../../core/layouts/main-layout/ShellSlots.tsx';
 import { useScope } from '../../../core/tenant/TenantProvider.tsx';
@@ -96,6 +97,9 @@ export function SaveDashboardForm({
   const [taken, setTaken] = useState<string>();
   // While it saves, which waits for the bricks still running
   const [saving, setSaving] = useState(false);
+  // Where the name is taken, or the save fails, the dialog stays, and Save or Replace it takes back
+  // the focus
+  const buttonsRef = useBusyFocus<HTMLDivElement>(checking || saving);
 
   // local vars
   const privateOrgAndBucket = `${scope.rootOrg}.${scope.privateBucket}`;
@@ -297,7 +301,7 @@ export function SaveDashboardForm({
           )}
         </Stack>
 
-        <Group justify="flex-end" mt="md">
+        <Group ref={buttonsRef} justify="flex-end" mt="md">
           <CustomButton
             color="gray"
             leftSection={<CustomIcon icon={CANCEL_ICON} />}

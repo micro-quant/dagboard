@@ -11,7 +11,7 @@ import { AI_PROVIDERS } from '@microquant/contracts/assistant';
 import { openSettings as openSettingsAt } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { AI_APPS_PART, AI_PART_KEY } from '../src/ai-settings.tsx';
-import { click, eventually, find, openApp, openSettingsFromSidebar, typeInto, type OpenApp } from './app.tsx';
+import { blurWhenDisabled, click, eventually, find, openApp, openSettingsFromSidebar, press, typeInto, type OpenApp } from './app.tsx';
 
 const KEY = 'sk-ant-api03-link-ai-test-key-0123456789';
 // Where backend-worker keeps it
@@ -224,6 +224,36 @@ describe('the Set up AI dialog', () => {
     expect(dialog.isConnected).toBe(true);
   });
 
+  it('gives Save, and the key field that Enter saved from, back the focus that the browser took from them where saving fails', async () => {
+    const { app, dialog } = await openDialog();
+    let fail = () => {};
+    vi.spyOn(app.backend.assistantKey!, 'set').mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = () => reject(new Error('No storage'));
+        }),
+    );
+    const { field, button } = within(dialog);
+    await typeInto(field('Anthropic API key'), KEY);
+    const blurred = blurWhenDisabled();
+
+    const save = button('Save')!;
+    await press(save);
+    await eventually(() => expect(blurred()).toBe(1));
+    await act(async () => fail());
+    await find('[role="alert"]', 'Something went wrong. Try again.');
+    await eventually(() => expect(document.activeElement).toBe(save));
+
+    // Enter in the key's field submits the form, which disables the field while it saves
+    const key = field('Anthropic API key');
+    act(() => key.focus());
+    await act(async () => key.form!.requestSubmit());
+    await eventually(() => expect(blurred()).toBe(2));
+    await act(async () => fail());
+    await find('[role="alert"]', 'Something went wrong. Try again.');
+    await eventually(() => expect(document.activeElement).toBe(key));
+  });
+
   it("takes its buttons' labels, as Go opens it, and the other one closes it", async () => {
     await openHome();
     const onDismiss = vi.fn();
@@ -321,6 +351,24 @@ describe('Settings → AI', () => {
     // Closing Settings leaves no dialog, once its transitions end
     await click(await find('.mantine-Modal-close'));
     await eventually(() => expect(dialogs()).toEqual([]));
+  });
+
+  it("says Saved. and Key removed. in a status region that's in the form before each change, so that screen readers read them", async () => {
+    await openHome();
+    const part = await openSettings();
+    const { field, button } = within(part);
+    const region = part.querySelector<HTMLElement>('[data-testid="ai-outcome"]')!;
+    expect(region.getAttribute('role')).toBe('status');
+    expect(region.textContent).toBe('');
+
+    await typeInto(field('Anthropic API key'), KEY);
+    await click(button('Save')!);
+    await eventually(() => expect(region.textContent).toBe('Saved.'));
+    expect(region.isConnected).toBe(true);
+
+    await click(button('Remove key')!);
+    await eventually(() => expect(region.textContent).toBe('Key removed.'));
+    expect(region.isConnected).toBe(true);
   });
 
   it('shows one part at a time, in two tabs, the last one picked first, with no hosted connector in a build without accounts', async () => {

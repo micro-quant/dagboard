@@ -13,7 +13,7 @@
     "properties": {
       "name": {
         "type": "string",
-        "description": "Unique, short function name using only letters, numbers, underscores or hyphens. Don't include a path prefix."
+        "description": "A short name that none of the user's bricks has: letters, digits and underscores, starting with a letter or an underscore, such as moving_average, and dots for folders, such as math.square. No hyphens, spaces or path prefix."
       },
       "code": {
         "type": "string",

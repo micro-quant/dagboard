@@ -1,5 +1,5 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { memo } from 'react';
+import { memo, useRef } from 'react';
 import { ActionIcon, Menu, Text } from '@mantine/core';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import {
@@ -13,6 +13,7 @@ import {
 
 import useLayoutStore from '../../core/hooks/useLayoutStore.ts';
 import { useShellSlotsIfAny } from '../../core/layouts/main-layout/ShellSlots.tsx';
+import { focusTargetOnItem } from '../../core/utils/menu-focus.ts';
 import { useNewFunctionWidget } from './node/function/useNewFunctionWidget.tsx';
 import { useNewInputWidget } from './node/input-widget/useNewInputWidget.tsx';
 import { useNewVizWidget } from './node/viz-widget/useNewVizWidget.tsx';
@@ -224,6 +225,8 @@ function AddMenu({
 }) {
   // ** global state ** //
   const add = useAddWidget();
+  // The +, which the picker an item opens gives the focus back to
+  const plusRef = useRef<HTMLButtonElement>(null);
 
   return (
     <Menu
@@ -235,6 +238,7 @@ function AddMenu({
     >
       <Menu.Target>
         <ActionIcon
+          ref={plusRef}
           variant="filled"
           color={cv.primary}
           size="xl"
@@ -252,7 +256,10 @@ function AddMenu({
           <CustomIcon icon={ADD_ICON} />
         </ActionIcon>
       </Menu.Target>
-      <Menu.Dropdown data-tour="dagboard-add-menu">
+      <Menu.Dropdown
+        data-tour="dagboard-add-menu"
+        onClickCapture={focusTargetOnItem(plusRef)}
+      >
         <AddMenuItems
           onAdd={(kind) =>
             add(

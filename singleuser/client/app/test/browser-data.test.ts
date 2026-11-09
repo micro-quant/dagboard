@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // What Settings → Privacy's Delete your data and Restore factory settings clear on the next load:
-// nothing unless asked; the settings in local and session storage but the AI key and the
-// account's sign-in; or everything, the databases, the caches but the release's, the private
+// nothing unless asked; the settings in local and session storage but the AI key with its vendor,
+// the git hosts' tokens, the drives' sign-ins and the account's sign-in; or everything, the databases, the caches but the release's, the private
 // files and both storages; and, while another tab keeps a database open, that it's blocked and
 // asks again on the next load.
 import { IDBFactory } from 'fake-indexeddb';
@@ -98,12 +98,51 @@ describe('clearing what Settings → Privacy asked', () => {
     expect(parts.storage.names).toEqual(['workspace', 'results.bin']);
   });
 
+  it("keeps another vendor's AI key that vendor's, with its id and settings, so it never reads as the default vendor's", async () => {
+    const parts = browser();
+    const key = { 'microquant.assistant.key': 'sk-proj-test', 'microquant.assistant.key-vendor': 'openai', 'microquant.assistant.key-id': 'id-1' };
+    const settings = '{"vendor":"openai","model":"gpt-5.5","remember":true}';
+    for (const [item, value] of Object.entries(key)) {
+      localStorage.setItem(item, value);
+      sessionStorage.setItem(item, value);
+    }
+    localStorage.setItem('microquant.assistant.settings', settings);
+    localStorage.setItem('microquant.home', '{"startPage":"recent"}');
+    localStorage.setItem(CLEAR_KEY, 'settings');
+
+    expect(await clearAsked(parts, 50)).toBe('cleared');
+    expect(Object.fromEntries(Object.entries(localStorage))).toEqual({ ...key, 'microquant.assistant.settings': settings });
+    expect(Object.fromEntries(Object.entries(sessionStorage))).toEqual(key);
+  });
+
+  it("keeps the git hosts' and the private sources' tokens, their Remember and the drives' sign-ins, which the storage and sources need", async () => {
+    const parts = browser();
+    const kept = {
+      'microquant.git.github.token': 'ghp-test',
+      'microquant.git.https://git.example.com.token': 'server-test',
+      'microquant.git.settings': '{"github":{"remember":true},"https://git.example.com":{"remember":true}}',
+      'microquant.git.sources': '{"github/me/private":"ghp-source"}',
+      'microquant.drive.google': '{"token":"drive-test"}',
+    };
+    for (const [item, value] of Object.entries(kept)) {
+      localStorage.setItem(item, value);
+    }
+    sessionStorage.setItem('microquant.git.github.token', 'ghp-test');
+    localStorage.setItem('microquant.home', '{"startPage":"recent"}');
+    localStorage.setItem(CLEAR_KEY, 'settings');
+
+    expect(await clearAsked(parts, 50)).toBe('cleared');
+    expect(Object.fromEntries(Object.entries(localStorage))).toEqual(kept);
+    expect(Object.keys(sessionStorage)).toEqual(['microquant.git.github.token']);
+  });
+
   it("deletes everything: the databases, the caches but the release's, the private files and both storages, the AI key with them", async () => {
     const parts = browser();
     await database(parts.indexedDB, 'workspace');
     await database(parts.indexedDB, 'workspace-device');
     localStorage.setItem('microquant.home', '{"startPage":"recent"}');
     sessionStorage.setItem('microquant.assistant.key', 'sk-test');
+    localStorage.setItem('microquant.git.github.token', 'ghp-test');
     localStorage.setItem(CLEAR_KEY, 'everything');
 
     expect(await clearAsked(parts, 50)).toBe('cleared');

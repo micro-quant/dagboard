@@ -2,6 +2,7 @@ import React, { forwardRef, type ReactNode } from 'react';
 import {
   Button,
   createPolymorphicComponent,
+  VisuallyHidden,
   type ButtonProps,
 } from '@mantine/core';
 import { useViewportSize } from '@mantine/hooks';
@@ -53,6 +54,10 @@ const CustomButton = forwardRef<HTMLButtonElement, CustomButtonProps>(
         {...rest}
       >
         {leftIcon || leftSection || rightSection}
+        {/* The text it no longer shows stays its name, for a screen reader */}
+        {children != null && children !== '' && (
+          <VisuallyHidden>{children}</VisuallyHidden>
+        )}
       </Button>
     ) : (
       <Button

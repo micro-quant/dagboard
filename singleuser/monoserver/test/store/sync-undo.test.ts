@@ -337,3 +337,55 @@ describe("Storage's Sync with undo", () => {
     listening.abort();
   });
 });
+
+describe('Undo last sync with a repo whose last commit failed', () => {
+  // A tab with the sample kept in a GitHub repo that then lost its dagboards and bricks, and the
+  // review its next sync stopped at
+  async function stopped(): Promise<{ a: Tab; host: FakeGitHub; repo: StorageRepo; review: unknown }> {
+    const host = new FakeGitHub({ clock: clock.ms });
+    const a = tab(device(), clock, { repos: host.repos() as Repos });
+    await sample(a);
+    const repo = host.repo('ada/dagboards');
+    await a.useRepo(repo);
+    clock.tick();
+    await host.commit(repo, 'Remove files elsewhere', Object.fromEntries(host.paths(repo).filter((path) => CONTENT.test(path)).map((path) => [path, null])));
+    clock.tick();
+    const review = (await a.driver.sync())?.review;
+    expect(review).toBeDefined();
+    return { a, host, repo, review };
+  }
+
+  const refused = () => new Response(JSON.stringify({ message: 'Update is not a fast forward' }), { status: 422 });
+
+  it("brings back what the confirmed sync deleted, from the copies committed before the browser's changed", async () => {
+    const { a, host, repo } = await stopped();
+    // The host takes the commit of the copies, and refuses to move the branch for the sync's last one
+    let moves = 0;
+    host.fail = (request) => (request.method === 'PATCH' && ++moves === 2 ? refused() : undefined);
+
+    await expect(a.driver.sync({ confirm: true })).rejects.toBeInstanceOf(RpcError);
+
+    host.fail = undefined;
+    expect(await dagboards(a)).toEqual([]);
+    expect(host.paths(repo)).toEqual(expect.arrayContaining([expect.stringMatching(/^conflicts\/[^/]+\/dagboards\/D1\.dgb$/)]));
+    const status = await a.driver.status();
+    expect(status).not.toHaveProperty('review');
+    expect(status).toMatchObject({ undo: { deleted: DELETED, replaced: [] } });
+    clock.tick();
+
+    await a.driver.sync({ undo: true });
+
+    expect(await kept(a)).toEqual(SAMPLE);
+    expect(host.paths(repo)).toEqual(expect.arrayContaining(['dagboards/D1.dgb', 'dagboards/D2.dgb', 'workspace/double.py']));
+  });
+
+  it('leaves the browser as it was where the commit of the copies fails', async () => {
+    const { a, host, review } = await stopped();
+    host.fail = (request) => (request.method === 'PATCH' ? refused() : undefined);
+
+    await expect(a.driver.sync({ confirm: true })).rejects.toBeInstanceOf(RpcError);
+
+    expect(await kept(a)).toEqual(SAMPLE);
+    expect(await a.driver.status()).toMatchObject({ review });
+  });
+});

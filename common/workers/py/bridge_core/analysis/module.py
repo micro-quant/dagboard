@@ -7,12 +7,16 @@
 - **Top level.** Any other module has its top-level functions and classes for steps, each the runs of
   statements between them, and its `if __name__ == "__main__":` block.
 """
+
+from __future__ import annotations
+
 import ast
 import hashlib
 import io
 import json
 import re
 import tokenize
+from typing import Any
 
 from bridge_core.analysis import notebook
 
@@ -33,7 +37,18 @@ class Part:
     """A step of a module: its id and kind, its first and last lines in the file, and its code, which
     starts on line `first` of the file. `cell` says it's a # %% cell, which runs as a notebook's does."""
 
-    def __init__(self, id, kind, start, end, first, code, cell, heading=None, tags=None):
+    def __init__(
+        self,
+        id: str,
+        kind: str,
+        start: int,
+        end: int,
+        first: int,
+        code: str,
+        cell: bool,
+        heading: str | None = None,
+        tags: list[str] | None = None,
+    ):
         self.id = id
         self.kind = kind
         self.start = start
@@ -45,7 +60,7 @@ class Part:
         self.tags = tags or []
 
 
-def read(filename, data):
+def read(filename: str, data: bytes) -> tuple[dict[str, Any], str]:
     """The module's source description and its text, with every line break a newline. Raises
     ModuleError for a file that isn't text in the encoding it declares, UTF-8 by default, or that
     is over notebook.MAX_SIZE."""
@@ -67,11 +82,12 @@ def read(filename, data):
     return source, text.replace("\r\n", "\n").replace("\r", "\n")
 
 
-def cells(lines):
+def cells(lines: list[str]) -> list[Part] | None:
     """The module's # %% cells as parts, or None when it has none."""
     markers = [i for i, line in enumerate(lines) if MARKER.match(line)]
     if not markers:
         return None
+    heading: str | None
     parts, heading = [], None
     preamble = lines[: markers[0]]
     if any(line.strip() and not line.lstrip().startswith("#") for line in preamble):
@@ -89,7 +105,7 @@ def cells(lines):
     return parts
 
 
-def last_line(lines, start, stop):
+def last_line(lines: list[str], start: int, stop: int) -> int:
     """The last line from 1 of lines[start:stop] that isn't blank, or start when they all are."""
     for i in range(stop - 1, start - 1, -1):
         if lines[i].strip():
@@ -97,7 +113,7 @@ def last_line(lines, start, stop):
     return start
 
 
-def marker(rest):
+def marker(rest: str) -> tuple[str, str | None, list[str]]:
     """A cell marker's kind, title and tags, from the text after its %%: `# %% Title [markdown] tags=["a"]`."""
     kind, words, tags = "code", [], []
     decoder = json.JSONDecoder()
@@ -127,23 +143,25 @@ def marker(rest):
     return kind, " ".join(words) or None, tags
 
 
-def uncomment(lines):
+def uncomment(lines: list[str]) -> str:
     """A Markdown cell's text, which Jupytext writes as comments."""
     return "\n".join(line[2:] if line.startswith("# ") else line[1:] if line.startswith("#") else line for line in lines)
 
 
-def top_level(tree, lines):
+def top_level(tree: ast.Module, lines: list[str]) -> list[Part]:
     """A parsed module's steps as parts: its top-level functions and classes, each run of statements
     between them, and its main block."""
+    run: list[tuple[int, int | None]]
+    counts: dict[str, int]
     parts, run, counts = [], [], {}
 
-    def add(id, start, end):
+    def add(id: str, start: int, end: int) -> None:
         counts[id] = counts.get(id, 0) + 1
         if counts[id] > 1:
             id = f"{id}-{counts[id]}"
         parts.append(Part(id, "code", start, end, start, "\n".join(lines[start - 1 : end]), False))
 
-    def flush():
+    def flush() -> None:
         if run:
             start, end = run[0][0], run[-1][1]
             add(f"lines-{start}-{end}", start, end)
@@ -166,13 +184,13 @@ def top_level(tree, lines):
     return parts
 
 
-def whole(lines):
+def whole(lines: list[str]) -> Part:
     """The whole module as one step, when it doesn't parse."""
     end = last_line(lines, 0, len(lines))
     return Part("module", "code", 1, max(end, 1), 1, "\n".join(lines), False)
 
 
-def is_main(statement):
+def is_main(statement: ast.stmt) -> bool:
     """Whether a statement is `if __name__ == "__main__":`."""
     if not isinstance(statement, ast.If):
         return False

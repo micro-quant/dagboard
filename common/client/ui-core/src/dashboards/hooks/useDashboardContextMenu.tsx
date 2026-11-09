@@ -14,6 +14,7 @@ import { useContextMenu } from 'mantine-contextmenu';
 import useLayoutStore from '../../core/hooks/useLayoutStore.ts';
 import { useShellSlotsIfAny } from '../../core/layouts/main-layout/ShellSlots.tsx';
 import useReportModeControls from '../components/print-mode/hooks/useReportModeControls.ts';
+import { useEditOffered } from '../edit-mode/edit-offered.ts';
 import { useNewFunctionWidget } from '../edit-mode/node/function/useNewFunctionWidget.tsx';
 import { useNewInputWidget } from '../edit-mode/node/input-widget/useNewInputWidget.tsx';
 import { useNewVizWidget } from '../edit-mode/node/viz-widget/useNewVizWidget.tsx';
@@ -54,6 +55,19 @@ export type ContextMenuOption =
     }
   | { key: string; id: 'divider'; condition: boolean };
 
+/**
+ * A field that takes text, whose own menu, the browser's, has Cut, Copy, Paste and the spelling's
+ * suggestions, which the dagboard's would hide
+ */
+function isTextField(element: EventTarget | null): boolean {
+  return (
+    element instanceof HTMLTextAreaElement ||
+    (element instanceof HTMLElement && element.isContentEditable) ||
+    (element instanceof HTMLInputElement &&
+      !['button', 'checkbox', 'radio', 'submit', 'reset'].includes(element.type))
+  );
+}
+
 const useDashboardContextMenu = (additionalOptions?: ContextMenuOption[]) => {
   // ** global state ** //
   const { classes } = useStyles();
@@ -63,6 +77,7 @@ const useDashboardContextMenu = (additionalOptions?: ContextMenuOption[]) => {
 
   const { showContextMenu } = useContextMenu();
   const viewOnly = useViewOnly();
+  const editOffered = useEditOffered();
 
   const openDagboardSettings = useDagboardSettings();
   const openNewInputWidget = useNewInputWidget();
@@ -99,7 +114,8 @@ const useDashboardContextMenu = (additionalOptions?: ContextMenuOption[]) => {
           exitReportMode();
           setDashboardEditMode('layout');
         },
-        condition: isViewMode || isReportMode,
+        // Not on a phone, where a long-press turned edit mode on by accident
+        condition: editOffered && (isViewMode || isReportMode),
       },
       {
         key: 'view-dashboard',
@@ -169,6 +185,7 @@ const useDashboardContextMenu = (additionalOptions?: ContextMenuOption[]) => {
       },
     ],
     [
+      editOffered,
       isGraphMode,
       isLayoutMode,
       isViewMode,
@@ -211,11 +228,13 @@ const useDashboardContextMenu = (additionalOptions?: ContextMenuOption[]) => {
     });
     // Only for a right-click or long-press on the element itself: React bubbles one in a drawer,
     // a modal or a popover rendered under it, such as the run details, through the tree though it
-    // isn't inside it in the page, and there the browser's own menu shows
+    // isn't inside it in the page, and there the browser's own menu shows. In a text field, such
+    // as an Input Brick's, the browser's own menu shows too
     return (event: React.MouseEvent) => {
       if (
-        event.target instanceof Node &&
-        !event.currentTarget.contains(event.target)
+        (event.target instanceof Node &&
+          !event.currentTarget.contains(event.target)) ||
+        isTextField(event.target)
       ) {
         return;
       }

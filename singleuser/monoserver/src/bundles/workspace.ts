@@ -39,7 +39,7 @@ import { SourceUpdates } from './workspace/updates.ts';
 
 export { DAGBOARD, SNAPSHOT };
 export type { LockOptions } from './workspace/export.ts';
-export { any, PUSHES, SETTINGS_ID, stored, withBrowserStyles, withLibrary, type ImportOptions, type WorkspaceBundlesOptions } from './workspace/context.ts';
+export { any, PUSHES, SETTINGS_ID, stored, withBrowserStyles, withLibrary, type WorkspaceBundlesOptions } from './workspace/context.ts';
 
 export class WorkspaceBundles {
   private readonly ctx: BundlesContext;
@@ -105,12 +105,13 @@ export class WorkspaceBundles {
   }
 
   /**
-   * Keeps the commits of `pins` the workspace doesn't keep yet, from the pack `read` reads, as the
-   * folder the workspace is kept in carries them: each object checked against its SHA-1,
-   * as an import checks them, with a pin the user trusts. Answers why each commit it can't keep
-   * is refused, by commit.
+   * Keeps the commits of `pins` the workspace doesn't keep yet, as the place the workspace is kept
+   * in gives them, with a pin the user trusts: those with their trees from the pack `read` reads,
+   * each object checked against its SHA-1, as an import checks them, and a repo's commit without
+   * one by its pin alone, fetched from its repo when it's opened. Answers why each commit it can't
+   * keep is refused, by commit.
    */
-  keepPinned(pins: readonly (PinnedCommit & { tree: string })[], read: () => Promise<Uint8Array | undefined>): Promise<Map<string, string>> {
+  keepPinned(pins: readonly PinnedCommit[], read: () => Promise<{ pack: Uint8Array; path: string } | undefined>): Promise<Map<string, string>> {
     return this.imports.keepPinned(pins, read);
   }
 

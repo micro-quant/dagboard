@@ -49,7 +49,7 @@ export {
 } from './sources/errors.ts';
 export {
   BROWSER_BUCKET, BROWSER_NAMESPACE, SOURCE_KINDS, type AddableSourceKind, type BuiltInSource, type ListSourcesRequest, type ListSourcesResponse,
-  type Source, type SourceAccess, type SourceKind, type SourceSample, type SourceStatus,
+  type Source, type SourceAccess, type SourceKind, type SourceSample, type SourceStatus, type SourceTokenAsk,
 } from './sources/source.ts';
 export {
   archiveName, DEFAULT_SOURCES_FETCHES, DEFAULT_SOURCES_FORMAT, parseDefaultSources, type DefaultSourceArchives, type DefaultSourceEntry,
@@ -62,6 +62,7 @@ export type {
   ApplyEnvironmentRequest, CheckEnvironmentRequest, DagboardCheck, EnvironmentCheck, EnvironmentDifference, EnvironmentNeed,
   EnvironmentStatus,
 } from './sources/environment.ts';
+export { compareEnvironmentReleases } from './repo-layout/environment.ts';
 export type { CopiedFile, CopyDagboardRequest, CopyDagboardResponse, PinnedBrick } from './sources/copy.ts';
 export type {
   ApplyUpdateRequest, OutOfSyncDagboard, ReviewUpdateRequest, SourceFileChange, SourceUpdateReview,

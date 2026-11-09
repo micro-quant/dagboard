@@ -21,78 +21,33 @@
 // AI client's frame, where the client is the assistant, there's no prompt. On the
 // welcome, the empty prompt types out suggestions (home/Suggestions.tsx), whose ↵, Tab
 // or Enter puts the one shown in the prompt, focused with the caret at the end, to edit or send.
-import { t } from '@microquant/model/core/i18n/locale';
-import { useEffect, useRef, useState, type ClipboardEvent, type CSSProperties, type DragEvent, type KeyboardEvent } from 'react';
-import { flushSync } from 'react-dom';
-import { ActionIcon, FileButton, Group, Paper, Pill, Text, Textarea, Tooltip, useMantineTheme } from '@mantine/core';
+//
+// Its parts are in prompt/ beside it: what it holds (store.ts), Go's build (useBuildDagboard.ts),
+// Go itself with the hand-off's text (useSend.ts), the files and repo it takes (useAddFiles.ts),
+// and the +, the chips, the line under it, Go and the text area's views.
+import { Group, Paper } from '@mantine/core';
 import { CODE_IMPORT_LIMITS } from '@microquant/api-core';
-import type { AiVendor } from '@microquant/contracts/assistant';
-import { useAskAssistant, useConvertInAssistant, useHasAssistant } from '@microquant/ui-core/core/ai-assistant/hooks/useAskAssistant.ts';
+import { useHasAssistant } from '@microquant/ui-core/core/ai-assistant/hooks/useAskAssistant.ts';
 import { useBackend } from '@microquant/ui-core/core/backend/BackendProvider.tsx';
-import {
-  convertibleOf, isRepoUrl, pickedOf, problemOfFiles, repoLabel, useVendorName, vendorLine,
-} from '@microquant/ui-core/core/code-import/conversion.ts';
-import { useShellSlotsIfAny } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
-import { useScope } from '@microquant/ui-core/core/tenant/TenantProvider.tsx';
+import { problemOfFiles, useVendorName } from '@microquant/ui-core/core/code-import/conversion.ts';
 import { isSubmitEnter } from '@microquant/ui-core/core/utils/keyboard.ts';
-import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
-import { NEW_PAGE_ID } from '@microquant/ui-kit/core/utils/constants.ts';
-import { useNavigate } from '@tanstack/react-router';
-import { create } from 'zustand';
-import { Suggestions } from './home/Suggestions.tsx';
-import { openLinkAiDialog, useAiLinked } from './link-ai.tsx';
-import { useOpenBeside } from './page-links.ts';
+import { useRef, useState, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
+import { useAiLinked } from './link-ai.tsx';
+import { AddFileButton } from './prompt/AddFileButton.tsx';
+import { FileChips } from './prompt/FileChips.tsx';
+import { FilesLine } from './prompt/FilesLine.tsx';
+import { GoButton } from './prompt/GoButton.tsx';
+import { PromptField } from './prompt/PromptField.tsx';
+import { usePromptText } from './prompt/store.ts';
+import { useAddFiles } from './prompt/useAddFiles.ts';
+import { useSend } from './prompt/useSend.ts';
 
-/**
- * What the prompt holds, its text, its files and a repo's URL, kept while the user goes elsewhere
- * first, such as to the samples, and whether the dagboard.ai site handed it off, with the provider
- * picked there, until the prompt shows it.
- */
-export const usePromptText = create<{
-  text: string;
-  setText: (text: string) => void;
-  files: File[];
-  setFiles: (files: File[]) => void;
-  /** A public GitHub repo's URL, or a folder's, to convert; empty for none. */
-  repo: string;
-  setRepo: (repo: string) => void;
-  handedOff?: { vendor?: AiVendor };
-}>((set) => ({
-  text: '',
-  setText: (text) => set({ text }),
-  files: [],
-  setFiles: (files) => set({ files }),
-  repo: '',
-  setRepo: (repo) => set({ repo }),
-}));
-
-const question = () => t('What do you want to dagboard?');
-
-/** What the assistant's panel says under the question while no AI is linked. */
-const waiting = () => t('Ready to build this. Link an AI first, and I’ll start.');
-
-/** Link AI's labels when the prompt opens it. */
-const linkFirstLabels = () => ({ title: t('Set up AI to start building'), action: t('Start building'), dismiss: t('Explore samples first') });
+export { usePromptText } from './prompt/store.ts';
+export { useBuildDagboard } from './prompt/useBuildDagboard.ts';
 
 /** The large prompt's shadow, soft and wide, in the ink. */
 const LARGE_SHADOW = '0 1px 2px rgba(16, 33, 42, 0.04), 0 24px 60px -28px rgba(16, 33, 42, 0.28)';
-
-/**
- * Go's build: the new dagboard, a draft until it's saved, then the assistant's panel open on the
- * question, which it asks once an AI is linked. The panel focuses its input as it asks. Make's
- * Dagboard builds the same way.
- */
-export function useBuildDagboard(): (question: string) => Promise<void> {
-  const askAssistant = useAskAssistant();
-  const navigate = useNavigate();
-  const scope = useScope();
-  const { track } = useShellSlotsIfAny();
-  return async (question) => {
-    track?.('Prompt sent', {});
-    await navigate({ to: scope.links.dashboard(undefined, scope.privateBucket, NEW_PAGE_ID) });
-    askAssistant(question, waiting());
-  };
-}
 
 interface PromptProps {
   /** Large on the first visit, and one line once the workspace has a dagboard. */
@@ -103,38 +58,25 @@ interface PromptProps {
 
 export function Prompt({ size, suggestions }: PromptProps) {
   const { text, setText, files, setFiles, repo, setRepo } = usePromptText();
-  const openDraft = useBuildDagboard();
-  const convertInAssistant = useConvertInAssistant();
   const { codeImport } = useBackend();
   const limits = codeImport?.limits ?? CODE_IMPORT_LIMITS;
   // Whether a repo's URL converts, as the monoserver's conversion reads repos
   const repos = codeImport?.convertRepo !== undefined;
   const vendor = useVendorName();
-  const navigate = useNavigate();
-  const scope = useScope();
   const linked = useAiLinked();
   const hasAssistant = useHasAssistant();
-  const { track, home } = useShellSlotsIfAny();
-  // Go is the primary button, in the color the appearance gives primary buttons
-  const { components, primaryColor } = useMantineTheme();
-  const goColor: string = components.Button?.defaultProps?.color ?? primaryColor;
   // The frame shows the focus, in place of the text area's outline, and files dragged over it
   const [focused, setFocused] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  // A folder dropped with the files, which the prompt leaves out, by its name, until files are added again
-  const [folder, setFolder] = useState<string | undefined>(undefined);
+  const { dragging, folder, setFolder, addFiles, onPaste, onDragOver, onDragLeave, onDrop } = useAddFiles({ files, setFiles, setRepo, repos });
   // The suggestion shown, which stays still while the text area has the focus
   const [shown, setShown] = useState(0);
-  const [fieldFocused, setFieldFocused] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
-  const resetPick = useRef<() => void>(null);
   const large = size === 'large';
   // Why the conversion wouldn't take the files, or the repo, if it wouldn't
   const problem = problemOfFiles(files, limits, repo);
   const converts = files.length > 0 || repo !== '';
   // Something to send, which Go takes while the AI's status is read too, and sends once it is
   const sendable = (text.trim() !== '' || converts) && problem === undefined;
-  const ready = sendable && linked !== undefined;
   // The suggestion shown, while the prompt is empty, which is the placeholder too
   const suggestion = large && text === '' && !converts ? suggestions?.[shown] : undefined;
 
@@ -145,23 +87,6 @@ export function Prompt({ size, suggestions }: PromptProps) {
     field.current?.setSelectionRange(it.length, it.length);
   };
 
-  const start = (question: string) => {
-    setText('');
-    void openDraft(question);
-  };
-
-  // The new dagboard, then the assistant's panel open on the conversion of the files, or of the
-  // repo with the files as its data, with the text as its prompt, which it runs once an AI is linked
-  const openConversion = async (question: string) => {
-    const convertible = convertibleOf(repo !== '' ? { code: null, repo, data: files, prompt: question } : pickedOf(files, question, limits));
-    if (convertible === undefined) {
-      return;
-    }
-    track?.('Prompt sent', {});
-    await navigate({ to: scope.links.dashboard(undefined, scope.privateBucket, NEW_PAGE_ID) });
-    convertInAssistant(convertible, waiting());
-  };
-
   const clear = () => {
     setFolder(undefined);
     setText('');
@@ -169,73 +94,7 @@ export function Prompt({ size, suggestions }: PromptProps) {
     setRepo('');
   };
 
-  const openBeside = useOpenBeside();
-  const exploreSamples = () => openBeside(home?.samples?.gallery ?? { to: '/samples' });
-
-  // The hand-off's: Link AI over the home, whose Start building opens the draft
-  const linkFirst = (question: string, vendor?: AiVendor) =>
-    openLinkAiDialog({ ...linkFirstLabels(), vendor, onLinked: () => start(question), onDismiss: exploreSamples });
-
-  const go = () => {
-    const question = text.trim();
-    // Until the AI's status is read, Go waits
-    if (!ready || linked === undefined) {
-      return;
-    }
-    if (converts) {
-      // As with the text alone: Link AI over the draft, and the prompt starts empty once linked
-      void openConversion(question).then(() => {
-        if (linked.linked) {
-          clear();
-        } else {
-          openLinkAiDialog({ ...linkFirstLabels(), onLinked: clear, onDismiss: exploreSamples });
-        }
-      });
-      return;
-    }
-    if (linked.linked) {
-      start(question);
-      return;
-    }
-    // The draft first, then Link AI over it. Linking starts the build, as the panel asks the
-    // question once an AI is linked, and the prompt starts empty next time.
-    void openDraft(question).then(() => openLinkAiDialog({ ...linkFirstLabels(), onLinked: () => setText(''), onDismiss: exploreSamples }));
-  };
-
-  // A Go or an Enter before the AI's status is read, as on a first visit, whose home shows before
-  // the monoserver's worker has read it, sends once it's read, unless the prompt changed meanwhile
-  const sendOnStatus = useRef(false);
-  useEffect(() => {
-    sendOnStatus.current = false;
-  }, [text, files, repo]);
-  useEffect(() => {
-    if (linked !== undefined && sendOnStatus.current) {
-      sendOnStatus.current = false;
-      go();
-    }
-    // Only the status decides when: go is new at each render
-  }, [linked]);
-
-  const send = () => {
-    sendOnStatus.current = sendable && linked === undefined;
-    go();
-  };
-
-  // Text from a hand-off, once the AI's status is read. The store's, rather than this render's, so
-  // StrictMode's second run finds it taken
-  useEffect(() => {
-    const { text: question, handedOff } = usePromptText.getState();
-    if (handedOff === undefined || linked === undefined) {
-      return;
-    }
-    usePromptText.setState({ handedOff: undefined });
-    if (linked.linked) {
-      field.current?.focus();
-    } else {
-      linkFirst(question.trim(), handedOff.vendor);
-    }
-    // Only the status decides when: linkFirst is new at each render
-  }, [linked]);
+  const send = useSend({ text, setText, files, repo, limits, linked, sendable, converts, field, clear });
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // As an editor's ghost text, and Enter as the suggestion's ↵ says, which a second Enter sends
@@ -251,177 +110,24 @@ export function Prompt({ size, suggestions }: PromptProps) {
     }
   };
 
-  // Each file once, by its name: one added again takes the earlier one's place
-  const addFiles = (added: File[], folders: File[] = []) => {
-    setFolder(folders[0]?.name);
-    const names = new Set(added.map(({ name }) => name));
-    setFiles([...files.filter(({ name }) => !names.has(name)), ...added]);
-  };
-
-  // A repo's URL alone, pasted or dropped, is the repo to convert, in place of the one before
-  const takeRepo = (url: string, event: { preventDefault: () => void }): boolean => {
-    if (!repos || !isRepoUrl(url)) {
-      return false;
-    }
-    event.preventDefault();
-    setRepo(url.trim());
-    return true;
-  };
-
-  const onPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => takeRepo(event.clipboardData.getData('text/plain'), event);
-
-  const onDragOver = (event: DragEvent) => {
-    const { types } = event.dataTransfer;
-    if (!types.includes('Files') && !(repos && types.includes('text/uri-list'))) {
-      return;
-    }
-    event.preventDefault();
-    setDragging(true);
-  };
-
-  const onDrop = (event: DragEvent) => {
-    setDragging(false);
-    if (event.dataTransfer.files.length === 0) {
-      // A link's URL, the first of the list. Any other link goes in the text where it's dropped
-      // on the text area, as text does, and nowhere else, since the browser would open it in the tab
-      const url = event.dataTransfer.getData('text/uri-list').split(/\r?\n/).find((line) => line !== '' && !line.startsWith('#')) ?? '';
-      if (!takeRepo(url, event) && !(event.target instanceof HTMLTextAreaElement)) {
-        event.preventDefault();
-      }
-      return;
-    }
-    event.preventDefault();
-    // A folder comes as a file the browser can't read, which the list's entries tell apart
-    const items = [...(event.dataTransfer.items ?? [])].filter(({ kind }) => kind === 'file');
-    const isFolder = (index: number) => items[index]?.webkitGetAsEntry?.()?.isDirectory === true;
-    const dropped = [...event.dataTransfer.files];
-    addFiles(
-      dropped.filter((_, index) => !isFolder(index)),
-      dropped.filter((_, index) => isFolder(index))
-    );
-  };
-
-  const add = (
-    <FileButton
-      multiple
-      resetRef={resetPick}
-      onChange={(picked) => {
-        addFiles(picked);
-        resetPick.current?.();
-      }}
-    >
-      {(props) => (
-        <Tooltip label={t('Add a notebook, code, a workbook, a CSV file or the data the code reads')}>
-          <ActionIcon {...props} variant="transparent" color="gray" size={40} aria-label={t('Add a file')}>
-            <CustomIconWrapper icon="tabler:plus" size="md" />
-          </ActionIcon>
-        </Tooltip>
-      )}
-    </FileButton>
-  );
-  const chips = converts && (
-    <Pill.Group gap={6} px={large ? 6 : 4} data-testid="prompt-files">
-      {repo !== '' && (
-        <Pill
-          size="md"
-          withRemoveButton
-          onRemove={() => setRepo('')}
-          removeButtonProps={{ 'aria-label': t('Remove {name}', { name: repoLabel(repo) }) }}
-          ff="monospace"
-          data-testid="prompt-repo"
-        >
-          {repoLabel(repo)}
-        </Pill>
-      )}
-      {files.map((file) => (
-        <Pill
-          key={file.name}
-          size="md"
-          withRemoveButton
-          onRemove={() => setFiles(files.filter((it) => it !== file))}
-          removeButtonProps={{ 'aria-label': t('Remove {name}', { name: file.name }) }}
-          ff="monospace"
-        >
-          {file.name}
-        </Pill>
-      ))}
-    </Pill.Group>
-  );
-  // Why the conversion wouldn't take the files, or that a folder dropped was left out, else what the
-  // AI vendor gets of them, under the prompt, which the welcome's gap already spaces
-  const lineGap = large ? 0 : 8;
-  const alert = problem ?? (folder === undefined ? undefined : t('{name} is a folder: add the files in it.', { name: folder }));
-  const filesLine =
-    alert !== undefined ? (
-      <Text size="sm" c="red" role="alert" px={4} mt={lineGap}>
-        {alert}
-      </Text>
-    ) : (
-      converts && (
-        <Text size="xs" c="dimmed" px={4} mt={lineGap} data-testid="prompt-vendor">
-          {vendorLine(vendor, repo === '' ? pickedOf(files, '', limits).code?.name : undefined)}
-        </Text>
-      )
-    );
-  // Grey until there's something to send
-  const goButton = (
-    <ActionIcon
-      variant="filled"
-      color={goColor}
-      size={large ? 44 : 36}
-      radius={large ? 12 : 10}
-      aria-label={t('Go')}
-      disabled={!sendable}
-      onClick={send}
-    >
-      <CustomIconWrapper icon="tabler:arrow-up" size={large ? 'md' : 'sm'} />
-    </ActionIcon>
-  );
-  // Mantine's own padding for a textarea of the size, here so the suggestions' layer has it too
-  const textStyle: CSSProperties = { fontSize: large ? 17.5 : 15, lineHeight: 1.5, paddingInline: 6, paddingBlock: large ? 9.5 : 7 };
-  const textarea = (
-    <Textarea
-      ref={field}
-      aria-label={question()}
-      placeholder={suggestions?.[shown] ?? t('Describe a new dagboard')}
-      variant="unstyled"
-      autosize
-      minRows={large ? 3 : 1}
-      maxRows={large ? 10 : 6}
-      size={large ? 'lg' : 'md'}
-      value={text}
-      onChange={(event) => setText(event.currentTarget.value)}
+  const add = <AddFileButton onAdd={addFiles} />;
+  const chips = <FileChips files={files} setFiles={setFiles} repo={repo} setRepo={setRepo} large={large} field={field} />;
+  const goButton = <GoButton large={large} disabled={!sendable} onClick={send} />;
+  const input = (
+    <PromptField
+      field={field}
+      large={large}
+      text={text}
+      setText={setText}
+      suggestions={suggestions}
+      shown={shown}
+      setShown={setShown}
+      suggestion={suggestion}
+      onUse={() => suggestion !== undefined && takeSuggestion(suggestion)}
       onKeyDown={onKeyDown}
       onPaste={onPaste}
-      onFocus={() => setFieldFocused(true)}
-      onBlur={() => setFieldFocused(false)}
-      flex={1}
-      styles={{
-        input: {
-          outline: 'none',
-          border: 0,
-          ...textStyle,
-          // The suggestion's layer shows it in place of the placeholder, which says it to assistive technology
-          ...(suggestion !== undefined && ({ '--input-placeholder-color': 'transparent' } as CSSProperties)),
-        },
-      }}
     />
   );
-  const input =
-    large && suggestions !== undefined ? (
-      <Suggestions
-        suggestion={suggestion}
-        all={suggestions}
-        still={fieldFocused}
-        onDone={() => setShown((shown + 1) % suggestions.length)}
-        onUse={() => suggestion !== undefined && takeSuggestion(suggestion)}
-        textStyle={textStyle}
-      >
-        {textarea}
-      </Suggestions>
-    ) : (
-      textarea
-    );
 
   const frame = {
     w: '100%',
@@ -430,7 +136,7 @@ export function Prompt({ size, suggestions }: PromptProps) {
     onFocus: () => setFocused(true),
     onBlur: () => setFocused(false),
     onDragOver,
-    onDragLeave: () => setDragging(false),
+    onDragLeave,
     onDrop,
   };
 
@@ -458,7 +164,7 @@ export function Prompt({ size, suggestions }: PromptProps) {
           {chips}
         </Paper>
       )}
-      {filesLine}
+      <FilesLine problem={problem} folder={folder} files={files} repo={repo} limits={limits} vendor={vendor} large={large} />
     </>
   );
 }

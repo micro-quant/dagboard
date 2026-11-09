@@ -191,7 +191,8 @@ class FramedHost implements WindowWorker {
   private readonly options: FramedHostsOptions;
   private files?: MessagePort;
   private stopped = false;
-  private failed = false;
+  // Why it failed, once it has
+  private failed?: string;
 
   constructor(id: number, frame: Promise<Frame>, options: FramedHostsOptions) {
     this.id = id;
@@ -249,6 +250,16 @@ class FramedHost implements WindowWorker {
 
   addEventListener(_type: 'error', listener: (event: Event) => void): void {
     this.errors.add(listener);
+    // A host the window prestarted can fail before the pool takes it and listens: it's told then,
+    // or the pool would wait for its Start for good
+    const failed = this.failed;
+    if (failed !== undefined) {
+      queueMicrotask(() => {
+        if (!this.stopped) {
+          listener(errorEvent(failed));
+        }
+      });
+    }
   }
 
   /** The frame says the host has loaded Pyodide. */
@@ -258,10 +269,12 @@ class FramedHost implements WindowWorker {
 
   /** The host stopped by itself, or never started. */
   fail(message: string): void {
-    if (!this.stopped && !this.failed) {
-      this.failed = true;
+    if (!this.stopped && this.failed === undefined) {
+      this.failed = message;
       console.error(`A Pyodide host in the frame stopped: ${message}`);
-      this.errors.forEach((listener) => listener(Object.assign(new Event('error'), { message })));
+      this.errors.forEach((listener) => listener(errorEvent(message)));
     }
   }
 }
+
+const errorEvent = (message: string): Event => Object.assign(new Event('error'), { message });

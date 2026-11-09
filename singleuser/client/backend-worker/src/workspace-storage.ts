@@ -55,7 +55,7 @@ export interface StorageManagerLike {
 export interface PickedFolder {
   readonly kind: 'directory';
   readonly name: string;
-  requestPermission?(descriptor: { mode: 'readwrite' }): Promise<PermissionState>;
+  requestPermission?(descriptor: { mode: 'read' | 'readwrite' }): Promise<PermissionState>;
 }
 
 /** The window's folder picker, showDirectoryPicker: for the workspace's folder, to read and write, or for a source's, to read. */

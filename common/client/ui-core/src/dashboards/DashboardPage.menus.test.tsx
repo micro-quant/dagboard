@@ -7,8 +7,10 @@ import {
   button,
   click,
   container,
+  graph,
   isDirty,
   openPage,
+  showView,
   waitForPage,
 } from './DashboardPage.testing.tsx';
 import { act } from 'react';
@@ -18,6 +20,7 @@ import settingsAndLayouts from '@microquant/model/dashboards/utils/converters/da
 import { afterEach, describe, expect, it } from 'vitest';
 
 import useLayoutStore from '../core/hooks/useLayoutStore.ts';
+import { addLabel } from './edit-mode/AddMenu.tsx';
 
 describe("a dagboard's ⋯ menus", () => {
   afterEach(() => {
@@ -78,6 +81,22 @@ describe("a dagboard's ⋯ menus", () => {
     ]);
     await click(item('Edit Viz Brick…'));
     await waitForPage(() => expect(modalTitle()).toBe('Edit Viz Brick'));
+  });
+
+  it("says a widget's ⋯ opens a menu, and whether it's open, and names the menu by it", async () => {
+    await openEditing();
+    const dots = named('Actions for Upper')!;
+    expect(dots.tagName).toBe('BUTTON');
+    expect(dots.getAttribute('aria-haspopup')).toBe('menu');
+    expect(dots.getAttribute('aria-expanded')).toBe('false');
+
+    await openMenu('Actions for Upper');
+    expect(dots.getAttribute('aria-expanded')).toBe('true');
+    const menu = document.querySelector("[role='menu']")!;
+    expect(dots.getAttribute('aria-controls')).toBe(menu.id);
+    expect(document.getElementById(menu.getAttribute('aria-labelledby')!)).toBe(
+      dots
+    );
   });
 
   it("removes a Viz Brick from its ⋯, as the editor's Remove does, which shows as a change", async () => {
@@ -168,6 +187,161 @@ describe("a dagboard's ⋯ menus", () => {
     expect(items()).toEqual(['Edit panel…', 'Delete panel…']);
     await click(item('Edit panel…'));
     await waitForPage(() => expect(modalTitle()).toBe('Edit panel'));
+  });
+
+  // The item has the focus as it opens its dialog, and is gone once the menu closes, so the
+  // dialog would give the focus back to nothing, the page
+  it('gives the focus back to the ⋯ or the + whose item opened a dialog, once the dialog closes', async () => {
+    await openEditing();
+    // The menu's target, the item chosen, and the dialog's title
+    const cases: [string, string, string][] = [
+      ['Actions for Result', 'Edit panel…', 'Edit panel'],
+      ['Actions for Result', 'Delete panel…', 'Delete panel'],
+      ['Actions for Echo', 'Edit tab…', 'Edit tab'],
+      ['Actions for Echo', 'Delete tab…', 'Delete tab'],
+      ['Actions for Upper', 'Edit Viz Brick…', 'Edit Viz Brick'],
+      [
+        addLabel(),
+        'Viz BrickA chart, a table or a text that shows results',
+        'Viz Brick',
+      ],
+    ];
+    for (const [label, title, dialog] of cases) {
+      const target = named(label)!;
+      act(() => target.focus());
+      await openMenu(label);
+      act(() => item(title).focus());
+      await click(item(title));
+      await waitForPage(() => expect(modalTitle()).toContain(dialog));
+      await click(
+        document.querySelector<HTMLElement>(
+          ".mantine-Modal-content button[aria-label='Close']"
+        )!
+      );
+      await waitForPage(() => expect(modal()).toBeNull());
+      await waitForPage(() => expect(document.activeElement).toBe(target));
+    }
+  });
+
+  // The control the focus would go back to goes with its widget, panel or tab, so the focus
+  // would fall to the page
+  describe('keeps the focus in place as a widget, a panel or a tab goes with the control that had it', () => {
+    const controls = () => [
+      ...document.querySelectorAll<HTMLElement>('[data-item-control]'),
+    ];
+    // Where the focus goes once `control` goes: the next control still there, else the one before,
+    // else the + that adds a brick, as worked out before it goes
+    const placeAfter = (control: HTMLElement) => {
+      const all = controls();
+      const at = all.indexOf(control);
+      expect(at).not.toBe(-1);
+      return () =>
+        all.slice(at + 1).find((one) => one.isConnected) ??
+        all.slice(0, at).reverse().find((one) => one.isConnected) ??
+        tour('dagboard-add-floating');
+    };
+    const fillAndConfirm = async (text: string) => {
+      const field = modal()!.querySelector<HTMLInputElement>('input')!;
+      act(() => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          'value'
+        )!.set!.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await click(modal()!.querySelector("button[type='submit']")!);
+    };
+    // Opens the ⋯ named `label` from the keyboard and chooses `title`
+    const choose = async (label: string, title: string) => {
+      act(() => named(label)!.focus());
+      await openMenu(label);
+      act(() => item(title).focus());
+      await click(item(title));
+    };
+
+    it("from a widget's ⋯ Remove, to the next widget's control", async () => {
+      await openEditing();
+      const place = placeAfter(named('Actions for Upper')!);
+      await choose('Actions for Upper', 'Remove Viz Brick');
+      await waitForPage(() => expect(named('Actions for Upper')).toBeNull());
+      await waitForPage(() => expect(document.activeElement).toBe(place()));
+      // The next widget's
+      expect(document.activeElement).toBe(named('Edit Upper again'));
+    });
+
+    it("from the editor's Remove, to the next widget's control", async () => {
+      await openEditing();
+      const pencil = named('Edit Upper again')!;
+      const place = placeAfter(pencil);
+      act(() => pencil.focus());
+      await click(pencil);
+      await waitForPage(() => expect(modalTitle()).toBe('Edit Viz Brick'));
+      await click(
+        [...modal()!.querySelectorAll('button')].find(
+          (one) => one.textContent === 'Remove'
+        )!
+      );
+      await waitForPage(() => expect(modal()).toBeNull());
+      expect(named('Edit Upper again')).toBeNull();
+      await waitForPage(() => expect(document.activeElement).toBe(place()));
+      // The last widget's, so the one before
+      expect(document.activeElement).toBe(named('Actions for Upper'));
+    });
+
+    it("from the graph editor's Edit node and the editor's Remove, to the next box, else the one before", async () => {
+      await openEditing();
+      await showView('Split');
+      const boxes = () => [
+        ...graph()!.querySelectorAll<HTMLElement>('[data-box-id]'),
+      ];
+      const box = (id: string) => boxes().find((one) => one.dataset.boxId === id);
+      // Removes the brick of the box `id` from its Edit node, as the keys do
+      const remove = async (id: string) => {
+        const edit = box(id)!.querySelector<HTMLElement>("[aria-label='Edit node']")!;
+        act(() => edit.focus());
+        await click(edit);
+        await waitForPage(() => expect(modal()).not.toBeNull());
+        await click(
+          [...modal()!.querySelectorAll('button')].find(
+            (one) => one.textContent === 'Remove'
+          )!
+        );
+        await waitForPage(() => expect(modal()).toBeNull());
+        await waitForPage(() => expect(box(id)).toBeUndefined());
+      };
+      await waitForPage(() => expect(boxes().length).toBeGreaterThan(2));
+      const [first, second] = boxes().map((one) => one.dataset.boxId!);
+      await remove(first!);
+      await waitForPage(() => expect(document.activeElement).toBe(box(second!)));
+      const last = boxes().at(-1)!.dataset.boxId!;
+      const before = boxes().at(-2)!.dataset.boxId!;
+      await remove(last);
+      await waitForPage(() => expect(document.activeElement).toBe(box(before)));
+      await showView('Dagboard');
+    });
+
+    it("from a panel's Delete panel…, to the next panel's or widget's control", async () => {
+      await openEditing();
+      const place = placeAfter(named('Actions for Result')!);
+      await choose('Actions for Result', 'Delete panel…');
+      await waitForPage(() => expect(modalTitle()).toBe('Delete panel'));
+      await fillAndConfirm('Delete');
+      await waitForPage(() => expect(modal()).toBeNull());
+      await waitForPage(() => expect(named('Actions for Result')).toBeNull());
+      await waitForPage(() => expect(document.activeElement).toBe(place()));
+    });
+
+    it("from a tab's Delete tab…, to the tab shown then", async () => {
+      await openEditing();
+      await choose('Actions for Echo', 'Delete tab…');
+      await waitForPage(() => expect(modalTitle()).toBe('Delete tab'));
+      await fillAndConfirm('Delete');
+      await waitForPage(() => expect(named('Actions for Echo')).toBeNull());
+      await waitForPage(() =>
+        expect(document.activeElement?.getAttribute('role')).toBe('tab')
+      );
+      expect(document.activeElement?.getAttribute('aria-selected')).toBe('true');
+    });
   });
 
   it("names a collapsible panel's chevron by what a click does and by the panel, with its state and what it opens", async () => {

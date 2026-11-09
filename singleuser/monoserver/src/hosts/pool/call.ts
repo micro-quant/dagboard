@@ -1,8 +1,10 @@
 // A call to the pool, waiting for a worker or running in one, and what it tells the engine of its
 // wait. A brick's call says while it waits for a worker, a seat or a new worker's start, for the
 // engine's timeout not to count the wait, so a brick that waits for another tab's seat, or for
-// Pyodide to start while many tabs load, doesn't time out before it runs.
+// Pyodide to start while many tabs load, doesn't time out before it runs. A worker answers a
+// brick's call in bytes, binary protobuf, and the analyser's or the scan's in text, JSON.
 
+import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { CodeFile, ScanFiles } from '@microquant/contracts/runtime-worker';
 import type { BrickFile } from '../host.ts';
 
@@ -40,4 +42,20 @@ export function stopWaiting(call: Pick<Call, 'waits' | 'waiting'>): void {
     call.waits = false;
     call.waiting?.(false);
   }
+}
+
+/** A worker's answer to `method` in bytes, or INTERNAL where it isn't. */
+export function bytesAnswer(method: string, answer: unknown): Uint8Array {
+  if (!(answer instanceof Uint8Array)) {
+    throw new RpcError(Code.INTERNAL, `the runtime worker answered ${method} with no bytes`);
+  }
+  return answer;
+}
+
+/** A worker's answer to `method` in text, or INTERNAL where it isn't. */
+export function textAnswer(method: string, answer: unknown): string {
+  if (typeof answer !== 'string') {
+    throw new RpcError(Code.INTERNAL, `the runtime worker answered ${method} with no text`);
+  }
+  return answer;
 }

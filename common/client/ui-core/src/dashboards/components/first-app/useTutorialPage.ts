@@ -11,6 +11,8 @@ interface TutorialPage {
   editing?: NodeType['type'];
   /** The anchors on screen, but in a dialog only while one's open */
   shown: string[];
+  /** Whether a dialog is open, such as the brick picker or an editor */
+  dialog: boolean;
 }
 
 /** The anchors that the steps' hints and the edition's point at, each once */
@@ -31,6 +33,7 @@ export function useTutorialPage(anchors: string[]): TutorialPage {
       setPage((previous) => {
         const next = readPage(anchors);
         return previous.editing === next.editing &&
+          previous.dialog === next.dialog &&
           previous.shown.join() === next.shown.join()
           ? previous
           : next;
@@ -53,5 +56,6 @@ function readPage(anchors: string[]): TutorialPage {
       const element = findAnchor(anchor);
       return element !== null && (!dialog || element.closest(DIALOG) !== null);
     }),
+    dialog,
   };
 }

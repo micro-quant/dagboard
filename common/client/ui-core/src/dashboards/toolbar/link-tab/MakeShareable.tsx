@@ -3,13 +3,15 @@
 // The link appears once either is done, as the tab checks again. The folder's first sync waits
 // for the user's word, so the view shows what it adds to the folder and to this browser, with
 // Continue and Cancel, or, for a folder that keeps another workspace, both workspaces, with a
-// choice of the one to keep, as Storage does, and checks again once the user answers.
-import { useState } from 'react';
+// choice of the one to keep, as Storage does, and checks again once the user answers. The review's
+// buttons go with it, so the focus moves to the view that follows.
+import { useState, type RefObject } from 'react';
 import { Button, Stack, Text } from '@mantine/core';
 import type { WorkspaceFolder } from '@microquant/api-core';
 import { t } from '@microquant/model/core/i18n/locale';
 
 import { useBackend } from '../../../core/backend/BackendProvider.tsx';
+import { useBusyFocus } from '../../../core/hooks/useBusyFocus.ts';
 import { WayCards, type ShareWay } from '../../../core/bundles/ShareParts.tsx';
 import { SyncReviewPrompt } from '../../../core/workspace-storage/SyncReview.tsx';
 import { useFolderAction } from '../../../core/workspace-storage/workspace-storage.ts';
@@ -53,15 +55,18 @@ function useShareWays() {
 /**
  * Only in this browser: the ways to put it where others can reach it, as cards, and the chosen
  * one's details and button, or the folder's first sync to review. `onShared` checks again.
+ * `leaveTo` takes the focus as the review goes, while it was in the review.
  */
 export function MakeShareable({
   dagboard,
   onShared,
   onClose,
+  leaveTo,
 }: {
   dagboard: string;
   onShared: () => void;
   onClose: () => void;
+  leaveTo?: RefObject<HTMLElement | null>;
 }) {
   const { storage } = useBackend();
   const action = useFolderAction();
@@ -97,6 +102,7 @@ export function MakeShareable({
           canKeep={storage?.keepSync !== undefined}
           onCancel={onShared}
           onContinued={onShared}
+          leaveTo={leaveTo}
         />
       ) : way && (
         <WayCards
@@ -122,7 +128,8 @@ export function MakeShareable({
 
 /**
  * A shared folder's details, with its button, and the backend's message when choosing one
- * failed.
+ * failed. The button takes back the focus that the browser takes from it while it's busy, as when
+ * the user cancels the folder picker.
  */
 function FolderWay({
   working,
@@ -133,6 +140,7 @@ function FolderWay({
   failed?: string;
   onKeep: () => void;
 }) {
+  const ref = useBusyFocus(working);
   return (
     <Stack gap="xs" align="flex-start">
       <Text size="xs" c="dimmed">
@@ -140,11 +148,11 @@ function FolderWay({
           'The workspace syncs to the folder as you work. Its link opens it for those who have the folder.'
         )}
       </Text>
-      <Button loading={working} onClick={onKeep}>
+      <Button ref={ref} loading={working} onClick={onKeep}>
         {t('Keep in a folder')}
       </Button>
       {failed && (
-        <Text size="xs" c="red">
+        <Text size="xs" c="red" role="alert">
           {failed}
         </Text>
       )}

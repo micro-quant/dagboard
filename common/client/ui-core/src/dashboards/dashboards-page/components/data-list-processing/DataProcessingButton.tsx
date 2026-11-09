@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Badge, Popover, useMatches } from '@mantine/core';
+import { Badge, Popover, useMatches, VisuallyHidden } from '@mantine/core';
 import CustomButton from '@microquant/ui-kit/core/custom/CustomButton.tsx';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
@@ -54,11 +54,20 @@ export const DataProcessingButton = ({
             </Badge>
           }
         >
-          {smallScreen ? iconComponent : label}
+          {/* On a small screen the icon alone shows, and the label stays its name */}
+          {smallScreen ? (
+            <>
+              {iconComponent}
+              <VisuallyHidden>{label}</VisuallyHidden>
+            </>
+          ) : (
+            label
+          )}
         </CustomButton>
       </Popover.Target>
 
-      <Popover.Dropdown w={350} p={0} bd="none">
+      {/* No wider than a phone's screen, less a margin each side */}
+      <Popover.Dropdown w={350} maw="calc(100vw - 16px)" p={0} bd="none">
         {children}
       </Popover.Dropdown>
     </Popover>

@@ -91,7 +91,7 @@ describe("the default widgets' rules", () => {
     const config = setting('Line Chart', 'Config');
     expect(variableError(config, '{"a": 1}')).toBeUndefined();
     expect(variableError(config, '')).toBeUndefined();
-    expect(variableError(config, '{a: 1}')).toBe('Invalid JSON');
+    expect(variableError(config, '{a: 1}')).toMatch(/^Invalid JSON: /);
     const regexp = setting('Fan Chart', 'ID Column Regexp');
     expect(
       variableError(regexp, '^(?<symbol>.*)\\.(?<field>.*)$')

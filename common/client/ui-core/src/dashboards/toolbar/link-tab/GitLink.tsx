@@ -2,12 +2,11 @@
 // pins the commit that holds the dagboard as saved, so everyone opens the same version, or names
 // the branch, for the latest there. Changes not committed or not pushed are named, with the
 // commands that commit and push them, or the last pushed version's link.
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   Alert,
   Button,
   Code,
-  CopyButton,
   Group,
   List,
   Radio,
@@ -16,6 +15,7 @@ import {
 } from '@mantine/core';
 import { withoutCredentials } from '@microquant/contracts/bundles';
 import { t } from '@microquant/model/core/i18n/locale';
+import CustomRadioGroup from '@microquant/ui-kit/core/custom/CustomRadioGroup.tsx';
 
 import { PlaceRow } from '../../../core/bundles/ShareParts.tsx';
 import {
@@ -27,6 +27,7 @@ import {
 } from '../share.ts';
 import { PinnedLink } from './LinkParts.tsx';
 import { useShareViaGit } from './useShareViaGit.ts';
+import { CopyText } from '../../../core/common/CopyText.tsx';
 
 // How many of the changes the dialog names, before "and N more"
 const NAMED_CHANGES = 5;
@@ -218,9 +219,10 @@ function VersionChoices({
   onChange: (choice: VersionChoice) => void;
 }) {
   return (
-    <Radio.Group
+    <CustomRadioGroup
       value={choice}
       onChange={(value) => onChange(value === 'pushed' ? 'pushed' : 'push')}
+      aria-label={t('Version to share')}
     >
       <Stack gap="xs">
         <Radio value="push" label={t('Commit and push first')} />
@@ -234,7 +236,7 @@ function VersionChoices({
           />
         )}
       </Stack>
-    </Radio.Group>
+    </CustomRadioGroup>
   );
 }
 
@@ -248,6 +250,7 @@ function PushCommands({
   dagboard: string;
   again: ReactNode;
 }) {
+  const commands = useRef<HTMLPreElement>(null);
   return (
     <Stack gap="xs" align="flex-start">
       <Text size="sm">
@@ -255,19 +258,22 @@ function PushCommands({
           folder: share.folder,
         })}
       </Text>
-      <Code block data-testid="share-commands" w="100%">
+      <Code block ref={commands} data-testid="share-commands" w="100%">
         {pushCommands(share, dagboard)}
       </Code>
-      <Group gap="xs">
-        <CopyButton value={pushCommands(share, dagboard)}>
-          {({ copied, copy }) => (
-            <Button size="xs" variant="default" fw={400} onClick={copy}>
-              {copied ? t('Copied') : t('Copy the commands')}
-            </Button>
-          )}
-        </CopyButton>
-        {again}
-      </Group>
+      <CopyText value={pushCommands(share, dagboard)} select={commands}>
+        {({ copied, copy, feedback }) => (
+          <>
+            <Group gap="xs">
+              <Button size="xs" variant="default" fw={400} onClick={copy}>
+                {copied ? t('Copied') : t('Copy the commands')}
+              </Button>
+              {again}
+            </Group>
+            {feedback}
+          </>
+        )}
+      </CopyText>
     </Stack>
   );
 }

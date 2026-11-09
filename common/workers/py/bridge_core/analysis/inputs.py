@@ -1,9 +1,18 @@
 """How the spreadsheet analysis finds a workbook's inputs: the constant cells that formulas read,
 with their labels and a list validation's choices, and the defined names that hold a constant."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
 from bridge_core.analysis import formula, xlsx
 from bridge_core.analysis.cells import json_value, label_of
 from bridge_core.analysis.parts import Entity, entity_id
 from bridge_core.analysis.references import MAX_SCAN
+
+if TYPE_CHECKING:
+    from bridge_core.analysis.workbook import Sheet
 
 
 class InputsMixin:
@@ -11,11 +20,14 @@ class InputsMixin:
     input with the model's add and makes it the owner of its cell, and keeps those of defined names
     in the model's name_inputs."""
 
-    def inputs(self, per_sheet):
+    def inputs(
+        self,
+        per_sheet: Sequence[tuple[dict[tuple[int, int], str], set[tuple[int, int]], dict[tuple[int, int], str]]],
+    ) -> None:
         """Adds an input for each constant cell that groups read, outside the tables and groups,
         with its label, a list validation's choices and the defined names that refer to it alone,
         and then one for each defined name that holds a constant."""
-        read = {}
+        read: dict[tuple[int, tuple[int, int]], set[int]] = {}
         for group in [e for e in self.entities if e.kind == "group"]:
             for sheet_index, area in group.fields["areas"]:
                 sheet = self.book.sheets[sheet_index]
@@ -25,7 +37,7 @@ class InputsMixin:
                     if place in owner or place in formulas or place in filled or sheet.cells[place].value is None:
                         continue
                     read.setdefault((sheet_index, place), set()).add(group.index)
-        names_of = {}
+        names_of: dict[tuple[int, tuple[int, int]], list[str]] = {}
         for (scope, _), (name, kind, value, found) in self.names.items():
             if kind == "range":
                 ref = next(t for t in found if t.kind == "ref").value
@@ -60,7 +72,7 @@ class InputsMixin:
             entity.fields.update(cell=None, label=name.name, label_at=None, cell_value=xlsx.Cell(value, kind_of), options=None, names=[name.name])
             self.name_inputs[(scope, upper)] = entity.index
 
-    def options_from(self, source, sheet):
+    def options_from(self, source: str | None, sheet: Sheet) -> list[str] | None:
         """A list validation's choices from the cells it names, as text."""
         if not source:
             return None

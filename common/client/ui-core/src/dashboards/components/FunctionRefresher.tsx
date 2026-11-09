@@ -1,10 +1,9 @@
 import { memo, useEffect } from 'react';
-import { FN_SETTING_REFRESH_NAME } from '@microquant/model/core/utils/constants';
-import { refreshMilliseconds } from '@microquant/model/dashboards/utils/refresh-interval';
 import { isEqual } from 'lodash-es';
 
 import useLayoutStore from '../../core/hooks/useLayoutStore.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
+import { brickRefreshIntervals } from './auto-refresh.ts';
 
 function FunctionRefresher() {
   const refreshOnTick = useDagboardContext((s) => s.refreshOnTick);
@@ -13,34 +12,7 @@ function FunctionRefresher() {
   );
 
   const functionNodeIdsToRefreshTime = useDagboardContext(
-    (s) => {
-      const allNodes = s.nodesById;
-      return Object.entries(allNodes).reduce(
-        (map: Record<string, number>, [nodeId, node]) => {
-          if (node.type !== 'function') {
-            return map;
-          }
-          let refreshMs = 0;
-          for (const setting of node.settings) {
-            const { name, container, type, value } = setting;
-            if (
-              container === 'scalar' &&
-              type === 'int' &&
-              name === FN_SETTING_REFRESH_NAME
-            ) {
-              // A longer interval than setInterval can wait, saved before, refreshes nonstop
-              refreshMs = refreshMilliseconds(value);
-              break;
-            }
-          }
-          if (refreshMs > 0) {
-            map[nodeId] = refreshMs;
-          }
-          return map;
-        },
-        {}
-      );
-    },
+    (s) => brickRefreshIntervals(s.nodesById),
     (older, newer) => {
       return isEqual(older, newer);
     }

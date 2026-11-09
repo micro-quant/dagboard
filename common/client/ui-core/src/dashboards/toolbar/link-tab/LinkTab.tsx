@@ -14,7 +14,9 @@
 // source the browser no longer lets the app read, as after a reload, asks for that source's
 // folder again, as Settings' Sources does, not for the workspace's.
 // A dagboard isn't shared as a file: what's shared comes from a place with a URI.
-import type { ReactNode } from 'react';
+// The view takes the focus where a view that had it goes, as the first sync's review does once the
+// user answers it, or as Allow access or Check again does once the link shows in its place.
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { Alert, Group, Loader, Stack, Text } from '@mantine/core';
 import type { DagboardShare } from '@microquant/api-core';
 import type { Source } from '@microquant/contracts/sources';
@@ -47,6 +49,8 @@ export function LinkTab({
 }) {
   const source = useAddedSource(bucket);
   const { checked, checking, recheck } = useShareCheck(dagboard, bucket);
+  const view = useRef<HTMLDivElement>(null);
+  useFocusFollowsView(view);
   const again = <CheckAgain checking={checking} onClick={recheck} />;
 
   if (checked === undefined) {
@@ -61,7 +65,7 @@ export function LinkTab({
   }
   if ('failed' in checked) {
     return (
-      <Stack align="flex-start">
+      <Stack ref={view} align="flex-start" tabIndex={-1} data-testid="share-failed">
         <Alert color="red" title={t('Check failed')} w="100%">
           <Text size="sm">
             {t("Couldn't tell where {name} is kept: {error}", {
@@ -77,7 +81,12 @@ export function LinkTab({
 
   const { share } = checked;
   return (
-    <Stack gap="md" data-testid={`share-${share.where}`}>
+    <Stack
+      ref={view}
+      gap="md"
+      tabIndex={-1}
+      data-testid={`share-${share.where}`}
+    >
       {unsaved && (
         <Text size="sm" c="orange" data-testid="share-unsaved-changes">
           {t(
@@ -93,14 +102,51 @@ export function LinkTab({
         again={again}
         recheck={recheck}
         onClose={onClose}
+        view={view}
       />
     </Stack>
   );
 }
 
 /**
+ * Gives the focus to `view` where the control that had it in the view went as the view changed,
+ * as Allow access, Sign in, Use token or Check again goes once the link shows in its place: the
+ * focus would fall to the page, where a screen reader loses its place and the next Tab starts
+ * again from the dialog's first control. A focus the user moved out of the view stays there.
+ */
+function useFocusFollowsView(view: RefObject<HTMLElement | null>) {
+  // The control in the view that had the focus last, while the focus is in the view
+  const last = useRef<HTMLElement | null>(null);
+  // On the document, since the dialog's portal mounts the view after the tab's first effects
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      const target = event.target;
+      last.current =
+        target instanceof HTMLElement && view.current?.contains(target)
+          ? target
+          : null;
+    };
+    document.addEventListener('focusin', onFocusIn);
+    return () => document.removeEventListener('focusin', onFocusIn);
+  }, [view]);
+  // After every render, as the view's controls come and go with each answer of the check
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (
+      last.current !== null &&
+      !last.current.isConnected &&
+      (focused === null || focused === document.body)
+    ) {
+      last.current = null;
+      view.current?.focus({ preventScroll: true });
+    }
+  });
+}
+
+/**
  * The view for where the dagboard lives: the way to make it shareable, the access to allow first,
- * what to save first, or its link. `again` checks again, as `recheck` does.
+ * what to save first, or its link. `again` checks again, as `recheck` does. `view` is the tab's,
+ * which stays as the view in it changes.
  */
 function PlaceView({
   share,
@@ -109,6 +155,7 @@ function PlaceView({
   again,
   recheck,
   onClose,
+  view,
 }: {
   share: DagboardShare;
   /** The source the user added that keeps the dagboard, if it's in one */
@@ -117,10 +164,16 @@ function PlaceView({
   again: ReactNode;
   recheck: () => void;
   onClose: () => void;
+  view: RefObject<HTMLDivElement | null>;
 }) {
   if (share.where === 'browser') {
     return (
-      <MakeShareable dagboard={dagboard} onShared={recheck} onClose={onClose} />
+      <MakeShareable
+        dagboard={dagboard}
+        onShared={recheck}
+        onClose={onClose}
+        leaveTo={view}
+      />
     );
   }
   if (

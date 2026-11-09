@@ -33,7 +33,7 @@ export interface AppWidget extends WidgetEntry {
 export type AppWidgetRegistry = WidgetRegistry<AppWidget>;
 
 /** The widget the app draws for a widget module, whose component loads from its own chunk. */
-export function appWidget({ config, load }: WidgetModule): AppWidget {
+function appWidget({ config, load }: WidgetModule): AppWidget {
   return { config, Component: lazy(load) };
 }
 

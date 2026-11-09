@@ -1,4 +1,5 @@
 // What Remove asks of an installed package, in place below it.
+import type { Ref } from 'react';
 import { Alert, Button, Group, Text } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
@@ -7,18 +8,21 @@ import type { WidgetRemoval } from '../../../../core/layouts/main-layout/ShellSl
 
 /**
  * Remove's question: that dagboards using the package show a placeholder, or, for a package that
- * goes with others, what the edition's `removal` says, with Cancel and Remove.
+ * goes with others, what the edition's `removal` says, with Cancel and Remove. `cancelRef` is
+ * Cancel's, which takes the focus as the question takes Remove's place.
  */
 export function RemoveConfirm({
   name,
   removal,
   onCancel,
   onConfirm,
+  cancelRef,
 }: {
   name: string;
   removal: WidgetRemoval | undefined;
   onCancel: () => void;
   onConfirm: () => void;
+  cancelRef?: Ref<HTMLButtonElement>;
 }) {
   return (
     <Alert
@@ -38,7 +42,7 @@ export function RemoveConfirm({
         <Text size="xs">{removal.text}</Text>
       )}
       <Group gap="xs" mt="xs" justify="flex-end">
-        <Button variant="default" size="xs" onClick={onCancel}>
+        <Button ref={cancelRef} variant="default" size="xs" onClick={onCancel}>
           {t('Cancel')}
         </Button>
         <Button

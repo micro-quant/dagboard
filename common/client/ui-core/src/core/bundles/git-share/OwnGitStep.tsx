@@ -1,9 +1,11 @@
-import { Button, Code, CopyButton, Group, Stack, Text } from '@mantine/core';
+import { useRef } from 'react';
+import { Button, Code, Group, Stack, Text } from '@mantine/core';
 import type { WorkspaceFolder } from '@microquant/api-core';
 import { t } from '@microquant/model/core/i18n/locale';
 
 import { KeptIn } from '../../workspace-storage/StorageRows.tsx';
 import { gitCommands } from '../share-repo.ts';
+import { CopyText } from '../../common/CopyText.tsx';
 
 /**
  * Publishing with the user's own git: where the browser can keep a folder, "Kept in" to choose
@@ -21,6 +23,7 @@ export function OwnGitStep({
   keepsFolder: boolean;
   keepsInDrive: boolean;
 }) {
+  const commands = useRef<HTMLPreElement>(null);
   return (
     <Stack gap="xs">
       {keepsFolder ? (
@@ -47,29 +50,32 @@ export function OwnGitStep({
             })
           : t('In a terminal, in the folder the workspace is kept in:')}
       </Text>
-      <Code block data-testid="git-commands">
+      <Code block ref={commands} data-testid="git-commands">
         {gitCommands(remote)}
       </Code>
-      <Group gap="sm" wrap="nowrap" align="flex-start">
-        <CopyButton value={gitCommands(remote)}>
-          {({ copied, copy }) => (
-            <Button
-              size="xs"
-              variant="default"
-              fw={400}
-              style={{ flexShrink: 0 }}
-              onClick={copy}
-            >
-              {copied ? t('Copied') : t('Copy the commands')}
-            </Button>
-          )}
-        </CopyButton>
-        <Text size="xs" c="dimmed">
-          {t(
-            'In a clone of the repo, skip git init and git remote add. The folder syncs as you work. Commit and push again to share changes.'
-          )}
-        </Text>
-      </Group>
+      <CopyText value={gitCommands(remote)} select={commands}>
+        {({ copied, copy, feedback }) => (
+          <>
+            <Group gap="sm" wrap="nowrap" align="flex-start">
+              <Button
+                size="xs"
+                variant="default"
+                fw={400}
+                style={{ flexShrink: 0 }}
+                onClick={copy}
+              >
+                {copied ? t('Copied') : t('Copy the commands')}
+              </Button>
+              <Text size="xs" c="dimmed">
+                {t(
+                  'In a clone of the repo, skip git init and git remote add. The folder syncs as you work. Commit and push again to share changes.'
+                )}
+              </Text>
+            </Group>
+            {feedback}
+          </>
+        )}
+      </CopyText>
     </Stack>
   );
 }

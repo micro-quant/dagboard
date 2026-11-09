@@ -176,6 +176,17 @@ describe('describing a brick', () => {
   });
 });
 
+// A 2 x 2 ndarray of times, in C order, with its last one missing
+const NDARRAY_OF_TIMES: JsonValue = {
+  series: {
+    index: { dimensions: [{ size: 2 }, { size: 2 }] },
+    values: {
+      timestamps: { items: ['2024-01-01T00:00:00Z', '2024-01-02T00:00:00Z', '2024-01-03T00:00:00Z', '1970-01-01T00:00:00Z'] },
+      masked: { 3: 'NULL' },
+    },
+  },
+};
+
 describe('decoding', () => {
   // Each brick says whether it got what R's own expression gives
   const cases: [string, string, JsonValue, string][] = [
@@ -224,6 +235,14 @@ describe('decoding', () => {
       { multimap: { ints: { items: [{ name: 'a', value: '1' }] } } }, 'list(a = 1)'],
     ['strings', 'vector(character)', { series: { values: { strings: { items: ['a', ''] }, masked: { 1: 'NULL' } } } }, 'c("a", NA)'],
     ['bools', 'vector(logical)', { series: { values: { bools: { items: [true, false] } } } }, 'c(TRUE, FALSE)'],
+    ['times in an ndarray as an array of POSIXct, from C order, with a missing one', 'array(POSIXct)', NDARRAY_OF_TIMES,
+      '{ x <- .POSIXct(c(1704067200, 1704240000, 1704153600, NA), tz = "UTC"); dim(x) <- c(2L, 2L); x }'],
+    ['dates in a 1-d ndarray as an array of Dates', 'array(Date)',
+      { series: { index: { dimensions: [{ size: 2 }] }, values: { timestamps: { items: ['2024-01-01T00:00:00Z', '2024-01-02T00:00:00Z'] } } } },
+      '{ x <- as.Date(c("2024-01-01", "2024-01-02")); dim(x) <- 2L; x }'],
+    ['ints outside R\'s integers in an ndarray as an array of integer64', 'array(integer)',
+      { series: { index: { dimensions: [{ size: 2 }, { size: 2 }] }, values: { ints: { items: ['1', '4294967296', '3', '4'] } } } },
+      '{ x <- bit64::as.integer64(c("1", "3", "4294967296", "4")); dim(x) <- c(2L, 2L); x }'],
     ['a series with string keys', 'series(numeric)',
       { series: { index: { dimensions: [{ values: { strings: { items: ['a', 'b'] } }, size: 2 }] }, values: { floats: { items: [1, 2] } } } },
       'c(a = 1, b = 2)'],
@@ -252,6 +271,26 @@ describe('decoding', () => {
         },
       },
       '{ df <- data.frame(p.x = 1, p.y = 2); attr(df, "columns") <- list(side = c("p", "p"), level_1 = c("x", "y")); df }'],
+    ['files, with a missing one as NULL', 'vector(raw)',
+      { series: { values: { bytes: { items: [{ typeRef: 'text/plain', value: 'aGk=' }, {}] }, masked: { 1: 'NULL' } } } },
+      'list(structure(as.raw(c(104, 105)), type_ref = "text/plain"), NULL)'],
+    ['a table with a column of files as a list column', 'data.frame',
+      {
+        dataframe: {
+          rowsIndex: { dimensions: [{ size: 2 }] },
+          colsIndex: { dimensions: [{ values: { strings: { items: ['n', 'b'] } }, size: 2 }] },
+          arrays: [{ ints: { items: ['1', '2'] } }, { bytes: { items: [{ typeRef: 'text/plain', value: 'aGk=' }, {}] }, masked: { 1: 'NULL' } }],
+        },
+      },
+      '{ d <- data.frame(n = 1:2); d$b <- list(structure(as.raw(c(104, 105)), type_ref = "text/plain"), NULL); d }'],
+    ['a series of files indexed by text as a data.frame with a list column of values', 'series(raw, index = character)',
+      {
+        series: {
+          index: { dimensions: [{ name: 'k', values: { strings: { items: ['a', 'b'] } }, size: 2 }] },
+          values: { bytes: { items: [{ typeRef: 't', value: 'aGk=' }, { typeRef: 't', value: 'aGk=' }] } },
+        },
+      },
+      '{ d <- data.frame(k = c("a", "b")); d$value <- rep(list(structure(as.raw(c(104, 105)), type_ref = "t")), 2); attr(d, "index") <- "k"; d }'],
     ['a map', 'map(numeric)',
       { multimap: { floats: { items: [{ name: 'a', value: 1.5 }, { name: 'b', value: 2 }] } } }, 'list(a = 1.5, b = 2)'],
     ["a map whose names repeat, as a Python dict of lists, each name's values in a vector", 'map(integer)',
@@ -259,6 +298,12 @@ describe('decoding', () => {
       'list(a = 1:2, b = 3L)'],
     ['a list of pairs whose names repeat to a map, none of its values lost', 'map',
       { multimap: { floats: { items: [{ name: 'a', value: 1 }, { name: 'a', value: 2 }] } } }, 'list(a = c(1, 2))'],
+    ["a map's dates, one with no value, as the client sends one left empty, as NA", 'map(Date)',
+      { multimap: { timestamps: { items: [{ name: 'a', value: '2024-01-02T00:00:00Z' }, { name: 'b' }, { name: 'c', value: '1970-01-01T00:00:00Z' }] } } },
+      'list(a = as.Date("2024-01-02"), b = as.Date(NA), c = as.Date("1970-01-01"))'],
+    ["a map's times, one with no value, as NA", 'map(POSIXct)',
+      { multimap: { timestamps: { items: [{ name: 'a', value: '2024-01-02T00:00:00Z' }, { name: 'b' }] } } },
+      'list(a = .POSIXct(1704153600, tz = "UTC"), b = .POSIXct(NA_real_, tz = "UTC"))'],
   ];
   for (const [what, tag, wire, expected] of cases) {
     it(`gives ${what}`, async () => {
@@ -267,12 +312,34 @@ describe('decoding', () => {
     });
   }
 
+  it('sends back a table with a column of files as it got it', async () => {
+    const table: JsonValue = {
+      dataframe: {
+        rowsIndex: { dimensions: [{ size: 2 }] },
+        colsIndex: { dimensions: [{ values: { strings: { items: ['n', 'b'] } }, size: 2 }] },
+        arrays: [{ ints: { items: ['1', '2'] } }, { bytes: { items: [{ typeRef: 'text/plain', value: 'aGk=' }, {}] }, masked: { 1: 'NULL' } }],
+      },
+    };
+    expect(await output("#' @param x data.frame\nhandle <- function(x) x\n", { x: table })).toEqual(table);
+  });
+
+  it('sends back an ndarray of times as it got it', async () => {
+    const code = "#' @param x array(POSIXct)\n#' @return array(POSIXct)\nhandle <- function(x) x\n";
+    expect(await output(code, { x: NDARRAY_OF_TIMES })).toEqual(NDARRAY_OF_TIMES);
+  });
+
   it('leaves out a None for a parameter with a default, so that R evaluates the default', async () => {
     const code = "#' @param x vector(numeric)\n#' @param n integer\nhandle <- function(x, n = length(x), label = NULL) paste(n, is.null(label))\n";
     const x = { series: { values: { floats: { items: [1, 2, 3] } } } };
     expect(await output(code, { x, n: { none: {} }, label: { none: {} } })).toEqual({ scalar: { string: '3 TRUE' } });
     expect(await output(code, { x, n: { scalar: { int: '5' } } })).toEqual({ scalar: { string: '5 TRUE' } });
     expect(await output('handle <- function(x) is.null(x)\n', { x: { none: {} } })).toEqual({ scalar: { bool: true } });
+  });
+
+  it('gives an input with no tag the scalar type its default gives, which describes it', async () => {
+    const code = 'handle <- function(start = as.Date("2024-01-01"), factor = 2) paste(class(start), typeof(factor))\n';
+    const inputs = { start: { scalar: { timestamp: '2024-03-01T00:00:00Z' } }, factor: { scalar: { int: '3' } } };
+    expect(await output(code, inputs)).toEqual({ scalar: { string: 'Date double' } });
   });
 
   it("gives a value with no declared type R's own", async () => {
@@ -475,6 +542,23 @@ describe('encoding', () => {
       { multimap: { ints: { items: [{ name: 'a', value: '1' }, { name: 'a', value: '2' }, { name: 'b', value: '3' }] } } }],
     ['an empty list as an empty map of the values declared', 'map(numeric)', 'list()', { multimap: { floats: {} } }],
     ['an empty named list as an empty map of strings', 'map', 'setNames(list(), character(0))', { multimap: { strings: {} } }],
+    ['a POSIXlt in a named list as its time', 'map(POSIXct)', 'list(when = as.POSIXlt("2024-01-01 10:00:00", tz = "UTC"))',
+      { multimap: { timestamps: { items: [{ name: 'when', value: '2024-01-01T10:00:00Z' }] } } }],
+    ["a named list's NA date with no value, which reads back as missing, not 1970-01-01", 'map(Date)',
+      'list(a = as.Date("2024-01-02"), b = as.Date(NA))',
+      { multimap: { timestamps: { items: [{ name: 'a', value: '2024-01-02T00:00:00Z' }, { name: 'b' }] } } }],
+    ["a named list's NA time with no value", 'multimap(POSIXct)', 'list(a = .POSIXct(c(1704153600, NA), tz = "UTC"))',
+      { multimap: { timestamps: { items: [{ name: 'a', value: '2024-01-02T00:00:00Z' }, { name: 'a' }] } } }],
+    ['a list of POSIXlts and NULL as times', 'vector(POSIXct)', 'list(as.POSIXlt("2024-01-01", tz = "UTC"), NULL)',
+      { series: { values: { timestamps: { items: ['2024-01-01T00:00:00Z', '1970-01-01T00:00:00Z'] }, masked: { 1: 'NULL' } } } }],
+    ['a named list of integers and doubles as floats, as Python sends a dict of ints and floats', 'map(numeric)', 'list(n = 3L, mean = 2.5)',
+      { multimap: { floats: { items: [{ name: 'n', value: 3 }, { name: 'mean', value: 2.5 }] } } }],
+    ['an undeclared named list of a double and an integer as floats', 'map', 'list(mean = 2.5, n = 3L)',
+      { multimap: { floats: { items: [{ name: 'mean', value: 2.5 }, { name: 'n', value: 3 }] } } }],
+    ['a list of integers, doubles and NA as floats', 'vector(numeric)', 'list(1L, 2.5, NA)',
+      { series: { values: { floats: { items: [1, 2.5, 'NaN'] }, masked: { 2: 'NULL' } } } }],
+    ['a named list of integers and integer64s as exact ints', 'map(integer)', 'list(a = 1L, b = bit64::as.integer64("9007199254740993"))',
+      { multimap: { ints: { items: [{ name: 'a', value: '1' }, { name: 'b', value: '9007199254740993' }] } } }],
   ];
   for (const [what, tag, value, wire] of cases) {
     it(`sends ${what}`, async () => {
@@ -496,6 +580,74 @@ describe('encoding', () => {
     expect(await rows('data.frame(v = 1:2)')).toEqual({ dimensions: [{ size: 2 }] });
   });
 
+  it("spreads a table's matrix and data.frame columns into a column each, named as data.frame() names them", async () => {
+    const table = async (code: string) => {
+      const value = (await output(`#' @return data.frame\nhandle <- function() ${code}\n`)) as {
+        dataframe: { colsIndex: { dimensions: { values: { strings: { items: string[] } } }[] }; arrays: JsonValue[] };
+      };
+      return { columns: value.dataframe.colsIndex.dimensions[0].values.strings.items, arrays: value.dataframe.arrays };
+    };
+    // aggregate() gives a matrix column for a function that returns several numbers
+    expect(await table('aggregate(v ~ g, data.frame(g = c("a", "a", "b"), v = c(1, 3, 5)), function(x) c(lo = min(x), hi = max(x)))')).toEqual({
+      columns: ['g', 'v.lo', 'v.hi'],
+      arrays: [{ strings: { items: ['a', 'b'] } }, { floats: { items: [1, 5] } }, { floats: { items: [3, 5] } }],
+    });
+    expect(await table('{ d <- data.frame(g = c("a", "b")); d$m <- matrix(1:4, 2); d$inner <- data.frame(p = c(0.5, 1.5), q = c("u", "v")); d }')).toEqual({
+      columns: ['g', 'm.1', 'm.2', 'inner.p', 'inner.q'],
+      arrays: [
+        { strings: { items: ['a', 'b'] } },
+        { ints: { items: ['1', '2'] } },
+        { ints: { items: ['3', '4'] } },
+        { floats: { items: [0.5, 1.5] } },
+        { strings: { items: ['u', 'v'] } },
+      ],
+    });
+    // scale() gives a matrix of one column
+    expect(await table('{ d <- data.frame(a = c(1, 2, 3)); d$z <- scale(d$a); d }')).toEqual({
+      columns: ['a', 'z'],
+      arrays: [{ floats: { items: [1, 2, 3] } }, { floats: { items: [-1, 0, 1] } }],
+    });
+  });
+
+  it("sends a series whose values column is a matrix or a data.frame of one column as that column, and refuses one of several", async () => {
+    const values = async (code: string) => {
+      const value = (await output(`#' @return series(numeric)\nhandle <- function() ${code}\n`)) as { series: { values: JsonValue } };
+      return value.series.values;
+    };
+    // scale() gives a matrix of one column
+    expect(await values('{ d <- data.frame(g = c("a", "b", "c")); d$z <- scale(c(1, 2, 3)); d }')).toEqual({ floats: { items: [-1, 0, 1] } });
+    expect(await values('{ d <- data.frame(g = c("a", "b")); d$v <- data.frame(p = c(1, 2)); d }')).toEqual({ floats: { items: [1, 2] } });
+    // with an index of two levels, the values are aligned to the product of the levels' values
+    expect(await values('{ d <- data.frame(g = c("a", "b"), h = c("x", "y")); d$v <- matrix(c(1, 2), 2); d }'))
+      .toEqual({ floats: { items: [1, 'NaN', 'NaN', 2] } });
+    // aggregate() gives a matrix column for a function that returns several numbers, one value too many for each label
+    const several = "#' @return series(numeric)\nhandle <- function() aggregate(v ~ g, data.frame(g = c('a', 'a', 'b'), v = c(1, 3, 5)), range)\n";
+    await expect(compute(several)).rejects.toThrow(/one column of values, and its column v holds 2/);
+    const nested = "#' @return series(numeric)\nhandle <- function() { d <- data.frame(g = c('a', 'b'), h = c('x', 'y')); d$v <- data.frame(p = 1:2, q = 3:4); d }\n";
+    await expect(compute(nested)).rejects.toThrow(/one column of values, and its column v holds 2/);
+  });
+
+  it("counts a table's spread columns against the columns its type declares", async () => {
+    const code = "#' @return data.frame(character, numeric, numeric)\nhandle <- function() aggregate(v ~ g, data.frame(g = c('a', 'b'), v = c(1, 2)), range)\n";
+    const value = (await output(code)) as { dataframe: { arrays: JsonValue[] } };
+    expect(value.dataframe.arrays).toHaveLength(3);
+  });
+
+  it("refuses a map whose text or logicals hold NA, which would arrive as '' or FALSE", async () => {
+    const refused = /a map of (text|logical) values with NA among them, which only a map of numbers or dates can hold/;
+    await expect(compute("#' @return map(character)\nhandle <- function() c(a = 'x', b = NA)\n")).rejects.toThrow(refused);
+    await expect(compute("#' @return map(character)\nhandle <- function() factor(c(a = 'x', b = NA))\n")).rejects.toThrow(refused);
+    await expect(compute("#' @return map(logical)\nhandle <- function() list(a = TRUE, b = NA)\n")).rejects.toThrow(refused);
+    // a number's NaN, and a date with no value, stand for it
+    expect(await output("#' @return map(numeric)\nhandle <- function() c(a = 1.5, b = NA)\n"))
+      .toEqual({ multimap: { floats: { items: [{ name: 'a', value: 1.5 }, { name: 'b', value: 'NaN' }] } } });
+  });
+
+  it('refuses a map whose integers hold NA, which would arrive as 0', async () => {
+    await expect(compute("#' @return multimap(integer)\nhandle <- function() list(a = c(1L, NA))\n"))
+      .rejects.toThrow('a map of integer values with NA among them, which only a map of numbers or dates can hold');
+  });
+
   it('refuses a table whose columns repeat a combination of their levels', async () => {
     const code = "#' @return data.frame\nhandle <- function() { df <- data.frame(x = 1, y = 2); attr(df, 'columns') <- list(c('a', 'a'), c('s', 's')); df }\n";
     await expect(compute(code)).rejects.toThrow(/columns repeat a combination of their levels/);
@@ -508,6 +660,25 @@ describe('encoding', () => {
 
   it('refuses a value of another type than declared', async () => {
     await expect(compute("#' @return integer\nhandle <- function() 'x'\n")).rejects.toThrow(BridgeError);
+  });
+
+  it("sends an undeclared POSIXlt, as strptime() gives it, as a scalar time, as it sends a POSIXct", async () => {
+    expect(await output('handle <- function() strptime("2024-03-01 12:30", "%Y-%m-%d %H:%M", tz = "UTC")\n'))
+      .toEqual({ scalar: { timestamp: '2024-03-01T12:30:00Z' } });
+    expect(await output('handle <- function() as.POSIXlt(c("2024-03-01", NA), tz = "UTC")\n'))
+      .toEqual({ series: { values: { timestamps: { items: ['2024-03-01T00:00:00Z', '1970-01-01T00:00:00Z'] }, masked: { 1: 'NULL' } } } });
+  });
+
+  it('sends an undeclared named POSIXlt as one series indexed by its names, as it sends a named POSIXct', async () => {
+    const series = {
+      series: {
+        index: { dimensions: [{ values: { strings: { items: ['open', 'close'] } }, size: 2 }] },
+        values: { timestamps: { items: ['2024-01-02T09:30:00Z', '2024-01-02T16:00:00Z'] } },
+      },
+    };
+    const times = 'c(open = "2024-01-02 09:30", close = "2024-01-02 16:00")';
+    expect(await output(`handle <- function() strptime(${times}, "%Y-%m-%d %H:%M", tz = "UTC")\n`)).toEqual(series);
+    expect(await output(`handle <- function() as.POSIXct(${times}, tz = "UTC")\n`)).toEqual(series);
   });
 
   it('gives a named list its names as outputs, where @return names them', async () => {
@@ -675,6 +846,13 @@ describe('running a brick', () => {
     expect(await output(next)).toEqual({ series: { values: { strings: { items: ['UTC', 'unset', 'TRUE', '12:00 UTC'] } } } });
   });
 
+  it("puts back every env var a brick's top level sets as it's described, which compute would otherwise keep", async () => {
+    await webR.evalRString('{ Sys.setenv(TZ = "UTC"); "" }');
+    await metadata('Sys.setenv(TZ = "America/New_York", MQ_LEFT = "x")\nSys.unsetenv("HOME")\nhandle <- function() 1\n');
+    const next = 'handle <- function() unname(c(Sys.getenv("TZ"), Sys.getenv("MQ_LEFT", unset = "unset"), nzchar(Sys.getenv("HOME")), format(as.POSIXct("2024-01-01 12:00"), "%H:%M %Z")))\n';
+    expect(await output(next)).toEqual({ series: { values: { strings: { items: ['UTC', 'unset', 'TRUE', '12:00 UTC'] } } } });
+  });
+
   it('puts back the working directory a brick moves away from, where the data files are, and after a describe', async () => {
     const start = await webR.evalRString('{ dir.create("data", showWarnings = FALSE); writeLines("a,b", "data/x.csv"); dir.create("/tmp/elsewhere", showWarnings = FALSE); getwd() }');
     const reader = 'handle <- function() readLines("data/x.csv")\n';
@@ -739,6 +917,56 @@ describe('running a brick', () => {
     expect(next.logs?.map((l) => l.message)).toEqual(['after']);
   });
 
+  // R takes an interrupt where it next checks for one, which can be in the code that puts back what
+  // the brick changed as its call ends. There, made slow, the test interrupts it.
+  describe('when webR interrupts the call as it puts back what the brick changed', () => {
+    const slowed = async (name: string, where: string, code: string) => {
+      const fn = JSON.stringify(name);
+      // the function, slow once the brick sets the option mq.slow
+      await webR.evalRString(`{
+        local({
+          real <- get(${fn}, envir = ${where})
+          assign(${fn}, function(...) {
+            if (isTRUE(getOption("mq.slow"))) {
+              options(mq.slow = NULL)
+              # R code that runs for a second, in which R takes the interrupt
+              start <- proc.time()[[3]]
+              while (proc.time()[[3]] - start < 1) NULL
+            }
+            real(...)
+          }, envir = ${where})
+        })
+        ""
+      }`);
+      try {
+        const running = compute(code).catch((err: unknown) => err);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        webR.interrupt();
+        expect(await running).toBeInstanceOf(Interrupted);
+      } finally {
+        const put = where === 'globalenv()' ? `rm(list = ${fn}, envir = globalenv())` : `assign(${fn}, environment(get(${fn}, envir = ${where}))$real, envir = ${where})`;
+        await webR.evalRString(`{ ${put}; "" }`);
+      }
+    };
+    const state = 'handle <- function() unname(c(Sys.getenv("TZ"), basename(getwd()), sink.number(), sink.number(type = "message"), nrow(showConnections())))\n';
+
+    it("puts back the env vars and the working directory", async () => {
+      await webR.evalRString('{ Sys.setenv(TZ = "UTC"); dir.create("/tmp/elsewhere", showWarnings = FALSE); "" }');
+      const before = await output(state);
+      await slowed('env_vars', '.mq_bridge', 'handle <- function() { Sys.setenv(TZ = "Asia/Tokyo"); setwd("/tmp/elsewhere"); options(mq.slow = TRUE); 1 }\n');
+      expect(await output(state)).toEqual(before);
+    });
+
+    it("closes the log's connections, and puts back the sinks", async () => {
+      const before = await output(state);
+      // as the log's own code calls it, from R's global environment
+      await slowed('sink.number', 'globalenv()', 'handle <- function() { cat("out\\n"); options(mq.slow = TRUE); 1 }\n');
+      expect(await output(state)).toEqual(before);
+      const next = await compute('handle <- function() {\n  cat("out\\n")\n  message("note")\n  2L\n}\n', {}, { withStdouterr: true });
+      expect(next.logs?.map(({ type, message }) => [type ?? 'STDOUT', message])).toEqual([['STDOUT', 'out'], ['STDERR', 'note']]);
+    });
+  });
+
   it('runs a brick that leaves sinks open, such as sink(nullfile()), and the next one', async () => {
     const hidden = await compute('handle <- function() {\n  cat("shown\\n")\n  sink(nullfile())\n  cat("hidden\\n")\n  1L\n}\n');
     expect(hidden.outputs?.items).toEqual([{ value: { scalar: { int: '1' } } }]);
@@ -751,6 +979,20 @@ describe('running a brick', () => {
       ['STDOUT', 'out'],
       ['STDERR', 'note'],
     ]);
+  });
+
+  it("closes the connections a brick leaves open, so that a later brick's logs don't warn as R closes them", async () => {
+    // R's collector would close a connection left open, warning "closing unused connection" in the logs of the
+    // brick it runs in
+    const connections = 'handle <- function() {\n  invisible(gc())\n  nrow(showConnections(all = TRUE))\n}\n';
+    const before = await output(connections);
+    const left = await output('handle <- function() {\n  path <- tempfile()\n  con <- file(path, "w")\n  writeLines("written", con)\n  path\n}\n');
+    const after = await compute(connections, {}, { withStdouterr: true });
+    expect(after.outputs?.items).toEqual([{ value: before }]);
+    expect(after.logs).toBeUndefined();
+    // closed, it has written its line
+    const path = JSON.stringify((left as { scalar: { string: string } }).scalar.string);
+    expect(await output(`handle <- function() readLines(${path})\n`)).toEqual({ scalar: { string: 'written' } });
   });
 });
 
@@ -832,6 +1074,7 @@ describe('a library', () => {
         'brick_cache <- "never"',
       ].join('\n'),
       'handle <- function(sep = "#", fmt = \'%Y #%U\', # a week\n                   low = -Inf, high = Inf) NULL\n',
+      String.raw`handle <- function(name = "caf\u00e9 \U{1F600}", sep = "\t\x41\101", quote = 'it\'s \"\\\`') NULL` + '\n',
     ];
     for (const code of codes) {
       expect(toJson(FunctionMetadataSchema, fromJson(FunctionMetadataSchema, describeBrick(code)))).toEqual(await metadata(code));

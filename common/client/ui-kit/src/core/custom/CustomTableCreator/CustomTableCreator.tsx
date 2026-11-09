@@ -10,8 +10,15 @@ import { useMrtLocalization } from '../../i18n/useMrtLocalization.ts';
 import useSynchronizedState from '../../hooks/useSynchronizedState.ts';
 import { cv } from '../../utils/constants.ts';
 import { CommonResponsiveMRT } from '../../common/CommonResponsiveMRT.tsx';
+import {
+  mrtBodyRowIndex,
+  mrtColIndex,
+  mrtHeadRowIndex,
+  mrtTableSize,
+} from '../../common/mrt-grid-position.ts';
 import { ColumnActionMenuItems } from './ColumnActionMenuItems.tsx';
 import { resolveColumnOptions } from './column-options.ts';
+import { useFocusAfterRemoving } from './removal-focus.ts';
 import { RowActionMenuItems } from './RowActionMenuItems.tsx';
 import {
   FIRST_INTERNAL_COLUMN_IDS,
@@ -50,6 +57,8 @@ export interface TableCreatorProps extends TableCreatorState {
   readOnly?: boolean;
   'data-autofocus'?: boolean;
   error?: ReactNode;
+  /** The id of the text that shows `error`, which describes the table */
+  errorId?: string;
 }
 
 /**
@@ -69,6 +78,7 @@ export const CustomTableCreator = ({
   mah,
   'data-autofocus': dataAutofocus = false,
   error,
+  errorId,
 }: TableCreatorProps) => {
   const [isFullScreen, setIsFullScreen] = useState(false);
   // The table's own text in the chosen language
@@ -101,6 +111,8 @@ export const CustomTableCreator = ({
     onColumnsChange,
   });
   const drag = useColumnDrag({ columns, readOnly, onColumnsChange });
+  // Delete Row and Delete Column remove their menu's button, which would take the focus with it
+  const focusAfterRemoving = useFocusAfterRemoving();
 
   const [columnOrder] = useSynchronizedState([
     ...FIRST_INTERNAL_COLUMN_IDS,
@@ -167,20 +179,39 @@ export const CustomTableCreator = ({
       ...(dataAutofocus ? { 'data-autofocus': true } : {}),
     },
 
-    mantineTableHeadCellProps: { sx: HEAD_CELL_SX },
-    mantineTableBodyCellProps: { sx: BODY_CELL_SX },
+    // It draws only the rows and columns in view, so it tells assistive technology its size and
+    // where each drawn row and cell sits in it
+    mantineTableProps: ({ table }) => ({
+      'aria-describedby': errorId,
+      ...mrtTableSize(table),
+    }),
+    mantineTableHeadCellProps: ({ column }) => ({
+      sx: HEAD_CELL_SX,
+      ...mrtColIndex(column),
+    }),
+    mantineTableBodyCellProps: ({ column }) => ({
+      sx: BODY_CELL_SX,
+      ...mrtColIndex(column),
+    }),
     mantineTopToolbarProps: { sx: TOP_TOOLBAR_SX },
     mantinePaperProps: {
       className: classes.root,
       style: { borderColor: errorBorder },
     },
-    mantineTableHeadRowProps: () => {
+    mantineTableHeadRowProps: ({ headerGroup }) => {
       const sx = drag.headRowSx();
-      return { style: { borderColor: errorBorder }, ...(sx ? { sx } : {}) };
+      return {
+        style: { borderColor: errorBorder },
+        ...mrtHeadRowIndex(headerGroup.depth),
+        ...(sx ? { sx } : {}),
+      };
     },
-    mantineTableBodyRowProps: ({ renderedRowIndex }) => {
+    mantineTableBodyRowProps: ({ renderedRowIndex, table }) => {
       const sx = drag.bodyRowSx(renderedRowIndex, data.length);
-      return sx ? { sx } : {};
+      return {
+        ...mrtBodyRowIndex(table, renderedRowIndex),
+        ...(sx ? { sx } : {}),
+      };
     },
 
     displayColumnDefOptions: readOnly ? {} : EDITABLE_DISPLAY_COLUMNS,
@@ -189,13 +220,24 @@ export const CustomTableCreator = ({
         <Text c="dimmed">{t('No data')}</Text>
       </Flex>
     ),
-    renderRowActionMenuItems: ({ row }) => (
+    renderRowActionMenuItems: ({ row, table }) => (
       <RowActionMenuItems
         onClear={() => rows.clearRow(row)}
-        onDelete={() => rows.deleteRow(row)}
+        onDelete={() => {
+          focusAfterRemoving(
+            table.refs.tablePaperRef.current,
+            localization.rowActions!,
+            [t('Add Row')]
+          );
+          rows.deleteRow(row);
+        }}
       />
     ),
-    renderColumnActionsMenuItems: ({ internalColumnMenuItems, column }) => (
+    renderColumnActionsMenuItems: ({
+      internalColumnMenuItems,
+      column,
+      table,
+    }) => (
       <ColumnActionMenuItems
         column={columns.find((col) => col.id === column.id)}
         options={byColumn[column.id]}
@@ -208,7 +250,14 @@ export const CustomTableCreator = ({
           columnEdits.setColumnIsIndex(column.id, isIndex)
         }
         onClear={() => columnEdits.clearColumn(column.id)}
-        onDelete={() => columnEdits.deleteColumn(column.id)}
+        onDelete={() => {
+          focusAfterRemoving(
+            table.refs.tablePaperRef.current,
+            localization.columnActions!,
+            [t('Add Column'), t('Add Row')]
+          );
+          columnEdits.deleteColumn(column.id);
+        }}
       />
     ),
     renderToolbarInternalActions: () =>

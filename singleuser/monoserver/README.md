@@ -18,6 +18,13 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
 
 - `src/engine/`: the engine (`@microquant/monoserver/engine`).
   - `engine.ts`: `Engine`, which validates a DAG and computes it, yielding each node's results as it finishes. Bricks run through a `FunctionExecutor`, which takes a function id, wire_types values and a signal that aborts at the node's timeout or the computation's end: the executor over the runtime hosts, or a test's fake.
+  - `engine/`: the parts of `engine.ts`, which re-exports what the rest of the package imports of them:
+    `computation.ts`, one computation's scope, failed and skipped nodes and scheduler;
+    `executor.ts`, the `FunctionExecutor` interface;
+    `output-fixtures.ts`, the request's output fixtures, checked against their slots;
+    `run-brick.ts`, a brick's run with its node's timeout;
+    `status.ts`, the nodes' statuses and the nodes ready to run;
+    `results.ts`, the results yielded for a node.
   - `service.ts`: `DagService`, the FindCycles, Validate, Compute and ComputeAsync methods over the engine.
   - `validate.ts`, `inputs.ts`, `typecheck.ts`, `graph.ts`, `functions.ts`, `errors.ts` and `slots.ts`: validation, inputs per slot, slot types, graph helpers, brick results and logs, node errors and value maps.
 - `src/store/` (`@microquant/monoserver/store`): the object store, sos's `SimpleObjectStore` for one user.
@@ -25,9 +32,17 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
   - `driver.ts`: `StorageDriver`, the interface the store keeps the workspace through: reads, `commit()` of a checked batch, `watch()` for other instances' commits, `status()` and `close()`, [below](#object-store).
   - `indexeddb.ts`: `IndexedDBDriver`, the default driver: an IndexedDB `objects` store keyed by (type, id) and a `data` store keyed by path, one transaction per call, and the BroadcastChannel to the other tabs.
   - `folder/`: `FolderDriver`, which keeps the workspace in a folder on the device too, [below](#a-folder):
-    - `driver.ts`: the driver over its working copy, and when it syncs.
-      It keeps the driver's state, the order of its syncs and every write;
-    - `driver/`: its parts, which `driver.ts` re-exports where the rest of the app imports them:
+    - `driver.ts`: `FolderDriver`, the driver over its working copy, and when it syncs.
+      It adds the status, the syncs the window asks for, the reads after them, the tab's visibility and closing to the classes it builds on;
+    - `driver/`: its parts, which `driver.ts` re-exports where the rest of the app imports them.
+      The classes `FolderDriver` builds on, one on another:
+      `state.ts`, `FolderDriverState`, what the driver keeps, with every field, and the folder a choice names, opened as the sync reads it;
+      `schedule.ts`, `ScheduledDriver`, when it syncs on its own: the next sync, one at a time, the interval and the folder's watch;
+      `copy.ts`, `WorkingCopyDriver`, the reads and commits that go to the working copy, and its listeners;
+      `syncs.ts`, `SyncingDriver`, one sync's run: a repo's commit, the folder's git history, a folder gone, the review's listeners and the undo;
+      `choose.ts`, `ChoosingDriver`, where the workspace is kept: a folder on the device, in a drive or a repo's branch, its git history, or the browser alone.
+      And its functions and types:
+      `options.ts`, `FolderDriverOptions`, what the driver is made with;
       `timers.ts`, when a tab syncs on its own and the timers it schedules those syncs with;
       `lock.ts`, `webLock`, the lock the syncs run under, so one tab syncs at a time;
       `observe.ts`, the browser's reports of a folder's changes, where it has FileSystemObserver;
@@ -37,6 +52,17 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
       `request.ts`, what a sync asked for by the window says of the status's review, and the requests it refuses;
     - `sync.ts`: the sync, which compares both sides with the last sync's state;
     - `sync/`: the sync's steps, one class each, which `sync.ts`'s `Sync` builds on: `state.ts`, what the steps share; `read.ts`, the library's name and what both sides hold; `plan.ts`, what to do with each path; and `apply.ts`, doing it;
+    - `sync/state/`: what `state.ts` re-exports beside `SyncState`:
+      `options.ts`, what the sync is given and what it reports;
+      `parts.ts`, what a file holds, each side's view of a path, and the working copy's key of it;
+      `paths.ts`, where the folder keeps things, and the path helpers;
+      `errors.ts`, the failures that stop the sync;
+      `libraries.ts`, the libraries the dagboards' files name bricks by;
+    - `sync/read/`: the classes `read.ts`'s `SyncReader` builds on, one on another, in the order the sync reads:
+      `library.ts`, `SyncLibrary`, the library's name, from the user's settings and pyproject.toml, and the package's files moved when it's renamed;
+      `files.ts`, `SyncFileReader`, the path each of the folder's files is synced by, and what it holds;
+      `folder.ts`, `SyncFolderReader`, what the folder holds: its files, its lock, its widgets' folders and the package files an earlier release kept;
+      `working-copy.ts`, `SyncCopyReader`, what the working copy holds;
     - `sync/apply/`: the parts of doing it, which `apply.ts` calls in its order:
       `incoming.ts`, what the working copy gets from the folder: the plan's pulls and removals, the widget types a widget claims, and each file's save;
       `outgoing.ts`, what the folder gets and loses: the paths written, the files found in place, and those a removal or a widget's new files leave;
@@ -46,6 +72,14 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
     - `device.ts`: what the device keeps of the folder, in the `microquant-device` database;
     - `handles.ts`: what it uses of the File System Access API;
     - `git.ts`: a reader of the folder's `.git`, for Share: the branch, its commit, its remote and the commit the remote had of it, from loose and packed refs and objects, deltas too, and a file's blob at a commit;
+    - `git/`: its parts, which `git.ts`'s `GitRepo` builds on and re-exports where the rest of the app imports them:
+      `blobs.ts`, the SHA-1 git names a file's bytes by, and whether a file is a committed blob;
+      `format.ts`, an object's type and bytes, and a commit's tree and parents;
+      `config.ts`, the config's sections and keys;
+      `delta.ts`, a pack's deltas;
+      `pack.ts`, a pack and its index, version 2;
+      `objects.ts`, `GitObjectReader`, the repo's objects, loose and packed, and a tree's entries;
+      `refs.ts`, `GitRefReader`, which builds on it, the branch, its commit, its remote and what the remote has of it;
     - `history.ts`: the folder's own git history, a repo whose `.git` the app writes, with a commit of the folder's files after each sync that changes them, which a folder with a `.git` of the user's own doesn't get;
     - `share.ts`: where a dagboard lives, for Share, [below](#a-folder).
   - `drive/`: the cloud drives, whose folders a `FolderDriver` keeps the workspace in too, [below](#a-folder-in-a-cloud-drive):
@@ -58,6 +92,7 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
     - `api.ts` and `gitlab.ts`: GitHub's and GitLab's REST APIs, as a branch's folder uses them;
     - `server.ts`: a git server the user names by its URL, such as Gitea, Forgejo or `git http-backend`, over git's smart HTTP protocol: a fetch of the branch's commit, a depth of 1, and a push of each commit as one pack.
       It calls only the servers the user named, checked before each request, with no redirect to follow, since the monoserver's worker may call any host;
+      Its parts are in `server/`: `advertised.ts`, the refs and capabilities a repo advertises and its default branch; `snapshot.ts`, the fetch of a commit and its snapshot's files; `write-tree.ts`, the trees a commit builds on the head's; `push.ts`, a commit's object, its push and the status the server answers;
     - `wire.ts` and `inflate.ts`: that protocol's pkt-lines, and the packs a server sends, deltas and all, with zlib's inflate, which says where each object ends;
     - `folder.ts`: `repoFolder`, a branch as a folder with the handles of `folder/handles.ts`;
     - `repos.ts`: `Repos`, the token the window gave for each host, and for a private source's repo, in memory, each host's API over it, and the git servers the user named, in UseRepo or as the repo the workspace is kept in.
@@ -66,6 +101,7 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
   - `database.ts`: the schema, one migration per version, and the database's opening.
   - `service.ts`: `ObjectStoreService`, the `SimpleObjectStore` methods studio calls, in the gateway's JSON, which delete a dagboard's snapshot with it. `types.ts` declares sos's messages in that JSON, since `object_store.proto` is enterprise.
   - `storage-service.ts`: `StorageService`, the `singleuser.Storage/` methods for the router: `Status`, which answers with the driver's `status()`, over a folder's driver, `UseFolder`, `UseBrowser`, `Sync` and `Visible`, `FolderHistory`, `Share`, where a dagboard lives, and, with the cloud drives, `DriveToken`, `DriveFolders` and `UseDrive`.
+  - `storage-service/`: the class's parts beside it: `SourceFolders` and the refusal of a source's folder, the `Changes` stream, `Share`, the cloud drives' methods and the git hosts' methods.
 - `src/registry/` (`@microquant/monoserver/registry`): the function registry.
   - `registry.ts`: `FunctionRegistry`, with temporary bricks, `_private/<name>`, kept in the object store as `FunctionInfo` objects as faasd-central keeps them in sos, and library bricks, `_root.lib/<library>/<module.path>`, from the library's precomputed metadata. A `MetadataExtractor`, which the Pyodide host implements, reads a temporary brick's metadata in its runtime.
   - `library.ts`: `loadLibrary`, which turns the file the app's build writes for a library into its `LibraryBrick`s, with the runtime id it's given, `loadLibraryFile`, which gives them its language's runtime, an R library's, `"language": "r"`, webR's, and `fetchLibraries`, which reads every library's file from a folder, as the Pyodide host's assets hold them, each tried again after a failed request, as `retryingFetch` does for any file.
@@ -112,6 +148,13 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
     `uses.ts`, the bricks and widget types a dagboard uses.
   - `workspace.ts`: `WorkspaceBundles`, the workspace's export, preview and import, over the store and the registry.
   - `workspace/`: its parts, over one `BundlesContext` (`context.ts`), which holds what they share: `export.ts`, export and push; `import.ts`, preview and import; and `updates.ts`, the sources of dagboards from outside and their updates.
+  - `workspace/context/`: the helpers the parts share, which `context.ts` re-exports:
+    `bundle.ts`, the bundle as read and what the workspace has before an import;
+    `hashes.ts`, the hashes and pins of a source's dagboards, bricks and widgets;
+    `changes.ts`, the files an update changes, and a widget's changed files;
+    `settings.ts`, the user settings' browser styles and the workspace's library they name;
+    `stored.ts`, the store's objects as their messages;
+    `files.ts`, the dagboard and brick files an import or update writes.
   - `library-note.ts`: the default library a dagboard was built with, as its bundle's runtime lock names it, and the note for one built with an older library than the app's, [below](#sources).
   - `read-source.ts`: `SourceReader`, which reads a source from outside the app, a repo on GitHub or GitLab at a commit or a folder the user picked, into a bundle of what the app reads of it, in the repo layout: `pyproject.toml`, the package's `.py` files, the dagboards and their results, the lock, the bricks' metadata, and `data/` files in path order while they fit, up to 20 MB and 2,000 files. `git-hosts.ts`: `readTree`, a repo's tree at the commit its ref resolves to, through GitHub's and GitLab's REST APIs, which answer any origin's CORS requests, for public repos with no token, and for a private repo the user adds as a source with their own token for its host. `git-push.ts`: `pushRepo`, one commit of the workspace as a repo to share on the default branch of the repo it's shared in, through the same APIs, with the user's token.
   - `git-hosts/`: the parts of `git-hosts.ts`, which re-exports what the rest of the app imports of them:
@@ -120,6 +163,12 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
     `limits.ts`, the hosts' limits of requests;
     `trees.ts`, what a host's listing of a repo reads as;
     `github.ts` and `gitlab.ts`, each host's requests and answers, and what its refusals of a push say.
+  - `git-push/`: the parts of `git-push.ts`, which re-exports what the rest of the app imports of them:
+    `push.ts`, what a push sends;
+    `api.ts`, the one place a push's request is sent, with the user's token as a bearer token, and its answer mapped to the error that says why;
+    `blobs.ts`, the SHA-1 git names a file's blob by, and whether the file goes up as text;
+    `changes.ts`, the files a push writes and deletes, and whether the branch moved since the workspace's last push to it;
+    `github.ts` and `gitlab.ts`, each host's push of the workspace and of the user's own commits to a branch.
   - `diff.ts`: `unifiedDiff`, the unified diff of a file's two texts, with 3 lines of context, as git writes it, which an update of a source shows file by file.
   - `service.ts`: `BundleService`, the `singleuser.Bundles/` methods for the router.
 - `src/widgets/`: the outside widget packages installed in the workspace, the sources they may come from, and the publishers they may come from.
@@ -194,6 +243,11 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
 - `src/protojson.ts` (`@microquant/monoserver/protojson`): the API gateway's JSON, with unpopulated fields emitted and unset messages written as `null`, as grpc-gateway writes them.
 - `src/request.ts`: reading a request whose proto is enterprise, and `GatewayMethods`, the methods the store's and the registry's services give the router.
 - `src/router.ts` (`@microquant/monoserver/router`): the port router. It answers gateway methods, `<pkg.Service>/<Method>`, with the gateway's JSON in and out, and the single-user Bundles, Storage, CodeImport, CodeReview and Operations methods, whose bodies and answers hold bytes or aren't the gateway's. It's served over a MessagePort by `serve()` from `@microquant/contracts/rpc`, so streams go back as async iterators and a cancelled call aborts. `createRouter()` builds it over the monoserver's services, and `createDraft()` over a draft of the workspace. With the `folder` option, and no `store`, its store is on a `FolderDriver` with those options, whose lock and bricks' metadata are the bundles'.
+- `src/router/`: the parts `router.ts` re-exports:
+  `port-router.ts`, `Router`, which answers each method from its routes and sends a sandbox's calls to the sandbox's router;
+  `routes.ts`, the routes of the gateway's methods, which read their requests from the gateway's JSON and write their answers to it;
+  `options.ts`, `RouterOptions`;
+  `assemble.ts`, which builds the router over the services, for the workspace, a draft of it and a sandbox.
 - `src/runtimes.ts` (`@microquant/monoserver/runtimes`): the runtime catalogue, a list of `RuntimeDescriptor`s with language and version. v1 has one: Pyodide's Python, `_root.lib/pyodide`, whose dependencies are the packages of the Pyodide host's assets, from `@microquant/pyodide-host/packages.json`.
 - `src/node/` (`@microquant/monoserver/node`): the monoserver on Pyodide under Node, for the tests in `test/pyodide/` and the samples' recording. `pyodideMonoserver()` serves a router with the libraries' bricks from the Pyodide host's assets, and one Pyodide host in a worker thread (`pyodide-worker.ts`), over a MessageChannel. It throws when the assets haven't been built.
   With the git hosts' roots in its options' `git`, the user adds git sources, and each of them, and each commit a dagboard pins, runs in a pool of one Pyodide host of its own, as the worker entry gives them.
@@ -377,7 +431,10 @@ List answers the kinds the router has a driver for, `kinds`, which are those Add
 - **A dagboard's bricks** are those of its own source, the app's libraries' and git libraries'.
   A source's dagboard names its own bricks `<namespace>/<name>` in the app, and `_private/<name>` in its store, so it reads the same wherever the source is added.
   Saving one that uses another plain-file source's brick is refused with `FAILED_PRECONDITION`, whose `ErrorInfo`, domain `singleuser.sources` and reason `CROSS_SOURCE`, names the source and the bricks, for the app's fix: open a brick's code to copy it by hand, or move the dagboard.
-- **Git libraries' bricks** in another source's dagboard are pinned to the commit their source is at when it's saved: `<repo>@<commit>/<module.path>`, in the app and in its store alike.
+- **Git libraries' bricks** in another source's dagboard are pinned when it's saved: `<repo>@<commit>/<module.path>`, in the app and in its store alike.
+  A brick added from a git source takes the commit of its library that the workspace runs, so the workspace keeps one version of each library: the one the dagboard pins already, or else the one the browser workspace's dagboards pin, the one kept last where they pin several.
+  Only a commit of the repo's that the user trusted counts, never one of their own on the library.
+  Where that commit lacks the brick, or no dagboard pins the library, the brick takes the commit the source is at.
   The browser's store keeps a pin of each commit a dagboard pins, a `google.protobuf.Struct` object, `pinned/<repo>@<commit>`, with the source's version tag, `vX.Y.Z` or `<library>/vX.Y.Z`, if it was added at one, and the git objects keep the commit while a pin names it.
   A pinned brick runs from that commit, in runtime hosts of its own, as a git source's do, after the source moves to a newer commit or is removed too, and only once the user trusts its code, else `FAILED_PRECONDITION`, reason `UNTRUSTED_SOURCE`.
   A commit pinned from a source the user added is trusted, and so is one the folder the workspace is kept in carries.
@@ -737,6 +794,7 @@ A bundle from outside, anything but a backup the user exported, imports only onc
 - `test/sandbox.test.ts`: sandboxes over a MessageChannel: a bundle's dagboard computing with the bundle's brick on the sandbox's own hosts, beside a brick of the user's under the same id, the user's workspace unchanged, its own writes kept in it, NOT_FOUND once closed, the limit, a bundle the import refuses, no sandbox within a sandbox, and the bundle's widget packages installed in the sandbox alone.
 - `test/widgets/installed.test.ts`: a package file installed with its pin, kept in the workspace and listed checked; listing by name, and a package of a name installed already replaced; the refusals of a file that isn't a package, one of a newer format, and a widget whose type another widget has; a package whose stored file changed, listed with why and left out of the catalogue; removing one; and the Widgets methods over the port, which install no file the user picks. `test/widgets/sources.test.ts`: the sources, none at first, npm's registry added once and kept in the workspace, any other refused, removing the last one with its object while the packages stay installed, an object that doesn't hold them, the installed list leaving it out, and the sources methods over the port.
 - `test/router.test.ts`: the router over a MessageChannel: the gateway's JSON, streaming order, cancellation part way through a stream, the runtime catalogue, the store and the registry, a dagboard's write deleting its snapshot, the Bundles methods with bytes both ways, the Storage method's answer from the store's driver, errors as gRPC codes, and the worker's `CONNECT`, with the spawner port. Over a folder's driver, called directly, since a test's folder isn't a handle postMessage copies: UseFolder with its handle in the status, Sync once access is back, a folder gone missing, UseBrowser, the refusals, Visible, and the methods without a folder's driver.
+- `test/router/port-router.test.ts`: the router on its own, over services that answer what each test needs: the route that answers a single-user method or stream, a sandbox's calls sent to its router, and the methods that run bricks held until the hosts are ready.
 - `test/engine/dagger.test.ts`: ports of dagger's unit tests.
 - `test/engine/engine.test.ts`: what the engine adds to dagger: streaming, a parallel limit, a deterministic order, cancellation, and bricks' timeouts.
 - `test/store/hash.test.ts`: every object of a shared type that mq-init saves gets the hash and size sos recorded, and map entries come in Go's order where protobuf-es's differs.
@@ -748,11 +806,16 @@ A bundle from outside, anything but a backup the user exported, imports only onc
   `test/store/driver.test.ts` runs it over each driver in `test/store/drivers.ts`: IndexedDB's on `fake-indexeddb`, one in memory, for tests only (`test/store/memory-driver.ts`), which shows that the contract tests the seam rather than IndexedDB, and a folder's.
 - `test/store/folder.test.ts`: a folder's sync, over a folder in memory (`test/store/memory-folder.ts`) that ignores case when asked: first syncs onto an empty folder, whose zip is the export and imports elsewhere, one that keeps a workspace, and those refused; changes, conflicts and deletes both ways, `.py` edits made in the folder as brick changes, helpers left alone, a brick named like a helper kept, the bricks' metadata, data files coming back, snapshots following their dagboards and kept out of the tree unless their results are opted in, search metadata, files it can't read, the export reminder, the outside widget packages installed, each way, with the files it skips and a widget type taken until it's free, and without the sources they may come from; the workspace's library renamed in the app or in the folder; a format 1 folder waiting for the user's word, then upgraded, with the folder's changes and the working copy's; no access, a folder that goes missing and comes back, syncs stopped half-way, two tabs under the lock, another tab's commit during a sync, and awkward ids. `test/store/folder-driver.test.ts`: when the driver syncs, on fake timers, and the device's database.
 - `test/store/folder-driver/`: the driver's parts on their own: the lock, the folder's reports of its changes, its checks on folders in memory, what the device records of a choice, the status, and what a sync's request agrees to or is refused.
+  And the classes it builds on, each through a small subclass over fakes (`parts.ts`), with the sync itself stood in for where it would run: the state, the schedule, the working copy, one sync's run and the choice.
+- `test/store/storage-service/`: the Storage methods for the cloud drives and the git hosts on their own, with a drive and hosts in memory: the folder or branch the workspace is kept in, the tokens held, and the requests refused.
+- `test/store/folder-git/`: the git reader's parts on their own, over `.git` folders written by hand in memory (`repo.ts`) and packs built byte by byte: blob ids, the config, commits, deltas, packs and their indexes, objects and refs.
+- `test/store/folder-sync-read/`: the sync's reading steps on their own, each over a folder, a working copy and a device's records in memory (`sides.ts`): the library's name and its renames, the path each file is synced by and what it holds, what the folder holds, what the working copy holds, and the package files and helper modules once both sides are read.
 - `test/store/folder-sync-apply/`: the sync's parts of doing what it decided, on their own: what it brings in and the widget types a widget claims, what it writes and removes, what it records, and what the lock is made from.
 - `test/sharing/`: sharing bricks and dagboards between two users, each the app in a browser of their own, calling the router as the app does (`users.ts`), with bricks on a fake host that runs them by their code, so a dagboard computes only with the code its author saved. Their folders are on disk, with File System Access handles over `node:fs` (`disk-folder.ts`), where git works too (`git.ts`, with none of the machine's git config):
   - `folder.test.ts`: both keep their workspace in one folder, in format 3, as on a network share. One user's bricks, dagboards and snapshots reach the other, who computes them; changes and deletes go both ways, a `.py` edited in the folder too; two changes to one dagboard between syncs leave the newer in both workspaces and the other in `conflicts/`; and two syncs at the same moment lose nothing. Also two folders that a drive keeps in step, which brings a dagboard before its brick;
   - `git.test.ts`: each keeps it in a working tree of one repo, pushed and pulled through a bare repo. A clone computes the pushed workspace and stays clean, with a dagboard's last results only when they're kept with it; changes go both ways by commit, a `.py` edited in the clone too; edits of different dagboards merge, and so do two users' new dagboards; and a dagboard or a brick both changed keeps git's conflict markers, and the workspace its own version, until the user resolves it. In a `.dgb`, changes to different inputs merge into the file the app writes, and two changes to one input conflict on that line alone.
 - `test/store/git.test.ts`: the git reader on repos the git command line makes: a blob's id; a repo before its first commit, none, and a linked worktree's; the branch, its commit and its files from loose objects; the remote and its commit, an unpushed commit, and the remote and merge a branch's config names; a detached HEAD; and once git packs them, packed refs and packs whose deltas name their base by offset, or by id; and a shallow clone's history.
+- `test/store/repo-server/`: a git server's parts on their own: the refs a repo advertises and its default branch, the fetch of a commit and its snapshot's files, the trees a commit builds, and a push's commit, request and status.
 - `test/sharing/share.test.ts`: `singleuser.Storage/Share` with a user's own git: the browser alone, a folder, saved or not, and a repo committed and pushed, at its commit; a save not committed, with the dagboard's and its library's files named, and not another dagboard's, then committed, then pushed; a brick removed; a dagboard the pushed commit doesn't hold; a remote with commits after HEAD; a repo with no commit, then one; CRLF; and a request without a title.
 - `test/store/overlay.test.ts`: the driver contract over a draft of an empty workspace kept by each driver in `test/store/drivers.ts`, with the other drivers on the draft as its tabs; and a draft that reads the workspace with its own writes, checks against both, never writes to the workspace, hears another tab's commits except under its own keys, and leaves the workspace's driver open when it closes.
 - `test/draft.test.ts`: `createDraft` over a MessageChannel: a draft's saves, deletes and data files never reach the workspace, which never asks to be kept for them; it sees another tab's saves; a brick saved in it runs on the workspace's hosts, with the draft's data files and the workspace's; and its dagboard's export imports into the workspace, with its bricks' metadata and the data files they name.
@@ -767,6 +830,7 @@ A bundle from outside, anything but a backup the user exported, imports only onc
 - `test/bundles/format.test.ts`: format 1 on its own: file names, canonical JSON, the zip's layout and bytes in two time zones, with and without settings, reading back what was written, a setting of an unknown type, and what writing and reading refuse.
 - `test/bundles/format/`: format 1's parts on their own: the paths, the ids' checks, the JSON's fields, the version and header, the manifest, and what a dagboard uses.
 - `test/bundles/git-hosts/`: the git hosts' parts on their own: the API roots and paths, the token and errors of a host's requests, the limits of requests, a listing's files and tags, and each host's URLs and refusals of a push.
+- `test/bundles/git-push/`: the push's parts on their own: the token and errors of its requests, a file's blob SHA-1 and text, and what a push changes and when it stops because the branch moved.
 - `test/bundles/repo.test.ts`: the repo layout on its own: titles' and bricks' file names, Windows' device names included, which modules are bricks, the library's name and `pyproject.toml`'s reading and renaming, `.gitignore`, the lock, `.dgb` files with their ids mapped, the snapshot, setting and metadata files, a repo zipped under a top folder, and writing and reading back a repo, with what they leave out and refuse.
 - `test/bundles/widgets.test.ts`: outside widget packages in bundles: the lock's pins; the whole workspace's export, restored and exported again byte-identical; a package that fails its check left out; none carried, with no `widgets` in the preview or the answer; chosen dagboards carrying the packages they use; replacing and skipping one; one whose widget's type is taken, refused, by a package kept when skipping too; a missing or changed file refused; a bundle from outside, listed for the trust dialog and installed once trusted, with where it came from; and the sources packages may come from, which no export carries and a restore leaves as they are.
 - `test/bundles/workspace.test.ts`: round trips 3→3 over each driver in `test/store/drivers.ts`, with byte-identical second exports, of the nine dagboards mq-init's fixtures 45 to 53 save, of every dagboard mq-init saves, of the lossless fixtures in `@microquant/model` (`mocks/lossless/`), read by path, of a sample workspace, of a renamed library and of the settings; 1→3 and 2→3, a format 1 or 2 bundle whose import exports what the workspace it came from does; the export's files, ids mapped, results kept with their dagboards or not, and chosen dagboards with their bricks, snapshots, runtimes and the data files their bricks name, and no settings; the export reminder left out, and the workspace's kept on import; preview of both formats, a zipped folder and newer versions; import with conflicts both ways, the bricks' metadata read again only for changed code, and a folder written by hand; each refusal, writing nothing; and another tab hearing an import.

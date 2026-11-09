@@ -46,7 +46,7 @@ export function isLoopbackOrigin(origin: string): boolean {
   }
 }
 
-export interface HttpOptions {
+interface HttpOptions {
   /** The endpoint's path. Default: /mcp. */
   path?: string;
   /** Where each request's line goes. Default: stderr. */

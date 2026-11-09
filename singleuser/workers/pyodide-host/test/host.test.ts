@@ -50,7 +50,7 @@ function fakePyodide(module: {
         'scikit-learn': { imports: ['sklearn', 'sklearn_extra'], depends: ['pandas'], file_name: 'scikit_learn.whl' },
       },
     },
-    setInterruptBuffer: (buffer: Uint8Array) => calls.push(`interrupt ${buffer.length}`),
+    setInterruptBuffer: (buffer: Uint8Array | undefined) => calls.push(buffer === undefined ? 'no interrupt' : `interrupt ${buffer.length}`),
     runPython: () => calls.push('zone check'),
     loadPackagesFromImports: async (code: string, { errorCallback }: { errorCallback: (e: string) => void }) => {
       calls.push(`load ${code}`);
@@ -198,6 +198,23 @@ describe('pyodideHost', () => {
       `imports ${WORKER_COMPUTE}`, `load ${library}`, `imports ${WORKER_COMPUTE}`, `load ${modules}`, `imports ${WORKER_COMPUTE}`,
       `answer ${WORKER_COMPUTE}`, 'destroy',
     ]);
+  });
+
+  it('reads no interrupt while packages load, and reads it again before the call is answered, as after a load that fails', async () => {
+    const { py, calls } = fakePyodide({ imports: ['import numpy\n', '', 'import missing\n'], answer: [0, new Uint8Array([1])] });
+    const host = pyodideHost({ scope: { Date }, load: async () => py });
+    await host.unary(START_RUNTIME_WORKER, { assets: 'https://app.test/', interrupt: new Uint8Array(1) }, CONTEXT);
+    calls.length = 0;
+
+    await expect(host.unary(WORKER_COMPUTE_TMP_FN, BODY, CONTEXT)).resolves.toEqual(new Uint8Array([1]));
+    expect(calls).toEqual([`imports ${WORKER_COMPUTE_TMP_FN}`, 'no interrupt', 'load import numpy\n', 'interrupt 1', `answer ${WORKER_COMPUTE_TMP_FN}`, 'destroy']);
+    // Nothing to load
+    calls.length = 0;
+    await expect(host.unary(WORKER_COMPUTE_TMP_FN, BODY, CONTEXT)).resolves.toEqual(new Uint8Array([1]));
+    expect(calls).toEqual([`imports ${WORKER_COMPUTE_TMP_FN}`, `answer ${WORKER_COMPUTE_TMP_FN}`, 'destroy']);
+    calls.length = 0;
+    await expect(errorOf(host.unary(WORKER_COMPUTE_TMP_FN, BODY, CONTEXT))).resolves.toMatchObject({ code: Code.INTERNAL });
+    expect(calls).toEqual([`imports ${WORKER_COMPUTE_TMP_FN}`, 'no interrupt', 'load import missing\n', 'interrupt 1']);
   });
 
   it("answers the analyser's calls with the module's text, loading no package", async () => {

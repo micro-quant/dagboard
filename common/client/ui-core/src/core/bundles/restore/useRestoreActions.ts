@@ -26,7 +26,7 @@ import {
 import type { Picked, PreviewStep, ShowStep } from './restore-step.ts';
 import type { RestoreFlow } from './useRestoreFlow.ts';
 
-export interface RestoreActions {
+interface RestoreActions {
   /** Keep mine or Replace mine, for the import. */
   conflicts: BundleConflicts;
   setConflicts: (conflicts: BundleConflicts) => void;

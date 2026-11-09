@@ -126,7 +126,17 @@ export const WidgetComponent = memo(function WidgetComponent({
   if (unsetInput && isVizWidget) {
     return (
       <Stack h="100%" align="center" justify="center" gap={0}>
-        {isLayoutMode && <CustomIcon icon={widgetConfig!.icon} size="xl" />}
+        {/* Edit mode's only sign of the brick's type, so a screen reader says it too */}
+        {isLayoutMode && (
+          <Box
+            component="span"
+            role="img"
+            aria-label={widget.subType}
+            display="inline-flex"
+          >
+            <CustomIcon icon={widgetConfig!.icon} size="xl" />
+          </Box>
+        )}
       </Stack>
     );
   }

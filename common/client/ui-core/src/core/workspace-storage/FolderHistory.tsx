@@ -64,7 +64,7 @@ export function FolderHistory({ folder }: { folder: WorkspaceFolder }) {
         </Text>
       )}
       {failed && (
-        <Text size="xs" c="red" data-testid="storage-history-failed">
+        <Text size="xs" c="red" role="alert" data-testid="storage-history-failed">
           {failed}
         </Text>
       )}

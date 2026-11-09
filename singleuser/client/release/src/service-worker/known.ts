@@ -58,6 +58,29 @@ export function homesOf(url: string, { file, home }: Hit, ready: Iterable<Known>
   return homes.filter((other) => other.files.get(url)?.sha256 === file.sha256);
 }
 
+/** Where a ready release lists a file: its URL, and the release. */
+export interface Listing {
+  url: string;
+  home: Known;
+}
+
+/**
+ * The other names that the ready releases list a hit's immutable file under, the same file by
+ * copyKey(), `current`'s first. The host serves only the newest release, which may hold an earlier
+ * release's file under another name, such as a Pyodide package in a new folder pyodide/<h>/, so a
+ * window that runs the earlier release finds the file there.
+ */
+export function otherNames(url: string, { file }: Hit, current: Known | undefined, ready: Iterable<Known>): Listing[] {
+  if (!file.immutable) {
+    return [];
+  }
+  const key = copyKey(file);
+  const releases = current ? [current, ...[...ready].filter((other) => other !== current)] : [...ready];
+  return releases.flatMap((home) => [...home.files]
+    .filter(([other, listed]) => other !== url && listed.immutable && copyKey(listed) === key)
+    .map(([other]) => ({ url: other, home })));
+}
+
 /** The files the ready releases' caches may hold, by copyKey(), to copy rather than download. */
 export function copySources(ready: Iterable<Known>): Map<string, CopySource[]> {
   const sources = new Map<string, CopySource[]>();

@@ -4,10 +4,15 @@ import type { NodeType } from '@microquant/model/dashboards/types/DashboardWrapp
 import useLayoutStore from '../../core/hooks/useLayoutStore.ts';
 import useReportModeControls from '../components/print-mode/hooks/useReportModeControls.ts';
 import { requestReportPrint } from '../components/print-mode/hooks/useReportPrint.ts';
+import { useEditOffered } from '../edit-mode/edit-offered.ts';
 import {
   requestScreenPrint,
   type ScreenPrintRequest,
 } from '../components/print-mode/hooks/useScreenPrint.ts';
+import {
+  keepFocusInReport,
+  useFocusChecks,
+} from '../components/print-mode/utils/report-focus.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import { closeShareDialog, useShareDialogStore } from './share-dialog.ts';
 import { ShareDialog } from './ShareDialog.tsx';
@@ -38,27 +43,33 @@ export function DagboardShare({ name }: { name: string }) {
     (state) => state.setDashboardEditMode
   );
   const { enterReportMode } = useReportModeControls();
+  const editOffered = useEditOffered();
+  // Share hides with the toolbar in the report, so the dialog's component owns the focus check
+  const keepFocus = useFocusChecks();
 
   // ** effects ** //
   // Another dagboard's page opens with it closed
   useEffect(() => closeShareDialog, []);
 
   // ** handlers ** //
-  // Opens the report, which then prints once it's ready
+  // Opens the report, which then prints once it's ready. Share, which the dialog gives the focus
+  // back to, hides with the toolbar, so the focus goes to the report's bar.
   const printReport = () => {
     enterReportMode();
     setDashboardEditMode(undefined);
     requestReportPrint();
+    keepFocus(keepFocusInReport);
   };
   // Prints the layout on screen, out of edit mode, once it's ready
   const printScreen = (request: ScreenPrintRequest) => {
     setDashboardEditMode(undefined);
     requestScreenPrint(request);
   };
-  // Opens the report in edit mode, where Page Setup is
+  // Opens the report in edit mode, where Page Setup is, which takes the focus
   const editReport = () => {
     setDashboardEditMode('layout');
     enterReportMode();
+    keepFocus(keepFocusInReport);
   };
 
   return (
@@ -72,7 +83,7 @@ export function DagboardShare({ name }: { name: string }) {
       onClose={closeShareDialog}
       onSave={printScreen}
       onReport={printReport}
-      onEditReport={editReport}
+      onEditReport={editOffered ? editReport : undefined}
     />
   );
 }

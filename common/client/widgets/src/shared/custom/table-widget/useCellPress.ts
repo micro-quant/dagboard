@@ -1,4 +1,4 @@
-import { useCallback, useRef, type MouseEvent } from 'react';
+import { useCallback, useEffect, useRef, type MouseEvent } from 'react';
 import { isEqual } from 'lodash-es';
 
 import type { Cell, CoordinateRange, SelectionType } from './table-types.ts';
@@ -25,8 +25,21 @@ export function useCellPress({
   selectCell,
 }: CellPressOptions) {
   const clickTimeout = useRef<NodeJS.Timeout | null>(null);
+  // The releases' waits, which select once the press's has ended: a double click's two overlap
+  const releaseTimeouts = useRef(new Set<NodeJS.Timeout>());
   // The cell a single press went down on, once it isn't a double click's
   const pressed = useRef<Cell | null>(null);
+
+  // A table that goes while a press waits selects nothing after it has gone
+  useEffect(() => {
+    const releases = releaseTimeouts.current;
+    return () => {
+      if (clickTimeout.current) clearTimeout(clickTimeout.current);
+      clickTimeout.current = null;
+      releases.forEach(clearTimeout);
+      releases.clear();
+    };
+  }, []);
 
   const onCellMouseDown = useCallback(
     (e: MouseEvent, rowIdx: number, colIdx: number) => {
@@ -51,7 +64,8 @@ export function useCellPress({
       e.preventDefault();
       // After the press's own wait, which set the pressed cell: the two waits are as long, and
       // the release's starts later
-      setTimeout(() => {
+      const timeout = setTimeout(() => {
+        releaseTimeouts.current.delete(timeout);
         if (pressed.current != null) {
           if (selectionType === 'range') {
             onSelect?.({
@@ -66,6 +80,7 @@ export function useCellPress({
           pressed.current = null;
         }
       }, CLICK_MS);
+      releaseTimeouts.current.add(timeout);
     },
     [selectionType, onSelect, selectCell]
   );

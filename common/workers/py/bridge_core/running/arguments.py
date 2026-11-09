@@ -1,10 +1,16 @@
 """The arguments that call a brick with its inputs, by name, for its own parameters and for its
 *args and **kwargs."""
 
+from __future__ import annotations
+
 import inspect
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any
 
 
-def call_arguments(fn, inputs):
+def call_arguments(
+    fn: Callable[..., Any], inputs: Mapping[str, Any]
+) -> tuple[Sequence[Any], Mapping[str, Any], dict[str, Any]]:
     """The arguments that call fn with inputs, by name: (args, kwargs, spread), for fn(*args, **kwargs, **spread).
     Each input is a keyword, but those of *args and **kwargs parameters, which describe as a list and a map:
     the list's values go by position, after the inputs of the parameters before it, or their defaults, and the

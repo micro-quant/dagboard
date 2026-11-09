@@ -63,7 +63,7 @@ test("a run with one failing brick draws its wire red, says so, and its box, its
   const state = panel.locator('[data-tour="inspect-state"]');
   await page.locator('[data-tour="dagboard-error-details-button"]').click();
   // titled by the brick's name, as its box is, not its function id (follow-up to)
-  await expect(panel.getByRole('heading', { level: 4 })).toHaveText('basic');
+  await expect(panel.locator('[data-tour="inspect-title"]')).toHaveText('basic');
   await expect(state).toHaveAttribute('data-state', 'failed');
   await expect(state).toHaveText(/^Failed in \d+\.\ds$/);
   await expect(panel).toContainText('Basic Exception');
@@ -155,7 +155,7 @@ test("the error banner's Show in graph opens the split on the failed brick, sele
     return inner.x >= outer.x && inner.y >= outer.y
       && inner.x + inner.width <= Math.min(outer.x + outer.width, details.x) && inner.y + inner.height <= outer.y + outer.height;
   };
-  await expect(panel.getByRole('heading', { level: 4 })).toHaveText('query');
+  await expect(panel.locator('[data-tour="inspect-title"]')).toHaveText('query');
   await expect.poll(() => inPane(failed)).toBe(true);
   await expect.poll(() => inPane(input)).toBe(true);
   await expect(state).toHaveAttribute('data-state', 'failed');

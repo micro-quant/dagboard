@@ -210,33 +210,36 @@ export class WorkspaceImport {
   }
 
   /**
-   * Keeps the commits of `pins` the workspace doesn't keep yet, from the pack `read` reads, as a
-   * folder the workspace is kept in carries them: each checked against its SHA-1s, as an
-   * import checks them, and with a pin the user trusts, as the import of their own backup writes.
-   * Answers why each commit it can't keep is refused, by commit; a folder without the pack gives none.
+   * Keeps the commits of `pins` the workspace doesn't keep yet, as a place the workspace is kept in
+   * gives them, with a pin the user trusts, as the import of their own backup writes. A pin with
+   * its tree is kept from the pack `read` reads, each object checked against its SHA-1s, as an
+   * import checks them. A repo's commit without one is kept by its pin alone: its code is fetched
+   * from its repo when a dagboard first opens it, and kept then. Answers why each commit it can't
+   * keep is refused, by commit; a place without the pack gives none.
    */
-  async keepPinned(pins: readonly (PinnedCommit & { tree: string })[], read: () => Promise<Uint8Array | undefined>): Promise<Map<string, string>> {
+  async keepPinned(pins: readonly PinnedCommit[], read: () => Promise<{ pack: Uint8Array; path: string } | undefined>): Promise<Map<string, string>> {
     const objects = new GitObjects(this.ctx.store, { now: this.ctx.now });
     const missing: (PinnedCommit & { tree: string })[] = [];
     for (const pin of pins) {
-      if ((await objects.commit(pin.commit)) === undefined) {
-        missing.push(pin);
+      if (pin.tree !== undefined && (await objects.commit(pin.commit)) === undefined) {
+        missing.push(pin as PinnedCommit & { tree: string });
       }
     }
     const refused = new Map<string, string>();
     const pack = missing.length === 0 ? undefined : await read();
     if (pack !== undefined) {
       try {
-        await objects.unpack(pack, missing, PINNED_PACK, { keep: true, refused });
+        await objects.unpack(pack.pack, missing, pack.path, { keep: true, refused });
       } catch (err) {
         missing.forEach(({ commit }) => refused.set(commit, messageOf(err)));
       }
     }
     const now = this.ctx.now().toISOString();
     const save: SaveRequest[] = [];
-    for (const { repo, commit, tag, local } of pins) {
+    for (const { repo, commit, tag, tree, local } of pins) {
       const kept = refused.has(commit) ? undefined : await readPinOf(this.ctx.store, repo, commit);
-      if (!refused.has(commit) && kept?.trusted === undefined && (await objects.commit(commit)) !== undefined) {
+      const fetched = tree === undefined && local !== true;
+      if (!refused.has(commit) && kept?.trusted === undefined && (fetched || (await objects.commit(commit)) !== undefined)) {
         save.push({ ...pinnedKey(repo, commit), object: pinObject({ ...(kept ?? { repo, commit, ...(tag !== undefined && { tag }), ...(local === true && { local }), kept: now }), trusted: now }) });
       }
     }

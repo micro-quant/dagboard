@@ -48,11 +48,16 @@ only those above it in this list:
 
 Callers import every name from here, so the package re-exports the names of those modules too.
 """
+
+from __future__ import annotations
+
 import argparse
 import json
 import os
 import sys
 import tomllib
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from bridge_core.analysis import module
 from bridge_core.scan.checks import MAX_NESTED, Code
@@ -70,8 +75,21 @@ from bridge_core.scan.decoding import (
     is_zlib,
 )
 from bridge_core.scan.findings import finding, parse, place
-from bridge_core.scan.imports import RUNTIME_MODULES, UNLISTED, Available, local_modules, lock_modules, matching
-from bridge_core.scan.library import UNDECLARED, browser_excluded, environment_modules, is_test, library_settings
+from bridge_core.scan.imports import (
+    RUNTIME_MODULES,
+    UNLISTED,
+    Available,
+    local_modules,
+    lock_modules,
+    matching,
+)
+from bridge_core.scan.library import (
+    UNDECLARED,
+    browser_excluded,
+    environment_modules,
+    is_test,
+    library_settings,
+)
 from bridge_core.scan.network import HOST, URL, host_of
 from bridge_core.scan.nodes import argument, docstrings, label
 from bridge_core.scan.paths import TEMP_DIR, is_temp_text
@@ -104,12 +122,88 @@ from bridge_core.scan.vocabulary import (
     WRITE_METHODS,
 )
 
+# What callers import from here: the names of the modules above, and this module's own.
+__all__ = [
+    "Available",
+    "BASE64",
+    "BINARY_HEADERS",
+    "BROWSER_CALLS",
+    "BROWSER_MODULES",
+    "CODECS",
+    "CODE_BUILTINS",
+    "CODE_CALLS",
+    "Code",
+    "DECODERS",
+    "FETCH_METHODS",
+    "HEX",
+    "HIDING_MODULES",
+    "HOST",
+    "HOST_CALLS",
+    "IMPORT_CALLS",
+    "JOIN_CALLS",
+    "LONG_LITERAL",
+    "MAX_DECODED",
+    "MAX_NESTED",
+    "MEMORY_CALLS",
+    "NETWORK_CALLS",
+    "NETWORK_MODULES",
+    "OPEN_CALLS",
+    "PATH_CALLS",
+    "PATH_METHODS",
+    "PATH_WRITE_METHODS",
+    "PICKLE_FLAGS",
+    "RULES",
+    "RUNTIME_MODULES",
+    "SCHEMA_VERSION",
+    "SHORT_BINARY",
+    "SYSTEM_CALLS",
+    "SYSTEM_MODULES",
+    "SYSTEM_PREFIXES",
+    "TEMP_DIR",
+    "TEXT_ENCODINGS",
+    "UNDECLARED",
+    "UNLISTED",
+    "UNPICKLES",
+    "URL",
+    "URL_KEYWORDS",
+    "URL_TOOLS",
+    "WRITE_CALLS",
+    "WRITE_FLAGS",
+    "WRITE_METHODS",
+    "argument",
+    "browser_excluded",
+    "command_parser",
+    "docstrings",
+    "environment_modules",
+    "finding",
+    "host_of",
+    "inflate",
+    "is_temp_text",
+    "is_test",
+    "is_zlib",
+    "label",
+    "library_inputs",
+    "library_settings",
+    "local_modules",
+    "lock_modules",
+    "main",
+    "matching",
+    "module",
+    "parse",
+    "place",
+    "read_files",
+    "read_inputs",
+    "scan",
+    "scan_file",
+    "to_json",
+]
+
 SCHEMA_VERSION = 1
 # The rules, in the order of code-scan.json's
 RULES = ("network", "browser", "dynamic-code", "system", "unlisted-import", "unreadable")
 
 
-def scan(files, modules=None, why=UNLISTED):
+def scan(files: Mapping[str, str | bytes], modules: Iterable[str] | None = None, why: str = UNLISTED) -> dict[str, Any]:
     """The findings in `files`, a dict of each file's path to its bytes or text, as a dict valid
     against code-scan.json, with the files sorted by path. `modules` are the top-level modules the
     code may import besides the standard library and the files' own, such as lock_modules() gives
@@ -126,7 +220,7 @@ def scan(files, modules=None, why=UNLISTED):
     }
 
 
-def scan_file(path, data, available):
+def scan_file(path: str, data: str | bytes, available: Available | None) -> dict[str, Any]:
     """One file's result: its path, the hosts it names and its findings, in line order."""
     try:
         text = data.replace("\r\n", "\n").replace("\r", "\n") if isinstance(data, str) else module.read(path, bytes(data))[1]
@@ -143,12 +237,12 @@ def scan_file(path, data, available):
     return {"file": path, "hosts": sorted(hosts), "findings": findings}
 
 
-def to_json(result):
+def to_json(result: dict[str, Any]) -> str:
     """The result as the command prints it: the same result gives the same bytes."""
     return json.dumps(result, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
 
 
-def read_files(paths):
+def read_files(paths: Iterable[str]) -> dict[str, bytes]:
     """The .py files under each path, a file or a folder, by their paths relative to it: a folder's
     hidden folders, __pycache__ and node_modules are left out."""
     files = {}
@@ -167,7 +261,7 @@ def read_files(paths):
     return files
 
 
-def main(argv=None):
+def main(argv: list[str] | None = None) -> None:
     """The command: prints the findings in the files and folders given as JSON. With
     --environment, it exits with 1 when the library imports what its environment doesn't give."""
     parser = command_parser()
@@ -181,7 +275,7 @@ def main(argv=None):
         sys.exit(1)
 
 
-def command_parser():
+def command_parser() -> argparse.ArgumentParser:
     """The command's arguments: the paths to scan, and the --lock and --environment files."""
     parser = argparse.ArgumentParser(prog="python -m bridge_core.scan", description="prints the findings in Python files as JSON (bridge_core.scan)")
     parser.add_argument("paths", nargs="+", metavar="path", help="a Python file, or a folder whose .py files are scanned")
@@ -193,7 +287,7 @@ def command_parser():
     return parser
 
 
-def read_inputs(args):
+def read_inputs(args: argparse.Namespace) -> tuple[dict[str, bytes], list[str] | None, str]:
     """What the command scans, as scan takes it: the files, the modules they may import, from
     --lock's packages, and the reason an import of another module gives. It exits with a message
     when a file can't be read, or a lock or a pyproject.toml isn't valid."""
@@ -217,7 +311,7 @@ def read_inputs(args):
     return files, modules, why
 
 
-def library_inputs(args, files, lock):
+def library_inputs(args: argparse.Namespace, files: dict[str, bytes], lock: Mapping[str, Any]) -> tuple[dict[str, bytes], list[str], str]:
     """What --environment scans of the library: its files, but for its tests and those its
     pyproject.toml leaves out of the browser, the modules its environment's base and declared
     packages give, by the lock's imports, and UNDECLARED as the reason an import of another gives."""

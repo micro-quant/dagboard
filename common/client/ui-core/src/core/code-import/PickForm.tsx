@@ -11,6 +11,8 @@ import {
 } from '@mantine/core';
 import type { CodeImportLimits } from '@microquant/api-core';
 import { t } from '@microquant/model/core/i18n/locale';
+import { useRef } from 'react';
+import { flushSync } from 'react-dom';
 
 import {
   codeExtensionsOf,
@@ -165,6 +167,7 @@ export function PickForm({
         <Button
           disabled={!convertibleOf(picked) || problem !== undefined}
           onClick={onConvert}
+          data-step-action
         >
           {t('Convert')}
         </Button>
@@ -186,8 +189,22 @@ function DataFiles({
   room: number;
 }) {
   const { data } = picked;
+  const list = useRef<HTMLDivElement>(null);
+  // The files are drawn by their place, so removing one keeps the focus on the Remove of the one
+  // that moves into its place. Removing the last one takes its button with it, and the focus would
+  // fall to the page, where a screen reader loses its place: it goes to the Remove of the file now
+  // last, else to Add data files
+  const remove = (i: number) => {
+    flushSync(() =>
+      setPicked({ ...picked, data: data.filter((_, j) => j !== i) })
+    );
+    const focused = document.activeElement;
+    if (focused !== null && focused !== document.body) return;
+    const buttons = list.current?.querySelectorAll<HTMLElement>('button') ?? [];
+    buttons[buttons.length - 1]?.focus();
+  };
   return (
-    <Stack gap={4}>
+    <Stack gap={4} ref={list}>
       <Group justify="space-between" wrap="nowrap">
         <Text size="sm">{t('Data files, up to {max}', { max })}</Text>
         <FilePicker
@@ -205,9 +222,7 @@ function DataFiles({
           <CloseButton
             size="sm"
             aria-label={t('Remove {name}', { name: file.name })}
-            onClick={() =>
-              setPicked({ ...picked, data: data.filter((_, j) => j !== i) })
-            }
+            onClick={() => remove(i)}
           />
         </Group>
       ))}

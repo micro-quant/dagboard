@@ -238,6 +238,29 @@ describe('the prompt', () => {
     expect(drawerShown(useRightDrawer.getState(), isWide())).toBe(false);
   });
 
+  it("keeps the focus in place as chips go: on the next chip's remove button, else the one before, else the prompt", async () => {
+    await openApp('/');
+    await addFiles([fileNamed('sales.ipynb'), fileNamed('prices.csv'), fileNamed('rates.csv')]);
+    expect(chips()).toEqual(['sales.ipynb', 'prices.csv', 'rates.csv']);
+    const remove = (name: string) => find<HTMLButtonElement>(`button[aria-label="Remove ${name}"]`);
+    // As a key press on the focused button
+    const press = async (name: string) => {
+      const button = await remove(name);
+      button.focus();
+      await click(button);
+    };
+
+    await press('prices.csv');
+    expect(chips()).toEqual(['sales.ipynb', 'rates.csv']);
+    expect(document.activeElement).toBe(await remove('rates.csv'));
+    await press('rates.csv');
+    expect(chips()).toEqual(['sales.ipynb']);
+    expect(document.activeElement).toBe(await remove('sales.ipynb'));
+    await press('sales.ipynb');
+    expect(document.querySelector('[data-testid="prompt-files"]')).toBeNull();
+    expect(document.activeElement).toBe(await prompt());
+  });
+
   it('takes a CSV file alone, which Go converts with the prompt, and makes it the data of the code beside it', async () => {
     sessionStorage.setItem(STORED, KEY);
     const { backend } = await openApp('/');

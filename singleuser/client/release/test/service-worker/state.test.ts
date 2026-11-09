@@ -1,7 +1,9 @@
-// The stored state: read back as written, and a fresh one for what isn't a state.
+// The stored state: read back as written, and a fresh one for what isn't a state, and the ready
+// releases read back from their caches.
 
 import { describe, expect, it } from 'vitest';
-import { readState, readStoredState, writeState, type State } from '../../src/service-worker/state.ts';
+import { readState, readStoredState, storedReleases, writeState, type State } from '../../src/service-worker/state.ts';
+import { fixture } from '../browser.ts';
 import { MemoryCacheStorage } from '../caches.ts';
 
 describe('readState', () => {
@@ -32,5 +34,23 @@ describe('the state cache', () => {
     const stored = await caches.match(url, { cacheName });
     expect(stored?.headers.get('content-type')).toBe('application/json');
     expect(await readStoredState(caches, cacheName, url)).toEqual(state);
+  });
+});
+
+describe('storedReleases', () => {
+  const prefix = 'mq-release:https://app.test/:';
+  const manifestUrl = 'https://app.test/release.json';
+
+  it("reads each ready release's release.json, and skips a cache without one or not a release's", async () => {
+    const caches = new MemoryCacheStorage();
+    const ready = fixture({ 'index.html': '<p>ready</p>' }).release;
+    await (await caches.open(prefix + ready.id)).put(manifestUrl, new Response(JSON.stringify(ready)));
+    await (await caches.open(`${prefix}stopped`)).put('https://app.test/index.html', new Response('<p>stopped</p>'));
+    await (await caches.open('other')).put(manifestUrl, new Response(JSON.stringify(ready)));
+    const releases = [];
+    for await (const release of storedReleases(caches, prefix, manifestUrl)) {
+      releases.push(release);
+    }
+    expect(releases).toEqual([ready]);
   });
 });

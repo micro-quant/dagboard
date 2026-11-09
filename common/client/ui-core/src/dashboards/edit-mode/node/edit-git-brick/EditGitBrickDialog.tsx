@@ -14,6 +14,7 @@ import {
 
 import { useBackend } from '../../../../core/backend/BackendProvider.tsx';
 import { rejectionMessage } from '../../../../core/backend/errors.ts';
+import { useBusyFocus } from '../../../../core/hooks/useBusyFocus.ts';
 import useAppRouter from '../../../../core/hooks/useAppRouter.tsx';
 import MonacoEditor from '../../../../functions/components/editor/MonacoEditor.tsx';
 import useFunctionInfo from '../../../../functions/hooks/useFunctionInfo.ts';
@@ -45,6 +46,8 @@ export function EditGitBrickDialog({
   const [code, setCode] = useState<string | undefined>(draft?.code);
   const [failed, setFailed] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // Where the commit fails, the dialog stays to say why, and Save takes back the focus
+  const saveRef = useBusyFocus(busy);
   const git = gitReference(brick)!;
   const runtime = runtimeName(info?.metadata?.runtimeEnvId);
   const changed = code !== undefined && code !== info?.code;
@@ -104,6 +107,7 @@ export function EditGitBrickDialog({
           {t('Cancel')}
         </Button>
         <Button
+          ref={saveRef}
           loading={busy}
           disabled={!changed}
           onClick={() => void save()}

@@ -10,14 +10,14 @@ import { PLUGIN_DIR } from './library.ts';
 import { TEST_PACKAGES } from './packages.ts';
 
 /** The library runner's tests, which need requests and pytest's pytester besides. */
-export const RUNNER_TESTS = {
+const RUNNER_TESTS = {
   folder: fileURLToPath(new URL('../test', import.meta.url)),
   packages: [...TEST_PACKAGES, 'requests'],
   path: [PLUGIN_DIR],
   args: ['-p', 'pytester'],
 };
 
-export interface TestRun {
+interface TestRun {
   /** The folder pytest runs in. Default: bridge-core's, common/workers/py. */
   folder?: string;
   /** The Pyodide packages to load besides bridge-core's. Default: TEST_PACKAGES. */
@@ -27,7 +27,7 @@ export interface TestRun {
 }
 
 /** Runs pytest with `args` in `run.folder`, and resolves to its exit code. */
-export async function runTests(args: string[], run: TestRun = {}): Promise<number> {
+async function runTests(args: string[], run: TestRun = {}): Promise<number> {
   const py = await loadBridgeCore({ packages: run.packages ?? TEST_PACKAGES });
   const write = (out: NodeJS.WriteStream) => ({ write: (buffer: Uint8Array) => (out.write(buffer), buffer.length) });
   py.setStdout(write(process.stdout));

@@ -17,7 +17,7 @@ import { refreshImported } from '../../imported-queries.ts';
 import { driveNeed, sourceDrive } from '../drives.tsx';
 import { readAgain, type Reading, type Step } from './update-step.ts';
 
-export interface UpdateFlow {
+interface UpdateFlow {
   step: Step;
   trusting: boolean;
   /** Reads the source again, and what the update would change, unless the user closed it meanwhile. */

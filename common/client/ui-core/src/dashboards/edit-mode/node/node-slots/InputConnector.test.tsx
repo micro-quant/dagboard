@@ -176,3 +176,77 @@ describe("a node's linked input switched to fixed", () => {
     expect(editor.onFieldValidationChange.mock.calls).toEqual([['window', null]]);
   });
 });
+
+// A node whose inputs have nothing to link to, so each opens fixed, and whose editor keeps the
+// node the connector hands back, as the editor does.
+async function drawFixed() {
+  let current = { type: 'function', functionId: 'f', inputs: WITH_DEFAULTS, outputs: [], settings: [] } as unknown as NodeType;
+  function Editor() {
+    const [node, setNode] = useState(current);
+    return (
+      <InputSlotConnector
+        nodeId={1}
+        node={node}
+        nodesById={{ 1: node }}
+        nodeAliases={{}}
+        edges={[]}
+        onModifyNode={(updated) => {
+          current = updated;
+          setNode(updated);
+        }}
+        onAddEdge={vi.fn()}
+        onRemoveEdge={vi.fn()}
+        errorsMap={{}}
+        onFieldValidationChange={vi.fn()}
+        validateField={() => null}
+      />
+    );
+  }
+  await act(async () =>
+    root.render(
+      <MantineProvider stylesTransform={emotionTransform}>
+        <MantineEmotionProvider>
+          <Editor />
+        </MantineEmotionProvider>
+      </MantineProvider>
+    )
+  );
+  const field = (label: string) =>
+    [...container.querySelectorAll<HTMLInputElement>('input:not([type="checkbox"])')].find((input) =>
+      document.querySelector(`label[for="${input.id}"]`)?.textContent?.startsWith(label)
+    )!;
+  const type = async (label: string, text: string) => {
+    const input = field(label);
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setValue.call(input, text);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  };
+  const fixture = (name: string) => current.inputs.find((input) => input.name === name)!.fixtureValue;
+  return { field, type, fixture };
+}
+
+describe("a node's fixed number input cleared", () => {
+  it('with a default, keeps no fixture, so a run uses the default, and shows the default as its placeholder', async () => {
+    const editor = await drawFixed();
+    for (const [name, shown] of [['window', '20'], ['threshold', '0.5']] as const) {
+      expect(editor.field(name).value).toBe(shown);
+      await editor.type(name, '7');
+      expect(editor.fixture(name)).toBe(7);
+      await editor.type(name, '');
+      expect(editor.fixture(name)).toBeUndefined();
+      expect(editor.field(name).value).toBe('');
+      expect(editor.field(name).placeholder).toBe(shown);
+      await editor.type(name, '3');
+      expect(editor.fixture(name)).toBe(3);
+      expect(editor.field(name).value).toBe('3');
+    }
+  });
+
+  it('without a default, shows empty', async () => {
+    const editor = await drawFixed();
+    await editor.type('count', '');
+    expect(editor.field('count').value).toBe('');
+  });
+});

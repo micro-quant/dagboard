@@ -1,13 +1,22 @@
 // The sources packages may come from over the network, which the section calls package
 // registries: none until the user adds npm's public registry, and Remove, which keeps the
 // packages installed from it. A backend whose sources the user can't change lists them with no
-// Add or Remove, in the edition's words.
+// Add or Remove, in the edition's words. A change that's made takes away the button that had the
+// focus, so the focus goes to where the user carries on, rather than to the page.
+import { useRef } from 'react';
 import { Button, Group, Input, Paper, Stack, Text } from '@mantine/core';
 import type { ListedPackageSource } from '@microquant/api-core';
+import { NPM_REGISTRY } from '@microquant/contracts/widget-packages';
 import { formatDate, t } from '@microquant/model/core/i18n/locale';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
 import { useBackend } from '../../../../core/backend/BackendProvider.tsx';
+import { useBusyFocus } from '../../../../core/hooks/useBusyFocus.ts';
+import {
+  placesAfterGoing,
+  refocusIfLost,
+  useFocusChecks,
+} from '../../../../core/utils/menu-focus.ts';
 import { sourceName, type SourceKinds } from '../package-sources.ts';
 import { useWidgetSources } from '../useWidgetSources.ts';
 import { usePackageSourcesEditor } from './usePackageSourcesEditor.ts';
@@ -31,9 +40,35 @@ export function PackageSources() {
     addNpm,
     remove,
   } = usePackageSourcesEditor();
+  // Where Add or Remove fails, the button pressed takes back the focus
+  const busyRef = useBusyFocus<HTMLDivElement>(adding || removing);
+  const keepFocus = useFocusChecks();
+  const noneRef = useRef<HTMLParagraphElement>(null);
+
+  // Once added, Add goes, and the registry added has the focus on its Remove
+  const addOne = async () => {
+    if (await addNpm()) {
+      keepFocus(() =>
+        refocusIfLost(() => [
+          document.querySelector<HTMLElement>(
+            `${REMOVE}[data-url="${NPM_REGISTRY}"]`
+          ),
+        ])
+      );
+    }
+  };
+  // Once removed, its row goes with its Remove: the next row's Remove has the focus, else the one
+  // before, else None yet
+  const removeOne = async (url: string, button: HTMLElement) => {
+    const places = placesAfterGoing(button, REMOVE);
+    if ((await remove(url)) && places) {
+      keepFocus(() => refocusIfLost(() => [...places(), noneRef.current]));
+    }
+  };
 
   return (
     <Input.Wrapper
+      ref={busyRef}
       label={t('Package registries')}
       description={
         canAdd
@@ -44,7 +79,13 @@ export function PackageSources() {
       }
     >
       {!isPending && error === null && sources.length === 0 && (
-        <Text size="sm" mt={4} data-testid="no-package-sources">
+        <Text
+          ref={noneRef}
+          size="sm"
+          mt={4}
+          tabIndex={-1}
+          data-testid="no-package-sources"
+        >
           {t('None yet.')}
         </Text>
       )}
@@ -57,7 +98,7 @@ export function PackageSources() {
             // A source of the edition's own isn't the user's to remove
             removable={!!canRemove && source.kind === 'npm'}
             removing={removing}
-            onRemove={() => remove(source.url)}
+            onRemove={(button) => void removeOne(source.url, button)}
           />
         ))}
       </Stack>
@@ -72,7 +113,7 @@ export function PackageSources() {
             }
             loading={adding}
             data-testid="add-npm-source"
-            onClick={addNpm}
+            onClick={() => void addOne()}
           >
             {t("Add npm's public registry")}
           </Button>
@@ -94,7 +135,13 @@ export function PackageSources() {
   );
 }
 
-/** A source: its name, its host with when it was added or the edition's detail, and Remove. */
+/** The registries' Remove buttons, among which the focus moves as one goes. */
+const REMOVE = '[data-testid="remove-package-source"]';
+
+/**
+ * A source: its name, its host with when it was added or the edition's detail, and Remove, named
+ * for the source, since a screen reader may list the buttons without their rows.
+ */
 function PackageSourceRow({
   source,
   kinds,
@@ -106,14 +153,15 @@ function PackageSourceRow({
   kinds: SourceKinds;
   removable: boolean;
   removing: boolean;
-  onRemove: () => void;
+  onRemove: (button: HTMLElement) => void;
 }) {
+  const name = sourceName(source, kinds);
   return (
     <Paper withBorder p="xs" data-testid="package-source">
       <Group justify="space-between" wrap="nowrap">
         <Stack gap={2}>
           <Text size="sm" fw={500}>
-            {sourceName(source, kinds)}
+            {name}
           </Text>
           <Text size="xs" c="dimmed">
             {new URL(source.url).host}
@@ -128,8 +176,10 @@ function PackageSourceRow({
             color="red"
             size="xs"
             loading={removing}
+            aria-label={t('Remove {name}', { name })}
+            data-url={source.url}
             data-testid="remove-package-source"
-            onClick={onRemove}
+            onClick={(event) => onRemove(event.currentTarget)}
           >
             {t('Remove')}
           </Button>

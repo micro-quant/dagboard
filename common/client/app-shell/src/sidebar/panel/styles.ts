@@ -1,5 +1,7 @@
 // The sidebar's and its rail's styles: the canvas's colours, as the panel's variables in light and
-// dark, and the classes of its rows, its fields, its labels, its foot and the rail's buttons.
+// dark, and the classes of its rows, its fields, its labels, its foot and the rail's buttons. Its
+// text sizes are in rem, as Mantine's are, so they grow with the browser's text size.
+import { rem } from '@mantine/core';
 import { createStyles } from '@mantine/emotion';
 import type { BrandMark } from '@microquant/ui-kit/core/common/common-loaders/brand-loader.ts';
 
@@ -41,8 +43,11 @@ export const DARK: typeof LIGHT = {
 export const MONO = 'var(--mantine-font-family-monospace)';
 
 export const useStyles = createStyles((_theme, { mark }: { mark: BrandMark | undefined }, u) => ({
+  // It scrolls as a whole in a window shorter than its fixed parts, as at 400% zoom or with
+  // larger text, so its foot stays in reach
   panel: {
     height: '100%',
+    overflowY: 'auto',
     backgroundColor: 'var(--sidebar-panel)',
     color: 'var(--sidebar-ink)',
     [u.light]: LIGHT,
@@ -63,7 +68,7 @@ export const useStyles = createStyles((_theme, { mark }: { mark: BrandMark | und
     },
     '&[data-active]:hover': { backgroundColor: 'var(--sidebar-field)' },
   },
-  itemLabel: { fontSize: 14 },
+  itemLabel: { fontSize: rem(14) },
   // A row with an action, as its star, which shows with the pointer or the focus on the
   // row, or always on a screen without a pointer, and a favorite's always in a group that lists
   // other ones too
@@ -71,7 +76,7 @@ export const useStyles = createStyles((_theme, { mark }: { mark: BrandMark | und
     position: 'relative',
     '& > a': { paddingRight: 34 },
     '& [data-star]': { position: 'absolute', top: 7, right: 6, opacity: 0 },
-    '&:hover [data-star], &:focus-within [data-star], &[data-marked] [data-star][aria-pressed="true"]': { opacity: 1 },
+    '&:hover [data-star], &:focus-within [data-star], &[data-marked] [data-star][data-favorite]': { opacity: 1 },
     '@media (hover: none)': { '& [data-star]': { opacity: 1 } },
   },
   itemSection: { color: 'var(--sidebar-muted)', marginInlineEnd: 10 },
@@ -81,7 +86,7 @@ export const useStyles = createStyles((_theme, { mark }: { mark: BrandMark | und
     backgroundColor: 'var(--sidebar-ink)',
     color: 'var(--sidebar-on-ink)',
     fontWeight: 600,
-    fontSize: 14.5,
+    fontSize: rem(14.5),
     '&:hover': { backgroundColor: 'var(--sidebar-accent)', color: '#FFFFFF' },
   },
   search: {
@@ -94,31 +99,31 @@ export const useStyles = createStyles((_theme, { mark }: { mark: BrandMark | und
     border: '1px solid var(--sidebar-field-line)',
     backgroundColor: 'var(--sidebar-field)',
     color: 'var(--sidebar-muted)',
-    fontSize: 14,
+    fontSize: rem(14),
     '&:hover': { borderColor: 'var(--sidebar-accent-line)' },
   },
   label: {
     fontFamily: MONO,
-    fontSize: 11,
+    fontSize: rem(11),
     fontWeight: 400,
     letterSpacing: '0.08em',
     textTransform: 'uppercase',
     color: 'var(--sidebar-muted)',
     margin: 0,
   },
-  empty: { padding: '4px 10px', fontSize: 13, lineHeight: 1.45, color: 'var(--sidebar-muted)' },
+  empty: { padding: '4px 10px', fontSize: rem(13), lineHeight: 1.45, color: 'var(--sidebar-muted)' },
   dot: { flex: 'none', width: 8, height: 8, borderRadius: '50%' },
   // A favorite's mark in a rail's menu
   menuStar: { color: 'var(--mantine-color-yellow-filled)', display: 'flex' },
   // Its own colours, since the rail's menus are outside the panel
   // A brick's icon draws in its kind's colour
-  brickMark: { fontFamily: MONO, fontSize: 12 },
+  brickMark: { fontFamily: MONO, fontSize: rem(12) },
   // A group's icon draws in the sidebar's icon colour, as the others do, Link's too, not in its
   // kind's, so none stands out
   groupIcon: { display: 'flex', '--mq-link-brick-color': 'currentColor' },
-  brickName: { fontFamily: MONO, fontSize: 13.5 },
+  brickName: { fontFamily: MONO, fontSize: rem(13.5) },
   // The source a row's dagboard or brick is in, when it isn't the workspace
-  source: { fontSize: 12, color: 'var(--sidebar-muted)' },
+  source: { fontSize: rem(12), color: 'var(--sidebar-muted)' },
   // A foot entry with a status, as Link AI
   card: {
     display: 'flex',
@@ -131,10 +136,10 @@ export const useStyles = createStyles((_theme, { mark }: { mark: BrandMark | und
     backgroundColor: 'var(--sidebar-field)',
     color: 'var(--sidebar-ink)',
     fontWeight: 600,
-    fontSize: 14,
+    fontSize: rem(14),
     '&:hover': { borderColor: 'var(--sidebar-accent)' },
   },
-  status: { marginLeft: 'auto', fontSize: 12, fontWeight: 500, color: 'var(--sidebar-brick)' },
+  status: { marginLeft: 'auto', fontSize: rem(12), fontWeight: 500, color: 'var(--sidebar-brick)' },
   foot: { borderTop: '1px solid var(--sidebar-line)', paddingTop: 8 },
   iconButton: {
     width: 40,

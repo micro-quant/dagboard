@@ -18,7 +18,7 @@ export interface RenderedDoc {
 }
 
 /** A page of the docs: its file, `<path>.html`, whose <h1> is its title, and the line that describes it. */
-export interface DocPage {
+interface DocPage {
   path: string;
   title: string;
   description: string;
@@ -63,12 +63,12 @@ export const DOCS: readonly DocPage[] = [
   {
     path: 'widgets',
     title: 'Widget packages',
-    description: 'Input and Viz Bricks beyond the built-in ones come in widget packages: how to install one, how it runs, and what it holds.',
+    description: 'Input and Viz Bricks beyond the built-in ones come in widget packages: how the assistant makes one, how it runs, and what it holds.',
   },
   {
     path: 'bundles',
     title: 'Bundles and export',
-    description: 'Export your dagboard.ai work as a bundle, a zip file that the app imports in any browser.',
+    description: 'Export your dagboard.ai workspace as a bundle, a zip file to keep as a copy, and get it back in another browser from a folder or a git repo.',
   },
   {
     path: 'sources',

@@ -13,6 +13,8 @@ import { createStyles } from '@mantine/emotion';
 import { CardTile, CardTitle, chartIcon, useCardStyles, type TileSize } from '@microquant/app-shell/home/cards.tsx';
 import { SAMPLES } from '@microquant/samples';
 import { lazyPart } from '@microquant/ui-core/core/common/lazy-part.tsx';
+import { useKeptFailure } from '@microquant/ui-core/core/hooks/useKeptFailure.ts';
+import { useRetryFocus } from '@microquant/ui-core/core/sources/settings/ListFailure.tsx';
 import { useWorkspaceSources } from '@microquant/ui-core/core/sources/workspace-sources.ts';
 import { useQuery } from '@tanstack/react-query';
 import { Suspense } from 'react';
@@ -34,31 +36,42 @@ const useRowStyles = createStyles(() => ({
 
 export function SampleCards() {
   const samples = useQuery(samplesQueryOptions);
+  // Shown while Try again reads the index again, which keeps the focus, and once it's read, the
+  // focus moves to the first tile
+  const failure = useKeptFailure(samples);
+  const { list, retried } = useRetryFocus<HTMLDivElement>(samples.data !== undefined, 'a[href]');
   const { classes } = useRowStyles();
   // A tile of the row, or its place, which only a wide grid shows past a phone's two
   const inRow = (at: number) => (at < NARROW_ROW ? undefined : classes.wideOnly);
 
-  if (samples.status === 'pending') {
-    return (
-      <SimpleGrid type="container" cols={COMPACT_COLS} spacing={SPACING}>
-        {welcomeSamples(SAMPLES, ROW).map(({ file }, at) => <SampleTilePlace key={file} className={inRow(at)} />)}
-      </SimpleGrid>
-    );
-  }
-  if (samples.status === 'error') {
+  if (failure.error !== null) {
     return (
       <Alert color="red" title={t("The samples didn't load")}>
         <Stack gap="xs" align="flex-start">
-          <Text size="sm">{samples.error.message}</Text>
-          <Button size="xs" variant="default" onClick={() => void samples.refetch()}>
+          <Text size="sm">{failure.error.message}</Text>
+          <Button
+            size="xs"
+            variant="default"
+            onClick={() => {
+              retried();
+              void samples.refetch();
+            }}
+          >
             {t('Try again')}
           </Button>
         </Stack>
       </Alert>
     );
   }
+  if (samples.data === undefined) {
+    return (
+      <SimpleGrid type="container" cols={COMPACT_COLS} spacing={SPACING}>
+        {welcomeSamples(SAMPLES, ROW).map(({ file }, at) => <SampleTilePlace key={file} className={inRow(at)} />)}
+      </SimpleGrid>
+    );
+  }
   return (
-    <SimpleGrid type="container" cols={COMPACT_COLS} spacing={SPACING}>
+    <SimpleGrid ref={list} tabIndex={-1} type="container" cols={COMPACT_COLS} spacing={SPACING}>
       {welcomeSamples(samples.data, ROW).map((sample, at) => <SampleTile key={sample.file} sample={sample} className={inRow(at)} />)}
     </SimpleGrid>
   );

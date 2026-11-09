@@ -104,6 +104,20 @@ describe("OAuth's consent", () => {
     expect((button(root, 'Continue with Google') as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('shows a label above each of the email form’s fields, which names it', async () => {
+    const { root, run } = setUp(fakeAuth());
+    await run;
+    const named = (selector: string) => {
+      const input = root.querySelector(selector) as HTMLInputElement;
+      expect(input.labels).toHaveLength(1);
+      return input.labels![0]!.firstChild?.textContent;
+    };
+    expect(named('input[type=email]')).toBe('Email');
+    expect(named('input[type=password]')).toBe('Password');
+    expect(root.querySelector('input[type=email]')!.getAttribute('autocomplete')).toBe('email');
+    expect(root.querySelector('input[type=password]')!.getAttribute('autocomplete')).toBe('current-password');
+  });
+
   it("shows what the client asks once Firebase brings the browser back signed in, and sends the user's allow", async () => {
     const auth = fakeAuth(ada());
     const service = fakeService();
@@ -276,6 +290,34 @@ describe("OAuth's consent", () => {
     const { root, run } = setUp(null);
     await run;
     expect(root.textContent).toBe('This build of dagboard.ai offers no sign-in.');
+  });
+
+  it('gives the focus back to the control used once the form is drawn again, and moves none at first', async () => {
+    const auth = fakeAuth();
+    auth.signInWithEmail.mockRejectedValueOnce(Object.assign(new Error('wrong'), { code: 'auth/invalid-credential' }));
+    const { root, run } = setUp(auth);
+    await run;
+    expect(document.activeElement).toBe(document.body);
+
+    const password = root.querySelector('input[type=password]') as HTMLInputElement;
+    const email = root.querySelector('input[type=email]') as HTMLInputElement;
+    email.value = 'ada@example.com';
+    email.dispatchEvent(new Event('input'));
+    password.value = 'wrong';
+    password.focus();
+    root.querySelector('form')!.requestSubmit();
+    await settle();
+    expect(alert(root)).toBeTruthy();
+    expect(document.activeElement).not.toBe(password);
+    expect(document.activeElement).toBe(root.querySelector('input[type=password]'));
+
+    const forgot = button(root, 'Forgot password?');
+    forgot.focus();
+    forgot.click();
+    await settle();
+    expect(root.querySelector('[role=status]')).toBeTruthy();
+    expect(document.activeElement).not.toBe(forgot);
+    expect(document.activeElement).toBe(button(root, 'Forgot password?'));
   });
 
   it('"Forgot password?" sends the reset email for the email typed, keeps the email, and says the same for any', async () => {

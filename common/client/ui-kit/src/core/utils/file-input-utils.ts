@@ -106,7 +106,7 @@ export function base64ToBytes(base64: string): Uint8Array<ArrayBuffer> {
  * The name the file downloads as: `label`, with only what a file name can't hold made `_`, or a
  * generic word where nothing of it can be kept, with the extension its type gives.
  */
-export function downloadFileName(anybytes: Any, label: string): string {
+function downloadFileName(anybytes: Any, label: string): string {
   return fileName(anybytes, fileNameBase(label) || t('File'));
 }
 

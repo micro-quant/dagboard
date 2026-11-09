@@ -1,8 +1,8 @@
 // The folder's buttons and lines: the offers to keep the workspace in a folder, a drive or a repo,
 // the chooser of the one the user is setting up, the review of a sync that stopped for their word,
 // how the folder syncs and what failed.
-import { useState, type ReactNode } from 'react';
-import { Text } from '@mantine/core';
+import { useRef, useState, type ReactNode } from 'react';
+import { Text, VisuallyHidden } from '@mantine/core';
 import type { GitHost, WorkspaceDrive } from '@microquant/api-core';
 import { formatList, t } from '@microquant/model/core/i18n/locale';
 
@@ -21,9 +21,10 @@ import { driveName } from './storage-text.ts';
 import { SyncReviewPrompt } from './SyncReview.tsx';
 import { useHiddenReview } from './useHiddenReview.ts';
 import { useFolderAction, useStorageStatus } from './workspace-storage.ts';
+import { useFocusChecks } from '../utils/menu-focus.ts';
 
 /** The folder's buttons, and what it says under them, where the port keeps the workspace in one. */
-export interface FolderParts {
+interface FolderParts {
   buttons: ReactNode[];
   /** Its lines: why to keep it in a folder, how the folder syncs or why it can't, and what failed. */
   lines: ReactNode;
@@ -44,6 +45,14 @@ export function useFolderParts(offers: Offers): FolderParts {
   const [naming, setNaming] = useState<GitHost | ServerKind>();
   const folder = data?.location === 'folder' ? data.folder : undefined;
   const review = useHiddenReview(folder);
+  // The folder's lines, where the focus goes as the review goes, since they say what happened
+  const details = useRef<HTMLDivElement>(null);
+  const keepFocus = useFocusChecks();
+  // How the last sync the user asked for ended, and how many times it was said, so the same line
+  // said again is a change a screen reader reads
+  const [said, setSaid] = useState({ text: '', times: 0 });
+  const say = (text: string) =>
+    setSaid(({ times }) => ({ text, times: times + 1 }));
   const { reviewHidden, setReviewHidden } = review;
   // Where Sync now is offered, and wherever a place was just chosen, as from Share via git, whose
   // first sync waits for the user's word
@@ -80,6 +89,9 @@ export function useFolderParts(offers: Offers): FolderParts {
     reviews,
     onKeepInDrive: chooseIn,
     onKeepInRepo: setNaming,
+    leaveTo: details,
+    keepFocus,
+    say,
   });
 
   const lines = (
@@ -130,18 +142,26 @@ export function useFolderParts(offers: Offers): FolderParts {
             action={action}
             canKeep={storage.keepSync !== undefined}
             onCancel={() => setReviewHidden(true)}
+            leaveTo={details}
           />
         )}
       {folder && (
         <FolderDetails
+          ref={details}
           folder={folder}
           undo={offeredUndo(offers, storage, folder)}
         />
       )}
       {failed && (
-        <Text size="xs" c="red" data-testid="storage-folder-failed">
+        <Text size="xs" c="red" role="alert" data-testid="storage-folder-failed">
           {failed}
         </Text>
+      )}
+      {/* On the page before a sync starts, so a screen reader reads what changes in it */}
+      {offers.sync && (
+        <VisuallyHidden role="status" data-testid="storage-sync-said">
+          <span key={said.times}>{said.text}</span>
+        </VisuallyHidden>
       )}
     </>
   );

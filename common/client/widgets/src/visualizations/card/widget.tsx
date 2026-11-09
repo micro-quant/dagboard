@@ -33,6 +33,11 @@ import {
   type FormRecord,
 } from '../../shared/utils/record.ts';
 import { useViewState } from '../../shared/view-state.ts';
+import {
+  dataUrlBytes,
+  PauseAnimationButton,
+  usePausableImage,
+} from '../image/pausable-image.tsx';
 import type { CardVizWidgetProps } from './config.ts';
 
 /** A record saved from a row, which the card shows for that row until its table changes. */
@@ -137,6 +142,11 @@ export default function CardWidget({
     onWidgetUpdate({ ...outputs, Record: recordTable(fields, draft) });
   };
 
+  const image = imageField ? imageSource(record[imageField]) : null;
+  // An animated image can be paused, as in the Image widget, where its bytes are known: a file's,
+  // or a data: URL's, but not an image at a web address, which isn't fetched to tell
+  const pausable = usePausableImage(image ?? undefined, dataUrlBytes(image));
+
   if (rows === 0) {
     return (
       <Stack h="100%" align="center" justify="center">
@@ -151,7 +161,11 @@ export default function CardWidget({
   const highlighted = new Set<string>(highlightFields);
   const shown = fields.filter(({ name }) => !hidden.has(name));
   const title = fields.find(({ name }) => name === titleField);
-  const image = imageField ? imageSource(record[imageField]) : null;
+  // The picture is the record's own data, so a screen reader hears it by its field's label, as
+  // each other field is labelled; a label set to "" leaves it unnamed, as it shows no label
+  const imageAlt = fieldLabel(
+    fields.find(({ name }) => name === imageField) ?? { name: imageField ?? '' }
+  );
   const body = shown.filter(
     ({ name }) => name !== titleField && name !== imageField
   );
@@ -211,7 +225,16 @@ export default function CardWidget({
         </Alert>
       )}
       {image !== null && (
-        <Image src={image} alt="" mah={160} fit="contain" />
+        <Box pos="relative">
+          <Image
+            src={pausable.shown}
+            alt={imageAlt}
+            mah={160}
+            fit="contain"
+            style={pausable.hidden ? { opacity: 0 } : undefined}
+          />
+          {pausable.animated && <PauseAnimationButton image={pausable} />}
+        </Box>
       )}
       {editing ? (
         <form

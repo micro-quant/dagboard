@@ -1,0 +1,30 @@
+{
+  "name": "@microquant/library-checks",
+  "private": true,
+  "type": "module",
+  "description": "The default library's checks of its own content: every sample is a valid dagboard that its index lists, fits its bricks' API and computes on the monoserver's Pyodide harness in Node, and the R libraries' tests pass in webR.",
+  "exports": {
+    ".": "./src/samples.ts",
+    "./compute": "./src/compute.ts",
+    "./r": "./src/r.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:slow": "npm run fetch --workspace @microquant/r-bridge && VITEST_SLOW=1 TZ=America/New_York vitest run",
+    "test:pyodide": "npm run fetch --workspace @microquant/r-bridge && TZ=America/New_York vitest run --config vitest.pyodide.config.ts",
+    "typecheck": "node ../../common/workspace/typecheck.mjs"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "2.16.0",
+    "@microquant/contracts": "*",
+    "@microquant/model": "*",
+    "@microquant/monoserver": "*",
+    "@microquant/r-bridge": "*",
+    "@microquant/webr-host": "*"
+  },
+  "devDependencies": {
+    "@microquant/workspace": "*",
+    "fake-indexeddb": "6.2.7"
+  }
+}

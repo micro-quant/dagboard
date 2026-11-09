@@ -1,5 +1,10 @@
 """The entries of the spreadsheet analysis: a sheet's, a defined name's, a table's, an input's and a
 formula group's, each as the schema has it, and a group's label."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 from bridge_core.analysis import formula
 from bridge_core.analysis.cells import (
     SAMPLE_ROWS,
@@ -13,6 +18,10 @@ from bridge_core.analysis.cells import (
     text_value,
 )
 
+if TYPE_CHECKING:
+    from bridge_core.analysis.parts import Entity, Group, TableEntity
+    from bridge_core.analysis.workbook import Name, Sheet
+
 MAX_LABELS = 200
 
 
@@ -20,7 +29,7 @@ class EntriesMixin:
     """The model's entries for its parts, once the links are made. They read the parts, their owner
     and the model's names."""
 
-    def sheet_entry(self, sheet, labels_used):
+    def sheet_entry(self, sheet: Sheet, labels_used: set[tuple[int, tuple[int, int]]]) -> dict[str, Any]:
         """A sheet's entry in the analysis: its size, its parts, its merged areas, and the text
         cells that are neither in a part nor a part's label, at most MAX_LABELS of them."""
         owner = self.owner[sheet.index]
@@ -41,7 +50,7 @@ class EntriesMixin:
             "labels": labels, "merged": [formula.area_name(*a) for a in sheet.merged[:MAX_LABELS]],
         }
 
-    def name_entry(self, name, kind):
+    def name_entry(self, name: Name, kind: str) -> dict[str, Any]:
         """A defined name's entry in the analysis, with the part it refers to: a constant's
         input, or the one part that a range reaches."""
         target = None
@@ -55,7 +64,7 @@ class EntriesMixin:
                     target = found[0][0].id
         return {"name": name.name, "sheet": name.sheet, "refersTo": name.text, "kind": kind, "target": target}
 
-    def table_entry(self, table):
+    def table_entry(self, table: TableEntity) -> dict[str, Any]:
         """A table's entry in the analysis: its columns, with their types, and its first
         SAMPLE_ROWS rows."""
         sheet = self.book.sheets[table.sheet]
@@ -78,7 +87,7 @@ class EntriesMixin:
             "readBy": sorted(table.read_by), "charts": sorted(set(table.fields.get("charts", []))),
         }
 
-    def input_entry(self, entity):
+    def input_entry(self, entity: Entity) -> dict[str, Any]:
         """An input's entry in the analysis."""
         cell = entity.fields["cell_value"]
         return {
@@ -89,7 +98,7 @@ class EntriesMixin:
             "readBy": sorted(entity.read_by),
         }
 
-    def group_entry(self, group):
+    def group_entry(self, group: Group) -> dict[str, Any]:
         """A formula group's entry in the analysis: its formula, what it reads and what reads
         it, and its saved values, a single cell's value or a summary of its cells'."""
         sheet = self.book.sheets[group.sheet]
@@ -114,7 +123,12 @@ class EntriesMixin:
             "values": None if single else summary(values),
         }
 
-    def group_label(self, group, sheet, table):
+    def group_label(
+        self,
+        group: Group,
+        sheet: Sheet,
+        table: TableEntity | None,
+    ) -> tuple[str | None, tuple[int, int] | None]:
         """The group's label, and the cell it's in, or None for a table's column name."""
         r1, c1, r2, c2 = group.area
         if table is not None and table.header is not None:

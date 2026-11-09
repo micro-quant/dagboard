@@ -3,7 +3,7 @@
 // a drive with a picker of its own, as Google Drive's, the folder picked there, since the app sees
 // only the folders it made and those the user picks; and the folders in the app's own folder in
 // the drive, which the user chooses a source from, or picks another in the drive's picker.
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Alert, Button, Group, Loader, Stack, Text } from '@mantine/core';
 import {
   Code,
@@ -107,12 +107,15 @@ type List =
  * The folders in the app's own folder in the drive, once the user signed in, each of which
  * `choose` reads, and, for a drive with a picker, the picker, for a folder elsewhere in the drive,
  * such as one shared with the user. `back`, where given, goes back to the other sources, and
- * `signInText` says what the sign-in is for.
+ * `signInText` says what the sign-in is for. `takeFocus` is for a list that replaces the button
+ * the user pressed: its first button takes the focus once it's read, as it does once Sign in,
+ * which the list replaces too, has signed in, so that the focus doesn't fall to the page.
  */
 export function DriveFolderList({
   drive,
   choose,
   back,
+  takeFocus = false,
   signInText = t(
     'Sign in to {drive} to open dagboards and Logic Bricks from a folder there. The app reads the folder, and writes nothing to it.',
     { drive: drive.name }
@@ -121,10 +124,15 @@ export function DriveFolderList({
   drive: SourceDrive;
   choose: (folder: WorkspaceDriveFolder) => void;
   back?: () => void;
+  takeFocus?: boolean;
   signInText?: string;
 }) {
   const { storage } = useBackend();
   const [list, setList] = useState<List>({ state: 'listing' });
+  const id = useId();
+  const listRef = useRef<HTMLDivElement>(null);
+  // Whether the list's first button takes the focus once the read ends, where it's still lost
+  const focusing = useRef(takeFocus);
 
   const listFolders = async () => {
     if (!storage?.driveFolders) {
@@ -150,8 +158,18 @@ export function DriveFolderList({
     void listFolders();
   }, [drive.id]);
 
+  useEffect(() => {
+    if (!focusing.current || list.state === 'listing') return;
+    focusing.current = false;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    listRef.current
+      ?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+      ?.focus();
+  }, [list.state]);
+
   return (
-    <Stack data-testid={`drive-folders-${drive.id}`}>
+    <Stack ref={listRef} data-testid={`drive-folders-${drive.id}`}>
       {list.state === 'listing' && (
         <Group gap="sm">
           <Loader size="sm" />
@@ -166,7 +184,11 @@ export function DriveFolderList({
           <DriveNeedButton
             drive={drive}
             need="signIn"
-            then={() => void listFolders()}
+            then={() => {
+              // The folders take Sign in's place, and its focus
+              focusing.current = true;
+              void listFolders();
+            }}
           />
         </>
       )}
@@ -191,15 +213,17 @@ export function DriveFolderList({
                   drive: drive.name,
                 })}
           </Text>
-          {list.folders.map((folder) => (
+          {list.folders.map((folder, i) => (
             <Group key={folder.id} justify="space-between" wrap="nowrap">
-              <Text size="sm" truncate>
+              <Text size="sm" truncate id={`${id}-folder-${i}`}>
                 {folder.name}
               </Text>
+              {/* Described by its folder's name, so each Open says which folder it opens */}
               <Button
                 size="xs"
                 variant="default"
                 onClick={() => choose(folder)}
+                aria-describedby={`${id}-folder-${i}`}
                 data-testid="drive-folder"
               >
                 {t('Open')}

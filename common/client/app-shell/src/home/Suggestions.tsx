@@ -2,7 +2,7 @@
 // character at a time with a blinking caret, held with ↵ after it, then faded out, and the next typed
 // in. ↵, or Tab, uses the one shown; it shows only once the suggestion is typed whole, so
 // nothing moves along with the text. While the prompt has the focus, the suggestion shows whole and
-// still. With reduced motion, suggestions show whole and change every few seconds. The typed text
+// still, and while ↵ has the pointer or the focus, it stays. With reduced motion, suggestions show whole and change every few seconds. The typed text
 // is a visual layer, hidden from assistive technology: the prompt's placeholder is the whole
 // suggestion, and the button's name says which one it uses. The layer is as tall as the tallest
 // suggestion, so the page doesn't move as they change.
@@ -99,17 +99,25 @@ function UseButton(props: { 'aria-label'?: string; style?: CSSProperties; onMous
 
 /**
  * The suggestion, typed, held with `button` after it, faded out, then `onDone`; whole with `button`,
- * then `onDone`, with reduced motion; or whole and still with `button`.
+ * then `onDone`, with reduced motion; or whole and still with `button`. While `button` has the
+ * pointer or the focus, the suggestion stays as it is, not faded, so it can be read and used, and
+ * the focused button isn't taken away; once they leave, it holds again before it goes on.
  */
 function Typed({ text, still, reduced, onDone, button }: { text: string; still: boolean; reduced: boolean; onDone: () => void; button: ReactNode }) {
   const [length, setLength] = useState(still || reduced ? text.length : 0);
   const [fading, setFading] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const held = hovered || focused;
+  if (held && fading) {
+    setFading(false);
+  }
   // The prompt's, which is new at each render
   const done = useRef(onDone);
   done.current = onDone;
 
   useEffect(() => {
-    if (still) {
+    if (still || held) {
       return undefined;
     }
     const step = (): [number, () => void] => {
@@ -124,11 +132,17 @@ function Typed({ text, still, reduced, onDone, button }: { text: string; still: 
     const [delay, next] = step();
     const timer = setTimeout(next, delay);
     return () => clearTimeout(timer);
-  }, [still, reduced, text, length, fading]);
+  }, [still, held, reduced, text, length, fading]);
 
   const whole = length === text.length;
   return (
-    <span style={{ opacity: fading ? 0 : 1, transition: `opacity ${TYPING.fade}ms ease-out` }}>
+    <span
+      style={{ opacity: fading ? 0 : 1, transition: `opacity ${TYPING.fade}ms ease-out` }}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
+    >
       <span aria-hidden data-testid="suggestion-typed">
         {text.slice(0, length)}
         {!still && !reduced && !whole && <span className="prompt-caret" />}

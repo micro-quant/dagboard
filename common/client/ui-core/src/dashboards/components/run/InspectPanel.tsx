@@ -5,6 +5,7 @@ import { t } from '@microquant/model/core/i18n/locale';
 import { useDagboardContext } from '../../providers/DagboardProvider/DagboardProvider.tsx';
 import { InspectedTitle } from './inspect/InspectedTitle.tsx';
 import { NodeDetails } from './inspect/NodeDetails.tsx';
+import { NonModal } from './inspect/NonModal.tsx';
 import { WireDetails } from './inspect/WireDetails.tsx';
 
 export { describeNodeState } from './inspect/run-text.ts';
@@ -20,7 +21,8 @@ export const INSPECT_PANEL_WIDTH = 620;
  * lists are cut short, and each value downloads in full. It changes nothing, beside the runtime graph and the
  * editor alike, except that a wire's has a Delete in the graph editor, unlocked, which works by
  * touch too. A line at its top and one under each section's title say what they show, from
- * which run, and a left border sets it apart from the page, in dark mode too.
+ * which run, and a left border sets it apart from the page, in dark mode too. Screen readers have
+ * it as a non-modal dialog named by its title, with a heading for each section.
  *
  * Its title, a box's details and a wire's are in `inspect/`, beside it.
  */
@@ -47,6 +49,7 @@ function InspectPanel() {
       title={inspected && <InspectedTitle inspected={inspected} />}
       data-tour="dagboard-inspect-panel"
     >
+      <NonModal />
       {inspected &&
         ('nodeId' in inspected ? (
           // keyed, so that another box's values open at their first page

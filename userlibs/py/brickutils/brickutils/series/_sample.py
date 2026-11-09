@@ -4,8 +4,8 @@ Sample timeseries shaped the way faasd-worker hands them to bricks, for input_fi
 This is not a brick: the worker skips modules whose name starts with an underscore.
 
 A timeseries reaching a brick is a pandas Series whose MultiIndex is the full product of its
-levels, timestamp first. The timestamp level has object dtype and holds timezone-aware UTC
-pandas Timestamps, and the rows an id has no data for hold NaN.
+levels, timestamp first. The timestamp level is a DatetimeIndex in UTC, datetime64[ns, UTC],
+and the rows an id has no data for hold NaN.
 """
 import pandas as pd
 
@@ -23,7 +23,7 @@ def worker_ts(data: dict, dates: list) -> pd.Series:
     Returns:
         pd.Series: The values on the product of dates, ids and fields, in that order.
     '''
-    timestamps = pd.Index([pd.Timestamp(d, tz='UTC') for d in dates], dtype=object)
+    timestamps = pd.DatetimeIndex([pd.Timestamp(d, tz='UTC') for d in dates], tz='UTC').as_unit('ns')
     missing = [float('nan')] * len(dates)
     keys = list(data)
     if keys and isinstance(keys[0], tuple):
@@ -34,9 +34,6 @@ def worker_ts(data: dict, dates: list) -> pd.Series:
     else:
         index = pd.MultiIndex.from_product([timestamps, keys], names=['timestamp', 'id'])
         values = [data[i][t] for t in range(len(dates)) for i in keys]
-    # Before pandas 2.3, from_product turns the timestamp level into datetime64[ns, UTC]. Keep it
-    # object, as the worker delivers it with its own pandas.
-    index = index.set_levels(index.levels[0].astype(object), level=0)
     return pd.Series(values, index=index, dtype=float)
 
 

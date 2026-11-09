@@ -179,6 +179,7 @@ Publishing the package and the extension under microQuant's accounts is a person
 - **Other methods:** `ping` and `resources/templates/list` (none). Any other method gets "method not found". Notifications get no answer.
 
 `src/endpoint.ts` is the module the hosted endpoint shares, which the account service imports as `@microquant/mcp/endpoint`, from the workspace: the published package holds only the bundle.
+Its parts are in `src/endpoint/`: the JSON-RPC messages and errors, the options and interfaces, the MCP Apps and ChatGPT keys, the tools, the texts for the model, the resources, the calls through the relay, and the methods themselves, in `create.ts`.
 Its tool tests, in `src/endpoint-testing.ts` (`@microquant/mcp/endpoint-testing`), run on the endpoint here, and over HTTP against the hosted one, so both serve the same.
 
 `src/stdio.ts` serves it over stdio: one message, or a batch, per line of stdin, and one answer per line of stdout, with nothing else there.

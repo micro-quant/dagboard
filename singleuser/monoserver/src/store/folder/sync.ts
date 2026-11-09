@@ -27,11 +27,15 @@
 // each as its package file, `.dagboard/widgets/<name>.tgz`, which a sync moves to its folder, as
 // the last sync left it, so a change on one side since still counts.
 //
-// The git libraries' commits the dagboards pin go with them: the folder carries their git
-// objects in the pack an export carries, `.dagboard/git/pinned.pack`, with each commit's tree in the
-// lock, written from the workspace's git objects with the lock, so a commit no dagboard pins leaves
-// it. A commit the folder carries that the workspace doesn't keep comes in first, each object
-// checked against its SHA-1, with a pin the user trusts, as their own backup's import writes it.
+// The git libraries' commits the dagboards pin are in the lock, and the folder carries no other
+// library's code: each browser fetches a repo's commit from its repo when a dagboard opens it, and
+// keeps it, so it runs from there when the repo can't be reached. The user's own commits, which no
+// repo has, are the one exception: the folder carries their git objects in `.dagboard/git/forks.pack`,
+// back to the repo's commit each starts on, with each commit's tree in the lock, written from the
+// workspace's git objects with the lock, so a commit no dagboard pins leaves it. Each commit the
+// lock pins that the workspace doesn't keep comes in first, with a pin the user trusts, as their own
+// backup's import writes it: one the pack carries checked against its SHA-1s. The pack of every
+// commit an earlier release wrote, `.dagboard/git/pinned.pack`, is read once in the same way, and removed.
 //
 // The workspace's library names the package's folder, and its bricks in the dagboards' files: the
 // user's settings name it in the app, and pyproject.toml in the folder. When one side renamed it
@@ -175,7 +179,11 @@ class Sync extends SyncWriter {
     if (!(await this.agreed())) {
       return this.report;
     }
+    await this.moveDeferred();
     await this.copyConflicts();
+    if (this.report.conflicts.length > 0) {
+      await this.o.copied?.();
+    }
     this.keepResults();
     await this.bringIn();
     await this.removeFromFolder();

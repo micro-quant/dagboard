@@ -2,7 +2,7 @@
 // copy, and which cached files a new release can copy.
 
 import { describe, expect, it } from 'vitest';
-import { copySources, findHit, homesOf, knownRelease } from '../../src/service-worker/known.ts';
+import { copySources, findHit, homesOf, knownRelease, otherNames } from '../../src/service-worker/known.ts';
 import { fixture } from '../browser.ts';
 
 const scope = 'https://app.test/';
@@ -49,6 +49,35 @@ describe('homesOf', () => {
   it('tries only its own release for a mutable name', () => {
     const url = 'https://app.test/index.html';
     expect(homesOf(url, { file: second.files.get(url)!, home: second }, [first, second])).toEqual([second]);
+  });
+});
+
+describe('otherNames', () => {
+  const third = knownRelease(fixture({
+    'index.html': '<p>third</p>',
+    'pyodide/cccc/shared.js': { body: 'shared', immutable: true },
+    'pyodide/cccc/other.js': { body: 'other', immutable: true },
+  }).release, prefix, scope);
+
+  const fourth = knownRelease(fixture({ 'index.html': '<p>fourth</p>', 'pyodide/dddd/shared.js': { body: 'shared', immutable: true } }).release, prefix, scope);
+
+  it('lists the same immutable file under its other names, the current release first, never a mutable name', () => {
+    const url = 'https://app.test/assets/shared-aaaa.js';
+    expect(otherNames(url, { file: first.files.get(url)!, home: first }, third, [first, second, fourth, third])).toEqual([
+      { url: 'https://app.test/pyodide/cccc/shared.js', home: third },
+      { url: 'https://app.test/pyodide/dddd/shared.js', home: fourth },
+    ]);
+  });
+
+  it('lists nothing for a mutable file', () => {
+    const url = 'https://app.test/moved/shared.js';
+    expect(otherNames(url, { file: second.files.get(url)!, home: second }, third, [first, second, third])).toEqual([]);
+  });
+
+  it('goes by the extension too, as a copy keeps its type', () => {
+    const renamed = knownRelease(fixture({ 'index.html': '<p>renamed</p>', 'assets/shared-aaaa.mjs': { body: 'shared', immutable: true } }).release, prefix, scope);
+    const url = 'https://app.test/assets/shared-aaaa.js';
+    expect(otherNames(url, { file: first.files.get(url)!, home: first }, renamed, [first, renamed])).toEqual([]);
   });
 });
 

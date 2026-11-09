@@ -4,6 +4,7 @@ import type { ValueMapJson } from '@microquant/contracts/shared/wire_types';
 import { isEqual } from 'lodash-es';
 
 import { CommonLoadingScreen } from '../../../../core/common/common-loaders/CommonLoadingScreen.tsx';
+import { useKeptFailure } from '../../../../core/hooks/useKeptFailure.ts';
 import Dashboard from '../../Dashboard.tsx';
 import { DagboardLoadFailed } from '../../DagboardLoadFailed.tsx';
 import { NoDagboardFound } from '../../NoDagboardFound.tsx';
@@ -34,9 +35,15 @@ function SubdashboardDataLoader({
     data: dashboardAndSearchMetadata,
     status,
     error,
+    errorUpdatedAt,
     isFetching,
     refetch,
   } = useDashboard(org, bucket, dashboardId);
+  // A read that failed for another reason than the dagboard's not being there, kept while Try
+  // again reads it again, so Try again keeps the focus
+  const failure = useKeptFailure({ error, errorUpdatedAt, isFetching });
+  const failed =
+    failure.error !== null && !(failure.error instanceof DagboardNotFoundError);
   const { dashboard, searchMetadata } = dashboardAndSearchMetadata || {};
 
   // ** local state ** //
@@ -65,7 +72,7 @@ function SubdashboardDataLoader({
     };
   }, [dashboard, passed, dashboardId]);
 
-  if (status === 'pending') {
+  if (status === 'pending' && !failed) {
     return (
       <Box pos="relative" h="100%" w="100%">
         <CommonLoadingScreen />
@@ -75,13 +82,13 @@ function SubdashboardDataLoader({
 
   // A read that failed for another reason than the dagboard's not being there, such as the
   // network being down, says so and offers to read it again
-  if (status === 'error' && !(error instanceof DagboardNotFoundError)) {
+  if (failed) {
     return (
       <DagboardLoadFailed
         org={org}
         bucket={bucket}
         dashboardId={dashboardId}
-        error={error}
+        error={failure.error}
         retrying={isFetching}
         onRetry={() => void refetch()}
       />

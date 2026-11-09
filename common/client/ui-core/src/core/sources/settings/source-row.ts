@@ -1,8 +1,9 @@
 // What a source's row in Settings' Sources says: its version, why it needs the user, what its
 // access lets the app do, and what a built-in library holds.
-import type { Source } from '@microquant/contracts/sources';
+import type { Source, SourceTokenAsk } from '@microquant/contracts/sources';
 import { t } from '@microquant/model/core/i18n/locale';
 
+import { hostTokenInfo } from '../../bundles/share-repo.ts';
 import { versionText } from '../workspace-sources.ts';
 
 /** What the browser asks before a folder can be written to again. */
@@ -26,16 +27,35 @@ export function versionAt(source: Source): string | undefined {
       : versionText(version);
 }
 
+/** Why a git source asks for the user's token for its host, and what to do. */
+export function tokenText(ask: SourceTokenAsk): string {
+  const host = hostTokenInfo(ask.host).label;
+  return ask.refused
+    ? t(
+        '{host} refused your token: it may be wrong or expired. Paste a new one, then choose Replace token.',
+        { host }
+      )
+    : ask.to === 'push'
+      ? t('Give your {host} token to push the saves made here.', { host })
+      : t('Give your {host} token to read this private repo.', { host });
+}
+
 /**
  * Why a source needs the user, as its warning icon says it: the last action's failure first, then
- * the error its read gave, then the browser's asking for access again.
+ * the error its read gave, then the token it asks for, then the browser's asking for access again.
  */
 export function attentionText(
   source: Source,
   failed: string | undefined,
   lapsed: boolean
 ): string | undefined {
-  return failed ?? source.status.error ?? (lapsed ? lapsedText() : undefined);
+  const { error, askToken } = source.status;
+  return (
+    failed ??
+    error ??
+    (askToken !== undefined ? tokenText(askToken) : undefined) ??
+    (lapsed ? lapsedText() : undefined)
+  );
 }
 
 /**

@@ -37,7 +37,7 @@ import { PanelHeader } from './PanelHeader.tsx';
 import { useReportPanelHeight } from './useReportPanelHeight.ts';
 
 /** What an empty panel shows while Edit is on, where its + was */
-export const emptyPanelHint = () => t('Add a Viz Brick with + at the bottom right');
+export const emptyPanelHint = () => t('Add a Viz Brick with the + Add button at the bottom right');
 
 // CSS pixels in an inch
 const PIXELS_PER_INCH = 96;
@@ -200,14 +200,17 @@ function OutputPanel({
 
 /**
  * A report panel's border and page breaks, which show the user the pages while they set the
- * report up, and which the PDF leaves out.
+ * report up, and which the PDF leaves out. Screen readers skip them: the breaks are drawn over the
+ * widgets where each page ends, but come before them all in the panel, so they'd be read out of
+ * place.
  */
-function ReportPageMarks({ breaks }: { breaks: number[] }) {
+export function ReportPageMarks({ breaks }: { breaks: number[] }) {
   return (
     <>
       {/* the border, as an underlay, which the PDF's generator is told to leave out */}
       <Card
         data-html2canvas-ignore
+        aria-hidden
         withBorder
         pos="absolute"
         style={{ inset: 0 }}
@@ -215,6 +218,7 @@ function ReportPageMarks({ breaks }: { breaks: number[] }) {
       {breaks.map((position, i) => (
         <Divider
           data-html2canvas-ignore
+          aria-hidden
           key={`page-break-${i}`}
           color="var(--mantine-color-error)"
           pos="absolute"

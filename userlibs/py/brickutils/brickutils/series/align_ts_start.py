@@ -26,7 +26,7 @@ def handle(ts: pd.Series) -> pd.Series:
     names = list(ts.index.names)
     ts_level = names.index('timestamp') if 'timestamp' in names else 0
     others = [i for i in range(ts.index.nlevels) if i != ts_level]
-    # Number the timestamps in time order, so that object-dtype timestamps compare quickly.
+    # Number the timestamps in time order, so that timestamps of any dtype compare quickly.
     rank = pd.factorize(ts.index.get_level_values(ts_level), sort=True)[0]
     has_value = ts.notna().to_numpy()
     if not has_value.any():

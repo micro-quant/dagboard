@@ -52,8 +52,8 @@ const LIBRARY = 'e2e4'.repeat(10);
 const TOKEN = 'e2e-token-of-ada-0123456789';
 /** The API of the repo the workspace is kept in, on a fake GitHub of the monoserver's. */
 const KEPT_API = `${GIT_HOSTS[0]}/repos/ada/workspace`;
-/** The git objects of the commits the workspace's dagboards pin, in the repo it's kept in. */
-const PINNED_PACK = '.dagboard/git/pinned.pack';
+/** The git objects of the user's own commits that the workspace's dagboards pin, in the repo it's kept in. */
+const FORKS_PACK = '.dagboard/git/forks.pack';
 /** The branch the user's commits on the Prices dagboard's brick are published to. */
 const BRANCH = 'workspace-prices-and-indicators';
 // The SHA-1 git names a blob by
@@ -997,7 +997,7 @@ test("a git library's brick, edited in the workspace's copy of its dagboard, goe
   await other.goto('/dagboards');
   await openSettings(other, 'sidebar');
   await keepInRepo(other, 'ada/workspace', TOKEN);
-  expect(kept.paths(repo)).toEqual(expect.arrayContaining([DGB, PINNED_PACK]));
+  expect(kept.paths(repo)).toEqual(expect.arrayContaining([DGB, FORKS_PACK]));
   const [pinned] = JSON.parse(kept.text(repo, REPO_LOCK)!).commits;
   expect(pinned).toEqual({
     repo: 'github.com/ada/dagboards', commit: expect.stringMatching(/^[0-9a-f]{40}$/), tree: expect.stringMatching(/^[0-9a-f]{40}$/), local: true,

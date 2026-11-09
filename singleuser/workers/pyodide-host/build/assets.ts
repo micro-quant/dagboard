@@ -77,6 +77,39 @@ function run(command: string, args: string[], env?: NodeJS.ProcessEnv): string {
   return result.stdout;
 }
 
+/** A zip for build/repack.py to write: see its docstring. */
+interface RepackJob {
+  src: string;
+  dst: string;
+  mode: 'sourceless' | 'pycache';
+  prefix: string;
+  add?: Record<string, string>;
+  library?: string;
+}
+
+// Runs build/repack.py on `jobs`, in `tmp`, and gives the top-level modules of each zip it wrote, in
+// the jobs' order. The sourceless jobs run in a Python with -X no_debug_ranges, so their bytecode has
+// no column tables: those say which part of a source line a traceback underlines, and a module
+// without its source has no line to underline. Brotli hardly shrinks them, and they were about a
+// tenth of what a first visit downloads. Code that keeps its source keeps them, for its tracebacks.
+function repack(python: string, jobs: RepackJob[], tmp: string): string[][] {
+  const imports: string[][] = [];
+  for (const mode of ['sourceless', 'pycache'] as const) {
+    const indexes = jobs.flatMap((job, i) => (job.mode === mode ? [i] : []));
+    if (indexes.length === 0) {
+      continue;
+    }
+    const file = join(tmp, `jobs-${mode}.json`);
+    writeFileSync(file, JSON.stringify(indexes.map((i) => jobs[i])));
+    const flags = mode === 'sourceless' ? ['-X', 'no_debug_ranges'] : [];
+    const printed = JSON.parse(run(python, [...flags, join(PACKAGE, 'build', 'repack.py'), file])) as string[][];
+    indexes.forEach((job, i) => {
+      imports[job] = printed[i]!;
+    });
+  }
+  return imports;
+}
+
 // A venv for the library at `folder`, with its requirements.txt and bridge-core's protobuf, kept
 // in .build/ while they and the python are the same
 function venv(python: string, folder: string): string {
@@ -177,19 +210,18 @@ export async function buildAssets({ python, out }: AssetsArgs): Promise<void> {
     writeFileSync(join(out, 'libraries', 'index.json'), `${JSON.stringify(names)}\n`);
 
     const pyodide = dirname(createRequire(import.meta.url).resolve('pyodide/package.json'));
-    const jobs = [
+    const jobs: RepackJob[] = [
       { src: join(pyodide, 'python_stdlib.zip'), dst: join(out, 'python_stdlib.zip'), mode: 'sourceless', prefix: STDLIB },
-      ...release.map((entry) => ({ src: join(PACKAGE_DIR, entry.file_name), dst: join(out, entry.file_name), mode: 'sourceless', prefix: SITE_PACKAGES })),
+      ...release.map((entry): RepackJob => ({ src: join(PACKAGE_DIR, entry.file_name), dst: join(out, entry.file_name), mode: 'sourceless', prefix: SITE_PACKAGES })),
       // A library's wheel leaves out the modules a browser can't run, which its file doesn't list.
       // An upgrade of the release's package is sourceless, as the release's packages are.
-      ...planned.map((wheel, i) => ({
+      ...planned.map((wheel, i): RepackJob => ({
         src: built[i], dst: join(out, basename(built[i])), mode: UPGRADES.includes(wheel.sdist!) ? 'sourceless' : 'pycache',
         prefix: SITE_PACKAGES, add: { ...wheel.add, ...(wheel.name === HOST_PACKAGE && { [HOST_ENVIRONMENT_FILE]: join(out, ENVIRONMENT_FILE) }) },
         ...(wheel.library !== undefined && { library: wheel.library.source }),
       })),
     ];
-    writeFileSync(join(tmp, 'jobs.json'), JSON.stringify(jobs));
-    const imports = (JSON.parse(run(python, [join(PACKAGE, 'build', 'repack.py'), join(tmp, 'jobs.json')])) as string[][]).slice(1 + release.length);
+    const imports = repack(python, jobs, tmp).slice(1 + release.length);
     for (const file of CORE) {
       copyFileSync(join(pyodide, file), join(out, file));
     }

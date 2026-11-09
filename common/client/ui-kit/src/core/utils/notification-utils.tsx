@@ -29,10 +29,14 @@ function notify(
   notifications.show({ title, message, autoClose, icon, color, ...options });
 }
 
+/**
+An error stays until it's closed: often it's the only place that says what went wrong, and a timer
+would take it away while it's being read, or while the keyboard focus is on it.
+*/
 export function notifyError(title: string, message?: ReactNode) {
   notify(
     t('Error: {title}', { title }),
-    10000,
+    false,
     <CustomIcon icon="tabler:x" />,
     'red',
     message

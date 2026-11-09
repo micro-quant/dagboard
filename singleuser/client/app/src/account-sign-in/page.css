@@ -25,6 +25,16 @@ main form > * {
 main form {
   margin-top: 1rem;
 }
+/* Each field's label, above it */
+main form label {
+  margin: 0.5rem 0 0;
+  text-align: start;
+}
+main form label input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
 main ul {
   text-align: left;
 }

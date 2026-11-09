@@ -75,7 +75,7 @@ test('the assistant probes a host that any site may read and one that only its o
   const question = page.getByRole('textbox', { name: 'Ask the assistant' });
   await question.fill("Make a brick of the ECB's exchange rates");
   await question.press('Enter');
-  await expect(page.getByText(DONE)).toBeVisible();
+  await expect(page.getByTestId('assistant-answer').getByText(DONE)).toBeVisible();
 
   const answers = results(bodies);
   // The open host: read from the browser, its body as the API sent it

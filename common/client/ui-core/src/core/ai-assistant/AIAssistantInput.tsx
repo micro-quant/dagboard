@@ -86,7 +86,12 @@ export const AIAssistantInput = ({
         size={36}
         radius={9}
         color={sendColor}
-        onClick={handleSubmit}
+        onClick={() => {
+          // Back to the input for the next question: Send turns disabled as the input empties, and
+          // a disabled button drops the keyboard focus to the page
+          input.current?.focus();
+          handleSubmit();
+        }}
         disabled={waits || inputText.trim() === ''}
         aria-label={t('Send')}
       >

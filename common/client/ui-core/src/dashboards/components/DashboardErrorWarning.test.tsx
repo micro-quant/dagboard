@@ -87,11 +87,12 @@ async function showMoreWith(count: number) {
     defaults: DEFAULTS,
   });
   unmount = rendered.unmount;
+  const showMore = rendered.container.querySelector('[data-testid="show-more"]');
   return {
-    label:
-      rendered.container.querySelector('[data-testid="show-more"]')
-        ?.textContent ?? null,
+    label: showMore?.textContent ?? null,
     text: rendered.container.textContent,
+    // What follows the Spoiler, before the actions
+    after: showMore?.parentElement?.nextElementSibling as HTMLElement | null | undefined,
   };
 }
 
@@ -115,6 +116,14 @@ describe("the dagboard's error banner", () => {
       for (let i = 1; i <= count; i++) expect(text).toContain(`node ${i} failed`);
     }
   );
+
+  // "Show more" and the actions under it are about 20 px tall, under WCAG's 24 px pointer target,
+  // so they need a gap between them for the spacing exception
+  it('leaves a gap between "Show more" and the actions under it', async () => {
+    const { after } = await showMoreWith(2);
+
+    expect(after?.getAttribute('style')).toContain('var(--mantine-spacing-xs)');
+  });
 
   it("wraps a long brick name inside the banner's body, rather than widening it", async () => {
     dagboard.errors = { '7': { code: 'ERROR', msg: 'failed' } };

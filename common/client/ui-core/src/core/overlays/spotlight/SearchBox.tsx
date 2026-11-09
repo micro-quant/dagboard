@@ -1,16 +1,48 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { VisuallyHidden } from '@mantine/core';
 import { Spotlight } from '@mantine/spotlight';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
+/** How long the search's text and results stay unchanged before the region says how many show. */
+export const RESULTS_SAID_AFTER_MS = 500;
+
 /**
  * The spotlight's search box, and the result that ↑/↓ select, as a screen reader hears it: the
  * focus stays in the search box while ↑/↓ move through the results, which Mantine marks only with
- * data-selected, so a screen reader hears the selected one from a live region under it.
+ * data-selected, so a screen reader hears the selected one from a live region under it. The same
+ * region says how many results show once the typed `query` and the results, while `loading` is
+ * false, stay unchanged a moment, so that typing doesn't interrupt each key, and says nothing for
+ * the empty search, which Search opens on.
  */
-export const SearchBox = () => {
+export const SearchBox = ({
+  query,
+  loading,
+}: {
+  query: string;
+  loading: boolean;
+}) => {
   const [selectedSaid, setSelectedSaid] = useState('');
+  const region = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (query.trim() === '') {
+      setSelectedSaid('');
+      return;
+    }
+    if (loading) return;
+    const timer = setTimeout(() => {
+      const count =
+        region.current
+          ?.closest('[role="dialog"]')
+          ?.querySelectorAll('[data-action]').length ?? 0;
+      setSelectedSaid(
+        count === 0
+          ? t('No results')
+          : t('{count, plural, one {# result} other {# results}}', { count })
+      );
+    }, RESULTS_SAID_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [query, loading]);
   return (
     <>
       <Spotlight.Search
@@ -19,7 +51,12 @@ export const SearchBox = () => {
         leftSection={<CustomIcon icon="tabler:search" />}
         onKeyDown={(event) => sayTheSelected(event, setSelectedSaid)}
       />
-      <VisuallyHidden role="status" aria-live="polite" aria-atomic>
+      <VisuallyHidden
+        ref={region}
+        role="status"
+        aria-live="polite"
+        aria-atomic
+      >
         {selectedSaid}
       </VisuallyHidden>
     </>

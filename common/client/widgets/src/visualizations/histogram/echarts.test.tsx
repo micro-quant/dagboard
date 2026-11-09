@@ -73,8 +73,8 @@ describe('histogramData', () => {
       '3.00/40.00',
     ]);
     expect(data.bars).toEqual([
-      { name: 'A', counts: [1, 2, 0, 1] },
-      { name: 'B', counts: [1, 1, 1, 1] },
+      { name: 'A', labels: ['0.00', '1.00', '2.00', '3.00'], counts: [1, 2, 0, 1] },
+      { name: 'B', labels: ['10.00', '20.00', '30.00', '40.00'], counts: [1, 1, 1, 1] },
     ]);
     expect(data.densities.map(({ name, data }) => [name, data.length])).toEqual(
       [
@@ -140,6 +140,25 @@ describe('histogramOption', () => {
       ['A', 3, 0, darken('#2caffe', 0.3)],
       ['B', 4, 0, darken('#544fc5', 0.3)],
     ]);
+  });
+
+  it("describes each id's bins to screen readers, without ECharts' indexes or the curves' points", () => {
+    const option = histogramOption(
+      histogramData(SERIES, 4, 1, true, true),
+      {},
+      LOOK
+    ) as unknown as { aria: { enabled: boolean; label: { description: string } } };
+    expect(option.aria.enabled).toBe(true);
+    expect(option.aria.label.description).toBe(
+      'Histogram with 2 series: A, B. ' +
+        'A: 4 values in 4 bins, at 0.00 to 3.00; the fullest, at 1.00, has 2 values. ' +
+        'B: 4 values in 4 bins, at 10.00 to 40.00; the fullest, at 10.00, has 1 value.'
+    );
+    expect(
+      (histogramOption(histogramData(undefined, 4, 1, true, true), {}, LOOK) as unknown as {
+        aria: { label: { description: string } };
+      }).aria.label.description
+    ).toBe('Histogram with no data.');
   });
 
   it("draws each series' curves on the scale of its bars, from its first bin to the end of its last", () => {

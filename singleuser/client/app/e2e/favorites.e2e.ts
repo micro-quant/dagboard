@@ -17,7 +17,7 @@ test("a dagboard starred from its toolbar shows first under Dagboards, starred, 
   await openSample(page, PRICES);
   const toolbar = page.locator('[data-tour="dagboard-toolbar"]');
   await toolbar.getByRole('button', { name: 'Add to favorites', exact: true }).click();
-  await expect(toolbar.getByRole('button', { name: 'Remove from favorites', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(toolbar.getByRole('button', { name: 'Remove from favorites', exact: true })).toHaveAttribute('data-favorite');
 
   // A dagboard's page has the rail, whose Dagboards menu lists it with a favorite's star
   const rail = page.getByTestId('sidebar-rail');
@@ -51,7 +51,7 @@ test("a dagboard starred from its toolbar shows first under Dagboards, starred, 
   await expect(unstar).toHaveCSS('opacity', '1');
   await unstar.click();
   const star = dagboards.getByRole('button', { name: `Add ${PRICES_NAME} to favorites` });
-  await expect(star).toHaveAttribute('aria-pressed', 'false');
+  await expect(star).not.toHaveAttribute('data-favorite');
   await expect(dagboards.getByRole('link')).toHaveText([PRICES_NAME]);
   // Nor the focus, which the click left on it, and which shows it too
   await page.mouse.move(WIDE.width / 2, WIDE.height / 2);
@@ -68,19 +68,19 @@ test("a brick starred from its editor's bar, beside its name, shows first under 
   await page.goto(`/microquant/brickutils/bricks/${BRICK}`);
   await expect(bar).toContainText(`Your bricks/${BRICK}`);
   await bar.getByRole('button', { name: 'Add to favorites', exact: true }).click();
-  await expect(bar.getByRole('button', { name: 'Remove from favorites', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(bar.getByRole('button', { name: 'Remove from favorites', exact: true })).toHaveAttribute('data-favorite');
   // Another brick opened after it, which would come first among the recent ones
   await page.goto(`/microquant/brickutils/bricks/${OTHER}`);
   await expect(bar).toContainText(`Your bricks/${OTHER}`);
-  await expect(bar.getByRole('button', { name: 'Add to favorites', exact: true })).toHaveAttribute('aria-pressed', 'false');
+  await expect(bar.getByRole('button', { name: 'Add to favorites', exact: true })).not.toHaveAttribute('data-favorite');
 
   await page.goto('/');
   const bricks = page.getByTestId('sidebar').getByRole('region', { name: 'Bricks', exact: true });
   // Each row names the source it's in where the release has default sources, which hold brickutils
   const rows = withDefaultSources() ? [`${BRICK}brickutils`, `${OTHER}brickutils`] : [BRICK, OTHER];
   await expect(bricks.getByRole('link')).toHaveText(rows);
-  await expect(bricks.getByRole('button', { name: `Remove ${BRICK} from favorites` })).toHaveAttribute('aria-pressed', 'true');
-  await expect(bricks.getByRole('button', { name: `Add ${OTHER} to favorites` })).toHaveAttribute('aria-pressed', 'false');
+  await expect(bricks.getByRole('button', { name: `Remove ${BRICK} from favorites` })).toHaveAttribute('data-favorite');
+  await expect(bricks.getByRole('button', { name: `Add ${OTHER} to favorites` })).not.toHaveAttribute('data-favorite');
   await page.reload();
   await expect(bricks.getByRole('link')).toHaveText(rows);
 });

@@ -5,6 +5,10 @@ import type {
   Prettify,
   ValuesFromFields,
 } from '@microquant/ui-kit/core/common/CommonForm/CommonForm.types.ts';
+import {
+  accordionName,
+  accordionValue,
+} from '@microquant/ui-kit/core/utils/accordion-value.ts';
 
 import { FormGroups } from './FormGroups.tsx';
 
@@ -36,7 +40,12 @@ export function FormSections<F extends readonly FormVariable[]>({
   sectionsDefaultClosed,
 }: FormSectionsProps<F>) {
   return (
-    <Accordion multiple value={openedSections} onChange={onSectionChange}>
+    // A section's name can have spaces, which the accordion's ids can't
+    <Accordion
+      multiple
+      value={openedSections.map(accordionValue)}
+      onChange={(values) => onSectionChange(values.map(accordionName))}
+    >
       <Stack>
         {Object.entries(fieldsBySection).map(([secKey, sectionFields]) => {
           if (secKey === NO_SECTION_KEY) {
@@ -56,7 +65,7 @@ export function FormSections<F extends readonly FormVariable[]>({
             );
           }
           return (
-            <Accordion.Item key={secKey} value={secKey}>
+            <Accordion.Item key={secKey} value={accordionValue(secKey)}>
               <Accordion.Control>
                 <Text size="sm" c="dimmed">
                   {secKey}

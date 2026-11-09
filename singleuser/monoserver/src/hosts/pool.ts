@@ -42,9 +42,9 @@
 import { fromBinary, toBinary } from '@bufbuild/protobuf';
 import { Client, Code, RpcError } from '@microquant/contracts/rpc';
 import {
-  ANALYZE_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, PUT_DATA_FILES, READ_CODE, READ_SHEET, SCAN_CODE,
+  ANALYZE_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, READ_CODE, READ_SHEET, SCAN_CODE,
   SHEET_TABLES, START_RUNTIME_WORKER, WORKER_COMPUTE, WORKER_COMPUTE_TMP_FN, WORKER_EXTRACT_TMP_FN_METADATA,
-  WORKER_VALIDATE_SYNTAX, type CodeFile, type PackageFile, type RLibrary, type RuntimeWorker, type ScanFiles,
+  WORKER_VALIDATE_SYNTAX, type CodeFile, type PackageFile, type RLibrary, type ScanFiles,
 } from '@microquant/contracts/runtime-worker';
 import {
   ComputeTmpFnRequestSchema, ComputeWorkerRequestSchema, ExtractTmpFnMetadataRequestSchema, FunctionMetadataSchema, FunctionResponseSchema,
@@ -52,67 +52,22 @@ import {
 } from '@microquant/contracts/shared/faasd';
 import { PYPROJECT, readPyproject } from '@microquant/contracts/repo-layout';
 import type { BrickFile, RuntimeHost } from './host.ts';
-import { startWaiting, stopWaiting, type Call } from './pool/call.ts';
+import { bytesAnswer, startWaiting, stopWaiting, textAnswer, type Call } from './pool/call.ts';
 import { hasRoom, idleWorker, longestIdle, mayRunAgain, needsWorker, runtimeFailure, startFailure, stopReason } from './pool/choice.ts';
-import { changesFiles, dataFilesPut, markSending, markSent, putRequest } from './pool/data-files.ts';
+import { putDataFiles } from './pool/data-files.ts';
 import { describePool } from './pool/describe.ts';
 import { interruptUntilEnded } from './pool/interrupt.ts';
 import { DEFAULT_GRACE_MILLISECONDS, DEFAULT_YIELD_MILLISECONDS, defaultWorkerLimit, RESEND_MILLISECONDS, SEAT_CHECK_MILLISECONDS } from './pool/limits.ts';
-import { markIdle, markRunning, newInterrupt, newSlot, startRequest, untilStopped, type Slot } from './pool/slot.ts';
+import type { WorkerPoolOptions } from './pool/options.ts';
+import { markIdle, markRunning, newInterrupt, newSlot, startFiles, startRequest, untilStopped, type Slot } from './pool/slot.ts';
 import type { Seat, WorkerSeats } from './seats.ts';
 
 export { DEFAULT_GRACE_MILLISECONDS, defaultWorkerLimit, RESEND_MILLISECONDS };
+export type { WorkerPoolOptions };
 
 // What a call to the analyser or the scan imports, so the next one prefers its worker
 const ANALYSER = 'module bridge_core.analysis';
 const SCANNER = 'module bridge_core.scan';
-
-export interface WorkerPoolOptions {
-  /** Starts a worker of the runtime, such as RuntimeSpawner's spawn, for the runtime's assets at the URL it gets. */
-  spawn: (assets: string) => RuntimeWorker;
-  /** The URL of the runtime's assets, ending in `/`, which each worker gets with Start, until setAssets(). */
-  assets: string;
-  /** Default: defaultWorkerLimit(). */
-  workerLimit?: number;
-  /** Default: DEFAULT_GRACE_MILLISECONDS. */
-  graceMilliseconds?: number;
-  /**
-   * How a cancelled brick is interrupted: `true` with a buffer each worker gets with Start, `'call'`
-   * with the Interrupt call, for workers that can't share a buffer with the pool, and `false` not
-   * at all, by terminating its worker. Default: a buffer where SharedArrayBuffer exists, as on a
-   * cross-origin isolated page.
-   */
-  interrupts?: boolean | 'call';
-  /**
-   * The files of a brick library that each worker puts on its import path with Start, such as a
-   * git library's at a commit, with its pyproject.toml, whose [tool.bricks] packages are
-   * the optional packages its bricks may import. Default: none.
-   */
-  packages?: readonly PackageFile[];
-  /**
-   * The packages of the brick libraries that each worker gets with Start before `packages`, such as
-   * the default sources' libraries' from their archives, which the runtime imports in place of its
-   * own packages of them. Each worker's Start waits for them. Where they reject, as no archive gives
-   * them, the workers get `packages` alone. Default: none.
-   */
-  libraries?: Promise<readonly PackageFile[]>;
-  /**
-   * The R brick libraries that each worker attaches with Start, such as the default sources' R
-   * libraries from their archives, in place of the runtime's own of the same names. Each worker's
-   * Start waits for them. Where they reject, as no archive gives them, the workers get none.
-   * Default: none.
-   */
-  rLibraries?: Promise<readonly RLibrary[]>;
-  /**
-   * Fetches ahead the packages a library declares, the runtime's library by its name or those
-   * given (@microquant/pyodide-host/environment). Default: none, so nothing is fetched ahead.
-   */
-  prefetch?: (declared: { library: string } | { packages: readonly string[] }) => void;
-  /** The seats its workers share with other pools, in this tab and others. Default: none, so it runs up to its limit. */
-  seats?: WorkerSeats;
-  /** How long a worker is idle before it gives up its seat to a pool that waits for one. Default: DEFAULT_YIELD_MILLISECONDS. */
-  yieldMilliseconds?: number;
-}
 
 export class WorkerPool implements RuntimeHost {
   readonly workerLimit: number;
@@ -184,9 +139,9 @@ export class WorkerPool implements RuntimeHost {
     return fromBinary(FunctionResponseSchema, await this.bytes(WORKER_COMPUTE_TMP_FN, body, `code ${request.code}`, signal, files, waiting));
   }
 
-  async extractTmpFnMetadata(request: ExtractTmpFnMetadataRequest, signal: AbortSignal): Promise<FunctionMetadata> {
+  async extractTmpFnMetadata(request: ExtractTmpFnMetadataRequest, signal: AbortSignal, waiting?: (waits: boolean) => void): Promise<FunctionMetadata> {
     const body = toBinary(ExtractTmpFnMetadataRequestSchema, request);
-    return fromBinary(FunctionMetadataSchema, await this.bytes(WORKER_EXTRACT_TMP_FN_METADATA, body, `code ${request.code}`, signal));
+    return fromBinary(FunctionMetadataSchema, await this.bytes(WORKER_EXTRACT_TMP_FN_METADATA, body, `code ${request.code}`, signal, undefined, waiting));
   }
 
   async validateSyntax(request: ExtractTmpFnMetadataRequest, signal: AbortSignal): Promise<void> {
@@ -261,20 +216,12 @@ export class WorkerPool implements RuntimeHost {
 
   // A brick's call, which a worker answers in bytes
   private async bytes(method: string, body: Uint8Array, imports: string, signal: AbortSignal, files?: readonly BrickFile[], waiting?: (waits: boolean) => void): Promise<Uint8Array> {
-    const answer = await this.call(method, body, imports, signal, files, waiting);
-    if (!(answer instanceof Uint8Array)) {
-      throw new RpcError(Code.INTERNAL, `the runtime worker answered ${method} with no bytes`);
-    }
-    return answer;
+    return bytesAnswer(method, await this.call(method, body, imports, signal, files, waiting));
   }
 
   // The analyser's or the scan's call, which a worker answers in text
   private async text(method: string, body: CodeFile | ScanFiles, signal: AbortSignal, imports = ANALYSER): Promise<string> {
-    const answer = await this.call(method, body, imports, signal);
-    if (typeof answer !== 'string') {
-      throw new RpcError(Code.INTERNAL, `the runtime worker answered ${method} with no text`);
-    }
-    return answer;
+    return textAnswer(method, await this.call(method, body, imports, signal));
   }
 
   private async call(method: string, body: Call['body'], imports: string, signal: AbortSignal, files?: readonly BrickFile[], waiting?: (waits: boolean) => void): Promise<unknown> {
@@ -377,14 +324,13 @@ export class WorkerPool implements RuntimeHost {
     if (seat !== undefined && this.seatCheck === undefined) {
       this.seatCheck = setInterval(() => void this.yieldSeat(), SEAT_CHECK_MILLISECONDS);
     }
-    const { packages, libraries, rLibraries } = this.options;
     const start = (files: readonly PackageFile[] | undefined, attached?: readonly RLibrary[]) =>
       client.unary(START_RUNTIME_WORKER, startRequest(assets, interrupt, files, attached));
+    const waits = startFiles(this.options);
     // run(), which a new worker always gets a call for, stops it if Start fails
-    slot.started = untilStopped(slot, libraries === undefined && rLibraries === undefined ? start(packages) : Promise.all([
-      libraries === undefined ? packages : libraries.then((own) => [...own, ...(packages ?? [])], () => packages),
-      rLibraries?.catch(() => undefined),
-    ]).then(([files, attached]) => (slot.stopped === undefined ? start(files, attached) : Promise.reject(slot.stopped))));
+    slot.started = untilStopped(slot, waits === undefined ? start(this.options.packages) : waits.then(
+      ([files, attached]) => (slot.stopped === undefined ? start(files, attached) : Promise.reject(slot.stopped)),
+    ));
     slot.started.then(() => (slot.ready = true), () => {});
     void worker.exited.then((message) => this.stop(slot, new RpcError(Code.INTERNAL, `the runtime worker stopped: ${message}`)));
     this.slots.push(slot);
@@ -475,17 +421,12 @@ export class WorkerPool implements RuntimeHost {
 
   // The call in its worker, after giving it the brick's data files it lacks and removing the others
   private async send(slot: Slot, call: Call): Promise<unknown> {
-    if (call.files !== undefined) {
-      const put = dataFilesPut(slot.files, call.files);
-      if (changesFiles(put)) {
-        // Until the worker answers, it may or may not have them, so a failure leaves them to send or remove again
-        markSending(slot.files, put);
-        await slot.client.unary(PUT_DATA_FILES, putRequest(put));
-        markSent(slot.files, put);
-        // A call cancelled meanwhile has rejected, and its brick doesn't start
-        if (call.signal.aborted) {
-          return undefined;
-        }
+    const putting = call.files === undefined ? undefined : putDataFiles(slot.client, slot.files, call.files);
+    if (putting !== undefined) {
+      await putting;
+      // A call cancelled meanwhile has rejected, and its brick doesn't start
+      if (call.signal.aborted) {
+        return undefined;
       }
     }
     return slot.client.unary(call.method, call.body);

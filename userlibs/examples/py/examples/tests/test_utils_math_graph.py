@@ -30,11 +30,11 @@ from examples.graph.vol_surface import gaussian_mixture_surface, ripple_surface,
 
 def worker_timeseries(values, timestamps):
     """A timeseries shaped the way faasd-worker delivers it: a (timestamp, id, field)
-    MultiIndex whose timestamp level is object dtype holding tz-aware UTC Timestamps,
+    MultiIndex whose timestamp level is a UTC DatetimeIndex in nanoseconds,
     padded with NaN to the full product of its levels.
 
     values maps (id, field) to a list with one value per timestamp, None where missing."""
-    stamps = pd.Index([pd.Timestamp(t, tz='UTC') for t in timestamps], dtype=object)
+    stamps = pd.DatetimeIndex([pd.Timestamp(t, tz='UTC') for t in timestamps]).as_unit('ns')
     ids = sorted({key[0] for key in values})
     fields = sorted({key[1] for key in values})
     index = pd.MultiIndex.from_product([stamps, ids, fields], names=['timestamp', 'id', 'field'])

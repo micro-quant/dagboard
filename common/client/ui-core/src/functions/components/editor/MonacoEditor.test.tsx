@@ -20,8 +20,10 @@ const editorView = vi.hoisted(() => ({
   value: '',
   actions: [] as string[],
   markers: [] as unknown[],
+  // What listens for a change to the markers, as Monaco's onDidChangeMarkers
+  markerListeners: [] as ((resources: unknown[]) => void)[],
   // The actions as added, the context keys made, and the completion provider
-  descriptors: [] as { id: string; precondition?: string; run: (editor: unknown) => void }[],
+  descriptors: [] as { id: string; label: string; precondition?: string; keybindings?: number[]; run: (editor: unknown) => void }[],
   keys: {} as Record<string, boolean>,
   // The code each setValue on the editor's model wrote, which starts its undo history again
   setValues: [] as string[],
@@ -54,6 +56,7 @@ vi.mock('@monaco-editor/react', () => ({
     useEffect(() => {
       // The editor's own model, the same each time it's asked for
       const model = {
+        uri: { toString: () => 'inmemory://model/1' },
         setValue: (value: string) => editorView.setValues.push(value),
         detectIndentation: (insertSpaces: boolean, tabSize: number) =>
           editorView.detections.push({ code: editorView.value, insertSpaces, tabSize }),
@@ -64,7 +67,7 @@ vi.mock('@monaco-editor/react', () => ({
       onMount(
         {
           getModel: () => model,
-          addAction: (descriptor: { id: string; label: string; precondition?: string; run: (editor: unknown) => void }) => {
+          addAction: (descriptor: (typeof editorView.descriptors)[number]) => {
             editorView.actions.push(descriptor.label);
             editorView.descriptors.push(descriptor);
             return { dispose: () => editorView.disposed.push(descriptor.id) };
@@ -87,11 +90,23 @@ vi.mock('@monaco-editor/react', () => ({
           editor: {
             defineTheme: () => undefined,
             setTheme: () => undefined,
-            setModelMarkers: (_model: unknown, _owner: string, markers: unknown[]) => {
+            setModelMarkers: (changed: { uri: unknown }, _owner: string, markers: unknown[]) => {
               editorView.markers = markers;
+              editorView.markerListeners.forEach((listener) => listener([changed.uri]));
+            },
+            getModelMarkers: () => editorView.markers,
+            onDidChangeMarkers: (listener: (resources: unknown[]) => void) => {
+              editorView.markerListeners.push(listener);
+              return {
+                dispose: () => {
+                  editorView.markerListeners = editorView.markerListeners.filter((other) => other !== listener);
+                },
+              };
             },
           },
-          MarkerSeverity: { Warning: 4 },
+          MarkerSeverity: { Warning: 4, Error: 8 },
+          KeyMod: { Alt: 512 },
+          KeyCode: { F1: 59 },
           Range: class {},
         }
       );
@@ -109,6 +124,7 @@ vi.mock('@monaco-editor/react', () => ({
 const FUNCTION_ID = 'acme.shared/python/prices';
 
 let root: Root;
+let container: HTMLElement;
 
 function renderEditor(
   backend: Backend,
@@ -152,7 +168,8 @@ beforeEach(() => {
     dispatchEvent: vi.fn(),
   }));
   vi.useFakeTimers();
-  root = createRoot(document.createElement('div'));
+  container = document.createElement('div');
+  root = createRoot(container);
 });
 
 afterEach(() => {
@@ -344,7 +361,9 @@ describe('MonacoEditor', () => {
     editorView.keys = {};
     renderEditor(backend, 'a = 1');
 
-    const preconditions = new Set(editorView.descriptors.map(({ precondition }) => precondition));
+    // The snippets' actions, and not the one that lists the editor's keys, which is offered on all code
+    const snippetActions = editorView.descriptors.filter(({ id }) => id !== 'list-editor-keys');
+    const preconditions = new Set(snippetActions.map(({ precondition }) => precondition));
     expect(preconditions.size).toBe(1);
     const [key] = Object.keys(editorView.keys);
     expect(key).toBeDefined();
@@ -357,6 +376,48 @@ describe('MonacoEditor', () => {
     expect(editorView.keys[key!]).toBe(false);
     renderEditor(backend, 'a = 1', undefined, { language: 'python' });
     expect(editorView.keys[key!]).toBe(true);
+  });
+
+  it("lists the editor's keys in a dialog on Alt + F1", async () => {
+    editorView.descriptors = [];
+    renderEditor(fakeBackend({ functionCatalog: { validateSyntax: async () => undefined } }), 'a = 1');
+    const action = editorView.descriptors.find(({ id }) => id === 'list-editor-keys')!;
+    expect(action.label).toBe('Code editor keys');
+    // Monaco's KeyMod.Alt | KeyCode.F1
+    expect(action.keybindings).toEqual([512 | 59]);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+
+    act(() => action.run({}));
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.querySelector('h2')!.textContent).toBe('Code editor keys');
+    const rows = [...dialog.querySelectorAll('tbody tr')].map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent));
+    expect(rows).toContainEqual(['F8', 'Go to the next problem in the code']);
+    expect(rows).toContainEqual(['Alt + F1', 'List these keys']);
+  });
+
+  it('says in a polite status how many problems the code has each time that changes, once its markers settle', async () => {
+    const validateSyntax = vi.fn(async (_functionId: string, code: string) => {
+      if (code.includes('(:')) throw { error: { message: 'SyntaxError at line 1, column 12: invalid syntax' } };
+    });
+    const backend = fakeBackend({ functionCatalog: { validateSyntax } });
+    const status = () => container.querySelector('[role="status"]')!;
+
+    renderEditor(backend, 'def handle(x):');
+    await act(() => vi.advanceTimersByTimeAsync(800 + 1000));
+    expect(status().getAttribute('aria-live')).toBe('polite');
+    // Code that starts without problems says nothing
+    expect(status().textContent).toBe('');
+
+    renderEditor(backend, 'def handle(:');
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(status().textContent).toBe('');
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(status().textContent).toBe('1 problem in the code, the first on line 1: invalid syntax. Press F8 to go to it.');
+
+    renderEditor(backend, 'def handle(x):');
+    await act(() => vi.advanceTimersByTimeAsync(800 + 1000));
+    expect(status().textContent).toBe('No problems in the code.');
   });
 
   it("disposes the actions and the completion provider it added once it unmounts, so Monaco's registry doesn't keep the editor", () => {

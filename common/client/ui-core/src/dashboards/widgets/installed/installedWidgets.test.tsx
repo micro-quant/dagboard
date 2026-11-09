@@ -46,6 +46,11 @@ import {
   ShellSlotsProvider,
   type WidgetSourcesSlot,
 } from '../../../core/layouts/main-layout/ShellSlots.tsx';
+import {
+  blurWhenDisabled,
+  focusFromKeyboard,
+  stopBlurring,
+} from '../../../core/hooks/useBusyFocus.testing.ts';
 import { queryClient } from '../../../core/utils/queryClient.tsx';
 import { widgetQuestion } from '../../edit-mode/node/AskForWidget.tsx';
 import { InputWidgetSelection } from '../../edit-mode/node/input-widget/Selection.tsx';
@@ -165,6 +170,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopBlurring();
   act(() => root.unmount());
   container.remove();
   document.body.innerHTML = '';
@@ -202,6 +208,58 @@ async function click(element: Element | null | undefined) {
   expect(element).toBeTruthy();
   await act(async () => (element as HTMLElement).click());
   await settle();
+}
+
+/**
+ * A request that waits until `fail` refuses it with `message`, so that a test sees its button
+ * busy first.
+ */
+function waiting(message: string) {
+  let refuse = () => {};
+  const request = () =>
+    new Promise<never>((_resolve, reject) => {
+      refuse = () => reject(new Error(message));
+    });
+  return {
+    request,
+    fail: async () => {
+      await act(async () => refuse());
+      await settle();
+    },
+  };
+}
+
+/**
+ * Presses `button` from the keyboard, with the browser taking the focus from it as it turns
+ * busy, and checks it did. Returns the button.
+ */
+async function press<T extends Element>(button: T | null | undefined) {
+  expect(button).toBeTruthy();
+  const blurred = blurWhenDisabled();
+  focusFromKeyboard(button as unknown as HTMLElement);
+  await click(button);
+  expect(blurred()).toBe(1);
+  expect(document.activeElement).toBe(document.body);
+  return button!;
+}
+
+/**
+ * A request that's answered once the test says, so that its button is seen busy first: `request`
+ * calls `answer` and gives its result as the answer.
+ */
+function held<A extends unknown[], R>(answer: (...args: A) => Promise<R>) {
+  let give = () => {};
+  const request = (...args: A) =>
+    new Promise<R>((resolve, reject) => {
+      give = () => void answer(...args).then(resolve, reject);
+    });
+  return {
+    request,
+    give: async () => {
+      await act(async () => give());
+      await settle();
+    },
+  };
 }
 
 // The registries the probe was given, and what it drew with the last
@@ -860,6 +918,41 @@ describe("the Settings dialog's Widgets section", () => {
     ).toBe('None yet.');
   });
 
+  it("keeps the focus as Remove's question takes Remove's place, gives it back, and its package goes", async () => {
+    await render(<WidgetsSettings />, widgetsPort([SYMBOL, BADGE]));
+    const cards = () => [
+      ...document.querySelectorAll('[data-testid="installed-widget"]'),
+    ];
+    const removeOf = (card: Element) =>
+      card.querySelector<HTMLElement>('[data-testid="remove-widget"]');
+    const [symbol, badge] = cards();
+
+    // The question takes the place of the Remove that had the focus
+    removeOf(symbol!)!.focus();
+    await click(removeOf(symbol!));
+    expect(document.activeElement).toBe(confirmButton(symbol!, 'Cancel'));
+    // and gives it back
+    await click(confirmButton(symbol!, 'Cancel'));
+    expect(document.activeElement).toBe(removeOf(symbol!));
+
+    // Once the package goes, the next one's Remove has it
+    await click(removeOf(symbol!));
+    await click(confirmButton(symbol!, 'Remove'));
+    await vi.waitFor(() => expect(cards()).toEqual([badge]));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(removeOf(badge!))
+    );
+
+    // and once the last goes, the list's None yet
+    await click(removeOf(badge!));
+    await click(confirmButton(badge!, 'Remove'));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(
+        document.querySelector('[data-testid="no-widgets"]')
+      )
+    );
+  });
+
 });
 
 describe("the Widgets section's sources", () => {
@@ -1083,6 +1176,87 @@ describe("the Widgets section's sources", () => {
     expect(
       document.querySelector('[data-testid="install-source"]')
     ).toBeNull();
+  });
+
+  it('gives Add, Remove and Install back the focus that the browser took from them where their request fails', async () => {
+    const adding = waiting('the workspace is read-only');
+    const sources = { ...sourcesPort([]), add: vi.fn(adding.request) };
+    await render(<WidgetsSettings />, { list: async () => [], sources });
+    const add = await press(
+      document.querySelector('[data-testid="add-npm-source"]')
+    );
+    await adding.fail();
+    expect(shown('package-source-failed')).toContain('read-only');
+    expect(document.activeElement).toBe(add);
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    queryClient.clear();
+    const removing = waiting('the workspace is read-only');
+    const installing = waiting('registry.npmjs.org is down');
+    const listed = {
+      ...sourcesPort([NPM]),
+      remove: vi.fn(removing.request),
+      install: vi.fn(installing.request),
+    };
+    await render(<WidgetsSettings />, { list: async () => [], sources: listed });
+    const remove = await press(
+      document.querySelector('[data-testid="remove-package-source"]')
+    );
+    await removing.fail();
+    expect(shown('package-source-failed')).toContain('read-only');
+    expect(document.activeElement).toBe(remove);
+
+    await type('@example/symbol');
+    const install = await press(installButton());
+    await installing.fail();
+    expect(shown('npm-install-failed')).toContain('registry.npmjs.org is down');
+    expect(document.activeElement).toBe(install);
+  });
+
+  it('keeps the focus as Add and Remove change the registries, each Remove named for its registry', async () => {
+    const ACME = {
+      ...NPM,
+      url: 'https://npm.acme.example/',
+      added: '2026-10-21T09:00:00.000Z',
+    };
+    const port = sourcesPort([ACME]);
+    const adding = held(port.add);
+    const removing = held(port.remove);
+    const sources = {
+      ...port,
+      add: vi.fn(adding.request),
+      remove: vi.fn(removing.request),
+    };
+    await render(<WidgetsSettings />, { list: async () => [], sources });
+    const removes = () => [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="remove-package-source"]'
+      ),
+    ];
+
+    // Add goes once the registry is added, which has the focus on its Remove
+    await press(document.querySelector('[data-testid="add-npm-source"]'));
+    await adding.give();
+    await vi.waitFor(() => expect(removes()).toHaveLength(2));
+    expect(removes().map((remove) => remove.getAttribute('aria-label'))).toEqual(
+      ['Remove https://npm.acme.example/', "Remove npm's public registry"]
+    );
+    await vi.waitFor(() => expect(document.activeElement).toBe(removes()[1]));
+
+    // A registry removed gives the focus to the next one's Remove, else the one before
+    await press(removes()[0]);
+    await removing.give();
+    await vi.waitFor(() => expect(removes()).toHaveLength(1));
+    await vi.waitFor(() => expect(document.activeElement).toBe(removes()[0]));
+    // and the last to None yet
+    await press(removes()[0]);
+    await removing.give();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(
+        document.querySelector('[data-testid="no-package-sources"]')
+      )
+    );
   });
 
   it("says there's no source yet, for a backend whose sources the user can't change", async () => {
@@ -1524,6 +1698,24 @@ describe("Install from npm's check before the install", () => {
     expect(checkedCard()).not.toBeNull();
   });
 
+  it("gives a checked package's Install back the focus that the browser took from it where installing fails", async () => {
+    const installing = waiting("its file's SHA-256 changed since");
+    const sources = { ...checkingPort(), install: vi.fn(installing.request) };
+    await render(
+      <WidgetsSettings />,
+      { list: async () => [], sources },
+      { codeReview: codeReviewPort().port }
+    );
+    await type('@acme/candlestick');
+    await click(installButton());
+    const install = await press(
+      checkedCard()!.querySelector('[data-testid="install-checked"]')
+    );
+    await installing.fail();
+    expect(shown('npm-install-failed')).toContain('SHA-256 changed since');
+    expect(document.activeElement).toBe(install);
+  });
+
   it('checks and installs from the source picked, and drops the package checked once another is picked', async () => {
     const ACME: PackageSource = {
       ...NPM,
@@ -1692,6 +1884,84 @@ describe("the Widgets section's publishers", () => {
         .value
     ).toBe('Acme Corp');
     expect(publisherCards()).toEqual([]);
+  });
+
+  it('gives Allow and Remove back the focus that the browser took from them where their request fails', async () => {
+    const allowing = waiting('the workspace is read-only');
+    const removing = waiting('the workspace is read-only');
+    const publishers = {
+      ...publishersPort([ACME]),
+      add: vi.fn(allowing.request),
+      remove: vi.fn(removing.request),
+    };
+    await render(<WidgetsSettings />, {
+      list: async () => [],
+      sources: sources(),
+      publishers,
+    });
+    await type('acme-bot', 'publisher');
+    const allow = await press(
+      document.querySelector('[data-testid="allow-publisher"]')
+    );
+    await allowing.fail();
+    expect(shown('publisher-failed')).toContain('read-only');
+    expect(document.activeElement).toBe(allow);
+
+    const remove = await press(
+      document.querySelector('[data-testid="remove-publisher"]')
+    );
+    await removing.fail();
+    expect(shown('publisher-failed')).toContain('read-only');
+    expect(document.activeElement).toBe(remove);
+  });
+
+  it('keeps the focus as Allow and Remove change the publishers, each Remove named for its publisher', async () => {
+    const port = publishersPort([ACME]);
+    const allowing = held(port.add);
+    const removing = held(port.remove);
+    const publishers = {
+      ...port,
+      add: vi.fn(allowing.request),
+      remove: vi.fn(removing.request),
+    };
+    await render(<WidgetsSettings />, {
+      list: async () => [],
+      sources: sources(),
+      publishers,
+    });
+    const removes = () => [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="remove-publisher"]'
+      ),
+    ];
+
+    // Allowed, the field empties and Allow is disabled: the field has the focus for the next
+    await type('acme-bot', 'publisher');
+    await press(document.querySelector('[data-testid="allow-publisher"]'));
+    await allowing.give();
+    await vi.waitFor(() => expect(removes()).toHaveLength(2));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(
+        document.querySelector('[data-testid="publisher"]')
+      )
+    );
+    expect(removes().map((remove) => remove.getAttribute('aria-label'))).toEqual(
+      ['Remove @acme', 'Remove acme-bot']
+    );
+
+    // A publisher removed gives the focus to the next one's Remove, else the one before
+    await press(removes()[1]);
+    await removing.give();
+    await vi.waitFor(() => expect(removes()).toHaveLength(1));
+    await vi.waitFor(() => expect(document.activeElement).toBe(removes()[0]));
+    // and the last to None yet
+    await press(removes()[0]);
+    await removing.give();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(
+        document.querySelector('[data-testid="no-publishers"]')
+      )
+    );
   });
 
   it("have no Allow or Remove, for a backend whose publishers the user can't change", async () => {

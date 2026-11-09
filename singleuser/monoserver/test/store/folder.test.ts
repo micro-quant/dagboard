@@ -1026,11 +1026,14 @@ describe.each(KINDS)('a folder %s', (kind: 'device' | DriveProvider) => {
       await editInBrowser(a, 'D1', 'Browser');
       const files = await on.store.files();
       const status = await a.driver.status();
+      const told = vi.fn();
+      a.driver.onStatus(told);
       folder.detach();
       clock.tick();
 
       const err = await rejection(a.driver.sync());
 
+      expect(told).toHaveBeenCalledOnce();
       expect(err.code).toBe(Code.NOT_FOUND);
       expect(err.message).toBe("The folder workspace isn't there anymore: it was moved or deleted");
       expect((await a.store.list(DAGBOARD)).map(({ id }) => id)).toEqual(['D1', 'D2']);
@@ -1052,6 +1055,22 @@ describe.each(KINDS)('a folder %s', (kind: 'device' | DriveProvider) => {
       clock.tick();
       await a.driver.sync();
       expect(await a.driver.status()).toEqual({ ...status, lastSync: clock.now().toISOString() });
+      expect(told).toHaveBeenCalledTimes(2);
+    });
+
+    it('no longer says the folder is gone once it is back, when the sync that finds it stops for the review', async () => {
+      const { a, folder } = await synced();
+      folder.detach();
+      clock.tick();
+      expect((await rejection(a.driver.sync())).code).toBe(Code.NOT_FOUND);
+      folder.remove('dagboards/D2.dgb');
+      folder.attach();
+      clock.tick();
+
+      expect((await a.driver.sync())?.review?.deleted.map(({ name }) => name)).toEqual(['D2']);
+      const status = await a.driver.status();
+      expect(status).toMatchObject({ review: { deleted: [{ name: 'D2' }] } });
+      expect(status).not.toHaveProperty('missing');
     });
   });
 

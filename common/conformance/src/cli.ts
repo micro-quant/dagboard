@@ -19,7 +19,7 @@ import { run } from './runner.ts';
 import type { Target } from './target.ts';
 
 /** What a target's factory gets: the options its command read for its targets, and the log. */
-export type TargetOptions<O = object> = O & { log: (line: string) => void };
+type TargetOptions<O = object> = O & { log: (line: string) => void };
 
 export type TargetFactory<O = object> = (options: TargetOptions<O>) => Target;
 

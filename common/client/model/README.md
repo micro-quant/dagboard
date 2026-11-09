@@ -4,7 +4,7 @@ The dagboard model that studio and the single-user app share, as the `@microquan
 
 | Folder in `src/` | What |
 |---|---|
-| `dashboards/types/` | The dagboard's types: `DashboardWrapper`, `Setting`, the widget variables of `LatestWidgetConfig`, and `SearchMetadataJson`, which api-core re-exports |
+| `dashboards/types/` | The dagboard's types: `DashboardWrapper`, `SettingInfo`, the widget variables of `LatestWidgetConfig`, and `SearchMetadataJson`, which api-core re-exports |
 | `dashboards/utils/converters/` | The converters between the gateway's JSON and the model, `dashboard-converter` first among them, and `frame-value-converter`: an outside widget's slots in the wire format, and the outputs it sends back read by their types |
 | `dashboards/utils/` | The helpers on a wrapped dagboard: aliases, cycles and time series, `variable-error.ts`, which checks a variable's value, and `brick-api.ts`, the brick API check: which function nodes are out of sync with their bricks, from a dagboard's model or a DAG's JSON alone, and whether a brick's API changed between two releases of its library |
 | `dashboards/widgets/` | `WidgetRegistry.ts`: the widgets an app has, found by kind and type, which the converters are given rather than import. The default widgets' configs are in [`@microquant/widgets`](../widgets/README.md), which builds on this package |

@@ -20,7 +20,7 @@
 //   leaves the address.
 import { openSettingsFromAddress } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto } from './app.tsx';
+import { blurWhenDisabled, click, closeApp, eventually, find, openApp, openSettingsFromSidebar, press, typeInto } from './app.tsx';
 import type { AccountAuth, Session } from '../src/account/types.ts';
 
 const ACCOUNT = vi.hoisted(() => ({ apiKey: 'AIzaSyA-fake-key-0123456789', projectId: 'dagboard-test', service: 'https://api.dagboard.ai' }));
@@ -187,6 +187,30 @@ describe('Settings → Account', () => {
     await eventually(async () => expect((await find('[data-testid="account-error"]')).textContent).toContain('Wrong email or password'));
     expect(localStorage.getItem(SIGNED_IN_KEY)).toBeNull();
     expect(requests).toEqual([]);
+  });
+
+  it('gives Sign in and Sign out back the focus that the browser took from them where they fail', async () => {
+    await openApp('/');
+    await openSettingsFromSidebar('account');
+    const blurred = blurWhenDisabled();
+    const form = await section();
+    await typeInto(form.querySelector<HTMLInputElement>('input[type="email"]')!, 'ada@example.com');
+    await typeInto(form.querySelector<HTMLInputElement>('input[type="password"]')!, 'wrong password');
+    const signIn = await find('[data-testid="settings-section"] button[type="submit"]', 'Sign in');
+    await press(signIn);
+    await find('[data-testid="account-error"]');
+    expect(blurred()).toBe(1);
+    await eventually(() => expect(document.activeElement).toBe(signIn));
+
+    await typeInto(form.querySelector<HTMLInputElement>('input[type="password"]')!, 'right password');
+    await click(signIn);
+    const signOut = await find('[data-testid="account-signed-in"] button', 'Sign out');
+    fake.signOutError = Object.assign(new Error('Firebase: Error (auth/network-request-failed).'), { code: 'auth/network-request-failed' });
+    const blurredOut = blurWhenDisabled();
+    await press(signOut);
+    await find('[data-testid="account-error"]');
+    expect(blurredOut()).toBe(1);
+    await eventually(() => expect(document.activeElement).toBe(signOut));
   });
 
   it("asks a new account to verify its email, and doesn't call the service before", async () => {

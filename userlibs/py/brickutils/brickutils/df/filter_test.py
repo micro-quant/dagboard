@@ -16,7 +16,7 @@ class TestFilter(unittest.TestCase):
         self.assertEqual(list(result.index), ['VOD.L', 'AAPL'])
 
     def test_selected_rows_keeps_every_ticker(self):
-        # (Date, Ticker) index with object-dtype UTC timestamps; MSFT is NaN padding on day 2
+        # (Date, Ticker) index with a UTC DatetimeIndex date level; MSFT is NaN padding on day 2
         rows = selected_rows()
         before = rows.copy()
         result = handle(rows, columns=['Close'])

@@ -14,14 +14,18 @@ import { useLocation } from '@tanstack/react-router';
 
 import { useHasAssistant } from '../../ai-assistant/hooks/useAskAssistant.ts';
 import useLayoutStore, { useHeaderShown } from '../../hooks/useLayoutStore.ts';
+import useOverlayStore from '../../hooks/useOverlayStore.ts';
 import { RendererLogger } from '../../logging/utils/logger.ts';
 import { guardFileDrops } from '../../utils/file-drops.ts';
+import { useFocusChecks } from '../../utils/menu-focus.ts';
 import { CombinedOverlays } from '../../overlays/CombinedOverlays.tsx';
 import { MainAside } from './aside/MainAside.tsx';
 import {
   ASSISTANT_WIDTH,
   drawerShown,
   drawnWidth,
+  focusAfterDialog,
+  putSheetAwayForDialog,
   useLeftDrawer,
   useRightDrawer,
   useWide,
@@ -40,7 +44,9 @@ interface MainLayoutProps {
  * which work the same way (`drawers/`): the left one, the menu, with the page's navbar, and the
  * right one, the assistant's, where the edition has one. Both dock on a wide screen, so the
  * page between them narrows, and are sheets over the page on a phone, one at a time, over a scrim
- * that closes them. The dagboard's full view hides both, and keeps their toggles.
+ * that closes them. A sheet is modal: the page and the header under the scrim are inert while it's
+ * open, so Tab stays in the sheet and a screen reader reads only it. The dagboard's full view
+ * hides both, and keeps their toggles.
  */
 export default function MainLayout({ children }: MainLayoutProps) {
   RendererLogger().info('MainLayout');
@@ -67,6 +73,8 @@ export default function MainLayout({ children }: MainLayoutProps) {
   const hasLeft = !navbarInPlace || Navbar !== null;
   const leftShown = hasLeft && drawerShown(left, wide);
   const rightShown = hasAssistant && drawerShown(right, wide);
+  // On a phone, the sheet that's open covers the page and its header
+  const sheetOpen = !wide && (leftShown || rightShown);
   // The widths they're drawn at, which a narrower window than the one they were set in narrows
   const leftWidth = drawnWidth('left', left, navbarWidth, railWidth);
   const rightWidth = drawnWidth('right', right, ASSISTANT_WIDTH);
@@ -92,6 +100,22 @@ export default function MainLayout({ children }: MainLayoutProps) {
     useLeftDrawer.setState({ sheet: false });
   }, [pathname]);
 
+  // A dialog it opens closes it too, as Settings, and so do those that Settings hands over to, such
+  // as Add a source, which would open under the sheet. Once the last of them closes, the focus goes
+  // to the menu button that opened the sheet, as the row that opened the dialog is out of reach
+  const keepFocus = useFocusChecks();
+  useEffect(
+    () =>
+      useOverlayStore.subscribe(({ activeOverlay }, previous) => {
+        if (activeOverlay && activeOverlay !== previous.activeOverlay) {
+          putSheetAwayForDialog();
+        } else if (!activeOverlay && previous.activeOverlay) {
+          keepFocus(focusAfterDialog);
+        }
+      }),
+    [keepFocus]
+  );
+
   return (
     <AppShell
       header={headerShown ? { height: 60 } : undefined}
@@ -115,10 +139,10 @@ export default function MainLayout({ children }: MainLayoutProps) {
       transitionDuration={resizing ? 0 : undefined}
     >
       {/* MainHeader is the AppShell.Header itself, so the page has one banner */}
-      {headerShown && <MainHeader />}
+      {headerShown && <MainHeader inert={sheetOpen} />}
 
       {/* On a phone, under the sheet that's open, over the page and its header */}
-      {!wide && (leftShown || rightShown) && (
+      {sheetOpen && (
         <Overlay
           fixed
           zIndex={201}
@@ -168,7 +192,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
         )}
       </SideDrawer>
 
-      <AppShell.Main h={cv.mainContentHeight} w="100%">
+      <AppShell.Main h={cv.mainContentHeight} w="100%" inert={sheetOpen}>
         {children}
       </AppShell.Main>
 

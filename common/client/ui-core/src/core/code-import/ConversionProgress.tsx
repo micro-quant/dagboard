@@ -24,7 +24,7 @@ export function ConversionProgress({
       </Group>
       <Operations operations={operations} what={codeNoun(name)} />
       <Group justify="flex-end">
-        <Button variant="default" onClick={onCancel}>
+        <Button variant="default" onClick={onCancel} data-step-action>
           {t('Cancel')}
         </Button>
       </Group>

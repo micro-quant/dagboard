@@ -108,6 +108,14 @@ export function RepoChooser({
   const [branch, setBranch] = useState('');
   const [pasted, setPasted] = useState('');
   const path = repoPath(host, repo);
+  const example = host === 'gitlab.com' ? t('group/name') : t('owner/name');
+  const repoError =
+    repo.trim() !== '' && !isRepoPath(host, path)
+      ? t("That's not a {host} repo. Type it as {example}, or paste its URL.", {
+          host: named,
+          example,
+        })
+      : undefined;
   const ready =
     isRepoPath(host, path) &&
     (token.status?.set === true || pasted.trim() !== '');
@@ -137,8 +145,10 @@ export function RepoChooser({
       <TextInput
         size="xs"
         label={t('Repo')}
-        placeholder={host === 'gitlab.com' ? t('group/name') : t('owner/name')}
+        placeholder={example}
         value={repo}
+        required
+        error={repoError}
         disabled={working}
         data-testid="repo-path"
         onChange={(event) => setRepo(event.currentTarget.value)}
@@ -246,6 +256,14 @@ export function ServerRepoChooser({
             : 'https://git.example.com/ada/dagboards.git'
         }
         value={url}
+        required
+        error={
+          url.trim() !== '' && !repo
+            ? kind === 'local'
+              ? t("That's not a repo URL on this device.")
+              : t("That's not a repo's https URL.")
+            : undefined
+        }
         disabled={working}
         data-testid="repo-url"
         onChange={(event) => setUrl(event.currentTarget.value)}

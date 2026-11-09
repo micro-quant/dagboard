@@ -46,8 +46,9 @@ const DataListProcessing = () => {
         </ActionIcon>
       </Popover.Target>
 
-      {/* The page's own search, which the letters typed on the page go on into */}
-      <Popover.Dropdown {...{ [BESIDE_THE_PAGE]: true }}>
+      {/* The page's own search, which the letters typed on the page go on into. No wider than a
+          phone's screen, less a margin each side, so that its controls wrap there */}
+      <Popover.Dropdown maw="calc(100vw - 16px)" {...{ [BESIDE_THE_PAGE]: true }}>
         {dataListProcessingType === 'dashboards' && (
           <DBMDListProcessingControls />
         )}

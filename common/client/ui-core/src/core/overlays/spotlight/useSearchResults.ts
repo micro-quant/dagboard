@@ -20,7 +20,7 @@ import useDashboardData from './useDashboardData.ts';
 import useFunctionData from './useFunctionData.ts';
 
 /** What the spotlight searches, and where. */
-export interface SearchParams {
+interface SearchParams {
   /** The page's path, whose category comes first. */
   pathname: string;
   scope: Scope;
@@ -41,13 +41,13 @@ export interface SearchParams {
 }
 
 /** A category's group of results. */
-export interface ResultGroup {
+interface ResultGroup {
   category: SpotlightSearchType;
   actions: SpotlightResult[];
 }
 
 /** The spotlight's results, by category, and what its groups show about them. */
-export interface SearchResults {
+interface SearchResults {
   /** The groups shown, in order. */
   groups: ResultGroup[];
   /** How many there are in each category, whatever the search. */

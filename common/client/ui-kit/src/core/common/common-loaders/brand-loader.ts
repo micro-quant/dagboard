@@ -53,7 +53,7 @@ export const SPLASH_ID = 'mq-brand-splash';
 export const LOOP_MS = 1200;
 
 /** How long a loader that isn't the splash waits before it shows, so a fast load doesn't flash it. */
-export const APPEAR_DELAY_MS = 300;
+const APPEAR_DELAY_MS = 300;
 
 /** The box's widest, in pixels. */
 const BOX_PX = 220;

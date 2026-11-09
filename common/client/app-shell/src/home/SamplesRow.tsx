@@ -6,7 +6,7 @@
 // in the monospace font, each chip has its chart's icon, and the chips wrap on a narrow screen.
 import { t } from '@microquant/model/core/i18n/locale';
 import { useState } from 'react';
-import { ActionIcon, Anchor, Group, Stack, Text, Tooltip } from '@mantine/core';
+import { ActionIcon, Anchor, Group, rem, Stack, Text, Tooltip } from '@mantine/core';
 import { createStyles } from '@mantine/emotion';
 import type { HomeSamples } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { openSettings } from '@microquant/ui-core/core/user-settings/openSettings.ts';
@@ -20,7 +20,7 @@ const useStyles = createStyles((_theme, _params, u) => ({
     margin: 0,
     padding: '0 4px 0 2px',
     fontFamily: 'var(--mantine-font-family-monospace)',
-    fontSize: 11,
+    fontSize: rem(11),
     fontWeight: 400,
     letterSpacing: '0.08em',
     textTransform: 'uppercase',
@@ -32,9 +32,9 @@ const useStyles = createStyles((_theme, _params, u) => ({
 /** The look of a chip of the row, for the edition's chips: `chip`, the button, and `chipIcon`, its chart's icon. */
 export const useSampleChipStyles = createStyles((_theme, _params, u) => ({
   chip: {
-    height: 36,
+    height: rem(36),
     paddingInline: 13,
-    fontSize: 13.5,
+    fontSize: rem(13.5),
     fontWeight: 400,
     borderColor: 'var(--app-control-border)',
     [u.light]: { color: '#26373E', '&:hover': { borderColor: '#2F8F94', backgroundColor: '#F2F9F9', color: '#10212A' } },

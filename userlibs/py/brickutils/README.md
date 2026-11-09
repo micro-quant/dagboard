@@ -66,7 +66,7 @@ A timeseries input reaches a brick in the shape faasd-worker delivers:
   - Series with one value per id, such as returns, have 2 levels: `(timestamp, id)`.
   - The OHLC feeds in `examples` emit 2 levels, `(timestamp, "id.field")`, such as `"AAPL.close"`.
   - A brick should accept what the bricks before it emit.
-- **Timestamps:** the `timestamp` level has `object` dtype and holds timezone-aware UTC `pd.Timestamp`s. It is not a `DatetimeIndex`, so convert it, for example with `pd.to_datetime(..., utc=True)`, before date arithmetic.
+- **Timestamps:** the `timestamp` level is a `DatetimeIndex` in UTC, `datetime64[ns, UTC]`, whatever zone or dtype the brick before it sent, so date arithmetic such as `.normalize()`, `.year` or adding a `pd.Timedelta` works on it as it is. A brick called from Python with other timestamps, such as `object` ones, can convert them with `pd.to_datetime(..., utc=True)`, which leaves a UTC `DatetimeIndex` as it is.
 - **Padding:** the series is padded with NaN to the full product of its index levels. An id with fewer dates than the others (a ragged id) gets NaN rows. Handle missing values per id, so that one short id doesn't cut the others.
 - **Precision:** arrays of floats travel as float32, about 7 significant digits.
 
@@ -80,7 +80,7 @@ pip install -r requirements.txt pytest
 python -m pytest
 ```
 
-Tests should use inputs in the worker's shape: several ids and fields, one ragged id, object-dtype UTC timestamps and NaN padding. `series/_sample.py` builds them.
+Tests should use inputs in the worker's shape: several ids and fields, one ragged id, a UTC `DatetimeIndex` timestamp level and NaN padding. `series/_sample.py` builds them.
 
 ## Check every brick
 

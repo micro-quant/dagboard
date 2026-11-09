@@ -1,5 +1,6 @@
 import { Anchor, Button, Code, Group, VisuallyHidden } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
+import { useEffect, useState } from 'react';
 
 import {
   useHasAssistant,
@@ -13,11 +14,18 @@ import {
 import { useFirstAppStore } from '../../../core/tips/useFirstAppStore.ts';
 import { GuidePopover } from './GuidePopover.tsx';
 
+// How long a step goes without a control on the page to point at before its card shows at the
+// page's foot: long enough that a control that's missing only between two looks at the page, as a
+// dialog closes, doesn't make it flash there
+export const STRANDED_MS = 1000;
+
 /**
  * A step's tooltip, beside its `anchor`, with `text`, while there's one on screen, which of the
  * step's parts it is, and a ring round the `option` to pick once its list is open. `next`:
  * the first step left, after the step that Back went to, which Next goes on to. A live region
- * says each step as it comes, with its number.
+ * says each step as it comes, with its number. A step with no control on the page to point at
+ * while no `dialog` is open, as one that builds on a step that was skipped, would wait for ever,
+ * with no way to end the tutorial: its card shows at the page's foot then, with its buttons.
  */
 export function FirstAppStepTooltip({
   index,
@@ -27,6 +35,7 @@ export function FirstAppStepTooltip({
   fill,
   part,
   next,
+  dialog = false,
 }: {
   index: number;
   anchor: string | undefined;
@@ -35,22 +44,35 @@ export function FirstAppStepTooltip({
   fill?: string;
   part: ReturnType<typeof partOf>;
   next: number | undefined;
+  dialog?: boolean;
 }) {
   // ** global state ** //
   const hasAssistant = useHasAssistant();
+
+  // ** local state ** //
+  const waits = anchor === undefined && !dialog;
+  // A card that has the focus, as Skip step leaves it, stays at once, rather than drop the focus
+  const stranded =
+    useLasting(waits, STRANDED_MS) ||
+    (waits && document.activeElement?.closest('[data-first-app="step"]') != null);
 
   // ** local vars ** //
   const step = FIRST_APP_STEPS[index]!;
   const heading =
     t('Step {step} of {steps}', { step: index + 1, steps: FIRST_APP_STEPS.length }) +
     (part ? ` · ${t('part {part} of {parts}', part)}` : '');
+  const said =
+    text ??
+    (stranded
+      ? t('This step builds on one you skipped, so there’s nothing to point at yet. Go Back to it, or skip this step too.')
+      : '');
 
   return (
     <>
       <VisuallyHidden role="status" aria-live="polite">
-        {`${heading}: ${step.title}. ${text ?? ''}`}
+        {`${heading}: ${step.title}. ${said}`}
       </VisuallyHidden>
-      {anchor !== undefined && (
+      {(anchor !== undefined || stranded) && (
         <GuidePopover
           kind="step"
           step={step.id}
@@ -58,10 +80,12 @@ export function FirstAppStepTooltip({
           option={option}
           heading={heading}
           title={step.title}
-          text={text ?? ''}
+          text={said}
           extra={
             <>
-              {fill !== undefined && <FillIn anchor={anchor} value={fill} />}
+              {fill !== undefined && anchor !== undefined && (
+                <FillIn anchor={anchor} value={fill} />
+              )}
               {index === 0 && hasAssistant && <AssistantInstead />}
             </>
           }
@@ -70,6 +94,18 @@ export function FirstAppStepTooltip({
       )}
     </>
   );
+}
+
+/** Whether `on` has held for `ms`: false at once as it goes off */
+function useLasting(on: boolean, ms: number): boolean {
+  const [lasted, setLasted] = useState(false);
+  useEffect(() => {
+    setLasted(false);
+    if (!on) return;
+    const timer = window.setTimeout(() => setLasted(true), ms);
+    return () => window.clearTimeout(timer);
+  }, [on, ms]);
+  return on && lasted;
 }
 
 /** The value to type, which Fill in puts in the field for the user */

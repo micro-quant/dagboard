@@ -27,7 +27,11 @@ async function dagboards(page: Page): Promise<void> {
   await page.goto('/dagboards');
 }
 
+/** Each dagboard's link, which is its card's title, in the list's order. */
 const cards = (page: Page) => page.getByRole('main').locator('.dashboard-card');
+/** The card whose link is titled `title`: its tags are buttons beside the link, not inside it. */
+const card = (page: Page, title: string) =>
+  page.getByRole('main').locator('.mantine-Card-root').filter({ has: page.locator('.dashboard-card', { hasText: title }) });
 const bar = (page: Page) => page.getByTestId('tag-chip-bar');
 
 test("each dagboard's tags are chips that filter the list, from its card or the bar, which counts them, clears them and matches any or all of them", async ({ page }, testInfo) => {
@@ -35,7 +39,7 @@ test("each dagboard's tags are chips that filter the list, from its card or the 
   await dagboards(page);
   await expect(cards(page)).toHaveCount(2);
   await expect(bar(page).locator('[data-tag]')).toHaveText(['portfolio1', 'sample2', 'synthetic data2', 'technical analysis1']);
-  const prices = cards(page).filter({ hasText: PRICES });
+  const prices = card(page, PRICES);
   await expect(prices.locator('[data-tag]')).toHaveText(['sample', 'technical analysis', 'synthetic data']);
   await attach(page, testInfo, 'chips-light');
   await page.emulateMedia({ colorScheme: 'dark' });

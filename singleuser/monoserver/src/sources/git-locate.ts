@@ -11,7 +11,7 @@ import { serverRepo, type ServerRepo } from './git-server-sources.ts';
 import type { WorkspaceFields } from './git-workspace.ts';
 
 /** The repo a request to add a git source names: on GitHub or GitLab, or on a git server. */
-export type GitTarget = { repo: HostedRepo; server?: undefined } | { server: ServerRepo; repo?: undefined };
+type GitTarget = { repo: HostedRepo; server?: undefined } | { server: ServerRepo; repo?: undefined };
 
 /**
  * The repo a request names, on a git server only `onServers`, the app reaching git servers:
@@ -34,7 +34,7 @@ export function gitTarget({ repo: url, ref }: AddSourceRequest, onServers: boole
 }
 
 /** What adding a repo on GitHub or GitLab found of it. */
-export interface HostedFound {
+interface HostedFound {
   repo: HostedRepo;
   /** The ref read, the one the user asked for, or the default branch's name. */
   ref: string;

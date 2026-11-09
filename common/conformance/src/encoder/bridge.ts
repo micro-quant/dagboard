@@ -14,7 +14,7 @@ import { canonicalDataType } from './protojson.ts';
  * decoding or encoding failed, the outcome a vector without a wire value expects, and false
  * when the check failed some other way, such as a checker brick that raised.
  */
-export type BridgeAnswer = { ok: true; value: unknown } | { ok: false; refused: boolean; message: string };
+type BridgeAnswer = { ok: true; value: unknown } | { ok: false; refused: boolean; message: string };
 
 export interface EncoderBridge {
   /** Names the bridge in the log. */
@@ -47,7 +47,7 @@ function keepNegativeZeros(x: unknown): unknown {
   return isObject(x) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, keepNegativeZeros(v)])) : x;
 }
 
-export interface FunctionServiceBridgeOptions {
+interface FunctionServiceBridgeOptions {
   /** The runtime environment the checker bricks run in. Default: test/shared/examples, as mq-init's. */
   runtimeEnvId?: { org: string; bucket: string; name: string };
   /** Who saves and runs them. Default: admin. */

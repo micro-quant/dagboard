@@ -1,11 +1,10 @@
 import { useMemo } from 'react';
 import type { FunctionNode } from '@microquant/model/dashboards/types/DashboardWrapper';
-import { useQuery } from '@tanstack/react-query';
 
 import { useBackend } from '../../../../../core/backend/BackendProvider.tsx';
-import { useShellSlotsIfAny } from '../../../../../core/layouts/main-layout/ShellSlots.tsx';
 import { useScope } from '../../../../../core/tenant/TenantProvider.tsx';
 import useAllFunctions from '../../../../hooks/useAllFunctions.ts';
+import useRunOnlyBricks from '../../../../hooks/useRunOnlyBricks.ts';
 import { bricksFor } from '../../function/Selection.tsx';
 import { replaceOptions, type ReplaceOptions } from '../replace-options.ts';
 
@@ -24,18 +23,13 @@ export function useReplaceOptions(
 } {
   const scope = useScope();
   const { workspaceSources } = useBackend();
-  const { runOnlyBricks } = useShellSlotsIfAny();
   const { data: everyFunction, isLoading } = useAllFunctions();
   // The run-only bricks, where the edition has them: none if they can't be read
-  const runOnly = useQuery({
-    queryKey: ['run-only-bricks'],
-    queryFn: () => runOnlyBricks!.list(),
-    enabled: runOnlyBricks !== undefined,
-  });
+  const runOnly = useRunOnlyBricks();
   const options = useMemo(
     () =>
       everyFunction &&
-      (runOnlyBricks === undefined || !runOnly.isPending) &&
+      !runOnly.isPending &&
       replaceOptions(
         node,
         bricksFor(
@@ -44,15 +38,15 @@ export function useReplaceOptions(
           workspaceSources === undefined ? undefined : bucket
         ),
         scope,
-        runOnlyBricks === undefined
+        runOnly.slot === undefined
           ? undefined
-          : { slot: runOnlyBricks, items: runOnly.data?.items ?? {} }
+          : { slot: runOnly.slot, items: runOnly.items ?? {} }
       ),
     [
       everyFunction,
-      runOnlyBricks,
+      runOnly.slot,
       runOnly.isPending,
-      runOnly.data,
+      runOnly.items,
       node,
       scope,
       workspaceSources,

@@ -9,6 +9,8 @@ import { useBackend } from '../../../core/backend/BackendProvider.tsx';
 import { useDagboardContext } from '../../providers/DagboardProvider/DagboardProvider.tsx';
 import { BRICK_NAMES } from '../../utils/brick-names.ts';
 import { placeOnGraph, type WidgetPlacement } from '../placement.ts';
+import { keepFocusAfterRemoving } from '../removal-focus.ts';
+import { useLastingFocusChecks } from '../../../core/utils/menu-focus.ts';
 import { useEditGitBrickModal } from './edit-git-brick/useEditGitBrickModal.tsx';
 import { EditorDraft, NodeEditor } from './Editor.tsx';
 import { useReplaceBrickModal } from './replace/useReplaceBrickModal.tsx';
@@ -35,6 +37,7 @@ export const useEditorModal = () => {
   const createNewNode = useDagboardContext((s) => s.createNewNode);
   const updateNode = useDagboardContext((s) => s.updateNode);
   const removeNode = useDagboardContext((s) => s.removeNode);
+  const keepFocus = useLastingFocusChecks();
   const updateAlias = useDagboardContext((s) => s.updateAlias);
   const nodesById = useDagboardContext((s) => s.nodesById);
   const edgesActual = useDagboardContext((s) => s.edges);
@@ -57,6 +60,8 @@ export const useEditorModal = () => {
     nodeId?: number,
     placement?: WidgetPlacement
   ) => {
+    // The widget's pencil or ⋯, which the dialog gives the focus back to
+    const opener = document.activeElement;
     // a compute may have left the node's inputs out of its answer
     const { valuesByNodeId } = await readNodes(
       nodeId === undefined ? [] : [nodeId]
@@ -92,9 +97,11 @@ export const useEditorModal = () => {
               updateNode(nodeId, nodeToEdit);
             } else {
               nodeIdForModify = createNewNode(nodeToEdit, placement);
-              if (placement && 'graph' in placement) {
-                placeOnGraph(dashboardId, nodeIdForModify, placement.graph);
-              }
+              placeOnGraph(
+                dashboardId,
+                nodeIdForModify,
+                placement && 'graph' in placement ? placement.graph : null
+              );
             }
             edgeActions.forEach(({ action, edge }) => {
               if (action === 'add') {
@@ -114,6 +121,8 @@ export const useEditorModal = () => {
             modals.closeAll();
           }}
           onRemove={(nodeId) => {
+            // They go with the widget, so the focus moves on to the next widget's control
+            keepFocus(() => keepFocusAfterRemoving(opener));
             removeNode(nodeId);
             modals.closeAll();
           }}

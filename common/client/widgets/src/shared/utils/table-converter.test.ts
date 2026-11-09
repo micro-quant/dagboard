@@ -13,6 +13,10 @@ import {
   tableTypeToTreeMapDataAndLevels,
 } from './table-converter.ts';
 
+// A float column holds NaN and the infinities as the strings protobuf JSON writes
+const WIRE_NAN = 'NaN' as unknown as number;
+const WIRE_INFINITY = 'Infinity' as unknown as number;
+const WIRE_MINUS_INFINITY = '-Infinity' as unknown as number;
 // The reader gives null for an element the wire's null mask marks
 const MISSING = null as unknown as number;
 const NO_LABEL = null as unknown as string;
@@ -25,6 +29,47 @@ const hierarchy: TableType = [
   { name: 'c', type: 'str', isIndex: true, values: ['m', 'n', 'm', 'o'] },
   { name: 'v', type: 'float', values: [1, 2, 3, MISSING] },
 ];
+
+// An infinite share of a whole would leave every other slice or node none, and the chart nothing
+// to draw
+describe('NaN and infinite values', () => {
+  const values = [1, WIRE_NAN, WIRE_INFINITY, WIRE_MINUS_INFINITY];
+  const table: TableType = [
+    { name: 'a', type: 'str', isIndex: true, values: ['x', 'x', 'x', 'x'] },
+    { name: 'b', type: 'str', isIndex: true, values: ['p', 'p', 'p', 'p'] },
+    { name: 'c', type: 'str', isIndex: true, values: ['m', 'n', 'o', 'q'] },
+    { name: 'v', type: 'float', values },
+  ];
+
+  test('have no pie slice', () => {
+    const [series] = tableTypeToPieChartData(
+      [
+        { name: 'k', type: 'str', isIndex: true, values: ['a', 'b', 'c', 'd'] },
+        { name: 'v', type: 'float', values },
+      ],
+      valueColumnMap
+    );
+    expect(series!.data.map(({ name, y }) => [name, y])).toEqual([['a', 1]]);
+  });
+
+  test('leave their leaves out of a sunburst', () => {
+    const { data } = tableTypeToSunburstDataAndLevels(table, valueColumnMap);
+    expect(data.map(({ id }) => id)).toEqual(['x', 'x|p', 'x|p|m']);
+  });
+
+  test('leave their leaves out of a tree map', () => {
+    const { data } = tableTypeToTreeMapDataAndLevels(
+      table,
+      { fontSizes: { xl: '20px', sm: '12px' } } as unknown as MantineTheme,
+      valueColumnMap
+    );
+    expect(data.map((node) => (node as { id: string }).id)).toEqual([
+      'x',
+      'x|p',
+      'x|p|m',
+    ]);
+  });
+});
 
 describe('missing elements', () => {
   test('have no pie slice', () => {
@@ -251,6 +296,63 @@ describe('date index levels', () => {
       [`${DAY_1}|${LATER}`, 'Oct 29 2026, 05:30:00'],
       [`${DAY_0}|${EVENING}|p`, 'p'],
       [`${DAY_1}|${LATER}|q`, 'q'],
+    ]);
+  });
+});
+
+// The sunburst and the tree map take one to three index columns: the last one's nodes hold the
+// values, and the ones above them sum them
+describe('fewer than three index levels', () => {
+  const theme = {
+    fontSizes: { xl: '20px', sm: '12px' },
+  } as unknown as MantineTheme;
+  const oneLevel: TableType = [
+    { name: 'sector', type: 'str', isIndex: true, values: ['Tech', 'Energy', NO_LABEL] },
+    { name: 'v', type: 'float', values: [42, 17, 8] },
+  ];
+  const twoLevels: TableType = [
+    { name: 'sector', type: 'str', isIndex: true, values: ['Tech', 'Tech', 'Energy', 'Energy'] },
+    { name: 'stock', type: 'str', isIndex: true, values: ['AAPL', 'MSFT', 'XOM', 'CVX'] },
+    { name: 'v', type: 'float', values: [42, 17, 8, WIRE_NAN] },
+  ];
+  const sizes = (data: { id?: string; parent?: string; value?: number }[]) =>
+    data.map(({ id, parent, value }) => [id, parent, value]);
+
+  test('size a sunburst ring of one index column by its values', () => {
+    const { data } = tableTypeToSunburstDataAndLevels(oneLevel, valueColumnMap);
+    expect(sizes(data)).toEqual([
+      ['Tech', '', 42],
+      ['Energy', '', 17],
+    ]);
+  });
+
+  test("size a sunburst's outer ring of two index columns by its values", () => {
+    const { data } = tableTypeToSunburstDataAndLevels(twoLevels, valueColumnMap);
+    expect(sizes(data)).toEqual([
+      ['Tech', '', undefined],
+      ['Energy', '', undefined],
+      ['Tech|AAPL', 'Tech', 42],
+      ['Tech|MSFT', 'Tech', 17],
+      ['Energy|XOM', 'Energy', 8],
+    ]);
+  });
+
+  test('size the tiles of a tree map of one index column by their values', () => {
+    const { data } = tableTypeToTreeMapDataAndLevels(oneLevel, theme, valueColumnMap);
+    expect(sizes(data as { id?: string }[])).toEqual([
+      ['Tech', '', 42],
+      ['Energy', '', 17],
+    ]);
+  });
+
+  test("size a tree map's tiles of two index columns by their values", () => {
+    const { data } = tableTypeToTreeMapDataAndLevels(twoLevels, theme, valueColumnMap);
+    expect(sizes(data as { id?: string }[])).toEqual([
+      ['Tech', '', undefined],
+      ['Energy', '', undefined],
+      ['Tech|AAPL', 'Tech', 42],
+      ['Tech|MSFT', 'Tech', 17],
+      ['Energy|XOM', 'Energy', 8],
     ]);
   });
 });

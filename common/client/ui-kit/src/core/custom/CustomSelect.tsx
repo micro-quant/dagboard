@@ -14,6 +14,7 @@ import {
   Stack,
   Text,
   useCombobox,
+  VisuallyHidden,
   type InputBaseProps,
 } from '@mantine/core';
 
@@ -37,9 +38,7 @@ interface CustomSelectProps extends InputBaseProps {
 }
 
 const CustomSelect = forwardRef<HTMLInputElement, CustomSelectProps>(
-  (props, ref) => (
-    <CustomSelectContents key={props.value} ref={ref} {...props} />
-  )
+  (props, ref) => <CustomSelectContents ref={ref} {...props} />
 );
 
 /**
@@ -112,12 +111,22 @@ const CustomSelectContents = forwardRef<HTMLInputElement, CustomSelectProps>(
       onDropdownClose: () => combobox.resetSelectedOption(),
     });
 
-    const [value, setUncontrolledValue] = useState<string | null>(
+    // With onChange, the value is the caller's, else the select's own. The select stays mounted
+    // as the value changes, so a pick leaves the focus on its input rather than on the page.
+    const [uncontrolledValue, setUncontrolledValue] = useState<string | null>(
       initValue || null
     );
+    const value = onChange ? initValue || null : uncontrolledValue;
 
     const setValue = onChange || setUncontrolledValue;
     const [search, setSearch] = useState(getLabel(initValue) || '');
+    // A value that changes from outside shows its label in the field, in place of what was typed
+    const [shownValue, setShownValue] = useState(initValue);
+    if (shownValue !== initValue) {
+      setShownValue(initValue);
+      setUncontrolledValue(initValue || null);
+      setSearch(getLabel(initValue) || '');
+    }
 
     // What Create picks: the text typed, without the spaces around it, which isn't offered when an
     // option has it already, whatever its case (for CustomMultiSelect)
@@ -173,6 +182,13 @@ const CustomSelectContents = forwardRef<HTMLInputElement, CustomSelectProps>(
       }
       return all;
     }, []);
+    // What the list says when the typed search finds nothing to pick or to create: the list
+    // would be empty otherwise, and a screen reader hears it from the status region below the
+    // field, as the field keeps the focus while its list changes
+    const nothingFound =
+      filteredOptions.length === 0 &&
+      search.trim() !== '' &&
+      !((onCreate !== undefined || creatable) && !exactOptionMatch);
     const options = runs.map(({ group, items }, i) =>
       group === undefined ? (
         items.map(optionOf)
@@ -201,7 +217,8 @@ const CustomSelectContents = forwardRef<HTMLInputElement, CustomSelectProps>(
           combobox.closeDropdown();
         }}
       >
-        <Combobox.Target>
+        {/* A combobox, whose aria-expanded says whether its list is open */}
+        <Combobox.Target withExpandedAttribute>
           <InputBase
             ref={ref}
             {...props}
@@ -221,7 +238,6 @@ const CustomSelectContents = forwardRef<HTMLInputElement, CustomSelectProps>(
                 <Combobox.Chevron />
               ) : (
                 <CloseButton
-                  size="sm"
                   onClick={() => {
                     setValue(null);
                     setSearch('');
@@ -279,9 +295,13 @@ const CustomSelectContents = forwardRef<HTMLInputElement, CustomSelectProps>(
                     {t('+ Create {search}', { search: created })}
                   </Combobox.Option>
                 )}
+              {nothingFound && <Combobox.Empty>{t('No results')}</Combobox.Empty>}
             </ScrollArea.Autosize>
           </Combobox.Options>
         </Combobox.Dropdown>
+        <VisuallyHidden role="status" data-testid="custom-select-status">
+          {nothingFound && combobox.dropdownOpened ? t('No results') : ''}
+        </VisuallyHidden>
       </Combobox>
     );
   }

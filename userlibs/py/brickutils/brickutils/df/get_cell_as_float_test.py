@@ -19,7 +19,7 @@ class TestGetCellAsFloat(unittest.TestCase):
         self.assertAlmostEqual(handle(clicked_row(), 2, 0), float(as_delivered([0.28258708])[0]))
 
     def test_selected_rows_per_ticker(self):
-        # (Date, Ticker) index, object-dtype UTC timestamps; MSFT is NaN padding on the second date
+        # (Date, Ticker) index, a UTC DatetimeIndex date level; MSFT is NaN padding on the second date
         rows = selected_rows()
         expected = {'AAPL': 233.0, 'VOD.L': 73.1}
         for position in (3, 5):

@@ -20,6 +20,9 @@ export const SECONDS = {
   'singleuser/monoserver': 33,
   'common/contracts': 7,
   'common/conformance': 6,
+  // The library's checks without Pyodide or webR: about 2 s, so they share a job rather than
+  // taking a runner of their own
+  'userlibs/checks': 2,
 };
 // A package that SECONDS leaves out, and what each package adds for npm and Vitest to start
 export const OTHER = 4;

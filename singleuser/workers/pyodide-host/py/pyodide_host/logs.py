@@ -42,17 +42,36 @@ def _brick_basic_config(**kwargs: Any) -> None:
         logging.root.setLevel(kwargs["level"])
 
 
+def _reset_brick_loggers() -> None:
+    """Puts every named logger but the bridge's own back as a brick that sets nothing finds it: no
+    level, handlers or filters of its own, propagating, and not disabled, as faasd-worker's
+    reset_brick_loggers does. Every temporary brick's module is named tmp, so getLogger(__name__)
+    gives each the same logger, and a level or handler one brick set on it, or on any other, would
+    reach every later brick in the worker, a handler added at import once more on each run."""
+    for name, logger in list(logging.root.manager.loggerDict.items()):
+        if not isinstance(logger, logging.Logger) or _is_bridge_logger(name):
+            continue
+        if logger.level != logging.NOTSET:
+            logger.setLevel(logging.NOTSET)
+        logger.disabled = False
+        logger.propagate = True
+        logger.filters = []
+        logger.handlers = []
+
+
 @contextlib.contextmanager
 def brick_logging() -> Iterator[None]:
     """Runs a brick's call with its loggers at BRICK_LEVEL, unless the brick sets another, and their
     lines in the call's logs (_BrickHandler). Python's root logger, which every logger hands its
     lines to, is at WARNING with no handler otherwise, so a brick's INFO lines would be dropped.
+    The call starts its named loggers as a brick that sets nothing finds them (_reset_brick_loggers).
     After the call, the root logger gets back the handlers, filters and level it had, and
     logging.disable and logging.basicConfig theirs, so that what a brick set doesn't reach the
     next call."""
     root = logging.root
     handlers, filters, level, disable = root.handlers[:], root.filters[:], root.level, root.manager.disable
     basic_config = logging.basicConfig
+    _reset_brick_loggers()
     root.handlers, root.filters = [_BrickHandler()], []
     root.setLevel(BRICK_LEVEL)
     logging.basicConfig = _brick_basic_config

@@ -1,10 +1,12 @@
 // A worker of the pool and what the pool knows of it: the assets it started from, its interrupt,
 // its seat, whether Start has answered, why it stopped, what it imported, the data files it has,
-// and what it's doing and since when, which describe() says.
+// and what it's doing and since when, which describe() says; and the Start a new worker gets, with
+// the libraries' packages and R libraries it waits for.
 
 import type { Client, RpcError } from '@microquant/contracts/rpc';
 import type { PackageFile, RLibrary, RuntimeWorker, StartRuntimeWorker } from '@microquant/contracts/runtime-worker';
 import type { Seat } from '../seats.ts';
+import type { WorkerPoolOptions } from './options.ts';
 
 // A worker and what the pool knows of it
 export interface Slot {
@@ -59,6 +61,25 @@ export function startRequest(
     assets, ...(interrupt instanceof Uint8Array && { interrupt }), ...(packages !== undefined && packages.length > 0 && { packages: [...packages] }),
     ...(rLibraries !== undefined && rLibraries.length > 0 && { rLibraries: [...rLibraries] }),
   };
+}
+
+/** The packages and R libraries a new worker's Start gets, once those it waits for settle. */
+type StartFiles = [packages: readonly PackageFile[] | undefined, rLibraries: readonly RLibrary[] | undefined];
+
+/**
+ * What a new worker's Start gets, once the pool's `libraries` and `rLibraries` settle: the
+ * libraries' packages before its own `packages`, or `packages` alone where they reject, and the R
+ * libraries, or none where they reject. Undefined where the pool has neither, so Start goes at
+ * once with `packages`.
+ */
+export function startFiles({ packages, libraries, rLibraries }: Pick<WorkerPoolOptions, 'packages' | 'libraries' | 'rLibraries'>): Promise<StartFiles> | undefined {
+  if (libraries === undefined && rLibraries === undefined) {
+    return undefined;
+  }
+  return Promise.all([
+    libraries === undefined ? packages : libraries.then((own) => [...own, ...(packages ?? [])], () => packages),
+    rLibraries?.catch(() => undefined),
+  ]);
 }
 
 /** Settles as `promise` does, or rejects with why the worker stopped, if it stops first. */

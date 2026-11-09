@@ -98,11 +98,16 @@ describe("Learn more's pages", () => {
     await click((await find('[data-testid="licence"] button p', 'zustand 5.0.3')).closest('button')!);
     await eventually(() => expect(document.body.textContent).toContain('MIT License, for zustand.'));
 
+    // The status region a search's no-match line goes in is there, empty, before it's needed
+    const status = document.querySelector('[data-testid="licences-search-status"]');
+    expect(status?.getAttribute('role')).toBe('status');
+    expect(status?.textContent).toBe('');
     await typeInto(await find<HTMLInputElement>('[data-testid="licences-search"]'), 'bsd');
     await eventually(() => expect(entries()).toEqual(['pandas 2.2.3']));
     expect(groups()).toEqual(['Python1']);
     await typeInto(await find<HTMLInputElement>('[data-testid="licences-search"]'), 'gpl');
     await find('[aria-labelledby="licences-title"] p', 'No licence matches "gpl".');
+    expect(document.querySelector('[data-testid="licences-search-status"]')?.textContent).toBe('No licence matches "gpl".');
   });
 
   it("credits the charting libraries the build ships at the top, with TradingView's notice and a link to it, as its licence asks", async () => {

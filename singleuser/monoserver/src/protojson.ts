@@ -68,6 +68,10 @@ function emitUnsetMessages(schema: DescMessage, message: Message, json: JsonValu
           }
         }
         break;
+      case 'scalar':
+      case 'enum':
+        // protobuf-es already emits them, unset or not
+        break;
     }
   }
 }

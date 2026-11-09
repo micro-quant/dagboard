@@ -228,7 +228,7 @@ describe('our own graph view', () => {
       `marker[id='${/url\(#(.+)\)/.exec(arrow)![1]}']`
     );
     expect(marker?.querySelector('path')!.getAttribute('fill')).toBe(
-      'var(--mantine-color-orange-6)'
+      'var(--mq-graph-wire-running, var(--mantine-color-orange-8))'
     );
   });
 

@@ -64,6 +64,25 @@ describe('listedPlaces', () => {
     expect(brick('github.com/ada/other/fx.convert')).toBe(true);
   });
 
+  it("leaves out the bricks of every library a default source holds while the app can't read it, and looks at them once it can", () => {
+    const samples = (error?: string): Source => ({
+      ...source('examples', error),
+      kind: 'default',
+      title: 'Samples',
+      access: 'read-only',
+      libraries: ['examples', 'rexamples'],
+    });
+    const unread = listedPlaces(ONE_ORG, [source('workspace'), samples("The archive isn't there")]);
+    expect(unread.brick('examples/math.sqrt')).toBe(false);
+    expect(unread.brick('rexamples/ts.stl')).toBe(false);
+    expect(unread.dagboard('dashboard:_root.examples.Roots')).toBe(false);
+    expect(unread.brick('brickutils/txt.upper')).toBe(true);
+
+    const read = listedPlaces(ONE_ORG, [source('workspace'), samples()]);
+    expect(read.brick('examples/math.sqrt')).toBe(true);
+    expect(read.brick('rexamples/ts.stl')).toBe(true);
+  });
+
   it("leaves out the private bucket where the browser workspace's status says the app can't read it", () => {
     const { dagboard, brick } = listedPlaces(ONE_ORG, [source('workspace', 'The folder is gone')]);
     expect(dagboard('dashboard:_root._private.Mine')).toBe(false);

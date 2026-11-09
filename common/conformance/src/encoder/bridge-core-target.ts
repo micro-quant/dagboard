@@ -16,7 +16,7 @@ const INVALID_ARGUMENT = 3;
 const NOT_FOUND = 5;
 const UNIMPLEMENTED = 12;
 
-export interface BridgeCoreTargetOptions {
+interface BridgeCoreTargetOptions {
   /** A CPython 3.14 or later with bridge_core's dependencies. Default: $CONFORMANCE_PYTHON, else python3. */
   python?: string;
 }

@@ -3,7 +3,7 @@
 // (PEP 508). It reads only that array, so it needs no TOML parser.
 
 /** The values of the environment markers in Pyodide 314.0.7, for the markers a library may use. */
-export const PYODIDE_MARKERS: Record<string, string> = {
+const PYODIDE_MARKERS: Record<string, string> = {
   sys_platform: 'emscripten',
   platform_system: 'Emscripten',
   platform_machine: 'wasm32',

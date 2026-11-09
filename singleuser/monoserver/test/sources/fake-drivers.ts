@@ -17,6 +17,8 @@ export interface FakePlace {
   writable: boolean;
   /** Whether it's gone, so opening it fails. */
   gone?: boolean;
+  /** The refusal opening it fails with, where it's there. */
+  refusal?: Error;
   /** A git repo's commit. */
   commit?: string;
   /** What its library declares in [tool.bricks] packages. */
@@ -56,6 +58,9 @@ abstract class FakeDriver implements SourceDriver {
     const place = this.places.get(String(record.details?.place));
     if (place === undefined || place.gone === true) {
       throw new Error(`${String(record.details?.place)} is gone`);
+    }
+    if (place.refusal !== undefined) {
+      throw place.refusal;
     }
     const store = new ObjectStore({ driver: new MemoryDriver(place.storage), persist: async () => false });
     return {

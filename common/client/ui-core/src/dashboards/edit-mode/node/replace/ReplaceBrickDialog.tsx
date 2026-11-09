@@ -15,7 +15,6 @@ import { MoveFlow } from './MoveFlow.tsx';
 import { SlotMapper, type OnReplace } from './mapping/SlotMapper.tsx';
 
 export { LibraryVersionsDialog } from './LibraryVersionsDialog.tsx';
-export { nodeTitle } from './node-title.ts';
 
 export interface ReplaceBrickDialogProps {
   nodeId: number;

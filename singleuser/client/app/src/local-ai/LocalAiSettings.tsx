@@ -20,7 +20,7 @@ import { localAi } from './started.ts';
 const MCP_COMMAND = 'npx -y @microquant/mcp';
 
 /** What the part says of the connection. */
-export function stateText(state: RelayState, port: number): string {
+function stateText(state: RelayState, port: number): string {
   switch (state.state) {
     case 'off':
       return t('Off.');

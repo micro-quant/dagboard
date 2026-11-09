@@ -29,7 +29,7 @@ import type { Plugin, ResolvedConfig } from 'vite';
 import { PYODIDE_ASSETS } from './pyodide-assets.ts';
 
 /** The app's default-sources.json. */
-export const DEFAULT_SOURCES_FILE = fileURLToPath(new URL('../default-sources.json', import.meta.url));
+const DEFAULT_SOURCES_FILE = fileURLToPath(new URL('../default-sources.json', import.meta.url));
 
 /** Whether `env`'s APP_DEFAULT_SOURCES turns the default sources on: unset, empty or `off` is no. It throws on any other value. */
 export function defaultSourcesOn(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
@@ -54,7 +54,7 @@ export interface DefaultSourcesBuild {
 }
 
 /** Where an archive holds a library's file, `.dagboard/libraries/<name>.json`, as the monoserver reads it (sources/default.ts). */
-export const libraryFilePath = (name: string): string => `.dagboard/libraries/${name}.json`;
+const libraryFilePath = (name: string): string => `.dagboard/libraries/${name}.json`;
 
 /**
  * The files of `libraries`, by their paths in an archive, from `folder`, the Pyodide host's assets'
@@ -149,7 +149,7 @@ export function defaultSourcesLibraries(file = DEFAULT_SOURCES_FILE, root = LIBR
 }
 
 /** Where buildDefaultSources reads from. */
-export interface DefaultSourcesInputs {
+interface DefaultSourcesInputs {
   /** The default sources' file. Default: the app's default-sources.json. */
   file?: string;
   /** The libraries' root, which the archives hold folders of. Default: the default library's release's. */

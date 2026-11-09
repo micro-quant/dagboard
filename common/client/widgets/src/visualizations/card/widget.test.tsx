@@ -47,12 +47,16 @@ const TABLE: TableType = [
   { name: 'internal', type: 'str', values: ['x', 'y', 'z'] },
 ];
 
+// Whether the system asks to reduce motion
+let reduceMotion = false;
+
 let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  reduceMotion = false;
   window.matchMedia = vi.fn((query: string) => ({
-    matches: false,
+    matches: reduceMotion && query.includes('prefers-reduced-motion: reduce'),
     media: query,
     onchange: null,
     addListener: vi.fn(),
@@ -199,6 +203,8 @@ describe('the Card', () => {
     expect(container.querySelector('img')?.getAttribute('src')).toBe(
       'data:image/png;base64,AAAA'
     );
+    // the image is named by its field, its name where the Fields setting gives it no label
+    expect(container.querySelector('img')?.getAttribute('alt')).toBe('logo');
     // a highlighted field shows above the others, larger
     const order = [...container.querySelectorAll('[data-field]')].map((e) =>
       e.getAttribute('data-field')
@@ -387,6 +393,16 @@ describe('the Card', () => {
     expect(container.querySelector('[data-field]')).toBeNull();
   });
 
+  it("names its image by the image field's label, and leaves it unnamed where the label is empty", () => {
+    const fields = (logo: object) =>
+      JSON.stringify([{ name: 'name', label: 'Name' }, { name: 'logo', ...logo }]);
+    const alt = () => container.querySelector('img')?.getAttribute('alt');
+    draw({ settings: { Fields: fields({ label: 'Company logo' }) } });
+    expect(alt()).toBe('Company logo');
+    draw({ settings: { Fields: fields({ label: '' }) } });
+    expect(alt()).toBe('');
+  });
+
   it('shows a bytes column as its image, for the row it shows', () => {
     const logos = [
       { typeRef: 'image/png', value: 'AAAA' },
@@ -407,6 +423,80 @@ describe('the Card', () => {
     // a file with no data has no image
     click(button('Next row'));
     expect(container.querySelector('img')).toBeNull();
+  });
+
+  describe('an animated image', () => {
+    // A 1×1 GIF of two frames, red then blue, that loops
+    const GIF =
+      'R0lGODlhAQABAIEAAP8AAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEAAAAh+QQACgAAACwAAAAAAQABAAAIBAABBAQAIfkEAQoAAQAsAAAAAAEAAQCBAAD/AAAAAAAAAAAACAQAAQQEADs=';
+    // What the canvas gives for a still of the GIF's first frame
+    const STILL = 'data:image/png;base64,c3RpbGw=';
+
+    beforeEach(() => {
+      // jsdom loads no images and draws no canvas: an image loads as its source is set, and a
+      // canvas gives the still
+      class LoadingImage {
+        onload: (() => void) | null = null;
+        naturalWidth = 1;
+        naturalHeight = 1;
+        set src(_: string) {
+          queueMicrotask(() => this.onload?.());
+        }
+      }
+      vi.spyOn(window, 'Image').mockImplementation(
+        LoadingImage as unknown as typeof Image
+      );
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+        drawImage: vi.fn(),
+      } as unknown as CanvasRenderingContext2D);
+      vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue(STILL);
+    });
+
+    const shownSrc = () => container.querySelector('img')?.getAttribute('src');
+    const logos = (values: unknown[]) =>
+      [
+        { name: 'name', type: 'str', values: values.map(() => 'Acme') },
+        { name: 'logo', type: 'bytes', values },
+      ] as TableType;
+
+    it('can be paused, showing a still of its first frame, and played again', async () => {
+      draw({ table: logos([{ typeRef: 'image/gif', value: GIF }]) });
+      expect(shownSrc()).toBe(`data:image/gif;base64,${GIF}`);
+      await act(async () => button('Pause animation')!.click());
+      expect(shownSrc()).toBe(STILL);
+      expect(container.querySelector('img')?.getAttribute('alt')).toBe('logo');
+      await act(async () => button('Play animation')!.click());
+      expect(shownSrc()).toBe(`data:image/gif;base64,${GIF}`);
+      expect(button('Pause animation')).toBeTruthy();
+    });
+
+    it('starts paused while the system asks to reduce motion, from a data: URL too', async () => {
+      reduceMotion = true;
+      await act(async () =>
+        draw({
+          table: [
+            { name: 'name', type: 'str', values: ['Acme'] },
+            { name: 'logo', type: 'str', values: [`data:image/gif;base64,${GIF}`] },
+          ],
+        })
+      );
+      expect(button('Play animation')).toBeTruthy();
+      expect(shownSrc()).toBe(STILL);
+    });
+
+    it('has no pause button on a still image, or on one at a web address', () => {
+      draw();
+      expect(container.querySelector('img')).not.toBeNull();
+      expect(button('Pause animation')).toBeUndefined();
+      draw({
+        table: [
+          { name: 'name', type: 'str', values: ['Acme'] },
+          { name: 'logo', type: 'str', values: ['https://example.com/logo.gif'] },
+        ],
+      });
+      expect(shownSrc()).toBe('https://example.com/logo.gif');
+      expect(button('Pause animation')).toBeUndefined();
+    });
   });
 
   it('shows a file field by its type and size, and sends it unchanged in Record', () => {

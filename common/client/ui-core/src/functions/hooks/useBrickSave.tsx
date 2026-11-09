@@ -10,7 +10,7 @@ import { isStorageFull, storageFullMessage } from '../../core/backend/errors.ts'
 import type useAppRouter from '../../core/hooks/useAppRouter.tsx';
 import type { SavePicker } from '../../core/layouts/main-layout/ShellSlots.tsx';
 import { useScope } from '../../core/tenant/TenantProvider.tsx';
-import type { useConsoleLogs } from '../components/BrickConsole.tsx';
+import { pageLine, type useConsoleLogs } from '../components/BrickConsole.tsx';
 import SaveFunctionForm from '../components/SaveFunctionForm.tsx';
 import { brickExists, isAlreadyExists } from '../utils/brick-exists.ts';
 import { functionIdOf, type FunctionInfo } from '../utils/fn-utils.ts';
@@ -87,7 +87,7 @@ export function useBrickSave({
       replace = false
     ) => {
       const startTime = new Date().getTime();
-      log({ msg: `${t('Saving Logic Brick...')}\n`, type: 'info' });
+      log(pageLine(t('Saving Logic Brick...'), 'info'));
 
       const { type, id: fnId } = savedAs(org, bucket, fnPath);
 
@@ -125,10 +125,12 @@ export function useBrickSave({
             );
           }
 
-          log({
-            msg: `${t('Save successful ({ms}ms).', { ms: new Date().getTime() - startTime })}\n`,
-            type: 'info',
-          });
+          log(
+            pageLine(
+              t('Save successful ({ms}ms).', { ms: new Date().getTime() - startTime }),
+              'info'
+            )
+          );
 
           if (
             runsOnSave({
@@ -146,14 +148,14 @@ export function useBrickSave({
           if (errResponse instanceof BrickChangedElsewhere) {
             // The page has the stored brick now, and its banner lets the user choose
             log(
-              {
-                msg: `${t('Save failed ({ms}ms).', { ms: new Date().getTime() - startTime })}\n`,
-                type: 'stderr',
-              },
-              {
-                msg: `${t('The saved Logic Brick changed elsewhere since you opened it. Load the saved code, or keep your edits and save again to write over it.')}\n`,
-                type: 'stderr',
-              }
+              pageLine(
+                t('Save failed ({ms}ms).', { ms: new Date().getTime() - startTime }),
+                'stderr'
+              ),
+              pageLine(
+                t('The saved Logic Brick changed elsewhere since you opened it. Load the saved code, or keep your edits and save again to write over it.'),
+                'stderr'
+              )
             );
             return;
           }
@@ -171,11 +173,11 @@ export function useBrickSave({
           }
 
           log(
-            {
-              msg: `${t('Save failed ({ms}ms).', { ms: new Date().getTime() - startTime })}\n`,
-              type: 'stderr',
-            },
-            { msg: msg + '\n', type: 'stderr' }
+            pageLine(
+              t('Save failed ({ms}ms).', { ms: new Date().getTime() - startTime }),
+              'stderr'
+            ),
+            pageLine(msg, 'stderr')
           );
         });
     },

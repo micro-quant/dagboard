@@ -22,24 +22,16 @@
 // in the session and, for a host whose Remember is on, on the device, and handed to the monoserver
 // as the host's are, with the repo's path.
 
-import {
-  Code, errorResponse, type GitAccess, type GitHost, type HostSignIn, type HostTokens, type HostTokenStatus, type HostTokenUpdate, type RepoHost,
-} from '@microquant/api-core';
+import { Code, type GitAccess, type GitHost, type HostSignIn, type HostTokens, type HostTokenStatus, type HostTokenUpdate, type RepoHost } from '@microquant/api-core';
 import { HOST_TOKEN_METADATA, type HostedRepo } from '@microquant/contracts/bundles';
-import { isGitServer } from '@microquant/contracts/storage';
 import type { KeyStorage } from './assistant-key.ts';
 import { WindowSignIn, type DriveSignInConfig, type SignInOptions } from './drive-sign-in.ts';
+import { checkHost, failure, HOST_NAMES, HOSTS, isHosted } from './host-tokens/hosts.ts';
+import { clearedKey, SETTINGS, SOURCES, tokenKey } from './host-tokens/keys.ts';
+import { keptHosts, readSettings, remembers } from './host-tokens/settings.ts';
+import { hostOfKey, keepSources, readSources, sourceKey, sourcesOf } from './host-tokens/sources.ts';
+import { forget, tokenOf, windowEvents, windowStorage } from './host-tokens/stored.ts';
 
-const HOSTS: readonly GitHost[] = ['github.com', 'gitlab.com'];
-const HOST_NAMES: Readonly<Record<GitHost, string>> = { 'github.com': 'GitHub', 'gitlab.com': 'GitLab' };
-
-const tokenKey = (host: RepoHost) => `microquant.git.${host}.token`;
-// Set and removed by clear(), so that the other tabs drop their session's copy, as the AI key's is
-const clearedKey = (host: RepoHost) => `microquant.git.${host}.cleared`;
-// Each host's Remember, by host
-const SETTINGS = 'microquant.git.settings';
-// The private sources' own tokens, by `<host>/<path>`
-const SOURCES = 'microquant.git.sources';
 // Each host's one-click sign-in, under this prefix and the host, and its window's name
 const SIGN_IN_KEY = 'microquant.git.sign-in.';
 const SIGN_IN_WINDOW = 'microquant-git-sign-in';
@@ -297,112 +289,3 @@ export class WindowHostTokens implements HostTokens {
     return this.storage ?? windowStorage();
   }
 }
-
-// Removes the host's pasted token from every tab: the other tabs hear it as the cleared mark is set
-function forget(storage: KeyStorage, host: RepoHost): void {
-  storage.session.removeItem(tokenKey(host));
-  storage.local.removeItem(tokenKey(host));
-  storage.local.setItem(clearedKey(host), '1');
-  storage.local.removeItem(clearedKey(host));
-}
-
-function checkHost(host: RepoHost): void {
-  if (!isHosted(host) && !isGitServer(host)) {
-    throw failure(Code.INVALID_ARGUMENT, `The app keeps tokens for GitHub, GitLab or a git server by its URL, not ${JSON.stringify(host)}`);
-  }
-}
-
-const isHosted = (host: RepoHost): host is GitHost => (HOSTS as readonly string[]).includes(host);
-
-// The hosts that may have a token kept: GitHub, GitLab, and the git servers whose Remember the settings name
-function keptHosts(storage: KeyStorage | undefined): RepoHost[] {
-  const servers = storage === undefined ? [] : Object.keys(readSettings(storage.local)).filter(isGitServer);
-  return [...HOSTS, ...servers];
-}
-
-// The window's storage, looked up at each use: a browser that blocks the site's storage throws
-function windowStorage(): KeyStorage | undefined {
-  try {
-    const { sessionStorage, localStorage } = globalThis;
-    return sessionStorage && localStorage ? { session: sessionStorage, local: localStorage } : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function windowEvents(): KeyStorage['events'] {
-  return typeof globalThis.addEventListener === 'function' ? globalThis : undefined;
-}
-
-// This tab's copy, or else the device's, which this tab then keeps for its session
-function tokenOf({ session, local }: KeyStorage, host: RepoHost): string | undefined {
-  const kept = session.getItem(tokenKey(host));
-  if (kept !== null) {
-    return kept;
-  }
-  const remembered = local.getItem(tokenKey(host));
-  if (remembered === null) {
-    return undefined;
-  }
-  session.setItem(tokenKey(host), remembered);
-  return remembered;
-}
-
-const sourceKey = ({ host, path }: HostedRepo): string => `${host}/${path.toLowerCase()}`;
-const hostOfKey = (key: string): GitHost => key.slice(0, key.indexOf('/')) as GitHost;
-
-// The sources' tokens: this tab's copy, or else the device's, which this tab then keeps for its session
-function sourcesOf({ session, local }: KeyStorage): Record<string, string> {
-  const kept = session.getItem(SOURCES);
-  if (kept !== null) {
-    return readSources(kept);
-  }
-  const remembered = local.getItem(SOURCES);
-  if (remembered !== null) {
-    session.setItem(SOURCES, remembered);
-  }
-  return readSources(remembered);
-}
-
-// Keeps the sources' tokens in the session, and on the device those of the hosts whose Remember is on
-function keepSources(storage: KeyStorage, sources: Record<string, string>): void {
-  storage.session.setItem(SOURCES, JSON.stringify(sources));
-  const remembered = Object.entries(sources).filter(([key]) => remembers(storage.local, hostOfKey(key)));
-  if (remembered.length === 0) {
-    storage.local.removeItem(SOURCES);
-  } else {
-    storage.local.setItem(SOURCES, JSON.stringify(Object.fromEntries(remembered)));
-  }
-}
-
-function readSources(item: string | null): Record<string, string> {
-  try {
-    const kept: unknown = JSON.parse(item ?? '{}');
-    if (kept === null || typeof kept !== 'object' || Array.isArray(kept)) {
-      return {};
-    }
-    // Only the tokens of repos on GitHub or GitLab, as setSource keeps them
-    return Object.fromEntries(Object.entries(kept).filter(([key, token]) => isHosted(hostOfKey(key)) && typeof token === 'string' && token !== ''));
-  } catch {
-    // Tokens the app can't read are none
-    return {};
-  }
-}
-
-function readSettings(local: KeyStorage['local']): Record<string, unknown> {
-  try {
-    const kept: unknown = JSON.parse(local.getItem(SETTINGS) ?? '{}');
-    return kept !== null && typeof kept === 'object' && !Array.isArray(kept) ? (kept as Record<string, unknown>) : {};
-  } catch {
-    // Settings the app can't read are the defaults
-    return {};
-  }
-}
-
-// Whether the host's Remember is on: by default, it is
-function remembers(local: KeyStorage['local'], host: RepoHost): boolean {
-  const remember = (readSettings(local)[host] as { remember?: unknown } | undefined)?.remember;
-  return typeof remember === 'boolean' ? remember : true;
-}
-
-const failure = (code: number, message: string) => errorResponse({ code, message, details: [] });

@@ -11,7 +11,7 @@ export interface TableCreatorState {
 export type TableVariant = 'default' | 'series' | 'data-frame' | 'time-series';
 
 /** The options a column may set for itself, over the table's */
-export interface IndividualTableCreatorColumnOptions {
+interface IndividualTableCreatorColumnOptions {
   enableRemoveColumn?: boolean;
   enableChangeColumnName?: boolean;
   enableChangeColumnIsIndex?: boolean;

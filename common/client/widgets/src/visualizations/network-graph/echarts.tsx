@@ -351,6 +351,8 @@ export default function NetworkGraphWidget({
       <EChart
         option={option}
         look={look}
+        // Its nodes' buttons take the keyboard
+        pointKeys={false}
         onPointClick={({ dataType, dataIndex }: ECElementEvent) =>
           select(dataType == 'node' ? data.nodes[dataIndex] : undefined)
         }

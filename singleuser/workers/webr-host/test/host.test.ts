@@ -1,4 +1,4 @@
-// The host's handler on a fake webR, which answers the bridge's calls as R/run.R would: Start
+// The host's handler on a fake webR, which answers the bridge's calls as the R bridge would: Start
 // first and once, the methods it serves and those it doesn't, a library brick's Compute, from the
 // assets' libraries or from Start's in their place, the data files' paths, interrupts while a brick
 // runs, and a webR that fails, which fails that call and the later ones UNAVAILABLE.
@@ -217,6 +217,28 @@ describe('the webR host', () => {
     expect(Atomics.load(interrupt, 0)).toBe(0);
     stop!();
     expect(await running).toMatchObject({ code: Code.INTERNAL, message: 'interrupted' });
+  });
+
+  it('interrupts R once a call, however often the pool writes SIGINT again while it runs, and again in the next call', async () => {
+    const interrupt = new Uint8Array(new SharedArrayBuffer(1));
+    let stop: (() => void) | undefined;
+    const { call, webR } = await started(
+      (code) => (code.includes('$compute(') ? new Promise((resolve) => (stop = () => resolve({ failure: { kind: 'interrupted', message: 'interrupted' } }))) : { ok: '' }),
+      interrupt,
+    );
+    for (const times of [1, 2]) {
+      stop = undefined;
+      const running = failure(call(WORKER_COMPUTE_TMP_FN, tmpFn()));
+      await vi.waitFor(() => expect(stop).toBeDefined());
+      // As the pool sends it, until the brick ends
+      for (let i = 0; i < 3; i++) {
+        Atomics.store(interrupt, 0, SIGINT);
+        await vi.waitFor(() => expect(Atomics.load(interrupt, 0)).toBe(0));
+      }
+      expect(webR.interrupted).toBe(times);
+      stop!();
+      expect(await running).toMatchObject({ code: Code.INTERNAL, message: 'interrupted' });
+    }
   });
 
   it('fails UNAVAILABLE once webR has failed, for that call and every later one, and where it fails to start', async () => {

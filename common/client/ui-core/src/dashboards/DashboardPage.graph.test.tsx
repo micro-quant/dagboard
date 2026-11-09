@@ -17,6 +17,7 @@ import {
   handle,
   openPage,
   openPdf,
+  phoneScreen,
   pressed,
   renderPage,
   renewRoot,
@@ -49,7 +50,7 @@ import type { ShellSlots } from '../core/layouts/main-layout/ShellSlots.tsx';
 import { useFirstAppStore } from '../core/tips/useFirstAppStore.ts';
 import { useFirstBrickStore } from './edit-mode/FirstBrickCallout.tsx';
 import { KIND_LEGEND_KEY } from './graph/GraphLegend.tsx';
-import { kindTint } from './graph/RuntimeBox.tsx';
+import { kindTint } from './graph/box-kind.ts';
 import useDashboardStore from './hooks/useDashboardStore.ts';
 import { emptyPanelHint } from './output-panel/OutputPanelComponent.tsx';
 
@@ -944,7 +945,7 @@ describe('the toolbar', () => {
       await click(tour('dagboard-empty-edit')!);
       expect(editMode()).toBe('layout');
       expect(emptyState()!.textContent).toContain(
-        'Start with the + at the bottom right, or ask the assistant'
+        'Start with the + Add button at the bottom right, or ask the assistant'
       );
       expect(tour('dagboard-empty-edit')).toBeNull();
       // one +, the page's, and none in the empty state or at the tab's end
@@ -963,6 +964,17 @@ describe('the toolbar', () => {
       expect(assistantShown()).toBe(true);
     });
 
+    it("says on a phone, which has no edit mode, to open an empty dagboard on a larger screen, with no Edit, and Ask the assistant", async () => {
+      phoneScreen();
+      await openEmpty();
+      expect(emptyState()!.textContent).toContain(
+        'This dagboard is empty. Open it on a larger screen to add bricks'
+      );
+      expect(tour('dagboard-empty-edit')).toBeNull();
+      expect(tour('dagboard-empty-assistant')).not.toBeNull();
+      expect(pluses()).toHaveLength(0);
+    });
+
     it("leaves the assistant out of the empty state in an edition with no assistant of its own, as in an AI client's frame", async () => {
       await openEmpty({ dagboardToolbar: true, assistant: false });
       expect(emptyState()!.textContent).toContain(
@@ -972,7 +984,7 @@ describe('the toolbar', () => {
       expect(tour('dagboard-empty-assistant')).toBeNull();
 
       await click(tour('dagboard-empty-edit')!);
-      expect(emptyState()!.textContent).toContain('Start with the + at the bottom right');
+      expect(emptyState()!.textContent).toContain('Start with the + Add button at the bottom right');
       expect(emptyState()!.textContent).not.toContain('assistant');
       expect(tour('dagboard-empty-assistant')).toBeNull();
     });

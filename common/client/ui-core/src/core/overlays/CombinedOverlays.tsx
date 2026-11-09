@@ -7,6 +7,8 @@ import useOverlayStore from '../hooks/useOverlayStore.ts';
 import { useUserSettings } from '../user-settings/index.ts';
 import classes from './CombinedOverlays.module.css';
 import { DocumentTitleSyncronizer } from './DocumentTitleSyncronizer.tsx';
+import { PageArrival } from './PageArrival.tsx';
+import { useEscapeClosesToast } from './hooks/useEscapeClosesToast.ts';
 
 // What the interactive walkthroughs of earlier versions kept in localStorage
 export const REMOVED_STORAGE_KEYS = [
@@ -91,6 +93,8 @@ export const CombinedOverlays = () => {
   useEffect(() => {
     REMOVED_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
   }, []);
+  // Escape closes the newest toast, which can cover what has the focus
+  useEscapeClosesToast();
 
   // ** handlers ** //
   return (
@@ -115,6 +119,7 @@ export const CombinedOverlays = () => {
       )}
 
       <DocumentTitleSyncronizer />
+      <PageArrival />
     </>
   );
 };

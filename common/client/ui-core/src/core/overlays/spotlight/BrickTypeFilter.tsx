@@ -1,5 +1,6 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { Group, Select } from '@mantine/core';
+import { Group } from '@mantine/core';
+import { SearchableSelect } from '@microquant/ui-kit/core/custom/SearchableSelect.tsx';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
 /** The types that a category's bricks take and give. */
@@ -32,7 +33,7 @@ export const BrickTypeFilter = ({
     value: string | null,
     onChange: (type: string | null) => void
   ) => (
-    <Select
+    <SearchableSelect
       flex={1}
       size="xs"
       leftSection={<CustomIcon icon={icon} />}
@@ -42,7 +43,6 @@ export const BrickTypeFilter = ({
       value={value}
       onChange={onChange}
       clearable
-      searchable
       clearButtonProps={{ 'aria-label': t('Clear selection') }}
       comboboxProps={{ zIndex: 10000 }}
       data-testid="brick-type-filter"

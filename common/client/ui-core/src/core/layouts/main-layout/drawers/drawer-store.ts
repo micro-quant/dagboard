@@ -1,6 +1,8 @@
 import { useMediaQuery } from '@mantine/hooks';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 
+import { refocusIfLost } from '../../../utils/menu-focus.ts';
+
 /**
  * The shell's two drawers, which work the same way: the left one, the menu, which is the
  * single-user app's sidebar or studio's main menu with the page's own navbar, and the right one, the
@@ -138,6 +140,55 @@ function focusBack(side: DrawerSide) {
       : document.querySelector<HTMLElement>(TOGGLES[side]);
     toggle?.focus({ preventScroll: true });
   });
+}
+
+// Whether the element, or one round it, is inert, as a drawer that's away is. Its property, which
+// SideDrawer sets, and the attribute, which React writes, both count
+function isInert(element: Element): boolean {
+  for (let at: Element | null = element; at; at = at.parentElement) {
+    if ((at as HTMLElement).inert === true || at.hasAttribute('inert')) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// What opened the left sheet that a dialog put away as it opened, kept while that dialog, or one it
+// hands over to, is open
+let sheetBeforeDialog: { opener: HTMLElement | undefined } | undefined;
+
+/**
+ * Puts the phone's left sheet away as a dialog opens over the page, as Settings, which a row of the
+ * sheet opens, does. That dialog gives the focus back, as it closes, to the row, which the sheet,
+ * away and inert by then, keeps from it, so the focus would fall to the page: `focusAfterDialog`
+ * gives it to what opened the sheet instead.
+ */
+export function putSheetAwayForDialog(): void {
+  if (!useLeftDrawer.getState().sheet) return;
+  sheetBeforeDialog = { opener: openers.left };
+  delete openers.left;
+  useLeftDrawer.setState({ sheet: false });
+}
+
+/**
+ * Once the dialog that put the left sheet away has closed, with the ones it handed over to, gives
+ * the focus to what opened the sheet, else to its toggle, the header's menu button, if within the
+ * next second it falls to the page or stays in the sheet. It gives the function that stops the
+ * check, as `refocusIfLost` does.
+ */
+export function focusAfterDialog(): () => void {
+  const before = sheetBeforeDialog;
+  sheetBeforeDialog = undefined;
+  if (!before) return () => {};
+  return refocusIfLost(
+    () =>
+      [
+        before.opener,
+        document.querySelector<HTMLElement>(TOGGLES.left),
+      ].filter((it) => it?.isConnected && !isInert(it)),
+    (focused) =>
+      focused === null || focused === document.body || isInert(focused)
+  );
 }
 
 interface DrawerStore {

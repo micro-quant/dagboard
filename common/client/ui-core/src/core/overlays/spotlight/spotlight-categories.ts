@@ -13,7 +13,7 @@ export interface CategoryWords {
 }
 
 /** A category's words as its group shows them, with what it says with nothing in it, or nothing that matches. */
-export interface GroupWords {
+interface GroupWords {
   name: string;
   newLabel?: string;
   empty: string;
@@ -47,7 +47,7 @@ export const SPOTLIGHT_CATEGORY_ICONS: Record<SpotlightSearchType, string> = {
 export const CATEGORY_KINDS = { functions: 'logic', links: 'link' } as const;
 
 /** A category that lists bricks. */
-export type BrickCategory = keyof typeof CATEGORY_KINDS;
+type BrickCategory = keyof typeof CATEGORY_KINDS;
 
 /** The brick category shown alone, if one is. */
 export const brickCategoryOf = (

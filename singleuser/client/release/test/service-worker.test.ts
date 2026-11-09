@@ -344,6 +344,57 @@ describe('a second release', () => {
     expect([...browser.releaseCaches().keys()]).toEqual([second.release.id]);
   });
 
+  describe('when no window runs the first release', () => {
+    // Releases whose Pyodide folder holds a lazy file too, beside the background scipy, and
+    // whose pages name the site's docs
+    const withLazy = (folder: string, from: Fixture) => fixture({
+      ...files(from),
+      [`pyodide/${folder}/sklearn.whl`]: { body: 'sklearn', immutable: true, install: false, lazy: true },
+    }, { schema: from.release.schema, pages: ['docs/'] });
+    const one = withLazy('aaaa', first);
+    const two = withLazy('bbbb', second);
+
+    // The first release with sklearn cached, no window open, and the second on the server
+    async function closed(): Promise<void> {
+      browser.server.publish(one);
+      browser.server.serve('/docs/', 'docs');
+      await browser.register();
+      const page = await browser.open('/');
+      await browser.fetch('/pyodide/aaaa/sklearn.whl', { clientId: page.id });
+      browser.close(page.id);
+      browser.server.publish(two);
+      browser.server.requests.length = 0;
+    }
+
+    // The second release's rest came from the first's cache, which is dropped after
+    function expectCopied(): void {
+      expect(browser.server.requests.map((request) => request.path)).not.toContain('/pyodide/bbbb/scipy.whl');
+      expect(browser.releaseCaches().get(two.release.id)).toEqual(expect.arrayContaining([
+        'https://app.test/pyodide/bbbb/scipy.whl', 'https://app.test/pyodide/bbbb/sklearn.whl',
+      ]));
+      expect([...browser.releaseCaches().keys()]).toEqual([two.release.id]);
+    }
+
+    it("copies the second release's rest from its cache at a navigation to the site's pages, then drops it", async () => {
+      await closed();
+      expect(await text(await browser.open('/docs/'))).toBe('docs');
+      expectCopied();
+    });
+
+    it("copies the second release's rest from its cache when a new Service Worker activates, then drops it", async () => {
+      await closed();
+      browser.start();
+      await browser.register();
+      expectCopied();
+    });
+
+    it("copies the second release's rest from its cache at a window's check, then drops it", async () => {
+      await closed();
+      await browser.ask('other', 'mq-release:check');
+      expectCopied();
+    });
+  });
+
   it('resumes a precache the Service Worker was stopped in, and drops what no release names', async () => {
     browser.server.publish(first);
     await browser.register();
@@ -387,6 +438,65 @@ describe('a second release', () => {
     browser.server.requests.length = 0;
     expect((await browser.ask(a.id, 'mq-release:check')).ready?.id).toBe(second.release.id);
     expect(browser.server.requests.map((request) => request.path)).toEqual(['/release.json']);
+  });
+});
+
+describe('a window on the first release after a deploy', () => {
+  // A release with lazy files under its Pyodide folder: sklearn, the same in both, and a file
+  // only the first has
+  const withLazy = (folder: string, from: Fixture, extra: Record<string, FixtureFile> = {}) => fixture({
+    ...files(from),
+    [`pyodide/${folder}/sklearn.whl`]: { body: 'sklearn', immutable: true, install: false, lazy: true },
+    ...extra,
+  }, { schema: from.release.schema });
+  const one = withLazy('aaaa', first, { 'assets/chart-1111.js': { body: 'chart one', immutable: true, install: false, lazy: true } });
+  const two = withLazy('bbbb', second);
+
+  // The host serves only the newest release, as a deploy leaves it
+  function deploy(next: Fixture, previous: Fixture): void {
+    for (const path of previous.bodies.keys()) {
+      browser.server.files.delete(`/${path}`);
+    }
+    browser.server.publish(next);
+  }
+
+  // A window opened after the deploy, which gets the first release while the second precaches
+  async function staleWindow(): Promise<string> {
+    browser.server.publish(one);
+    await browser.register();
+    browser.close((await browser.open('/')).id);
+    deploy(two, one);
+    const page = await browser.open('/');
+    expect(await text(page)).toBe('<p>first</p>');
+    expect((await browser.ask(page.id)).ready?.id).toBe(two.release.id);
+    return page.id;
+  }
+
+  it('gets a file the host moved from its new name, checked, and keeps it for offline', async () => {
+    const page = await staleWindow();
+    const sklearn = await browser.fetch('/pyodide/aaaa/sklearn.whl', { clientId: page });
+    expect(sklearn.handled).toBe(true);
+    expect(await text(sklearn)).toBe('sklearn');
+    expect(browser.server.count('/pyodide/bbbb/sklearn.whl')).toBe(1);
+
+    browser.server.offline = true;
+    expect(await text(await browser.fetch('/pyodide/aaaa/sklearn.whl', { clientId: page }))).toBe('sklearn');
+  });
+
+  it("gets a file the host moved from the second release's cache, offline", async () => {
+    const page = await staleWindow();
+    const other = await browser.open('/');
+    expect(await text(await browser.fetch('/pyodide/bbbb/sklearn.whl', { clientId: other.id }))).toBe('sklearn');
+    browser.server.offline = true;
+    expect(await text(await browser.fetch('/pyodide/aaaa/sklearn.whl', { clientId: page }))).toBe('sklearn');
+  });
+
+  it("gets the host's answer for a file no other name holds, or one whose new name serves other bytes", async () => {
+    const page = await staleWindow();
+    expect((await browser.fetch('/assets/chart-1111.js', { clientId: page })).response.status).toBe(404);
+    browser.server.serve('/pyodide/bbbb/sklearn.whl', 'not sklearn');
+    expect((await browser.fetch('/pyodide/aaaa/sklearn.whl', { clientId: page })).response.status).toBe(404);
+    expect(browser.releaseCaches().get(one.release.id)).not.toContain('https://app.test/pyodide/aaaa/sklearn.whl');
   });
 });
 

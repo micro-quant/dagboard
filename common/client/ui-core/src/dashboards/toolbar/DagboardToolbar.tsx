@@ -6,6 +6,7 @@ import useAppRouter from '../../core/hooks/useAppRouter.tsx';
 import { ShellStart } from '../../core/layouts/main-layout/header/ShellActions.tsx';
 import { useScope } from '../../core/tenant/TenantProvider.tsx';
 import RunIndicator from '../components/run/RunIndicator.tsx';
+import { useEditOffered } from '../edit-mode/edit-offered.ts';
 import UnsavedChanges from '../edit-mode/UnsavedChanges.tsx';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import { DagboardCrumbs } from './bar/DagboardCrumbs.tsx';
@@ -54,6 +55,7 @@ function DagboardToolbar({ name }: { name: string }) {
   const locked = useDagboardContext((s) => s.locked);
   const { narrow, compact, measured } = useToolbarWidth();
   const pending = useViewSwitch((s) => s.pending);
+  const editOffered = useEditOffered();
 
   // ** local vars ** //
   const home = scope.links.home(scope.rootOrg);
@@ -110,6 +112,7 @@ function DagboardToolbar({ name }: { name: string }) {
         isEditing={editingShown}
         isGraphOn={graphOnShown}
         busy={pending?.button}
+        editOffered={editOffered}
         narrow={narrow}
         compact={compact}
         saved={saved}

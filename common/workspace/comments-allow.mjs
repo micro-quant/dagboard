@@ -31,12 +31,14 @@ export const ALLOWED = [
   ...inExamples(/^S\d\d$/, 'examples/routing', "the routing sample's stops, S01 to S40"),
   { term: /^S3$/, reason: "Amazon's object storage" },
   { term: /^F1$/, file: 'common/client/ui-core/src/dashboards/dashboards-page/components/data-list-processing/hooks/useDashboardsPageKeybindings.ts', reason: 'a function key' },
+  { term: /^F[18]$/, file: 'common/client/ui-core/src/functions/components/editor', reason: "a function key: Alt + F1 lists a code editor's keys, and F8 goes to the next problem in its code" },
+  { term: /^F1$/, file: 'common/client/ui-core/src/dashboards/edit-mode/node/CssEditor.tsx', reason: "a function key: Alt + F1 lists a code editor's keys" },
   // Spreadsheets' cells, in the code that reads and describes workbooks
   { term: /^[A-Z]{1,2}\d{1,2}$/, file: 'common/contracts/ai/sheet-analysis.json', reason: "a spreadsheet's cell, such as A1" },
   { term: /^[A-Z]{1,2}\d{1,2}$/, file: 'common/workers/py/bridge_core/analysis/formula.py', reason: "a spreadsheet's cell, such as A1" },
   { term: /^[A-Z]{1,2}\d{1,2}$/, file: 'common/workers/py/tests/test_sheet.py', reason: "a spreadsheet's cell, such as A1" },
   { term: /^[A-Z]{1,2}\d{1,2}$/, file: 'common/workers/py/tests/workbooks.py', reason: "a spreadsheet's cell, such as A1" },
-  ...inExamples(/^A1$/, 'examples/files/client.py', "a spreadsheet's first cell"),
+  ...inExamples(/^A1$/, 'examples/files/excel_file.py', "a spreadsheet's first cell"),
   { term: /^A\d$/, file: 'common/contracts/shared/ts/dagboard_pb.ts', reason: "the paper sizes' enum values, A0 to A7, as protoc-gen-es writes them" },
   // The sample data's own names
   { term: /^D\d$/, file: 'singleuser/monoserver/test', reason: "the tests' dagboards, named D1 to D3" },

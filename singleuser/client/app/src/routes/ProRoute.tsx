@@ -15,6 +15,7 @@ import { Anchor, Badge, Box, Button, Group, List, Paper, ScrollArea, SimpleGrid,
 import { listedMarketplaces, MARKETPLACES, type MarketplacesTable } from '@microquant/contracts/marketplaces';
 import { OFFERS, offerOf, type OffersTable } from '@microquant/contracts/offers';
 import { createStyles, keyframes } from '@mantine/emotion';
+import { useReducedMotion } from '@mantine/hooks';
 import { Key } from '@microquant/app-shell/Key.tsx';
 import { formatList, t } from '@microquant/model/core/i18n/locale';
 import { UpcomingBadge } from '@microquant/app-shell/Upcoming.tsx';
@@ -118,9 +119,15 @@ function ProPage({ config = APP_CONFIG, offers = OFFERS }: { config?: AppConfig;
 /** Which of Pro and Enterprise start by invitation, as `byInvitation` says. */
 type Invited = ReturnType<typeof byInvitation>;
 
-/** The page's title, what it's about, and the buttons to the tiers and to Discord. */
+/**
+ * The page's title, what it's about, and the buttons to the tiers and to Discord. The tiers' button
+ * scrolls to them smoothly, or at once where the system asks for reduced motion, as the browser
+ * animates a smooth scroll either way.
+ */
 function Hero({ tellMe }: { tellMe: string | undefined }) {
-  const compare = () => document.getElementById('pro-tiers')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const reducedMotion = useReducedMotion();
+  const compare = () =>
+    document.getElementById('pro-tiers')?.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' });
   return (
     <SimpleGrid component="section" aria-labelledby="pro-title" cols={{ base: 1, md: 2 }} spacing={40} verticalSpacing={32} style={{ alignItems: 'center' }}>
       <Stack gap={14} align="flex-start">
@@ -594,18 +601,21 @@ const useStyles = createStyles((_theme, _params, u) => ({
     '& .fill.muted': { fill: 'var(--pro-line)' },
     '& .badge': { fill: teal },
     '& .check': { fill: 'none', stroke: 'var(--mantine-color-body)', strokeWidth: 3.5 },
-    // Only for a system that allows motion
+    // Only for a system that allows motion. What loops stops within 5 s, at its resting look, as
+    // motion that starts by itself beside the page's text must end then or offer a pause: the
+    // wires flow three times (two dash periods each, so they end as they began), the chips pulse
+    // twice, and the chip slides in once
     '@media (prefers-reduced-motion: no-preference)': {
-      '& .flow': { strokeDasharray: '6 8', animation: `${flow} 1.6s linear infinite` },
+      '& .flow': { strokeDasharray: '6 8', animation: `${flow} 1.6s linear 3` },
       '& .rise': { animation: `${rise} 0.7s ease-out both` },
       '& .rise.two': { animationDelay: '0.1s' },
       '& .rise.three': { animationDelay: '0.2s' },
       '& .rise.four': { animationDelay: '0.35s' },
       '& .rise.five': { animationDelay: '0.45s' },
       '& .draw': { strokeDasharray: 200, animation: `${draw} 1.4s 0.6s ease-out both` },
-      '& .pulse': { transformBox: 'fill-box', transformOrigin: 'center', animation: `${pulse} 2.4s ease-in-out infinite` },
+      '& .pulse': { transformBox: 'fill-box', transformOrigin: 'center', animation: `${pulse} 2.4s ease-in-out 2` },
       '& .grow': { transformBox: 'fill-box', transformOrigin: 'left center', animation: `${grow} 1.2s ease-out both` },
-      '& .slide': { animation: `${slide} 2.8s ease-in-out infinite alternate` },
+      '& .slide': { animation: `${slide} 2.8s ease-in-out` },
     },
   },
   small: { width: 160, height: 80 },

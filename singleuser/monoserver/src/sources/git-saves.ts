@@ -25,13 +25,14 @@ import { sameBytes } from '../bytes.ts';
 import { messageOf } from '../errors.ts';
 import type { ObjectStore } from '../store/object-store.ts';
 import { LOCAL_AUTHOR } from './git-format.ts';
+import { isRefusal } from './git-tokens.ts';
 import { GitObjects } from './git-objects.ts';
 
 /** How long the app takes the host's word on whether the user may push to a source's branch. */
 export const ACCESS_FOR = 30_000;
 
 /** How long the saves wait for the next one, so that those of a second make one commit. */
-export const BATCH = 1_000;
+const BATCH = 1_000;
 
 /** Where a git source is, and the commits it's at, as its record's details keep them. */
 export interface GitSourceAt {
@@ -110,6 +111,11 @@ export class GitSaves {
   // The saves and pushes, one at a time
   private queue: Promise<unknown> = Promise.resolve();
   private failed?: string;
+  // Whether the last push waited for a token the window hadn't given
+  private tokenless = false;
+  // The token the host refused the last push with, as a wrong or expired one, held in memory alone
+  // to tell when the window gives another
+  private refusedWith?: string;
   private readonly unwatch: () => void;
 
   constructor(options: GitSavesOptions) {
@@ -129,9 +135,24 @@ export class GitSaves {
     void this.pushPending();
   }
 
-  /** Why the last push failed, until one goes through. */
+  /**
+   * Why the last push failed, until one goes through: none once the window gives the token the push
+   * waited for, since the push is tried again with it then.
+   */
   get error(): string | undefined {
-    return this.failed;
+    const token = this.options.token();
+    const replaced = this.refusedWith !== undefined && token !== undefined && token !== this.refusedWith;
+    return (this.tokenless && token !== undefined) || replaced ? undefined : this.failed;
+  }
+
+  /** Whether the host refused the last push's token, as a wrong or expired one, and the window gives no other yet. */
+  get refused(): boolean {
+    return this.refusedWith !== undefined && this.options.token() === this.refusedWith;
+  }
+
+  /** Whether saves wait for a push that needs the user's token for the repo's host, which the window hasn't given. */
+  get needsToken(): boolean {
+    return this.at.base !== undefined && this.options.token() === undefined;
   }
 
   /** Whether saves are waiting for a push, which this tries again, as each read of the status does. */
@@ -195,8 +216,11 @@ export class GitSaves {
       const token = this.options.token();
       if (token === undefined) {
         this.failed = `Your saves aren't pushed to ${ref}: give your ${repo.host} token to push them`;
+        this.tokenless = true;
+        this.refusedWith = undefined;
         return;
       }
+      this.tokenless = false;
       const { objects } = this.options;
       try {
         const sent = [];
@@ -214,8 +238,10 @@ export class GitSaves {
         const pushed = await pushBranch(repo, { base, branch: ref, commits: sent, author: LOCAL_AUTHOR, token }, this.options.git);
         await objects.keepPushed(commit, pushed, publishedNamespace(repo));
         this.failed = undefined;
+        this.refusedWith = undefined;
         this.move({ ...this.at, commit: pushed, base: undefined });
       } catch (error) {
+        this.refusedWith = isRefusal(error) ? token : undefined;
         this.failed = error instanceof RpcError && error.code === Code.FAILED_PRECONDITION && /has commits that aren't/.test(error.message)
           ? `Your saves aren't pushed: ${ref} has new commits. Review its update, which puts your saves on top of them, and they're pushed then.`
           : `Your saves aren't pushed to ${ref}, and are kept to push again: ${messageOf(error)}`;

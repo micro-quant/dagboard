@@ -103,7 +103,10 @@ export const AppSpotlight = ({
         <Modal.Title>{t('Search')}</Modal.Title>
       </VisuallyHidden>
 
-      <SearchBox />
+      <SearchBox
+        query={query}
+        loading={Object.values(isLoading).some(Boolean)}
+      />
 
       <Divider />
 

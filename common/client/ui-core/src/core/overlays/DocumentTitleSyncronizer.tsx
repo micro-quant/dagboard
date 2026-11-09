@@ -8,8 +8,8 @@ import useLayoutStore from '../hooks/useLayoutStore.ts';
 /**
  * The browser tab's title: the page's name, which the page sets in the layout store as it opens,
  * such as a dagboard's or a brick's, before the edition's name, or the edition's name alone. A
- * screen reader says it as a page opens, and the tab strip, history and bookmarks tell pages
- * apart by it.
+ * screen reader says it as the first page loads, PageArrival as a link opens another, and the tab
+ * strip, history and bookmarks tell pages apart by it.
  */
 export const DocumentTitleSyncronizer = () => {
   // ** global state ** //
@@ -38,9 +38,12 @@ export const DocumentTitleSyncronizer = () => {
  */
 export function usePageTitle(title: string) {
   const setPageTitle = useLayoutStore((state) => state.setPageTitle);
-  // Before the first paint, as the dagboard's and brick's pages set theirs, and cleared on leaving
+  // Before the first paint, as the dagboard's and brick's pages set theirs, and cleared on leaving,
+  // unless a page around it named itself since, as one that shows the not-found page inside it
   useLayoutEffect(() => {
     setPageTitle(title);
-    return () => setPageTitle('');
+    return () => {
+      if (useLayoutStore.getState().pageTitle === title) setPageTitle('');
+    };
   }, [title, setPageTitle]);
 }

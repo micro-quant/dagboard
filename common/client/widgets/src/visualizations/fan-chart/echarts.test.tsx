@@ -103,6 +103,34 @@ describe('fanChartOption', () => {
     );
   });
 
+  it('leaves a gap in a band where either bound is missing, rather than a band to 0', () => {
+    const option = fanChartOption(
+      [
+        {
+          name: '1σ',
+          data: [
+            [1000, 11, 9],
+            [2000, 12, null],
+            [3000, null, 10],
+          ] as number[][],
+        },
+      ],
+      {},
+      LOOK
+    ) as unknown as Option;
+    const [edge, band] = option.series;
+    expect(edge!.data).toEqual([
+      [1000, 9],
+      [2000, null],
+      [3000, null],
+    ]);
+    expect(band!.data).toEqual([
+      [1000, 2],
+      [2000, null],
+      [3000, null],
+    ]);
+  });
+
   it("shows the main lines' markers where the Config does", () => {
     const option = fanChartOption(
       FANS,
@@ -165,7 +193,8 @@ describe('the Fan Chart on ECharts', () => {
 
   const render = (
     config: string,
-    onWidgetUpdate: FanChartVizWidgetProps['onWidgetUpdate']
+    onWidgetUpdate: FanChartVizWidgetProps['onWidgetUpdate'],
+    series: TableType = SERIES
   ) =>
     act(() =>
       root.render(
@@ -175,7 +204,7 @@ describe('the Fan Chart on ECharts', () => {
               label=""
               disabled={false}
               required={false}
-              inputs={{ '': SERIES }}
+              inputs={{ '': series }}
               settings={
                 {
                   Config: config,
@@ -212,6 +241,14 @@ describe('the Fan Chart on ECharts', () => {
         button.getAttribute('aria-label')
       )
     ).toEqual(['Show A', 'Show 1σ']);
+  });
+
+  it('draws an empty chart, which says it has no data, for a series with no rows', () => {
+    render('{}', () => {}, SERIES.map((column) => ({ ...column, values: [] })) as TableType);
+    expect(container.querySelector('[_echarts_instance_] svg')).not.toBeNull();
+    expect(
+      container.querySelector('[_echarts_instance_]')!.getAttribute('aria-label')
+    ).toBe('Fan chart with no data.');
   });
 
   it("sends the range a drag selects, and a click's nearest time on the main line", () => {

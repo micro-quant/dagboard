@@ -84,6 +84,16 @@ describe('pieChartOption', () => {
     expect(option.legend).toBeUndefined();
   });
 
+  it("describes its slices' values and shares to screen readers, as ECharts' text gives neither", () => {
+    const option = pieChartOption(DATA, {}, LOOK) as unknown as {
+      aria: { enabled: boolean; label: { description: string } };
+    };
+    expect(option.aria.enabled).toBe(true);
+    expect(option.aria.label.description).toBe(
+      'Pie chart of value with 2 slices. Slices: Equities: 45 (64.3%); <Bonds>: 25 (35.7%).'
+    );
+  });
+
   it("gives a slice's name, value and color value in its tooltip", () => {
     const option = pieChartOption(DATA, {}, LOOK) as unknown as Option;
     expect(option.tooltip.formatter({ dataIndex: 0 })).toBe(

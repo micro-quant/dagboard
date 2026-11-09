@@ -2,7 +2,7 @@ from typing import TypedDict
 
 import pandas as pd
 
-from examples.stats.series_helpers import column_key, to_wide
+from examples.stats.series_helpers import column_key, still, to_wide
 from examples.utils.frames import empty_timeseries
 
 
@@ -17,7 +17,8 @@ def handle(returns: pd.Series, first: str = '', second: str = '', window: int = 
     average, to show how it changes, as when the market's stress makes stocks move together.
 
     The correlation at a timestamp is Pearson's over the last `window` timestamps where both
-    have a value.
+    have a value. A window where either id doesn't move, such as a fixed rate's returns, has no
+    correlation and is left out.
 
     Args:
         returns: a timeseries indexed by (timestamp, id), with two ids or more, such as
@@ -33,7 +34,7 @@ def handle(returns: pd.Series, first: str = '', second: str = '', window: int = 
             correlation once `window` timestamps are there, and "average", its mean, at the
             same timestamps.
         overall: the pair's correlation over every timestamp where both have a value, from -1
-            to 1, or NaN with fewer than 3.
+            to 1, or NaN with fewer than 3 or when either id doesn't move.
     '''
     if window < 3:
         raise ValueError(f'pair_correlation: window is {window}; it must be 3 or more.')
@@ -50,8 +51,10 @@ def handle(returns: pd.Series, first: str = '', second: str = '', window: int = 
     if first == second:
         raise ValueError(f'pair_correlation: first and second are both {first!r}; pick two ids.')
     pair = wide[[first, second]].dropna()
-    overall = float(pair[first].corr(pair[second])) if len(pair) >= 3 else float('nan')
-    rolling = pair[first].rolling(window, min_periods=window).corr(pair[second]).dropna()
+    moves = len(pair) >= 3 and not (still(pair[first], len(pair)) | still(pair[second], len(pair))).iloc[-1]
+    overall = float(pair[first].corr(pair[second])) if moves else float('nan')
+    rolling = pair[first].rolling(window, min_periods=window).corr(pair[second])
+    rolling = rolling.where(~still(pair[first], window) & ~still(pair[second], window)).dropna()
     if rolling.empty:
         return PairCorrelation(rolling=empty_timeseries(), overall=overall)
     name = f'{first} and {second}'

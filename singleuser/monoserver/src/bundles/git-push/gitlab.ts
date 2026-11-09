@@ -1,0 +1,107 @@
+// GitLab's REST API, as a push writes to it: the workspace's files as one commit on the default
+// branch, and the user's own commits on a branch of theirs.
+
+import type { RepoPush } from '@microquant/contracts/bundles';
+import type { HostRoots } from '../git-hosts.ts';
+import { base64, sha, type PushApi } from './api.ts';
+import { textOf } from './blobs.ts';
+import { changesOf, movedSince } from './changes.ts';
+import type { BranchPush, Push } from './push.ts';
+
+/** The workspace's push to the project's default branch on GitLab (pushRepo). */
+export async function gitlabPush(api: PushApi, push: Push, roots: HostRoots): Promise<RepoPush> {
+  const project = `${roots.gitlabApi}/projects/${encodeURIComponent(api.repo.path)}`;
+  const { default_branch: named, empty_repo: empty } = await api.json<{ default_branch?: string | null; empty_repo?: boolean }>('GET', project);
+  const branch = named || 'main';
+  const head = empty
+    ? undefined
+    : (await api.json<{ commit?: { id?: string } } | undefined>('GET', `${project}/repository/branches/${encodeURIComponent(branch)}`, undefined, [404]))?.commit?.id;
+  const blobs = new Map<string, string>();
+  // The tree comes 100 files a page, each page naming the next one
+  for (let page: string | null = head === undefined ? null : '1'; page; ) {
+    const { body, next } = await api.page<{ id: string; path: string; type: string }[]>(
+      `${project}/repository/tree?ref=${head}&recursive=true&per_page=100&page=${page}`,
+    );
+    for (const { id, path, type } of body) {
+      if (type === 'blob') {
+        blobs.set(path, id);
+      }
+    }
+    page = next;
+  }
+  const { put, removed } = await changesOf(push, blobs);
+  if (head !== undefined && put.length + removed.length === 0) {
+    return { kind: 'unchanged', branch, commit: head };
+  }
+  if (head !== undefined) {
+    const moved = await movedSince(push, blobs, head, async (last) => {
+      const compared = await api.json<{ commits?: { message?: string }[] } | undefined>(
+        'GET', `${project}/repository/compare?from=${last}&to=${head}`, undefined, [404],
+      );
+      return (compared?.commits ?? []).map(({ message = '' }) => message);
+    });
+    if (moved) {
+      return { kind: 'moved', branch, head, ...(push.last !== undefined && { last: push.last }), commits: moved };
+    }
+  }
+  const actions = [
+    ...put.map(([path, bytes]) => {
+      const text = textOf(bytes);
+      return {
+        action: blobs.has(path) ? 'update' : 'create', file_path: path,
+        ...(text === undefined ? { content: base64(bytes), encoding: 'base64' } : { content: text, encoding: 'text' }),
+      };
+    }),
+    ...removed.map((path) => ({ action: 'delete', file_path: path })),
+  ];
+  // GitLab answers 400 for an action that no longer fits the branch, such as a file created meanwhile
+  const commit = await api.json<{ id?: string } | undefined>(
+    'POST', `${project}/repository/commits`, { branch, commit_message: push.message, actions }, [400],
+  );
+  if (commit === undefined) {
+    throw api.movedMeanwhile(branch);
+  }
+  return { kind: 'pushed', branch, commit: sha(commit.id, api), changed: actions.length };
+}
+
+/** The user's commits' push to a branch on GitLab (pushBranch). */
+export async function gitlabBranch(api: PushApi, push: BranchPush, roots: HostRoots): Promise<string> {
+  const project = `${roots.gitlabApi}/projects/${encodeURIComponent(api.repo.path)}`;
+  await api.json<unknown>('GET', project);
+  if ((await api.json<unknown>('GET', `${project}/repository/commits/${push.base}`, undefined, [404])) === undefined) {
+    throw api.missingBase(push.base);
+  }
+  const branch = `${project}/repository/branches/${encodeURIComponent(push.branch)}`;
+  let head = (await api.json<{ commit?: { id?: string } } | undefined>('GET', branch, undefined, [404]))?.commit?.id;
+  if (head === undefined) {
+    // GitLab answers 400 for a branch made meanwhile
+    const made = await api.json<{ commit?: { id?: string } } | undefined>(
+      'POST', `${project}/repository/branches?branch=${encodeURIComponent(push.branch)}&ref=${push.base}`, undefined, [400],
+    );
+    if (made === undefined) {
+      throw api.movedMeanwhile(push.branch);
+    }
+    head = push.base;
+  }
+  if (head !== push.base) {
+    throw api.otherCommits(push.branch);
+  }
+  for (const commit of push.commits) {
+    const actions = [...commit.files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([path, file]) => (file === null
+      ? { action: 'delete', file_path: path }
+      : { action: commit.added?.has(path) ? 'create' : 'update', file_path: path, content: base64(file.bytes), encoding: 'base64' }));
+    // GitLab answers 400 for an action that no longer fits the branch, such as a file created meanwhile
+    const made = await api.json<{ id?: string; parent_ids?: string[] } | undefined>('POST', `${project}/repository/commits`, {
+      branch: push.branch, commit_message: commit.message, actions, author_name: push.author.name, author_email: push.author.email,
+    }, [400]);
+    if (made === undefined) {
+      throw api.movedMeanwhile(push.branch);
+    }
+    // GitLab commits on top of whatever the branch has, which must be the commit before
+    if (made.parent_ids?.[0] !== head) {
+      throw api.movedMeanwhile(push.branch);
+    }
+    head = sha(made.id, api);
+  }
+  return head;
+}

@@ -21,6 +21,10 @@ def handle(file: bytes = None, path: str = '', format: str = '', sheet: str = ''
         delimiter: CSV only: the character between values, such as ; or |; empty to guess it from
             the first lines. When it isn't a comma, numbers written with a decimal comma, as
             Excel writes CSV in most European locales, such as 1,5 or 1.234,5, read as numbers.
+            Numbers whose thousands commas group, as Excel writes them in English locales, such as
+            1,234.5 or 12,000, read as numbers in a comma-delimited file, and in others in a column
+            where a number shows a decimal point, as 1,234.5 or 12.5 does. A first line such as
+            sep=;, which Excel reads as the delimiter, names it, and isn't a row.
         header_row: the row with the column names, counting from 1, after skipping empty lines,
             or a sheet's empty rows; the rows above it are left out. 0 when the file has no
             names: the columns are then numbered from 0. Not for Parquet or JSON.

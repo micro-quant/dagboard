@@ -86,11 +86,11 @@ export function endpointCases(open: OpenEndpoint): void {
       expect(tools.slice(start, start + importCode.mcp.operations.length).map(({ name }) => name)).toEqual([
         'start_import', 'analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', 'import_bundle',
       ]);
-      for (const name of ['analyze_code', 'read_code', 'analyze_project', 'read_sheet']) {
+      for (const name of ['analyze_code', 'read_code', 'read_sheet']) {
         expect(named(name).annotations, name).toEqual({ readOnlyHint: true, openWorldHint: false });
       }
       // They put data files in the workspace, in place of any at their paths
-      for (const name of ['start_import', 'analyze_sheet']) {
+      for (const name of ['start_import', 'analyze_project', 'analyze_sheet']) {
         expect(named(name).annotations, name).toEqual({ readOnlyHint: false, openWorldHint: false, destructiveHint: true });
       }
       expect(named('import_bundle').annotations).toEqual({ readOnlyHint: false, openWorldHint: false, destructiveHint: false });

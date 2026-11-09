@@ -225,6 +225,44 @@ describe("the appearance's reset", () => {
     expect(values).toContain('#228be6');
     expect(values).not.toContain('#ff0000');
   });
+
+  it('says so once the reset is done, with the focus in the editor as its form shows the defaults', async () => {
+    await renderPanel(
+      { useCanEditAppearance: () => true },
+      { ...defaultValuesOf(DEFAULTS.fields), primaryColor: '#ff0000' }
+    );
+    const revert = [...container.querySelectorAll('button')].find(
+      (button) => button.textContent === 'Reset to defaults'
+    )!;
+    revert.focus();
+    act(() => revert.click());
+    const input = await vi.waitFor(() => {
+      const found = document.querySelector<HTMLInputElement>(
+        '[role="dialog"] input'
+      );
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    act(() => {
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        'value'
+      )!.set!.call(input, 'Delete');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => input.form!.requestSubmit());
+
+    await vi.waitFor(() =>
+      expect(notices.success).toHaveBeenCalledWith(
+        'Appearance reset to the defaults'
+      )
+    );
+    // The form remounts with the defaults, and its first field takes the focus, not the page
+    await vi.waitFor(() => {
+      expect(fields().map((field) => field.value)).toContain('#228be6');
+      expect(container.contains(document.activeElement)).toBe(true);
+    });
+  });
 });
 
 describe("leaving the appearance's editor", () => {

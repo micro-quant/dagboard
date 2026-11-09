@@ -67,6 +67,19 @@ describe('singleHistogramData', () => {
     });
   });
 
+  it('leaves out NaN and the infinities, as a float array holds them, as it does a missing value', () => {
+    const wire = (text: string) => text as unknown as number;
+    expect(
+      singleHistogramData(
+        [...VALUES, wire('NaN'), wire('Infinity'), wire('-Infinity'), null],
+        10,
+        1,
+        25,
+        25
+      )
+    ).toEqual(singleHistogramData(VALUES, 10, 1, 25, 25));
+  });
+
   it('gives equal percents mirrored tails, a bin that ends on the percent in its tail', () => {
     const tails = (percent: number) =>
       singleHistogramData(VALUES, 10, 1, percent, percent).parts.map(
@@ -113,6 +126,24 @@ describe('singleHistogramOption', () => {
       ['line', 'KDE', undefined, darken('#2caffe', 0.3)],
     ]);
     expect(option.series[3]).toMatchObject({ xAxisIndex: 1, yAxisIndex: 0 });
+  });
+
+  it('describes its bins and tails to screen readers, without the empty bins of each part', () => {
+    const description = (values: (number | null)[]) =>
+      (
+        singleHistogramOption(
+          singleHistogramData(values, 10, 1, 25, 25),
+          {},
+          LOOK,
+          '#ff0000'
+        ) as unknown as { aria: { label: { description: string } } }
+      ).aria.label.description;
+    expect(description(VALUES)).toBe(
+      'Histogram of 10 values in 10 bins, at 1.00 to 10.00; the fullest, at 1.00, has 1 value. ' +
+        'Tail Min: 2 values, in the bins at 1.00 to 2.00. ' +
+        'Tail Max: 2 values, in the bins at 9.00 to 10.00.'
+    );
+    expect(description([null])).toBe('Histogram with no data.');
   });
 
   it('draws the estimate on the scale of the bars, from the first bin to the end of the last', () => {

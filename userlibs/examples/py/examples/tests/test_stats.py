@@ -18,7 +18,7 @@ def worker_ts(columns, dates):
     columns maps each key, an id or an (id, field) tuple, to one value per date, with None
     where that series has no value. As the worker does, the result has a row for every
     combination of timestamp, id (and field), NaN where there is no value, and a timestamp
-    level of object dtype holding tz-aware UTC pd.Timestamps.
+    level that is a UTC DatetimeIndex in nanoseconds.
     '''
     three_levels = isinstance(next(iter(columns)), tuple)
     timestamps = [pd.Timestamp(day, tz='UTC') for day in dates]
@@ -32,7 +32,7 @@ def worker_ts(columns, dates):
     else:
         names = ['timestamp', 'id']
         levels = [sorted(columns)]
-    index = pd.MultiIndex.from_product([pd.Index(timestamps, dtype=object)] + levels, names=names)
+    index = pd.MultiIndex.from_product([pd.DatetimeIndex(timestamps).as_unit('ns')] + levels, names=names)
     values = [np.nan if lookup.get(row) is None else float(lookup[row]) for row in index]
     return pd.Series(values, index=index)
 

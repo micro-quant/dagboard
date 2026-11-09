@@ -3,7 +3,7 @@ name: ci-slow
 # The slow suite, which ci.yml leaves out of pull requests to save runner minutes and wait: the app's
 # browser tests and browser:pyodide's checks, test:pyodide, the Python libraries' tests and brick
 # metadata under Pyodide, and the tests marked slow (the workspace's test:slow scripts, among them the
-# R bridge's and the webR host's in webR, and pytest's slow marker). It runs on aimain every hour in
+# R bridge's, the webR host's and the R libraries' testthat tests in webR, and pytest's slow marker). It runs on aimain every hour in
 # Chromium, without the app's tests tagged @daily, and once a day, in place of that hour's run, it
 # runs everything, in Firefox and WebKit too. An hourly run tests nothing when aimain hasn't moved
 # since the last run that did, and otherwise runs the jobs whose areas (ci-areas.sh) changed since
@@ -196,7 +196,8 @@ jobs:
           if-no-files-found: ignore
 
   # bridge-core's tests and the encoder vectors under Pyodide in Node, and the Pyodide host's, the
-  # monoserver's, the samples' and the app's release build (npm run test:pyodide). Pyodide comes from
+  # monoserver's, the library's checks (each sample of userlibs/dagboards fits its bricks' API and
+  # computes), the samples' and the app's release build (npm run test:pyodide). Pyodide comes from
   # npm; its packages from its GitHub release, checked against pinned hashes, and cached. Python
   # builds the host's wheels and the libraries' files.
   pyodide:
@@ -267,8 +268,8 @@ jobs:
           exit $status
 
   # The tests that ci.yml's fast suite leaves out, in the areas that changed: the workspace's
-  # test:slow scripts, such as the R bridge's and the webR host's in webR, which download webR from
-  # npm and R's packages from the webR repository, and the Python folders with tests marked slow,
+  # test:slow scripts, such as the R bridge's, the webR host's and the library's checks of the R
+  # libraries in webR, which download webR from npm and R's packages from the webR repository, and the Python folders with tests marked slow,
   # each in a venv set up as in ci.yml. Folders with none are left alone.
   marked:
     name: tests marked slow

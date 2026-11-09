@@ -41,14 +41,14 @@ import { Code, RpcError } from '@microquant/contracts/rpc';
 import { DAGBOARD_TYPE } from '@microquant/contracts/names';
 import type { ShareCheck } from '@microquant/contracts/storage';
 import {
-  parseVersionTag, publishedNamespace, type AddSourceRequest, type GitVersionReview, type GitVersions,
+  parseVersionTag, publishedNamespace, type AddSourceRequest, type GitVersionReview, type GitVersions, type SourceTokenAsk,
 } from '@microquant/contracts/sources';
 import { unzip, zip } from '../bundles/files.ts';
 import { readVersions, type GitHostsOptions } from '../bundles/git-hosts.ts';
 import { decode, PYPROJECT, readPyproject } from '../bundles/repo.ts';
 import { ObjectStore } from '../store/object-store.ts';
 import { EmptyDriver, OverlayDriver } from '../store/overlay.ts';
-import { changes, openBundle, type BundledSourceOptions } from './bundled.ts';
+import { changes, openBundle, requiresOf, type BundledSourceOptions } from './bundled.ts';
 import type { LocatedSource, SourceConnection, SourceDriver, SourceEvents, SourceRecord, SourceReview } from './driver.ts';
 import { commitBrickEdit, publishBrickEdits, type BrickEdit } from './git-brick-edits.ts';
 import { gitTarget, hostedLocated } from './git-locate.ts';
@@ -57,7 +57,7 @@ import { gitOrigin, hostedDetails, pinDetails, repoOf } from './git-records.ts';
 import { brickVersion, localBase, reviewOf } from './git-reviews.ts';
 import { detailsOf, GitSaves, PushRights, rebaseSaves } from './git-saves.ts';
 import { locateOnServer, openOnServer, serverDetails, type GitServers, type ServerSourcesOptions } from './git-server-sources.ts';
-import { readWithToken } from './git-tokens.ts';
+import { isRefusal, readWithToken } from './git-tokens.ts';
 import { packageFiles, workspaceFields, workspaceRead } from './git-workspace.ts';
 import { readPins, type Pin } from './pinned.ts';
 import { rDescriptionPaths } from './workspace-files.ts';
@@ -158,7 +158,9 @@ export class GitSources implements SourceDriver {
     // A commit kept is read from the git objects, with no token
     const { value: read } = await this.readable(repo, hidden, (token) => objects.fetch(repo, commit, undefined, token));
     const lastRead = this.now().toISOString();
-    const { store, hosts, samples, repoFiles, close } = await openBundle(read.bundle, this.bundled, packageFiles(unzip(read.bundle)));
+    const files = unzip(read.bundle);
+    const { store, hosts, samples, repoFiles, close } = await openBundle(read.bundle, this.bundled, packageFiles(files));
+    const requires = requiresOf(files);
     // The access the host last said the user has, as the record keeps it until then
     let found = record.access;
     const saves = new GitSaves({
@@ -173,20 +175,33 @@ export class GitSources implements SourceDriver {
       throw err;
     }
     return {
-      store, hosts, samples,
+      store, hosts, samples, ...(requires !== undefined && { requires }),
       get origin(): BundleOrigin {
         return { kind: 'git', repo, ref, commit: saves.where.commit };
       },
       status: async () => {
-        const may = await this.rights.may(repo, ref, this.tokens(repo)).catch(() => undefined);
+        // Without the user's token, as after a reload that forgot one kept without Remember, or with
+        // one the host refused, the host can't say what the user may do, so the source keeps the
+        // access it had, and asks for the token it needs: to push, while it's read-write, or to read
+        // its private repo. Its saves wait for the token meanwhile
+        const token = this.tokens(repo);
+        let refused = false;
+        const may = token === undefined ? undefined : await this.rights.may(repo, ref, token).catch((error: unknown) => {
+          refused = isRefusal(error);
+          return undefined;
+        });
         if (may !== undefined) {
           found = may ? 'read-write' : 'read-only';
         }
         saves.retry();
         const { error } = saves;
+        const asks = found === 'read-write' || saves.needsToken ? 'push' : hidden === true ? 'read' : undefined;
+        const askToken: SourceTokenAsk | undefined = asks !== undefined && (token === undefined || refused || saves.refused)
+          ? { host: repo.host, to: asks, ...((refused || saves.refused) && { refused: true as const }) }
+          : undefined;
         return {
           writable: found === 'read-write', ...(may !== undefined && { access: found }), lastRead, version: saves.where.commit,
-          ...(found === 'read-write' && { pushesTo: ref }), ...(error !== undefined && { error }),
+          ...(found === 'read-write' && { pushesTo: ref }), ...(error !== undefined && { error }), ...(askToken !== undefined && { askToken }),
         };
       },
       review: async () => {

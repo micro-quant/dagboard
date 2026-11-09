@@ -14,7 +14,7 @@ class TestSelectCell(unittest.TestCase):
         self.assertEqual(result, ['x', 'a'])
 
     def test_selected_rows_per_ticker(self):
-        # (Date, Ticker) index with object-dtype UTC timestamps; MSFT is NaN padding on day 2
+        # (Date, Ticker) index with a UTC DatetimeIndex date level; MSFT is NaN padding on day 2
         rows = selected_rows()
         for position, ticker in [(3, 'AAPL'), (4, 'MSFT'), (5, 'VOD.L')]:
             self.assertEqual(handle(rows, 0, position), ['Close', '2024-09-30T00:00:00+00:00', ticker])

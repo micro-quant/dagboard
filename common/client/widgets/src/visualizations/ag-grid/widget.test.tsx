@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ChartThemeProvider } from "../../shared/chart-theme.ts";
 import { ReportLayoutProvider } from "../../shared/report-layout.ts";
+import { WidgetTitleIdProvider } from "../../shared/widget-title.ts";
 import {
   SelectionResetsProvider,
   ViewStateKeyProvider,
@@ -52,7 +53,8 @@ vi.mock("ag-grid-react", () => ({
     drawn.onDisplayedColumnsChanged = props.onDisplayedColumnsChanged;
     drawn.columnDefs = props.columnDefs;
     drawn.rowData = props.rowData;
-    return null;
+    // The element AG Grid gives the grid's role
+    return <div role="grid" />;
   },
 }));
 
@@ -98,10 +100,12 @@ function draw(
   settings: Partial<TableVizWidgetProps["settings"]> = {},
   onWidgetUpdate = vi.fn(),
   inReport = false,
+  titleId?: string,
 ) {
   act(() =>
     root.render(
       <MantineProvider>
+        <WidgetTitleIdProvider value={titleId}>
         <SelectionResetsProvider value={resets}>
           <ViewStateKeyProvider value="7">
             <ReportLayoutProvider value={inReport}>
@@ -131,6 +135,7 @@ function draw(
             </ReportLayoutProvider>
           </ViewStateKeyProvider>
         </SelectionResetsProvider>
+        </WidgetTitleIdProvider>
       </MantineProvider>,
     ),
   );
@@ -433,5 +438,17 @@ describe("AgGridWidget in print", () => {
     expect(printed().cells[0]).toEqual(["Sales"]);
     expect(printed().cells[1]).toEqual([""]);
     api.destroy();
+  });
+});
+
+describe("the grid's name", () => {
+  const labelledBy = () =>
+    container.querySelector('[role="grid"]')!.getAttribute("aria-labelledby");
+
+  it("is its widget's title, and none when the widget has no title", () => {
+    draw(TABLE, {}, vi.fn(), false, "title-7");
+    expect(labelledBy()).toBe("title-7");
+    draw(TABLE, {}, vi.fn(), false, undefined);
+    expect(labelledBy()).toBeNull();
   });
 });

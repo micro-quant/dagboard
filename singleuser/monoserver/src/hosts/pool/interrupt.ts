@@ -14,7 +14,7 @@ import { INTERRUPT_RUNTIME_WORKER, SIGINT } from '@microquant/contracts/runtime-
 import { RESEND_MILLISECONDS } from './limits.ts';
 
 /** A worker a cancelled brick runs in: its interrupt buffer, or the Interrupt call's, and its client. */
-export interface Interruptible {
+interface Interruptible {
   interrupt: Uint8Array | 'call';
   client: Pick<Client, 'unary'>;
 }

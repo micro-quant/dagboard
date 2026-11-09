@@ -35,7 +35,7 @@ import { checkReadable, EDITION, header, MANIFEST, manifestOf } from './format/v
 export { runtimeKey } from './format/ids.ts';
 export { manifestSearchMetadata, settingsOf } from './format/manifest.ts';
 export { partFile, readPart } from './format/parts.ts';
-export { APPEARANCE, dagboardPath, USER_SETTINGS } from './format/paths.ts';
+export { APPEARANCE, USER_SETTINGS } from './format/paths.ts';
 export type { Bundle, BundleContents, BundleData, BundleDagboard, BundleFunction, BundleHeader, BundlePart, BundleSettings } from './format/types.ts';
 export { bricksOf, widgetTypesOf } from './format/uses.ts';
 export { EDITION, FORMAT_VERSION, MANIFEST } from './format/version.ts';

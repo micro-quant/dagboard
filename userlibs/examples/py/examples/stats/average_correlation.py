@@ -3,7 +3,7 @@ import warnings
 import numpy as np
 import pandas as pd
 
-from examples.stats.series_helpers import column_key, to_wide
+from examples.stats.series_helpers import column_key, still, to_wide
 from examples.utils.frames import empty_timeseries
 
 
@@ -15,8 +15,9 @@ def handle(returns: pd.Series, window: int = 60) -> pd.Series:
 
     Each pair's correlation at a timestamp where both ids have a return is Pearson's over the
     last `window` timestamps where both have one, so a stock's weekends beside a crypto, or a
-    holiday in one market, are skipped; the average is that of every pair with one, each pair
-    once.
+    holiday in one market, are skipped. A window where either id doesn't move, such as a fixed
+    rate's returns, gives that pair no correlation. The average is that of every pair with one,
+    each pair once.
 
     Args:
         returns: a timeseries indexed by (timestamp, id), with two ids or more, such as
@@ -41,9 +42,12 @@ def handle(returns: pd.Series, window: int = 60) -> pd.Series:
     if (full == present.any(axis=1).to_numpy()).all():
         # Every id has a return at the same timestamps: every pair at once
         rows = np.flatnonzero(full)
-        rolling = wide.iloc[rows].rolling(window, min_periods=window).corr()
+        frame = wide.iloc[rows]
+        rolling = frame.rolling(window, min_periods=window).corr()
         upper = np.triu(np.ones((count, count), dtype=bool), 1)
-        values[rows] = rolling.to_numpy().reshape(len(rows), count, count)[:, upper]
+        quiet = still(frame, window).to_numpy()
+        quiet = (quiet[:, :, None] | quiet[:, None, :])[:, upper]
+        values[rows] = np.where(quiet, np.nan, rolling.to_numpy().reshape(len(rows), count, count)[:, upper])
     else:
         # Each pair over the timestamps where both ids have a return, such as a stock beside a crypto
         pair = 0
@@ -53,7 +57,9 @@ def handle(returns: pd.Series, window: int = 60) -> pd.Series:
                 rows = np.flatnonzero(both)
                 if len(rows) >= window:
                     left, right = wide.iloc[rows, first], wide.iloc[rows, second]
-                    values[rows, pair] = left.rolling(window, min_periods=window).corr(right).to_numpy()
+                    correlation = left.rolling(window, min_periods=window).corr(right)
+                    correlation = correlation.where(~still(left, window) & ~still(right, window))
+                    values[rows, pair] = correlation.to_numpy()
                 pair += 1
     with warnings.catch_warnings():
         # A timestamp before the window is full has no pair, so no mean

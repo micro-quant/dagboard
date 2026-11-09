@@ -10,40 +10,27 @@
 // no gateway method or proto (@microquant/contracts/storage), as Bundles' are. Its Changes stream
 // tells the window which bricks and dagboards a sync brought in, or another tab saved, so an open
 // brick's page shows what runs, and an open dagboard what's saved.
+//
+// The class keeps the methods over a folder on the device, and the stream, Share, and the methods
+// for the cloud drives and the git hosts are in storage-service/.
 
-import { hostedRepo } from '@microquant/contracts/bundles';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
-import { FunctionInfoSchema } from '@microquant/contracts/shared/faasd';
-import { BROWSER_NAMESPACE } from '@microquant/contracts/sources';
 import {
-  DRIVE_NAMES, isGitServer, STORAGE_CHANGES, STORAGE_DRIVE_FOLDERS, STORAGE_DRIVE_TOKEN, STORAGE_DRIVES, STORAGE_FOLDER_HISTORY, STORAGE_REPO_TOKEN, STORAGE_SHARE, STORAGE_STATUS,
-  STORAGE_SYNC, STORAGE_USE_BROWSER, STORAGE_USE_DRIVE, STORAGE_USE_FOLDER, STORAGE_USE_REPO, STORAGE_VISIBLE, type DriveFolders, type DriveFoldersRequest,
-  type DriveTokenRequest, type FolderHistoryRequest, type RepoHost, type RepoTokenRequest, type ShareCheck, type ShareRequest, type StorageChanges, type StorageDrive,
+  STORAGE_CHANGES, STORAGE_DRIVE_FOLDERS, STORAGE_DRIVE_TOKEN, STORAGE_FOLDER_HISTORY, STORAGE_REPO_TOKEN, STORAGE_SHARE, STORAGE_STATUS, STORAGE_SYNC,
+  STORAGE_USE_BROWSER, STORAGE_USE_DRIVE, STORAGE_USE_FOLDER, STORAGE_USE_REPO, STORAGE_VISIBLE, type DriveFolders, type DriveFoldersRequest,
+  type DriveTokenRequest, type FolderHistoryRequest, type RepoTokenRequest, type ShareCheck, type ShareRequest, type StorageChanges,
   type StorageStatus, type SyncFolderRequest, type TabVisibility, type UseDriveRequest, type UseFolderRequest, type UseRepoRequest,
 } from '@microquant/contracts/storage';
-import { dgbPath } from '../bundles/repo.ts';
-import { CASELESS, type DriveItem, type Drives } from './drive/index.ts';
+import type { Drives } from './drive/index.ts';
 import type { FolderDriver } from './folder/index.ts';
-import { findFile, type FolderHandle } from './folder/handles.ts';
-import { checkShare } from './folder/share.ts';
-import type { SourcesChange } from '../sources/sources.ts';
-import { isWidgetObject } from '../widgets/sources.ts';
-import type { ObjectChange, ObjectStore } from './object-store.ts';
-import { RepoFolder } from './repo/folder.ts';
+import type { FolderHandle } from './folder/handles.ts';
+import type { ObjectStore } from './object-store.ts';
 import type { Repos } from './repo/repos.ts';
-import { DAGBOARD, PRIVATE_BUCKET } from './service.ts';
-
-/** The sources the user added whose folders sync, which the workspace can't be kept in too, since two syncs would write them. */
-export interface SourceFolders {
-  /** The title of the source whose folder on the device is `folder`, or undefined for none. */
-  folder(folder: FolderHandle): Promise<string | undefined>;
-  /** The title of the source whose folder in a drive is `drive`'s, or undefined for none. */
-  drive(drive: { drive: string; id: string }): Promise<string | undefined>;
-  /** Where the dagboard of the source the user added with the namespace `bucket` lives, for Share's link (Sources.share). */
-  share?(bucket: string, dagboard: string): Promise<ShareCheck>;
-  /** Calls `listener` with each change made to the sources elsewhere (Sources.onChange). Returns the unsubscribe. */
-  onChange?(listener: (change: SourcesChange) => void): () => void;
-}
+import { storageChanges } from './storage-service/changes.ts';
+import { holdDriveToken, listDriveFolders, useDriveFolder } from './storage-service/drives.ts';
+import { holdRepoToken, useRepoBranch } from './storage-service/repos.ts';
+import { shareCheck } from './storage-service/share.ts';
+import { sourceThere, type SourceFolders } from './storage-service/source-folders.ts';
 
 export class StorageService {
   private readonly store: ObjectStore;
@@ -96,77 +83,9 @@ export class StorageService {
     return { [STORAGE_CHANGES]: (_body, { signal }) => this.changes(signal) };
   }
 
-  /**
-   * The workspace's bricks and dagboards that change under the window, and those of the sources
-   * open beside it: those a sync brings in from a folder, and those another tab saves, which the
-   * stores hear, and whether another tab changed the sources themselves, or the installed widget
-   * packages, their sources or the publishers allowed, or a sync stopped for the user's word, or no
-   * longer needs it, until `signal` aborts.
-   * The first answer says it listens, and each other names what was heard since the last.
-   */
-  async *changes(signal: AbortSignal): AsyncGenerator<StorageChanges> {
-    const heard = new Set<string>();
-    const heardDagboards = new Set<string>();
-    let sourcesChanged = false;
-    let widgetsChanged = false;
-    let statusChanged = false;
-    let wake: (() => void) | undefined;
-    const hear = (bucket: string, { type, id }: ObjectChange) => {
-      const kind = type === FunctionInfoSchema.typeName ? heard : type === DAGBOARD ? heardDagboards : undefined;
-      if (kind !== undefined) {
-        kind.add(`${bucket}/${id}`);
-        wake?.();
-      }
-    };
-    const unhear = this.store.onChange((change) => {
-      if (isWidgetObject(change)) {
-        widgetsChanged = true;
-        wake?.();
-      } else {
-        hear(PRIVATE_BUCKET, change);
-      }
-    });
-    const unhearSources = this.sources?.onChange?.((change) => {
-      if ('sources' in change) {
-        sourcesChanged = true;
-        wake?.();
-      } else {
-        hear(change.namespace, change);
-      }
-    });
-    const unhearStatus = this.folder?.onStatus(() => {
-      statusChanged = true;
-      wake?.();
-    });
-    const stop = () => wake?.();
-    signal.addEventListener('abort', stop);
-    try {
-      yield { bricks: [], dagboards: [], listening: true };
-      while (!signal.aborted) {
-        if (heard.size === 0 && heardDagboards.size === 0 && !sourcesChanged && !widgetsChanged && !statusChanged) {
-          await new Promise<void>((resolve) => {
-            wake = resolve;
-          });
-          wake = undefined;
-          continue;
-        }
-        const changes: StorageChanges = {
-          bricks: [...heard], dagboards: [...heardDagboards], ...(sourcesChanged ? { sources: true as const } : {}),
-          ...(widgetsChanged ? { widgets: true as const } : {}), ...(statusChanged ? { status: true as const } : {}),
-        };
-        heard.clear();
-        heardDagboards.clear();
-        sourcesChanged = false;
-        widgetsChanged = false;
-        statusChanged = false;
-        yield changes;
-      }
-    } finally {
-      unhear();
-      unhearSources?.();
-      unhearStatus?.();
-      signal.removeEventListener('abort', stop);
-    }
+  /** The workspace's bricks and dagboards that change under the window, until `signal` aborts (storage-service/changes.ts). */
+  changes(signal: AbortSignal): AsyncGenerator<StorageChanges> {
+    return storageChanges(this.store, this.sources, this.folder, signal);
   }
 
   /** Where the workspace is kept: the driver's status, which never rejects, with the folder's handle. */
@@ -229,72 +148,19 @@ export class StorageService {
     return this.status();
   }
 
-  /**
-   * Where the dagboard lives, for its link: in the browser alone, in a folder, in a folder
-   * that's a git repo's working tree, or in a folder in a cloud drive, which syncs first,
-   * so the check reads it as saved. A folder the app may not read is a folder whose access the
-   * user can give again. A dagboard in a source the user added, by the request's bucket, lives
-   * where the source is, as the source says.
-   */
+  /** Where the dagboard lives, for its link (storage-service/share.ts). */
   async share(request: ShareRequest): Promise<ShareCheck> {
-    const dagboard = request?.dagboard;
-    if (typeof dagboard !== 'string' || dagboard === '') {
-      throw new RpcError(Code.INVALID_ARGUMENT, "Share takes the dagboard's title");
-    }
-    const bucket = request.bucket;
-    if (bucket !== undefined && (typeof bucket !== 'string' || bucket === '')) {
-      throw new RpcError(Code.INVALID_ARGUMENT, "Share's bucket is the dagboard's bucket, or none for the workspace's");
-    }
-    // The workspace's own buckets start with `_`, as no source's namespace can
-    if (bucket !== undefined && bucket !== BROWSER_NAMESPACE && !bucket.startsWith('_')) {
-      if (this.sources?.share === undefined) {
-        throw new RpcError(Code.NOT_FOUND, `No source is called ${bucket}`);
-      }
-      return this.sources.share(bucket, dagboard);
-    }
-    const status = await this.store.status();
-    if (status.location !== 'folder' || this.folder === undefined) {
-      return { where: 'browser' };
-    }
-    const repo = status.repo === undefined ? undefined : await this.folder.chosenRepo();
-    if (repo !== undefined) {
-      const read = status.access === 'granted'
-        ? await this.folder.read(async (folder) => ({
-          saved: (await findFile(folder, dgbPath(dagboard))) !== undefined, commit: folder instanceof RepoFolder ? folder.head : undefined,
-        }))
-        : undefined;
-      const access = read === undefined && status.access === 'granted' ? 'prompt' : status.access;
-      return { where: 'repo', repo, access, ...(read !== undefined && { saved: read.saved }), ...(read?.commit !== undefined && { commit: read.commit }) };
-    }
-    const drive = status.drive === undefined ? undefined : await this.folder.chosenDrive();
-    if (drive !== undefined) {
-      const saved = status.access === 'granted'
-        ? await this.folder.read(async (folder) => (await findFile(folder, dgbPath(dagboard))) !== undefined)
-        : undefined;
-      const access = saved === undefined && status.access === 'granted' ? 'prompt' : status.access;
-      return { where: 'drive', drive: drive.drive, id: drive.id, folder: status.folder, access, ...(saved !== undefined && { saved }) };
-    }
-    const checked = status.access === 'granted' ? await this.folder.read((folder) => checkShare(folder, dagboard)) : undefined;
-    return checked ?? { where: 'folder', folder: status.folder, access: status.access };
+    return shareCheck(this.store, this.folder, this.sources, request);
   }
 
   /** Holds the token the window has for the drive, or forgets the drive's, and a folder in it syncs at once with a new one. */
   driveToken(request: DriveTokenRequest): void {
-    const drives = this.driveList();
-    const drive = driveOf(request, drives);
-    if (request.token !== undefined && (typeof request.token !== 'string' || request.token === '')) {
-      throw new RpcError(Code.INVALID_ARGUMENT, 'DriveToken takes the access token, or none');
-    }
-    drives.setToken(drive, request.token);
+    holdDriveToken(this.driveList(), request);
   }
 
-  /** The folders in the app's own folder in the drive, by name: Google Drive's "dagboard.ai", made the first time, or the app folder. */
+  /** The folders in the app's own folder in the drive, by name (storage-service/drives.ts). */
   async driveFolders(request: DriveFoldersRequest): Promise<DriveFolders> {
-    const drive = driveOf(request, this.driveList());
-    const api = this.driveList().api(drive);
-    const items = await api.children(await api.appFolder());
-    const folders = items.filter((item) => item.kind === 'folder').map(({ id, name }) => ({ drive, id, name }));
-    return { folders: folders.sort((a, b) => a.name.localeCompare(b.name)) };
+    return listDriveFolders(this.driveList(), request);
   }
 
   /**
@@ -303,52 +169,16 @@ export class StorageService {
    * one of that name there already.
    */
   async useDrive(request: UseDriveRequest): Promise<StorageStatus> {
-    const folder = this.folderDriver();
-    const drive = driveOf(request, this.driveList());
-    const api = this.driveList().api(drive);
-    let item: DriveItem;
-    if ('id' in request && typeof request.id === 'string' && request.id !== '') {
-      item = await api.item(request.id);
-    } else if ('name' in request && typeof request.name === 'string' && isName(request.name.trim())) {
-      // The one of that name there already, as the drive compares names, since Google Drive would make a second
-      const name = request.name.trim();
-      const parent = await api.appFolder();
-      const key = (of: string) => (CASELESS[drive] ? of.toLowerCase() : of);
-      const there = (await api.children(parent)).filter((child) => child.kind === 'folder' && key(child.name) === key(name));
-      item = there.sort((a, b) => b.modified - a.modified)[0] ?? (await api.makeFolder(parent, name));
-    } else {
-      throw new RpcError(Code.INVALID_ARGUMENT, 'UseDrive takes the id of a folder in the drive, or the name of a new one, without a slash');
-    }
-    if (item.kind !== 'folder') {
-      throw new RpcError(Code.FAILED_PRECONDITION, `${JSON.stringify(item.name)} isn't a folder`);
-    }
-    const source = await this.sources?.drive({ drive, id: item.id });
-    if (source !== undefined) {
-      throw sourceThere(item.name, source);
-    }
-    await folder.useDrive({ drive, id: item.id, name: item.name });
+    await useDriveFolder(this.folderDriver(), this.driveList(), this.sources, request);
     return this.status();
   }
 
   /**
    * Holds the user's token for the git host, or forgets the host's, and a repo there syncs at once
-   * with a new one. With a path, it's a private source's own token instead, for that repo alone on
-   * GitHub or GitLab, which leaves the host's token and the syncs as they are.
+   * with a new one, or, with a path, a private source's own token (storage-service/repos.ts).
    */
   repoToken(request: RepoTokenRequest): void {
-    const host = hostOf(request, this.repoList());
-    if (request.token !== undefined && (typeof request.token !== 'string' || request.token === '')) {
-      throw new RpcError(Code.INVALID_ARGUMENT, 'RepoToken takes the token, or none');
-    }
-    if (request.path === undefined) {
-      this.repoList().setToken(host, request.token);
-      return;
-    }
-    const repo = typeof request.path === 'string' ? hostedRepo(`https://${host}/${request.path}`) : undefined;
-    if (repo === undefined || repo.host !== host) {
-      throw new RpcError(Code.INVALID_ARGUMENT, "RepoToken takes a source's repo as its path on GitHub or GitLab, <owner>/<name>");
-    }
-    this.repoList().setSourceToken(repo, request.token);
+    holdRepoToken(this.repoList(), request);
   }
 
   /**
@@ -357,30 +187,7 @@ export class StorageService {
    * can't see, or a branch that isn't there, and PERMISSION_DENIED for a repo it can't write.
    */
   async useRepo(request: UseRepoRequest): Promise<StorageStatus> {
-    const folder = this.folderDriver();
-    const repos = this.repoList();
-    const host = hostOf(request, repos);
-    const server = isGitServer(host);
-    const trimmed = typeof request.path === 'string' ? request.path.trim().replace(/^\/+|\/+$/g, '') : '';
-    // A git server's repo is its URL's path, `.git` and all, and GitLab's projects may be in groups within groups
-    const path = server ? trimmed : trimmed.replace(/\.git$/, '');
-    const rule = host === 'github.com' ? /^[\w.-]+\/[\w.-]+$/ : host === 'gitlab.com' ? /^[\w.-]+(\/[\w.-]+)+$/ : /^[\w.~-]+(\/[\w.~-]+)*$/;
-    if (!rule.test(path) || path.split('/').some((part) => part === '.' || part === '..')) {
-      throw new RpcError(Code.INVALID_ARGUMENT, server ? "UseRepo takes the path of the repo's URL on the server" : host === 'gitlab.com' ? 'UseRepo takes the project as <group>/<name>' : 'UseRepo takes the repo as <owner>/<name>');
-    }
-    if (request.branch !== undefined && (typeof request.branch !== 'string' || request.branch.trim() === '')) {
-      throw new RpcError(Code.INVALID_ARGUMENT, 'UseRepo takes a branch, or none for the default branch');
-    }
-    // A git server on the device may ask for no token
-    if (!server && !repos.signedIn(host)) {
-      throw new RpcError(Code.PERMISSION_DENIED, `Give your ${host} token to keep the workspace in a repo there`);
-    }
-    // The user names the server here, which its client may call from now on
-    if (server) {
-      repos.name(host);
-    }
-    const branch = request.branch?.trim() || (await repos.api(host).defaultBranch({ path }));
-    await folder.useRepo({ host, path, branch });
+    await useRepoBranch(this.folderDriver(), this.repoList(), request);
     return this.status();
   }
 
@@ -410,32 +217,3 @@ export class StorageService {
 const isFolder = (value: unknown): value is FolderHandle =>
   typeof value === 'object' && value !== null && (value as { kind?: unknown }).kind === 'directory'
   && typeof (value as { getDirectoryHandle?: unknown }).getDirectoryHandle === 'function';
-
-// The request's drive, which `drives` must reach: the account only where the build offers accounts
-function driveOf(request: { drive?: unknown } | undefined, drives: Drives): StorageDrive {
-  const drive = request?.drive;
-  if (!STORAGE_DRIVES.includes(drive as StorageDrive)) {
-    throw new RpcError(Code.INVALID_ARGUMENT, `The app knows no cloud drive ${JSON.stringify(drive)}`);
-  }
-  if (!drives.has(drive as StorageDrive)) {
-    throw new RpcError(Code.FAILED_PRECONDITION, `This app can't keep the workspace in ${DRIVE_NAMES[drive as StorageDrive]}`);
-  }
-  return drive as StorageDrive;
-}
-
-// The request's git host, which `repos` must reach: GitHub, GitLab or a git server by its URL's origin
-function hostOf(request: { host?: unknown } | undefined, repos: Repos): RepoHost {
-  const host = request?.host;
-  if (host !== 'github.com' && host !== 'gitlab.com' && !isGitServer(host)) {
-    throw new RpcError(Code.INVALID_ARGUMENT, `The app knows no git host ${JSON.stringify(host)}`);
-  }
-  repos.api(host);
-  return host;
-}
-
-// A folder's name, as the drives and the folder's handles take one
-const isName = (name: string): boolean => name !== '' && name !== '.' && name !== '..' && !/[/\\]/.test(name);
-
-// The refusal of a folder that a source syncs already
-const sourceThere = (name: string, source: string): RpcError =>
-  new RpcError(Code.INVALID_ARGUMENT, `${name} is the source ${source} already, so the workspace can't be kept there too: remove the source first`);

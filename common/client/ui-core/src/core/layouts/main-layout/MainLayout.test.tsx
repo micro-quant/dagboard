@@ -34,6 +34,7 @@ import { navigated } from '../../router-testing.ts';
 import type { Scope } from '../../tenant/scope.ts';
 import { TenantProvider } from '../../tenant/TenantProvider.tsx';
 import { fromUserSettings } from '../../user-settings/hooks/converters/user-settings-converter.ts';
+import { openSettings } from '../../user-settings/openSettings.ts';
 import { queryClient } from '../../utils/queryClient.tsx';
 import {
   loadDrawers,
@@ -505,6 +506,25 @@ describe("a left drawer with a rail, as the app's sidebar", () => {
       state: 'open',
     });
   });
+
+  it('puts its sheet away on a phone once it opens a dialog, as Settings, so the dialogs that Settings hands over to show over the page', async () => {
+    screen(true);
+    await renderLayout(RAIL_PAGE);
+    await act(async () => useLeftDrawer.getState().open());
+    expect(left().getAttribute('data-sheet')).toBe('true');
+
+    act(() => openSettings('sources'));
+    expect(useLeftDrawer.getState().sheet).toBe(false);
+    // Settings hands over to Add a source, which a sheet opened since doesn't cover either
+    await act(async () => useLeftDrawer.getState().open());
+    act(() =>
+      useOverlayStore
+        .getState()
+        .setActiveOverlay({ type: 'addWorkspaceSource' })
+    );
+    expect(useLeftDrawer.getState().sheet).toBe(false);
+    act(() => useOverlayStore.getState().setActiveOverlay(null));
+  });
 });
 
 describe("a brick's page's top bar", () => {
@@ -636,13 +656,13 @@ describe("a brick's page's top bar", () => {
     );
     // Beside the name, before the buttons
     expect(buttons(bar())[0]).toBe('Add to favorites');
-    expect(star().getAttribute('aria-pressed')).toBe('false');
+    expect(star().hasAttribute('aria-pressed')).toBe(false);
 
     await act(async () => star().click());
     await vi.waitFor(() =>
       expect(star().getAttribute('aria-label')).toBe('Remove from favorites')
     );
-    expect(star().getAttribute('aria-pressed')).toBe('true');
+    expect(star().hasAttribute('aria-pressed')).toBe(false);
     expect(stored.siteAppearance?.styles).toEqual(
       expect.objectContaining({
         favoriteBricks: ['_private/plus21', '_private/times21'],
@@ -1115,6 +1135,28 @@ describe.each([
         expect(drag.defaultPrevented).toBe(true);
         swipe(80 * outwards, 10);
         expect(sheet()).toBe(false);
+      });
+
+      it('keeps the page and the header under it inert while it is open, so the focus stays in it, and gives them back as it closes', async () => {
+        screen(true);
+        await renderLayout(SIDEBAR_PAGE);
+        // React sets the attribute, which jsdom keeps without the property
+        const inert = (selector: string) =>
+          document.querySelector(selector)!.hasAttribute('inert');
+        const page = () => inert('.mantine-AppShell-main');
+        const header = () => inert('.mantine-AppShell-header');
+        expect(page()).toBe(false);
+        expect(header()).toBe(false);
+
+        await open();
+        expect(page()).toBe(true);
+        expect(header()).toBe(true);
+        expect(drawer().inert).toBe(false);
+
+        key(drawer(), { key: 'Escape' });
+        expect(sheet()).toBe(false);
+        expect(page()).toBe(false);
+        expect(header()).toBe(false);
       });
 
       it('is the only sheet: opening it closes the other side', async () => {

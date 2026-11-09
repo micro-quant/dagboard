@@ -2,8 +2,12 @@
 type, with no null mask. The MultiMapType's container says which a brick gets: a dict, an
 OrderedDict, a dict of lists, or the pairs in their order."""
 
+from __future__ import annotations
+
 import collections
 import math
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any
 
 import type_system_pb2 as tspb
 import wire_types_pb2 as wtpb
@@ -17,7 +21,12 @@ from bridge_core.encoding.scalar_types import (
     read_scalar_type,
     tsobj_scalar_type,
 )
-from bridge_core.encoding.scalars import decode_bytes, decode_timestamp, encode_bytes, encode_timestamp
+from bridge_core.encoding.scalars import (
+    decode_bytes,
+    decode_timestamp,
+    encode_bytes,
+    encode_timestamp,
+)
 
 # The field of a MultiMap that holds each scalar type's values
 MULTIMAP_FIELDS = {
@@ -31,7 +40,8 @@ MULTIMAP_FIELDS = {
 _NO_KEY = object()
 
 
-def is_ordered_multimap(obj):
+def is_ordered_multimap(obj: Any) -> bool:
+    """Whether obj is a non-empty list or tuple of (name, value) pairs whose names are text."""
     if not isinstance(obj, (list, tuple)):
         return False
     if len(obj) == 0:
@@ -46,7 +56,8 @@ def is_ordered_multimap(obj):
     return True
 
 
-def flatten(items):
+def flatten(items: Iterable[Any]) -> list[Any]:
+    """The items, with each list among them, at any depth, replaced by its own items."""
     out = []
     for item in items:
         if isinstance(item, list):
@@ -59,7 +70,9 @@ def flatten(items):
 # Encoding
 
 
-def encode_multimap(obj, value_type=None):
+def encode_multimap(
+    obj: Mapping[str, Any] | Sequence[tuple[str, Any]], value_type: int | None = None
+) -> tuple[wtpb.Value, tspb.DataType]:
     """value_type: the scalar type the brick declares the values, if any. A FLOAT one sends
     ints, and the None that a float can hold as NaN, as floats."""
     if len(obj) == 0 and isinstance(obj, dict):
@@ -76,7 +89,9 @@ def encode_multimap(obj, value_type=None):
     return v, dt
 
 
-def multimap_entries(obj):
+def multimap_entries(
+    obj: Mapping[str, Any] | Sequence[tuple[str, Any]],
+) -> tuple[int, Iterable[Any], Iterable[tuple[str, Any]]]:
     """The container type of a dict, or of a list of (name, value) pairs, with its values and
     its (name, value) items, a dict of lists' with a pair for each value of a list"""
     if isinstance(obj, collections.OrderedDict):
@@ -99,19 +114,19 @@ def multimap_entries(obj):
     raise CannotConvertObject(obj)
 
 
-def check_text_keys(obj):
+def check_text_keys(obj: Mapping[Any, Any]) -> None:
     """Raises CannotConvertObject when a key of the dict obj isn't text"""
     # Each key goes as a name, which is text: an int key, as a dict from groupby().to_dict()
     # has, would otherwise fail in protobuf with no word of which key or why
     key = next((k for k in obj if not isinstance(k, str)), _NO_KEY)
     if key is not _NO_KEY:
         raise CannotConvertObject(
-            "a dict whose keys aren't all text, such as %r, of type %s: make each key "
-            "text, such as str(key)" % (key, type(key).__name__)
+            f"a dict whose keys aren't all text, such as {key!r}, of type {type(key).__name__}: make each key "
+            "text, such as str(key)"
         )
 
 
-def multimap_values_type(obj, values, value_type=None):
+def multimap_values_type(obj: Any, values: list[Any], value_type: int | None = None) -> int:
     """The scalar type of the dict obj's values, which the wire can send without a null mask:
     FLOAT for ints, or only None, when value_type, the type declared, is FLOAT"""
     st = infer_array_type(values)
@@ -124,18 +139,23 @@ def multimap_values_type(obj, values, value_type=None):
         # As a list of mixed types fails, instead of sending no value
         what = "only None" if len(nulls) == len(values) else "values of mixed types"
         raise CannotConvertObject(
-            "a dict of %s, which has no one type to send: %s" % (what, obj)
+            f"a dict of {what}, which has no one type to send: {obj}"
         )
-    if st != tspb.ScalarType.FLOAT and any(is_missing(v, st) for v in values):
-        # A dict's values have no null mask, so a missing one would arrive as 0 or ''
+    if (
+        st != tspb.ScalarType.FLOAT
+        and not is_timestamp(st)
+        and any(is_missing(v, st) for v in values)
+    ):
+        # A dict's values have no null mask, so a missing one would arrive as 0 or ''. A missing
+        # date goes with no value, which reads back as missing (named_values)
         raise CannotConvertObject(
-            "a dict of %s values with None or NaN among them, which only a dict of "
-            "floats can hold: %s" % (tspb.ScalarType.Name(st).lower(), obj)
+            f"a dict of {tspb.ScalarType.Name(st).lower()} values with None or NaN among them, which only a dict of "
+            f"floats can hold: {obj}"
         )
     return st
 
 
-def named_values(st, items):
+def named_values(st: int, items: Iterable[tuple[str, Any]]) -> wtpb.MultiMap | None:
     """The MultiMap of (name, value) items of the scalar type st, or None for a type it can't
     hold"""
     if st == tspb.ScalarType.FLOAT:
@@ -170,10 +190,14 @@ def named_values(st, items):
             )
         )
     if is_timestamp(st):
+        # A missing date goes with no value, as the client sends a map's row whose date is left
+        # empty, which decode_multimap and the client read as missing
         return wtpb.MultiMap(
             timestamps=wtpb.NamedTimestampArray(
                 items=[
-                    wtpb.NamedTimestampArray.NamedTimestamp(
+                    wtpb.NamedTimestampArray.NamedTimestamp(name=k)
+                    if is_missing(v, st)
+                    else wtpb.NamedTimestampArray.NamedTimestamp(
                         name=k, value=encode_timestamp(v)
                     )
                     for k, v in items
@@ -192,7 +216,9 @@ def named_values(st, items):
     return None
 
 
-def encode_empty_multimap(obj, value_type=None):
+def encode_empty_multimap(
+    obj: Mapping[str, Any], value_type: int | None = None
+) -> tuple[wtpb.Value, tspb.DataType]:
     """An empty dict as an empty map of the values the brick declares, or of strings, so that the
     next brick gets an empty dict rather than no value at all"""
     st = value_type or tspb.ScalarType.STRING
@@ -210,7 +236,7 @@ def encode_empty_multimap(obj, value_type=None):
 # Decoding
 
 
-def declared_multimap_type(data_type):
+def declared_multimap_type(data_type: tspb.DataType) -> tspb.MultiMapType:
     """The MultiMapType to read a MultiMap as, for an input declared data_type"""
     if (
         data_type.WhichOneof("union") == "series"
@@ -225,7 +251,9 @@ def declared_multimap_type(data_type):
     return data_type.multimap
 
 
-def decode_multimap(mm, multimap_type):
+def decode_multimap(mm: wtpb.MultiMap, multimap_type: tspb.MultiMapType) -> Any:
+    """Decodes a MultiMap as the container its type names: a dict, an OrderedDict, a dict of
+    lists, or a list of (name, value) pairs."""
     ct = multimap_type.container
     st = multimap_type.values
     # A plain dict declares no value type, so take the wire's, as decode_array does
@@ -248,7 +276,12 @@ def decode_multimap(mm, multimap_type):
     elif st == tspb.ScalarType.BOOL:
         pairs = ((x.name, x.value) for x in mm.bools.items)
     elif is_timestamp(st):
-        pairs = ((x.name, decode_timestamp(x.value, st)) for x in mm.timestamps.items)
+        # A date with no value, as the client sends a map's row whose date is left empty, is
+        # None, as a missing date of a list is, rather than the unset Timestamp's 1970-01-01
+        pairs = (
+            (x.name, decode_timestamp(x.value, st) if x.HasField("value") else None)
+            for x in mm.timestamps.items
+        )
     elif st == tspb.ScalarType.BYTES:
         pairs = ((x.name, decode_bytes(x.value, st)) for x in mm.bytes.items)
     if pairs is not None:
@@ -268,7 +301,7 @@ def decode_multimap(mm, multimap_type):
     raise NotImplementedError()
 
 
-def group_pairs(pairs, ordered=False):
+def group_pairs(pairs: Iterable[tuple[str, Any]], ordered: bool = False) -> dict[str, list[Any]]:
     """The values of each name of (name, value) pairs as a list, by the names' first places"""
     mmap = collections.OrderedDict() if ordered else {}
     for k, v in pairs:

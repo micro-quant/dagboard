@@ -11,6 +11,7 @@ import { t } from '@microquant/model/core/i18n/locale';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
 import { useBackend } from '../../../../core/backend/BackendProvider.tsx';
+import { useBusyFocus } from '../../../../core/hooks/useBusyFocus.ts';
 import { isSubmitEnter } from '../../../../core/utils/keyboard.ts';
 import {
   useAllowedPublishers,
@@ -52,6 +53,9 @@ export function InstallFromNpm() {
     installChecked,
   } = useInstallFromNpm({ sources, kinds, checks });
   const added = from !== undefined;
+  const busy = checks ? checking : installing;
+  // Where the check or the install fails, Install takes back the focus
+  const installRef = useBusyFocus(busy);
 
   return (
     <Input.Wrapper
@@ -91,7 +95,8 @@ export function InstallFromNpm() {
           size="xs"
           fw={400}
           leftSection={<CustomIconWrapper icon="tabler:brand-npm" size="sm" />}
-          loading={checks ? checking : installing}
+          ref={installRef}
+          loading={busy}
           disabled={
             !added ||
             spec.trim() === '' ||

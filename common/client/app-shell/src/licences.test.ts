@@ -1,7 +1,7 @@
 // licenses.txt as the Licences page reads it: its groups under their headings, with their
 // own lines, and their entries, whose header holds the name and fields and whose text follows, even
-// when a licence's text has a rule of its own; the search over them; and the charting libraries
-// among them, which the page credits.
+// when a licence's text has a rule of its own, and the text that entries listed together share;
+// the search over them; and the charting libraries among them, which the page credits.
 import { describe, expect, it } from 'vitest';
 import { chartingCredits, entryMatches, parseLicences } from './licences.ts';
 
@@ -70,6 +70,21 @@ describe("the licences' file", () => {
   it("keeps a rule that opens no header in its licence's text", () => {
     const [npm] = parseLicences(TEXT).groups;
     expect(npm!.entries[1]!.text).toBe(`Permission to use, copy, modify, and/or distribute this software.\n${RULE}\nA rule of its own, inside the text, which opens nothing.`);
+  });
+
+  it('gives each entry of a shared text, whose headers come one after the other, that text', () => {
+    const shared = [
+      ...heading('npm packages'),
+      ...[RULE, '@mantine/core 8.3.0', 'License: MIT', RULE, '@mantine/hooks 8.3.0', 'License: MIT', RULE, 'MIT License', '', 'Copyright (c) 2021 Vitaly Rtishchev', ''],
+      ...[RULE, 'zustand 5.0.3', 'License: MIT', RULE, 'MIT License', RULE, 'Not a package', 'License: none', RULE, ''],
+    ].join('\n');
+    expect(parseLicences(shared).groups[0]!.entries).toEqual([
+      { title: '@mantine/core 8.3.0', fields: ['License: MIT'], text: 'MIT License\n\nCopyright (c) 2021 Vitaly Rtishchev' },
+      { title: '@mantine/hooks 8.3.0', fields: ['License: MIT'], text: 'MIT License\n\nCopyright (c) 2021 Vitaly Rtishchev' },
+      // A header after a text is an entry of its own
+      { title: 'zustand 5.0.3', fields: ['License: MIT'], text: 'MIT License' },
+      { title: 'Not a package', fields: ['License: none'], text: '' },
+    ]);
   });
 
   it("keeps a group's own lines, before its first entry, as its intro", () => {

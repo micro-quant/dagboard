@@ -1,18 +1,29 @@
 import type { ReactNode } from 'react';
 import { t } from '@microquant/model/core/i18n/locale';
 import { Box, useComputedColorScheme, useMantineTheme } from '@mantine/core';
-import { Editor, type BeforeMount } from '@monaco-editor/react';
+import { Editor, type BeforeMount, type OnMount } from '@monaco-editor/react';
+
+import { remStringToPxNumber } from '../utils/common-theme-helpers-util.ts';
 
 export const CustomMonacoInput = ({
   language,
   label,
   value,
   onChange,
+  ariaLabel,
+  onMount,
 }: {
   language: string;
   label: string | ReactNode;
   value: string;
   onChange: (value: string | undefined) => void;
+  /**
+   * The name a screen reader says as the editor takes the focus. Tab indents in it, so the name
+   * should say which key lets Tab leave it: Monaco's own is just "Editor content".
+   */
+  ariaLabel?: string;
+  /** Called with the editor and Monaco once the editor has mounted. */
+  onMount?: OnMount;
 }) => {
   // ** global state ** //
   const theme = useMantineTheme();
@@ -56,8 +67,12 @@ export const CustomMonacoInput = ({
         value={value}
         onChange={onChange}
         beforeMount={beforeMount}
+        onMount={onMount}
         theme={colorScheme === 'dark' ? 'mq-dark' : 'mq-light'}
         loading={t('Loading')}
+        // In pixels, as Monaco takes it, from the page's text size, so that it grows with the
+        // browser's text size as the label does
+        options={{ ariaLabel, fontSize: remStringToPxNumber(theme.fontSizes.sm) }}
       />
     </>
   );

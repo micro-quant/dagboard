@@ -264,6 +264,8 @@ if time.timezone or time.altzone:
     throw new RpcError(Code.INTERNAL, `could not start Pyodide: ${messageOf(err)}`);
   }
   const py = loaded;
+  // The interrupt buffer Python reads, once Start, or the Start that claims a prestart, gives it
+  let interrupts = request.interrupt;
   const failed = (): boolean => hasFailed(py) || broken();
   const unlessFailed = async <T>(answer: () => Promise<T> | T): Promise<T> => {
     if (failed()) {
@@ -283,28 +285,47 @@ if time.timezone or time.altzone:
     // A library's modules can be read only once its package is loaded, and they may import more:
     // ask again while that loads something. The module refuses an import outside the environment.
     let previous: string | undefined;
-    for (let round = 0; round < MAX_ROUNDS; round++) {
-      const code = settle(host.imports(method, body)) as string | undefined;
-      if (!code || code === previous) {
-        break;
+    // Python reads no interrupt while packages load: Pyodide unpacks each in Python, and a
+    // KeyboardInterrupt there would leave it half written, such as a library of scipy's cut short,
+    // which no later load of it in this worker mends. A SIGINT written meanwhile stays in the
+    // buffer, and stops the brick once Python reads it again, when the call is answered.
+    let held = false;
+    try {
+      for (let round = 0; round < MAX_ROUNDS; round++) {
+        const code = settle(host.imports(method, body)) as string | undefined;
+        if (!code || code === previous) {
+          break;
+        }
+        previous = code;
+        if (!held && interrupts !== undefined) {
+          // Pyodide stops reading the buffer given undefined, which its type leaves out
+          py.setInterruptBuffer(undefined as never);
+          held = true;
+        }
+        const loaded = Object.keys(py.loadedPackages).length;
+        const errors: string[] = [];
+        step(`loading the packages that ${method} imports`);
+        await py.loadPackagesFromImports(code, { messageCallback: () => {}, errorCallback: (e) => errors.push(e) });
+        step(`answering ${method}`);
+        if (errors.length > 0) {
+          throw new RpcError(Code.INTERNAL, `could not load the packages the brick imports: ${errors.join('; ')}`);
+        }
+        if (Object.keys(py.loadedPackages).length === loaded) {
+          break;
+        }
       }
-      previous = code;
-      const loaded = Object.keys(py.loadedPackages).length;
-      const errors: string[] = [];
-      step(`loading the packages that ${method} imports`);
-      await py.loadPackagesFromImports(code, { messageCallback: () => {}, errorCallback: (e) => errors.push(e) });
-      step(`answering ${method}`);
-      if (errors.length > 0) {
-        throw new RpcError(Code.INTERNAL, `could not load the packages the brick imports: ${errors.join('; ')}`);
-      }
-      if (Object.keys(py.loadedPackages).length === loaded) {
-        break;
+    } finally {
+      if (held && interrupts !== undefined) {
+        py.setInterruptBuffer(interrupts);
       }
     }
     return settle(host.answer(method, body)) as Uint8Array;
   };
   return {
-    interrupt: (buffer) => py.setInterruptBuffer(buffer),
+    interrupt: (buffer) => {
+      interrupts = buffer;
+      py.setInterruptBuffer(buffer);
+    },
     brick: (method, body) => unlessFailed(() => brick(method, body)),
     code: (method, { name, data, steps, member, ranges }) => unlessFailed(() => settle(host.code(method, name, data, steps, member, ranges)) as string),
     put: ({ files, remove = [] }) => unlessFailed(() => {

@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from examples.stats.series_helpers import column_key, single_series, to_wide, with_key
+from examples.stats.series_helpers import column_key, single_series, still, to_wide, with_key
 
 
 def handle(dependent: pd.Series, regressors: pd.Series, window:int=14) -> pd.Series:
@@ -35,7 +35,8 @@ def handle(dependent: pd.Series, regressors: pd.Series, window:int=14) -> pd.Ser
         pair = pd.concat([y.rename('y'), wide[column].rename('x')], axis=1, join='inner').dropna()
         rolling_var = pair['x'].rolling(window).var()
         rolling_cov = pair['y'].rolling(window).cov(pair['x'])
-        beta = (rolling_cov / rolling_var).replace([np.inf, -np.inf], np.nan).dropna()
+        beta = (rolling_cov / rolling_var).where(~still(pair['x'], window))
+        beta = beta.replace([np.inf, -np.inf], np.nan).dropna()
         pieces.append(pd.Series(
             beta.to_numpy(), index=with_key(beta.index, column_key(column), regressors.index.names)))
     if not pieces or all(piece.empty for piece in pieces):

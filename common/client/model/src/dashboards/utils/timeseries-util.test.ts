@@ -20,6 +20,9 @@ import {
 
 // Protobuf JSON sends NaN floats as the string 'NaN', and the wire decoder keeps it
 const WIRE_NAN = 'NaN' as unknown as number;
+// and the infinities as the strings 'Infinity' and '-Infinity'
+const WIRE_INFINITY = 'Infinity' as unknown as number;
+const WIRE_MINUS_INFINITY = '-Infinity' as unknown as number;
 // The reader gives null for an element the wire's null mask marks
 const MISSING = null as unknown as number;
 const NO_ID = null as unknown as string;
@@ -400,6 +403,46 @@ describe('a fan chart', () => {
     const years = [1969, 1970, 1971].map((year) => Date.UTC(year, 0, 1));
     expect(timesOf(fan(years))).toEqual([years, years]);
   });
+
+  test('has no series for a series with no rows, but names a pattern that rows miss', () => {
+    expect(fan([])).toEqual([]);
+    expect(() =>
+      seriesToTimeseriesWithSymbolMappedChartData(
+        timeseries([[T0, 'X.close', 1]]),
+        fanMapping,
+        valueByFieldByTimestampBySymbolToMultipleSeriesData
+      )
+    ).toThrow(RenderingError);
+  });
+});
+
+describe('a regression', () => {
+  const y = timeseries([
+    [T0, 'Y', 1],
+    [T1, 'Y', 2],
+  ]);
+  const x = timeseries([
+    [T0, 'X', 10],
+    [T1, 'X', 20],
+  ]);
+
+  test('has no scatters when Y or X has no rows, or no values', () => {
+    const missing = timeseries([
+      [T0, 'Y', MISSING],
+      [T1, 'Y', WIRE_NAN],
+    ]);
+    expect(seriesToRegressionData(timeseries([]), x)).toEqual([]);
+    expect(seriesToRegressionData(missing, x)).toEqual([]);
+    expect(seriesToRegressionData(y, timeseries([]))).toEqual([]);
+  });
+
+  test('still refuses a Y with several ids', () => {
+    const twoIds = timeseries([
+      [T0, 'Y', 1],
+      [T0, 'Z', 2],
+    ]);
+    expect(() => seriesToRegressionData(twoIds, x)).toThrow(/exactly one symbol/);
+  });
 });
 
 describe("a chart's Id Regex and Legend Format", () => {
@@ -671,5 +714,119 @@ describe('timeSeriesToLargeHeatmapData', () => {
       { x: T1 - 3600_000, y: 0, value: 1 },
       { x: T0 - 3600_000, y: 1, value: 2 },
     ]);
+  });
+});
+
+// No axis or color scale can place NaN or an infinity: one would leave a chart's scale without a
+// range, so each chart leaves such a value out, as it does a missing one
+describe('NaN and infinite values', () => {
+  const T3 = Date.UTC(2024, 0, 4);
+
+  test("leave out a line's points, whether numbers or as the wire holds them", () => {
+    const series = timeseries([
+      [T0, 'A', 1],
+      [T1, 'A', WIRE_INFINITY],
+      [T2, 'A', -Infinity],
+      [T3, 'A', 4],
+    ]);
+    expect(seriesToTimeseriesChartData(series)[0]!.data).toEqual([
+      [T0, 1],
+      [T3, 4],
+    ]);
+  });
+
+  test('leave out a candle with an infinite open, high, low or close', () => {
+    const series = timeseries([
+      [T0, 'A.open', 10],
+      [T0, 'A.high', WIRE_INFINITY],
+      [T0, 'A.low', 9],
+      [T0, 'A.close', 10.5],
+      [T1, 'A.open', 10.5],
+      [T1, 'A.high', 11],
+      [T1, 'A.low', 10],
+      [T1, 'A.close', 10.8],
+    ]);
+    expect(
+      seriesToTimeseriesWithSymbolMappedChartData(
+        series,
+        idColMapping,
+        valueByFieldByTimestampBySymbolToOHLCData
+      )
+    ).toEqual([{ name: 'A', data: [[T1, 10.5, 11, 10, 10.8]] }]);
+  });
+
+  test('leave out a regression point', () => {
+    const y = timeseries([
+      [T0, 'Y', 1],
+      [T1, 'Y', WIRE_MINUS_INFINITY],
+    ]);
+    const x = timeseries([
+      [T0, 'X', 10],
+      [T1, 'X', 20],
+    ]);
+    expect(seriesToRegressionData(y, x)).toEqual([
+      { name: 'X/Y', data: [[10, 1]] },
+    ]);
+  });
+
+  test("are gaps in a fan's line and bands", () => {
+    const series = timeseries([
+      [T0, 'X.main', 1],
+      [T0, 'X.up', 2],
+      [T0, 'X.down', 0],
+      [T1, 'X.main', WIRE_INFINITY],
+      [T1, 'X.up', 3],
+      [T1, 'X.down', WIRE_NAN],
+      [T2, 'X.main', 3],
+      [T2, 'X.up', WIRE_INFINITY],
+      [T2, 'X.down', 2],
+    ]);
+    expect(
+      seriesToTimeseriesWithSymbolMappedChartData(
+        series,
+        {
+          groupRegExp: DEFAULT_TIMESERIES_ID_COL_REGEXP,
+          main: 'main',
+          up: 'up',
+          down: 'down',
+        },
+        valueByFieldByTimestampBySymbolToMultipleSeriesData
+      ).map(({ data }) => data)
+    ).toEqual([
+      [
+        [T0, 1],
+        [T1, null],
+        [T2, 3],
+      ],
+      [
+        [T0, 2, 0],
+        [T1, 3, null],
+        [T2, null, 2],
+      ],
+    ]);
+  });
+
+  test('give a heatmap no cell, rather than an error, nor a time of day of their own', () => {
+    const { data, categories } = timeSeriesToLargeHeatmapData(
+      timeseries([
+        [Date.UTC(2024, 0, 1, 9), 'A.v', 1],
+        [Date.UTC(2024, 0, 1, 10), 'A.v', WIRE_NAN],
+        [Date.UTC(2024, 0, 1, 11), 'A.v', WIRE_INFINITY],
+        [Date.UTC(2024, 0, 1, 12), 'A.v', NaN],
+      ]),
+      '^(?<symbol>[^.]*)(\\.(?<field>.*))?$',
+      (timestamp) => ({ day: 0, time: `${timestamp.getUTCHours()}:00` })
+    );
+    expect(categories).toEqual(['9:00']);
+    expect(data).toEqual([{ x: 0, y: 0, value: 1 }]);
+  });
+
+  test('still make a value that is not a number an error in a heatmap', () => {
+    expect(() =>
+      timeSeriesToLargeHeatmapData(
+        timeseries([[T0, 'A.v', 'high' as unknown as number]]),
+        '^(?<symbol>[^.]*)(\\.(?<field>.*))?$'
+      )
+    ).toThrow(RenderingError);
   });
 });

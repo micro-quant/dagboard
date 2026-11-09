@@ -16,7 +16,7 @@ import {
   type AdditionalNodeProps,
   type BoxData,
 } from '../../graph-model.ts';
-import { boxKindOf, kindColor } from '../../RuntimeBox.tsx';
+import { boxKindOf, kindColor } from '../../box-kind.ts';
 import { wireStateOf } from '../../wire-state.ts';
 import type { BoxMeasure, ViewBox, ViewWire } from '../view-types.ts';
 import { wireId, wireLabel } from '../wires.ts';

@@ -5,7 +5,7 @@
 import { packedPin, type PackedCommit, type PinnedCommit } from '@microquant/contracts/repo-layout';
 import { sha256 } from '../../../../bundles/files.ts';
 import {
-  INIT, LOCK, metadataBrick, metadataFile, metadataPath, PINNED_PACK, PYPROJECT, pyprojectText, README, readLock, readmeText, withLibraryName, type ReadmeContents,
+  FORKS_PACK, INIT, LOCK, metadataBrick, metadataFile, metadataPath, PINNED_PACK, PYPROJECT, pyprojectText, README, readLock, readmeText, withLibraryName, type ReadmeContents,
 } from '../../../../bundles/repo.ts';
 import { sameBytes } from '../../../../bytes.ts';
 import { findFile, listFiles, writeFile } from '../../handles.ts';
@@ -16,12 +16,16 @@ import { deepestFirst } from './outgoing.ts';
 import { unchangedSince } from './recorded.ts';
 
 export abstract class SyncDeriver extends SyncPlanner {
-  // Whether the folder's pack carried a commit that the workspace refused
-  private refusedPins = false;
+  // The pack the folder's lock's trees came from, when the workspace refused a commit it carried
+  private refusedPack: string | undefined;
 
-  // The git libraries' commits the folder's lock pins with their trees, which the workspace keeps
-  // from the folder's pack where it doesn't keep them yet, each object checked against its SHA-1.
-  // A commit refused is skipped, and the pack the sync writes then leaves it out.
+  // The git libraries' commits the folder's lock pins, which the workspace keeps where it doesn't
+  // keep them yet, each with a pin the user trusts: the user's own commits, with their trees, from
+  // the folder's pack, each object checked against its SHA-1, and a repo's commit by its pin
+  // alone, which a dagboard that opens it fetches from its repo. A folder an earlier release kept
+  // carries every commit, the repos' too, in PINNED_PACK, which this reads, once, before FORKS_PACK,
+  // as that release wrote it last, and writePinned removes. A commit refused is skipped, and the pack
+  // the sync writes then leaves it out.
   protected async keepPinned(): Promise<void> {
     const { pinned } = this.o.repo;
     let commits: PinnedCommit[] = [];
@@ -30,62 +34,79 @@ export abstract class SyncDeriver extends SyncPlanner {
     } catch {
       // readFolder skipped the lock
     }
-    const carried = commits.filter((pin): pin is PinnedCommit & { tree: string } => pin.tree !== undefined);
-    if (pinned === undefined || carried.length === 0) {
+    if (pinned === undefined || commits.length === 0) {
       return;
     }
-    const refused = await pinned.keep(carried, async () => {
-      const file = await findFile(this.o.folder, PINNED_PACK);
-      return file && (await this.bytes(file));
+    let read: string | undefined;
+    const refused = await pinned.keep(commits, async () => {
+      for (const path of [PINNED_PACK, FORKS_PACK]) {
+        const file = await findFile(this.o.folder, path);
+        const pack = file && (await this.bytes(file));
+        if (pack !== undefined) {
+          read = path;
+          return { pack, path };
+        }
+      }
+      return undefined;
     });
-    this.refusedPins = refused.size > 0;
+    this.refusedPack = refused.size > 0 ? (read ?? FORKS_PACK) : undefined;
   }
 
-  // The pack of the git objects the workspace keeps of the commits the lock pins, and only those,
-  // written when it changes and removed once it carries none, as the workspace's pins are dropped:
-  // the lock's commits, each it carries with its tree. The device records the pack's
+  // The pack of the git objects the workspace keeps of the user's own commits that the lock pins,
+  // back to the repo's commit each starts on, and only those, written when it changes and removed
+  // once it carries none, as the workspace's pins are dropped. The repos' commits stay out of the
+  // folder: their pins in the lock have no tree, and each browser fetches them from their repos.
+  // An earlier release's PINNED_PACK, which keepPinned read, goes. The device records the pack's
   // state, so a folder in a drive isn't read again while it's unchanged.
   protected async writePinned(commits: readonly PinnedCommit[]): Promise<PinnedCommit[]> {
     const { pinned } = this.o.repo;
     if (pinned === undefined) {
       return [...commits];
     }
-    const { pack, packed } = commits.length === 0 ? { pack: undefined, packed: new Map<string, PackedCommit>() } : await pinned.pack(commits.map(({ commit }) => commit));
-    const file = await findFile(this.o.folder, PINNED_PACK);
+    await this.removePack(PINNED_PACK);
+    const forks = commits.filter(({ local }) => local === true).map(({ commit }) => commit);
+    const { pack, packed } = forks.length === 0 ? { pack: undefined, packed: new Map<string, PackedCommit>() } : await pinned.pack(forks);
+    const file = await findFile(this.o.folder, FORKS_PACK);
     const blob = file && (await this.stat(file));
-    const last = this.base.get(PINNED_PACK);
+    const last = this.base.get(FORKS_PACK);
     if (packed.size > 0 && pack !== undefined) {
       const hash = await sha256(pack);
       const found = blob === undefined ? undefined
         : unchangedSince(last, blob) ? last.hash : await sha256(new Uint8Array(await blob.arrayBuffer()));
       if (found !== hash) {
-        await this.derive(PINNED_PACK, pack);
+        await this.derive(FORKS_PACK, pack);
       }
-      const written = this.report.written.includes(PINNED_PACK) ? await findFile(this.o.folder, PINNED_PACK) : file;
+      const written = this.report.written.includes(FORKS_PACK) ? await findFile(this.o.folder, FORKS_PACK) : file;
       const now = written && (await this.stat(written));
-      if (now !== undefined && (found === hash || this.report.written.includes(PINNED_PACK)) && !(last?.hash === hash && unchangedSince(last, now))) {
-        await this.record([this.state(PINNED_PACK, hash, now)]);
+      if (now !== undefined && (found === hash || this.report.written.includes(FORKS_PACK)) && !(last?.hash === hash && unchangedSince(last, now))) {
+        await this.record([this.state(FORKS_PACK, hash, now)]);
       }
     } else {
-      if (file !== undefined && blob !== undefined) {
-        this.check();
-        try {
-          await file.parent.removeEntry(file.handle.name);
-          this.report.removed.push(file.path);
-        } catch (err) {
-          fatal(err);
-          this.skip(file.path);
-        }
-        await this.removeEmpty(PINNED_PACK.slice(0, PINNED_PACK.lastIndexOf('/')));
-      }
-      if (last !== undefined) {
-        await this.record([], [PINNED_PACK]);
-      }
+      await this.removePack(FORKS_PACK);
     }
-    if (this.refusedPins) {
-      this.skip(PINNED_PACK);
+    if (this.refusedPack !== undefined) {
+      this.skip(this.refusedPack);
     }
     return commits.map((pin) => packedPin(pin, packed));
+  }
+
+  // Removes a pack from the folder, and the folder `.dagboard/git/` once it's empty, and forgets its state
+  private async removePack(path: string): Promise<void> {
+    const file = await findFile(this.o.folder, path);
+    if (file !== undefined && (await this.stat(file)) !== undefined) {
+      this.check();
+      try {
+        await file.parent.removeEntry(file.handle.name);
+        this.report.removed.push(file.path);
+      } catch (err) {
+        fatal(err);
+        this.skip(file.path);
+      }
+      await this.removeEmpty(path.slice(0, path.lastIndexOf('/')));
+    }
+    if (this.base.get(path) !== undefined) {
+      await this.record([], [path]);
+    }
   }
 
   // The libraries the folder's lock gives commits now, which the next sync compares the folder's with

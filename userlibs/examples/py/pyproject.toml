@@ -10,7 +10,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "microquant-examples"
-version = "1.4.3"
+version = "1.4.8"
 description = "microQuant's example bricks: market data feeds, Link Bricks for files, databases and public APIs, indicators, statistics, portfolio, log, inventory, call-centre staffing, football, weather, health, machine-learning and regression bricks, and sample data."
 readme = "README.md"
 # The Pythons requirements.txt's pins install on

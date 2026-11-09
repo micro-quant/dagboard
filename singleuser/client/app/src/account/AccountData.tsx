@@ -10,6 +10,7 @@
 import { Alert, Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { formatList, t } from '@microquant/model/core/i18n/locale';
 import { BillingError, planStatus, type PlanStatus } from '@microquant/api-core/billing';
+import { useBusyFocus } from '@microquant/ui-core/core/hooks/useBusyFocus.ts';
 import { useEffect, useState } from 'react';
 import { messageOf } from '../errors.ts';
 import type { AccountConfig } from './config.ts';
@@ -50,6 +51,8 @@ interface AccountDataProps {
 /** Export and Delete account, for the signed-in subscriber. */
 export function AccountData({ config, session, auth, onSignedOut }: AccountDataProps) {
   const [busy, setBusy] = useState<'export' | 'delete' | 'portal'>();
+  // Its buttons, which the browser takes the focus from while they're busy
+  const busyRef = useBusyFocus<HTMLDivElement>(busy !== undefined);
   const [error, setError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
   const [confirm, setConfirm] = useState('');
@@ -130,7 +133,7 @@ export function AccountData({ config, session, auth, onSignedOut }: AccountDataP
   };
 
   return (
-    <Stack gap="xs" align="flex-start" data-testid="account-data">
+    <Stack ref={busyRef} gap="xs" align="flex-start" data-testid="account-data">
       <Text size="sm" fw={500}>
         {t('Account data')}
       </Text>

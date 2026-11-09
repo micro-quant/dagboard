@@ -277,5 +277,25 @@ export class DeferredDeviceStore implements DeviceStore {
     this.fields = {};
   }
 
+  /**
+   * Applies the undo that waits, with no review, and the states of the paths it names, which the
+   * sync took from the folder as it was, and nothing else: for a confirmed sync that changed the
+   * working copy, whose copies are kept already, but whose writes weren't committed. The undo
+   * still brings back what it deleted or replaced, and the sync after it writes them to the folder.
+   */
+  async keepUndo(): Promise<void> {
+    const { undo } = this.fields;
+    if (undo === undefined) {
+      return;
+    }
+    const paths = new Set(undo.paths.map(({ path }) => path));
+    const kept = [...this.files_].filter(([path]) => paths.has(path));
+    await this.device.record(
+      kept.flatMap(([, file]) => (file === null ? [] : [file])),
+      kept.filter(([, file]) => file === null).map(([path]) => path),
+    );
+    await this.device.update({ undo, review: undefined });
+  }
+
   close(): void {}
 }

@@ -14,7 +14,7 @@ export interface DropboxRoots {
   content: string;
 }
 
-export const DROPBOX_ROOTS: DropboxRoots = {
+const DROPBOX_ROOTS: DropboxRoots = {
   api: 'https://api.dropboxapi.com/2',
   content: 'https://content.dropboxapi.com/2',
 };

@@ -499,23 +499,38 @@ describe("graphEdges's run states", () => {
   test('draws a waiting or running wire dashed and moving, a done one green, a failed one red and wider, and the rest gray', () => {
     expect(wireLook('queued')).toEqual({
       animated: true,
-      style: { strokeWidth: 2, stroke: 'var(--mantine-color-gray-5)' },
+      style: {
+        strokeWidth: 2,
+        stroke: 'var(--mq-graph-wire-queued, var(--mantine-color-gray-6))',
+      },
     });
     expect(wireLook('running')).toEqual({
       animated: true,
-      style: { strokeWidth: 2, stroke: 'var(--mantine-color-orange-6)' },
+      style: {
+        strokeWidth: 2,
+        stroke: 'var(--mq-graph-wire-running, var(--mantine-color-orange-8))',
+      },
     });
     expect(wireLook('done')).toEqual({
       animated: false,
-      style: { strokeWidth: 2, stroke: 'var(--mantine-color-green-6)' },
+      style: {
+        strokeWidth: 2,
+        stroke: 'var(--mq-graph-wire-done, var(--mantine-color-green-8))',
+      },
     });
     expect(wireLook('failed')).toEqual({
       animated: false,
-      style: { strokeWidth: 3, stroke: 'var(--mantine-color-red-6)' },
+      style: {
+        strokeWidth: 3,
+        stroke: 'var(--mq-graph-wire-failed, var(--mantine-color-red-6))',
+      },
     });
     expect(wireLook('idle')).toEqual({
       animated: false,
-      style: { strokeWidth: 2, stroke: 'var(--mantine-color-gray-5)' },
+      style: {
+        strokeWidth: 2,
+        stroke: 'var(--mq-graph-wire-idle, var(--mantine-color-gray-6))',
+      },
     });
   });
 

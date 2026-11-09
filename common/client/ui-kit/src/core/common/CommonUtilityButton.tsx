@@ -17,7 +17,14 @@ import { openConfirmModal } from './modals/useConfirmModal.tsx';
 type CommonUtilityButtonProps = Omit<CustomButtonProps, 'onClick'> & {
   children?: ReactNode;
   onlyIconWhenExtraSmall?: boolean;
-} & (DeleteProps | AddProps | ResetProps | CancelProps | SaveProps);
+} & UtilityAction;
+
+type UtilityAction = DeleteProps | AddProps | ResetProps | CancelProps | SaveProps;
+type UtilityType = UtilityAction['type'];
+type HandlerProps<T extends UtilityType> = Extract<
+  UtilityAction,
+  { type: T }
+>['handlerProps'];
 
 interface DeleteProps {
   type: 'delete';
@@ -58,16 +65,15 @@ interface ResetProps {
   };
 }
 
-const typeMap: Record<
-  CommonUtilityButtonProps['type'],
-  {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    handler: (props: any) => void;
-    icon: string;
-    label: string;
-    color: string;
-  }
-> = {
+interface UtilityButtonType<T extends UtilityType> {
+  handler: (props: HandlerProps<T>) => void;
+  icon: string;
+  label: string;
+  color: string;
+}
+
+// A mapped type, so that typeMap[type].handler takes that type's handlerProps
+const typeMap: { [T in UtilityType]: UtilityButtonType<T> } = {
   save: {
     icon: 'tabler:device-floppy',
     get label() {
@@ -155,33 +161,36 @@ const typeMap: Record<
   },
 };
 
+function runHandler<T extends UtilityType>({
+  type,
+  handlerProps,
+}: {
+  type: T;
+  handlerProps: HandlerProps<T>;
+}) {
+  typeMap[type].handler(handlerProps);
+}
+
 export const CommonUtilityButton = forwardRef<
   HTMLButtonElement,
   CommonUtilityButtonProps
 >(
-  (
-    {
+  (props: CommonUtilityButtonProps, ref) => {
+    const {
       children,
       type,
+      // Left out of the button's props: runHandler reads it from props
       handlerProps,
       onlyIconWhenExtraSmall = true,
       ...buttonProps
-    }: CommonUtilityButtonProps,
-    ref
-  ) => {
-    // ** global state **
+    } = props;
+    const { icon, label, color } = typeMap[type];
 
-    // ** local state ** //
-
-    // ** local vars ** //
-    const { handler, icon, label, color } = typeMap[type];
-
-    // ** handlers ** //
     return (
       <CustomButton
         {...buttonProps}
         ref={ref}
-        onClick={() => handler(handlerProps)}
+        onClick={() => runHandler(props)}
         leftIcon={<CustomIcon icon={icon} />}
         color={color}
         onlyIconWhenExtraSmall={onlyIconWhenExtraSmall}

@@ -76,6 +76,40 @@ describe('Settings → Language', () => {
     await eventually(() => expect(JSON.parse(localStorage.getItem(LOCALE_KEY)!)).toEqual(ENGLISH));
   });
 
+  it('marks each language and region with its own language, for a screen reader to read it in that voice', async () => {
+    await openApp('/');
+    await openSettingsFromSidebar('language');
+    /** The language of each option of the Select whose test id is `testId`, by its text. */
+    const languages = async (testId: string) => {
+      await eventually(async () => {
+        if (input(testId).getAttribute('aria-expanded') !== 'true') await click(input(testId));
+        expect(options(testId).length).toBeGreaterThan(1);
+      });
+      const listbox = document.getElementById(input(testId).getAttribute('aria-controls') ?? '')!;
+      return new Map(
+        [...listbox.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => [option.textContent, option.querySelector('[lang]')?.getAttribute('lang')])
+      );
+    };
+    const named = await languages('language');
+    expect(named.get('Deutsch')).toBe('de');
+    expect(named.get('Français')).toBe('fr');
+    expect(named.get('English')).toBe('en');
+    // The chosen one keeps its check
+    const listbox = document.getElementById(input('language').getAttribute('aria-controls') ?? '')!;
+    expect(listbox.querySelector('[aria-selected="true"] svg')).not.toBeNull();
+    await click(input('language'));
+
+    const regions = await languages('formats');
+    expect(regions.get('Deutsch (Schweiz)')).toBe('de-CH');
+    expect(regions.get('Deutsch (Österreich)')).toBe('de-AT');
+    expect(regions.get('Same as language')).toBeUndefined();
+    expect(input('formats').getAttribute('lang')).toBeNull();
+    await click(input('formats'));
+
+    await pick('formats', 'Deutsch (Schweiz)');
+    await eventually(() => expect(input('formats').getAttribute('lang')).toBe('de-CH'));
+  });
+
   it('offers UTC, and the zones under their current names, whatever the browser lists', async () => {
     vi.spyOn(Intl, 'supportedValuesOf').mockReturnValue(['Asia/Calcutta', 'Europe/Kiev', 'Europe/Paris']);
     expect(timeZoneOptions()).toEqual(['UTC', 'Asia/Kolkata', 'Europe/Kyiv', 'Europe/Paris']);

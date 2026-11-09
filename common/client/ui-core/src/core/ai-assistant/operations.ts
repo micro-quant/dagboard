@@ -78,6 +78,16 @@ export function savedDagboards(operations: ChatOperationJson[]): string[] {
 }
 
 /**
+ * The bricks an answer's operations created, by their ids, such as `_private/double`, which the
+ * function list and their pages read again.
+ */
+export function createdBricks(operations: ChatOperationJson[]): string[] {
+  return operations.flatMap(({ type, id = '' }) =>
+    type === 'create_function' && id !== '' ? [id] : []
+  );
+}
+
+/**
  * The org, bucket and id of a saved dagboard's resource id,
  * `mq.dagboard.Dagboard/<org>/<bucket>/<id>`, or undefined when it doesn't read.
  * The bucket is everything between the org and the id, as a published source's

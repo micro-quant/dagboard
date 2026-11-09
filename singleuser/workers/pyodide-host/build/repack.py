@@ -2,9 +2,13 @@
 stored uncompressed, so that a worker
 doesn't compile what it imports at every start:
 - "sourceless": each module's source is replaced by its bytecode, for Pyodide's standard library
-  and its packages, and the PyPI builds that the assets upgrade some of them to;
+  and its packages, and the PyPI builds that the assets upgrade some of them to. It runs only in a
+  Python started with -X no_debug_ranges, whose bytecode has no column tables: a traceback reads
+  them to underline part of a source line, which a sourceless module doesn't have, and they're
+  about a tenth of what a first visit downloads;
 - "pycache": an unchecked __pycache__/*.pyc goes beside each source, for bridge-core, the host,
-  the libraries and their sdists' wheels, whose sources stay for tracebacks and the bricks' code.
+  the libraries and their sdists' wheels, whose sources stay for tracebacks and the bricks' code,
+  with the column tables that underline a traceback's lines.
 
 `add` puts more files in, such as the *_pb2 modules in bridge-core's wheel. `library` is a brick
 library's folder: its wheel leaves out the modules that its pyproject.toml's [tool.bricks]
@@ -86,6 +90,11 @@ def top_level(names):
     return sorted(found)
 
 
+def column_tables():
+    """Whether this Python's bytecode has column tables, as it has unless -X no_debug_ranges is set."""
+    return next(compile("x", "", "eval").co_positions())[2] is not None
+
+
 def repack(src, dst, mode, prefix, add=None, library=None):
     tag = sys.implementation.cache_tag
     excluded = browser_excluded(library) if library else []
@@ -121,6 +130,8 @@ def main():
         sys.exit(f"repack.py needs CPython 3.14, the Python of Pyodide 314, not {sys.version.split()[0]}")
     with open(sys.argv[1]) as f:
         jobs = json.load(f)
+    if any(job["mode"] == "sourceless" for job in jobs) and column_tables():
+        sys.exit("repack.py writes sourceless zips only in a Python started with -X no_debug_ranges")
     print(json.dumps([repack(**job) for job in jobs]))
 
 

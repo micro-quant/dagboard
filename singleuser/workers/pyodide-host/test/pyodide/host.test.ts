@@ -177,6 +177,20 @@ def handle(x: float) -> float:
     expect((await host.temporary(plain)).logs.map((log) => log.message)).toEqual(['INFO: plain info']);
   });
 
+  it("starts a brick's named loggers as a brick that sets nothing finds them, whatever a brick before it set on them", async () => {
+    // every temporary brick's module is named tmp, so getLogger(__name__) gives each the same logger
+    const quiet = 'import logging\n\nlog = logging.getLogger(__name__)\nlog.setLevel(logging.WARNING)\n'
+      + 'logging.getLogger("prices").addHandler(logging.StreamHandler())\n\n\ndef handle() -> float:\n'
+      + '    log.info("dropped")\n    logging.getLogger("prices").warning("once")\n    return 0.0\n';
+    const plain = 'import logging\n\n\ndef handle() -> float:\n    logging.getLogger(__name__).info("shown")\n'
+      + '    logging.getLogger("prices").warning("once")\n    return 0.0\n';
+    // what a brick sets applies in its own call, on every run, with its handler's line once
+    for (let run = 0; run < 2; run++) {
+      expect((await host.temporary(quiet)).logs.map((log) => log.message)).toEqual(['once', 'WARNING: once']);
+    }
+    expect((await host.temporary(plain)).logs.map((log) => log.message)).toEqual(['INFO: shown', 'WARNING: once']);
+  });
+
   it("reads a temporary brick's metadata, loading the Pyodide packages its code imports", async () => {
     const code = 'import pytest\n\n\ndef handle(x: float, label: str = "a") -> str:\n    \'\'\'pytest\'s version.\'\'\'\n    return pytest.__version__\n';
     const metadata = await host.call(WORKER_EXTRACT_TMP_FN_METADATA, codeRequest(code), FunctionMetadataSchema);
@@ -466,6 +480,43 @@ def handle() -> str:
     expect(outputOf(await host.temporary(DOUBLE, { x: float(2) }))).toEqual(float(4));
   });
 
+  it('runs bricks again after SIGINT stopped them while they imported a package, which then imports afresh', async () => {
+    // A package that reads a name its submodule's first import binds, as scipy.ndimage does, and
+    // whose other submodule's first two imports run until SIGINT stops them, as a slow import does
+    const loop = 'import os\n\nif not os.path.exists("/tmp/twice"):\n    open("/tmp/twice" if os.path.exists("/tmp/once") else "/tmp/once", "w").close()\n' +
+      '    while True:\n        pass\n';
+    const names = 'import slow\n\n\ndef handle() -> str:\n    return " ".join(slow.NAMES)\n';
+    const packages: PackageFile[] = [
+      { path: 'slow/__init__.py', data: encode('from ._api import *\n\nNAMES = list(_api.__all__)\n\nfrom . import _loop\n') },
+      { path: 'slow/_api.py', data: encode('__all__ = ["twice"]\n\n\ndef twice(x):\n    return 2 * x\n') },
+      { path: 'slow/_loop.py', data: encode(loop) },
+      { path: 'slow/brick.py', data: encode(names) },
+    ];
+    const buffer = new Uint8Array(new SharedArrayBuffer(1));
+    const slow = await TestHost.start(new URL('./node-host.ts', import.meta.url), { assets: 'file:///unused/', interrupt: buffer, packages });
+    const interrupted = async (call: Promise<unknown>): Promise<void> => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const send = () => Atomics.store(buffer, 0, SIGINT);
+      send();
+      const again = setInterval(send, 100);
+      try {
+        await expect(errorOf(call)).resolves.toMatchObject({ code: Code.INTERNAL, message: 'KeyboardInterrupt' });
+      } finally {
+        clearInterval(again);
+      }
+      Atomics.store(buffer, 0, 0);
+    };
+    try {
+      // A temporary brick's import, then a library brick's
+      await interrupted(slow.temporary(names));
+      await interrupted(slow.library('slow.brick'));
+      expect(outputOf(await slow.temporary(names))).toEqual({ scalar: { string: 'twice' } });
+      expect(outputOf(await slow.library('slow.brick'))).toEqual({ scalar: { string: 'twice' } });
+    } finally {
+      await slow.close();
+    }
+  });
+
   it('fails the call Pyodide fails in UNAVAILABLE, and every later one, as after a trap in WebKit', async () => {
     // Its own host, which the call breaks
     const broken = await TestHost.start(new URL('./node-host.ts', import.meta.url), { assets: 'file:///unused/' });
@@ -506,6 +557,29 @@ describe("the managed Python environment, on Pyodide's whole lock", () => {
     const fit = 'import scipy.stats\n\n\ndef handle() -> float:\n    return float(scipy.stats.norm.cdf(0))\n';
     expect(outputOf(await managed.temporary(fit))).toEqual(float(0.5));
     expect(outputOf(await managed.temporary(loaded))).toEqual({ scalar: { string: 'numpy pandas google.protobuf scipy' } });
+  });
+
+  it('loads a package whole while SIGINT stops the brick that imports it, so that the next brick imports it', async () => {
+    const buffer = new Uint8Array(new SharedArrayBuffer(1));
+    const loading = await TestHost.start(NODE_HOST, { assets: 'file:///unused/', interrupt: buffer }, MANAGED);
+    try {
+      const code = 'def handle() -> str:\n    import scipy.stats\n    return scipy.stats.__name__\n';
+      const first = loading.temporary(code);
+      // While scipy loads, as when a brick is cancelled while its packages download or unpack
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      const send = () => Atomics.store(buffer, 0, SIGINT);
+      send();
+      const again = setInterval(send, 10);
+      try {
+        await errorOf(first);
+      } finally {
+        clearInterval(again);
+      }
+      Atomics.store(buffer, 0, 0);
+      expect(outputOf(await loading.temporary(code))).toEqual({ scalar: { string: 'scipy.stats' } });
+    } finally {
+      await loading.close();
+    }
   });
 
   it("loads the optional packages that pandas' features import when they run, and none for plain pandas", async () => {

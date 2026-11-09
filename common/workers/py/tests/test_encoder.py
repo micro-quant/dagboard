@@ -376,7 +376,7 @@ class Testing(unittest.TestCase, Assertions):
         )
         self.assertEqual(
             encoder.decode_timestamp(ts, tspb.ScalarType.DATETIME),
-            datetime.datetime(1969, 12, 31, 23, 59, 58, 123456, datetime.timezone.utc),
+            datetime.datetime(1969, 12, 31, 23, 59, 58, 123456, datetime.UTC),
         )
         self.assertEqual(
             encoder.decode_timestamp(ts, tspb.ScalarType.DATE),
@@ -385,7 +385,7 @@ class Testing(unittest.TestCase, Assertions):
         self.assertEqual(
             encoder.decode_timestamp(ts, tspb.ScalarType.EPOCH), -1.876543211
         )
-        when = datetime.datetime(2024, 1, 2, 3, 4, 5, 123456, datetime.timezone.utc)
+        when = datetime.datetime(2024, 1, 2, 3, 4, 5, 123456, datetime.UTC)
         self.assertEqual(encoder.encode_timestamp(when).nanos, 123456000)
         self.assertEqual(
             encoder.encode_timestamp(when.replace(tzinfo=None)).nanos, 123456000
@@ -411,7 +411,7 @@ class Testing(unittest.TestCase, Assertions):
             early,
             late,
             datetime.date(1588, 8, 8),
-            datetime.datetime(2300, 1, 1, tzinfo=datetime.timezone.utc),
+            datetime.datetime(2300, 1, 1, tzinfo=datetime.UTC),
         ):
             with self.subTest(scalar=scalar):
                 expected = pandas.Timestamp(scalar)
@@ -516,6 +516,30 @@ class Testing(unittest.TestCase, Assertions):
             ],
         )
 
+    def test_ndarray_of_times(self):
+        """An ndarray of times arrives as numpy times, naive in UTC, with NaT for a missing one
+        and its shape, whether the input declares its type or is a plain ndarray"""
+        plain = tspb.DataType(series={"container": tspb.SeriesContainerType.NDARRAY})
+        times = numpy.array(["2024-01-01", "2024-01-03T12:00:00.5", "NaT"], dtype="datetime64[ns]")
+        grid = numpy.array([["2024-01-01", "2024-01-02"], ["2024-01-03", "NaT"]], dtype="datetime64[s]")
+        early = numpy.array(["1500-01-01"], dtype="datetime64[us]")
+        for arr in (times, grid, early, times[:0]):
+            value, dt = encoder.obj_to_value(arr)
+            for data_type in (dt, plain):
+                with self.subTest(arr=arr, data_type=data_type):
+                    decoded = encoder.value_to_obj(value, data_type)
+                    self.assertEqual(decoded.dtype.kind, "M")
+                    self.assertEqual(decoded.shape, arr.shape)
+                    numpy.testing.assert_array_equal(decoded, arr)
+        value, _ = encoder.obj_to_value(times)
+        decoded = encoder.value_to_obj(value, plain)
+        self.assertEqual((decoded > numpy.datetime64("2024-01-02")).tolist(), [False, True, False])
+        self.assertEqual((numpy.diff(decoded[:2]) / numpy.timedelta64(1, "ms")).tolist(), [216000500.0])
+        # Days declared as dates still arrive as dates
+        days = numpy.array(["2024-01-01"], dtype="datetime64[D]")
+        value, dt = encoder.obj_to_value(days)
+        self.assertEqual(encoder.value_to_obj(value, dt).tolist(), [datetime.date(2024, 1, 1)])
+
     def test_encode_decode(self):
         chk = self.encode_decode
         chk(None)
@@ -576,12 +600,12 @@ class Testing(unittest.TestCase, Assertions):
                 ),
                 dtype=object,
             ),
-            # The wire's times are UTC, so a naive index arrives in UTC
+            # The wire's times are UTC, so a naive index arrives in UTC, in nanoseconds
             expected=pandas.Series(
                 [],
                 index=pandas.MultiIndex.from_arrays(
                     [
-                        pandas.DatetimeIndex([], tz="UTC", name="timestamp"),
+                        utc_times([], name="timestamp"),
                         pandas.Index([], dtype=str, name="id"),
                     ]
                 ),
@@ -818,6 +842,73 @@ class Testing(unittest.TestCase, Assertions):
         repeated = pandas.DataFrame([[1.0, 2.0]], columns=pandas.MultiIndex.from_tuples([("a", "x"), ("a", "x")]))
         with self.assertRaisesRegex(encoder.CannotConvertObject, "columns repeat"):
             encoder.obj_to_value(repeated)
+
+    def test_dataframe_columns_keep_their_names(self):
+        """A frame's columns keep their names, one level or several, as pivot gives them, so
+        the next brick can stack or select by them, and UTC time labels stay UTC"""
+        long = pandas.DataFrame(
+            {
+                "date": utc_times(["2024-01-01", "2024-01-01", "2024-01-02", "2024-01-02"]),
+                "ticker": ["A", "B", "A", "B"],
+                "open": [1.5, 2.5, 3.5, 4.5],
+                "close": [1.0, 2.0, 3.0, 4.0],
+            }
+        )
+        one = long.pivot(index="date", columns="ticker", values="close")
+        two = long.pivot(index="date", columns="ticker", values=["open", "close"])
+        dated = pandas.DataFrame([[1.0, 2.0]], columns=utc_times(["2024-01-01", "2024-01-02"]))
+        for frame in (one, two, dated, one.rename_axis(columns="symbol")):
+            with self.subTest(columns=frame.columns):
+                self.assertEqualDataFrames(self.round_trip(frame), frame)
+                # As an input declared a plain DataFrame gets it
+                value, _ = encoder.obj_to_value(frame)
+                plain = encoder.value_to_obj(value, tspb.DataType(dataframe={}))
+                self.assertEqual(list(plain.columns.names), list(frame.columns.names))
+        decoded = self.round_trip(two)
+        self.assertEqual(decoded.xs("A", level="ticker", axis=1)["close"].tolist(), [1.0, 3.0])
+        self.assertEqual(decoded.stack("ticker", future_stack=True).shape, (4, 2))
+
+    def test_plain_inputs_keep_their_label_types(self):
+        """An input declared a plain Series or DataFrame, which declares no index types, gets
+        its int, float and bool labels as numbers and its text as text, as a typed one does"""
+        plain_series = tspb.DataType(series={"container": tspb.SeriesContainerType.SERIES})
+        plain_frame = tspb.DataType(dataframe={})
+        text = str(pandas.Series([""]).dtype)
+        for labels, dtype in (
+            ([10, 20], "int64"),
+            ([0.5, 1.5], "float64"),
+            ([True, False], "bool"),
+            (["a", "b"], text),
+        ):
+            index = pandas.Index(labels, name="k")
+            series = pandas.Series([1.0, 2.0], index=index)
+            frame = pandas.DataFrame({"x": [1.0, 2.0]}, index=index)
+            for obj, plain in ((series, plain_series), (frame, plain_frame)):
+                with self.subTest(labels=labels, kind=type(obj).__name__):
+                    value, dt = encoder.obj_to_value(obj)
+                    decoded = encoder.value_to_obj(value, plain)
+                    self.assertEqual(str(decoded.index.dtype), dtype)
+                    self.assertEqual(list(decoded.index), labels)
+                    pandas.testing.assert_index_equal(
+                        decoded.index, encoder.value_to_obj(value, dt).index
+                    )
+        value, _ = encoder.obj_to_value(pandas.Series([1.0, 2.0], index=[1, 10]))
+        self.assertEqual(numpy.log10(encoder.value_to_obj(value, plain_series).index).tolist(), [0.0, 1.0])
+        levels = pandas.MultiIndex.from_product([[2020, 2021], ["a", "b"]], names=["y", "k"])
+        value, _ = encoder.obj_to_value(pandas.DataFrame({"x": [1.0, 2.0, 3.0, 4.0]}, index=levels))
+        decoded = encoder.value_to_obj(value, plain_frame)
+        self.assertEqual(str(decoded.index.levels[0].dtype), "int64")
+        # Labels another type is declared for come as they were read, as values do: fractions
+        # declared int stay floats, and text declared bool stays text
+        declared = tspb.DataType(
+            series={"container": tspb.SeriesContainerType.SERIES, "index": [tspb.ScalarType.INT]}
+        )
+        value, _ = encoder.obj_to_value(pandas.Series([1.0, 2.0], index=[0.5, 1.5]))
+        self.assertEqual(list(encoder.value_to_obj(value, declared).index), [0.5, 1.5])
+        declared.series.index[0] = tspb.ScalarType.BOOL
+        value, _ = encoder.obj_to_value(pandas.Series([1.0, 2.0], index=["a", "b"]))
+        self.assertEqual(list(encoder.value_to_obj(value, declared).index), ["a", "b"])
+
     def test_dataframe_rows_out_of_product_order(self):
         """A frame's rows of several levels go in the order of their product, so each row keeps
         its labels; a combination the frame lacks is a row of missing values"""
@@ -854,6 +945,37 @@ class Testing(unittest.TestCase, Assertions):
         with self.assertRaisesRegex(encoder.CannotConvertObject, r"\['k', 't'\]"):
             encoder.obj_to_value(repeated.set_index(["k", "t"]))
 
+    def test_series_rows_out_of_product_order(self):
+        """An int series whose index levels aren't a full product, as groupby on two keys gives,
+        is missing the combinations it lacks and keeps its exact ints, as a frame's column does"""
+        trades = pandas.DataFrame(
+            {
+                "sector": ["tech", "tech", "energy"],
+                "year": [2023, 2024, 2024],
+                "qty": [5, 7, 2**60 + 1],
+                "win": [True, False, True],
+            }
+        )
+        groups = trades.groupby(["sector", "year"])
+        plain = tspb.DataType(series={"container": tspb.SeriesContainerType.SERIES})
+        for series, dtype in (
+            (groups["qty"].sum(), "Int64"),
+            (groups.size(), "Int64"),
+            (groups["win"].any(), "boolean"),
+        ):
+            with self.subTest(series=series.name, dtype=dtype):
+                value, dt = encoder.obj_to_value(series)
+                for data_type in (dt, plain):
+                    decoded = encoder.value_to_obj(value, data_type)
+                    self.assertEqual(str(decoded.dtype), dtype)
+                    self.assertEqual(len(decoded), 4)
+                    self.assertEqual(decoded.dropna().to_dict(), series.to_dict())
+                    self.assertTrue(pandas.isna(decoded.loc[("energy", 2023)]))
+        # Levels that are a full product keep their dtype
+        full = pandas.Series([1, 2, 3, 4], index=pandas.MultiIndex.from_product([["a", "b"], [1, 2]]))
+        value, dt = encoder.obj_to_value(full)
+        self.assertEqual(str(encoder.value_to_obj(value, dt).dtype), "int64")
+
     def test_empty_columns_keep_their_types(self):
         """An empty column is sent as its type's array with no items, and decoded with its
         type's dtype, whether declared or not"""
@@ -863,17 +985,25 @@ class Testing(unittest.TestCase, Assertions):
                 "f": pandas.Series([], dtype="float64"),
                 "b": pandas.Series([], dtype="bool"),
                 "t": pandas.Series([], dtype="datetime64[ns, UTC]"),
+                "s": pandas.Series([], dtype=pandas.Series([""]).dtype),
             }
         )
         value, dt = encoder.obj_to_value(frame)
         self.assertEqual(
             [a.WhichOneof("union") for a in value.dataframe.arrays],
-            ["ints", "floats", "bools", "timestamps"],
+            ["ints", "floats", "bools", "timestamps", "strings"],
         )
-        expected = {"i": "int64", "f": "float64", "b": "bool", "t": "datetime64[ns, UTC]"}
+        # Text has the dtype pandas gives it, str in pandas 3 and object in 2, so .str works
+        text = str(pandas.Series([""]).dtype)
+        expected = {"i": "int64", "f": "float64", "b": "bool", "t": "datetime64[ns, UTC]", "s": text}
         for data_type in (dt, tspb.DataType(dataframe={})):
             decoded = encoder.value_to_obj(value, data_type)
             self.assertEqual({k: str(v) for k, v in decoded.dtypes.items()}, expected)
+            self.assertEqual(decoded["s"].str.contains("x").tolist(), [])
+        # A filter that keeps no rows of a text column, and an empty text series, as well
+        names = pandas.DataFrame({"name": ["a", "b"], "x": [1.0, 2.0]})
+        self.assertEqual(str(self.round_trip(names[names.x > 5])["name"].dtype), text)
+        self.assertEqual(str(self.round_trip(pandas.Series(["a"]).iloc[:0]).dtype), text)
         # A declared type wins over an array with no field
         untyped = wtpb.Value(dataframe={"cols_index": {"dimensions": [{"values": {"strings": {"items": ["n"]}}, "size": 1}]}, "arrays": [{}]})
         declared = tspb.DataType(dataframe={"arrays": [tspb.ScalarType.INT]})
@@ -917,7 +1047,17 @@ class Testing(unittest.TestCase, Assertions):
                         continue
                     level = decoded.index.levels[0] if decoded.index.nlevels > 1 else decoded.index
                     self.assertIsInstance(level, pandas.DatetimeIndex)
-                    self.assertEqual(str(level.tz), "UTC")
+                    # In nanoseconds, as a level of times arrives, not pandas 3's seconds
+                    self.assertEqual(str(level.dtype), "datetime64[ns, UTC]")
+
+        # So an empty table joins a full one by time, which needs the same dtype
+        full = pandas.DataFrame({"y": [1.0, 2.0]}, index=utc_times(["2025-01-01", "2025-01-02"]))
+        empty = cases["dataframe, UTC times"].iloc[:0]
+        joined = pandas.merge_asof(
+            self.round_trip(empty), self.round_trip(full), left_index=True, right_index=True
+        )
+        self.assertEqual(list(joined.columns), ["x", "y"])
+        self.assertEqual(len(joined), 0)
 
     def test_bytes_decode(self):
         png = wtpb.Any(type_ref="image/png", value=b"\x89PNG")
@@ -971,6 +1111,69 @@ class Testing(unittest.TestCase, Assertions):
             self.assertEqual(value, expectv)
             self.assertEqual(dt, expectdt)
             self.assertEqual(encoder.value_to_obj(value, dt), {"logo": png})
+
+    def test_multimap_date_with_no_value(self):
+        # The client sends a map's row whose date is left empty with no value: it is None,
+        # whatever type of time is declared, and a date set to 1970-01-01 stays that date
+        value = wtpb.Value(
+            multimap={
+                "timestamps": {
+                    "items": [
+                        {"name": "a", "value": {"seconds": 1704153600}},
+                        {"name": "b"},
+                        {"name": "c", "value": {}},
+                    ]
+                }
+            }
+        )
+        utc = datetime.UTC
+        for st, a, c in (
+            (
+                tspb.ScalarType.DATETIME,
+                datetime.datetime(2024, 1, 2, tzinfo=utc),
+                datetime.datetime(1970, 1, 1, tzinfo=utc),
+            ),
+            (tspb.ScalarType.DATE, datetime.date(2024, 1, 2), datetime.date(1970, 1, 1)),
+            (
+                tspb.ScalarType.TIMESTAMP,
+                pandas.Timestamp("2024-01-02", tz="UTC"),
+                pandas.Timestamp("1970-01-01", tz="UTC"),
+            ),
+        ):
+            for ct, expected in (
+                (tspb.MultiMapContainerType.MAP, {"a": a, "b": None, "c": c}),
+                (tspb.MultiMapContainerType.MULTIMAP, {"a": [a], "b": [None], "c": [c]}),
+                (tspb.MultiMapContainerType.ORDEREDMULTIMAP, [("a", a), ("b", None), ("c", c)]),
+            ):
+                dt = tspb.DataType(multimap={"values": st, "container": ct})
+                self.assertEqual(encoder.value_to_obj(value, dt), expected)
+
+    def test_multimap_missing_date_round_trip(self):
+        # A missing date of a dict, as a brick gets from a map's row left empty, goes as a date
+        # with no value, which reads back as None, so that a brick can pass on the dict it got
+        utc = datetime.UTC
+        for st, a in (
+            (tspb.ScalarType.DATETIME, datetime.datetime(2024, 1, 2, tzinfo=utc)),
+            (tspb.ScalarType.DATE, datetime.date(2024, 1, 2)),
+            (tspb.ScalarType.TIMESTAMP, pandas.Timestamp("2024-01-02", tz="UTC")),
+        ):
+            for obj, has_value, expected in (
+                ({"a": a, "b": None}, [True, False], {"a": a, "b": None}),
+                ({"a": a, "b": pandas.NaT}, [True, False], {"a": a, "b": None}),
+                ({"a": [a, None], "b": [None]}, [True, False, False], {"a": [a, None], "b": [None]}),
+                ([("a", a), ("b", None)], [True, False], [("a", a), ("b", None)]),
+            ):
+                _, inferred = encoder.obj_to_value(obj)
+                container = inferred.multimap.container
+                typed = tspb.DataType(multimap={"values": st, "container": container})
+                for declared in (None, typed):
+                    value, dt = encoder.obj_to_value(obj, declared)
+                    items = value.multimap.timestamps.items
+                    self.assertEqual([x.HasField("value") for x in items], has_value)
+                    self.assertEqual(encoder.value_to_obj(value, dt), expected)
+        # A dict whose every date is missing has no type to send, as a dict of only None has none
+        with self.assertRaisesRegex(encoder.CannotConvertObject, "only None"):
+            encoder.obj_to_value({"a": None})
 
     def test_untyped_multimap_decode(self):
         # A brick annotated `m: dict` declares a multimap with no value type
@@ -1321,7 +1524,8 @@ class Testing(unittest.TestCase, Assertions):
 
     def test_none_in_a_dict(self):
         # A dict's values have no null mask: None goes as NaN in a dict of floats, and
-        # fails in a dict of another type, instead of arriving as 0 or ''
+        # fails in a dict of another type but dates, instead of arriving as 0 or ''
+        # (test_multimap_missing_date_round_trip)
         float_map = tspb.DataType(multimap={"values": tspb.ScalarType.FLOAT})
         for obj in ({"a": 1.5, "b": None}, {"a": 1, "b": None}, {"a": 1.5, "b": pandas.NA}):
             value, dt = encoder.obj_to_value(obj, float_map)
@@ -1338,7 +1542,6 @@ class Testing(unittest.TestCase, Assertions):
             ({"a": 1, "b": None}, None),
             ({"a": "x", "b": None}, None),
             ({"a": True, "b": None}, None),
-            ({"a": pandas.Timestamp("2024-01-02"), "b": pandas.NaT}, None),
         ]
         for obj, declared in rejected:
             with self.assertRaisesRegex(encoder.CannotConvertObject, "only a dict of floats"):

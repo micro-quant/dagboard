@@ -32,11 +32,16 @@ module imports only those above it in this list:
 
 Callers import every name from here, so this module re-exports the names of those modules too.
 """
+
+from __future__ import annotations
+
 import csv
 import hashlib
 import io
 import posixpath
 import re
+from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any
 
 from bridge_core.analysis import csvbook, formula, xlsx
 from bridge_core.analysis.cells import (
@@ -54,13 +59,75 @@ from bridge_core.analysis.cells import (
     text_value,
     tidy,
 )
-from bridge_core.analysis.datatables import MAX_RANGE_INPUTS, TablesMixin, components, period_heads, unique_columns
+from bridge_core.analysis.datatables import (
+    MAX_RANGE_INPUTS,
+    TablesMixin,
+    components,
+    period_heads,
+    unique_columns,
+)
 from bridge_core.analysis.entries import MAX_LABELS, EntriesMixin
 from bridge_core.analysis.groups import GroupsMixin
 from bridge_core.analysis.inputs import InputsMixin
 from bridge_core.analysis.links import LinksMixin
 from bridge_core.analysis.parts import Entity, Group, TableEntity, entity_id, union
 from bridge_core.analysis.references import MAX_SCAN, ReferencesMixin
+
+if TYPE_CHECKING:
+    from bridge_core.analysis.workbook import Name
+
+# What callers import from here: the names of the modules above, and this module's own.
+__all__ = [
+    "EXTENSIONS",
+    "Entity",
+    "EntriesMixin",
+    "Group",
+    "GroupsMixin",
+    "InputsMixin",
+    "LinksMixin",
+    "MAX_CHARTS",
+    "MAX_GROUPS",
+    "MAX_INPUTS",
+    "MAX_LABEL",
+    "MAX_LABELS",
+    "MAX_RANGE_INPUTS",
+    "MAX_READ",
+    "MAX_SCAN",
+    "MAX_TABLES",
+    "Model",
+    "ReferencesMixin",
+    "SAFE_NAME",
+    "SAMPLE_ROWS",
+    "SCHEMA_VERSION",
+    "TableEntity",
+    "TablesMixin",
+    "above_label",
+    "analyze",
+    "clip",
+    "components",
+    "csv_value",
+    "csvbook",
+    "entity_id",
+    "format_of",
+    "formula",
+    "heading_text",
+    "is_sheet",
+    "is_workbook",
+    "json_value",
+    "kind_of_values",
+    "label_of",
+    "left_label",
+    "model",
+    "period_heads",
+    "read",
+    "summary",
+    "tables",
+    "text_value",
+    "tidy",
+    "union",
+    "unique_columns",
+    "xlsx",
+]
 
 SCHEMA_VERSION = 1
 EXTENSIONS = (".xlsx", ".xlsm")
@@ -73,17 +140,17 @@ MAX_READ = 2000
 SAFE_NAME = re.compile(r"[^\w .-]+")
 
 
-def is_workbook(filename):
+def is_workbook(filename: str) -> bool:
     """Whether the file is an Excel workbook, by its extension: .xlsx or .xlsm."""
     return filename.lower().endswith(EXTENSIONS)
 
 
-def is_sheet(filename):
+def is_sheet(filename: str) -> bool:
     """Whether the file reads as a workbook: an Excel workbook, or a CSV file, as one table."""
     return is_workbook(filename) or csvbook.is_csv(filename)
 
 
-def format_of(filename):
+def format_of(filename: str) -> str:
     """The workbook's format, by its name's extension: csv, xlsm or xlsx."""
     lower = filename.lower()
     return "csv" if csvbook.is_csv(lower) else "xlsm" if lower.endswith(".xlsm") else "xlsx"
@@ -92,7 +159,7 @@ def format_of(filename):
 _cache = {}
 
 
-def model(filename, data):
+def model(filename: str, data: bytes) -> Model:
     """The workbook's model, kept for the last file, since the AI reads it several times."""
     key = (filename, hashlib.sha256(data).hexdigest())
     if key not in _cache:
@@ -101,18 +168,18 @@ def model(filename, data):
     return _cache[key]
 
 
-def analyze(filename, data):
+def analyze(filename: str, data: bytes) -> dict[str, Any]:
     """The workbook's analysis, a dict valid against common/contracts/ai/sheet-analysis.json.
     Raises xlsx.WorkbookError for a file it can't read."""
     return model(filename, data).analysis()
 
 
-def tables(filename, data):
+def tables(filename: str, data: bytes) -> list[dict[str, str]]:
     """Each table's data file: [{path, text}], its CSV, by the path the analysis names."""
     return model(filename, data).files()
 
 
-def read(filename, data, ranges=None):
+def read(filename: str, data: bytes, ranges: Iterable[str] | None = None) -> dict[str, Any]:
     """The cells of ranges such as Orders!A1:D20, a sheet's name, a defined name or a table's, or of
     every sheet when `ranges` is None: {file, cells: [{cell, type, value, formula}], withheld,
     truncated}. A table's rows past SAMPLE_ROWS and a group's cells past its first SAMPLE_ROWS are
@@ -125,31 +192,31 @@ class Model(ReferencesMixin, TablesMixin, GroupsMixin, InputsMixin, LinksMixin, 
     its analysis, its tables' data files and the cells of its ranges. The mixins find the parts;
     the model holds what they share."""
 
-    def __init__(self, filename, data, digest):
+    def __init__(self, filename: str, data: bytes, digest: str):
         self.filename = filename
         self.size = len(data)
         self.digest = digest
         self.book = csvbook.read(filename, data) if csvbook.is_csv(filename) else xlsx.read(filename, data)
-        self.issues = []
-        self.entities = []
+        self.issues: list[dict[str, Any]] = []
+        self.entities: list[Entity] = []
         # Per sheet: (row, col) -> the entity that holds the cell
-        self.owner = [dict() for _ in self.book.sheets]
+        self.owner: list[dict[tuple[int, int], int]] = [dict() for _ in self.book.sheets]
         self.sheet_index = {sheet.name.upper(): sheet.index for sheet in self.book.sheets}
-        self.tokens = {}
-        self.names = {}
+        self.tokens: dict[str, list[formula.Token]] = {}
+        self.names: dict[tuple[str | None, str], tuple[Name, str, Any, list[formula.Token]]] = {}
         # A name that holds a constant: its input, by (scope, name in capitals)
-        self.name_inputs = {}
+        self.name_inputs: dict[tuple[str | None, str], int] = {}
         # Per sheet: (column, first row) -> the header text above a formula column
-        self.header_labels = {}
+        self.header_labels: dict[int, dict[tuple[int, int], str]] = {}
         # Per sheet: the cells formulas read one by one, and the areas they read as ranges
-        self.cell_reads = [set() for _ in self.book.sheets]
-        self.range_reads = [[] for _ in self.book.sheets]
-        self.chart_entries = []
+        self.cell_reads: list[set[tuple[int, int]]] = [set() for _ in self.book.sheets]
+        self.range_reads: list[list[tuple[int, int, int, int]]] = [[] for _ in self.book.sheets]
+        self.chart_entries: list[dict[str, Any]] = []
         # The tables the analysis lists, in its order, which have data files
-        self.listed_tables = []
+        self.listed_tables: list[TableEntity] = []
         self.split()
 
-    def split(self):
+    def split(self) -> None:
         """Splits the workbook into its parts, each kind after those it needs: the defined names,
         what formulas read, the tables, the formula groups and the areas they read, the tables and
         inputs those areas hold, the links between the parts, and the charts."""
@@ -159,7 +226,7 @@ class Model(ReferencesMixin, TablesMixin, GroupsMixin, InputsMixin, LinksMixin, 
         for sheet in book.sheets:
             formulas, filled = self.formulas(sheet)
             templates = {}
-            shared_templates = {}
+            shared_templates: dict[int, str] = {}
             for (r, c), text in formulas.items():
                 cell = sheet.cells[(r, c)]
                 key = cell.shared[2] if cell.shared else None
@@ -186,18 +253,18 @@ class Model(ReferencesMixin, TablesMixin, GroupsMixin, InputsMixin, LinksMixin, 
         self.link()
         self.charts()
 
-    def add(self, entity):
+    def add(self, entity: Entity) -> Entity:
         """Adds a part to the model, at the next index."""
         entity.index = len(self.entities)
         self.entities.append(entity)
         return entity
 
-    def issue(self, code, message, ref):
+    def issue(self, code: str, message: str, ref: str | None) -> None:
         """Notes an issue, once."""
         if not any(i["code"] == code and i["ref"] == ref and i["message"] == message for i in self.issues):
             self.issues.append({"code": code, "message": message, "ref": ref})
 
-    def analysis(self):
+    def analysis(self) -> dict[str, Any]:
         """The analysis, made on the first call."""
         if hasattr(self, "_analysis"):
             return self._analysis
@@ -217,7 +284,7 @@ class Model(ReferencesMixin, TablesMixin, GroupsMixin, InputsMixin, LinksMixin, 
             group.fields["label"], at = self.group_label(group, sheet, table)
             if at:
                 labels_used.add((group.sheet, at))
-        self._analysis = {
+        self._analysis: dict[str, Any] = {
             "schemaVersion": SCHEMA_VERSION,
             "source": {
                 "kind": "workbook", "name": self.filename, "size": self.size, "sha256": self.digest,
@@ -233,7 +300,12 @@ class Model(ReferencesMixin, TablesMixin, GroupsMixin, InputsMixin, LinksMixin, 
         }
         return self._analysis
 
-    def workbook_issues(self, tables, inputs, groups):
+    def workbook_issues(
+        self,
+        tables: list[TableEntity],
+        inputs: list[Entity],
+        groups: list[Group],
+    ) -> list[dict[str, Any]]:
         """The analysis's issues: those found while splitting, then the workbook's macros, links to
         other workbooks, cells that hold errors, formulas with no value saved, and the parts past
         the limits."""
@@ -268,13 +340,13 @@ class Model(ReferencesMixin, TablesMixin, GroupsMixin, InputsMixin, LinksMixin, 
                 })
         return issues
 
-    def paths(self, tables):
+    def paths(self, tables: list[TableEntity]) -> None:
         """Names each table's data file after the workbook and the table, or its sheet, as
         `<workbook>/<table>.csv`, unique whatever the case."""
         # Named after the workbook, without its folders when it's a file of a project's zip
         stem = SAFE_NAME.sub("_", posixpath.basename(self.filename).rsplit(".", 1)[0]).strip(" .") or "workbook"
         used = set()
-        sheets_tables = {}
+        sheets_tables: dict[int | None, int] = {}
         for table in tables:
             sheets_tables[table.sheet] = sheets_tables.get(table.sheet, 0) + 1
         for table in tables:
@@ -287,7 +359,7 @@ class Model(ReferencesMixin, TablesMixin, GroupsMixin, InputsMixin, LinksMixin, 
             used.add(path.upper())
             table.path = path
 
-    def files(self):
+    def files(self) -> list[dict[str, str]]:
         """Each listed table's CSV, by its data file's path: [{path, text}]."""
         self.analysis()
         found = []
@@ -301,11 +373,12 @@ class Model(ReferencesMixin, TablesMixin, GroupsMixin, InputsMixin, LinksMixin, 
             found.append({"path": table.path, "text": out.getvalue()})
         return found
 
-    def read(self, ranges):
+    def read(self, ranges: Iterable[str] | None) -> dict[str, Any]:
         """The cells of the ranges, as the module's read() gives them."""
         self.analysis()
         if ranges is None:
             ranges = [sheet.name for sheet in self.book.sheets]
+        cells: list[dict[str, Any]]
         cells, withheld, truncated = [], 0, False
         for text in ranges:
             for sheet_index, area in self.read_areas(text):
@@ -326,7 +399,7 @@ class Model(ReferencesMixin, TablesMixin, GroupsMixin, InputsMixin, LinksMixin, 
                     })
         return {"file": self.filename, "cells": cells, "withheld": withheld, "truncated": truncated}
 
-    def withheld(self, entity, place):
+    def withheld(self, entity: Entity, place: tuple[int, int]) -> bool:
         """Whether read() withholds the part's cell: a table's rows past its first SAMPLE_ROWS,
         and a group's cells past its first SAMPLE_ROWS, down, or across for a group across."""
         if entity.kind == "table":
@@ -336,7 +409,7 @@ class Model(ReferencesMixin, TablesMixin, GroupsMixin, InputsMixin, LinksMixin, 
             return (place[1] - c1 if entity.direction == "across" else place[0] - r1) >= SAMPLE_ROWS
         return False
 
-    def read_areas(self, text):
+    def read_areas(self, text: str) -> list[tuple[int, tuple[int, int, int, int]]]:
         """The areas a range's text names, as (sheet index, area): a sheet, an Excel table, a
         reference, which names its sheet in a workbook of several, or a defined name. Raises
         xlsx.WorkbookError for any other text."""

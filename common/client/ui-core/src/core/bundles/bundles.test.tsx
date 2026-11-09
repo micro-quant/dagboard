@@ -55,6 +55,11 @@ import {
 } from '../appearance/AppearanceProvider.tsx';
 import { BackendProvider } from '../backend/BackendProvider.tsx';
 import { fakeBackend, type FakePorts } from '../backend/fake-backend.ts';
+import {
+  blurWhenDisabled,
+  focusFromKeyboard,
+  stopBlurring,
+} from '../hooks/useBusyFocus.testing.ts';
 import useOverlayStore from '../hooks/useOverlayStore.ts';
 import MenuDrawer from '../layouts/main-layout/drawers/MenuDrawer.tsx';
 import {
@@ -286,6 +291,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  stopBlurring();
   act(() => root.unmount());
   container.remove();
   document.body.innerHTML = '';
@@ -1039,6 +1045,39 @@ describe('import', () => {
       document.querySelector('[data-testid="bundle-imported"]')
     ).not.toBeNull();
   });
+
+  it('gives Import back the focus that the browser took from it where the import fails', async () => {
+    let fail = () => {};
+    const bundles = fakeBundles({
+      import: vi.fn(
+        () =>
+          new Promise<never>((_resolve, reject) => {
+            fail = () =>
+              reject(
+                errorResponse({
+                  code: Code.INTERNAL,
+                  message: 'the store is full',
+                  details: [],
+                })
+              );
+          })
+      ),
+    });
+    await render('/', bundles);
+    await restore();
+    await pickFile('backup.zip', ZIP);
+    const blurred = blurWhenDisabled();
+    const importButton = button('Import')!;
+    focusFromKeyboard(importButton);
+    await click(importButton);
+    expect(blurred()).toBe(1);
+    expect(document.activeElement).toBe(document.body);
+
+    await act(async () => fail());
+    await settle();
+    expect(modal()!.textContent).toContain('the store is full');
+    expect(document.activeElement).toBe(importButton);
+  });
 });
 
 describe('a source from outside', () => {
@@ -1191,6 +1230,34 @@ describe('a source from outside', () => {
     expect(useUntrustedStore.getState()).toMatchObject({
       bundle: null,
       review: null,
+    });
+  });
+
+  it('starts each review with Keep mine, so a Replace mine picked in a review the user cancelled overwrites nothing', async () => {
+    const bundles = outsideBundles();
+    await render('/dashboards', bundles);
+    await review(bundles);
+    const replace = () =>
+      document.querySelector<HTMLInputElement>('input[value="replace"]')!;
+    const keep = () =>
+      document.querySelector<HTMLInputElement>('input[value="skip"]')!;
+    await click(replace());
+    expect(replace().checked).toBe(true);
+    await click(button('Cancel'));
+
+    // The same file reviewed again, then another file held in its place
+    await act(async () => useUntrustedStore.getState().openReview());
+    await settle();
+    expect(keep().checked).toBe(true);
+    await click(replace());
+    await click(button('Cancel'));
+    await act(async () => useUntrustedStore.getState().discard());
+    await review(bundles);
+    expect(keep().checked).toBe(true);
+
+    await click(button('Trust and keep'));
+    expect(bundles.import).toHaveBeenLastCalledWith(ZIP, 'skip', {
+      source: SHARED,
     });
   });
 

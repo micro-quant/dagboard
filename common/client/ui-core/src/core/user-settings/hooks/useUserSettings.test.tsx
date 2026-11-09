@@ -602,8 +602,45 @@ describe('useUserSettingsMutations', () => {
     await settle(() =>
       expect(hooks.settings.data?.favoriteBricks).toEqual([
         'home/double',
-        'brickutils/txt.upper',
+        '_root.lib/brickutils/txt.upper',
       ])
+    );
+  });
+
+  it("stars a library's brick by its stored id, which a release without default sources finds too, and any other brick by its id", async () => {
+    const repository = storedIn(STORED);
+    const { saveUserSettings } = repository;
+    await render(repository, { ...SCOPE, shortLibraries: ['brickutils'] });
+
+    await act(() =>
+      hooks.mutations.toggleFavoriteBrick('brickutils/txt.upper')
+    );
+    await act(() => hooks.mutations.toggleFavoriteBrick('rates/fx.convert'));
+    await settle(() =>
+      expect(hooks.settings.data?.favoriteBricks).toEqual([
+        '_root.lib/brickutils/txt.upper',
+        'rates/fx.convert',
+      ])
+    );
+    expect(
+      (
+        saveUserSettings.mock.calls.at(-1) as unknown as [
+          string,
+          string,
+          UserSettingsJson,
+        ]
+      )[2].siteAppearance?.styles
+    ).toEqual({
+      ...STORED.siteAppearance!.styles,
+      favoriteBricks: ['_root.lib/brickutils/txt.upper', 'rates/fx.convert'],
+    });
+
+    // Its short id unstars it
+    await act(() =>
+      hooks.mutations.toggleFavoriteBrick('brickutils/txt.upper')
+    );
+    await settle(() =>
+      expect(hooks.settings.data?.favoriteBricks).toEqual(['rates/fx.convert'])
     );
   });
 

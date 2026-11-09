@@ -68,7 +68,7 @@ const VARIANT_COLUMN_OPTIONS: Record<TableVariant, VariantColumnOptions> = {
 };
 
 /** The table's own options, each set: the variant's, under those the table was given */
-export type TableOptions = Omit<
+type TableOptions = Omit<
   Required<GlobalTableCreatorColumnOptions>,
   'firstValueColForcedDataType'
 > &
@@ -82,7 +82,7 @@ export interface ColumnLimits {
   canRemoveValueColumn: boolean;
 }
 
-export interface ResolvedColumnOptions {
+interface ResolvedColumnOptions {
   /** Each column's options, by its id: the variant's, then the table's, then the column's own */
   byColumn: Record<string, TableCreatorColumnOptions | undefined>;
   table: TableOptions;

@@ -37,7 +37,7 @@ export const PACKAGE_SOURCES: ObjectKey = { type: WIDGET_TYPE, id: 'widget.sourc
 export const isWidgetObject = ({ type, id }: ObjectKey): boolean =>
   type === WIDGET_TYPE && (id === PACKAGE_SOURCES.id || id.startsWith(WIDGET_PREFIX));
 
-export interface PackageSourcesOptions {
+interface PackageSourcesOptions {
   store: ObjectStore;
   /** The clock for when a source is added. */
   now?: () => Date;
@@ -52,6 +52,10 @@ export class PackageSources {
   private readonly now: () => Date;
   private readonly fetch?: Fetch;
   private readonly trustedRoot?: TrustedRoot;
+  // The adds and removes, one at a time: each reads the one object every source and publisher is
+  // kept in and writes it back whole, so two at once would each write back the lists they read,
+  // and one change would be lost
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor({ store, now = () => new Date(), fetch, trustedRoot }: PackageSourcesOptions) {
     this.store = store;
@@ -73,24 +77,28 @@ export class PackageSources {
     if (kind !== 'npm' || url.replace(/\/+$/, '') !== NPM_REGISTRY) {
       throw new RpcError(Code.INVALID_ARGUMENT, `The only source packages may come from, for now, is npm's public registry, ${NPM_REGISTRY}`);
     }
-    const { sources, publishers } = await this.read();
-    const added = sources.find((source) => source.url === NPM_REGISTRY);
-    if (added !== undefined) {
-      return added;
-    }
-    const source: PackageSource = { kind, url: NPM_REGISTRY, added: this.now().toISOString() };
-    await this.save([...sources, source], publishers);
-    return source;
+    return this.serially(async () => {
+      const { sources, publishers } = await this.read();
+      const added = sources.find((source) => source.url === NPM_REGISTRY);
+      if (added !== undefined) {
+        return added;
+      }
+      const source: PackageSource = { kind, url: NPM_REGISTRY, added: this.now().toISOString() };
+      await this.save([...sources, source], publishers);
+      return source;
+    });
   }
 
   /** Removes the source at `url`, keeping the packages installed from it. Throws NOT_FOUND when it isn't added. */
-  async remove(url: string): Promise<void> {
-    const { sources, publishers } = await this.read();
-    const kept = sources.filter((source) => source.url !== url.replace(/\/+$/, ''));
-    if (kept.length === sources.length) {
-      throw new RpcError(Code.NOT_FOUND, `${url} isn't a source`);
-    }
-    await this.save(kept, publishers);
+  remove(url: string): Promise<void> {
+    return this.serially(async () => {
+      const { sources, publishers } = await this.read();
+      const kept = sources.filter((source) => source.url !== url.replace(/\/+$/, ''));
+      if (kept.length === sources.length) {
+        throw new RpcError(Code.NOT_FOUND, `${url} isn't a source`);
+      }
+      await this.save(kept, publishers);
+    });
   }
 
   /** The publishers the user allows packages from, in the order they were allowed, or none. */
@@ -108,25 +116,29 @@ export class PackageSources {
     if (channel !== 'npm' || !isPublisher(spelt)) {
       throw new RpcError(Code.INVALID_ARGUMENT, `${JSON.stringify(publisher)} isn't an npm scope, such as @acme, or an npm user's name, such as acme-bot`);
     }
-    const { sources, publishers } = await this.read();
-    const allowed = publishers.find((entry) => entry.publisher === spelt);
-    if (allowed !== undefined) {
-      return allowed;
-    }
-    const entry: AllowedPublisher = { channel, publisher: spelt, added: this.now().toISOString() };
-    await this.save(sources, [...publishers, entry]);
-    return entry;
+    return this.serially(async () => {
+      const { sources, publishers } = await this.read();
+      const allowed = publishers.find((entry) => entry.publisher === spelt);
+      if (allowed !== undefined) {
+        return allowed;
+      }
+      const entry: AllowedPublisher = { channel, publisher: spelt, added: this.now().toISOString() };
+      await this.save(sources, [...publishers, entry]);
+      return entry;
+    });
   }
 
   /** No longer allows packages from `publisher`, keeping the packages installed from it. Throws NOT_FOUND when it isn't allowed. */
-  async removePublisher({ channel, publisher }: RemoveAllowedPublisherRequest): Promise<void> {
-    const { sources, publishers } = await this.read();
-    const spelt = publisher.trim().toLowerCase();
-    const kept = publishers.filter((entry) => entry.channel !== channel || entry.publisher !== spelt);
-    if (kept.length === publishers.length) {
-      throw new RpcError(Code.NOT_FOUND, `${publisher} isn't a publisher you allow`);
-    }
-    await this.save(sources, kept);
+  removePublisher({ channel, publisher }: RemoveAllowedPublisherRequest): Promise<void> {
+    return this.serially(async () => {
+      const { sources, publishers } = await this.read();
+      const spelt = publisher.trim().toLowerCase();
+      const kept = publishers.filter((entry) => entry.channel !== channel || entry.publisher !== spelt);
+      if (kept.length === publishers.length) {
+        throw new RpcError(Code.NOT_FOUND, `${publisher} isn't a publisher you allow`);
+      }
+      await this.save(sources, kept);
+    });
   }
 
   /**
@@ -158,6 +170,12 @@ export class PackageSources {
     }
   }
 
+  private serially<T>(work: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(work);
+    this.queue = result.catch(() => {});
+    return result;
+  }
+
   // The sources and publishers kept, or none
   private async read(): Promise<{ sources: PackageSource[]; publishers: AllowedPublisher[] }> {
     try {
@@ -183,14 +201,14 @@ export class PackageSources {
 }
 
 /** The object the sources and publishers are kept in, a google.protobuf.Struct in the gateway's JSON. */
-export const sourcesObject = (sources: readonly PackageSource[], publishers: readonly AllowedPublisher[] = []): JsonObject => ({
+const sourcesObject = (sources: readonly PackageSource[], publishers: readonly AllowedPublisher[] = []): JsonObject => ({
   '@type': PACKAGE_SOURCES.type,
   sources: sources.map(({ kind, url, added }) => ({ kind, url, added })),
   ...(publishers.length > 0 && { publishers: publishers.map(({ channel, publisher, added }) => ({ channel, publisher, added })) }),
 });
 
 /** The sources their object holds. Throws INVALID_ARGUMENT for one that doesn't hold them. */
-export function storedSources(object: JsonValue | null): PackageSource[] {
+function storedSources(object: JsonValue | null): PackageSource[] {
   const sources = isObject(object) ? object.sources ?? [] : undefined;
   if (!Array.isArray(sources)) {
     throw invalid();
@@ -208,7 +226,7 @@ export function storedSources(object: JsonValue | null): PackageSource[] {
 }
 
 /** The publishers their object holds: none when it has no `publishers`. Throws INVALID_ARGUMENT for one that doesn't hold them. */
-export function storedPublishers(object: JsonValue | null): AllowedPublisher[] {
+function storedPublishers(object: JsonValue | null): AllowedPublisher[] {
   const publishers = isObject(object) ? object.publishers ?? [] : undefined;
   if (!Array.isArray(publishers)) {
     throw invalid();

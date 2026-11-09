@@ -1,216 +1,31 @@
 // The state a folder's sync shares between its steps (sync.ts), and the helpers they all use.
+//
+// Its parts are in state/: options.ts, what the sync is given and what it reports; parts.ts, what a
+// file holds, each side's view of a path and the working copy's keys; paths.ts, where the folder
+// keeps things and the path helpers; errors.ts, the failures that stop the sync; and libraries.ts,
+// the libraries the dagboards' files name bricks by. SyncState, here, holds what each step shares.
 
-import type { Registry } from '@bufbuild/protobuf';
-import type { BundleSearchMetadata, HostedRepo } from '@microquant/contracts/bundles';
-import { libraryReference, type BrickIds } from '@microquant/contracts/dgb';
-import type { PackedCommit, PinnedCommit } from '@microquant/contracts/repo-layout';
+import type { HostedRepo } from '@microquant/contracts/bundles';
+import type { BrickIds } from '@microquant/contracts/dgb';
+import type { PinnedCommit } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import type { DagResults } from '@microquant/contracts/shared/dag';
-import type { Dagboard } from '@microquant/contracts/shared/dagboard';
 import type { FunctionMetadata } from '@microquant/contracts/shared/faasd';
-import type { Appearance, UserSettings } from '@microquant/contracts/shared/settings';
-import type { DriveFolderRef, StorageDrive, SyncReview } from '@microquant/contracts/storage';
-import { widgetFilesSha256, widgetFolderFiles, type WidgetPin } from '@microquant/contracts/widget-packages';
-import type { WidgetPackage } from '@microquant/contracts/widgets';
+import { widgetFilesSha256, widgetFolderFiles } from '@microquant/contracts/widget-packages';
 import { sha256 } from '../../../bundles/files.ts';
-import { APPEARANCE, USER_SETTINGS, type BundleFunction, type BundlePart } from '../../../bundles/format.ts';
-import { decode, dgbFile, resultsPath, settingFile, snapshotFile, titleOf, type LockedWidget, type RepoLock } from '../../../bundles/repo.ts';
-import { SOURCES as SOURCES_KEY, sourcesFile, type Sources } from '../../../bundles/sources.ts';
-import { DAGBOARD, SETTINGS_ID, SNAPSHOT, type LockOptions } from '../../../bundles/workspace.ts';
-import { FUNCTION_INFO } from '../../../registry/registry.ts';
-import { widgetKey } from '../../../widgets/installed.ts';
-import type { Batch, CommitResult, ObjectChange, ObjectKey, ObjectRecord, StorageDriver } from '../../driver.ts';
-import type { DeviceStore, SyncedFile } from '../device.ts';
-import { DriveError } from '../../drive/api.ts';
-import { findFile, listFiles, named, type FileState, type FolderFile, type FolderHandle } from '../handles.ts';
+import { decode, dgbFile, resultsPath, settingFile, snapshotFile, titleOf, type LockedWidget } from '../../../bundles/repo.ts';
+import { sourcesFile } from '../../../bundles/sources.ts';
+import type { SyncedFile } from '../device.ts';
+import { findFile, listFiles, type FileState, type FolderFile } from '../handles.ts';
+import { fatal } from './state/errors.ts';
+import type { SyncOptions, SyncReport } from './state/options.ts';
+import type { Local, Outcome, Part, Remote } from './state/parts.ts';
+import { SNAPSHOTS } from './state/paths.ts';
 
-/** What a sync did, by path in the folder. */
-export interface SyncReport {
-  /** Files written to the folder, and removed from it. */
-  written: string[];
-  removed: string[];
-  /** Files brought into the working copy, and deleted from it. */
-  imported: string[];
-  deleted: string[];
-  /** The conflict copies it wrote, and the copies of format 1's files when it upgraded the folder. */
-  conflicts: string[];
-  /** Files it left alone, since it couldn't read or write them. */
-  skipped: string[];
-  /** Whether another tab changed what it was bringing in, which the next sync brings instead. */
-  deferred: boolean;
-  /** Whether the folder keeps the workspace in format 1's layout, and waits for the user's word to upgrade it: then the sync did nothing else. */
-  upgrade?: true;
-  /** What the sync would delete or replace in the working copy, or a first sync add to each side, where it stopped to wait for the user's word: then it did nothing else. */
-  review?: SyncReview;
-  /** The files an undo brought back into the working copy, from the copies a confirmed sync kept, before it synced. */
-  restored?: string[];
-}
-
-/** What the sync asks of the workspace's bundles: WorkspaceBundles gives each. */
-export interface RepoServices {
-  /** The names of the app's libraries, which the dagboards' files name their bricks by. */
-  appLibraries(): string[];
-  /** The lock of a repo with these dagboards and temporary bricks, its libraries following `options`. */
-  lock(dagboards: Dagboard[], functions: BundleFunction[], options?: LockOptions): Promise<RepoLock>;
-  /**
-   * The git libraries' commits these dagboards pin, each library's one commit with its name, as
-   * lock() gives them. Default: none, so the dagboards' files name each git library's brick by its commit.
-   */
-  pinnedCommits?(dagboards: Dagboard[], options?: LockOptions): Promise<PinnedCommit[]>;
-  /** A `.py` brick's metadata, as its runtime reads it from its code. */
-  readMetadata(code: string): Promise<FunctionMetadata>;
-  /** The workspace's git objects of the git libraries' commits the dagboards pin. Default: none, so the folder carries none. */
-  pinned?: PinnedObjects;
-  /**
-   * Takes the release of the managed Python environment the folder's lock pins, where it's newer
-   * than the workspace's, as an update another device took. Default: none, as for a source's folder.
-   */
-  keepEnvironment?(release: string): void;
-}
-
-/** The git objects of the commits the dagboards pin, which the folder carries in PINNED_PACK, as an export does. */
-interface PinnedObjects {
-  /**
-   * Keeps the commits of `pins` that the workspace doesn't keep yet, from the pack `pack` reads,
-   * each object checked against its SHA-1, and a pin of each commit kept, which the user trusts, as
-   * the import of their own backup has. Answers why each commit it can't keep is refused, by commit.
-   */
-  keep(pins: readonly (PinnedCommit & { tree: string })[], pack: () => Promise<Uint8Array | undefined>): Promise<Map<string, string>>;
-  /**
-   * A pack of the git objects the workspace keeps of these commits, and what it carries of each, its
-   * tree and a local one's branch and base, by commit: none for a commit it doesn't keep.
-   */
-  pack(commits: readonly string[]): Promise<{ pack: Uint8Array; packed: Map<string, PackedCommit> }>;
-}
-
-export interface SyncOptions {
-  folder: FolderHandle;
-  /** The folder in a cloud drive that `folder` opens, if it's one, whose link its README gives. */
-  drive?: DriveFolderRef<StorageDrive>;
-  workingCopy: StorageDriver;
-  device: DeviceStore;
-  /** What a save gives the records the sync brings in: the message types, the author and the clock. */
-  registry: Registry;
-  author: string;
-  now: () => Date;
-  repo: RepoServices;
-  /** Whether the user agreed to upgrade a folder in format 1's layout. */
-  upgrade: boolean;
-  /**
-   * Whether a sync that would delete the working copy's content, or replace more than
-   * SYNC_REPLACE_LIMIT of its files, stops before it, with what it would do as the report's review,
-   * unless `confirmed` covers it. Default: false, as for a source, whose folder is its own.
-   */
-  review?: boolean;
-  /**
-   * Whether this is the first sync with the folder since it was chosen: with `review`, it stops
-   * before it writes anything, with what it would add to the folder and to the working copy as the
-   * report's review, even when it would delete nothing, unless `confirmed` covers it.
-   */
-  first?: boolean;
-  /**
-   * What the user agreed the sync may delete and replace, which it copies to `conflicts/<time>/`
-   * first, or a first sync add, or, for a folder that keeps another workspace, the folder's
-   * workspace, which replaces the working copy's.
-   */
-  confirmed?: SyncReview;
-  /**
-   * What the user chose to keep of the working copy, of what the sync would delete or replace: it
-   * writes those to the folder instead, after copying the folder's versions it replaces to
-   * `conflicts/<time>/`, as a conflict's loser is. For a first sync with a folder that keeps
-   * another workspace, the working copy's workspace, which replaces the folder's.
-   */
-  keep?: SyncReview;
-  /** Commits the batch `prepare` gives, if any, with no commit of this tab's in between. */
-  commit: (prepare: () => Promise<Batch | undefined>) => Promise<CommitResult | undefined>;
-  /** Hears each change the sync brings into the working copy, once it has committed. */
-  heard: (change: ObjectChange) => void;
-  /** Whether the driver has closed, which stops the sync. */
-  closed: () => boolean;
-}
-
-// What a file holds, as the working copy keeps it
-export type Part =
-  | { kind: 'dagboard'; id: string; dagboard: Dagboard; searchMetadata: BundleSearchMetadata | null }
-  | { kind: 'snapshot'; id: string; snapshot: DagResults }
-  | { kind: 'brick'; name: string; code: string }
-  | { kind: 'user'; id: string; userSettings: UserSettings }
-  | { kind: 'appearance'; id: string; appearance: Appearance }
-  | { kind: 'data'; path: string; bytes: Uint8Array }
-  | { kind: 'sources'; sources: Sources }
-  | { kind: 'widget'; pkg: WidgetPackage; pin: WidgetPin; size: number; file: Uint8Array; ref?: string; own?: boolean };
-
-// The working copy's side of a path
-export interface Local {
-  /** Its object's key: none for a data file. */
-  key?: ObjectKey;
-  record?: ObjectRecord;
-  part(): Part;
-  hash: string;
-  /** Its object's mtime, in ms: none for a data file. */
-  time?: number;
-}
-
-// The folder's side of a path
-export interface Remote {
-  file: FolderFile;
-  blob: FileState;
-  hash?: string;
-  /** Its contents, once read, and what they hold. */
-  bytes?: Uint8Array;
-  part?: Part;
-  /** A widget's folder's files, with `file` its widget.json, and a state of them all as `blob`. */
-  files?: FolderFile[];
-  /** The files a widget's folder or package file holds, by path, once read. */
-  contents?: Map<string, Uint8Array>;
-  skipped?: boolean;
-  /** A snapshot's file in the other place a snapshot is kept, which goes. */
-  other?: FolderFile;
-  /** Whether it's a dagboard's file that names the library's bricks by an old name, which the sync rewrites. */
-  stale?: boolean;
-}
-
-// The working copy's key of what a part holds: none for a data file, which is kept by its path
-export function keyOfPart(part: Part): ObjectKey | undefined {
-  switch (part.kind) {
-    case 'dagboard':
-      return { type: DAGBOARD, id: part.id };
-    case 'snapshot':
-      return { type: SNAPSHOT, id: part.id };
-    case 'brick':
-      return { type: FUNCTION_INFO, id: part.name };
-    case 'user':
-      return { type: USER_SETTINGS, id: part.id };
-    case 'appearance':
-      return { type: APPEARANCE, id: part.id };
-    case 'sources':
-      return { ...SOURCES_KEY };
-    case 'widget':
-      return widgetKey(part.pin.name);
-    case 'data':
-      return undefined;
-  }
-}
-
-// What a sync does with a path: removeBoth removes it from the working copy, then from the folder
-export type Outcome = 'none' | 'record' | 'forget' | 'push' | 'pull' | 'removeFolder' | 'removeLocal' | 'removeBoth' | 'conflict' | 'leave';
-
-// Where things are kept, by path or path prefix
-export const DAGBOARDS = 'dagboards/';
-export const SNAPSHOTS = '.dagboard/snapshots/';
-export const METADATA = '.dagboard/bricks';
-export const DATA = 'data/';
-// Where an earlier release kept each widget's package file
-export const PACKAGES = '.dagboard/widgets/';
-// Format 1's folders, which only it keeps
-export const FORMAT_1 = ['functions', 'snapshots', 'settings'];
-
-// Rethrows a newer format version, naming the folder
-export function newer(folder: FolderHandle, err: unknown): void {
-  if (err instanceof RpcError && err.code === Code.FAILED_PRECONDITION) {
-    throw new RpcError(Code.FAILED_PRECONDITION, `The folder ${folder.name} keeps a workspace of a newer release of the app, which this one can't sync: ${err.message}`);
-  }
-}
+export { fatal, newer } from './state/errors.ts';
+export { alsoNaming, librariesText } from './state/libraries.ts';
+export type { RepoServices, SyncOptions, SyncReport } from './state/options.ts';
+export { format1Key, keyOfPart, type Local, type Outcome, type Part, type Remote } from './state/parts.ts';
+export { DAGBOARDS, DATA, fold, foldersOf, FORMAT_1, keptByFormat1, keptPlace, METADATA, PACKAGES, snapshotOf, SNAPSHOTS } from './state/paths.ts';
 
 /** What each step of a sync shares: its options, what it found on both sides, what it decided, and what it did. */
 export abstract class SyncState {
@@ -382,64 +197,3 @@ export abstract class SyncState {
     }
   }
 }
-
-
-// A failure that stops the sync rather than one file: the permission to the folder went, or a
-// drive's folder can't be reached, or asks the user to sign in again
-export function fatal(err: unknown): void {
-  if (named(err, 'NotAllowedError') || named(err, 'SecurityError') || err instanceof DriveError || err instanceof RpcError && err.code === Code.CANCELLED) {
-    throw err;
-  }
-}
-
-// The libraries a lock gives commits, as the device records the folder's lock's
-export const librariesText = (pins: readonly PinnedCommit[]): string =>
-  pins.flatMap(({ repo, commit, library }) => (library === undefined ? [] : [`${library}=${repo}@${commit}`])).sort().join(' ');
-
-// Brick ids that read the library's old names as its new one
-export function alsoNaming(ids: BrickIds, libraries: string[]): BrickIds {
-  return {
-    reference: (id) => ids.reference(id),
-    id: (reference) => {
-      const named = libraryReference(reference);
-      return named !== undefined && libraries.includes(named.library) ? `_private/${named.path}` : ids.id(reference);
-    },
-  };
-}
-
-// Where conflicts/<time>/ keeps a copy of a path's file: a snapshot's with its dagboard's, as the
-// results kept with a dagboard are, so no copy is in a hidden folder
-export function keptPlace(path: string): string {
-  const title = path.startsWith(SNAPSHOTS) ? titleOf(path) : undefined;
-  return title === undefined ? path : resultsPath(title);
-}
-
-// The path a dagboard's snapshot is synced by
-export const snapshotOf = (path: string): string => `${SNAPSHOTS}${path.slice(DAGBOARDS.length, -'.dgb'.length)}.json`;
-
-// Whether a file in dagboards/ is one of format 1's: a dagboard's .json, which format 2 never writes
-export const keptByFormat1 = (path: string): boolean => path.endsWith('.json') && !path.endsWith('.results.json');
-
-// The working copy's key for a part of format 1, which keeps the settings under SETTINGS_ID alone
-export function format1Key(part: BundlePart): ObjectKey | undefined {
-  switch (part.kind) {
-    case 'dagboard':
-      return { type: DAGBOARD, id: part.id };
-    case 'snapshot':
-      return { type: SNAPSHOT, id: part.id };
-    case 'function':
-      return /^_private\/[^/]+$/.test(part.id) ? { type: FUNCTION_INFO, id: part.id.slice('_private/'.length) } : undefined;
-    case 'user':
-      return part.id === SETTINGS_ID ? { type: USER_SETTINGS, id: part.id } : undefined;
-    case 'appearance':
-      return part.id === SETTINGS_ID ? { type: APPEARANCE, id: part.id } : undefined;
-    case 'data':
-      return undefined;
-  }
-}
-
-// Paths that macOS and Windows take for the same: by case and Unicode normalization
-export const fold = (path: string): string => path.normalize('NFC').toLowerCase();
-
-// The folders a path is in, outermost first: `a/b/c.py` is in `a` and `a/b`
-export const foldersOf = (path: string): string[] => path.split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/'));

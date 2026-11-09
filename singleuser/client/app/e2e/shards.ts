@@ -27,7 +27,7 @@ export default class Shards implements Reporter {
 }
 
 /** The tag of the tests that only the daily run has, which take minutes each. */
-export const DAILY = '@daily';
+const DAILY = '@daily';
 
 /**
  * Each test's shard, from 1, dealt in turn, and the tests tagged @daily in a turn of their own. A

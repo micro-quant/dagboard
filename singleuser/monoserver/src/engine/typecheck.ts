@@ -42,8 +42,9 @@ export function valueDataType(v: Value | undefined): DataType | undefined {
       return create(DataTypeSchema, { union: { case: 'none', value: {} } });
     case 'error':
       return create(DataTypeSchema, { union: { case: 'error', value: {} } });
+    case undefined:
+      return undefined;
   }
-  return undefined;
 }
 
 export function compatibleValueDataType(v: Value | undefined, dt: DataType | undefined, optimistic: boolean): boolean {
@@ -61,8 +62,9 @@ function valuesAs(dt: DataType, kind: 'scalar' | 'series' | 'multimap'): ScalarT
     case 'series':
     case 'multimap':
       return kind === union.case ? union.value.values : ScalarType.UNKNOWN;
+    default:
+      return ScalarType.UNKNOWN;
   }
-  return ScalarType.UNKNOWN;
 }
 
 // Whether dt1 is compatible with dt2. The check follows dt1's kind and reads dt2 as that

@@ -249,6 +249,33 @@ describe('DBMDListProcessingControls under a scope of one org', () => {
   });
 });
 
+describe('the buttons on a small screen', () => {
+  it('show their icons alone, and keep their labels as their names', async () => {
+    // A small screen, where no min-width query matches
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    await renderControls();
+
+    // Each name is the label, then the count of what's picked
+    const names = [...container.querySelectorAll('button')]
+      .map((b) => b.textContent?.replace(/\d+$/, ''))
+      .filter((name) => name?.includes(' by'));
+    expect(names).toEqual(['Sort by', 'Group by', 'Filter by']);
+    const label = [...container.querySelectorAll('button')]
+      .find((b) => b.textContent?.startsWith('Sort by'))!
+      .querySelector('.mantine-VisuallyHidden-root');
+    expect(label?.textContent).toBe('Sort by');
+  });
+});
+
 describe('the Group by picker', () => {
   it('offers the Bucket grouping alone, without groupings of the edition', async () => {
     await renderControls();

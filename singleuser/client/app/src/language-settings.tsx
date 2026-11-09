@@ -2,8 +2,9 @@
 // the locale its numbers, dates and currency are in, and the time zone its times are in. Each
 // applies at once and is kept in this browser, not in the workspace (locale.ts). It lists English
 // and each language with a catalog, which the catalog check passes only once it has every message.
-// Studio has no such section.
-import { Select, Stack, type ComboboxItem, type OptionsFilter } from '@mantine/core';
+// Studio has no such section. Each language and region is named in itself, so each says which
+// language it's in, for a screen reader to read it in that language's voice.
+import { CheckIcon, Combobox, Select, Stack, type ComboboxItem, type OptionsFilter, type SelectProps } from '@mantine/core';
 import {
   appLanguages,
   chooseLocale,
@@ -12,6 +13,7 @@ import {
   t,
   type LocaleChoice,
 } from '@microquant/model/core/i18n/locale';
+import { SearchableSelect } from '@microquant/ui-kit/core/custom/SearchableSelect.tsx';
 import { useLocaleChoice } from '@microquant/ui-kit/core/i18n/useT.ts';
 import type { SettingsSection } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { SettingsGroup } from '@microquant/ui-core/core/user-settings/SettingsParts.tsx';
@@ -33,6 +35,17 @@ const AUTOMATIC = 'automatic';
 function localeName(tag: string): string {
   return new Intl.DisplayNames([tag], { type: 'language', languageDisplay: 'standard' }).of(tag) ?? tag;
 }
+
+/**
+ * An option named in its own language, whose value is that language's tag, as the Select draws it,
+ * with the check on the chosen one, but in that language. "Same as language" is in the app's.
+ */
+const optionInItself: SelectProps['renderOption'] = ({ option, checked }) => (
+  <>
+    {checked && <CheckIcon className={Combobox.classes.optionsDropdownCheckIcon} />}
+    <span lang={option.value === SAME_AS_LANGUAGE ? undefined : option.value}>{option.label}</span>
+  </>
+);
 
 /** A number, and today's date and time, in the locale `tag`, as an example of its formats. */
 function example(tag: string, timeZone: string | null): string {
@@ -125,32 +138,34 @@ function LanguageSettingsForm() {
           data={languages}
           value={choice.language}
           allowDeselect={false}
+          renderOption={optionInItself}
           onChange={(language) => language !== null && language !== choice.language && choose({ language })}
           styles={{ wrapper: { maxWidth: 320 } }}
           data-testid="language"
         />
       </SettingsGroup>
       <SettingsGroup>
-        <Select
+        <SearchableSelect
           label={t('Formats')}
           description={t('Such as {example}', { example: example(formatLocale(choice), choice.timeZone) })}
           inputWrapperOrder={['label', 'description', 'input']}
           data={[{ value: SAME_AS_LANGUAGE, label: t('Same as language') }, ...formats]}
           value={choice.formats ?? SAME_AS_LANGUAGE}
+          // The field shows the chosen region's name, in its language
+          lang={choice.formats ?? undefined}
           allowDeselect={false}
-          searchable
+          renderOption={optionInItself}
           onChange={(value) => value !== null && choose({ formats: value === SAME_AS_LANGUAGE ? null : value })}
           styles={{ wrapper: { maxWidth: 320 } }}
           data-testid="formats"
         />
       </SettingsGroup>
       <SettingsGroup>
-        <Select
+        <SearchableSelect
           label={t('Time zone')}
           data={[{ value: AUTOMATIC, label: t('Automatic ({zone})', { zone: browserTimeZone() }) }, ...zones]}
           value={choice.timeZone === null ? AUTOMATIC : currentZoneName(choice.timeZone)}
           allowDeselect={false}
-          searchable
           filter={zoneFilter}
           limit={50}
           onChange={(value) => value !== null && choose({ timeZone: value === AUTOMATIC ? null : value })}

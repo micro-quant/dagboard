@@ -55,9 +55,7 @@ const createResizablePanelStore = () => {
 
     unregisterPanel: (id) =>
       set((state) => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { [id]: _, ...rest } = state.panels;
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { [id]: __, ...restCollapsedStates } = state.panelCollapsedStates;
         return { panels: rest, panelCollapsedStates: restCollapsedStates };
       }),
@@ -67,7 +65,6 @@ const createResizablePanelStore = () => {
 
     unregisterGroup: (id) =>
       set((state) => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const { [id]: _, ...rest } = state.groups;
         return { groups: rest };
       }),

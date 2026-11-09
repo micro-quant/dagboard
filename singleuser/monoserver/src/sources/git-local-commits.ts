@@ -116,7 +116,7 @@ export async function keepPushed(workspace: GitStore, local: string, pushed: str
 }
 
 /** The commit objects of the user's commits back to their base, as a pack carries them (localChain). */
-export interface LocalChain {
+interface LocalChain {
   commits: { sha: string; object: PackObject; tree: string }[];
   base: { commit: string; tree: string };
 }

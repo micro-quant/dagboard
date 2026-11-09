@@ -1,7 +1,8 @@
 // The parts that the Input and Viz Brick pickers share: the search, a widget's name on its
-// card, and what the picker says when the search matches none of its widgets.
+// card, what the picker says when the search matches none of its widgets, and how many match, as
+// a screen reader hears it.
 import { t } from '@microquant/model/core/i18n/locale';
-import { Text } from '@mantine/core';
+import { Text, VisuallyHidden } from '@mantine/core';
 
 import type { PickerKind } from './AskForWidget.tsx';
 
@@ -30,12 +31,44 @@ export function NoWidgetMatches({
       size="sm"
       ta="center"
       my="md"
-      role="status"
       data-testid="no-widget-matches"
     >
       {kind === 'input'
         ? t('No Input Brick matches "{search}"', { search: search.trim() })
         : t('No Viz Brick matches "{search}"', { search: search.trim() })}
     </Text>
+  );
+}
+
+/**
+ * How many of the picker's widgets the search matches, or that none does, for a screen reader: the
+ * cards change under the search box, which keeps the focus. The region stays mounted and empty
+ * for the empty search, as a screen reader says a status region's changes, not a region that
+ * arrives with its text.
+ */
+export function WidgetSearchStatus({
+  kind,
+  search,
+  count,
+}: {
+  kind: PickerKind;
+  search: string;
+  count: number;
+}) {
+  const typed = search.trim();
+  const said =
+    typed === ''
+      ? ''
+      : count === 0
+        ? kind === 'input'
+          ? t('No Input Brick matches "{search}"', { search: typed })
+          : t('No Viz Brick matches "{search}"', { search: typed })
+        : kind === 'input'
+          ? t('{count, plural, one {# Input Brick matches} other {# Input Bricks match}}', { count })
+          : t('{count, plural, one {# Viz Brick matches} other {# Viz Bricks match}}', { count });
+  return (
+    <VisuallyHidden role="status" data-testid="widget-search-status">
+      {said}
+    </VisuallyHidden>
   );
 }

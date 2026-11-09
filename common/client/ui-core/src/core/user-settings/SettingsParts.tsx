@@ -13,6 +13,8 @@ import {
   type ElementProps,
 } from '@mantine/core';
 
+import { useBusyFocus } from '../hooks/useBusyFocus.ts';
+
 // Between a section's groups, a shade lighter than the controls' borders
 export const SETTINGS_RULE =
   '1px solid light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-5))';
@@ -81,9 +83,13 @@ export function SettingsCard({
   );
 }
 
-/** A card's button, in the one style every card's buttons have. */
+/**
+ * A card's button, in the one style every card's buttons have. It takes back the focus that the
+ * browser takes from it while it's busy or disabled, as Sync now is while it syncs.
+ */
 export function CardButton(
   props: ButtonProps & ElementProps<'button', keyof ButtonProps>
 ) {
-  return <Button variant="default" size="xs" fw={500} {...props} />;
+  const ref = useBusyFocus(Boolean(props.loading || props.disabled));
+  return <Button ref={ref} variant="default" size="xs" fw={500} {...props} />;
 }

@@ -11,7 +11,7 @@ import { creditsFor, forgetCheckout } from './subscribe.ts';
 import type { Session } from './types.ts';
 
 /** The credits as read so far, and what the packs show in their place. */
-export interface CreditsPolling {
+interface CreditsPolling {
   /** The credits, once the account service has answered. */
   credits?: AssistantCredits;
   /** Whether the return from a pack's checkout is still waiting for its credits. */

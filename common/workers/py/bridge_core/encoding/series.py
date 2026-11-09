@@ -2,14 +2,25 @@
 with a pandas Series' index, or an ndarray's shape, as its dimensions. The SeriesType's
 container says which of them a brick gets."""
 
+from __future__ import annotations
+
 import datetime
+from collections.abc import Sequence
+from typing import Any
 
 import numpy
 import pandas
 import type_system_pb2 as tspb
 import wire_types_pb2 as wtpb
 
-from bridge_core.encoding.arrays import decode_array, decode_column, encode_array
+from bridge_core.encoding.arrays import (
+    NANOSECOND_TIMES,
+    array_scalar_type,
+    decode_array,
+    decode_column,
+    decode_times,
+    encode_array,
+)
 from bridge_core.encoding.errors import CannotConvertObject
 from bridge_core.encoding.index import decode_index, encode_dimension, encode_index
 from bridge_core.encoding.scalar_types import (
@@ -19,8 +30,14 @@ from bridge_core.encoding.scalar_types import (
     is_null,
 )
 
+# The nullable dtypes that hold a missing value of a numpy dtype's kind: int, unsigned or bool
+NULLABLE_KINDS = {"i": "Int64", "u": "UInt64", "b": "boolean"}
 
-def encode_list(obj, missing_type=None):
+
+def encode_list(
+    obj: Sequence[Any], missing_type: int | None = None
+) -> tuple[wtpb.Value, tspb.DataType]:
+    """Encodes a list, a tuple or a set as a Series whose container is LIST."""
     value_type = infer_array_type(obj)
     if value_type is None and any(not is_null(x) for x in obj):
         # Mixed or unknown types fail, as a dataframe column's do, instead of sending
@@ -39,7 +56,10 @@ def encode_list(obj, missing_type=None):
     return v, dt
 
 
-def encode_ndarray(obj, missing_type=None):
+def encode_ndarray(
+    obj: numpy.ndarray, missing_type: int | None = None
+) -> tuple[wtpb.Value | None, tspb.DataType]:
+    """Encodes a numpy ndarray as a Series of its flattened values, with its shape as dimensions."""
     v = values = index = None
     flatobj = obj.flatten()
     value_type = get_series_value_type(flatobj)
@@ -66,12 +86,17 @@ def encode_ndarray(obj, missing_type=None):
     return v, dt
 
 
-def decode_ndarray(series, vt):
+def decode_ndarray(series: wtpb.Series, vt: int | None) -> numpy.ndarray | None:
+    """Decodes a Series as a numpy ndarray, in the shape its dimensions give."""
     if series.values is None or series.values.ByteSize() == 0:
         if len(series.index.dimensions) == 1 and series.index.dimensions[0].size == 0:
             values = []
         else:
             return None
+    elif array_scalar_type(series.values, vt) in NANOSECOND_TIMES:
+        # numpy's own times, naive as they are and in UTC as the wire's are, with NaT for a
+        # missing one, so that the brick compares and subtracts them as times, not as objects
+        values = decode_times(series.values).tz_convert(None).to_numpy()
     else:
         values = decode_array(series.values, vt)
     arr = numpy.array(values)
@@ -85,8 +110,10 @@ def decode_ndarray(series, vt):
     return arr
 
 
-def align_series_index(series):
-    """Ensure a series index is the cartesian product of the unique levels, and that codes are not reshuffled"""
+def align_series_index(series: pandas.Series) -> pandas.Series:
+    """Ensure a series index is the cartesian product of the unique levels, and that codes are not reshuffled.
+    A combination the series lacks is a missing value: an int or bool series becomes nullable
+    first, so that it isn't turned into floats and NaN, as align_dataframe_rows fills a frame."""
     if series.index.nlevels > 1:
         levels = [
             series.index.get_level_values(i).unique()
@@ -94,11 +121,18 @@ def align_series_index(series):
         ]
         new_index = pandas.MultiIndex.from_product(levels, names=series.index.names)
         if not series.index.equals(new_index):
+            dtype = series.dtype
+            nullable = NULLABLE_KINDS.get(dtype.kind) if isinstance(dtype, numpy.dtype) else None
+            if nullable is not None and len(series.index) < len(new_index):
+                series = series.astype(nullable)
             series = series.reindex(new_index)
     return series
 
 
-def encode_series(series, missing_type=None):
+def encode_series(
+    series: pandas.Series, missing_type: int | None = None
+) -> tuple[wtpb.Value, tspb.DataType]:
+    """Encodes a pandas Series as a Series, with its index as dimensions."""
     v = None
     # TODO implement sparse series
     series = align_series_index(series)
@@ -122,7 +156,8 @@ def encode_series(series, missing_type=None):
     return v, dt
 
 
-def decode_series(series, st):
+def decode_series(series: wtpb.Series, st: tspb.SeriesType) -> Any:
+    """Decodes a Series as the container its type names: a list, an ndarray or a pandas Series."""
     ct = st.container
     vt = st.values
     if ct == tspb.SeriesContainerType.LIST:
@@ -136,14 +171,16 @@ def decode_series(series, st):
     raise CannotConvertObject(st)
 
 
-def decode_pbseries(series, st):
+def decode_pbseries(series: wtpb.Series, st: tspb.SeriesType) -> pandas.Series:
+    """Decodes a Series as a pandas Series, with its index."""
     index = decode_index(series.index, st.index)
     values = decode_column(series.values, st.values)
     # TODO implement sparse series
     return pandas.Series(values, index=index)
 
 
-def decode_timeseries(series, st):
+def decode_timeseries(series: wtpb.Series, st: tspb.SeriesType) -> pandas.Series:
+    """Decodes a time series' Series as a pandas Series."""
     series = decode_pbseries(series, st)
     # TODO check if it is a valid timeseries
     # assert(is_timeseries(series.index, optimistic=True))
@@ -153,7 +190,9 @@ def decode_timeseries(series, st):
 # Values with no type
 
 
-def untyped_values_type(what, dtype, values, missing_type=None):
+def untyped_values_type(
+    what: str, dtype: Any, values: Sequence[Any], missing_type: int | None = None
+) -> int | None:
     """The type of values that no type was found for: none for no values, which go as an
     empty array, and for only missing ones missing_type, the one declared, or else STRING,
     as a dataframe column of them is typed, so that each keeps its place. Any others fail, as a dataframe column's do. Without it the
@@ -168,7 +207,7 @@ def untyped_values_type(what, dtype, values, missing_type=None):
     )
 
 
-def timedelta_hint(dtype, values):
+def timedelta_hint(dtype: Any, values: Sequence[Any]) -> str:
     """How to send durations, which have no type of their own on the wire, for an error's text"""
     if getattr(dtype, "kind", None) == "m" or any(
         isinstance(v, (datetime.timedelta, numpy.timedelta64)) for v in values

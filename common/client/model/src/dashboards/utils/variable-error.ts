@@ -1,5 +1,7 @@
 import { schemaError } from '@microquant/contracts/json-schema';
 
+import { t } from '../../core/i18n/locale.ts';
+
 import { tableIsValid } from '../../core/custom/CustomTableCreator/utils/tableIsValid.ts';
 import { scalarMapValidateUniqueKeys } from '../../core/custom/ScalarMapInput/utils/validate.ts';
 import type {
@@ -9,6 +11,14 @@ import type {
   ScalarType,
   TableType,
 } from '../types/LatestWidgetConfig.ts';
+
+/** What a JSON field says of text that isn't JSON: what to check, with an example. */
+export function invalidJson(): string {
+  return t(
+    'Invalid JSON: check the quotes, commas and brackets. Keys and text go in double quotes, as in {example}.',
+    { example: '{"name": "value"}' }
+  );
+}
 
 /**
  * The rules every value of a type and container has, whatever the variable: a json value parses, a
@@ -37,7 +47,7 @@ export function typeRulesError(
         try {
           JSON.parse(value);
         } catch {
-          return 'Invalid JSON';
+          return invalidJson();
         }
       }
       return undefined;

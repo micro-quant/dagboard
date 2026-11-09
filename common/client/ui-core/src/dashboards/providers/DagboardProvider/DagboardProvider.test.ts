@@ -616,6 +616,53 @@ describe('a removed brick', () => {
   });
 });
 
+describe("a brick's output renamed, once the out-of-sync fix applies", () => {
+  // In the Market Movers dagboard, node 25's output alone feeds chart 10, and node 28's chart 8
+  const SERIES = {
+    series: {
+      index: {
+        dimensions: [{ name: 'x', size: 1, values: { doubles: { items: [1] } } }],
+      },
+      values: { doubles: { items: [0.5] } },
+    },
+  };
+  const fed = (id: number) => ({
+    results: { id, inputs: { items: [{ name: '', value: SERIES }] } },
+  });
+
+  test('the chart its wire fed shows nothing, and a chart still wired keeps its values', async () => {
+    const { store, calls } = streamingStore();
+    const { nodesById, edges } = store.getState();
+    const opened = store
+      .getState()
+      .computeFirstValues(toDag(nodesById, edges), {});
+    calls[0]!.send(fed(10), fed(8));
+    calls[0]!.end();
+    await opened;
+    expect(store.getState().valuesByNodeId[10]?.values).toHaveLength(1);
+
+    // The fix gives the node the brick's output, by its new name, and drops the wire to the chart
+    const node = store.getState().nodesById[25] as FunctionNode;
+    store.getState().updateNode(25, {
+      ...node,
+      outputs: [{ name: 'sharpe', type: 'unknown', container: 'series' }],
+    });
+    expect(
+      store.getState().edges.some((edge) => edge.targetNodeId === 10)
+    ).toBe(false);
+
+    store.getState().previewChanges();
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    // Nothing feeds the chart, which the run answers with no inputs, as it does chart 8 here
+    calls[1]!.send({ results: { id: 10 } }, { results: { id: 8 } });
+    calls[1]!.end();
+    await store.getState().whenIdle();
+    expect(store.getState().nodeRunStates[10]).toBe('done');
+    expect(store.getState().valuesByNodeId[10]?.values).toEqual([]);
+    expect(store.getState().valuesByNodeId[8]?.values).toHaveLength(1);
+  });
+});
+
 describe('an automatic refresh during a run longer than its interval', () => {
   test('a tick while a refresh runs adds no run, and the next tick once it ends refreshes', async () => {
     const { store, calls } = await openedStore();
@@ -728,6 +775,44 @@ describe('an automatic refresh during a run longer than its interval', () => {
     await opened;
     await store.getState().whenIdle();
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe('automatic refreshes paused by the viewer', () => {
+  test("a tick refreshes nothing while paused, Refresh still does, and ticks refresh again once resumed", async () => {
+    const { store, calls } = await openedStore();
+
+    store.getState().setAutoRefreshPaused(true);
+    store.getState().refreshOnTick();
+    store.getState().refreshOnTick(24);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toHaveLength(1);
+
+    store.getState().forceDagRecompute();
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    calls[1]!.end();
+    await store.getState().whenIdle();
+
+    store.getState().setAutoRefreshPaused(false);
+    store.getState().refreshOnTick(24);
+    await vi.waitFor(() => expect(calls).toHaveLength(3));
+    expect(calls[2]!.req.subdagRoots).toEqual([24]);
+    calls[2]!.end();
+  });
+
+  test('a tick that waited for a run refreshes nothing when the pause came meanwhile', async () => {
+    const { store, calls } = await openedStore();
+
+    store.getState().refreshOnTick(24);
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    // waits for the brick's refresh to end
+    store.getState().refreshOnTick(19);
+    store.getState().setAutoRefreshPaused(true);
+
+    calls[1]!.end();
+    await store.getState().whenIdle();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls).toHaveLength(2);
   });
 });
 

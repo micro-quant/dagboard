@@ -10,9 +10,10 @@ import { create, fromJson, toJson } from '@bufbuild/protobuf';
 import { Client, Code, RpcError, serve } from '@microquant/contracts/rpc';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
 import {
-  ComputeRequestSchema, ComputeTmpFnRequestSchema, ComputeWorkerRequestSchema, FunctionMetadataSchema,
+  ComputeRequestSchema, ComputeTmpFnRequestSchema, ComputeWorkerRequestSchema, ExtractTmpFnMetadataRequestSchema, FunctionMetadataSchema,
+  type ExtractTmpFnMetadataRequest,
 } from '@microquant/contracts/shared/faasd';
-import { EnvironmentVariableSchema } from '@microquant/contracts/shared/runtime';
+import { EnvironmentVariableSchema, RuntimeEnvironmentIdSchema } from '@microquant/contracts/shared/runtime';
 import { ValueMapSchema } from '@microquant/contracts/shared/wire_types';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BrickExecutor, type BrickFile, type RuntimeHost } from '../../src/hosts/index.ts';
@@ -380,5 +381,45 @@ describe('the executor', () => {
       .toEqual([true, true, true, true, true]);
     expect(new BrickExecutor({ hosts: new Map(), registry: registry() }).workerLimit).toBe(1);
     expect(new BrickExecutor({ hosts: new Map([['a.b/c', host], ['a.b/d', new FakeHost({ workerLimit: 3 })]]), registry: registry() }).workerLimit).toBe(5);
+  });
+
+  it("stops reading a brick's metadata, whose code's top level runs, once it has taken longer than a brick may run", async () => {
+    // A host whose read ends only when its signal aborts, as a top level that loops for good does once interrupted
+    class LoopingHost extends FakeHost {
+      readonly reads: AbortSignal[] = [];
+
+      override extractTmpFnMetadata(_request: unknown, signal = new AbortController().signal): Promise<never> {
+        this.reads.push(signal);
+        return new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason as Error), { once: true }));
+      }
+    }
+    const host = new LoopingHost(bricks());
+    const executor = new BrickExecutor({ hosts: new Map([['_root.lib/pyodide', host]]), registry: registry(), metadataMilliseconds: 30 });
+    const read = executor.extractMetadata(create(RuntimeEnvironmentIdSchema, PYODIDE), create(ExtractTmpFnMetadataRequestSchema, { code: 'while True:\n    pass\n' }));
+    await expect(errorOf(read)).resolves.toMatchObject({
+      code: Code.DEADLINE_EXCEEDED, message: expect.stringContaining("the brick's code didn't finish loading within"),
+    });
+    expect(host.reads[0]!.aborted).toBe(true);
+
+    // A read that ends in time keeps its answer
+    const quick = new BrickExecutor({ hosts: new Map([['_root.lib/pyodide', new FakeHost(bricks())]]), registry: registry() });
+    await expect(quick.extractMetadata(create(RuntimeEnvironmentIdSchema, PYODIDE), create(ExtractTmpFnMetadataRequestSchema, { code: DOUBLE })))
+      .resolves.toMatchObject({ inputs: [{ name: 'x' }] });
+  });
+
+  it("doesn't count the wait for a worker in a metadata read's time, as a brick's timeout doesn't", async () => {
+    // A host whose read waits for a worker for longer than the read may take, and then answers
+    class BusyHost extends FakeHost {
+      override async extractTmpFnMetadata(request: ExtractTmpFnMetadataRequest, signal?: AbortSignal, waiting?: (waits: boolean) => void) {
+        waiting?.(true);
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        signal?.throwIfAborted();
+        waiting?.(false);
+        return super.extractTmpFnMetadata(request);
+      }
+    }
+    const executor = new BrickExecutor({ hosts: new Map([['_root.lib/pyodide', new BusyHost(bricks())]]), registry: registry(), metadataMilliseconds: 30 });
+    await expect(executor.extractMetadata(create(RuntimeEnvironmentIdSchema, PYODIDE), create(ExtractTmpFnMetadataRequestSchema, { code: DOUBLE })))
+      .resolves.toMatchObject({ inputs: [{ name: 'x' }] });
   });
 });

@@ -23,7 +23,7 @@ function run(command: string, args: string[]): void {
 }
 
 /** Fetches the packages unless `dir` has them all. Resolves to the files it unpacked. */
-export async function fetchPackages(dir: string = PACKAGE_DIR, log: (line: string) => void = console.error): Promise<string[]> {
+async function fetchPackages(dir: string = PACKAGE_DIR, log: (line: string) => void = console.error): Promise<string[]> {
   const packages = withDependencies(lockFile(), [...BRIDGE_CORE_PACKAGES, ...TEST_PACKAGES, ...LIBRARY_PACKAGES, ...ANALYTICS_PACKAGES]);
   const missing = await missingFiles(dir, packages);
   if (missing.length === 0) {

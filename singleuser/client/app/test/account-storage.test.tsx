@@ -7,7 +7,7 @@
 //   renewed when asked, Settings → Account to sign in, sign-out, and the other tabs followed.
 import useOverlayStore from '@microquant/ui-core/core/hooks/useOverlayStore.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar } from './app.tsx';
+import { blurWhenDisabled, click, closeApp, eventually, find, openApp, openSettingsFromSidebar, press } from './app.tsx';
 import type { AccountAuth, Session } from '../src/account/types.ts';
 
 const ACCOUNT = vi.hoisted(() => ({ apiKey: 'AIzaSyA-fake-key-0123456789', projectId: 'dagboard-test', service: 'https://api.dagboard.ai' }));
@@ -135,6 +135,17 @@ describe('Settings → Account: your storage', () => {
       expect(await textOf('account-storage-error')).toBe("Couldn’t download everything: Your account's records aren't answering: try again in a few minutes"),
     );
     expect(saved).toEqual([]);
+  });
+
+  it('gives Download everything back the focus that the browser took from it while it was busy', async () => {
+    answers['/v1/account/archive'] = () => Response.json({ error: "Your account's records aren't answering" }, { status: 502 });
+    await openStorage();
+    const blurred = blurWhenDisabled();
+    const download = await find('[data-testid="account-archive"]');
+    await press(download);
+    await find('[data-testid="account-storage-error"]');
+    expect(blurred()).toBe(1);
+    await eventually(() => expect(document.activeElement).toBe(download));
   });
 
   it("says when the service can't tell what the files use", async () => {

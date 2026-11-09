@@ -10,6 +10,7 @@ import {
 } from '@microquant/contracts/account-interest';
 import { PLANS } from '@microquant/contracts/plans';
 import { formatsOr, localeTimeZone, t } from '@microquant/model/core/i18n/locale';
+import { useBusyFocus } from '@microquant/ui-core/core/hooks/useBusyFocus.ts';
 import { openSettings } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { useEffect, useState } from 'react';
 import { loadAccountAuth } from './access.ts';
@@ -188,6 +189,8 @@ function RequestForm({ opened, onClose, config, session, tier, before, onSent }:
   const [contact, setContact] = useState(before !== undefined);
   const [problem, setProblem] = useState<string>();
   const [busy, setBusy] = useState(false);
+  // Where the request fails, the form stays to say why, and Send request takes back the focus
+  const sendRef = useBusyFocus(busy);
 
   // Each time it opens, the form starts from the request kept, as the service trimmed it
   useEffect(() => {
@@ -226,7 +229,7 @@ function RequestForm({ opened, onClose, config, session, tier, before, onSent }:
             email: session.email,
           })}
         </Text>
-        <TextInput label={t('Company or team')} required maxLength={MAX_COMPANY} value={company} onChange={(event) => setCompany(event.currentTarget.value)} />
+        <TextInput label={t('Company or team')} autoComplete="organization" required maxLength={MAX_COMPANY} value={company} onChange={(event) => setCompany(event.currentTarget.value)} />
         <NativeSelect
           label={t('How many people would use it')}
           value={size}
@@ -258,7 +261,7 @@ function RequestForm({ opened, onClose, config, session, tier, before, onSent }:
           <Button variant="default" onClick={onClose} disabled={busy}>
             {t('Cancel')}
           </Button>
-          <Button onClick={() => void send()} loading={busy}>
+          <Button ref={sendRef} onClick={() => void send()} loading={busy}>
             {before === undefined ? t('Send request') : t('Update request')}
           </Button>
         </Group>

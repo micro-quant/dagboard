@@ -52,7 +52,19 @@ describe("applying a node's results", () => {
     type: 'int' as const,
     value,
   });
+  // Node 4's input a has a wire into it, and b a default
   const before = {
+    nodesById: {
+      4: { inputs: [n('a', 0), { ...n('b', 0), defaultValue: 0 }] },
+    },
+    edges: [
+      {
+        sourceNodeId: 1,
+        sourceVariableName: '',
+        targetNodeId: 4,
+        targetVariableName: 'a',
+      },
+    ],
     valuesByNodeId: { 4: { values: [n('a', 1), n('b', 2)] } },
     resultsByNodeId: { 4: { values: [n('', 0)] } },
   } as unknown as DagboardState;
@@ -78,6 +90,23 @@ describe("applying a node's results", () => {
       values: [n('', 9)],
       logs: [],
     });
+  });
+
+  test('a merge drops the value of an input that nothing feeds now, as once its wire went', () => {
+    const after = apply((state) => {
+      state.edges = [];
+      mergeResults(state, 4, { ...answer, values: { values: [] } }, {});
+    });
+    expect(after.valuesByNodeId[4]?.values).toEqual([n('b', 2)]);
+  });
+
+  test('a merge drops the value of an input whose default is None once its wire went, as the DAG gives it none', () => {
+    const after = apply((state) => {
+      state.nodesById[4]!.inputs[0]!.defaultValue = null;
+      state.edges = [];
+      mergeResults(state, 4, { ...answer, values: { values: [] } }, {});
+    });
+    expect(after.valuesByNodeId[4]?.values).toEqual([n('b', 2)]);
   });
 
   test("a replace keeps nothing of the node's earlier values", () => {

@@ -6,8 +6,10 @@
 // confirms. The libraries and dagboards brought in that need a newer release than the workspace's
 // are named, with the update that brings it, or a reload where the app doesn't have it yet.
 import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Alert,
+  Box,
   Button,
   Group,
   Loader,
@@ -17,21 +19,26 @@ import {
   Text,
 } from '@mantine/core';
 import type { WorkspaceSources } from '@microquant/api-core';
-import type {
-  DagboardCheck,
-  EnvironmentCheck,
-  EnvironmentNeed,
-  EnvironmentStatus,
+import {
+  compareEnvironmentReleases,
+  type DagboardCheck,
+  type EnvironmentCheck,
+  type EnvironmentNeed,
+  type EnvironmentStatus,
 } from '@microquant/contracts/sources';
 import { formatList, t } from '@microquant/model/core/i18n/locale';
+import { useMergedRef } from '@mantine/hooks';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useBackend } from '../backend/BackendProvider.tsx';
 import { rejectionMessage } from '../backend/errors.ts';
+import { useBusyFocus } from '../hooks/useBusyFocus.ts';
 import useOverlayStore from '../hooks/useOverlayStore.ts';
 import { CardButton, SettingsGroup } from '../user-settings/SettingsParts.tsx';
 import { openSettings } from '../user-settings/openSettings.ts';
 import { useFocusReturnOnMount } from '../hooks/useFocusReturnOnMount.ts';
+import { ListFailure, useRetryFocus } from './settings/ListFailure.tsx';
+import { useKeptFailure } from '../hooks/useKeptFailure.ts';
 
 const WORKSPACE_ENVIRONMENT_KEY = ['workspace-environment'];
 
@@ -63,7 +70,15 @@ export function useEnvironmentRelease(): string | undefined {
 /** Environments' Python environment, as a ruled group, for a backend that pins one. */
 export function PythonEnvironment() {
   const { workspaceSources } = useBackend();
-  const { data, error } = useWorkspaceEnvironment();
+  const { data, error, errorUpdatedAt, isFetching, refetch } =
+    useWorkspaceEnvironment();
+  const failure = useKeptFailure({ error, errorUpdatedAt, isFetching });
+  // Once Try again reads the environment, its failure goes, and the focus with it moves to the
+  // group. A failed read again of a release read before keeps that release, so the group counts as
+  // read only once no read failed
+  const { list, retried } = useRetryFocus<HTMLDivElement>(
+    data !== undefined && !error
+  );
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
   if (workspaceSources?.environment === undefined) return null;
   const update = data?.update;
@@ -71,8 +86,10 @@ export function PythonEnvironment() {
   return (
     <SettingsGroup>
       <Stack
+        ref={list}
         component="section"
         aria-label={title}
+        tabIndex={-1}
         gap={4}
         data-testid="workspace-environment"
       >
@@ -95,12 +112,17 @@ export function PythonEnvironment() {
               </CardButton>
             )}
         </Group>
-        {error && (
-          <Text size="xs" c="red">
-            {t(
-              "Couldn't read the workspace's Python environment. Reopen Settings to try again."
-            )}
-          </Text>
+        {failure.error && (
+          <ListFailure
+            text={t("Couldn't read the workspace's Python environment.")}
+            failedAt={failure.failedAt}
+            reading={isFetching}
+            onRetry={() => {
+              retried();
+              void refetch();
+            }}
+            data-testid="environment-failed"
+          />
         )}
         {data && <EnvironmentLines status={data} />}
       </Stack>
@@ -148,7 +170,10 @@ function EnvironmentLines({ status }: { status: EnvironmentStatus }) {
   );
 }
 
-/** What needs a newer release, and how to get it: the update, or a newer release of the app. */
+/**
+ * What needs a newer release, and how to get it: the update to the app's release, where that's the
+ * release needed or a newer one, or a newer release of the app.
+ */
 function needText(need: EnvironmentNeed, current: string | undefined): string {
   const what =
     need.kind === 'library'
@@ -160,7 +185,8 @@ function needText(need: EnvironmentNeed, current: string | undefined): string {
           name: need.name,
           release: need.release,
         });
-  return need.release === current
+  return current !== undefined &&
+    compareEnvironmentReleases(need.release, current) <= 0
     ? t('{what} Update the environment to run it as it was made.', { what })
     : t('{what} Reload when the app offers a newer release.', { what });
 }
@@ -251,6 +277,34 @@ function EnvironmentUpdate({
 
   // Mounted open and gone once closed, so Mantine can't give the focus back itself
   useFocusReturnOnMount();
+  // Update takes back the focus the browser takes from it while it's busy, where the update fails
+  const applyRef = useBusyFocus(applying);
+
+  // What the check is doing, then what it found, said as each shows, since recomputing every
+  // dagboard can take a while, and where the focus waits while Try again checks again, since the
+  // button goes as it checks
+  const status = useRef<HTMLDivElement>(null);
+  // The button of the step the check ends at, which then takes the focus back
+  const action = useRef<HTMLButtonElement>(null);
+  const applyAction = useMergedRef(applyRef, action);
+  const retrying = useRef(false);
+  const retry = () => {
+    retrying.current = true;
+    flushSync(() => void check());
+    status.current?.focus();
+  };
+  useEffect(() => {
+    if (!retrying.current || step.step === 'checking') return;
+    retrying.current = false;
+    const active = document.activeElement;
+    if (
+      active === null ||
+      active === document.body ||
+      active === status.current
+    ) {
+      action.current?.focus();
+    }
+  }, [step.step]);
 
   return (
     <Modal
@@ -259,35 +313,22 @@ function EnvironmentUpdate({
       title={t('Update the Python environment to {release}', { release })}
       size="lg"
     >
-      {step.step === 'checking' && (
-        <Group gap="sm" data-testid="environment-checking">
-          <Loader size="sm" />
-          <Text size="sm">
-            {t('Recomputing your dagboards on {release}…', { release })}
-          </Text>
-        </Group>
-      )}
-      {step.step === 'failed' && (
-        <Stack>
-          <Alert color="red" title={t("Couldn't check {release}", { release })}>
-            {step.message}
-          </Alert>
-          <Group justify="flex-end">
-            <Button variant="default" onClick={close}>
-              {t('Close')}
-            </Button>
-            <Button
-              onClick={() => void check()}
-              data-testid="environment-retry"
-            >
-              {t('Try again')}
-            </Button>
+      <Box
+        ref={status}
+        role="status"
+        tabIndex={-1}
+        data-testid="environment-status"
+      >
+        {step.step === 'checking' && (
+          <Group gap="sm" data-testid="environment-checking">
+            <Loader size="sm" />
+            <Text size="sm">
+              {t('Recomputing your dagboards on {release}…', { release })}
+            </Text>
           </Group>
-        </Stack>
-      )}
-      {step.step === 'checked' && (
-        <Stack data-testid="environment-checked">
-          <Text size="sm">
+        )}
+        {step.step === 'checked' && (
+          <Text size="sm" mb="md">
             {step.check.from === undefined
               ? t(
                   'Your dagboards were recomputed on {release}, and compared with their saved results. Nothing changes until you update.',
@@ -298,6 +339,29 @@ function EnvironmentUpdate({
                   { release, from: step.check.from }
                 )}
           </Text>
+        )}
+      </Box>
+      {step.step === 'failed' && (
+        <Stack>
+          <Alert color="red" title={t("Couldn't check {release}", { release })}>
+            {step.message}
+          </Alert>
+          <Group justify="flex-end">
+            <Button variant="default" onClick={close}>
+              {t('Close')}
+            </Button>
+            <Button
+              ref={action}
+              onClick={retry}
+              data-testid="environment-retry"
+            >
+              {t('Try again')}
+            </Button>
+          </Group>
+        </Stack>
+      )}
+      {step.step === 'checked' && (
+        <Stack data-testid="environment-checked">
           <ScrollArea.Autosize mah={320}>
             <Stack gap={6}>
               {step.check.dagboards.length === 0 && (
@@ -311,7 +375,7 @@ function EnvironmentUpdate({
             </Stack>
           </ScrollArea.Autosize>
           {step.failed && (
-            <Text size="sm" c="red">
+            <Text size="sm" c="red" role="alert">
               {step.failed}
             </Text>
           )}
@@ -320,6 +384,7 @@ function EnvironmentUpdate({
               {t('Cancel')}
             </Button>
             <Button
+              ref={applyAction}
               onClick={() => void apply()}
               loading={applying}
               data-testid="environment-apply"

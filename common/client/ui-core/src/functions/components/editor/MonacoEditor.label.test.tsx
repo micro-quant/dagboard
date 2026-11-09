@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // Tab indents in the code editor, so the editor's name, which a screen reader says when it takes
-// the focus, names the key that lets Tab leave it, in the user's language.
+// the focus, names the key that lets Tab leave it and the one that lists its keys, in the user's
+// language.
 import { act } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { emotionTransform, MantineEmotionProvider } from '@mantine/emotion';
@@ -65,7 +66,7 @@ function renderEditor() {
 test('names the key that lets Tab leave the editor', () => {
   renderEditor();
   expect(editorView.ariaLabel).toBe(
-    'Code editor. Press Ctrl + M to make Tab move the focus out of it, and again to make Tab indent.'
+    'Code editor. Press Ctrl + M to make Tab move the focus out of it, and again to make Tab indent. Press Alt + F1 to list its keys.'
   );
 });
 
@@ -74,11 +75,12 @@ test("names it in the user's language", async () => {
     catalog: {
       'Code editor. Press {key} to make Tab move the focus out of it, and again to make Tab indent.':
         'Code-Editor. Drücken Sie {key}, damit Tab den Fokus aus dem Editor bewegt, und erneut, damit Tab wieder einrückt.',
+      'Press {key} to list its keys.': 'Drücken Sie {key}, um seine Tasten aufzulisten.',
     },
   }));
   await chooseLocale({ language: 'de', formats: null, timeZone: null });
   renderEditor();
   expect(editorView.ariaLabel).toBe(
-    'Code-Editor. Drücken Sie Ctrl + M, damit Tab den Fokus aus dem Editor bewegt, und erneut, damit Tab wieder einrückt.'
+    'Code-Editor. Drücken Sie Ctrl + M, damit Tab den Fokus aus dem Editor bewegt, und erneut, damit Tab wieder einrückt. Drücken Sie Alt + F1, um seine Tasten aufzulisten.'
   );
 });

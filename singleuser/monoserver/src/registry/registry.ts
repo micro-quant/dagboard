@@ -16,69 +16,30 @@
 // temporary brick's metadata, and runs bricks as brick() gives them, so another language adds a
 // host and changes nothing here.
 
-import { clone, create, equals, type JsonObject } from '@bufbuild/protobuf';
+import { clone, create, equals } from '@bufbuild/protobuf';
 import { gitReference } from '@microquant/contracts/dgb';
-import { bucketLabel, displayText } from '@microquant/contracts/names';
+import { displayText } from '@microquant/contracts/names';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import {
-  ExtractTmpFnMetadataRequestSchema, FunctionInfoSchema, FunctionMetadataSchema, type ExtractTmpFnMetadataRequest, type FunctionCode,
-  type FunctionInfo, type FunctionMetadata,
+  ExtractTmpFnMetadataRequestSchema, FunctionInfoSchema, FunctionMetadataSchema, type FunctionCode, type FunctionInfo, type FunctionMetadata,
 } from '@microquant/contracts/shared/faasd';
 import { RuntimeEnvironmentIdSchema, type RuntimeEnvironmentId } from '@microquant/contracts/shared/runtime';
-import {
-  BROWSER_NAMESPACE, isStoredLibraryBrick, LIBRARY_PREFIX, libraryBrickForms, storedLibraryBrickId, type LibraryBrickForms,
-} from '@microquant/contracts/sources';
+import { isStoredLibraryBrick, LIBRARY_PREFIX, libraryBrickForms, storedLibraryBrickId, type LibraryBrickForms } from '@microquant/contracts/sources';
 import { messageOf } from '../errors.ts';
 import type { RuntimeHosts } from '../hosts/host.ts';
-import { fromGatewayJson, toGatewayJson } from '../protojson.ts';
-import type { Sources } from '../sources/sources.ts';
 import type { ObjectStore, SaveRequest } from '../store/object-store.ts';
 import { PRIVATE_BUCKET } from '../store/service.ts';
+import type { Brick, LibraryBrick, MetadataExtractor, SourceBricks } from './brick.ts';
+import { brickId, browserId, checkBrickName, temporaryName } from './brick-id.ts';
+import { FUNCTION_INFO, functionInfo, functionInfoObject, storedInfo, withoutFixtures } from './function-info.ts';
 import type { BrickImports } from './imports.ts';
 
-/** The object type temporary bricks are stored as, as faasd-central stores them in sos. */
-export const FUNCTION_INFO = 'mq.faasd.FunctionInfo';
+export type { Brick, DataFiles, LibraryBrick, MetadataExtractor, SourceBricks } from './brick.ts';
+export { brickId, type BrickId } from './brick-id.ts';
+export { FUNCTION_INFO } from './function-info.ts';
 
 /** The org and bucket of library bricks' ids: `_root.lib/<library>/<module.path>`. */
 export const LIBRARY = LIBRARY_PREFIX;
-
-/** A brick of a library, from the library's precomputed metadata. */
-export interface LibraryBrick {
-  /** The library's name in the app, such as `brickutils`, which its bricks' ids and names start with. */
-  library: string;
-  /** The package its runtime imports the brick from, such as `brickutils`. */
-  package: string;
-  /** The module's path in the package, such as `txt.uppercase`. */
-  path: string;
-  /** Its metadata, with its runtime id, and its code. */
-  info: FunctionInfo;
-  /** The library's version, such as `0.1.0`, which a workspace's lock pins. */
-  version?: string;
-}
-
-/** The data files a brick reads, from its source's store. */
-export interface DataFiles {
-  dataPaths(): Promise<string[]>;
-  dataFile(path: string): Promise<Uint8Array | undefined>;
-}
-
-/**
- * A brick as its runtime runs it: a library brick by its package and module path, a temporary one
- * by its code, with the data files of its source when that isn't the browser workspace,
- * and the runtime hosts of its own that an untrusted source's bricks run in.
- */
-export type Brick =
-  | { kind: 'library'; package: string; path: string; info: FunctionInfo }
-  | { kind: 'temporary'; info: FunctionInfo; data?: DataFiles; hosts?: RuntimeHosts; imports?: BrickImports };
-
-/** What the registry asks of the sources the user added. */
-export type SourceBricks = Pick<Sources, 'ofBrick' | 'readable' | 'brickId' | 'checkWritable'> & Partial<Pick<Sources, 'brickImports'>>;
-
-/** Reads a temporary brick's metadata from its code: what a runtime's ExtractTmpFnMetadata answers. */
-export interface MetadataExtractor {
-  /** Rejects with a RpcError for code the runtime can't read, or a runtime it doesn't host. */
-  extractMetadata(runtime: RuntimeEnvironmentId, request: ExtractTmpFnMetadataRequest): Promise<FunctionMetadata>;
-}
 
 export interface FunctionRegistryOptions {
   /** Where temporary bricks are kept. */
@@ -304,7 +265,7 @@ export class FunctionRegistry {
     const info = create(FunctionInfoSchema, { metadata, code: code.code });
     try {
       await store.save({
-        type: FUNCTION_INFO, id: name, object: { '@type': FUNCTION_INFO, ...(toGatewayJson(FunctionInfoSchema, info) as JsonObject) }, disallowOverwrite,
+        type: FUNCTION_INFO, id: name, object: functionInfoObject(info), disallowOverwrite,
       });
     } catch (err) {
       throw new RpcError(Code.ABORTED, `could not save function to Object Store: ${messageOf(err)}`);
@@ -354,7 +315,7 @@ export class FunctionRegistry {
       throw new RpcError(Code.INVALID_ARGUMENT, `the temporary brick ${functionId} needs a runtime_env_id`);
     }
     return {
-      type: FUNCTION_INFO, id: id.name, object: { '@type': FUNCTION_INFO, ...(toGatewayJson(FunctionInfoSchema, info) as JsonObject) }, disallowOverwrite,
+      type: FUNCTION_INFO, id: id.name, object: functionInfoObject(info), disallowOverwrite,
     };
   }
 
@@ -373,99 +334,3 @@ export class FunctionRegistry {
     await this.store.delete(FUNCTION_INFO, temporaryName(id));
   }
 }
-
-/** A function id's parts: a library brick's org, bucket, environment and path, or a temporary brick's bucket and name. */
-export type BrickId =
-  | { kind: 'temporary'; bucket: string; name: string }
-  | { kind: 'library'; org: string; bucket: string; environment: string; path: string };
-
-/**
- * A function id's parts, in faasd-central's grammar (utils/fn-id-utils.go):
- * `<org>.<bucket>/<environment>/<path>` for a function in a repository, which is a library brick
- * here, such as `_root.lib/examples/math.sqrt`, and `<org>.<bucket>/<path>` or `_private/<path>`
- * for a temporary one. Throws INVALID_ARGUMENT, as faasd-central does, for any other id.
- */
-export function brickId(functionId: string): BrickId {
-  const parts = functionId.split('/');
-  if (parts.length === 3 && parts[0].includes('.')) {
-    const dot = parts[0].indexOf('.');
-    return { kind: 'library', org: parts[0].slice(0, dot), bucket: parts[0].slice(dot + 1), environment: parts[1], path: parts[2] };
-  }
-  if (parts.length === 2) {
-    if (parts[0] !== PRIVATE_BUCKET && !parts[0].includes('.')) {
-      throw new RpcError(Code.INVALID_ARGUMENT, "field 'FunctionId' is not in the correct format, expected '<org>.<bucket>/<fnPath>'");
-    }
-    return { kind: 'temporary', bucket: parts[0], name: parts[1] };
-  }
-  throw new RpcError(Code.INVALID_ARGUMENT, "field 'FunctionId' is not in the correct format");
-}
-
-// Python's keywords, which `keyword.kwlist` lists. Its soft keywords, such as `match` and `type`, are identifiers
-const KEYWORDS = new Set([
-  'False', 'None', 'True', 'and', 'as', 'assert', 'async', 'await', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else',
-  'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise',
-  'return', 'try', 'while', 'with', 'yield',
-]);
-
-// A temporary brick's name, which saves and imports check: Python identifiers, in ASCII,
-// joined by single dots, none of them a keyword, such as `math.square` or `_helper`. A dot stands
-// for a folder, as in a module's path. The brick editor's save form in ui-core
-// (SaveFunctionForm.tsx) takes the same names. Bricks already stored with another name still open
-// and run.
-function checkBrickName(name: string): void {
-  if (!name.split('.').every((part) => /^[A-Za-z_][A-Za-z0-9_]*$/.test(part) && !KEYWORDS.has(part))) {
-    throw new RpcError(Code.INVALID_ARGUMENT, `${JSON.stringify(name)} isn't a brick name: names are Python identifiers of letters, digits `
-      + 'and underscores joined by single dots, such as math.square or _helper, and none of them a keyword such as class');
-  }
-}
-
-// The browser workspace's bricks are `_private/<name>`, which `workspace/<name>` names too
-const browserId = (functionId: string): string =>
-  (functionId.startsWith(`${BROWSER_NAMESPACE}/`) ? `${PRIVATE_BUCKET}/${functionId.slice(BROWSER_NAMESPACE.length + 1)}` : functionId);
-
-// A brick a store keeps, by its name there
-async function storedInfo(store: ObjectStore, name: string, functionId: string): Promise<FunctionInfo> {
-  let object: JsonObject | null;
-  try {
-    object = (await store.get(FUNCTION_INFO, name)).object;
-  } catch (err) {
-    throw wrapped(err, 'could not retrieve FunctionInfo from store');
-  }
-  const info = functionInfo(object);
-  if (info === undefined) {
-    throw new RpcError(Code.INTERNAL, `could not retrieve FunctionInfo from store: ${functionId} isn't a FunctionInfo`);
-  }
-  return info;
-}
-
-// The edition's one bucket is _private: another bucket's temporary bricks don't exist here
-function temporaryName(id: { bucket: string; name: string }): string {
-  if (id.bucket !== PRIVATE_BUCKET) {
-    throw new RpcError(Code.NOT_FOUND, `there's no ${bucketLabel(id.bucket)} bucket here: the workspace's bricks are your own`);
-  }
-  return id.name;
-}
-
-// A stored FunctionInfo, or undefined when the object is something else
-function functionInfo(object: JsonObject | null): FunctionInfo | undefined {
-  const { '@type': typeUrl, ...fields } = object ?? {};
-  if (typeof typeUrl !== 'string' || typeUrl.slice(typeUrl.lastIndexOf('/') + 1) !== FUNCTION_INFO) {
-    return undefined;
-  }
-  return fromGatewayJson(FunctionInfoSchema, fields);
-}
-
-// As faasd-central lists metadata (registry.go:functionMetadataWithoutFixtures)
-function withoutFixtures(metadata: FunctionMetadata): FunctionMetadata {
-  const copy = clone(FunctionMetadataSchema, metadata);
-  for (const input of copy.inputs) {
-    if (input.spec !== undefined) {
-      input.spec.fixture = undefined;
-    }
-  }
-  return copy;
-}
-
-// faasd-central wraps the store's error and keeps its code
-const wrapped = (err: unknown, context: string): RpcError =>
-  new RpcError(err instanceof RpcError ? err.code : Code.INTERNAL, `${context}: ${messageOf(err)}`);

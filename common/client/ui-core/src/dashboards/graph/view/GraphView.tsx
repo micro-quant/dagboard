@@ -30,12 +30,9 @@ import type {
 import ZoomBar from './ZoomBar.tsx';
 
 export type {
-  BoxMeasure,
   BoxProps,
-  ConnectionStart,
   GraphViewHandle,
   ViewBox,
-  ViewConnection,
   ViewWire,
 } from './view-types.ts';
 
@@ -70,7 +67,10 @@ interface GraphViewProps {
   onMeasure?: (measured: ReadonlyMap<string, BoxMeasure>) => void;
   /** Whether the boxes have their sizes, so that the view fits them as it opens */
   ready?: boolean;
-  /** Moves a box where a drag drops it, its top left on the background's lines: boxes drag where it's given */
+  /**
+   * Moves a box where a drag drops it, or Shift and an arrow key move it, its top left on the
+   * background's lines: boxes move where it's given
+   */
   onBoxMove?: (id: string, position: Point) => void;
   /** A drag from a handle draws a wire, which ends at a handle of the other kind, where it's given */
   onConnect?: (connection: ViewConnection) => void;
@@ -94,11 +94,11 @@ interface GraphViewProps {
  * React: the layer's transform, the lines, the minimap and the bar's zoom. The bar shows the zoom,
  * which its menu sets, the view's own controls, and the minimap's toggle, where the view offers
  * it, which each viewer's browser keeps. For the editor, it measures boxes that draw at their own
- * sizes, drags them, draws wires from handle to handle, and selects and deletes wires. Where a
- * click on a wire does something, the wires take the focus too: Tab reaches the focused box's
- * first wire after the box, the up and down keys move along the wires, left and right go to a
- * wire's ends, Enter clicks it, and Delete or Backspace delete it, and the focus goes on to the
- * next wire.
+ * sizes, drags them, or moves them with Shift and the arrow keys, draws wires from handle to
+ * handle, and selects and deletes wires. Where a click on a wire does something, the wires take
+ * the focus too: Tab reaches the focused box's first wire after the box, the up and down keys move
+ * along the wires, left and right go to a wire's ends, Enter clicks it, and Delete or Backspace
+ * delete it, and the focus goes on to the next wire.
  *
  * Each part is a hook beside it: the viewport (`useGraphViewport`), the boxes' measures
  * (`useBoxMeasures`), their drags and the wires drawn from their handles (`useBoxGestures`), and
@@ -185,6 +185,7 @@ const GraphView = forwardRef<GraphViewHandle, GraphViewProps>(
       byId,
       role: boxRole,
       bringIntoView: view.bringIntoView,
+      onMove: onBoxMove,
       // A box clicked, which shows its details, leaves no wire selected, so Delete can't delete a
       // wire the user has moved on from
       onClick: (id) => {

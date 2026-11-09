@@ -1,5 +1,5 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   Alert,
   Box,
@@ -18,6 +18,9 @@ import { CustomGroup } from '../../custom/CustomGroup.tsx';
 import CustomIcon from '../../custom/CustomIcon.tsx';
 import CustomTextInput from '../../custom/CustomTextInput.tsx';
 import { tNodes } from '../../i18n/useT.ts';
+
+// How long the popover that says a copy worked, or didn't, stays
+const COPY_POPOVER_MS = 2000;
 
 interface DeletionModalProps {
   subtitle?: string;
@@ -52,6 +55,17 @@ export function DeletionModal({
   const [isDeleting, setIsDeleting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  // The wait that closes the copy's popover, cleared if the dialog goes first, as it does when
+  // the word is copied, pasted and the delete confirmed within the wait
+  const copyPopoverTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(copyPopoverTimer.current), []);
+  const closeCopyPopoverLater = () => {
+    window.clearTimeout(copyPopoverTimer.current);
+    copyPopoverTimer.current = window.setTimeout(
+      () => setCopyPopoverOpen(false),
+      COPY_POPOVER_MS
+    );
+  };
   const form = useForm({
     initialValues: { text: '' },
     validate: {
@@ -118,6 +132,7 @@ export function DeletionModal({
                 copyPopoverOpen={copyPopoverOpen}
                 confirmInputText={confirmInputText}
                 setCopyPopoverOpen={setCopyPopoverOpen}
+                closeCopyPopoverLater={closeCopyPopoverLater}
                 setCopyPopoverResponse={setCopyPopoverResponse}
                 copyPopoverResponse={copyPopoverResponse}
                 inputRef={inputRef}
@@ -199,6 +214,7 @@ const CustomLabel = ({
   copyPopoverOpen,
   confirmInputText,
   setCopyPopoverOpen,
+  closeCopyPopoverLater,
   setCopyPopoverResponse,
   copyPopoverResponse,
   inputRef,
@@ -206,6 +222,7 @@ const CustomLabel = ({
   copyPopoverOpen: boolean;
   confirmInputText: string;
   setCopyPopoverOpen: (open: boolean) => void;
+  closeCopyPopoverLater: () => void;
   setCopyPopoverResponse: (response: 'success' | 'failure' | null) => void;
   copyPopoverResponse: 'success' | 'failure' | null;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -239,12 +256,12 @@ const CustomLabel = ({
               setCopyPopoverResponse('success');
               setCopyPopoverOpen(true);
               inputRef.current?.focus();
-              setTimeout(() => setCopyPopoverOpen(false), 2000);
+              closeCopyPopoverLater();
             } catch {
               // The browser refused the clipboard: the popover says so, as it says a copy worked
               setCopyPopoverResponse('failure');
               setCopyPopoverOpen(true);
-              setTimeout(() => setCopyPopoverOpen(false), 2000);
+              closeCopyPopoverLater();
             }
           }}
         >

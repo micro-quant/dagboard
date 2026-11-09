@@ -8,6 +8,7 @@ import { Alert, Anchor, Button, Stack, Text } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
 import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
 import type { StorageUsage } from '@microquant/contracts/account-storage';
+import { useBusyFocus } from '@microquant/ui-core/core/hooks/useBusyFocus.ts';
 import { openSettings } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { formatBytes } from '@microquant/ui-core/core/workspace-storage/format-bytes.ts';
 import { useEffect, useState } from 'react';
@@ -60,6 +61,7 @@ export function StoragePanel({ config, session }: StoragePanelProps) {
   const [usage, setUsage] = useState<StorageUsage | null>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const downloadRef = useBusyFocus(busy);
 
   useEffect(() => {
     let live = true;
@@ -126,7 +128,7 @@ export function StoragePanel({ config, session }: StoragePanelProps) {
         </>
       )}
       {usage && (
-        <Button size="xs" variant="default" loading={busy} onClick={() => void download()} data-testid="account-archive">
+        <Button ref={downloadRef} size="xs" variant="default" loading={busy} onClick={() => void download()} data-testid="account-archive">
           {t('Download everything')}
         </Button>
       )}

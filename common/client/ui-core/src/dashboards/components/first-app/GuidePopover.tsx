@@ -7,7 +7,11 @@ import { Group, Paper, Portal, Stack, Text } from '@mantine/core';
 import { useId, useRef, type CSSProperties, type ReactNode } from 'react';
 
 import { BESIDE_THE_PAGE } from '../../../core/tips/anchors.ts';
-import { TIP_WIDTH, type Box as Area } from '../../../core/tips/placement.ts';
+import {
+  EDGE,
+  TIP_WIDTH,
+  type Box as Area,
+} from '../../../core/tips/placement.ts';
 import {
   DIALOG_CONTROLS,
   OVER_DIALOG_Z_INDEX,
@@ -29,11 +33,13 @@ const avoided = (): Area[] =>
   );
 
 // Without an anchor: at the middle of the page's foot
+const FOOT = 24;
 const AT_THE_FOOT: CSSProperties = {
   left: '50%',
-  bottom: 24,
+  bottom: FOOT,
   width: TIP_WIDTH,
   transform: 'translateX(-50%)',
+  maxHeight: `calc(100dvh - ${FOOT + EDGE}px)`,
 };
 
 interface GuidePopoverProps {
@@ -51,6 +57,8 @@ interface GuidePopoverProps {
   text: string;
   extra?: ReactNode;
   actions: ReactNode;
+  /** What Escape does in a popover with no anchor, such as closing it */
+  onEscape?: () => void;
 }
 
 /**
@@ -68,6 +76,7 @@ export function GuidePopover({
   text,
   extra,
   actions,
+  onEscape,
 }: GuidePopoverProps) {
   // ** global state ** //
   const rect = useAnchorRect(anchor ?? '');
@@ -83,7 +92,11 @@ export function GuidePopover({
   const { inDialog, beside } = useBesideDialog(anchor, rect, popover);
   const titleId = useId();
   const textId = useId();
-  const { onClickCapture, onKeyDown } = usePopoverFocus(popover);
+  const { onClickCapture, onFocusCapture, onKeyDown } = usePopoverFocus(
+    popover,
+    anchor,
+    onEscape
+  );
 
   // ** local vars ** //
   const zIndex = inDialog ? OVER_DIALOG_Z_INDEX : TIP_Z_INDEX;
@@ -117,6 +130,7 @@ export function GuidePopover({
         aria-describedby={textId}
         tabIndex={-1}
         onClickCapture={onClickCapture}
+        onFocusCapture={onFocusCapture}
         onKeyDown={onKeyDown}
         data-first-app={kind}
         data-first-app-step={step}
@@ -127,6 +141,10 @@ export function GuidePopover({
           position: 'fixed',
           zIndex,
           maxWidth: 'calc(100vw - 32px)',
+          // Larger text, or wider spacing, can make it taller than the window: it then scrolls,
+          // inside the window, rather than run past its edge with its title or buttons
+          maxHeight: `calc(100dvh - ${2 * EDGE}px)`,
+          overflowY: 'auto',
           ...position,
         }}
       >

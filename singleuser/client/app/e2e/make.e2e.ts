@@ -184,7 +184,8 @@ test("a new brick's template runs unchanged and shows its output: a Logic Brick'
   await dialog.getByTestId('make-go').click();
   await expect(page).toHaveURL(/\/bricks\/_new(\?|$)/);
   await expect(page.locator('[data-tour="monaco-editor"] .view-lines').first()).toContainText("BASE_URL = 'https://api.frankfurter.dev/v1'");
-  await expect(page.getByRole('textbox', { name: 'base: str (scalar)' })).toBeVisible();
+  // A str input with a default is a select that also takes a new value: a combobox, holding the default
+  await expect(page.getByRole('combobox', { name: 'base: str (scalar)' })).toHaveValue('EUR');
   await run.click();
   await expect(main.getByText('Preview — not saved')).toBeVisible();
   await expect(main.getByText('0.8642', { exact: true })).toBeVisible();

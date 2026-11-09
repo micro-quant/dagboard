@@ -4,6 +4,7 @@ import {
   useMantineTheme,
   type MantineTheme,
 } from '@mantine/core';
+import { useReducedMotion } from '@mantine/hooks';
 import chroma from 'chroma-js';
 
 import { useInReport } from './report-layout.ts';
@@ -104,7 +105,10 @@ export interface ChartLook extends SchemeColors {
   fontFamily: string;
   /** In pixels. */
   fontSize: number;
-  /** Whether the chart animates: not in a report, so a print never catches one midway. */
+  /**
+   * Whether the chart animates: not in a report, so a print never catches one midway, nor while the
+   * system asks to reduce motion.
+   */
   animation: boolean;
   /** SVG in a report and while a dagboard prints, which prints as vectors, and a canvas on screen. */
   renderer: 'canvas' | 'svg';
@@ -155,13 +159,14 @@ export function fontPixels(size: unknown, scale: number): number {
 
 /**
  * The charts' look from the appearance's chart theme, with its color axis, and Mantine's theme in
- * `colorScheme`, drawn for print where `inReport`.
+ * `colorScheme`, drawn for print where `inReport`, and still where `reducedMotion`.
  */
 export function chartLookOf(
   options: ChartOptions,
   mantine: MantineTheme,
   colorScheme: 'light' | 'dark',
-  inReport: boolean
+  inReport: boolean,
+  reducedMotion = false
 ): ChartLook {
   const colorAxis = (options.colorAxis ?? {}) as Record<string, unknown>;
   const stops = Array.isArray(colorAxis.stops)
@@ -193,22 +198,30 @@ export function chartLookOf(
     },
     fontFamily: mantine.fontFamily ?? 'sans-serif',
     fontSize: fontPixels(mantine.fontSizes.md, mantine.scale),
-    animation: !inReport,
+    animation: !inReport && !reducedMotion,
     renderer: inReport ? 'svg' : 'canvas',
   };
 }
 
-/** The charts' look from the app's appearance, in the color scheme shown. */
+/**
+ * The charts' look from the app's appearance, in the color scheme shown, without animation while the
+ * system asks to reduce motion.
+ */
 export function useChartLook(): ChartLook {
   const mantine = useMantineTheme();
   const colorScheme = useComputedColorScheme(undefined, {
     getInitialValueInEffect: false,
   });
+  // Read as it renders, so that a chart's first draw, which is the one that grows in, is still too
+  const reducedMotion = useReducedMotion(false, {
+    getInitialValueInEffect: false,
+  });
   const { withColorAxis } = useChartTheme();
   const inReport = useInReport();
   return useMemo(
-    () => chartLookOf(withColorAxis, mantine, colorScheme, inReport),
-    [withColorAxis, mantine, colorScheme, inReport]
+    () =>
+      chartLookOf(withColorAxis, mantine, colorScheme, inReport, reducedMotion),
+    [withColorAxis, mantine, colorScheme, inReport, reducedMotion]
   );
 }
 

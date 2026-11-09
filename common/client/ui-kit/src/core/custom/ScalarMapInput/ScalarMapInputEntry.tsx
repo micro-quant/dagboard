@@ -11,7 +11,10 @@ import type {
   EntryChangeProps,
   ParsedScalarMapEntry,
 } from '@microquant/model/core/custom/ScalarMapInput/ScalarMapInput.types';
-import type { ScalarMapValueTypes } from '@microquant/model/dashboards/types/LatestWidgetConfig';
+import type {
+  Any,
+  ScalarMapValueTypes,
+} from '@microquant/model/dashboards/types/LatestWidgetConfig';
 
 import { REMOVE_ICON } from '../../utils/constants.ts';
 import CustomDateTime from '../CustomDateTime.tsx';
@@ -69,13 +72,17 @@ export const ScalarMapInputEntry = ({
       {(valueType === 'str' || valueType === 'bytes') && (
         <Autocomplete
           aria-label={t('Value {number}', { number: entryIdx + 1 })}
-          value={value as string}
+          value={valueType === 'bytes' ? ((value as Any | null)?.value ?? '') : (value as string)}
           w="100%"
           onChange={(newVal) =>
             handleEntryChange({
               entryIdx,
               keyOrValue: 'value',
-              newData: newVal,
+              // bytes stay an Any, of the base64 typed, with the type they had
+              newData:
+                valueType === 'bytes'
+                  ? { typeRef: (value as Any | null)?.typeRef ?? '', value: newVal }
+                  : newVal,
             })
           }
           size="xs"
@@ -185,6 +192,7 @@ export const ScalarMapInputEntry = ({
         <ActionIcon
           onClick={() => handleRemoveEntry(entryIdx)}
           aria-label={t('Remove entry')}
+          data-remove-entry
         >
           <CustomIconWrapper icon={REMOVE_ICON} size="xxs" />
         </ActionIcon>

@@ -13,6 +13,8 @@ import zipfile
 import pandas as pd
 
 import examples.files.client as files
+import examples.files.download as download
+import examples.files.sources as sources
 from examples.files.read_table import handle as read_table
 from examples.files.read_url_table import handle as read_url_table
 
@@ -118,6 +120,40 @@ class TestReadTable(unittest.TestCase):
         self.assertEqual(df.to_dict('list'), {'a': [1.5, 2.5], 'b': [2, 3]})
         with self.assertRaisesRegex(ValueError, "Column 'a' has values that aren't numbers, such as '1,5'"):
             read_table(file=b'a,b\n"1,5",2\n', types={'a': 'float'})
+
+    def test_reads_numbers_whose_thousands_commas_group(self):
+        # as Excel saves a CSV in an English locale, with each number as it shows it
+        df = read_table(file=b'name,amount,units,code\nA,"1,234.50","12,000",007\nB,-987.5,"1,000,000",008\nC,,7,x\n')
+        self.assertEqual(df['amount'].tolist()[:2], [1234.5, -987.5])
+        self.assertTrue(pd.isna(df['amount'][2]))
+        self.assertEqual(df['units'].tolist(), [12000, 1000000, 7])
+        self.assertEqual(df['code'].tolist(), ['007', '008', 'x'])
+        # not a comma that groups no thousands, or a value with a leading zero
+        self.assertEqual(read_table(file=b'a,b\n"1,2345","01,234"\n').to_dict('list'), {'a': ['1,2345'], 'b': ['01,234']})
+        # where the delimiter isn't a comma, only in a column where one shows a decimal point
+        df = read_table(file=b'a;b\n1,234.50;1,234\n2,000;2\n')
+        self.assertEqual(df.to_dict('list'), {'a': [1234.5, 2000.0], 'b': [1.234, 2.0]})
+        # or where another number shows one, which a decimal comma can't write
+        for types in (None, {'a': 'float'}):
+            df = read_table(file=b'a\tb\n1,234\tx\n12.5\ty\n', types=types)
+            self.assertEqual(df['a'].tolist(), [1234.0, 12.5])
+            df = read_table(file=b'a|b\n"2,000"|x\n0.75|y\n', types=types)
+            self.assertEqual(df['a'].tolist(), [2000.0, 0.75])
+        # but not 1.234, which a decimal comma's file may write for a thousand
+        df = read_table(file=b'a;b\n1,234;x\n1.234;y\n', types={'a': 'float'})
+        self.assertEqual(df['a'][0], 1.234)
+        # types int and float read them too
+        df = read_table(file=b'a,b\n"1,234.50","12,000"\n3,4\n', types={'a': 'float', 'b': 'int'})
+        self.assertEqual(df.to_dict('list'), {'a': [1234.5, 3.0], 'b': [12000, 4]})
+        df = read_table(file=b'a;b\n"1,234.50";"12,000"\n"2,000";"1,5"\n', types={'a': 'float', 'b': 'float'})
+        self.assertEqual(df.to_dict('list'), {'a': [1234.5, 2000.0], 'b': [12.0, 1.5]})
+
+    def test_a_sep_first_line_names_the_delimiter(self):
+        # Excel reads a first line sep=; as the delimiter, and doesn't show it
+        self.assertEqual(read_table(file=b'sep=;\na;b\n1,5;2\n').to_dict('list'), {'a': [1.5], 'b': [2]})
+        self.assertEqual(read_table(file=b'\xef\xbb\xbfSEP=|\r\na|b\r\n1|2\r\n').to_dict('list'), {'a': [1], 'b': [2]})
+        self.assertEqual(read_table(file=b'sep=;\na;b\n1;2\n', delimiter=';').to_dict('list'), {'a': [1], 'b': [2]})
+        self.assertEqual(read_table(file=b'sep=,\nnote\na,b\n1,2\n', header_row=2).to_dict('list'), {'a': [1], 'b': [2]})
 
     def test_refuses_values_past_the_headers_last_column_rather_than_lose_them(self):
         # one column of numbers with decimal commas, whose delimiter reads as a comma
@@ -275,7 +311,7 @@ class TestReadTable(unittest.TestCase):
         understated = understated.getvalue()
         at = understated.index(b'PK\x01\x02') + 24  # the central directory's uncompressed size
         understated = understated[:at] + (100).to_bytes(4, 'little') + understated[at + 4:]
-        with unittest.mock.patch.object(files, 'MAX_BYTES', 10_000):
+        with unittest.mock.patch.object(sources, 'MAX_BYTES', 10_000):
             for data in (gzip.compress(big), gzip.compress(big[:6000]) + gzip.compress(big[6000:]),
                          zipped('big.csv', big)):
                 with self.assertRaisesRegex(ValueError, 'larger than'):
@@ -446,7 +482,7 @@ class TestReadTable(unittest.TestCase):
 class TestReadUrlTable(unittest.TestCase):
 
     def setUp(self):
-        clear_caches(files._web)
+        clear_caches(download._web)
 
     def test_turns_shared_links_into_download_links(self):
         cases = {

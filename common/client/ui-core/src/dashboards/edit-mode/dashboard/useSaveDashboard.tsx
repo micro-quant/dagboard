@@ -26,6 +26,8 @@ import { useDagboardContext } from '../../providers/DagboardProvider/DagboardPro
 import { isOwnBrick } from '../node/function/Selection.tsx';
 import { hasDagboard, notifySaveFailure } from './save-dashboard-utils.ts';
 import { SaveDashboardForm } from './SaveDashboardForm.tsx';
+import { useLastingFocusChecks } from '../../../core/utils/menu-focus.ts';
+import { keepFocusInToolbar } from './toolbar-focus.ts';
 
 export const SAVE_DASHBOARD_MODAL_ID = 'save-dashboard-modal';
 
@@ -68,6 +70,7 @@ export const useSaveDashboard = ({
   const bucket = useDagboardContext((s) => s.dashboard.bucket);
   const saveDashboard = useDagboardContext((s) => s.saveDashboard);
   const locked = useDagboardContext((s) => s.locked);
+  const keepFocus = useLastingFocusChecks();
   const description = useDagboardContext((s) => s.dashboard.description);
   const icon = useDagboardContext((s) => s.dashboard.icon);
   const tags = useDagboardContext((s) => s.dashboard.tags);
@@ -261,7 +264,10 @@ export const useSaveDashboard = ({
             // The dialog stays open, saving, until the dagboard is saved: a save waits for the
             // bricks still running, and a change made meanwhile wouldn't be in it
             return save(saved, replace).then(
-              () => modals.closeAll(),
+              () => {
+                modals.closeAll();
+                keepFocus(keepFocusInToolbar);
+              },
               (error) => {
                 modals.closeAll();
                 return failed(saved, error);

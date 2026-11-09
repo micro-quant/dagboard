@@ -25,7 +25,7 @@ const USAGE = 'Usage: npm run test:pyodide:library --workspace @microquant/bridg
 /** Where library_plugin.py is, in Pyodide as on this machine: common/ is mounted at its own path. */
 export const PLUGIN_DIR = fileURLToPath(new URL('.', import.meta.url)).replace(/\/$/, '');
 
-export interface LibraryArgs {
+interface LibraryArgs {
   folder: string;
   python: string;
   pytest: string[];
@@ -66,7 +66,7 @@ function run(command: string, args: string[], env?: NodeJS.ProcessEnv): void {
 }
 
 /** Builds the library's wheel and the wheels of `sdists` into `dir` with `python`'s pip. */
-export function buildWheels(python: string, folder: string, sdists: Sdist[], dir: string): { library: string; sdists: string[] } {
+function buildWheels(python: string, folder: string, sdists: Sdist[], dir: string): { library: string; sdists: string[] } {
   const pip = [python, '-m', 'pip', 'wheel', '--no-deps', '--quiet', '--disable-pip-version-check'];
   run(pip[0], [...pip.slice(1), '-w', join(dir, 'library'), folder]);
   const wheels = readdirSync(join(dir, 'library'));
@@ -148,7 +148,7 @@ after = micropip.list()
  * Runs the library's tests under Pyodide and compares its brick metadata with CPython's, and
  * resolves to the exit code.
  */
-export async function runLibrary({ folder, python, pytest }: LibraryArgs): Promise<number> {
+async function runLibrary({ folder, python, pytest }: LibraryArgs): Promise<number> {
   const all = withDependencies(lockFile(), [...BRIDGE_CORE_PACKAGES, ...TEST_PACKAGES, ...LIBRARY_PACKAGES]);
   const missing = await missingFiles(PACKAGE_DIR, all);
   if (missing.length > 0) {

@@ -1,10 +1,11 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import type { CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { ActionIcon, alpha, Group, Menu, Tooltip } from '@mantine/core';
 import type { WidgetNodeType } from '@microquant/model/dashboards/types/DashboardWrapper';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import { cv, EDIT_ICON } from '@microquant/ui-kit/core/utils/constants.ts';
 
+import { focusTargetOnItem } from '../../core/utils/menu-focus.ts';
 import { useEditorModal } from '../edit-mode/node/useEditorModal.tsx';
 import { useNodeActions } from '../hooks/useWidgetContextMenu.tsx';
 import { BRICK_NAMES } from '../utils/brick-names.ts';
@@ -58,6 +59,8 @@ export function NodeActions({
   // ** global state ** //
   const openNodeEditor = useEditorModal();
   const actions = useNodeActions({ node, nodeId });
+  // The ⋯, which the dialogs its items open give the focus back to
+  const menuRef = useRef<HTMLButtonElement>(null);
 
   // ** local vars ** //
   const name = widgetName(node, nodeId);
@@ -78,24 +81,33 @@ export function NodeActions({
           onClick={() => openNodeEditor(node, nodeId)}
           aria-label={editLabel}
           data-tour="widget-edit"
+          data-item-control
         >
           <CustomIcon icon={EDIT_ICON} size="sm" />
         </ActionIcon>
       </Tooltip>
       <Menu position="bottom-end" shadow="md">
-        <Menu.Target>
-          <Tooltip label={menuLabel} openDelay={500}>
+        {/* The target is the button's own parent, so the button gets its id, aria-haspopup and
+            aria-expanded: a Tooltip between them would take them for its own box */}
+        <Tooltip label={menuLabel} openDelay={500}>
+          <Menu.Target>
             <ActionIcon
+              ref={menuRef}
               variant="default"
               style={ICON_STYLE}
               aria-label={menuLabel}
               data-tour="widget-actions"
+              data-item-control
             >
               <CustomIcon icon="tabler:dots-vertical" size="sm" />
             </ActionIcon>
-          </Tooltip>
-        </Menu.Target>
-        <Menu.Dropdown miw={200} data-tour="widget-actions-menu">
+          </Menu.Target>
+        </Tooltip>
+        <Menu.Dropdown
+          miw={200}
+          data-tour="widget-actions-menu"
+          onClickCapture={focusTargetOnItem(menuRef)}
+        >
           {actions
             .filter((action) => action.condition)
             .map((action) =>

@@ -17,7 +17,7 @@ class TestGetRowIndexValueAsStr(unittest.TestCase):
         self.assertEqual(handle(self.df, -1), 'id-2')
 
     def test_selected_row_per_ticker(self):
-        # rows a widget emits: (Date, Ticker) index, object-dtype UTC timestamps, MSFT ragged
+        # rows a widget emits: (Date, Ticker) index, a UTC DatetimeIndex date level, MSFT ragged
         rows = selected_rows()
         for position, ticker in [(3, 'AAPL'), (4, 'MSFT'), (5, 'VOD.L')]:
             row = rows.iloc[[position]]

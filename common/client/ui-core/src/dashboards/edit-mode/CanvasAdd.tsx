@@ -14,6 +14,15 @@ import { useIsGraphInPlace, useIsLayoutMode } from './useIsLayoutMode.ts';
 
 // From the corner of what it floats over
 const MARGIN = 24;
+// The +, an xl ActionIcon
+const SIZE = 44;
+
+/**
+ * How much of the dagboard's bottom the + covers, with a gap above it, as the dagboard's scroll
+ * padding while the + floats over it, so that a control the browser scrolls into view, as Tab
+ * does, stays clear of it
+ */
+export const CANVAS_ADD_CLEARANCE = `calc(${rem(MARGIN + SIZE + 8)} + var(${TIP_SHEET_HEIGHT}, 0px))`;
 // Above the graph's minimap, 15 px from the graph's corner, as its zoom bar is on the other side
 const ABOVE_MINIMAP = 15 + MINIMAP_HEIGHT + 16;
 

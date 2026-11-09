@@ -13,7 +13,7 @@ import type { BundleSettings } from './types.ts';
 import { checkReadable, EDITION, FORMAT_VERSION, header, MANIFEST } from './version.ts';
 
 /** What a manifest names: the dagboards, with whether each has a snapshot, the bricks and the settings, each in id or type order. */
-export interface ManifestContents {
+interface ManifestContents {
   edition?: string;
   build: string;
   runtimes: RuntimeDescriptor[];

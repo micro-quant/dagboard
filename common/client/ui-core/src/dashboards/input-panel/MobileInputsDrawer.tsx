@@ -1,10 +1,11 @@
 import { useEffect, useMemo } from 'react';
-import { Drawer, Stack } from '@mantine/core';
+import { Drawer, Group, Stack } from '@mantine/core';
 import type { InputWidgetNode } from '@microquant/model/dashboards/types/DashboardWrapper';
 
 import useOverlayStore from '../../core/hooks/useOverlayStore.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import InputWidget from '../widgets/inputs/InputWidget.tsx';
+import { PauseAutoRefreshButton } from './PauseAutoRefreshButton.tsx';
 import { RefreshDagboardButton } from './RefreshDagboardButton.tsx';
 
 // top section is 22px + 16px top-padding + 16px bottom-padding
@@ -48,7 +49,12 @@ export default function MobileInputsDrawer() {
 
   return (
     <Drawer
-      title={<RefreshDagboardButton />}
+      title={
+        <Group gap="xs" wrap="nowrap">
+          <RefreshDagboardButton />
+          <PauseAutoRefreshButton />
+        </Group>
+      }
       opened={showInputDrawer}
       onClose={() => close()}
       position="right"

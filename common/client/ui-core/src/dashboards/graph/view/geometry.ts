@@ -35,7 +35,7 @@ export const LINE_GAP = 24;
 /** Snaps a position of the flow to the background's lines */
 export const snap = (value: number) => Math.round(value / LINE_GAP) * LINE_GAP;
 
-export function clamp(value: number, min: number, max: number): number {
+function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 

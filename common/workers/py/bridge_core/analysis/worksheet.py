@@ -1,21 +1,40 @@
 """How the workbook reader reads what a worksheet holds: a cell's value and kind from its XML, a
 list validation, and an Excel table's part."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
 from bridge_core.analysis import formula
 from bridge_core.analysis.numformats import iso_value, number_value
 from bridge_core.analysis.ooxml import child, children, local, text_of, unescape
 from bridge_core.analysis.workbook import Cell, Table, Validation
 
+if TYPE_CHECKING:
+    import xml.etree.ElementTree as ET
 
-def read_cell(c, f, v, inline, strings, formats, date1904):
+    from bridge_core.analysis.package import Package
+
+
+def read_cell(
+    c: ET.Element,
+    f: ET.Element | None,
+    v: ET.Element | None,
+    inline: ET.Element | None,
+    strings: list[str],
+    formats: list[str | None],
+    date1904: bool,
+) -> Cell | None:
     """The cell of a c element, from its f, v and is children, or None for one with neither a value
     nor a formula. Its style's number format, from `formats`, tells a date or a percent."""
-    kind = c.get("t") or "n"
+    kind: str | None = c.get("t") or "n"
     style = c.get("s")
     meaning = None
     if style is not None and style.isdigit():
         index = int(style)
         meaning = formats[index] if index < len(formats) else None
     formula_text = f.text if f is not None and f.text else None
+    value: Any
     if kind == "inlineStr":
         value, kind = text_of(inline), "text"
     elif v is None or v.text is None:
@@ -40,7 +59,7 @@ def read_cell(c, f, v, inline, strings, formats, date1904):
     return Cell(value, kind, formula_text, meaning if kind == "number" else None)
 
 
-def read_validation(element):
+def read_validation(element: ET.Element) -> Validation | None:
     """A dataValidation element's list validation, or None for another kind or one with no areas
     or no choices."""
     if (element.get("type") or "") != "list":
@@ -60,7 +79,7 @@ def read_validation(element):
     return Validation(areas, None, text)
 
 
-def read_table(package, part):
+def read_table(package: Package, part: str) -> Table | None:
     """The Excel table in a table part, or None when the part isn't one or has no area."""
     root = package.xml(part)
     if root is None or local(root.tag) != "table":

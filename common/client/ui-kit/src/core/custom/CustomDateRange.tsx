@@ -14,6 +14,7 @@ import {
   type TextInputProps,
 } from '@mantine/core';
 import { DatePicker, DatesProvider } from '@mantine/dates';
+import { useMergedRef } from '@mantine/hooks';
 import {
   dateToLocalText,
   fromWallTime,
@@ -25,6 +26,7 @@ import { debounce } from 'lodash-es';
 import moment from 'moment';
 
 import { completeRangeTyping, dayFormat, useDatesSettings } from '../i18n/dates.ts';
+import { calendarLabels, useCalendarKeys } from './calendar-keys.ts';
 import CustomButton from './CustomButton.tsx';
 import CustomIcon from './CustomIcon.tsx';
 import CustomTextInput from './CustomTextInput.tsx';
@@ -97,8 +99,6 @@ const CustomDateRange = forwardRef<HTMLInputElement, CustomDateRangeProps>(
     const incrementCounter = debounce(() => {
       clickCounter.current = 0;
     }, 250);
-    // The calendar under the field, which the focus may move to without leaving the field's range
-    const dropdown = useRef<HTMLDivElement>(null);
     // The field's range as the chosen formats write it
     const rangeText = (range: DateRangeObj | null) =>
       dateToLocalText(range?.fromDate, COMMON_DATE_FORMAT) +
@@ -124,6 +124,10 @@ const CustomDateRange = forwardRef<HTMLInputElement, CustomDateRangeProps>(
         onChange(typed);
       }
     };
+    // The calendar under the field, which the focus may move to without leaving the field's range
+    const keys = useCalendarKeys({ opened, setOpened, beforeCalendar: commit });
+    const { dropdown } = keys;
+    const fieldRef = useMergedRef(ref, keys.field);
     // Weeks from the formats' first day, as the calendar's
     const commonDateRanges = getCommonDateRanges(datesSettings.firstDayOfWeek);
 
@@ -154,10 +158,13 @@ const CustomDateRange = forwardRef<HTMLInputElement, CustomDateRangeProps>(
         onChange={setOpened}
         withinPortal
         position="bottom-start"
+        // The calendar's own keys close it, back to the field
+        closeOnEscape={false}
       >
         <Popover.Target>
           <CustomTextInput
-            ref={ref}
+            ref={fieldRef}
+            {...keys.fieldProps}
             placeholder={placeholder || `${COMMON_DATE_FORMAT} - ${COMMON_DATE_FORMAT}`.replace(/\[|\]/g, '')}
             label={label}
             value={textValue}
@@ -176,7 +183,7 @@ const CustomDateRange = forwardRef<HTMLInputElement, CustomDateRangeProps>(
               clickCounter.current++;
             }}
             onFocus={() => {
-              setOpened(true);
+              if (keys.showsOnFocus()) setOpened(true);
             }}
             onChange={(e) => {
               // The formats' separators and " - " go in as the days are typed
@@ -191,6 +198,7 @@ const CustomDateRange = forwardRef<HTMLInputElement, CustomDateRangeProps>(
               }
             }}
             onKeyDown={(e) => {
+              if (keys.onFieldKeyDown(e)) return;
               if (e.key == 'Tab' || e.key == 'Enter') {
                 setOpened(false);
                 commit();
@@ -203,9 +211,8 @@ const CustomDateRange = forwardRef<HTMLInputElement, CustomDateRangeProps>(
                 <ActionIcon
                   onClick={() => onChange({ fromDate: null, toDate: null })}
                   aria-label={t('Clear date')}
-                  size="xs"
                 >
-                  <CustomIcon icon="tabler:x" />
+                  <CustomIcon icon="tabler:x" size="sm" />
                 </ActionIcon>
               )
             }
@@ -213,7 +220,11 @@ const CustomDateRange = forwardRef<HTMLInputElement, CustomDateRangeProps>(
             {...inputProps}
           />
         </Popover.Target>
-        <Popover.Dropdown ref={dropdown}>
+        <Popover.Dropdown
+          ref={dropdown}
+          onFocus={keys.onDropdownFocus}
+          onKeyDown={keys.onDropdownKeyDown}
+        >
           <Flex align="center" direction="column" gap="md">
             <DatesProvider settings={datesSettings}>
               <DatePicker
@@ -222,6 +233,7 @@ const CustomDateRange = forwardRef<HTMLInputElement, CustomDateRangeProps>(
                 // midnight doesn't exist on a day the browser's clock skips it
                 defaultDate={date.fromDate ? dateToLocalText(date.fromDate, 'YYYY-MM-DD') : undefined}
                 allowSingleDateInRange={false}
+                ariaLabels={calendarLabels()}
                 value={[
                   date.fromDate && dateToLocalText(date.fromDate, 'YYYY-MM-DD'),
                   date.toDate && dateToLocalText(date.toDate, 'YYYY-MM-DD'),

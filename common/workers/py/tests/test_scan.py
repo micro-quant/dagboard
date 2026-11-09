@@ -16,7 +16,18 @@ import pytest
 
 from bridge_core import scan as scanning
 from bridge_core.analysis import MAX_NESTING, notebook
-from bridge_core.scan import MAX_DECODED, MAX_NESTED, RULES, UNDECLARED, environment_modules, library_settings, local_modules, lock_modules, main, to_json
+from bridge_core.scan import (
+    MAX_DECODED,
+    MAX_NESTED,
+    RULES,
+    UNDECLARED,
+    environment_modules,
+    library_settings,
+    local_modules,
+    lock_modules,
+    main,
+    to_json,
+)
 
 HERE = pathlib.Path(__file__).resolve().parent
 FIXTURES = HERE / "scan"

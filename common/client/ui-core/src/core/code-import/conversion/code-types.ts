@@ -6,7 +6,7 @@ import { formatList, t } from '@microquant/model/core/i18n/locale';
 import { codeExtensionsOf } from './kinds.ts';
 
 /** A type of code a conversion takes, as the pick names it, in the user's language. */
-export interface CodeType {
+interface CodeType {
   extensions: readonly string[];
   /** "The assistant turns …" */
   readonly intro: string;
