@@ -241,12 +241,22 @@ microQuant's Terms of Service, Privacy Policy, Cookie Policy and Disclaimer, kep
 
 `/pro` (`src/routes/ProRoute.tsx`), which Learn more opens, shows the tiers to come beyond the free app the user is using: Individual, Pro and Enterprise, in one row of equal cards, each with where it runs and what it brings, then the add-ons in every tier, AI and the marketplace, and why dagboard.ai.
 - **Coming soon:** every tier says so, and there's no price, sign-up or payment. Pro and Enterprise name Google Cloud Marketplace and AWS Marketplace as where they'll be sold, as coming.
-  Once `common/contracts/plans/marketplaces.json` has a listing's URL, they link that listing instead, in a new tab: the app sells nothing itself.
+  Once the paid side's marketplaces have a listing's URL, they link that listing instead, in a new tab: the app sells nothing itself.
+- **The paid side's tables,** the offers and the marketplaces, come from `#paid` ([below](#the-paid-side)): the free build has every tier by invitation and no marketplace.
 - **Subscribe:** where the build offers subscribing ([below](#subscribing)), Individual is open now instead, with Subscribe (`src/account/TierSubscribe.tsx`).
   Someone not signed in gets Sign in to subscribe, which opens Settings → Account, so the page loads no Firebase for them.
 - **Tell me when it's ready** opens `APP_CONFIG`'s Discord in a new tab, and shows only once the config has one.
 - **Its pictures** are inline SVG in the theme's teal and amber, hidden from screen readers, which move only when the system allows motion.
 - The page loads lazily, so the home doesn't load it.
+
+## The paid side
+
+The paid tiers' tables are closed source, so the app reads them through one import, `#paid`, and never names where they live.
+- **The free build's,** `src/paid.ts`, which the app's `package.json` maps `#paid` to: every paid tier starts by invitation, and no marketplace sells one.
+  The open-source tree and the app's own tests have only this one.
+- **The paid side's,** in a tree that has it: `vite/paid.ts` makes `#paid` that side's module, so the monorepo's builds and releases read its tables.
+  `appConfig({ paid })` names another module, or `null` for the free build's.
+- `src/paid-slots.ts` types what both modules export, `PAID`, and holds the readers the pages use, `offerOf()` and `listedMarketplaces()`.
 
 ## The docs
 

@@ -99,22 +99,57 @@ export function leaveAppDiscarding(leave: () => void) {
 // search, such as its tab or layout, or a history entry of its own, such as the graph's, is the
 // page's own, unless the page names that search as another page, as a new brick's kind is.
 // Resolves to true to keep the page.
-const blockLeaving: BlockerFn = ({ currentLocation, nextLocation }) =>
-  WARNINGS.size > 0 &&
-  (currentLocation.pathname !== nextLocation.pathname ||
-    [...WARNINGS.values()].some((pageSearch) =>
-      pageSearch.some(
-        (key) =>
-          new URLSearchParams(currentLocation.search).get(key) !==
-          new URLSearchParams(nextLocation.search).get(key)
-      )
-    )) &&
-  new Promise<boolean>((resolve) =>
+//
+// A second Back or Forward while the prompt asks takes the first one's place, and the first is
+// left unanswered. The browser has moved on already, and the router steps it back by as far as
+// each Back went: answering the first, as its prompt closes, would step it back from where the
+// second left it, and so to the wrong page. The second's answer takes the browser back to the page,
+// or on to where the two went; one that comes back to the page itself, such as Forward after Back,
+// closes the prompt, as the browser is where the page is.
+let asking: { replaced: boolean } | undefined;
+
+function replaceAsking() {
+  if (asking !== undefined) {
+    asking.replaced = true;
+    asking = undefined;
+  }
+}
+
+const blockLeaving: BlockerFn = ({ currentLocation, nextLocation, action }) => {
+  const leaving =
+    WARNINGS.size > 0 &&
+    (currentLocation.pathname !== nextLocation.pathname ||
+      [...WARNINGS.values()].some((pageSearch) =>
+        pageSearch.some(
+          (key) =>
+            new URLSearchParams(currentLocation.search).get(key) !==
+            new URLSearchParams(nextLocation.search).get(key)
+        )
+      ));
+  if (!leaving) {
+    if (asking !== undefined && action !== 'PUSH' && action !== 'REPLACE') {
+      replaceAsking();
+      modals.close(LEAVING_MODAL_ID);
+    }
+    return false;
+  }
+  return new Promise<boolean>((resolve) => {
+    replaceAsking();
+    const prompt = { replaced: false };
+    asking = prompt;
+    const answer = (keep: boolean) => {
+      if (prompt.replaced) {
+        return;
+      }
+      asking = undefined;
+      resolve(keep);
+    };
     askToLeave(
-      () => resolve(false),
-      () => resolve(true)
-    )
-  );
+      () => answer(false),
+      () => answer(true)
+    );
+  });
+};
 
 // The router's blocker, one however many pages warn, so a navigation asks once
 const unblocks = new Map<AnyRouter, { count: number; unblock: () => void }>();

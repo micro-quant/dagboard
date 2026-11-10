@@ -83,6 +83,8 @@ describe('NeededLibrariesBanner', () => {
       )
     );
   const byTestId = (testId: string) => [...document.querySelectorAll<HTMLElement>(`[data-testid="${testId}"]`)];
+  // The confirmation's error, not the banner, which is an alert too
+  const trustError = () => document.querySelector('[role="dialog"] [role="alert"]')?.textContent;
 
   it('names each library, and says the dagboard opens read-only until the user trusts them', () => {
     render([RATES, MODELS]);
@@ -116,7 +118,7 @@ describe('NeededLibrariesBanner', () => {
     act(() => byTestId('trust-library')[0]!.click());
     expect(document.body.textContent).toContain('The app reads its files from github.com first.');
     await act(async () => byTestId('trust-library-confirm')[0]!.click());
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain('The workspace is full');
+    expect(trustError()).toContain('The workspace is full');
     expect(byTestId('trust-library-confirm')).toHaveLength(1);
   });
   it('gives Trust and run back the focus that the browser took from it, where the trust fails', async () => {
@@ -129,6 +131,8 @@ describe('NeededLibrariesBanner', () => {
     );
     render([RATES]);
     act(() => byTestId('trust-library')[0]!.click());
+    // The modal moves the focus into itself on a timer: let it, before the user focuses Trust and run
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
     const confirm = byTestId('trust-library-confirm')[0] as HTMLButtonElement;
     confirm.focus();
     await act(async () => confirm.click());
@@ -142,7 +146,7 @@ describe('NeededLibrariesBanner', () => {
     expect(document.activeElement).toBe(document.body);
 
     await act(async () => fail());
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain('The workspace is full');
+    expect(trustError()).toContain('The workspace is full');
     expect(document.activeElement).toBe(confirm);
   });
 });

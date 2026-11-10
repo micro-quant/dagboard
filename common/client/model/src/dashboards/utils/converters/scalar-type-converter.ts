@@ -29,9 +29,13 @@ export function toScalarType(dataType: ScalarType): ScalarTypeJson {
   }
 }
 
+// Every scalar type a brick may declare reads as one of the model's: a URL is a string, and the
+// times a bridge decodes in their own ways (numpy's datetime64, seconds since 1970, ISO 8601 text)
+// are datetimes, as their values travel as timestamps
 export function fromScalarType(scalarType: ScalarTypeJson): ScalarType {
   switch (scalarType) {
     case 'STRING':
+    case 'URL':
       return 'str';
     case 'BOOL':
       return 'bool';
@@ -43,6 +47,9 @@ export function fromScalarType(scalarType: ScalarTypeJson): ScalarType {
       return 'date';
     case 'TIMESTAMP':
     case 'DATETIME':
+    case 'DATETIME64':
+    case 'EPOCH':
+    case 'ISO8601':
       return 'datetime';
     case 'HTML':
       return 'html';

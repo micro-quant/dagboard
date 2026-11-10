@@ -1,6 +1,7 @@
 // Fails when the workspace root's package.json, or one in common/ or singleuser/, declares an
 // enterprise package as a dependency, a package of suserver/, the single-user edition's
-// closed-source server side, which code to be open-sourced never uses, or Highcharts,
+// closed-source server side, or of pro/, the closed-source paid side, which code to be
+// open-sourced never uses, or Highcharts,
 // whose widgets are multi-user's, in multiuser/extensions/highcharts. The app's may declare Firebase's sign-in
 // packages (firebase-auth.mjs).
 // Run it from the repo root: npm run check:manifests
@@ -13,8 +14,8 @@ import { isHighcharts } from './highcharts.mjs';
 
 const dependencyFields = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
 
-/** The single-user edition's closed-source server side. */
-const suserver = 'suserver/';
+/** The closed-source folders of the workspace: the single-user edition's server side, and the paid side. */
+const CLOSED = ['suserver/', 'pro/'];
 
 /**
  * The manifests to check: the root's, and every package.json under common/ and singleuser/
@@ -53,7 +54,7 @@ export function manifests(root) {
  */
 export function checkManifests(root) {
   const names = enterprisePackages(root);
-  const closed = packagesUnder(root, suserver);
+  const closed = CLOSED.map((folder) => ({ folder, names: packagesUnder(root, folder) }));
   /** @type {string[]} */
   const problems = [];
   for (const file of manifests(root)) {
@@ -68,7 +69,7 @@ export function checkManifests(root) {
       const firebase = where === firebaseAuthManifest ? isFirebaseAuth : () => false;
       const reason =
         enterpriseDependency(name, spec, dirname(file), root, names, firebase) ??
-        suserverDependency(name, spec, dirname(file), root, closed) ??
+        closedDependency(name, spec, dirname(file), root, closed) ??
         highchartsDependency(name, spec);
       if (reason) problems.push(`${where}: ${key}: ${reason}`);
     };
@@ -122,23 +123,23 @@ function enterpriseDependency(name, spec, dir, root, names, allowed) {
 }
 
 /**
- * Why a dependency is in suserver/, or undefined if it isn't.
+ * Why a dependency is in a closed-source folder, suserver/ or pro/, or undefined if it isn't.
  * @param {string} name the dependency's name, or '' for an override
  * @param {string} spec its version, alias, path or URL
  * @param {string} dir the folder of the manifest that declares it
  * @param {string} root the repo root
- * @param {string[]} names the names of suserver/'s packages
+ * @param {{ folder: string, names: string[] }[]} closed each closed-source folder, with the names of its packages
  * @returns {string | undefined}
  */
-function suserverDependency(name, spec, dir, root, names) {
+function closedDependency(name, spec, dir, root, closed) {
   const alias = /^npm:((?:@[^/@]+\/)?[^/@]+)/.exec(spec);
-  const closed = [name, alias?.[1]].find((n) => n && names.includes(n));
-  if (closed) return `${closed} is in ${suserver}, which is closed source`;
   const file = /^(?:file|link):(.*)$/.exec(spec);
   const path = file ? file[1] : /^(?:\.{1,2}(?:\/|$)|\/)/.test(spec) ? spec : undefined;
-  if (path !== undefined && !path.startsWith('~')) {
-    const target = relative(root, resolve(dir, path)).split(sep).join('/') + '/';
-    if (target.startsWith(suserver)) return `${spec} is in ${suserver}, which is closed source`;
+  const target = path !== undefined && !path.startsWith('~') ? relative(root, resolve(dir, path)).split(sep).join('/') + '/' : undefined;
+  for (const { folder, names } of closed) {
+    const found = [name, alias?.[1]].find((n) => n && names.includes(n));
+    if (found) return `${found} is in ${folder}, which is closed source`;
+    if (target?.startsWith(folder)) return `${spec} is in ${folder}, which is closed source`;
   }
   return undefined;
 }
@@ -163,8 +164,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const problems = checkManifests(root);
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) {
-    console.error(`\n${problems.length} enterprise, suserver/ or Highcharts dependencies in common/, singleuser/ or the workspace root.`);
+    console.error(`\n${problems.length} enterprise, suserver/, pro/ or Highcharts dependencies in common/, singleuser/ or the workspace root.`);
     process.exit(1);
   }
-  console.log(`No enterprise, suserver/ or Highcharts dependencies in ${manifests(root).length} manifests.`);
+  console.log(`No enterprise, suserver/, pro/ or Highcharts dependencies in ${manifests(root).length} manifests.`);
 }

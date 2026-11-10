@@ -1,5 +1,5 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { Center, Container, Group, Stack, Text, Title } from '@mantine/core';
+import { Center, Group, Stack, Text, Title } from '@mantine/core';
 import CustomButton from '@microquant/ui-kit/core/custom/CustomButton.tsx';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import { useRouter, type ErrorComponentProps } from '@tanstack/react-router';
@@ -9,6 +9,7 @@ import useAppRouter from '../hooks/useAppRouter.tsx';
 import { usePageTitle } from '../overlays/DocumentTitleSyncronizer.tsx';
 import { useScope } from '../tenant/TenantProvider.tsx';
 import { isPageError } from '../types/PageError.ts';
+import UtilityPage from './UtilityPage.tsx';
 
 /**
  * A route's page in place of one that failed, as it loaded or while it was open. It can show on the
@@ -39,10 +40,7 @@ export default function ErrorPage({ error }: Partial<ErrorComponentProps>) {
   }, []);
 
   return (
-    <Container
-      h="100vh"
-      style={{ display: 'flex', justifyContent: 'center', paddingTop: '10%' }}
-    >
+    <UtilityPage>
       <Stack>
         <Group justify="center">
           <Center>
@@ -76,6 +74,6 @@ export default function ErrorPage({ error }: Partial<ErrorComponentProps>) {
           </CustomButton>
         </Group>
       </Stack>
-    </Container>
+    </UtilityPage>
   );
 }

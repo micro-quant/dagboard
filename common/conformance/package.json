@@ -15,7 +15,7 @@
     "typecheck": "node ../workspace/typecheck.mjs"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "2.16.0",
+    "@bufbuild/protobuf": "2.17.0",
     "@microquant/bridge-core-pyodide": "*",
     "@microquant/contracts": "*",
     "@microquant/r-bridge": "*"

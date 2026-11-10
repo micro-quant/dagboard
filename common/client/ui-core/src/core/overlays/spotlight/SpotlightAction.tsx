@@ -12,6 +12,7 @@ import { Spotlight, type SpotlightActionData } from '@mantine/spotlight';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
 import useAppRouter from '../../hooks/useAppRouter.tsx';
+import classes from './SpotlightAction.module.css';
 
 export type CustomSpotlightAction = SpotlightActionData & {
   favorite?: boolean;
@@ -87,13 +88,8 @@ export const SpotlightAction = ({
     return (
       <Spotlight.Action
         component={AnchorComponent}
+        className={classes.action}
         w="100%"
-        sx={{
-          '&[data-selected="true"] *': {
-            // This is needed to make it so the dimmed text components are readable
-            color: 'var(--mantine-color-white) !important',
-          },
-        }}
         styles={{
           action: {
             padding: 0,
@@ -111,6 +107,7 @@ export const SpotlightAction = ({
     return (
       <Spotlight.Action
         component={ButtonComponent}
+        className={classes.action}
         w="100%"
         styles={{
           action: {

@@ -11,6 +11,7 @@
 // it, at the bottom right, with the relay's Disconnect in its header (local-ai/LocalAiPanel.tsx).
 import { t } from '@microquant/model/core/i18n/locale';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useMediaQuery } from '@mantine/hooks';
 import { ActionIcon, Affix, Button, FileInput, Group, Loader, Paper, ScrollArea, Spoiler, Stack, Text, Tooltip } from '@mantine/core';
 import { ACCOUNT_TOOLS } from '@microquant/contracts/mcp-account';
 import { APP_CODE_EXTENSIONS, isSheet, isWorkbook, START_IMPORT } from '@microquant/contracts/mcp-app';
@@ -185,12 +186,24 @@ function PickFiles({ entry, calls }: { entry: CallEntry; calls: Calls }) {
   );
 }
 
+/** The panel's width, in px. */
+const PANEL_WIDTH = 320;
+
+/**
+ * The screens on which the panel at the bottom left and the notifications at the bottom right, each
+ * up to 440 px wide, with the spacing from the edges and between them, would overlap, as in a
+ * conversation's column. The notifications show above the panel and would cover it and its buttons,
+ * so there the panel lifts them above it, as it does at the bottom right.
+ */
+const SHARES_THE_BOTTOM = `(max-width: ${PANEL_WIDTH + 440 + 3 * 16}px)`;
+
 /** The most the calls take of the screen's height: past it, they scroll, so the header stays on the screen. */
 const CALLS_MAX_HEIGHT = 'min(24rem, calc(100dvh - 7rem))';
 
 export function CallPanel({ calls, host, display, corner = 'left', title = t('From {host}', { host }), actions }: CallPanelProps) {
   const entries = useStore(calls.store, (state) => state.entries);
   const [hidden, setHidden] = useState(false);
+  const sharesTheBottom = useMediaQuery(SHARES_THE_BOTTOM);
   // A call that waits for the user always shows
   const asks = entries.some((entry) => entry.state.step === 'confirm' || entry.state.step === 'pick');
   const shownCalls = !hidden || asks;
@@ -206,8 +219,8 @@ export function CallPanel({ calls, host, display, corner = 'left', title = t('Fr
 
   return (
     <Affix position={{ bottom: 'var(--mantine-spacing-md)', [corner]: 'var(--mantine-spacing-md)' }}>
-      {/* At the bottom right, as the notifications are, they show above it */}
-      <Paper ref={corner === 'right' ? cornerCard : undefined} withBorder shadow="md" radius="md" p="sm" w={320} maw="calc(100vw - 2 * var(--mantine-spacing-md))" role="status" aria-label={t("dagboard.ai's calls")}>
+      {/* At the bottom right, as the notifications are, or beside them on a narrow screen, they show above it */}
+      <Paper ref={corner === 'right' || sharesTheBottom ? cornerCard : undefined} withBorder shadow="md" radius="md" p="sm" w={PANEL_WIDTH} maw="calc(100vw - 2 * var(--mantine-spacing-md))" role="status" aria-label={t("dagboard.ai's calls")}>
         <Group justify="space-between" wrap="nowrap" gap="xs">
           <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
             {title}

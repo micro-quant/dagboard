@@ -31,7 +31,7 @@
     "pyodide": "314.0.7"
   },
   "devDependencies": {
-    "@bufbuild/protobuf": "2.16.0",
+    "@bufbuild/protobuf": "2.17.0",
     "@microquant/bridge-core-pyodide": "*",
     "@microquant/model": "*",
     "@microquant/workspace": "*"

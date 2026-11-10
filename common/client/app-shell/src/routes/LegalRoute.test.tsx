@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 // A legal page of the shell's, as an edition that mounts it shows it, such as studio, since
 // the single-user app's are the site's pages: Termly's document in a credentialless,
-// sandboxed frame, where the browser has such frames, or a button that opens it on Termly, where it
-// hasn't, and the other documents under it, in the app. Another path under /legal/ is no page.
+// sandboxed frame, where the page isn't cross-origin isolated or the browser has such frames, or a
+// button that opens it on Termly, where neither, and the other documents under it, in the app.
+// Another path under /legal/ is no page.
 import { act } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { legalDocuments } from '@microquant/contracts/legal';
+import { AppearanceContext } from '@microquant/ui-core/core/appearance/AppearanceProvider.tsx';
+import type { DefaultAppearance } from '@microquant/ui-core/core/appearance/Appearance.types.ts';
 import { ShellSlotsProvider } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router';
 import { createRoot, type Root } from 'react-dom/client';
@@ -40,8 +43,16 @@ function withCredentiallessFrames() {
   Object.defineProperty(HTMLIFrameElement.prototype, 'credentialless', { configurable: true, get: () => false });
 }
 
-/** The shell's routes at `path`, with the edition's legal documents, once the page shows. */
-async function openAt(path: string) {
+/** Makes the page cross-origin isolated, as the single-user app's is, until the test ends. */
+function isolated() {
+  vi.stubGlobal('crossOriginIsolated', true);
+}
+
+/**
+ * The shell's routes at `path`, with the edition's legal documents, once the page shows, in the
+ * edition named `edition`, if any.
+ */
+async function openAt(path: string, edition?: string) {
   const rootRoute = createRootRoute();
   const layout = createRoute({ id: '_layout', getParentRoute: () => rootRoute, component: Outlet });
   const router = createRouter({
@@ -50,11 +61,15 @@ async function openAt(path: string) {
     defaultNotFoundComponent: () => <h1>Page not found</h1>,
   });
   await act(async () => {
+    const page = (
+      <ShellSlotsProvider slots={{ learnMore: { legal: LEGAL } }}>
+        <RouterProvider router={router} />
+      </ShellSlotsProvider>
+    );
+    const appearance = { defaults: { branding: { name: edition } } as DefaultAppearance } as React.ContextType<typeof AppearanceContext>;
     root.render(
       <MantineProvider>
-        <ShellSlotsProvider slots={{ learnMore: { legal: LEGAL } }}>
-          <RouterProvider router={router} />
-        </ShellSlotsProvider>
+        {edition === undefined ? page : <AppearanceContext.Provider value={appearance}>{page}</AppearanceContext.Provider>}
       </MantineProvider>,
     );
     await router.load();
@@ -101,7 +116,8 @@ describe('a legal page', () => {
     await find('#legal-title', others[0]!.title);
   });
 
-  it("has a button that opens Termly's document, and no frame, in a browser without credentialless frames", async () => {
+  it("has a button that opens Termly's document, and no frame, on an isolated page in a browser without credentialless frames", async () => {
+    isolated();
     const legal = LEGAL[1]!;
     await openAt(`/legal/${legal.path}`);
     const fallback = await find('[data-testid="legal-link"]');
@@ -111,6 +127,37 @@ describe('a legal page', () => {
     expect(button.getAttribute('href')).toBe(legal.document);
     expect(button.getAttribute('target')).toBe('_blank');
     expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it("frames Termly's document on an isolated page in a browser with credentialless frames", async () => {
+    isolated();
+    withCredentiallessFrames();
+    await openAt(`/legal/${LEGAL[0]!.path}`);
+    const frame = await find<HTMLIFrameElement>('[data-testid="legal-frame"]');
+    expect(frame.hasAttribute('credentialless')).toBe(true);
+    expect(document.querySelector('[data-testid="legal-link"]')).toBeNull();
+  });
+
+  it("frames Termly's document on a page that isn't isolated, in a browser without credentialless frames too", async () => {
+    const legal = LEGAL[2]!;
+    await openAt(`/legal/${legal.path}`);
+    const frame = await find<HTMLIFrameElement>('[data-testid="legal-frame"]');
+    expect(frame.getAttribute('src')).toBe(legal.document);
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    expect(document.querySelector('[data-testid="legal-link"]')).toBeNull();
+  });
+
+  it('says that the edition is a microQuant product, unless it is named microQuant', async () => {
+    const legal = LEGAL[0]!;
+    const lead = async () => textOf((await find('#legal-title', legal.title)).closest('article')?.querySelector('p'));
+
+    await openAt(`/legal/${legal.path}`, 'Acme Studio');
+    expect(await lead()).toBe(`Acme Studio is a microQuant product. This is microQuant's ${legal.title}, kept in Termly.`);
+    act(() => root.unmount());
+    root = createRoot(container);
+
+    await openAt(`/legal/${legal.path}`, 'microQuant');
+    expect(await lead()).toBe(`The app is a microQuant product. This is microQuant's ${legal.title}, kept in Termly.`);
   });
 
   it('is no page for a path that names no document', async () => {

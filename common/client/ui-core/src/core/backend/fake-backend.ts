@@ -74,6 +74,8 @@ export function fakeBackend(ports: FakePorts = {}): Backend {
         'gitVersions',
         'reviewGitVersion',
         'trustGitVersion',
+        'checkLibraryUpdate',
+        'applyLibraryUpdate',
         'usage',
         'environment',
         'checkEnvironment',

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 // Where Pro and Enterprise are sold: a link to each cloud marketplace's listing whose
-// URL marketplaces.json sets, and Coming while none does.
+// URL the paid side's marketplaces set, and Coming while none does.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
-import type { MarketplacesTable } from '@microquant/contracts/marketplaces';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Marketplace } from '../src/paid-slots.ts';
 import { TierMarketplaces } from '../src/routes/ProRoute.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -14,13 +14,11 @@ const GCP = 'https://console.cloud.google.com/marketplace/product/microquant/dag
 const AWS = 'https://aws.amazon.com/marketplace/pp/prodview-dagboard';
 
 /** Google Cloud's and AWS's marketplaces, each with its listing's URL, or none. */
-const marketplaces = (gcp: string | null, aws: string | null): MarketplacesTable => ({
-  marketplaces: [
-    { id: 'gcp', title: 'Google Cloud Marketplace', url: gcp },
-    { id: 'aws', title: 'AWS Marketplace', url: aws },
-    { id: 'azure', title: 'Azure Marketplace', url: null },
-  ],
-});
+const marketplaces = (gcp: string | null, aws: string | null): Marketplace[] => [
+  { id: 'gcp', title: 'Google Cloud Marketplace', url: gcp },
+  { id: 'aws', title: 'AWS Marketplace', url: aws },
+  { id: 'azure', title: 'Azure Marketplace', url: null },
+];
 
 let element: HTMLDivElement;
 let root: Root;
@@ -39,7 +37,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function show(list?: MarketplacesTable) {
+async function show(list?: Marketplace[]) {
   await act(async () => {
     root.render(
       <MantineProvider>
@@ -54,7 +52,7 @@ async function show(list?: MarketplacesTable) {
   };
 }
 
-it('says Coming while no listing is live, as marketplaces.json has it today', async () => {
+it('says Coming while no listing is live, as in the free build, which has no marketplace', async () => {
   expect(await show()).toEqual({ text: 'Through Google Cloud Marketplace and AWS MarketplaceComing', links: [] });
   expect(await show(marketplaces(null, null))).toEqual({ text: 'Through Google Cloud Marketplace and AWS MarketplaceComing', links: [] });
 });

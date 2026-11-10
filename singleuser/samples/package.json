@@ -18,7 +18,7 @@
     "typecheck": "node ../../common/workspace/typecheck.mjs"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "2.16.0",
+    "@bufbuild/protobuf": "2.17.0",
     "@microquant/app-shell": "*",
     "@microquant/contracts": "*",
     "@microquant/monoserver": "*",

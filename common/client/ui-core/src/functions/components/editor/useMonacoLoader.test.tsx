@@ -66,7 +66,9 @@ afterEach(() => {
 });
 
 describe("the editors without the edition's Monaco", () => {
-  it("load jsDelivr's 0.52.0 when a CSS editor opens first", () => {
+  // One test, because the loader keeps its configuration for the page: the brick editor's module
+  // finds the loader as the CSS editor left it.
+  it("load jsDelivr's 0.52.0 when a CSS editor opens first, and nothing more when the brick editor's module loads after it", async () => {
     render(
       <CssEditor label="CSS" language="css" value="" onChange={vi.fn()} />
     );
@@ -75,16 +77,18 @@ describe("the editors without the edition's Monaco", () => {
     expect(config.mock.calls).toEqual([
       [{ paths: { vs: JSDELIVR_LOADER.replace('/loader.js', '') } }],
     ]);
-  });
 
-  it("load nothing more when the brick editor's module loads after it", async () => {
+    act(() => root.unmount());
+    root = createRoot(document.createElement('div'));
+    config.mockClear();
+
     // The brick editor's module loads in a lazy chunk
     const { default: MonacoEditor } = await import('./MonacoEditor.tsx');
 
     render(<MonacoEditor code="a = 1" functionId="acme.shared/python/a" />);
 
     expect(scripts()).toEqual([JSDELIVR_LOADER]);
-    // Vitest clears the mock's calls before each test: the module didn't configure the loader again
+    // the module didn't configure the loader again
     expect(config).not.toHaveBeenCalled();
   });
 });

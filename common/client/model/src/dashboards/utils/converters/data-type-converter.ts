@@ -10,11 +10,15 @@ import type {
 import { fromScalarType, toScalarType } from './scalar-type-converter.ts';
 
 // Compact protojson, as the assistant saves a dagboard, leaves out a field at its default: a
-// series' SERIES container, a map's MAP container and UNKNOWN values
+// series' SERIES container, a map's MAP container and UNKNOWN values. A slot with no data type at
+// all, such as an R brick's input whose tag names no type, is of unknown type, as an UNKNOWN
+// scalar is
 export function fromDataType(
-  dataType: DataTypeJson
+  dataType: DataTypeJson | null | undefined
 ): Omit<NamedVariable, 'name'> {
-  if (dataType?.scalar != undefined) {
+  if (dataType == undefined) {
+    return { type: 'unknown', container: 'scalar' };
+  } else if (dataType.scalar != undefined) {
     return { type: fromScalarType(dataType.scalar), container: 'scalar' };
   } else if (dataType.series != undefined) {
     const type = fromScalarType(dataType.series.values ?? 'UNKNOWN');

@@ -1,11 +1,12 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { Center, Container, Group, Stack, Text, Title } from '@mantine/core';
+import { Center, Group, Stack, Text, Title } from '@mantine/core';
 import CustomButton from '@microquant/ui-kit/core/custom/CustomButton.tsx';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
 import useAppRouter from '../hooks/useAppRouter.tsx';
 import { usePageTitle } from '../overlays/DocumentTitleSyncronizer.tsx';
 import { useScope } from '../tenant/TenantProvider.tsx';
+import UtilityPage from './UtilityPage.tsx';
 
 export default function NotFoundPage() {
   const { push } = useAppRouter();
@@ -13,10 +14,7 @@ export default function NotFoundPage() {
   // The tab says it too, as every page's does
   usePageTitle(t('Page not found'));
   return (
-    <Container
-      h="100vh"
-      style={{ display: 'flex', justifyContent: 'center', paddingTop: '10%' }}
-    >
+    <UtilityPage>
       <Stack>
         <Group justify="center">
           <Center>
@@ -40,6 +38,6 @@ export default function NotFoundPage() {
           </CustomButton>
         </Group>
       </Stack>
-    </Container>
+    </UtilityPage>
   );
 }

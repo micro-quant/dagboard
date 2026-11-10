@@ -11,12 +11,16 @@ import {
   createTheme,
   Divider,
   Fieldset,
+  Indicator,
   Input,
+  Loader,
   MantineProvider,
   Menu,
   Modal,
   Notification,
+  Pagination,
   Paper,
+  Progress,
   ScrollArea,
   SegmentedControl,
   Switch,
@@ -65,6 +69,11 @@ import { useForcedTheme, type ForcedTheme } from '../hooks/useForcedTheme.ts';
 import { RendererLogger } from '../logging/utils/logger.ts';
 import { useAppliedColorScheme } from '../user-settings/index.ts';
 import { LIGHT_VARIANT_TEXT, primaryLightText } from './light-variant-text.ts';
+import {
+  primaryContrastVariantColors,
+  primaryFillText,
+  primaryText,
+} from './primary-contrast.ts';
 
 /** How long, in ms, a tooltip stays open once the pointer leaves its target, time to cross onto it */
 const TOOLTIP_CLOSE_DELAY = 150;
@@ -137,6 +146,8 @@ export default function ThemeProvider({
           ...LIGHT_VARIANT_TEXT,
           // and the primary colour's, which the appearance picks
           ...primaryLightText(resolved),
+          // links and the text on the primary's fill, which pass AA whatever colour it picks
+          ...primaryText(resolved).light,
           // each kind's colour, for its brick icon
           ...BRICK_COLORS.light,
           // how much of it a compact graph box's background has
@@ -147,6 +158,7 @@ export default function ThemeProvider({
         dark: {
           // make dimmed 1 shade lighter than default(2) otherwise it causes accessibility issues
           '--mantine-color-dimmed': 'var(--mantine-color-dark-1)',
+          ...primaryText(resolved).dark,
           ...BRICK_COLORS.dark,
           [KIND_TINT_VARIABLE]: KIND_TINT.dark,
           ...wireColorVariables('dark'),
@@ -169,6 +181,9 @@ export default function ThemeProvider({
       appearanceTheme,
       {
         primaryColor: 'customPrimary',
+        // A filled primary's label in the text colour that passes AA on it, as a light brand
+        // colour needs, where Mantine's is always white
+        variantColorResolver: primaryContrastVariantColors,
         cursorType: 'pointer' as const,
         // With the system's reduce motion on, Mantine's dialogs, drawers, menus, popovers and
         // collapses show and hide at once, as the app's own motion stops for it
@@ -302,6 +317,13 @@ export default function ThemeProvider({
               tab: themeClasses.tab,
             },
           }),
+          // A spinner keeps its gap, and a loading bar its fill, in forced colours too
+          Loader: Loader.extend({
+            classNames: { root: themeClasses.loader },
+          }),
+          Progress: Progress.extend({
+            classNames: { section: themeClasses.progressSection },
+          }),
           // The chosen segment, in forced colours too
           SegmentedControl: SegmentedControl.extend({
             classNames: {
@@ -322,6 +344,18 @@ export default function ThemeProvider({
             styles: {
               viewport: { '& > div': { display: 'block !important' } },
             },
+          }),
+          // An Indicator's label, as a widget's number in edit mode, and Pagination's current page,
+          // on the primary's fill, in the text colour that passes AA on it, as a filled Button's
+          Indicator: Indicator.extend({
+            vars: (theme, props) => ({
+              root: { '--indicator-text-color': primaryFillText(theme, props) },
+            }),
+          }),
+          Pagination: Pagination.extend({
+            vars: (theme, props) => ({
+              root: { '--pagination-active-color': primaryFillText(theme, props) },
+            }),
           }),
           Badge: Badge.extend({
             styles: {

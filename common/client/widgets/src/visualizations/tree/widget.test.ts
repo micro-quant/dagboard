@@ -70,11 +70,18 @@ describe("the Tree's labels", () => {
   });
 });
 
-// Draws the widget with a table of two levels, its first node picked, and gives the page's element
-// and a way to remove it
+// A table of two levels
+const REGIONS = [
+  { name: 'Region', type: 'str', values: ['Europe', 'Europe', 'Asia'] },
+  { name: 'Country', type: 'str', values: ['France', 'Germany', 'Japan'] },
+] as TableType;
+
+// Draws the widget with `table`, two levels by default, its first node picked when it has one, and
+// gives the page's element and a way to remove it
 function drawTree(
   onWidgetUpdate: TreeVizWidgetProps['onWidgetUpdate'] = () => {},
-  titleId?: string
+  titleId?: string,
+  table: TableType = REGIONS
 ) {
   window.matchMedia ??= vi.fn((query: string) => ({
     matches: false,
@@ -86,10 +93,6 @@ function drawTree(
     removeEventListener: vi.fn(),
     dispatchEvent: vi.fn(),
   }));
-  const table = [
-    { name: 'Region', type: 'str', values: ['Europe', 'Europe', 'Asia'] },
-    { name: 'Country', type: 'str', values: ['France', 'Germany', 'Japan'] },
-  ] as TableType;
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -111,9 +114,11 @@ function drawTree(
               settings: { CSS: '' },
               inputs: { '': table },
               outputs: {
-                Selection: [{ ...table[0]!, values: ['Europe'] }] as TableType,
-                'Selected Column': 0,
-                'Selected Row': 0,
+                Selection: table[0]
+                  ? ([{ ...table[0], values: ['Europe'] }] as TableType)
+                  : [],
+                'Selected Column': table[0] ? 0 : null,
+                'Selected Row': table[0] ? 0 : null,
               },
               onWidgetUpdate,
             })
@@ -203,6 +208,36 @@ describe("the Tree widget's name", () => {
     const { container, remove } = drawTree();
     const tree = container.querySelector('[role=tree]')!;
     expect(tree.hasAttribute('aria-labelledby')).toBe(false);
+    remove();
+  });
+});
+
+describe('the Tree widget with no rows', () => {
+  it.each([
+    ['no columns', [] as TableType],
+    [
+      'columns of no rows',
+      [
+        { name: 'Region', type: 'str', values: [] },
+        { name: 'Country', type: 'str', values: [] },
+      ] as TableType,
+    ],
+  ])(
+    'says it has no records for a table of %s, rather than an empty tree',
+    (_, table) => {
+      const { container, remove } = drawTree(undefined, undefined, table);
+      expect(container.querySelector('[role=tree]')).toBeNull();
+      expect(container.textContent).toContain('No records to display');
+      remove();
+    }
+  );
+
+  it('draws the tree once the table has rows', () => {
+    const { container, remove } = drawTree();
+    expect(
+      container.querySelectorAll('[role=treeitem]').length
+    ).toBeGreaterThan(0);
+    expect(container.textContent).not.toContain('No records to display');
     remove();
   });
 });

@@ -7,10 +7,10 @@
 
 import type { GitHost, WorkspaceSources } from '@microquant/api-core';
 import {
-  SOURCES_ADD, SOURCES_APPLY_ENVIRONMENT, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT, SOURCES_ENVIRONMENT, SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD, SOURCES_GIT_VERSIONS, SOURCES_LIBRARY_NOTE, SOURCES_LIST,
+  SOURCES_ADD, SOURCES_APPLY_ENVIRONMENT, SOURCES_APPLY_LIBRARY_UPDATE, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT, SOURCES_CHECK_LIBRARY_UPDATE, SOURCES_ENVIRONMENT, SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD, SOURCES_GIT_VERSIONS, SOURCES_LIBRARY_NOTE, SOURCES_LIST,
   SOURCES_NEEDED_LIBRARIES, SOURCES_PINNED_COMMIT, SOURCES_PREVIEW, SOURCES_PUBLISH_GIT_BRANCH, SOURCES_REMOVE, SOURCES_REVIEW_GIT_VERSION, SOURCES_REVIEW_UPDATE, SOURCES_TRUST_GIT_VERSION,
   SOURCES_UPDATE, SOURCES_USAGE, type CommitGitBrickResponse, type CopyDagboardResponse, type GitVersionReview, type GitVersions, type GitVersionsRequest,
-  type LibraryNote, type LibraryNoteRequest, type ListSourcesRequest, type NeededLibraries, type ListSourcesResponse, type PinnedCommit, type PublishGitBranchResponse, type SourcePreview,
+  type LibraryNote, type LibraryNoteRequest, type LibraryUpdateCheck, type LibraryUpdateResult, type ListSourcesRequest, type NeededLibraries, type ListSourcesResponse, type PinnedCommit, type PublishGitBranchResponse, type SourcePreview,
   type RemoveSourceRequest, type ReviewUpdateRequest, type ApplyEnvironmentRequest, type CheckEnvironmentRequest, type EnvironmentCheck, type EnvironmentStatus, type Source, type SourceUpdateReview, type SourceUsage, type SourceUsageRequest,
 } from '@microquant/contracts/sources';
 import type { Gateway } from './gateway.ts';
@@ -49,6 +49,8 @@ export function windowWorkspaceSources(
     trustGitVersion: async (request) => {
       await gateway.call(SOURCES_TRUST_GIT_VERSION, request);
     },
+    checkLibraryUpdate: (request) => gateway.call<LibraryUpdateCheck>(SOURCES_CHECK_LIBRARY_UPDATE, request),
+    applyLibraryUpdate: (request) => gateway.call<LibraryUpdateResult>(SOURCES_APPLY_LIBRARY_UPDATE, request),
     environment: () => gateway.call<EnvironmentStatus>(SOURCES_ENVIRONMENT, {}),
     checkEnvironment: (release) => gateway.call<EnvironmentCheck>(SOURCES_CHECK_ENVIRONMENT, { release } satisfies CheckEnvironmentRequest),
     applyEnvironment: (release) => gateway.call<EnvironmentStatus>(SOURCES_APPLY_ENVIRONMENT, { release } satisfies ApplyEnvironmentRequest),

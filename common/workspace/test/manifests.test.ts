@@ -16,6 +16,7 @@ const base = {
   'multiuser/studio/package.json': json({ name: 'frontend' }),
   'multiuser/client/ui-enterprise/package.json': json({ name: '@microquant/ui-enterprise' }),
   'suserver/account/package.json': json({ name: '@microquant/account', dependencies: { '@microquant/contracts': '*' } }),
+  'pro/contracts/package.json': json({ name: '@microquant/pro-contracts', dependencies: { '@microquant/contracts': '*' } }),
 };
 
 const check = (files: Record<string, string>) => checkManifests(tree({ ...base, ...files }));
@@ -118,6 +119,18 @@ describe('fails on', () => {
       problem: 'common/client/model/package.json: devDependencies.account: file:../../../suserver/account is in suserver/, which is closed source',
     },
     {
+      what: 'a package of pro/, closed source, in the single-user edition',
+      file: 'singleuser/client/package.json',
+      manifest: { dependencies: { '@microquant/pro-contracts': '*' } },
+      problem: 'singleuser/client/package.json: dependencies.@microquant/pro-contracts: @microquant/pro-contracts is in pro/, which is closed source',
+    },
+    {
+      what: 'a file: path into pro/ in shared code',
+      file: 'common/client/model/package.json',
+      manifest: { devDependencies: { paid: 'file:../../../pro/contracts' } },
+      problem: 'common/client/model/package.json: devDependencies.paid: file:../../../pro/contracts is in pro/, which is closed source',
+    },
+    {
       what: "Highcharts in the single-user app",
       file: 'singleuser/client/package.json',
       manifest: { dependencies: { highcharts: '^12.1.2' } },
@@ -151,7 +164,7 @@ describe('fails on', () => {
 test('exits with an error from the command line', async () => {
   const script = fileURLToPath(new URL('../check-manifests.mjs', import.meta.url));
   const clean = await node(script, [], tree(base));
-  expect(clean).toEqual({ code: 0, output: 'No enterprise, suserver/ or Highcharts dependencies in 3 manifests.\n' });
+  expect(clean).toEqual({ code: 0, output: 'No enterprise, suserver/, pro/ or Highcharts dependencies in 3 manifests.\n' });
   const failing = await node(script, [], tree({ ...base, 'singleuser/client/package.json': json({ dependencies: { frontend: '*' } }) }));
   expect(failing.code).toBe(1);
   expect(failing.output).toContain('singleuser/client/package.json: dependencies.frontend: frontend is an enterprise package');

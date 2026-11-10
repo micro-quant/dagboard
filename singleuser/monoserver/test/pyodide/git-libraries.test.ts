@@ -5,6 +5,8 @@
 // GitHub's API and raw files, whose bricks' metadata the repo keeps, so a source's host starts only
 // when one of its bricks runs.
 
+// The store lists objects with the global IDBKeyRange, as a browser has it
+import 'fake-indexeddb/auto';
 import { createHash } from 'node:crypto';
 import { IDBFactory } from 'fake-indexeddb';
 import { create } from '@bufbuild/protobuf';
@@ -106,9 +108,10 @@ describe("a git library's bricks on Pyodide", () => {
     await monoserver.client.unary('mq.object_store.SimpleObjectStore/PutObject', { bucket, objectId: 'Pricing', object: dagboard(node(`${NAMESPACE}/fx.convert`, 5)) });
     branches.main = SECOND;
     await monoserver.client.unary(SOURCES_APPLY_UPDATE, { namespace: NAMESPACE, version: SECOND });
-    // Then the newer commit's brick beside it
+    // Then the newer commit's brick beside it, picked by its reference, as Replace brick… picks a
+    // version: a brick added by the source's name takes the commit the dagboard runs already
     await monoserver.client.unary('mq.object_store.SimpleObjectStore/PutObject', {
-      bucket, objectId: 'Pricing', object: dagboard(node(`${NAMESPACE}@${FIRST}/fx.convert`, 5), node(`${NAMESPACE}/fx.convert`, 5)),
+      bucket, objectId: 'Pricing', object: dagboard(node(`${NAMESPACE}@${FIRST}/fx.convert`, 5), node(`${NAMESPACE}@${SECOND}/fx.convert`, 5)),
     });
     const { object } = (await monoserver.client.unary('mq.object_store.SimpleObjectStore/GetObject', { objectRef: { bucket, ref: { objectId: 'Pricing' } } })) as {
       object: { dag: { nodes: Record<string, { function: { functionId: string } }> } };

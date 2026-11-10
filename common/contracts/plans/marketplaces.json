@@ -1,7 +1,0 @@
-{
-  "marketplaces": [
-    { "id": "gcp", "title": "Google Cloud Marketplace", "url": null },
-    { "id": "aws", "title": "AWS Marketplace", "url": null },
-    { "id": "azure", "title": "Azure Marketplace", "url": null }
-  ]
-}

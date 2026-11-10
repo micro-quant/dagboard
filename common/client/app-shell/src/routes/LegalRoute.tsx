@@ -1,10 +1,11 @@
 // A legal document of microQuant's, at /legal/<path>, one of the edition's (its `learnMore`
 // slot's), which Learn more, About and the single-user app's Settings → Privacy open: its
 // Termly document, as microquant.io shows it, in a frame, with a link that opens it on Termly, and
-// the other documents under it. The page is cross-origin isolated, so the frame is credentialless,
-// with no cookies or storage of Termly's, and sandboxed to its own scripts and the links it opens. A
-// browser without credentialless frames, such as Firefox and Safari, would refuse it, so the page
-// has the link alone there, as a button. It loads lazily, so the home stays light.
+// the other documents under it. The frame is credentialless, with no cookies or storage of
+// Termly's, and sandboxed to its own scripts and the links it opens. A cross-origin isolated page,
+// such as the single-user app's, can frame Termly only in a credentialless frame, so in a browser
+// without them, such as Firefox and Safari, it has the link alone, as a button. A page that isn't
+// isolated, such as studio's, frames it in every browser. It loads lazily, so the home stays light.
 import { t } from '@microquant/model/core/i18n/locale';
 import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
 import { Anchor, Button, Group, Text } from '@mantine/core';
@@ -16,12 +17,13 @@ import { Link, useParams } from '@tanstack/react-router';
 import { AppPage } from './AppPage.tsx';
 
 /**
- * Whether this browser can frame a Termly document in the page. The edition's page is cross-origin
- * isolated, so it can frame only a page that opts in with its own embedder policy, which Termly's
+ * Whether this page can frame a Termly document. Any page can that isn't cross-origin isolated. An
+ * isolated one can frame only a page that opts in with its own embedder policy, which Termly's
  * don't, or a credentialless frame, which loads with no cookies or storage, and which only Chromium
  * has.
  */
-const canFrameTermly = (): boolean => 'credentialless' in HTMLIFrameElement.prototype;
+const canFrameTermly = (): boolean =>
+  globalThis.crossOriginIsolated !== true || 'credentialless' in HTMLIFrameElement.prototype;
 
 // What the document's frame may do: run Termly's own scripts in Termly's origin, and open its links
 // in a new tab, outside the sandbox
@@ -81,7 +83,8 @@ export default function LegalRoute() {
       id="legal-title"
       title={legal.title}
       lead={
-        edition === undefined
+        // An edition named microQuant isn't said to be a microQuant product
+        edition === undefined || edition === 'microQuant'
           ? t("The app is a microQuant product. This is microQuant's {document}, kept in Termly.", { document: legal.title })
           : t("{edition} is a microQuant product. This is microQuant's {document}, kept in Termly.", { edition, document: legal.title })
       }

@@ -2,8 +2,10 @@
 // workspace, whose writes stay in the draft, and a sandbox's, which holds a bundle from outside
 // alone. Each builds the others' routers as it needs them, so they're kept together.
 
-import { create } from '@bufbuild/protobuf';
-import type { CallContext } from '@microquant/contracts/rpc';
+import { create, type JsonObject } from '@bufbuild/protobuf';
+import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
+import { DagResultsSchema } from '@microquant/contracts/shared/dag';
+import { FunctionMetadataSchema, type FunctionMetadataJson } from '@microquant/contracts/shared/faasd';
 import { RuntimeEnvironmentIdSchema } from '@microquant/contracts/shared/runtime';
 import type { DefaultSourcePin } from '@microquant/contracts/sources';
 import { AssistantService, OperationService } from '../assistant/index.ts';
@@ -13,11 +15,12 @@ import { CodeReviewService } from '../code-review/index.ts';
 import { DagService } from '../engine/index.ts';
 import { WorkspaceEnvironment } from '../environments/workspace.ts';
 import { BrickExecutor } from '../hosts/index.ts';
+import { fromGatewayJson, toGatewayJson } from '../protojson.ts';
 import { FunctionRegistry, FunctionRegistryService } from '../registry/index.ts';
 import { RuntimeCatalogue } from '../runtimes.ts';
 import { Sandboxes, type Sandbox } from '../sandboxes.ts';
 import {
-  cloudSources, DefaultSources, driveSourceOf, folderSourceOf, folderSources, forgetSyncedSource, keepSyncedChoice, openSyncedSource, readRecords, Sources, SourcesService, syncedChoice,
+  cloudSources, DefaultSources, driveSourceOf, folderSourceOf, folderSources, forgetSyncedSource, keepSyncedChoice, LibraryUpdates, openSyncedSource, readRecords, Sources, SourcesService, syncedChoice,
   type SyncedSourceOptions,
 } from '../sources/index.ts';
 import {
@@ -174,6 +177,25 @@ export function assemble(
     store, registry, runtimes, git, pinnedLibrary: (repo, commit) => sources.pinnedLibrary(repo, commit), ...(workspace !== undefined && { environment: workspace }),
   });
   const gateway = { unary: (method: string, body: unknown, context: CallContext) => router.unary(method, body, context) };
+  // A git library's update across the workspace reads its bricks' metadata from the registry, and
+  // computes the dagboards as the workspace's own router does
+  const libraryUpdates = (): LibraryUpdates => new LibraryUpdates({
+    store,
+    metadata: async (functionId) => {
+      try {
+        const { metadata } = (await registry.brick(functionId)).info;
+        return metadata === undefined ? undefined : (toGatewayJson(FunctionMetadataSchema, metadata) as FunctionMetadataJson);
+      } catch (err) {
+        if (err instanceof RpcError && err.code === Code.NOT_FOUND) {
+          return undefined;
+        }
+        throw err;
+      }
+    },
+    compute: async (dag, outputFixtures, signal) =>
+      fromGatewayJson(DagResultsSchema, (await router.unary('mq.dag.DagService/Compute', { dag, outputFixtures }, { metadata: {}, signal })) as JsonObject),
+    prune: () => sources.prunePinned(),
+  });
   const router: Router = new Router({
     dag: new DagService({ executor: executor ?? bricks, parallelization: parallelization ?? bricks.workerLimit, optimistic }),
     runtimes,
@@ -196,7 +218,7 @@ export function assemble(
     // Each conversion works in a draft of this store, with these hosts, library and runtimes
     codeImport: new CodeImportService({ draft: () => createDraft(store, { ...options, runtimes, threads: undefined }), engines, analyser, gitHosts: git }),
     codeReview: new CodeReviewService({ scanner, engines }),
-    sources: new SourcesService(sources, workspace),
+    sources: new SourcesService(sources, workspace, sandboxes ? libraryUpdates() : undefined),
     ...(sandboxes && { sandboxes: new Sandboxes((bundle) => openSandbox(bundle, { ...options, runtimes })) }),
     ...(workspace !== undefined && { ready: workspace.start() }),
   });

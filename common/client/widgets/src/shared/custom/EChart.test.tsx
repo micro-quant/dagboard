@@ -19,7 +19,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ChartLook } from '../chart-theme.ts';
-import { zoomSelect } from '../utils/echarts-option.ts';
+import { valueAxis, zoomSelect } from '../utils/echarts-option.ts';
+import { plotOf } from './echart/plot.ts';
 import EChart from './EChart.tsx';
 
 use([
@@ -660,5 +661,41 @@ describe('EChart', () => {
       [expect.closeTo(300, -1.5), expect.closeTo(420, -1.5)],
       chart
     );
+  });
+
+  it("wraps an axis's long title to the chart's room, rather than squeezing the plot to fit it", () => {
+    // A phone's card, narrower than the title on one line
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(296);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(342);
+    const option = (title: string) => ({
+      grid: { left: 8, right: 8, top: 32, bottom: 8 },
+      xAxis: {
+        ...valueAxis({ title, log: false, opposite: false, plotLines: [] }),
+        position: 'bottom',
+        nameGap: 32,
+      },
+      yAxis: valueAxis({
+        title: 'Life expectancy (years)',
+        log: false,
+        opposite: false,
+        plotLines: [],
+      }),
+      series: [{ type: 'scatter', data: [[3, 50], [5.5, 90]] }],
+    });
+    const plotWith = (title: string) => {
+      act(() => root.render(<EChart option={option(title)} look={LOOK} />));
+      const chart = getInstanceByDom(
+        container.querySelector('[_echarts_instance_]') as HTMLElement
+      )!;
+      return plotOf(chart)!;
+    };
+    const short = plotWith('GDP');
+    const long = plotWith(
+      'GDP per capita, log10 of $ (3 is $1,000, 4 is $10,000)'
+    );
+    expect(long.width).toBeGreaterThan(short.width - 4);
+    // The long title takes a second line, which the plot makes room for below it
+    expect(long.height).toBeLessThan(short.height);
+    expect(long.height).toBeGreaterThan(short.height - 40);
   });
 });

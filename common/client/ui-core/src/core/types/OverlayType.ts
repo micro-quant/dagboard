@@ -25,6 +25,9 @@ export type OverlayType =
   // Only for a backend whose workspace pins a Python environment release: the check of an update to
   // `release`, and its confirmation
   | { type: 'environmentUpdate'; release: string }
+  // Only for a backend with sources side by side: the update of a git library across the
+  // workspace's dagboards, to the commit `to` the user trusted, which `version` names
+  | { type: 'libraryUpdate'; repo: string; to: string; version: string }
   // Only for a backend with bundles and the conversion of code. `handedOff` is a file and a prompt
   // the user gave elsewhere, such as on the dagboard.ai site's landing, to start from:
   // `code` is null when the file didn't reach the app. With `converted`, the assistant's panel

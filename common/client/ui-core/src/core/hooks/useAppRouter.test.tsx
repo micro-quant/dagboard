@@ -376,4 +376,72 @@ describe('leaving a page with unsaved changes by a link or the browser', () => {
     expect(window.location.pathname).toBe('/');
     history.destroy();
   });
+  it("keeps the page and its address where Back is pressed again while it asks, and Cancel answers", async () => {
+    window.history.replaceState(null, '', '/');
+    const history = createBrowserHistory();
+    const { router, rerender } = await renderPage([], history);
+    for (const to of ['/dagboards', '/dagboards/prices']) {
+      act(() => {
+        void router.navigate({ to });
+      });
+      await settle();
+    }
+    await rerender(['page']);
+
+    await act(async () => window.history.back());
+    await settle();
+    await act(async () => window.history.back());
+    await settle();
+    expect(open).toEqual(['Unsaved changes']);
+    await act(async () => (await button('Cancel')).click());
+    await settle();
+    expect(open).toEqual([]);
+    expect(router.state.location.pathname).toBe('/dagboards/prices');
+    expect(window.location.pathname).toBe('/dagboards/prices');
+
+    // Discard changes goes where the Backs went
+    await act(async () => window.history.back());
+    await settle();
+    await act(async () => window.history.back());
+    await settle();
+    expect(open).toEqual(['Unsaved changes']);
+    await act(async () => (await button('Discard changes')).click());
+    await settle();
+    expect(router.state.location.pathname).toBe('/');
+    expect(window.location.pathname).toBe('/');
+    history.destroy();
+  });
+  it('closes the prompt where Forward comes back to the page while it asks, and the page stays at its address', async () => {
+    window.history.replaceState(null, '', '/');
+    const history = createBrowserHistory();
+    const { router, rerender } = await renderPage([], history);
+    for (const to of ['/dagboards/prices', '/dagboards/next']) {
+      act(() => {
+        void router.navigate({ to });
+      });
+      await settle();
+    }
+    await act(async () => window.history.back());
+    await settle();
+    await rerender(['page']);
+
+    await act(async () => window.history.back());
+    await settle();
+    expect(open).toEqual(['Unsaved changes']);
+    await act(async () => window.history.forward());
+    await settle();
+    expect(open).toEqual([]);
+    expect(router.state.location.pathname).toBe('/dagboards/prices');
+    expect(window.location.pathname).toBe('/dagboards/prices');
+
+    // And it asks again as before
+    await act(async () => window.history.back());
+    await settle();
+    expect(open).toEqual(['Unsaved changes']);
+    await act(async () => (await button('Cancel')).click());
+    await settle();
+    expect(router.state.location.pathname).toBe('/dagboards/prices');
+    expect(window.location.pathname).toBe('/dagboards/prices');
+    history.destroy();
+  });
 });

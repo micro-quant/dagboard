@@ -12,7 +12,7 @@
 // whose code the user hasn't trusted, which a dagboard's bricks wait on, the dagboards that
 // pin it, named before its source is removed, which keeps it unless the user removes it too,
 // and the library's other versions, its tags and its branch's head, which a dagboard's bricks move to once the user
-// reviewed and trusted them.
+// reviewed and trusted them, one dagboard at a time or every dagboard of the workspace that passes its check.
 
 import 'fake-indexeddb/auto';
 import { createHash } from 'node:crypto';
@@ -26,10 +26,10 @@ import { Client, Code, serve, type RpcError } from '@microquant/contracts/rpc';
 import { RuntimeEnvironmentIdSchema } from '@microquant/contracts/shared/runtime';
 import { STORAGE_DRIVE_TOKEN, STORAGE_SYNC, STORAGE_USE_DRIVE, STORAGE_USE_FOLDER, STORAGE_USE_REPO, type StorageRepo } from '@microquant/contracts/storage';
 import {
-  SOURCES_ADD, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT, SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD, SOURCES_GIT_VERSIONS, SOURCES_LIST, SOURCES_NEEDED_LIBRARIES, SOURCES_PINNED_COMMIT,
+  SOURCES_ADD, SOURCES_APPLY_LIBRARY_UPDATE, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT, SOURCES_CHECK_LIBRARY_UPDATE, SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD, SOURCES_GIT_VERSIONS, SOURCES_LIST, SOURCES_NEEDED_LIBRARIES, SOURCES_PINNED_COMMIT,
   SOURCES_PUBLISH_GIT_BRANCH, SOURCES_REMOVE, SOURCES_REVIEW_GIT_VERSION, SOURCES_REVIEW_UPDATE, SOURCES_TRUST_GIT_VERSION, CROSS_SOURCE,
   SOURCES_ERROR_DOMAIN, SOURCES_PREVIEW, SOURCES_USAGE, NOT_A_WORKSPACE, UNTRUSTED_SOURCE, type SourcePreview, type CommitGitBrickResponse, type GitVersionReview, type GitVersions, type ListSourcesResponse,
-  type EnvironmentCheck, type NeededLibraries, type PublishGitBranchResponse, type Source, type SourceUpdateReview,
+  type EnvironmentCheck, type LibraryUpdateCheck, type LibraryUpdateResult, type NeededLibraries, type PublishGitBranchResponse, type Source, type SourceUpdateReview,
 } from '@microquant/contracts/sources';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { unzip, zip } from '../../src/bundles/files.ts';
@@ -178,6 +178,13 @@ const REQUIRING = '7'.repeat(40);
 COMMITS[REQUIRING] = {
   message: 'Requires py-2026.11', parent: FIRST,
   files: new Map([...COMMITS[FIRST]!.files, ['pyproject.toml', encode(`${pyprojectText('rates')}requires-environment = "py-2026.11"\n`)]]),
+};
+
+// FIRST's files with a new README, and without old: fx.convert computes as at FIRST
+const PATCHED = '8'.repeat(40);
+COMMITS[PATCHED] = {
+  message: 'Drop old', parent: FIRST,
+  files: new Map([...COMMITS[FIRST]!.files].filter(([path]) => path !== 'rates/old.py').map(([path, bytes]) => [path, path === 'README.md' ? encode('# Rates, patched\n') : bytes])),
 };
 
 // The repo's tags, as GitHub lists them: its version tags, and one that isn't
@@ -1943,5 +1950,105 @@ describe("an environment update's check of a dagboard that pins a git library's 
     expect(checkHosts.flatMap(({ requests }) => requests).some(({ method }) => method === 'computeTmpFn')).toBe(true);
     expect(sourceHosts.flatMap(({ requests }) => requests).length).toBe(ranBefore);
     expect(closedSources).toBe(checkHosts.length);
+  });
+});
+
+describe("a git library's update across the workspace", () => {
+  const at = (commit: string, path = 'fx.convert') => `${NAMESPACE}@${commit}/${path}`;
+  // A dagboard of the workspace whose nodes take x = 1
+  const dagboardUsing = (...ids: string[]) => ({
+    '@type': 'mq.dagboard.Dagboard',
+    dag: { nodes: Object.fromEntries(ids.map((id, i) => [i + 1, fn(id, { x: { type: t.float, fixture: v.float(1) } }, { '': t.float })])) },
+    tabs: [{ name: 'Main' }],
+  });
+  const put = (client: Client, objectId: string, object: object, objectType = 'mq.dagboard.Dagboard') =>
+    client.unary('mq.object_store.SimpleObjectStore/PutObject', { bucket: { ...bucket, name: '_private', objectType }, objectId, object });
+  // Its saved results, each node's output `n`, saved after the dagboard, whose save drops them
+  const saveResults = (client: Client, objectId: string, ...outputs: number[]) => put(client, objectId, {
+    '@type': 'mq.dag.DagResults', results: outputs.map((n, i) => ({ id: i + 1, results: { items: [{ name: '', value: v.float(n) }] } })),
+  }, 'mq.dag.DagResults');
+  const functionIds = async (client: Client, objectId: string) => {
+    const { object } = await client.unary('mq.object_store.SimpleObjectStore/GetObject', {
+      objectRef: { bucket: { ...bucket, name: '_private' }, ref: { objectId } },
+    }) as { object: { dag: { nodes: Record<string, { function: { functionId: string } }> } } };
+    return Object.values(object.dag.nodes).map((node) => node.function.functionId);
+  };
+  const check = (client: Client, to: string, repo = 'github.com/Acme/Rates') =>
+    client.unary(SOURCES_CHECK_LIBRARY_UPDATE, { repo, to }) as Promise<LibraryUpdateCheck>;
+  const apply = (client: Client, to: string, dagboards: string[]) =>
+    client.unary(SOURCES_APPLY_LIBRARY_UPDATE, { repo: NAMESPACE, to, dagboards }) as Promise<LibraryUpdateResult>;
+
+  // The workspace runs the library at FIRST: Pricing, with its results saved, Sketch, with none,
+  // Legacy, which uses old too, and Forked, at the user's own commit only
+  async function workspace(): Promise<World> {
+    const w = world();
+    await add(w.client);
+    await put(w.client, 'Pricing', dagboardUsing(at(FIRST)));
+    await saveResults(w.client, 'Pricing', 1);
+    await put(w.client, 'Sketch', dagboardUsing(at(FIRST)));
+    await put(w.client, 'Legacy', dagboardUsing(at(FIRST), at(FIRST, 'old')));
+    const LOCAL = 'c'.repeat(40);
+    const local = pinnedKey(NAMESPACE, LOCAL);
+    await w.store.save({ type: local.type, id: local.id, object: pinObject({ repo: NAMESPACE, commit: LOCAL, local: true, kept: NOW, trusted: NOW }) });
+    await put(w.client, 'Forked', dagboardUsing(at(LOCAL)));
+    return w;
+  }
+
+  it('checks each dagboard that uses it at another commit: the same API and results pass, a brick removed needs a choice', async () => {
+    const w = await workspace();
+    await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: PATCHED });
+    const checked = await check(w.client, PATCHED);
+    expect(checked).toEqual({
+      repo: NAMESPACE, to: PATCHED,
+      dagboards: [
+        { id: 'Legacy', from: [FIRST], outcome: 'api', bricks: ['old'] },
+        // Beside its saved results
+        { id: 'Pricing', from: [FIRST], outcome: 'passes' },
+        // Beside what it computes at FIRST, with no results saved
+        { id: 'Sketch', from: [FIRST], outcome: 'passes' },
+      ],
+    });
+    // Nothing moved
+    expect(await functionIds(w.client, 'Pricing')).toEqual([at(FIRST)]);
+  });
+
+  it('says which bricks give other results at the new commit', async () => {
+    const w = await workspace();
+    await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: SECOND });
+    const checked = await check(w.client, SECOND);
+    // fx.convert computes 2 at SECOND, and 1 at FIRST
+    expect(checked.dagboards).toEqual([
+      { id: 'Legacy', from: [FIRST], outcome: 'api', bricks: ['old'] },
+      { id: 'Pricing', from: [FIRST], outcome: 'differs', bricks: [at(FIRST)] },
+      { id: 'Sketch', from: [FIRST], outcome: 'differs', bricks: [at(FIRST)] },
+    ]);
+  });
+
+  it('moves the dagboards the user confirms, with their saved results, and leaves the others and the user\'s own commits', async () => {
+    const w = await workspace();
+    await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: PATCHED });
+    expect(await apply(w.client, PATCHED, ['Pricing', 'Sketch', 'Sketch', 'Gone', 'Forked'])).toEqual({ repo: NAMESPACE, to: PATCHED, updated: ['Pricing', 'Sketch'] });
+    expect(await functionIds(w.client, 'Pricing')).toEqual([at(PATCHED)]);
+    expect(await functionIds(w.client, 'Sketch')).toEqual([at(PATCHED)]);
+    expect(await functionIds(w.client, 'Legacy')).toEqual([at(FIRST), at(FIRST, 'old')]);
+    expect(await functionIds(w.client, 'Forked')).toEqual([at('c'.repeat(40))]);
+    // Its saved results stay
+    expect(await w.store.get('mq.dag.DagResults', 'Pricing')).toMatchObject({ object: { results: [{ id: 1 }] } });
+    expect(await computed(w.client, at(PATCHED))).toBe(1);
+    // The check now names only the dagboard left behind
+    expect((await check(w.client, PATCHED)).dagboards.map(({ id }) => id)).toEqual(['Legacy']);
+  });
+
+  it("refuses a commit the user hasn't reviewed and trusted, one the workspace doesn't keep, the user's own, and a name that isn't a commit's", async () => {
+    const w = await workspace();
+    const untrusted = pinnedKey(NAMESPACE, SECOND);
+    await w.store.save({ type: untrusted.type, id: untrusted.id, object: pinObject({ repo: NAMESPACE, commit: SECOND, kept: NOW }) });
+    expect(infoOf(await errorOf(check(w.client, SECOND)))).toMatchObject({ reason: UNTRUSTED_SOURCE });
+    expect(await errorOf(apply(w.client, SECOND, ['Pricing']))).toMatchObject({ code: Code.FAILED_PRECONDITION });
+    expect(await errorOf(check(w.client, PATCHED))).toMatchObject({ code: Code.FAILED_PRECONDITION, message: expect.stringContaining('trust it first') });
+    expect(await errorOf(check(w.client, 'c'.repeat(40)))).toMatchObject({ code: Code.FAILED_PRECONDITION, message: expect.stringContaining('of your own') });
+    expect(await errorOf(check(w.client, 'main'))).toMatchObject({ code: Code.INVALID_ARGUMENT });
+    expect(await errorOf(w.client.unary(SOURCES_APPLY_LIBRARY_UPDATE, { repo: NAMESPACE, to: PATCHED, dagboards: 'Pricing' }))).toMatchObject({ code: Code.INVALID_ARGUMENT });
+    expect(await functionIds(w.client, 'Pricing')).toEqual([at(FIRST)]);
   });
 });

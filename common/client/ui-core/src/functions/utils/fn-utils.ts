@@ -154,6 +154,24 @@ export function newFunctionPage(scope: Scope): FunctionInfo {
  * @param scope - the scope the private bucket and the root org come from
  */
 export function functionNameToInfo(fnName: string, scope: Scope): FunctionInfo {
+  const info = functionInfoOf(fnName, scope);
+  if (info === undefined) {
+    console.error(
+      `Expected function name format: <org>.<bucket>/<name> but got "${fnName}"`
+    );
+    throw new Error('Invalid Logic Brick name format.');
+  }
+  return info;
+}
+
+/**
+ * The parts of a function's id, as functionNameToInfo reads them, or undefined for an id in none
+ * of its forms, such as a stored node's id from an earlier naming scheme.
+ */
+export function functionInfoOf(
+  fnName: string,
+  scope: Scope
+): FunctionInfo | undefined {
   // The scope's private bucket alone, as studio's and the app's ids name it
   const [first, name, ...rest] = fnName.split('/');
   if (first === scope.privateBucket && name && rest.length === 0) {
@@ -165,10 +183,7 @@ export function functionNameToInfo(fnName: string, scope: Scope): FunctionInfo {
     return { type: 'source', org: scope.rootOrg, ...source };
   }
   if (ref === undefined) {
-    console.error(
-      `Expected function name format: <org>.<bucket>/<name> but got "${fnName}"`
-    );
-    throw new Error('Invalid Logic Brick name format.');
+    return undefined;
   }
   if (ref.org === scope.rootOrg && ref.bucket === scope.privateBucket) {
     return { type: 'private', org: ref.org, bucket: ref.bucket, name: ref.name };
@@ -242,11 +257,11 @@ export function isNodeFunctionOfType(
   type: FunctionType,
   scope: Scope
 ) {
-  if (node.type === 'function') {
-    const fnInfo = functionNameToInfo(node.functionId, scope);
-    return fnInfo.type === type;
-  }
-  return false;
+  // A node whose id reads as no function's is of no type, rather than failing the whole view
+  return (
+    node.type === 'function' &&
+    functionInfoOf(node.functionId, scope)?.type === type
+  );
 }
 
 /**

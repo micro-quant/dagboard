@@ -26,6 +26,7 @@ Humans: start with [README.md](README.md).
 | `singleuser/mcp` | dagboard.ai for local AI apps, through MCP | `su` |
 | `singleuser/dev` | `npm run su`, which runs all of it locally | `su` |
 | `userlibs/` | A copy of the default library: the bricks, the sample dagboards and their release, which the app's build reads | `ul` |
+| `userlibs/checks` | The library's checks: every sample fits its bricks and computes, and the R libraries' tests pass in webR | `ul` |
 
 ## `userlibs/` is a copy
 
@@ -113,6 +114,10 @@ npm test
   ```bash
   npm run test:slow --workspace @microquant/r-bridge
   npm run test:slow --workspace @microquant/webr-host
+  ```
+- **The library's checks** (`userlibs/checks`): the samples' API and compute in `npm run test:pyodide`, and the R libraries' tests in webR:
+  ```bash
+  npm run test:slow --workspace @microquant/library-checks
   ```
 - **The app's browser tests:** `npm run su -- test --e2e --browser chromium`, after `npx playwright install chromium` ([`singleuser/dev/README.md`](singleuser/dev/README.md)).
 - **A Python library in `userlibs/`,** inside its folder:

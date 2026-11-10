@@ -1,11 +1,14 @@
+import type { NodeType } from '@microquant/model/dashboards/types/DashboardWrapper';
 import { describe, expect, it } from 'vitest';
 
 import type { Scope } from '../../core/tenant/scope.ts';
 import {
   appBrickIds,
   functionIdOf,
+  functionInfoOf,
   functionNameToInfo,
   isLibraryBrick,
+  isNodeFunctionOfType,
   missingFunctionMessage,
 } from './fn-utils.ts';
 
@@ -115,6 +118,39 @@ describe("a source's brick, in the single-user edition", () => {
   it("isn't any other id", () => {
     for (const id of ['a/b/c', 'Rates/fx.convert', 'github.com//fx.convert', 'rates/']) {
       expect(() => functionNameToInfo(id, SCOPE), id).toThrow('Invalid Logic Brick name format.');
+      expect(functionInfoOf(id, SCOPE), id).toBeUndefined();
     }
+  });
+});
+
+describe('a stored node whose brick id is in none of the forms', () => {
+  const SCOPE: Scope = {
+    org: 'acme',
+    rootOrg: 'acme',
+    privateBucket: 'mine',
+    links: {
+      home: () => '/',
+      dashboards: () => '/dashboards',
+      dashboard: () => '/',
+      storedDashboard: () => '/',
+      function: () => '/',
+      pagePath: (pathname) => pathname,
+    },
+  };
+  const node = (functionId: string) =>
+    ({ type: 'function', functionId, inputs: [], outputs: [] }) as unknown as NodeType;
+
+  it("is of no function type, so the graph and the dagboard's checks show it rather than fail", () => {
+    // No slash between the org's bucket and the brick's name
+    for (const type of ['private', 'temporary', 'permanent', 'source'] as const) {
+      expect(isNodeFunctionOfType(node('acme.shared.symbols.ppi'), type, SCOPE)).toBe(false);
+    }
+    expect(functionInfoOf('acme.shared.symbols.ppi', SCOPE)).toBeUndefined();
+  });
+
+  it('leaves the types of the readable ids as they were', () => {
+    expect(isNodeFunctionOfType(node('mine/double'), 'private', SCOPE)).toBe(true);
+    expect(isNodeFunctionOfType(node('beta.shared/stats.fit'), 'temporary', SCOPE)).toBe(true);
+    expect(isNodeFunctionOfType(node('beta.shared/stats.fit'), 'private', SCOPE)).toBe(false);
   });
 });

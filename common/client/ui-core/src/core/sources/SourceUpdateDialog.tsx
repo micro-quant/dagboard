@@ -4,7 +4,9 @@
 // commits. The user reviews it in the trust dialog, each file as its diff, as an update of a source
 // in Sources is reviewed, with the source's dagboards it would put out of sync with their
 // Logic Bricks and what a scan finds in the Logic Bricks and widgets' code it changes,
-// and trusting it has the app read the new version from then on. It reports inline and
+// and trusting it has the app read the new version from then on. A git source's trusted commit
+// then carries on to the workspace's dagboards that use the library at another commit, which
+// the library's update checks and moves (LibraryUpdate.tsx). It reports inline and
 // shows no Iconify icon, as Add a source doesn't. Closing it goes back to Settings' Sources.
 import useOverlayStore from '../hooks/useOverlayStore.ts';
 import { SourceUpdate } from './source-update/SourceUpdate.tsx';

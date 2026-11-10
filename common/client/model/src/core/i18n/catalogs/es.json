@@ -283,7 +283,7 @@
   "Regression chart of {y} against {count, plural, one {# series} other {# series}}: {names}.": "Gráfico de regresión de {y} frente a {count, plural, one {# serie} other {# series}}: {names}.",
   "{count, plural, one {# point} other {# points}}, {x} from {xLeast} to {xMost}, {y} from {yLeast} to {yMost}.": "{count, plural, one {# punto} other {# puntos}}, {x} de {xLeast} a {xMost}, {y} de {yLeast} a {yMost}.",
   "The regression line runs from {startY} at {startX} to {endY} at {endX}.": "La recta de regresión va de {startY} en {startX} a {endY} en {endX}.",
-  "Points: the arrow keys move between them, and Enter selects one": "Puntos: las teclas de flecha se mueven entre ellos, y Intro selecciona uno",
+  "Points: the arrow keys move between them, and Enter selects one": "Puntos: las teclas de flecha se mueven entre ellos, e Intro selecciona uno",
   "Review sync": "Revisar la sincronización",
   "See the samples": "Ver los ejemplos",
   "Series {number}": "Serie {number}",
@@ -2610,5 +2610,13 @@
   "Replace token": "Reemplazar el token",
   "Give your {host} token to push the saves made here.": "Indica tu token de {host} para enviar lo guardado aquí.",
   "Give your {host} token to read this private repo.": "Indica tu token de {host} para leer este repositorio privado.",
-  "{host} refused your token: it may be wrong or expired. Paste a new one, then choose Replace token.": "{host} rechazó tu token: puede que sea incorrecto o haya caducado. Pega uno nuevo y elige Reemplazar el token."
+  "{host} refused your token: it may be wrong or expired. Paste a new one, then choose Replace token.": "{host} rechazó tu token: puede que sea incorrecto o haya caducado. Pega uno nuevo y elige Reemplazar el token.",
+  "{count, plural, one {# dagboard updated} other {# dagboards updated}}": "{count, plural, one {# dagboard actualizado} other {# dagboards actualizados}}",
+  "{moved}, {count, plural, one {# needs a choice} other {# need a choice}}.": "{moved}, {count, plural, one {# necesita una elección} other {# necesitan una elección}}.",
+  "The new version removes {bricks} or changes {count, plural, one {its} other {their}} inputs or outputs: map its nodes with Replace brick….": "La nueva versión elimina {bricks} o cambia las entradas o salidas {count, plural, one {del brick} other {de los bricks}}: asigna sus nodos con Reemplazar el brick….",
+  "Update {repo} across your dagboards": "Actualizar {repo} en tus dagboards",
+  "Checking your dagboards that use {repo} at {version}…": "Comprobando tus dagboards que usan {repo} en {version}…",
+  "Couldn't update {repo} to {version}": "No se pudo actualizar {repo} a {version}",
+  "Each was checked at {version}, its Logic Bricks and then its results, and now uses it.": "Cada uno se comprobó en {version}, sus Logic Bricks y luego sus resultados, y ahora la usa.",
+  "Each was checked at {version}, its Logic Bricks and then its results. Those that passed use it now; the others stay as they were until you choose.": "Cada uno se comprobó en {version}, sus Logic Bricks y luego sus resultados. Los que pasaron la usan ahora; los demás siguen como estaban hasta que elijas."
 }

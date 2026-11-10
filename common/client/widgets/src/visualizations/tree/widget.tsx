@@ -4,6 +4,8 @@ import {
   ActionIcon,
   Box,
   Group,
+  Stack,
+  Text,
   Tree,
   useTree,
   type TreeNodeData,
@@ -120,6 +122,18 @@ export default function TreeWidget({
 
   // A tree needs a name: the widget's title, so that a screen reader says which widget's it is
   const titleId = useWidgetTitleId();
+
+  // A table with no rows has no node: the card says so, as the tables do, rather than drawing an
+  // empty tree that looks like a widget that failed to draw and that a screen reader can't focus
+  if (treeData.length === 0) {
+    return (
+      <Stack h="100%" align="center" justify="center">
+        <Text c="dimmed" size="sm">
+          {t('No records to display')}
+        </Text>
+      </Stack>
+    );
+  }
 
   return (
     <Tree

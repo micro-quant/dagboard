@@ -1,4 +1,7 @@
 __pycache__/
+# the credentials file that google-github-actions/auth writes at the checkout's root, which the
+# deploy scripts' clean-tree check would otherwise count as a change
+gha-creds-*.json
 /gen/
 # Without a trailing slash, so that a node_modules symlink, which a sandbox can link to another
 # checkout's, is ignored too, not only a folder

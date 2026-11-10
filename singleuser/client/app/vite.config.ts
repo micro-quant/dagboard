@@ -24,6 +24,8 @@
 // R bricks, and a module worker of its own runs each webR host.
 // The build puts the first visit's home into index.html, rendered by the app itself, so a new
 // visitor sees it before the app's JavaScript has run (vite/prerender-home.ts).
+// A build whose tree has the paid side, which is closed source, takes its tables through `#paid`
+// in place of the free build's (vite/paid.ts).
 // APP_FIREBASE_API_KEY and APP_FIREBASE_PROJECT_ID name the Firebase project that subscribers sign in
 // to, and APP_ACCOUNT_SERVICE the account service (vite/account.ts): with them, Settings
 // offers sign-in, and the page's CSP names their hosts. The build always has Google's sign-in
@@ -54,6 +56,7 @@ import { jsonComments } from './vite/json-comments.ts';
 import { licenses } from './vite/licenses.ts';
 import { mcpApp } from './vite/mcp-app.ts';
 import { noEnterpriseModules, REPO_ROOT } from './vite/no-enterprise-modules.ts';
+import { paidAlias, paidModule } from './vite/paid.ts';
 import { PYODIDE_ASSETS, PYODIDE_PATH, pyodideAssets } from './vite/pyodide-assets.ts';
 import { pyodideFrame } from './vite/pyodide-frame.ts';
 import { prerenderHome } from './vite/prerender-home.ts';
@@ -124,12 +127,17 @@ interface AppOptions {
   trustedRoot?: TrustedRoot;
   /** Whether every workspace has the default sources default-sources.json pins. Default: APP_DEFAULT_SOURCES's, or none. */
   defaultSources?: boolean;
+  /**
+   * The module that `#paid` takes, the paid side's (vite/paid.ts), or null for the free build's.
+   * Default: the paid side's where the tree has it.
+   */
+  paid?: string | null;
 }
 
 /** The app's config, which `vite build` and `vite dev` take with no options. */
 export function appConfig({
   assets, creditedAssets = assets, webr, release, reports = reportSettings(), site = process.env.APP_SITE_URL || DEFAULT_SITE_URL, drives = driveMode(), account = accountSettings(),
-  git = gitSignInSettings(process.env, account), trustedRoot, defaultSources: withDefaultSources = defaultSourcesOn(),
+  git = gitSignInSettings(process.env, account), trustedRoot, defaultSources: withDefaultSources = defaultSourcesOn(), paid = paidModule(),
 }: AppOptions = {}): UserConfig {
   const pyodidePath = release?.pyodidePath ?? PYODIDE_PATH;
   const webrPath = release?.webrPath ?? WEBR_PATH;
@@ -197,7 +205,7 @@ export function appConfig({
       // Only error reports need them, and they cost the build time and memory
       ...(reports.sentryDsn ? [sourceMaps()] : []),
     ],
-    resolve: { alias: ALIASES },
+    resolve: { alias: [...ALIASES, ...paidAlias(paid)] },
     // Pyodide's loader finds its own files from the assets URL that Start gives, and isn't prebundled
     optimizeDeps: { exclude: ['pyodide'] },
     worker: {

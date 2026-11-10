@@ -378,6 +378,16 @@ function fakeSources(
       throw new Error('no review');
     }),
     trustGitVersion: vi.fn(async () => {}),
+    checkLibraryUpdate: vi.fn(async ({ repo, to }) => ({
+      repo,
+      to,
+      dagboards: [],
+    })),
+    applyLibraryUpdate: vi.fn(async ({ repo, to, dagboards }) => ({
+      repo,
+      to,
+      updated: dagboards,
+    })),
     environment: vi.fn(async () => ({
       pinned: 'py-2026.10',
       running: 'py-2026.10',
@@ -2407,6 +2417,17 @@ describe('Check for updates', () => {
       namespace: REPO.namespace,
       version: SECOND,
     });
+    // The new commit is trusted for the workspace's dagboards too, and with none at another
+    // commit of the library, nothing more is asked
+    expect(sources.trustGitVersion).toHaveBeenCalledWith({
+      repo: REPO.namespace,
+      commit: SECOND,
+    });
+    expect(sources.checkLibraryUpdate).toHaveBeenCalledWith({
+      repo: REPO.namespace,
+      to: SECOND,
+    });
+    expect(sources.applyLibraryUpdate).not.toHaveBeenCalled();
     expect(useOverlayStore.getState().activeOverlay).toEqual({
       type: 'settings',
       section: 'sources',
@@ -2568,6 +2589,171 @@ describe('Check for updates', () => {
       'What changed in acme/rates since the version in use.'
     );
     expect(byTestId('update-commits')).toBeNull();
+  });
+});
+
+describe("a git library's update across the workspace", () => {
+  /** Checks REPO for updates and trusts its newer commit, then waits for the update to end. */
+  async function trustUpdate(sources: FakeSources) {
+    await render(sources);
+    await openSources();
+    await openRow(REPO.namespace);
+    await click(
+      row(REPO.namespace).querySelector('[data-testid="source-check-updates"]')
+    );
+    for (let i = 0; i < 20 && !button('Trust and update'); i++) {
+      await settle();
+    }
+    await click(button('Trust and update'));
+    for (
+      let i = 0;
+      i < 20 &&
+      !byTestId('library-update-done') &&
+      !byTestId('library-update-retry');
+      i++
+    ) {
+      await settle();
+    }
+  }
+
+  it('moves the dagboards that pass at once, and names those that need a choice, each to open', async () => {
+    const sources = fakeSources([WORKSPACE, REPO]);
+    sources.checkLibraryUpdate.mockResolvedValueOnce({
+      repo: REPO.namespace,
+      to: SECOND,
+      dagboards: [
+        { id: 'Cash', from: [FIRST], outcome: 'passes' },
+        { id: 'FX', from: [FIRST], outcome: 'api', bricks: ['fx.old'] },
+        { id: 'Prices', from: [FIRST], outcome: 'passes' },
+        { id: 'Rates', from: [FIRST], outcome: 'differs', bricks: ['convert'] },
+        { id: 'Risk', from: [FIRST], outcome: 'failed', message: 'no rate' },
+      ],
+    });
+    await trustUpdate(sources);
+
+    // Settings' dialog may still be closing beside it
+    expect(
+      [...document.querySelectorAll('.mantine-Modal-title')].map(
+        (title) => title.textContent
+      )
+    ).toContain('Update github.com/acme/rates across your dagboards');
+    expect(sources.applyLibraryUpdate).toHaveBeenCalledExactlyOnceWith({
+      repo: REPO.namespace,
+      to: SECOND,
+      dagboards: ['Cash', 'Prices'],
+    });
+    const status = byTestId('library-update-status')!;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.textContent).toBe('2 dagboards updated, 3 need a choice.');
+    const choices = [
+      ...document.querySelectorAll<HTMLElement>(
+        '[data-testid="library-update-choice"]'
+      ),
+    ];
+    expect(
+      choices.map(({ dataset, textContent }) => [dataset.outcome, textContent])
+    ).toEqual([
+      [
+        'api',
+        'FXThe new version removes fx.old or changes its inputs or outputs: map its nodes with Replace brick….Open',
+      ],
+      ['differs', 'RatesDifferent results from convert.Open'],
+      ['failed', "RiskCouldn't compute it: no rateOpen"],
+    ]);
+
+    // Open closes the dialog for the dagboard, which the user edits
+    await click(choices[0]!.querySelector('[data-testid="library-update-open"]'));
+    expect(useOverlayStore.getState().activeOverlay).toBeNull();
+  });
+
+  it('updates none when none passes, and says each needs a choice', async () => {
+    const sources = fakeSources([WORKSPACE, REPO]);
+    sources.checkLibraryUpdate.mockResolvedValueOnce({
+      repo: REPO.namespace,
+      to: SECOND,
+      dagboards: [
+        {
+          id: 'FX',
+          from: [FIRST],
+          outcome: 'differs',
+          bricks: ['convert', 'invert'],
+        },
+      ],
+    });
+    await trustUpdate(sources);
+
+    expect(sources.applyLibraryUpdate).not.toHaveBeenCalled();
+    expect(byTestId('library-update-summary')!.textContent).toBe(
+      '0 dagboards updated, 1 needs a choice.'
+    );
+    await click(byTestId('library-update-close'));
+    expect(useOverlayStore.getState().activeOverlay).toEqual({
+      type: 'settings',
+      section: 'sources',
+    });
+  });
+
+  it("says why it couldn't update, and Try again checks again, keeping the focus in the dialog", async () => {
+    const sources = fakeSources([WORKSPACE, REPO]);
+    sources.checkLibraryUpdate.mockRejectedValueOnce(
+      new Error('Review github.com/acme/rates at bbbbbbb and trust it first')
+    );
+    let checked!: (
+      check: Awaited<ReturnType<FakeSources['checkLibraryUpdate']>>
+    ) => void;
+    sources.checkLibraryUpdate.mockImplementationOnce(
+      () => new Promise((resolve) => (checked = resolve))
+    );
+    await trustUpdate(sources);
+
+    expect(document.body.textContent).toContain(
+      "Couldn't update github.com/acme/rates to commit bbbbbbb"
+    );
+    expect(document.body.textContent).toContain(
+      'Review github.com/acme/rates at bbbbbbb and trust it first'
+    );
+    const retry = byTestId('library-update-retry')!;
+    retry.focus();
+    await click(retry);
+    const status = byTestId('library-update-status')!;
+    expect(status.textContent).toBe(
+      'Checking your dagboards that use github.com/acme/rates at commit bbbbbbb…'
+    );
+    expect(document.activeElement).toBe(status);
+
+    await act(async () =>
+      checked({
+        repo: REPO.namespace,
+        to: SECOND,
+        dagboards: [{ id: 'Cash', from: [FIRST], outcome: 'passes' }],
+      })
+    );
+    await settle();
+    expect(byTestId('library-update-summary')!.textContent).toBe(
+      '1 dagboard updated.'
+    );
+    expect(document.activeElement).toBe(byTestId('library-update-close'));
+  });
+
+  it('leaves a source whose version is no commit to its own update', async () => {
+    const sources = fakeSources([
+      WORKSPACE,
+      { ...REPO, status: { writable: false, version: 'sha256-one' } },
+    ]);
+    sources.reviewUpdate.mockResolvedValueOnce({
+      ...REVIEW,
+      from: 'sha256-one',
+      to: 'sha256-two',
+      commits: [],
+    });
+    await trustUpdate(sources);
+
+    expect(sources.trustGitVersion).not.toHaveBeenCalled();
+    expect(sources.checkLibraryUpdate).not.toHaveBeenCalled();
+    expect(useOverlayStore.getState().activeOverlay).toEqual({
+      type: 'settings',
+      section: 'sources',
+    });
   });
 });
 

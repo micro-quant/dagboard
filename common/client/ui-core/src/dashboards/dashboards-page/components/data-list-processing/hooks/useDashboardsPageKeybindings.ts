@@ -145,11 +145,4 @@ export function useDashboardsPageKeybindings(
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [leafItems, searchTerm, onSearchChange]);
-
-  // clear search on unmount
-  useEffect(() => {
-    return () => {
-      onSearchChange('');
-    };
-  }, [onSearchChange]);
 }

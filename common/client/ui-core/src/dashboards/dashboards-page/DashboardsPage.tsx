@@ -4,6 +4,10 @@ import { Box, Grid, Group, Skeleton, Stack, VisuallyHidden } from '@mantine/core
 
 import { WorkspaceButtons } from '../../core/bundles/WorkspaceButtons.tsx';
 import {
+  historyEntryMemory,
+  useHistoryEntryKey,
+} from '../../core/hooks/useHistoryEntry.ts';
+import {
   useInitializedLayoutStore,
   useListControlsInHeader,
 } from '../../core/hooks/useLayoutStore.ts';
@@ -15,7 +19,10 @@ import useAllDashboardSearchMetadata from '../hooks/useAllDashboardSearchMetadat
 import DataListProcessing from './components/data-list-processing/DataListProcessing.tsx';
 import { useDagboardTagView } from './components/data-list-processing/hooks/useDagboardTagView.ts';
 import { useDashboardsPageKeybindings } from './components/data-list-processing/hooks/useDashboardsPageKeybindings.ts';
-import { useDBMDListProcessingStore } from './components/data-list-processing/hooks/useDBMDListProcessingStore.ts';
+import {
+  useDBMDListProcessingStore,
+  useSearchTermStore,
+} from './components/data-list-processing/hooks/useDBMDListProcessingStore.ts';
 import { useProcessedDBMDList } from './components/data-list-processing/hooks/useProcessedDBMDList.ts';
 import {
   countDBMDTags,
@@ -26,6 +33,30 @@ import {
 import { DashboardsEmpty } from './components/DashboardsEmpty.tsx';
 import { GroupedDBMDAccordionsWrapper } from './components/GroupedDBMDAccordions.tsx';
 import { TagChipBar } from './components/TagChips.tsx';
+
+/** The search the page had in each history entry it showed */
+const searches = historyEntryMemory<string>();
+
+/**
+ * Keeps the page's search with its entry in the browser's history: Back or Forward to the page
+ * brings back the search it had there, while a new visit, such as the sidebar's link, starts
+ * without one, as the search goes with the page.
+ */
+function useSearchKeptOnBack() {
+  const entry = useHistoryEntryKey();
+  useEffect(() => {
+    const search = useSearchTermStore.getState();
+    const kept = searches.get(entry);
+    if (kept !== undefined && kept !== search.searchTerm) {
+      search.setSearchTerm(kept);
+    }
+    return () => {
+      const { searchTerm, setSearchTerm } = useSearchTermStore.getState();
+      searches.set(entry, searchTerm);
+      setSearchTerm('');
+    };
+  }, [entry]);
+}
 
 export default function DashboardsPage() {
   // ** global state ** //
@@ -125,6 +156,7 @@ export default function DashboardsPage() {
 
   // ** effects ** //
   useDashboardsPageKeybindings(processed, searchTerm, handleSearchChange);
+  useSearchKeptOnBack();
 
   useInitializedLayoutStore(
     {

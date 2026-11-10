@@ -8,8 +8,9 @@
 // may have shown a copy of the home until then. The home with the dagboards is titled Home,
 // as the other pages are, and so is the tab while it shows; the welcome's headline is its own.
 import { t } from '@microquant/model/core/i18n/locale';
-import { useEffect, useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Box, ScrollArea, Title } from '@mantine/core';
+import { useScrollKeptOnBack } from '@microquant/ui-core/core/hooks/useHistoryEntry.ts';
 import { useShellSlots } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { listingOrg } from '@microquant/ui-core/core/tenant/scope.ts';
 import { useScope } from '@microquant/ui-core/core/tenant/TenantProvider.tsx';
@@ -46,6 +47,9 @@ export default function HomeRoute() {
   const welcome = (startPage === 'welcome' && openedHere) || (status === 'success' && data.length === 0);
   const loaded = welcome || status !== 'pending';
   const shown = home?.shown;
+  // Back and Forward scroll the dagboards back where they were, once they show
+  const viewport = useRef<HTMLDivElement>(null);
+  useScrollKeptOnBack(viewport, loaded && !welcome);
   // The tab says Home while the home shows its dagboards; the welcome's headline is its own
   useLocaleChoice();
   usePageTitle(welcome ? '' : t('Home'));
@@ -61,7 +65,7 @@ export default function HomeRoute() {
   }
   // As wide as the dagboards' grid, with the prompt across it
   return (
-    <ScrollArea h="100%" w="100%" scrollbars="y">
+    <ScrollArea h="100%" w="100%" scrollbars="y" viewportRef={viewport}>
       <Box component="section" aria-labelledby="home-title" maw={1048} mx="auto" px={24} pt={{ base: 24, sm: 48 }} pb={40}>
         {/* As the other pages' titles are (AppPage) */}
         <Title order={1} id="home-title" fz={32} lh={1.15} lts="-0.02em" mb={24}>

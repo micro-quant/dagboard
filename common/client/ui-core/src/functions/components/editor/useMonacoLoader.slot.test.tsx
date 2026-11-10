@@ -98,7 +98,9 @@ afterEach(() => {
 });
 
 describe("the editors with the edition's Monaco", () => {
-  it('give it to a CSS editor that opens first', async () => {
+  // One test, because the loader keeps its configuration for the page: the brick editor's module
+  // finds the loader as the CSS editor left it.
+  it('give it to a CSS editor that opens first, then to the brick editor, whose module loads after it, without loading it again', async () => {
     await render(
       <CssEditor label="CSS" language="css" value="" onChange={vi.fn()} />
     );
@@ -108,9 +110,12 @@ describe("the editors with the edition's Monaco", () => {
     expect(config.mock.calls).toEqual([[{ monaco: EDITION_MONACO }]]);
     // nothing comes from a CDN
     expect(document.querySelector('script')).toBeNull();
-  });
 
-  it('give it to the brick editor, whose module loads after it, without loading it again', async () => {
+    act(() => root.unmount());
+    root = createRoot(document.createElement('div'));
+    loadMonaco.mockClear();
+    config.mockClear();
+
     // The brick editor's module loads in a lazy chunk, after the loader is configured
     const { default: MonacoEditor } = await import('./MonacoEditor.tsx');
 
@@ -122,8 +127,7 @@ describe("the editors with the edition's Monaco", () => {
       language: 'python',
       monaco: EDITION_MONACO,
     });
-    // Vitest clears the mocks' calls before each test: the edition's Monaco didn't load again, and
-    // the module didn't configure the loader again
+    // the edition's Monaco didn't load again, and the module didn't configure the loader again
     expect(loadMonaco).not.toHaveBeenCalled();
     expect(config).not.toHaveBeenCalled();
     expect(document.querySelector('script')).toBeNull();

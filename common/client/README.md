@@ -35,3 +35,5 @@ The packages' own imports, such as `@bufbuild/protobuf`, `lodash-es` or React, r
 - **Studio's checks** skip `studio-common/`: its tsc, ESLint, Prettier and Vitest see the packages only through studio's imports. Their own tests run in the workspace.
 
 The multi-user dev stack's studio image copies `common/client` and `common/contracts` to `studio-common/` in the image, as studio's single repo has them.
+
+The paid tables, `@microquant/pro-contracts` in `pro/contracts`, reach studio the same way: from `../../pro/contracts` here, and from its `pro-contracts/` submodule, the private `pro-contracts` repository, in its single repo. `shared-packages.ts` and the `paths` try `pro-contracts/` first, and the dev stack's image copies `pro/contracts` there.

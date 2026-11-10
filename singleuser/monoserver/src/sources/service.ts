@@ -1,12 +1,14 @@
 // The Sources methods over the sources of bricks and dagboards side by side, for the port
 // router. They're the single-user edition's own, `singleuser.Sources/<Method>`, with no gateway
 // method or proto (@microquant/contracts/sources). Its Environment methods offer the update of the
-// workspace's release of the managed Python environment, and take it once the user confirms.
+// workspace's release of the managed Python environment, and take it once the user confirms, and
+// its LibraryUpdate methods check a git library's update across the workspace and apply it.
 
 import { HOST_TOKEN_METADATA, hostedRepo } from '@microquant/contracts/bundles';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import {
-  SOURCE_KINDS, SOURCES_ADD, SOURCES_APPLY_ENVIRONMENT, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT, SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD,
+  SOURCE_KINDS, SOURCES_ADD, SOURCES_APPLY_ENVIRONMENT, SOURCES_APPLY_LIBRARY_UPDATE, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT,
+  SOURCES_CHECK_LIBRARY_UPDATE, SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD,
   SOURCES_ENVIRONMENT, SOURCES_GIT_VERSIONS, SOURCES_LIBRARY_NOTE, SOURCES_LIST, SOURCES_NEEDED_LIBRARIES, SOURCES_PINNED_COMMIT, SOURCES_PUBLISH_GIT_BRANCH,
   SOURCES_PREVIEW, SOURCES_REMOVE, SOURCES_REVIEW_GIT_VERSION, SOURCES_REVIEW_UPDATE, SOURCES_TRUST_GIT_VERSION, SOURCES_UPDATE, SOURCES_USAGE, type AddSourceRequest,
   type EnvironmentStatus, type ListSourcesResponse, type SourceAccess,
@@ -14,16 +16,22 @@ import {
 import type { DriveFolderRef, StorageFolderHandle } from '@microquant/contracts/storage';
 import type { PortMethods } from '../bundles/service.ts';
 import type { WorkspaceEnvironment } from '../environments/workspace.ts';
+import type { LibraryUpdates } from './library-updates.ts';
 import type { Sources } from './sources.ts';
 
 export class SourcesService {
   private readonly sources: Sources;
   private readonly environment?: WorkspaceEnvironment;
+  private readonly libraries?: LibraryUpdates;
 
-  /** `environment` is the workspace's: a draft's and a sandbox's have none, so they offer no update. */
-  constructor(sources: Sources, environment?: WorkspaceEnvironment) {
+  /**
+   * `environment` and `libraries` are the workspace's: a draft's and a sandbox's have neither, so
+   * they offer no update.
+   */
+  constructor(sources: Sources, environment?: WorkspaceEnvironment, libraries?: LibraryUpdates) {
     this.sources = sources;
     this.environment = environment;
+    this.libraries = libraries;
   }
 
   methods(): PortMethods {
@@ -109,7 +117,26 @@ export class SourcesService {
       // The check stops with the call's signal
       [SOURCES_CHECK_ENVIRONMENT]: (body, { signal }) => this.updatable().check(text(fields(body, 'CheckEnvironmentRequest').release, 'release'), signal),
       [SOURCES_APPLY_ENVIRONMENT]: (body) => this.updatable().apply(text(fields(body, 'ApplyEnvironmentRequest').release, 'release')),
+      // The check stops with the call's signal
+      [SOURCES_CHECK_LIBRARY_UPDATE]: (body, { signal }) => {
+        const { repo, to } = fields(body, 'CheckLibraryUpdateRequest');
+        return this.libraryUpdates().check({ repo: text(repo, 'repo'), to: text(to, 'to') }, signal);
+      },
+      [SOURCES_APPLY_LIBRARY_UPDATE]: (body) => {
+        const { repo, to, dagboards } = fields(body, 'ApplyLibraryUpdateRequest');
+        if (!Array.isArray(dagboards) || !dagboards.every((id) => typeof id === 'string' && id !== '')) {
+          throw invalid("dagboards must be the dagboards' ids");
+        }
+        return this.libraryUpdates().apply({ repo: text(repo, 'repo'), to: text(to, 'to'), dagboards });
+      },
     };
+  }
+
+  private libraryUpdates(): LibraryUpdates {
+    if (this.libraries === undefined) {
+      throw new RpcError(Code.FAILED_PRECONDITION, "This workspace's libraries can't be updated here");
+    }
+    return this.libraries;
   }
 
   private updatable(): WorkspaceEnvironment {

@@ -6,8 +6,10 @@
 // the dimmed colour that keeps AA contrast. And the tab's icon, which follows the
 // system's scheme, as the browser's tab strip does. And Mantine's transitions, which stop
 // with the system's reduce motion. And the chosen segment and the open tab, which forced colours
-// show too. And a focused field's border, at 3:1 in the dark scheme. And a link among a line's
-// words, which is underlined. And a long word in a dialog's title or an alert, which wraps.
+// show too, as they do a spinner's turning and a loading bar. And a focused field's border, at 3:1 in the dark scheme. And a link among a line's
+// words, which is underlined. And a long word in a dialog's title or an alert, which wraps. And the
+// labels drawn on the primary's fill, in the text colour that passes AA on it, a combobox's
+// highlighted option's among them.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,9 +19,14 @@ import {
   Anchor,
   CloseButton,
   Drawer,
+  Indicator,
+  Loader,
   Modal,
   Notification,
+  Pagination,
+  Progress,
   SegmentedControl,
+  Select,
   Tabs,
   Text,
   TextInput,
@@ -268,6 +275,42 @@ it('marks the chosen segment and the open tab in forced colours, in system colou
   expect(forced).toMatch(/\.tab\[data-active\] \{\s*border-color: Highlight;/);
 });
 
+it("keeps a spinner's gap and a loading bar's fill in forced colours", async () => {
+  const rendered = await renderWithAppearance(
+    <>
+      <Loader size="sm" />
+      <Progress value={100} />
+    </>,
+    { defaults: DEFAULTS }
+  );
+  unmount = rendered.unmount;
+
+  // The module's classes, on the spinner, whose ring is its ::after, and on the bar's fill
+  expect(themeClasses.loader).toBeTruthy();
+  expect(
+    document.querySelector('.mantine-Loader-root')!.classList
+  ).toContain(themeClasses.loader);
+  expect(themeClasses.progressSection).toBeTruthy();
+  expect(
+    document.querySelector('.mantine-Progress-section')!.classList
+  ).toContain(themeClasses.progressSection);
+
+  // Their rules, which only forced colours apply: the ring's transparent quarter, which they would
+  // draw in the text colour, in the page colour, and the fill, which they would paint in the page
+  // colour, in the highlight
+  const css = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), 'ThemeProvider.module.css'),
+    'utf8'
+  );
+  const forced = css.slice(css.indexOf('@media (forced-colors: active) {'));
+  expect(forced).toMatch(
+    /\.loader::after \{\s*border-left-color: Canvas !important;/
+  );
+  expect(forced).toMatch(
+    /\.progressSection \{\s*forced-color-adjust: none;\s*background-color: Highlight !important;/
+  );
+});
+
 it("keeps the tab's icon on the system's scheme when the user picks the other", async () => {
   const icon = document.createElement('link');
   icon.rel = 'icon';
@@ -452,4 +495,106 @@ it("underlines a link among a line's words, and leaves one on its own, or one th
   expect(css).toMatch(
     /:where\(p, span, :global\(\.mantine-Alert-message\)\) > \.anchor\[data-underline='hover'\] \{\s*text-decoration: underline;/
   );
+});
+
+it("draws an Indicator's label and Pagination's current page on the primary in its contrast colour, and leaves other colours as Mantine has them", async () => {
+  const rendered = await renderWithAppearance(
+    <>
+      <Indicator label="6" data-testid="primary-indicator">
+        <div />
+      </Indicator>
+      <Indicator label="7" color="orange" data-testid="orange-indicator">
+        <div />
+      </Indicator>
+      <Indicator label="8" autoContrast data-testid="auto-indicator">
+        <div />
+      </Indicator>
+      <Pagination total={3} data-testid="primary-pager" />
+      <Pagination total={3} color="red" data-testid="red-pager" />
+    </>,
+    { defaults: DEFAULTS }
+  );
+  unmount = rendered.unmount;
+  const variable = (testId: string, name: string) =>
+    document
+      .querySelector<HTMLElement>(`[data-testid="${testId}"]`)!
+      .style.getPropertyValue(name);
+
+  expect(variable('primary-indicator', '--indicator-text-color')).toBe(
+    'var(--mantine-primary-color-contrast)'
+  );
+  expect(variable('orange-indicator', '--indicator-text-color')).toBe('');
+  expect(variable('auto-indicator', '--indicator-text-color')).not.toBe(
+    'var(--mantine-primary-color-contrast)'
+  );
+  expect(variable('primary-pager', '--pagination-active-color')).toBe(
+    'var(--mantine-primary-color-contrast)'
+  );
+  expect(variable('red-pager', '--pagination-active-color')).toBe('');
+});
+
+it("draws the option the keyboard is on in a select's list in the primary's contrast colour", async () => {
+  // The list's scroll area watches its size, and the option the keyboard moves onto is scrolled
+  // into view, neither of which jsdom has
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  const { scrollIntoView } = Element.prototype;
+  Element.prototype.scrollIntoView = () => {};
+  onTestFinished(() => {
+    vi.unstubAllGlobals();
+    Element.prototype.scrollIntoView = scrollIntoView;
+  });
+  const rendered = await renderWithAppearance(
+    <Select
+      label="Language"
+      data={['English', 'Deutsch']}
+      comboboxProps={{ withinPortal: false, transitionProps: { duration: 0 } }}
+      data-testid="select"
+    />,
+    { defaults: DEFAULTS }
+  );
+  unmount = rendered.unmount;
+  const input = document.querySelector<HTMLInputElement>(
+    '[data-testid="select"]'
+  )!;
+  await act(async () => {
+    input.focus();
+    input.click();
+  });
+  await act(async () => {
+    input.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        code: 'ArrowDown',
+        bubbles: true,
+      })
+    );
+    // Mantine moves onto the option in the next frame
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
+
+  // Mantine marks the option the keyboard is on, which the rule below matches
+  const highlighted = document.querySelectorAll(
+    '[data-combobox-option][data-combobox-selected]'
+  );
+  expect(highlighted).toHaveLength(1);
+  expect(highlighted[0]!.textContent).toBe('English');
+
+  const css = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), 'ThemeProvider.module.css'),
+    'utf8'
+  );
+  expect(css).toMatch(
+    /:global\(\[data-combobox-option\]\[data-combobox-selected\]\) \{\s*color: var\(--mantine-primary-color-contrast\);/
+  );
+
+  // Closed before the stubs go, as the list's pending moves need them
+  rendered.unmount();
+  unmount = undefined;
 });

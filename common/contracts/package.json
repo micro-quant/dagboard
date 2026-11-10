@@ -2,7 +2,7 @@
   "name": "@microquant/contracts",
   "private": true,
   "type": "module",
-  "description": "Contracts shared by both editions: the AI operations, instructions and widget catalogue in ai/, with a typed loader, the TypeScript generated from the shared protos in shared/, the postMessage RPC between the single-user app and its monoserver, the single-user Bundles methods over it, its Storage methods, its Sources methods, with their namespaces, and its CodeImport method, its Operations method and the MCP app's resource for AI clients' frames, the messages of the local MCP server's relay to the user's open app tab, the methods of the workers that run bricks, the metadata and errors of the single-user assistant's own key, the shape of a subscriber's managed AI calls to the account service, with a fake of them, the dagboard file, .dgb, with its JSON Schema, reader and writer, the schema of a widget package's widget.json with a JSON Schema validator that generates no code, a widget package's file, its pin and the single-user Widgets methods, the dagboard.ai site's hand-off to the app, the naming layer that reads stored ids as people see them and as pages, the multi-user edition's plans and their features, the cloud marketplaces that sell them, with their listings, how each paid tier is offered, by invitation or open, the rate card of managed AI credits, microQuant's legal documents on Termly, which studio, the single-user app and the site show, the account service's storage routes for SU subscribers' workspaces, the consent of OAuth for its MCP routes, with the scopes, the requests for an invite to Pro and Enterprise that its subscribers send, the hosted MCP endpoint's tools for the dagboards of the user's account, and the repo layout's names that both the app and the account service write.",
+  "description": "Contracts shared by both editions: the AI operations, instructions and widget catalogue in ai/, with a typed loader, the TypeScript generated from the shared protos in shared/, the postMessage RPC between the single-user app and its monoserver, the single-user Bundles methods over it, its Storage methods, its Sources methods, with their namespaces, and its CodeImport method, its Operations method and the MCP app's resource for AI clients' frames, the messages of the local MCP server's relay to the user's open app tab, the methods of the workers that run bricks, the metadata and errors of the single-user assistant's own key, the shape of a subscriber's managed AI calls to the account service, with a fake of them, the dagboard file, .dgb, with its JSON Schema, reader and writer, the schema of a widget package's widget.json with a JSON Schema validator that generates no code, a widget package's file, its pin and the single-user Widgets methods, the dagboard.ai site's hand-off to the app, the naming layer that reads stored ids as people see them and as pages, the multi-user edition's plans and their features, the rate card of managed AI credits, microQuant's legal documents on Termly, which studio, the single-user app and the site show, the account service's storage routes for SU subscribers' workspaces, the consent of OAuth for its MCP routes, with the scopes, the requests for an invite to Pro and Enterprise that its subscribers send, the hosted MCP endpoint's tools for the dagboards of the user's account, and the repo layout's names that both the app and the account service write.",
   "exports": {
     "./ai": "./src/ai.ts",
     "./ai/*": "./ai/*",
@@ -23,14 +23,12 @@
     "./legal/*": "./legal/*",
     "./managed-ai": "./src/managed-ai.ts",
     "./managed-ai-testing": "./src/managed-ai-testing.ts",
-    "./marketplaces": "./src/marketplaces.ts",
     "./mcp-app": "./src/mcp-app.ts",
     "./mcp-account": "./src/mcp-account.ts",
     "./mcp-relay": "./src/mcp-relay.ts",
     "./names": "./src/names.ts",
     "./npm-registry": "./src/npm-registry.ts",
     "./operations": "./src/operations.ts",
-    "./offers": "./src/offers.ts",
     "./plans": "./src/plans.ts",
     "./plans/*": "./plans/*",
     "./provenance": "./src/provenance.ts",
@@ -53,11 +51,11 @@
     "typecheck": "node ../workspace/typecheck.mjs"
   },
   "devDependencies": {
-    "@bufbuild/protoc-gen-es": "2.16.0",
-    "@bufbuild/protoplugin": "2.16.0",
+    "@bufbuild/protoc-gen-es": "2.17.0",
+    "@bufbuild/protoplugin": "2.17.0",
     "@microquant/workspace": "*"
   },
   "dependencies": {
-    "@bufbuild/protobuf": "2.16.0"
+    "@bufbuild/protobuf": "2.17.0"
   }
 }

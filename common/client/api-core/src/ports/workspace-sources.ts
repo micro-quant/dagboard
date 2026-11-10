@@ -1,9 +1,9 @@
 // The sources of bricks and dagboards that the app reads and writes in place.
 
 import type {
-  AddSourceRequest, ApplyUpdateRequest, CommitGitBrickRequest, CommitGitBrickResponse, CopyDagboardRequest, CopyDagboardResponse,
+  AddSourceRequest, ApplyLibraryUpdateRequest, ApplyUpdateRequest, CheckLibraryUpdateRequest, CommitGitBrickRequest, CommitGitBrickResponse, CopyDagboardRequest, CopyDagboardResponse,
   EnvironmentCheck, EnvironmentStatus, GitVersionReview, GitVersions, LibraryNote, ListSourcesResponse, NeededLibraries, PinnedCommit,
-  PinnedCommitRequest, PublishGitBranchRequest, PublishGitBranchResponse, ReviewGitVersionRequest, Source, SourcePreview,
+  LibraryUpdateCheck, LibraryUpdateResult, PinnedCommitRequest, PublishGitBranchRequest, PublishGitBranchResponse, ReviewGitVersionRequest, Source, SourcePreview,
   SourceUpdateReview, SourceUsage, TrustGitVersionRequest, UpdateSourceRequest as UpdateWorkspaceSourceRequest,
 } from '@microquant/contracts/sources';
 import type { StorageFolderHandle } from '@microquant/contracts/storage';
@@ -98,6 +98,19 @@ export interface WorkspaceSources {
   reviewGitVersion?(request: ReviewGitVersionRequest): Promise<GitVersionReview>;
   /** Keeps a git library's commit in the workspace, trusted, once the user reviewed it, so a dagboard's bricks may move to it. */
   trustGitVersion?(request: TrustGitVersionRequest): Promise<void>;
+  /**
+   * Checks each of the browser workspace's dagboards that uses a git library at another commit at
+   * the one the user reviewed and trusted, `to`: its bricks' API there, then its results
+   * recomputed there beside its saved ones. No dagboard changes. Rejects with UNTRUSTED_SOURCE for
+   * a commit the user hasn't trusted, and FAILED_PRECONDITION for one the workspace doesn't keep or
+   * one of the user's own.
+   */
+  checkLibraryUpdate?(request: CheckLibraryUpdateRequest): Promise<LibraryUpdateCheck>;
+  /**
+   * Moves the dagboards the user confirmed after checkLibraryUpdate, those that passed, to the
+   * library's commit, which the workspace's lock pins from then on. Rejects as checkLibraryUpdate does.
+   */
+  applyLibraryUpdate?(request: ApplyLibraryUpdateRequest): Promise<LibraryUpdateResult>;
   /**
    * The release of the managed Python environment the workspace's lock pins, the one its bricks run
    * on, the app's, the update the app offers, and the libraries and dagboards brought in that need

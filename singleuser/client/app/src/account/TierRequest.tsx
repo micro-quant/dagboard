@@ -1,5 +1,5 @@
 // Request an invite on the Pro & Enterprise page's Pro and Enterprise tiers,
-// while the contracts' offers.json has them at `invite`, where the build offers sign-in. Someone not
+// while the paid side's offers have them at `invite`, where the build offers sign-in. Someone not
 // signed in gets Sign in to request an invite, which opens Settings → Account, so the page loads no
 // Firebase for them. A remembered session loads the lazy sign-in module, then the user's requests
 // (interest.ts): Request an invite opens a short form, and once it's sent the tier says when it was

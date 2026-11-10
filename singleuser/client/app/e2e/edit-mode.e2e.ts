@@ -549,14 +549,18 @@ test("in edit mode a chart dragged onto the card below the panels moves into a n
     (scroller ?? document.scrollingElement!).scrollBy(0, element.getBoundingClientRect().bottom - window.innerHeight + 40);
   });
   const preview = page.locator('.grid-stack-placeholder');
-  // Onto a grid's first cell, or its bottom row
+  // Onto a grid's first cell, or its bottom row. The grid a widget goes into is the one most of the
+  // widget is over, not the one under the pointer, so the widget, held near its top, is brought over
+  // the grid: its middle on the card, or its bottom just inside the panel's.
   const dragOnto = async (target: Locator, bottom = false) => {
     const [from, to] = [(await chart.boundingBox())!, (await target.boundingBox())!];
     const [x, y] = [from.x + from.width / 2, from.y + 24];
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, y + 20, { steps: 4 });
-    await page.mouse.move(to.x + 60, bottom ? to.y + to.height - 40 : to.y + 30, { steps: 16 });
+    // where the widget's top lands, the pointer being 24 px below it
+    const top = bottom ? to.y + to.height - 10 - from.height : to.y + to.height / 2 - from.height / 2;
+    await page.mouse.move(to.x + 10 + Math.min(from.width, to.width) / 2, top + 24, { steps: 16 });
     await expect(preview).toHaveCount(1);
     await expect(target.locator(':scope > .grid-stack-placeholder')).toHaveCount(1);
     await page.mouse.up();

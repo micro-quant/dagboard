@@ -60,6 +60,17 @@ export const SOURCES_TRUST_GIT_VERSION = `${SERVICE}/TrustGitVersion`;
  */
 export const SOURCES_PUBLISH_GIT_BRANCH = `${SERVICE}/PublishGitBranch`;
 /**
+ * CheckLibraryUpdateRequest → LibraryUpdateCheck: checks each dagboard of the workspace that uses a
+ * git library at another commit at the commit the user reviewed and trusted: its bricks' API there,
+ * and its results recomputed there beside its saved ones. No dagboard changes.
+ */
+export const SOURCES_CHECK_LIBRARY_UPDATE = `${SERVICE}/CheckLibraryUpdate`;
+/**
+ * ApplyLibraryUpdateRequest → LibraryUpdateResult: moves the dagboards the user confirmed after the
+ * check, those that passed, to the library's commit, which the workspace's lock pins from then on.
+ */
+export const SOURCES_APPLY_LIBRARY_UPDATE = `${SERVICE}/ApplyLibraryUpdate`;
+/**
  * PinnedCommitRequest → PinnedCommit, or null: a git library's commit the workspace keeps, as a
  * pinned brick's page names it.
  */

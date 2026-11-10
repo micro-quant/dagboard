@@ -2610,5 +2610,13 @@
   "Replace token": "Token ersetzen",
   "Give your {host} token to push the saves made here.": "Geben Sie Ihr {host}-Token an, um die hier gespeicherten Änderungen zu pushen.",
   "Give your {host} token to read this private repo.": "Geben Sie Ihr {host}-Token an, um dieses private Repository zu lesen.",
-  "{host} refused your token: it may be wrong or expired. Paste a new one, then choose Replace token.": "{host} hat Ihr Token abgelehnt: Es ist möglicherweise falsch oder abgelaufen. Fügen Sie ein neues ein und wählen Sie dann „Token ersetzen“."
+  "{host} refused your token: it may be wrong or expired. Paste a new one, then choose Replace token.": "{host} hat Ihr Token abgelehnt: Es ist möglicherweise falsch oder abgelaufen. Fügen Sie ein neues ein und wählen Sie dann „Token ersetzen“.",
+  "{count, plural, one {# dagboard updated} other {# dagboards updated}}": "{count, plural, one {# Dagboard aktualisiert} other {# Dagboards aktualisiert}}",
+  "{moved}, {count, plural, one {# needs a choice} other {# need a choice}}.": "{moved}, {count, plural, one {# braucht eine Entscheidung} other {# brauchen eine Entscheidung}}.",
+  "The new version removes {bricks} or changes {count, plural, one {its} other {their}} inputs or outputs: map its nodes with Replace brick….": "Die neue Version entfernt {bricks} oder ändert {count, plural, one {dessen} other {deren}} Eingaben oder Ausgaben: Ordnen Sie seine Knoten mit „Brick ersetzen…“ zu.",
+  "Update {repo} across your dagboards": "{repo} in Ihren Dagboards aktualisieren",
+  "Checking your dagboards that use {repo} at {version}…": "Ihre Dagboards, die {repo} verwenden, werden auf {version} geprüft…",
+  "Couldn't update {repo} to {version}": "{repo} konnte nicht auf {version} aktualisiert werden",
+  "Each was checked at {version}, its Logic Bricks and then its results, and now uses it.": "Jedes wurde auf {version} geprüft, zuerst seine Logic Bricks, dann seine Ergebnisse, und verwendet sie jetzt.",
+  "Each was checked at {version}, its Logic Bricks and then its results. Those that passed use it now; the others stay as they were until you choose.": "Jedes wurde auf {version} geprüft, zuerst seine Logic Bricks, dann seine Ergebnisse. Die bestandenen verwenden sie jetzt; die anderen bleiben, wie sie waren, bis Sie entscheiden."
 }

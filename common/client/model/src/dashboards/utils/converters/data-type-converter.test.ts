@@ -27,4 +27,18 @@ describe('fromDataType', () => {
       expect(fromDataType(toDataType({ name: 'x', type: 'float', container }))).toEqual({ type: 'float', container });
     }
   });
+
+  test('reads every scalar type a brick may declare, the times as a datetime and a URL as a string', () => {
+    for (const scalar of ['TIMESTAMP', 'DATETIME', 'DATETIME64', 'EPOCH', 'ISO8601'] as const) {
+      expect(fromDataType({ scalar })).toEqual({ type: 'datetime', container: 'scalar' });
+      expect(fromDataType({ series: { values: scalar, container: 'LIST' } })).toEqual({ type: 'datetime', container: 'array' });
+    }
+    expect(fromDataType({ scalar: 'URL' })).toEqual({ type: 'str', container: 'scalar' });
+    expect(fromDataType({ multimap: { values: 'URL' } })).toEqual({ type: 'str', container: 'scalarmap' });
+  });
+
+  test('reads a slot with no data type, as an R input whose tag names none, as of unknown type', () => {
+    expect(fromDataType(undefined)).toEqual({ type: 'unknown', container: 'scalar' });
+    expect(fromDataType(null)).toEqual(fromDataType({ scalar: 'UNKNOWN' }));
+  });
 });

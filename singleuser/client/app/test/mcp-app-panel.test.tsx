@@ -11,6 +11,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
 import { emotionTransform, MantineEmotionProvider } from '@mantine/emotion';
 import type { RunOperationResult } from '@microquant/contracts/mcp-app';
+import { CORNER_CARDS_HEIGHT } from '@microquant/ui-core/core/overlays/corner-cards.ts';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HostBridge } from '../src/mcp-app/bridge.ts';
 import { CallPanel } from '../src/mcp-app/CallPanel.tsx';
@@ -247,5 +248,45 @@ describe("the call panel's calls from the user's tab", () => {
     expect(text).toContain("It took too long, so dagboard.ai's MCP server stopped it.");
     expect(text).toContain('The tab disconnected, so it stopped.');
     expect(text).toContain('Claude stopped it.');
+  });
+});
+
+describe("the call panel's place beside the notifications", () => {
+  /** Draws the panel in `corner` on a screen `width` px wide, and gives the height it keeps the notifications above. */
+  async function lifted(width: number, corner?: 'left' | 'right') {
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: Number(/max-width: (\d+)px/.exec(query)?.[1] ?? Infinity) >= width,
+      media: query, onchange: null, addListener: vi.fn(), removeListener: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    }));
+    document.documentElement.style.removeProperty(CORNER_CARDS_HEIGHT);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 120 } as DOMRect);
+    await act(async () =>
+      root.render(
+        <MantineProvider stylesTransform={emotionTransform}>
+          <MantineEmotionProvider>
+            <CallPanel calls={setUp().calls} host="Claude" corner={corner} />
+          </MantineEmotionProvider>
+        </MantineProvider>,
+      ),
+    );
+    await settle();
+    return document.documentElement.style.getPropertyValue(CORNER_CARDS_HEIGHT);
+  }
+
+  afterEach(() => {
+    act(() => root.render(<></>));
+    vi.restoreAllMocks();
+  });
+
+  it('lifts the notifications above it at the bottom left of a screen too narrow for both, as a conversation is', async () => {
+    expect(await lifted(700)).toBe('132px');
+  });
+
+  it("leaves the notifications in their corner at the bottom left of a screen wide enough for both", async () => {
+    expect(await lifted(1280)).toBe('');
+  });
+
+  it('lifts them at the bottom right on any screen', async () => {
+    expect(await lifted(1280, 'right')).toBe('132px');
   });
 });

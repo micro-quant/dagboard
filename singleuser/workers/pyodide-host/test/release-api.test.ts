@@ -103,7 +103,7 @@ describe('an R brick', () => {
   });
 
   it("names the brick whose code can't be read", () => {
-    expect(() => apiChanges({ 'rlib/fit': { language: 'r', before: rBrick('prices, window = 20L'), after: 'handle <- function(x) x\n' } })).toThrow(/^rlib\/fit: /);
+    expect(() => apiChanges({ 'rlib/fit': { language: 'r', before: rBrick('prices, window = 20L'), after: 'fit <- function(x) x\n' } })).toThrow(/^rlib\/fit: .*handle/);
   });
 });
 

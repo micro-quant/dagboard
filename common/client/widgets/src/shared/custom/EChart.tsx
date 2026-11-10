@@ -13,6 +13,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import {
+  format,
   init,
   type ECElementEvent,
   type ECharts,
@@ -22,7 +23,13 @@ import {
 import { CHART_TOOLTIP_CLASS, echartsTheme } from '../chart-theme.ts';
 import { fitWithCharts } from '../report-layout.ts';
 import { echartsLocale } from '../utils/echarts-locale.ts';
-import { hasTimeAxis, inTimeZone, movesTimes } from '../utils/echarts-option.ts';
+import {
+  fitAxisNames,
+  hasTimeAxis,
+  type MeasureName,
+  inTimeZone,
+  movesTimes,
+} from '../utils/echarts-option.ts';
 import { useSelectionReset } from '../view-state.ts';
 import {
   ChartFocusRing,
@@ -93,6 +100,10 @@ function clickOf(option: EChartsCoreOption, { series, index }: KeyPoint) {
     data,
   } as unknown as ECElementEvent;
 }
+
+// The axes' names in an option that fitAxisNames gave, to tell whether they changed
+const namesOf = (fitted: ReturnType<typeof fitAxisNames>): string =>
+  JSON.stringify([fitted?.xAxis, fitted?.yAxis].map((axes) => axes?.map(({ name }) => name)));
 
 export default function EChart({
   option,
@@ -176,6 +187,15 @@ export default function EChart({
   const [zoomed, setZoomed] = useState(zoom.current !== undefined);
   // Whether the chart has drawn an option, which only the first draws with its animation
   const drawn = useRef(false);
+  // An axis name's width in the look's font, or the name's own, as ECharts measures it
+  const measureName = useRef<MeasureName>(() => 0);
+  measureName.current = (text, style) => {
+    const size = (style?.fontSize as number | undefined) ?? look.fontSize;
+    const family = (style?.fontFamily as string | undefined) ?? look.fontFamily;
+    return format.getTextRect(text, `${size}px ${family}`).width;
+  };
+  // The axes' names as the chart last wrapped them, which a resize draws again only if they change
+  const wrappedNames = useRef('');
   // Whether the last press on the chart was a finger's, which scrolls the page rather than
   // selecting, as a one-finger drag does in Highcharts: a mouse or a pen still selects
   const touched = useRef(false);
@@ -229,7 +249,19 @@ export default function EChart({
         handlers.current.onPlotClick
       );
     });
-    const resize = () => instance.resize();
+    // At its new size, the chart wraps its axes' names to its new room
+    const resize = () => {
+      instance.resize();
+      const fitted = fitAxisNames(
+        shown.current.option,
+        instance.getWidth(),
+        instance.getHeight(),
+        measureName.current
+      );
+      const names = namesOf(fitted);
+      if (fitted && names != wrappedNames.current) instance.setOption(fitted);
+      wrappedNames.current = names;
+    };
     const observer =
       typeof ResizeObserver == 'undefined'
         ? undefined
@@ -252,9 +284,18 @@ export default function EChart({
     if (handlers.current.onRange) {
       selectByDrag(instance, false);
     }
-    const shown = legend
-      ? { ...drawnOption, legend: { show: false } }
-      : drawnOption;
+    const fitted = fitAxisNames(
+      drawnOption,
+      instance.getWidth(),
+      instance.getHeight(),
+      measureName.current
+    );
+    wrappedNames.current = namesOf(fitted);
+    const shown = {
+      ...drawnOption,
+      ...(legend && { legend: { show: false } }),
+      ...fitted,
+    };
     // An option after the first, such as new data while bricks compute again, draws in place:
     // its series would grow in again, and the zoom kept over it would move in from the whole range
     instance.setOption(drawn.current ? { ...shown, animation: false } : shown, {

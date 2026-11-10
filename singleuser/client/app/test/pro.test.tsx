@@ -5,7 +5,7 @@
 // that's open, no price, sign-up or payment in a build with no sign-in, and "Tell me when
 // it's ready" only once the config has a Discord. Compare the tiers scrolls to them, at once
 // where the system asks for reduced motion.
-import { OFFERS } from '@microquant/contracts/offers';
+import { PAID } from '#paid';
 import { describe, expect, it, vi } from 'vitest';
 import { APP_CONFIG } from '../src/config.ts';
 import { click, eventually, find, openApp } from './app.tsx';
@@ -70,7 +70,7 @@ describe('Pro & Enterprise', () => {
   });
 
   it('offers a tier that opens through Google Cloud Marketplace and AWS Marketplace, as coming', async () => {
-    OFFERS.offers.pro = 'open';
+    PAID.offers.pro = 'open';
     try {
       await openApp('/pro');
       await find('#pro-title');
@@ -82,7 +82,7 @@ describe('Pro & Enterprise', () => {
       expect(tiers().map((tier) => textOf(tier.querySelector('.mantine-Badge-root')))).toEqual(['Coming soon', 'Coming soon', 'By invitation']);
       expect(page().textContent).toContain('Individual is on its way, and Enterprise starts by invitation: there are no prices yet.');
     } finally {
-      OFFERS.offers.pro = 'invite';
+      delete PAID.offers.pro;
     }
   });
 

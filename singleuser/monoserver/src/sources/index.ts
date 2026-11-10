@@ -5,6 +5,7 @@ export {
 } from './default.ts';
 export type { AddedKind, ConnectionStatus, LocatedSource, SourceConnection, SourceDriver, SourceRecord, SourceReview } from './driver.ts';
 export { GitSources, type GitSourcesOptions } from './git.ts';
+export { LibraryUpdates, type LibraryUpdatesOptions } from './library-updates.ts';
 export { readRecords, SOURCE_RECORDS, writeRecords } from './records.ts';
 export { SourcesService } from './service.ts';
 export { mapBricks } from './dagboard-bricks.ts';

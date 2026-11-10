@@ -77,6 +77,76 @@ export function valueAxis(axis?: YAxisConfig, gridIndex = 0): Option {
   };
 }
 
+// The room on each side of a chart that a name in the middle of an axis leaves, as it centres on
+// the plot, not on the chart: an x axis's name, a y axis's labels and title, nameGap's 48 pixels
+// from the axis, push the plot in from the chart's left, and a y axis's name, the x axis's labels
+// and title push it up from the chart's bottom further than the grid's top pushes it down
+const AXIS_ROOM = { xAxis: 48, yAxis: 32 };
+
+/** The width in pixels of `text` in an axis name's style, as the chart draws it. */
+export type MeasureName = (text: string, style: Option | undefined) => number;
+
+/**
+ * `text` in lines of at most `width` pixels, broken at its spaces, as `measure` measures them. A
+ * word longer than the width has a line of its own.
+ */
+export function wrapText(
+  text: string,
+  width: number,
+  measure: (text: string) => number
+): string {
+  const lines: string[] = [];
+  for (const word of text.split(' ')) {
+    const last = lines.at(-1);
+    if (last !== undefined && measure(`${last} ${word}`) <= width)
+      lines[lines.length - 1] = `${last} ${word}`;
+    else lines.push(word);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Each axis of `option` whose name sits in the middle of it, with its name wrapped to the chart's
+ * room along that axis: an x axis's to the chart's width, a y axis's to its height, less the room
+ * the other axis takes on either side. As Highcharts wraps an axis's title, a long one takes a
+ * second line. ECharts' own layout would rather shrink the plot until the name fits beside it, on
+ * both sides at once, which a name wider than the chart never does: on a phone, the plot became a
+ * sliver and the name was cut off at both ends all the same. ECharts truncates an axis's name to
+ * a width, but never wraps it, so the lines break here. Undefined when no axis has such a name.
+ */
+export function fitAxisNames(
+  option: Option,
+  width: number,
+  height: number,
+  measure: MeasureName
+): { xAxis?: Option[]; yAxis?: Option[] } | undefined {
+  const fitted: { xAxis?: Option[]; yAxis?: Option[] } = {};
+  const centred = (axis: Option): axis is Option & { name: string } =>
+    typeof axis.name == 'string' &&
+    axis.name != '' &&
+    (axis.nameLocation == 'middle' || axis.nameLocation == 'center');
+  for (const [key, size] of [
+    ['xAxis', width],
+    ['yAxis', height],
+  ] as const) {
+    const axes = option[key];
+    const list = (Array.isArray(axes) ? axes : axes ? [axes] : []) as Option[];
+    if (!list.some(centred)) continue;
+    const room = Math.max(size - 2 * AXIS_ROOM[key], AXIS_ROOM[key]);
+    fitted[key] = list.map((axis) =>
+      centred(axis)
+        ? {
+            ...axis,
+            name: wrapText(axis.name, room, (text) =>
+              measure(text, axis.nameTextStyle as Option | undefined)
+            ),
+          }
+        : axis
+    );
+  }
+  return fitted.xAxis || fitted.yAxis ? fitted : undefined;
+}
+
 /** A y axis's plot lines, as a series' mark lines, in the look's text color unless they have one. */
 export function plotLines(
   look: ChartLook,

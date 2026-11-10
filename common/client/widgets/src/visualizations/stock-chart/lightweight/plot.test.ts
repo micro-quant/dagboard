@@ -1,5 +1,5 @@
 import { createChart } from 'lightweight-charts';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { plotOf } from './plot.ts';
 
 // A fake chart, as Node has no canvas: a left scale 40 pixels wide, and a pane `size` gives
@@ -15,6 +15,12 @@ vi.mock('lightweight-charts', async (importOriginal) => ({
 }));
 
 describe("the Stock Chart's plot", () => {
+  // each test starts from a laid-out pane, whatever the one before it did to it
+  beforeEach(() => {
+    size.width = 500;
+    size.height = 300;
+  });
+
   it('is right of the left scale, with the space on its right', () => {
     expect(plotOf(createChart('chart'), 600)).toEqual({
       left: 40,

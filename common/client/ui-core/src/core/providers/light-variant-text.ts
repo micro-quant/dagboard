@@ -34,7 +34,7 @@ export const LIGHT_VARIANT_TEXT: Record<string, string> = Object.fromEntries(
 );
 
 /** WCAG's relative luminance of an opaque colour's red, green and blue, from 0 to 255 */
-function luminance(rgb: number[]): number {
+export function luminance(rgb: number[]): number {
   const [r, g, b] = rgb.map((channel) => {
     const c = channel / 255;
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -43,7 +43,7 @@ function luminance(rgb: number[]): number {
 }
 
 /** WCAG's contrast of two opaque colours, from their relative luminances */
-function contrast(a: number, b: number): number {
+export function contrast(a: number, b: number): number {
   const [light, dark] = a > b ? [a, b] : [b, a];
   return (light + 0.05) / (dark + 0.05);
 }

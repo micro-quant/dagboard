@@ -1,0 +1,15 @@
+/* A result, a link or a button. The selected one, which the arrow keys move and Enter opens, is
+   filled in the primary with its label in the fill's text colour: its other lines, dimmed on the
+   others, and its icons take that colour too, as the dimmed colour is under 2:1 on the fill */
+.action[data-selected] * {
+  color: var(--mantine-primary-color-contrast, var(--mantine-color-white)) !important;
+}
+
+/* Forced colours paint over the fill, the selected result's only mark, as the focus stays in the
+   search box: there, it is outlined in the highlight */
+@media (forced-colors: active) {
+  .action[data-selected] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}

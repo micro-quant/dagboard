@@ -1,7 +1,7 @@
-// Import boundaries for common/ and singleuser/, and for suserver/, the
-// single-user edition's closed-source server side, checked by dependency-cruiser on
-// resolved paths, so relative paths, path aliases and packages linked into multiuser/ are all
-// caught. Run it from the repo root: npm run check:boundaries
+// Import boundaries for common/ and singleuser/, for suserver/, the single-user edition's
+// closed-source server side, and for pro/, the closed-source paid side, checked by
+// dependency-cruiser on resolved paths, so relative paths, path aliases and packages linked into
+// multiuser/ are all caught. Run it from the repo root: npm run check:boundaries
 import { workspace } from './packages.mjs';
 import { enterprisePackages } from './enterprise.mjs';
 import { firebaseAuthFiles, firebaseAuthPackages } from './firebase-auth.mjs';
@@ -65,9 +65,9 @@ export default {
   forbidden: [
     {
       name: 'no-multiuser',
-      comment: 'common/, singleuser/ and suserver/ never import multi-user code.',
+      comment: 'common/, singleuser/, suserver/ and pro/ never import multi-user code.',
       severity: 'error',
-      from: { path: '^(common|singleuser|suserver)/', pathNot: spikes },
+      from: { path: '^(common|singleuser|suserver|pro)/', pathNot: spikes },
       to: { path: '^multiuser/' },
     },
     {
@@ -80,17 +80,33 @@ export default {
       to: { path: '^suserver/' },
     },
     {
+      name: 'open-source-not-to-pro',
+      comment:
+        'common/ and singleuser/ will be open source, so they never import pro/, the closed-source ' +
+        "paid side: a build whose tree has it takes its module for the app's #paid import.",
+      severity: 'error',
+      from: { path: '^(common|singleuser)/' },
+      to: { path: '^pro/' },
+    },
+    {
+      name: 'pro-not-to-suserver',
+      comment: "pro/ is the paid side that both editions' clients use, so it never imports suserver/.",
+      severity: 'error',
+      from: { path: '^pro/' },
+      to: { path: '^suserver/' },
+    },
+    {
       name: 'suserver-only-contracts',
       comment:
-        "Of common/ and singleuser/, suserver/ imports only the contracts, which the single-user " +
-        "client reads too, the workspace's shared config, and @microquant/mcp's endpoint and its " +
-        "tests, which the account service's hosted MCP endpoint serves: none of the " +
-        "client's packages.",
+        "Of common/, singleuser/ and pro/, suserver/ imports only the contracts, the shared ones and " +
+        "the paid side's, which the clients read too, the workspace's shared config, and " +
+        "@microquant/mcp's endpoint and its tests, which the account service's hosted MCP endpoint " +
+        "serves: none of the clients' packages.",
       severity: 'error',
       from: { path: '^suserver/' },
       to: {
-        path: '^(common|singleuser)/',
-        pathNot: '^common/(contracts|workspace)/|^singleuser/mcp/src/endpoint(-testing)?\\.ts$',
+        path: '^(common|singleuser|pro)/',
+        pathNot: '^common/(contracts|workspace)/|^pro/contracts/|^singleuser/mcp/src/endpoint(-testing)?\\.ts$',
       },
     },
     {

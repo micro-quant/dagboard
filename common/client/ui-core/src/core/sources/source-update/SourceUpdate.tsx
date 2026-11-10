@@ -11,7 +11,10 @@ import {
   Text,
 } from '@mantine/core';
 import { isWidgetCode, type WorkspaceSources } from '@microquant/api-core';
-import type { SourceUpdateReview } from '@microquant/contracts/sources';
+import {
+  isCommit,
+  type SourceUpdateReview,
+} from '@microquant/contracts/sources';
 import { t } from '@microquant/model/core/i18n/locale';
 
 import { rejectionMessage } from '../../backend/errors.ts';
@@ -21,7 +24,12 @@ import {
 } from '../../bundles/untrusted/CodeFindings.tsx';
 import { TrustDialog } from '../../bundles/untrusted/TrustDialog.tsx';
 import { openSettings } from '../../user-settings/openSettings.ts';
-import { useSourceChanges, useWorkspaceSources } from '../workspace-sources.ts';
+import useOverlayStore from '../../hooks/useOverlayStore.ts';
+import {
+  useSourceChanges,
+  useWorkspaceSources,
+  versionText,
+} from '../workspace-sources.ts';
 import { useFocusReturnOnMount } from '../../hooks/useFocusReturnOnMount.ts';
 import { Commits } from './Commits.tsx';
 import { fileKind, trustFile } from './files.ts';
@@ -82,11 +90,33 @@ export function SourceUpdate({
     openSettings('sources');
   };
 
+  const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
   const apply = async (review: SourceUpdateReview) => {
     setApplying(true);
     try {
       await sources.applyUpdate({ namespace, version: review.to });
       refresh();
+      if (
+        source?.kind === 'git' &&
+        isCommit(review.to) &&
+        sources.checkLibraryUpdate !== undefined &&
+        sources.trustGitVersion !== undefined
+      ) {
+        // The user reviewed and trusted the new commit, so the workspace's dagboards that use the
+        // library at another commit may move to it too, once each passes its check there. Where
+        // trusting it fails, the check says so, with Try again
+        await sources
+          .trustGitVersion({ repo: namespace, commit: review.to })
+          .catch(() => undefined);
+        flow.current++;
+        setActiveOverlay({
+          type: 'libraryUpdate',
+          repo: namespace,
+          to: review.to,
+          version: versionText(review.to) ?? review.to,
+        });
+        return;
+      }
       close();
     } catch (error) {
       const failed = await rejectionMessage(error);

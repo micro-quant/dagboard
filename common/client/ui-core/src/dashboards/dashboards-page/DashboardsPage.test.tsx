@@ -161,6 +161,11 @@ async function renderPage(
         getParentRoute: () => rootRoute,
         component: DashboardsPage,
       }),
+      createRoute({
+        path: 'other',
+        getParentRoute: () => rootRoute,
+        component: () => <p>Another page</p>,
+      }),
     ]),
     history: createMemoryHistory({ initialEntries: ['/dashboards'] }),
   });
@@ -189,10 +194,14 @@ async function renderPage(
     await router.load();
   });
   // The list's query, then its render
-  await act(async () => {
+  await settle();
+  return router;
+}
+
+const settle = () =>
+  act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
-}
 
 const empty = () =>
   container.querySelector<HTMLElement>('[data-testid="dagboards-empty"]');
@@ -443,5 +452,52 @@ describe("the Dagboards page's type-to-search", () => {
       vi.useRealTimers();
       root = createRoot(container);
     }
+  });
+});
+
+describe("the Dagboards page's search, with Back and Forward", () => {
+  // A key at a time, as the page reads each one with the search the one before left
+  const typeOnPage = (text: string) => {
+    for (const key of text) {
+      act(() => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      });
+    }
+  };
+
+  it('comes back with Back and Forward to the page, and a new visit starts without one', async () => {
+    const router = await renderPage([listed('prices'), listed('co2')]);
+    typeOnPage('co');
+    expect(shown()).toEqual(['co2']);
+
+    await act(async () => {
+      void router.navigate({ to: '/other' });
+    });
+    await settle();
+    expect(container.textContent).toContain('Another page');
+    expect(useSearchTermStore.getState().searchTerm).toBe('');
+
+    await act(async () => router.history.back());
+    await settle();
+    expect(useSearchTermStore.getState().searchTerm).toBe('co');
+    expect(shown()).toEqual(['co2']);
+
+    await act(async () => router.history.forward());
+    await settle();
+    await act(async () => router.history.back());
+    await settle();
+    expect(shown()).toEqual(['co2']);
+
+    // A new visit, as by the sidebar's link
+    await act(async () => {
+      void router.navigate({ to: '/other' });
+    });
+    await settle();
+    await act(async () => {
+      void router.navigate({ to: '/dashboards' });
+    });
+    await settle();
+    expect(useSearchTermStore.getState().searchTerm).toBe('');
+    expect(shown()).toEqual(['co2', 'prices']);
   });
 });

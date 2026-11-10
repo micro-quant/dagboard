@@ -1,10 +1,10 @@
 // Pro & Enterprise, at /pro, which Learn more opens with its Upcoming badge: the tiers to
 // come beyond free, Individual, Pro and Enterprise in one row of equal cards, benefits first,
 // then what every tier adds, and why dagboard.ai. Individual is coming
-// soon, with no price, sign-up or payment. Pro and Enterprise are offered as the contracts'
-// offers.json says: by invitation, with Request an invite where the build offers sign-in
+// soon, with no price, sign-up or payment. Pro and Enterprise are offered as the paid side's
+// offers say (paid-slots.ts): by invitation, with Request an invite where the build offers sign-in
 // and no marketplace link, or open, naming the clouds' marketplaces as coming,
-// or linking each marketplace's listing that's live, from the contracts' marketplaces.json.
+// or linking each marketplace's listing that's live, from the paid side's marketplaces.
 // Where the build offers subscribing, Individual is open instead, with Subscribe, to
 // which Stripe Checkout sends the subscriber back. "Tell
 // me when it's ready" opens the config's Discord, once it has one. The pictures are inline SVG in
@@ -12,8 +12,6 @@
 // lazily, so the home stays light.
 import type { ReactNode } from 'react';
 import { Anchor, Badge, Box, Button, Group, List, Paper, ScrollArea, SimpleGrid, Stack, Text, Title } from '@mantine/core';
-import { listedMarketplaces, MARKETPLACES, type MarketplacesTable } from '@microquant/contracts/marketplaces';
-import { OFFERS, offerOf, type OffersTable } from '@microquant/contracts/offers';
 import { createStyles, keyframes } from '@mantine/emotion';
 import { useReducedMotion } from '@mantine/hooks';
 import { Key } from '@microquant/app-shell/Key.tsx';
@@ -23,10 +21,15 @@ import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
 import { usePageTitle } from '@microquant/ui-core/core/overlays/DocumentTitleSyncronizer.tsx';
 import { Link } from '@tanstack/react-router';
+import { PAID } from '#paid';
 import { TierRequest } from '../account/TierRequest.tsx';
 import { TierSubscribe } from '../account/TierSubscribe.tsx';
 import { BILLING } from '../account/subscribe.ts';
 import { APP_CONFIG, type AppConfig } from '../config.ts';
+import { listedMarketplaces, offerOf, type Marketplace, type PaidSlots } from '../paid-slots.ts';
+
+/** Each paid tier's offer, by its plan id. */
+type Offers = PaidSlots['offers'];
 
 /** A tier; the free app isn't one, since it's what the user is using. */
 export interface Tier {
@@ -93,12 +96,12 @@ export default function ProRoute() {
 }
 
 /** Which of Pro and Enterprise start by invitation in `offers`: both, one, or none. */
-function byInvitation(offers: OffersTable = OFFERS): 'both' | 'pro' | 'enterprise' | 'none' {
+function byInvitation(offers: Offers): 'both' | 'pro' | 'enterprise' | 'none' {
   const [pro, enterprise] = (['pro', 'enterprise'] as const).map((tier) => offerOf(tier, offers) === 'invite');
   return pro && enterprise ? 'both' : pro ? 'pro' : enterprise ? 'enterprise' : 'none';
 }
 
-function ProPage({ config = APP_CONFIG, offers = OFFERS }: { config?: AppConfig; offers?: OffersTable }) {
+function ProPage({ config = APP_CONFIG, offers = PAID.offers }: { config?: AppConfig; offers?: Offers }) {
   const tellMe = config.discordUrl;
   const invited = byInvitation(offers);
   return (
@@ -170,7 +173,7 @@ function tiersIntro(invited: Invited): string {
 }
 
 /** The tiers, as one row of equal cards, which the hero's Compare the tiers scrolls to. */
-function TiersSection({ offers, invited }: { offers: OffersTable; invited: Invited }) {
+function TiersSection({ offers, invited }: { offers: Offers; invited: Invited }) {
   return (
     <Stack component="section" id="pro-tiers" aria-labelledby="pro-tiers-title" gap={16}>
       <Stack gap={4}>
@@ -258,7 +261,7 @@ function StartSection({ tellMe, invited }: { tellMe: string | undefined; invited
   );
 }
 
-function TierCard({ tier, offers }: { tier: Tier; offers: OffersTable }) {
+function TierCard({ tier, offers }: { tier: Tier; offers: Offers }) {
   const { classes, cx } = useStyles();
   const lead = tier.lead ? tier.items[0] : undefined;
   const rest = tier.lead ? tier.items.slice(1) : tier.items;
@@ -332,10 +335,10 @@ function TierCard({ tier, offers }: { tier: Tier; offers: OffersTable }) {
 
 /**
  * Where Pro and Enterprise are sold: a link to each cloud marketplace's listing that's live, in the
- * contracts' marketplaces.json, or Google Cloud Marketplace and AWS Marketplace as coming while none
+ * paid side's marketplaces, or Google Cloud Marketplace and AWS Marketplace as coming while none
  * is. The app sells nothing itself.
  */
-export function TierMarketplaces({ className, marketplaces = MARKETPLACES }: { className?: string; marketplaces?: MarketplacesTable }) {
+export function TierMarketplaces({ className, marketplaces = PAID.marketplaces }: { className?: string; marketplaces?: readonly Marketplace[] }) {
   const listed = listedMarketplaces(marketplaces);
   if (listed.length === 0) {
     return (
@@ -357,7 +360,7 @@ export function TierMarketplaces({ className, marketplaces = MARKETPLACES }: { c
 }
 
 /** The marketplaces' links, as a list in the chosen language. */
-function linkList(listed: ReturnType<typeof listedMarketplaces>): ReactNode[] {
+function linkList(listed: Marketplace[]): ReactNode[] {
   return formatList(listed.map((_, i) => `\uE001${i}\uE001`))
     .split(/\uE001(\d+)\uE001/)
     .map((part, i) => {

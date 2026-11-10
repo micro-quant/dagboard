@@ -1,7 +1,7 @@
 import { addLanguage, chooseLocale, ENGLISH } from '@microquant/model/core/i18n/locale';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { formatTime, hasTimeAxis, inDays, inTimeZone, movesTimes, valueAxis } from './echarts-option.ts';
+import { fitAxisNames, formatTime, hasTimeAxis, inDays, inTimeZone, movesTimes, valueAxis, wrapText } from './echarts-option.ts';
 
 addLanguage('de', async () => ({ catalog: {} }));
 
@@ -139,5 +139,47 @@ describe('formatTime and valueAxis in the chosen language and formats', () => {
     expect(formatTime(Date.UTC(2025, 9, 3, 20), '{d} {MMM}')).toBe('4 Oct');
     expect(formatTime(Date.UTC(2025, 2, 15), '{MMM}')).toBe('Mar');
     expect([0.5, 2.25, 1500, 1_234_567, 2.5e9].map(label)).toEqual(['0.5', '2.25', '1.5K', '1.23M', '2.5B']);
+  });
+});
+
+// Each character 10 pixels wide, or 20 in a name's own larger font
+const measure = (text: string, style?: Record<string, unknown>) =>
+  Math.max(...text.split('\n').map((line) => line.length)) * (style?.fontSize == 32 ? 20 : 10);
+
+describe('wrapText', () => {
+  it('breaks a text at its spaces into lines of at most the width, and keeps a longer word whole', () => {
+    expect(wrapText('GDP per capita, log10 of $', 120, measure)).toBe('GDP per\ncapita,\nlog10 of $');
+    expect(wrapText('short', 120, measure)).toBe('short');
+    expect(wrapText('a deoxyribonucleic acid', 120, measure)).toBe('a\ndeoxyribonucleic\nacid');
+  });
+});
+
+describe('fitAxisNames', () => {
+  const axis = (name: string) => ({ ...valueAxis({ title: name, log: false, opposite: false, plotLines: [] }) });
+
+  it("wraps an x axis's middle name to the chart's width, and a y axis's to its height, less the other axis's room", () => {
+    const title = 'GDP per capita, log10 of $ (3 is $1,000, 4 is $10,000)';
+    const fitted = fitAxisNames({ xAxis: axis(title), yAxis: axis(title) }, 296, 604, measure)!;
+    // 296 less 2 × 48 leaves 200 pixels, 20 characters
+    expect(fitted.xAxis![0]!.name).toBe('GDP per capita,\nlog10 of $ (3 is\n$1,000, 4 is\n$10,000)');
+    // 604 less 2 × 32 leaves 540 pixels, the whole title
+    expect(fitted.yAxis![0]!.name).toBe(title);
+    expect(fitAxisNames({ yAxis: axis(title) }, 296, 603, measure)!.yAxis![0]!.name).toContain('\n');
+    // The axis keeps the rest of its settings
+    expect(fitted.xAxis![0]!.nameLocation).toBe('middle');
+  });
+
+  it("measures a name in its own style, and leaves an axis without a middle name as it is", () => {
+    const fitted = fitAxisNames(
+      {
+        xAxis: [{ ...axis('one two three'), nameTextStyle: { fontSize: 32 } }, { type: 'value', name: 'end name', nameLocation: 'end' }],
+      },
+      300,
+      300,
+      measure,
+    )!;
+    expect(fitted.xAxis!.map(({ name }) => name)).toEqual(['one two\nthree', 'end name']);
+    expect(fitted.yAxis).toBeUndefined();
+    expect(fitAxisNames({ xAxis: { type: 'time' }, yAxis: axis('') }, 300, 300, measure)).toBeUndefined();
   });
 });

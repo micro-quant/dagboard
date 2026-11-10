@@ -15,7 +15,7 @@ const config = fileURLToPath(new URL('../dependency-cruiser.mjs', import.meta.ur
 const TIMEOUT = 30_000;
 
 const check = (files: Record<string, string>) =>
-  node(depcruise, ['--config', config, 'common', 'singleuser', 'suserver'], tree({ ...base, ...files }));
+  node(depcruise, ['--config', config, 'common', 'singleuser', 'suserver', 'pro'], tree({ ...base, ...files }));
 
 // Clean code in both areas, enterprise code next to them, and installed packages.
 const base = {
@@ -24,6 +24,7 @@ const base = {
   'common/client/model/src/round.ts': 'export const round = (x: number) => Math.round(x);\n',
   'singleuser/monoserver/src/index.ts': "export const ready = true;\n",
   'suserver/account/src/index.ts': 'export const service = true;\n',
+  'pro/contracts/src/index.ts': 'export const offers = {};\n',
   'multiuser/studio/package.json': json({ name: 'frontend' }),
   'multiuser/studio/src/api.ts': 'export const api = {};\n',
   'multiuser/client/ui-enterprise/package.json': json({ name: '@microquant/ui-enterprise' }),
@@ -147,6 +148,31 @@ test('passes on the contracts in suserver/', async () => {
       'export default [id, service];',
       '',
     ].join('\n'),
+  });
+  expect(output).toContain('no dependency violations found');
+  expect(code).toBe(0);
+}, TIMEOUT);
+
+// The closed-source paid side: its contracts, which suserver/ reads, and its part of the app.
+const pro = {
+  ...suserver,
+  'pro/contracts/package.json': json({ name: '@microquant/pro-contracts', exports: './src/index.ts', dependencies: { '@microquant/contracts': '*' } }),
+  'pro/contracts/src/index.ts': "import { id } from '@microquant/contracts';\nexport const offers = { pro: id };\n",
+  'node_modules/@microquant/pro-contracts': '-> ../../pro/contracts',
+  'pro/app/package.json': json({ name: '@microquant/pro-app', exports: './src/index.ts', dependencies: { '@microquant/pro-contracts': '*' } }),
+  'pro/app/src/index.ts': "import { offers } from '@microquant/pro-contracts';\nexport const PAID = { offers };\n",
+  'node_modules/@microquant/pro-app': '-> ../../pro/app',
+};
+
+test("passes on suserver/ reading the paid side's contracts", async () => {
+  const { code, output } = await check({
+    ...pro,
+    'suserver/account/package.json': json({
+      name: '@microquant/account',
+      exports: './src/index.ts',
+      dependencies: { '@microquant/contracts': '*', '@microquant/pro-contracts': '*' },
+    }),
+    'suserver/account/src/main.ts': "import { offers } from '@microquant/pro-contracts';\nexport default offers;\n",
   });
   expect(output).toContain('no dependency violations found');
   expect(code).toBe(0);
@@ -419,6 +445,41 @@ describe('fails on', () => {
       file: 'suserver/account/src/a.ts',
       code: "import { api } from '../../../multiuser/studio/src/api.ts';\nexport default api;\n",
       files: suserver,
+      rule: 'no-multiuser',
+    },
+    {
+      what: 'pro/, closed source, imported by the single-user edition by name',
+      file: 'singleuser/client/src/a.ts',
+      code: "import { PAID } from '@microquant/pro-app';\nexport default PAID;\n",
+      files: pro,
+      rule: 'open-source-not-to-pro',
+    },
+    {
+      what: "pro/'s contracts imported by shared code by path",
+      file: 'common/client/model/src/a.ts',
+      code: "import { offers } from '../../../../pro/contracts/src/index.ts';\nexport default offers;\n",
+      files: pro,
+      rule: 'open-source-not-to-pro',
+    },
+    {
+      what: "pro/'s part of the app imported by suserver/, which reads only its contracts",
+      file: 'suserver/account/src/a.ts',
+      code: "import { PAID } from '../../../pro/app/src/index.ts';\nexport default PAID;\n",
+      files: pro,
+      rule: 'suserver-only-contracts',
+    },
+    {
+      what: 'suserver/ imported by pro/',
+      file: 'pro/app/src/a.ts',
+      code: "import { service } from '../../../suserver/account/src/index.ts';\nexport default service;\n",
+      files: pro,
+      rule: 'pro-not-to-suserver',
+    },
+    {
+      what: 'multi-user code imported by pro/',
+      file: 'pro/contracts/src/a.ts',
+      code: "import { api } from '../../../multiuser/studio/src/api.ts';\nexport default api;\n",
+      files: pro,
       rule: 'no-multiuser',
     },
     {
