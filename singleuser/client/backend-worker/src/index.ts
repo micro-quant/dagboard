@@ -163,8 +163,9 @@ export function createWorkerBackend(
   const accountDrive = accountSignIn === undefined ? undefined : windowAccountDrive(
     gateway, accountSignIn, (token) => gateway.call(STORAGE_DRIVE_TOKEN, { drive: ACCOUNT_DRIVE, ...(token !== undefined && { token }) } satisfies DriveTokenRequest),
   );
-  // Every browser can keep the workspace in a repo, whose syncs follow the tab's visibility
-  const unfollow = followVisibility(gateway, page);
+  // Every browser can keep the workspace in a repo, whose syncs follow the tab's visibility,
+  // after renewing the sign-ins that a sleeping computer's timers left due
+  const unfollow = followVisibility(gateway, page, () => Promise.all([driveSignIn?.wake(), accountDrive?.wake(), hostTokens.wake()]));
   return {
     dagCompute: workerDagCompute(gateway),
     functionCatalog: workerFunctionCatalog(gateway),

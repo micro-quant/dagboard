@@ -3,6 +3,7 @@ import logging
 import os
 import re
 import time
+import uuid
 
 import pandas as pd
 
@@ -96,8 +97,10 @@ def run(account, statement, params=None, allow_writes=False, warehouse='', datab
     if allow_writes and sql.statements(statement, backslash=True) > 1:
         body['parameters'] = {'MULTI_STATEMENT_COUNT': '0'}
     deadline = time.monotonic() + DEADLINE_SECONDS
+    # requestId, with retry=true on the posts after the first, as the web client sends again after a
+    # gateway's 502 or 504, which can come once a write has run: Snowflake doesn't run it again then
     answer = _web.request('POST', f'{url}/api/v2/statements', 'the statement', body=body, headers=_headers(), cache=False,
-                          accept=(200, 202))
+                          accept=(200, 202), params={'requestId': str(uuid.uuid4())}, retry_params={'retry': 'true'})
     handle = answer.get('statementHandle')
     while answer.get('resultSetMetaData') is None and handle:
         if time.monotonic() > deadline:

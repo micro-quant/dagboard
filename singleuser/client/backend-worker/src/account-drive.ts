@@ -2,13 +2,15 @@
 // window. Its sign-in is the account's, which the app keeps (AccountSignIn), so the window gives the
 // monoserver the subscriber's Firebase ID token over Storage/DriveToken, as it gives a drive's
 // access token: once the subscriber signs in from Your data, and again five minutes before each
-// token expires, renewed. Free use calls nothing: where the browser remembers a session, the window
+// token expires, renewed. A token's expiry is Firebase's clock, which the browser's may be ahead
+// of or behind, by hours on a misset clock, so the window times a renewal from the token's lifetime. Free use calls nothing: where the browser remembers a session, the window
 // asks the monoserver at start whether the workspace is kept in the account, and gets a token only
 // then, or once the user chooses the account. Signing out forgets the token, and the workspace
 // stays in this browser.
 
 import { ACCOUNT_DRIVE, STORAGE_STATUS, type StorageStatus, type StorageStatusRequest } from '@microquant/contracts/storage';
 import { RENEW_BEFORE_MS, RENEW_RETRY_MS, type Timers } from './drive-sign-in.ts';
+import { Renewals } from './drive-sign-in/renewal.ts';
 import type { Gateway } from './gateway.ts';
 
 /** The app's sign-in to the subscriber's account, which the window's account drive uses. */
@@ -42,6 +44,11 @@ export interface AccountDriveOptions {
 
 /** How long an ID token lasts where the window can't read its expiry: Firebase's last an hour. */
 const TOKEN_LASTS_MS = 60 * 60_000;
+/**
+ * How far a kept token's `iat` may be after the browser's clock before the window takes the clock
+ * as behind: a clock behind by less is covered by renewing five minutes early.
+ */
+const CLOCK_TOLERANCE_MS = 60_000;
 /** How long the storage port's status waits for the token as the window starts, in ms. */
 const READY_WAIT_MS = 10_000;
 
@@ -52,20 +59,20 @@ export class WindowAccountDrive {
   private readonly give: AccountDriveOptions['give'];
   private readonly now: () => number;
   private readonly timers: Timers;
+  private readonly renewals: Renewals<'account'>;
   private readonly unlisten: () => void;
   // Whether the window gives the monoserver the token: once the account is used
   private used = false;
   // Whether the monoserver has a token, as the window last gave it
   private given = false;
-  private renewal: unknown;
   private renewing?: Promise<void>;
-  private closed = false;
 
   constructor({ signIn, give, kept, now = Date.now, timers }: AccountDriveOptions) {
     this.account = signIn;
     this.give = give;
     this.now = now;
     this.timers = timers ?? { setTimeout: (run, ms) => globalThis.setTimeout(run, ms), clearTimeout: (timer) => globalThis.clearTimeout(timer as number) };
+    this.renewals = new Renewals(this.timers, () => void this.renew(true), now);
     this.unlisten = signIn.onChange(() => {
       if (this.used) {
         void this.renew();
@@ -126,11 +133,20 @@ export class WindowAccountDrive {
     return this.renewing ?? Promise.resolve();
   }
 
+  /**
+   * Renews the token at once where its renewal is due by the clock, as after the computer slept,
+   * whose timers didn't count the sleep. Settles once the monoserver has it.
+   */
+  async wake(): Promise<void> {
+    if (this.renewals.due().length > 0) {
+      await this.renew(true);
+    }
+  }
+
   /** Stops renewing the token and following the sign-in. */
   close(): void {
-    this.closed = true;
     this.unlisten();
-    this.later(undefined);
+    this.renewals.stop();
   }
 
   // Gives the monoserver the session's token, one renewal at a time, with none where there's no session
@@ -155,7 +171,8 @@ export class WindowAccountDrive {
       this.later(RENEW_RETRY_MS);
       return;
     }
-    this.later(token === undefined ? undefined : Math.max(0, expiry(token, this.now()) - RENEW_BEFORE_MS - this.now()));
+    const now = this.now();
+    this.later(token === undefined ? undefined : Math.max(0, expiry(token, now, force) - RENEW_BEFORE_MS - now));
     this.given = token !== undefined;
     await this.give(token).catch((err: unknown) => {
       console.error("The app couldn't give the monoserver its sign-in to your dagboard.ai account", err);
@@ -163,26 +180,47 @@ export class WindowAccountDrive {
   }
 
   private later(ms: number | undefined): void {
-    this.timers.clearTimeout(this.renewal);
-    this.renewal = undefined;
-    if (ms !== undefined && !this.closed) {
-      this.renewal = this.timers.setTimeout(() => void this.renew(true), ms);
-    }
+    this.renewals.later('account', ms);
   }
 }
 
-/** When an ID token expires, in ms, from its `exp`, or an hour from `now` where it has none the window can read. */
-export function expiry(token: string, now: number): number {
+/**
+ * When an ID token expires, in ms by this browser's clock, where the window got it at `now`. Its
+ * `exp` and `iat` are by Firebase's clock, so a token just renewed, `fresh`, lasts its lifetime,
+ * `exp` less `iat`, from now. One Firebase may have kept from earlier expires at its `exp`, but no
+ * later than its lifetime from now: where the browser's clock is ahead, it's renewed at once, fresh.
+ * A kept token issued after `now` shows the browser's clock is behind, by an amount the window
+ * can't tell from the token's own age, so its `exp` may be later than when it really expires: it
+ * expires now, and is renewed at once, fresh.
+ * A token with no `iat` expires at its `exp`, and one with no `exp` the window can read, an hour from now.
+ */
+export function expiry(token: string, now: number, fresh = false): number {
+  const { exp, iat } = timesOf(token);
+  if (exp === undefined) {
+    return now + TOKEN_LASTS_MS;
+  }
+  if (iat === undefined || iat >= exp) {
+    return exp;
+  }
+  const lasts = now + (exp - iat);
+  if (fresh) {
+    return lasts;
+  }
+  return iat > now + CLOCK_TOLERANCE_MS ? now : Math.min(exp, lasts);
+}
+
+// A token's exp and iat, in ms, where the window can read them
+function timesOf(token: string): { exp?: number; iat?: number } {
+  let claims: unknown;
   try {
-    const payload = token.split('.')[1] ?? '';
-    const { exp } = JSON.parse(atob(payload.replaceAll('-', '+').replaceAll('_', '/'))) as { exp?: unknown };
-    if (typeof exp === 'number' && Number.isFinite(exp)) {
-      return exp * 1000;
-    }
+    claims = JSON.parse(atob((token.split('.')[1] ?? '').replaceAll('-', '+').replaceAll('_', '/')));
   } catch {
     // Not a JWT the window can read
+    return {};
   }
-  return now + TOKEN_LASTS_MS;
+  const { exp, iat } = (typeof claims === 'object' && claims !== null ? claims : {}) as { exp?: unknown; iat?: unknown };
+  const ms = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value * 1000 : undefined);
+  return { exp: ms(exp), iat: ms(iat) };
 }
 
 /** The account drive over the monoserver behind `gateway`, which asks it whether the workspace is kept in the account. */

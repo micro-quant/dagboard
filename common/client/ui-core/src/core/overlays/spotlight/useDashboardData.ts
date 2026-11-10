@@ -37,6 +37,8 @@ interface DashboardData {
   total: number;
 
   isLoading: boolean;
+  /** Whether their read failed, with none read before to show. */
+  failed: boolean;
 }
 
 /**
@@ -44,11 +46,9 @@ interface DashboardData {
  * orders of `sortByAttribute`, and at most `limit` of them.
  */
 const useDashboardData = (params: DashboardQuery): DashboardData => {
-  const {
-    data: dashboardData = [],
-    refetch,
-    isLoading,
-  } = useAllDashboardSearchMetadata(params.org);
+  const { data, refetch, isLoading, isError } =
+    useAllDashboardSearchMetadata(params.org);
+  const dashboardData = data ?? [];
   let results = dashboardData;
   // The spaces around the search don't count, such as the one a phone's keyboard adds after a word
   const lowerSearch = params.search.trim().toLowerCase();
@@ -86,7 +86,13 @@ const useDashboardData = (params: DashboardQuery): DashboardData => {
     results = results.slice(0, params.limit);
   }
 
-  return { results, refetch, total: dashboardData.length, isLoading };
+  return {
+    results,
+    refetch,
+    total: dashboardData.length,
+    isLoading,
+    failed: isError && data === undefined,
+  };
 };
 
 export default useDashboardData;

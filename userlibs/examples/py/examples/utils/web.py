@@ -42,7 +42,9 @@ class Client:
     - **A timeout** on every request, and errors that name the service and what was asked for. In
       a browser, a request that fails also says that the host may not allow cross-origin reads.
     - **Retries** on HTTP 429, 502, 503 and 504, after the wait the server's Retry-After asks for,
-      or 1, 2 and 4 seconds, as long as it's at most MAX_WAIT_SECONDS.
+      or 1, 2 and 4 seconds, as long as it's at most MAX_WAIT_SECONDS. A gateway's 502 or 504 can
+      come after the server acted on a POST, so a POST that changes something sends the API's own
+      request id, the same on every try, and `retry_params`, which go on the tries after the first.
     - **A cache** of answers for `ttl` seconds, by method, URL, parameters and body. Failures aren't
       cached. Give `cache=False` for answers that depend on a secret, which a cache shared by every
       call in a worker must not keep.
@@ -76,7 +78,7 @@ class Client:
         return self.request('POST', path, what, params=params, headers=headers, body=body, data=data, cache=cache, parse=_json)
 
     def request(self, method, path, what, params=None, headers=None, body=None, data=None, cache=True, parse=None,
-                accept=(200,)):
+                accept=(200,), retry_params=None):
         url = path if path.startswith(('http://', 'https://')) else self.base_url + path
         key = None
         if cache and self.cache is not None:
@@ -86,11 +88,12 @@ class Client:
                 return self.cache[key]
         sent = {'Accept': 'application/json', 'User-Agent': USER_AGENT, **(headers or {})}
         for attempt in range(RETRIES + 1):
+            query = {**dict(params or {}), **retry_params} if attempt and retry_params else params
             try:
                 if method == 'GET':
-                    response = requests.get(url, params=params, headers=sent, timeout=TIMEOUT_SECONDS)
+                    response = requests.get(url, params=query, headers=sent, timeout=TIMEOUT_SECONDS)
                 else:
-                    response = requests.post(url, params=params, headers=sent, json=body, data=data,
+                    response = requests.post(url, params=query, headers=sent, json=body, data=data,
                                              timeout=TIMEOUT_SECONDS)
             except requests.RequestException as err:
                 hint = f". {CROSS_ORIGIN_HINT}" if in_browser() and not isinstance(err, requests.Timeout) else ""

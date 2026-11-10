@@ -42,7 +42,7 @@ describe('the shared proto code', () => {
   });
 
   it('imports only protobuf-es and the other shared files, and a subset the shared files too', () => {
-    const allowed = new Set(['@bufbuild/protobuf', ...stems.map((s) => `./${s}_pb`)]);
+    const allowed = new Set(['@bufbuild/protobuf', ...stems.map((s) => `./${s}_pb.ts`)]);
     for (const { path, text } of generated.filter((g) => g.path.startsWith('ts/'))) {
       for (const [, from = ''] of text.matchAll(/^import .* from "([^"]+)";$/gm)) {
         expect(allowed.has(from.replace(/^@bufbuild\/protobuf\/.*/, '@bufbuild/protobuf')), `${path}: ${from}`).toBe(true);

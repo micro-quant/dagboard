@@ -516,6 +516,31 @@ class Testing(unittest.TestCase, Assertions):
             ],
         )
 
+    def test_ndarray_of_ints_is_int64(self):
+        """An ndarray of ints arrives as int64, as the wire's ints are, in every host: numpy's
+        default int is 32 bits in Pyodide, where a sum past 2^31 would wrap. A masked int keeps
+        the array of objects with None."""
+        plain = tspb.DataType(series={"container": tspb.SeriesContainerType.NDARRAY})
+        big = numpy.array([[2_000_000_000, 2_000_000_000], [1, -3]], dtype=numpy.int64)
+        value, dt = encoder.obj_to_value(big)
+        for data_type in (dt, plain):
+            with self.subTest(data_type=data_type):
+                decoded = encoder.value_to_obj(value, data_type)
+                self.assertEqual(decoded.dtype, numpy.int64)
+                self.assertEqual(decoded.shape, (2, 2))
+                self.assertEqual(int(decoded.sum()), 3_999_999_998)
+                self.assertEqual((decoded * 3)[0].tolist(), [6_000_000_000, 6_000_000_000])
+        # Whole floats where ints are declared
+        ints = tspb.DataType(
+            series={"values": tspb.ScalarType.INT, "container": tspb.SeriesContainerType.NDARRAY}
+        )
+        value, _ = encoder.obj_to_value(numpy.array([3e9, 1.0]), ints)
+        self.assertEqual(encoder.value_to_obj(value, ints).dtype, numpy.int64)
+        masked = wtpb.Value(
+            series={"values": {"ints": {"items": [1, 0]}, "masked": {1: wtpb.Array.NULL}}}
+        )
+        self.assertEqual(encoder.value_to_obj(masked, plain).tolist(), [1, None])
+
     def test_ndarray_of_times(self):
         """An ndarray of times arrives as numpy times, naive in UTC, with NaT for a missing one
         and its shape, whether the input declares its type or is a plain ndarray"""
@@ -1474,6 +1499,29 @@ class Testing(unittest.TestCase, Assertions):
         str_dt = tspb.DataType(scalar=tspb.ScalarType.STRING)
         with self.assertRaisesRegex(encoder.CannotConvertObject, r"^Cannot send output 'xs': "):
             encoder.encode_results({"xs": [1, "b"], "s": "x"}, {"xs": None, "s": str_dt})
+
+    def test_value_that_cannot_be_sent_is_previewed(self):
+        # The error shows the value's first items, a few levels deep, whatever its size or depth,
+        # rather than all of it: a web API's answer of many records would make it megabytes long,
+        # and a value nested past the recursion limit would fail with a RecursionError instead
+        records = [{"id": i, "name": f"item {i}", "meta": {"x": i, "y": {"z": [i]}}} for i in range(100_000)]
+        deep: object = 1
+        for _ in range(20_000):
+            deep = {"k": [deep, "s"]}
+        for result, start in (
+            (records, "Cannot send the result: [{'id': 0, 'name': 'item 0', 'meta': {'x': 0, 'y': {...}}}, "),
+            ({"out": deep, "n": 1}, "Cannot send output 'out': a dict of values of mixed types, which has no one type "
+             "to send: {'k': [{'k': [...]}, 's']}"),
+            ({"out": dict.fromkeys("abcdefg", 1) | {"h": None}, "n": 1}, "Cannot send output 'out': a dict of int values "
+             "with None or NaN among them, which only a dict of floats can hold: {'a': 1, 'b': 1, 'c': 1, 'd': 1, 'e': 1, ...}"),
+        ):
+            with self.subTest(start=start), self.assertRaises(encoder.CannotConvertObject) as caught:
+                encoder.encode_results(result, None)
+            self.assertTrue(str(caught.exception).startswith(start), str(caught.exception))
+            self.assertLessEqual(len(str(caught.exception)), 400)
+        # A dict keeps its keys' order, and a short value shows in full
+        with self.assertRaisesRegex(encoder.CannotConvertObject, r": \{'b': 'x', 'a': 1\}$"):
+            encoder.encode_results({"out": {"b": "x", "a": 1}, "n": 1}, None)
 
     def test_dict_with_keys_that_are_not_text(self):
         # Each key goes as a name: one that isn't text fails, naming the key and its type,

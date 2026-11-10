@@ -1050,7 +1050,8 @@ describe('a conversion', () => {
     focusFromKeyboard(importButton);
     await click(importButton);
     expect(blurred()).toBe(1);
-    expect(document.activeElement).toBe(document.body);
+    // Meanwhile the focus waits on the dialog, inside its focus trap
+    expect(document.activeElement).toBe(importButton.closest('[role="dialog"]'));
 
     await act(async () => fail());
     await settle();
@@ -1599,7 +1600,8 @@ describe('a backend without drafts', () => {
     focusFromKeyboard(discard);
     await click(discard);
     expect(blurred()).toBe(1);
-    expect(document.activeElement).toBe(document.body);
+    // Meanwhile the focus waits on the dialog, inside its focus trap
+    expect(document.activeElement).toBe(discard.closest('[role="dialog"]'));
 
     await act(async () => fail());
     await settle();

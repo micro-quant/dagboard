@@ -16,8 +16,10 @@ MAX_TEXT = 2048
 # The deepest JSON read. The json module recurses for each level, and Pyodide's stack overflows,
 # which stops the runtime, long before CPython's recursion limit does.
 MAX_NESTING = 200
-# A JSON string, or a bracket outside one
-JSON_TOKENS = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*"|[\[\]{}]')
+# A JSON string, or a bracket outside one. A string that never closes runs to the end of the text,
+# so the search never restarts inside it: restarting at each escaped quote of an unclosed tail,
+# as a truncated file has, would scan to the end each time, in time quadratic in the file's size.
+JSON_TOKENS = re.compile(r'"[^"\\]*(?:\\.[^"\\]*)*(?:"|\\?\Z)|[\[\]{}]', re.DOTALL)
 
 ATX_HEADING = re.compile(r"^ {0,3}#{1,6}(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$")
 SETEXT_UNDERLINE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")

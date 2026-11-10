@@ -71,7 +71,9 @@ const PLACEHOLDER_ORIGIN = 'https://return.invalid';
 /**
  * A path of the app to go back to: `text` if it's a path on this origin, or the base. The text is
  * resolved as the browser would, since its URL parser drops tabs and newlines (`/\t/evil.example`
- * is `//evil.example`), and kept only when it stays on the origin.
+ * is `//evil.example`), and kept only when it stays on the origin. The resolved path must not start
+ * with `//` either: dot segments collapse (`/.//evil.example` resolves to the path
+ * `//evil.example`), and the browser reads such a path as another host.
  */
 export function returnPath(text: string | null, base: string): string {
   if (text === null || !text.startsWith('/')) {
@@ -83,7 +85,7 @@ export function returnPath(text: string | null, base: string): string {
   } catch {
     return base;
   }
-  return url.origin === PLACEHOLDER_ORIGIN ? url.pathname + url.search + url.hash : base;
+  return url.origin === PLACEHOLDER_ORIGIN && !url.pathname.startsWith('//') ? url.pathname + url.search + url.hash : base;
 }
 
 /** The sign-in page's URL, under `base`, for Google, coming back to `back`. */

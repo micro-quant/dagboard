@@ -4,6 +4,8 @@ text and lines, the masking of secure env vars, and its error's chain of excepti
 test_runner.py runs them together, through the runner's entry points.
 """
 
+import json
+
 import faasd_pb2
 import runtime_pb2
 
@@ -80,6 +82,35 @@ def test_mask_secrets_masks_secure_values_plain_and_url_encoded():
 def test_mask_secrets_masks_a_secret_that_holds_another_whole():
     secure = env_vars(("SHORT", "abc", True), ("LONG", "abcdef", True))
     assert text.mask_secrets("abcdef abc", secure) == "*** ***"
+
+
+# A made-up multi-line secret shaped like a key file: a header, two body lines and a footer.
+# Its lines are plain words, so the secret scanners that check this code don't take it for a real key.
+MULTI_LINE_SECRET = "-----BEGIN TEST SECRET-----\nfirst-line-of-a-made-up-secret\nsecond-line-of-a-made-up-secret\n-----END TEST SECRET-----\n"
+
+
+def test_mask_secrets_masks_each_line_of_a_multi_line_secret():
+    secure = env_vars(("KEY", MULTI_LINE_SECRET, True))
+    lines = [text.mask_secrets(line, secure) for line in MULTI_LINE_SECRET.splitlines()]
+    assert lines == ["***", "***", "***", "***"]
+
+
+def test_mask_secrets_masks_a_multi_line_secret_as_json_and_repr_escape_it():
+    secure = env_vars(("KEY", MULTI_LINE_SECRET, True))
+    assert text.mask_secrets(f"json {json.dumps(MULTI_LINE_SECRET)} repr {MULTI_LINE_SECRET!r}", secure) == 'json "***" repr \'***\''
+
+
+def test_mask_secrets_masks_the_lines_of_a_json_key_file_but_not_its_braces():
+    key_file = '{\n  "private_key": "-----BEGIN PRIVATE KEY-----\\nMIIEvQIB\\n",\n  "client_id": "1234567890"\n}\n'
+    secure = env_vars(("KEY", key_file, True))
+    lines = [text.mask_secrets(line, secure) for line in key_file.splitlines()]
+    assert lines == ["{", "  ***", "  ***", "}"]
+    assert "MIIEvQIB" not in text.mask_secrets(repr(key_file), secure)
+
+
+def test_mask_secrets_keeps_short_lines_of_a_multi_line_secret():
+    secure = env_vars(("KEY", "ab\ncd", True))
+    assert text.mask_secrets("ab\ncd, ab, cd", secure) == "***, ab, cd"
 
 
 def test_mask_log_entries_masks_each_message():

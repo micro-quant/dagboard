@@ -33,6 +33,8 @@ export interface FileState {
   readonly size: number;
   /** The SHA-1 of the file's git blob, in a repo's branch, which the sync records with its time. */
   readonly blob?: string;
+  /** False for a drive's item that has no bytes to give, such as a Google Sheet or a shortcut, which the drive lists as a file. */
+  readonly readable?: false;
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
@@ -48,9 +50,12 @@ export interface FolderFile {
 
 /**
  * Whether the sync leaves a name alone, in the folder and the workspace alike: a hidden file, such
- * as macOS's .DS_Store, an Office lock file, or Windows' Thumbs.db and desktop.ini.
+ * as macOS's .DS_Store, an Office lock file, or Windows' Thumbs.db and desktop.ini, and a name
+ * that can't be one part of a path, with `/` or `\`, as Google Drive and git allow: the sync would
+ * read `sales 2024/25.csv` as a file in a folder `sales 2024`, and write one there beside it,
+ * and the workspace's paths refuse a backslash.
  */
-export const ignored = (name: string): boolean => name.startsWith('.') || name.startsWith('~$') || /^(thumbs\.db|desktop\.ini)$/i.test(name);
+export const ignored = (name: string): boolean => name.startsWith('.') || name.startsWith('~$') || /^(thumbs\.db|desktop\.ini)$/i.test(name) || /[/\\]/.test(name);
 
 /** The names in a folder that the sync doesn't leave alone. */
 export async function names(folder: FolderHandle): Promise<string[]> {

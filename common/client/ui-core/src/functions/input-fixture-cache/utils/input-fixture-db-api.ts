@@ -34,8 +34,11 @@ export async function loadFixture(
   const entry = await db.fixtures.get([fnId, hash]);
   if (!entry) return null;
 
-  // update timestamp to “refresh” it
-  await db.fixtures.update([fnId, hash], { timestamp: Date.now() });
+  // update timestamp to “refresh” it, where the browser lets it: a write it refuses, as when its
+  // storage is full, leaves the inputs read all the same
+  await db.fixtures
+    .update([fnId, hash], { timestamp: Date.now() })
+    .catch(() => undefined);
   return entry.values;
 }
 

@@ -7,7 +7,8 @@
 // system's scheme, as the browser's tab strip does. And Mantine's transitions, which stop
 // with the system's reduce motion. And the chosen segment and the open tab, which forced colours
 // show too, as they do a spinner's turning and a loading bar. And a focused field's border, at 3:1 in the dark scheme. And a link among a line's
-// words, which is underlined. And a long word in a dialog's title or an alert, which wraps. And the
+// words, which is underlined. And a long word in a dialog's title or an alert, which wraps. And a line
+// cut with an ellipsis, which takes its direction from its first letter. And the
 // labels drawn on the primary's fill, in the text colour that passes AA on it, a combobox's
 // highlighted option's among them.
 import { readFileSync } from 'node:fs';
@@ -22,6 +23,7 @@ import {
   Indicator,
   Loader,
   Modal,
+  NavLink,
   Notification,
   Pagination,
   Progress,
@@ -216,6 +218,39 @@ it("wraps a long word in a dialog's title and in an alert's title and message, w
     const element = document.querySelector<HTMLElement>(selector)!;
     expect(getComputedStyle(element).overflowWrap).toBe('anywhere');
   }
+});
+
+it('lays a line cut at its end out in the direction of its first letter, so an Arabic name keeps its start', async () => {
+  const name = 'تقرير المبيعات للفروع الشمالية 2024 الربع 3';
+  const rendered = await renderWithAppearance(
+    <>
+      <Text truncate data-testid="truncate">
+        {name}
+      </Text>
+      <Text truncate="end" data-testid="end">
+        {name}
+      </Text>
+      <Text truncate="start" data-testid="start">
+        {name}
+      </Text>
+      <Text data-testid="whole">{name}</Text>
+      <NavLink label={name} noWrap data-testid="nav" />
+      <NavLink label={name} data-testid="nav-wraps" />
+    </>,
+    { defaults: DEFAULTS }
+  );
+  unmount = rendered.unmount;
+  const bidi = (selector: string) =>
+    getComputedStyle(document.querySelector<HTMLElement>(selector)!).unicodeBidi;
+  expect(bidi('[data-testid="truncate"]')).toBe('plaintext');
+  expect(bidi('[data-testid="end"]')).toBe('plaintext');
+  // Cut at its start, it sets its own direction, which plaintext would undo
+  expect(bidi('[data-testid="start"]')).not.toBe('plaintext');
+  expect(bidi('[data-testid="whole"]')).not.toBe('plaintext');
+  expect(bidi('[data-testid="nav"] .mantine-NavLink-body')).toBe('plaintext');
+  expect(bidi('[data-testid="nav-wraps"] .mantine-NavLink-body')).not.toBe(
+    'plaintext'
+  );
 });
 
 it('marks the chosen segment and the open tab in forced colours, in system colours', async () => {

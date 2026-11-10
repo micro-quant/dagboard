@@ -29,10 +29,27 @@ export function toScalarType(dataType: ScalarType): ScalarTypeJson {
   }
 }
 
-// Every scalar type a brick may declare reads as one of the model's: a URL is a string, and the
-// times a bridge decodes in their own ways (numpy's datetime64, seconds since 1970, ISO 8601 text)
-// are datetimes, as their values travel as timestamps
+// The scalar types of times of day: the times a bridge decodes in their own ways (numpy's
+// datetime64, seconds since 1970, ISO 8601 text) are datetimes too, as their values travel as
+// timestamps. Slots and the values sent in them both read their types from this one list.
+const DATETIME_TYPES: ReadonlySet<string> = new Set<ScalarTypeJson>([
+  'TIMESTAMP',
+  'DATETIME',
+  'DATETIME64',
+  'EPOCH',
+  'ISO8601',
+]);
+
+/** Whether a scalar type holds times of day, which read as datetimes rather than dates. */
+export const isDatetimeType = (scalarType: string | undefined): boolean =>
+  scalarType !== undefined && DATETIME_TYPES.has(scalarType);
+
+// Every scalar type a brick may declare reads as one of the model's: a URL is a string, and every
+// time type is a datetime
 export function fromScalarType(scalarType: ScalarTypeJson): ScalarType {
+  if (isDatetimeType(scalarType)) {
+    return 'datetime';
+  }
   switch (scalarType) {
     case 'STRING':
     case 'URL':
@@ -45,12 +62,6 @@ export function fromScalarType(scalarType: ScalarTypeJson): ScalarType {
       return 'float';
     case 'DATE':
       return 'date';
-    case 'TIMESTAMP':
-    case 'DATETIME':
-    case 'DATETIME64':
-    case 'EPOCH':
-    case 'ISO8601':
-      return 'datetime';
     case 'HTML':
       return 'html';
     case 'MARKDOWN':

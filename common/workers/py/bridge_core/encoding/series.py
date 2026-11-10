@@ -99,7 +99,11 @@ def decode_ndarray(series: wtpb.Series, vt: int | None) -> numpy.ndarray | None:
         values = decode_times(series.values).tz_convert(None).to_numpy()
     else:
         values = decode_array(series.values, vt)
-    arr = numpy.array(values)
+    # The wire's ints are 64-bit. numpy's default int is the C long, 32 bits in Pyodide, where a
+    # brick's sums and products would wrap past 2^31 and differ from a 64-bit host's. A masked
+    # int is None, which keeps the array of objects it has in every host.
+    ints = array_scalar_type(series.values, vt) == tspb.ScalarType.INT and None not in values
+    arr = numpy.array(values, dtype=numpy.int64 if ints and len(values) else None)
     if (
         series.index is not None
         and series.index.ByteSize() > 0

@@ -45,7 +45,7 @@ import { accountSettings, accountSignInPage, type AccountSettings } from './vite
 import { ALIASES } from './vite/aliases.ts';
 import { artifactScan } from './vite/artifact-scan.ts';
 import { brandSplash } from './vite/brand-splash.ts';
-import { buildDefaultSources, defaultSources, defaultSourcesOn } from './vite/default-sources.ts';
+import { buildDefaultSources, defaultSources, defaultSourcesOn, fetchDefaultSources } from './vite/default-sources.ts';
 import { docs } from './vite/docs.ts';
 import { driveMode, driveSignInPage, type DriveMode } from './vite/drives.ts';
 import { entryChunks } from './vite/entry-chunks.ts';
@@ -226,4 +226,10 @@ export function appConfig({
   };
 }
 
-export default defineConfig(appConfig());
+// With the default sources on, the releases they pin are fetched first, whose archives the config reads
+export default defineConfig(async () => {
+  if (defaultSourcesOn()) {
+    await fetchDefaultSources();
+  }
+  return appConfig();
+});

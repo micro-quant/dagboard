@@ -22,6 +22,7 @@ import {
 } from '../../../core/tips/useFirstAppStore.ts';
 import { carryLayout, forgetLayout } from '../../graph/layout-storage.ts';
 import { allDashboardSearchMetadataQueryOptions } from '../../hooks/useAllDashboardSearchMetadata.ts';
+import { forgetDagboard } from '../../hooks/useDashboardDeleter.ts';
 import { useDagboardContext } from '../../providers/DagboardProvider/DagboardProvider.tsx';
 import { isOwnBrick } from '../node/function/Selection.tsx';
 import { hasDagboard, notifySaveFailure } from './save-dashboard-utils.ts';
@@ -145,6 +146,13 @@ export const useSaveDashboard = ({
     await save({ ...saved, bucket: to });
     if (!copy && saved.id === dashboardId && bucket !== to) {
       await dagboardRepository.delete({ org, bucket, id: dashboardId });
+      // Nothing of it stays cached where it was, so that Back there doesn't show it as if it were
+      // still stored, which a save there would store again
+      forgetDagboard(
+        queryClient,
+        { org, bucket, id: dashboardId },
+        bucket === scope.privateBucket
+      );
       // Its star follows it, as its layout does
       void moveFavoriteDashboard(
         { org, bucket, id: dashboardId },

@@ -45,9 +45,11 @@ function inDialogOnTop(element: HTMLElement): boolean {
   return dialogs.length === 0 || dialogs[dialogs.length - 1]!.contains(element);
 }
 
-// Shown, as the browser says, else as the styles of the element and its ancestors say, where the
-// browser can't say, as jsdom can't
-function isShown(element: HTMLElement): boolean {
+/**
+ * Shown, as the browser says, else as the styles of the element and its ancestors say, where the
+ * browser can't say, as jsdom can't
+ */
+export function isShown(element: HTMLElement): boolean {
   if (typeof element.checkVisibility === 'function') {
     return element.checkVisibility({ visibilityProperty: true });
   }

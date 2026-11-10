@@ -9,7 +9,7 @@
 //                      value of the one rule that sets it there, as firebaseHosting()'s rules give
 //                      each path, and the types that CONTENT_TYPES names
 //   <dir>/server.conf  in the server: an add_header for each, which nginx leaves out when the
-//                      map gives the empty string
+//                      map gives the empty string, on every answer but Cache-Control (always())
 // The static server (singleuser/client/release/static-server/) includes both. Its $mq_path is the
 // request's path as sent, without the query, so a route that gets index.html keeps its own
 // headers, as Firebase's do. No two rules that match a path set the same header, so the order of
@@ -30,6 +30,13 @@ const USAGE = 'Usage: npm run nginx:config --workspace @microquant/app -- --out 
 
 /** The variable the static server sets to the request's path, which the maps read. */
 const PATH_VARIABLE = '$mq_path';
+
+/**
+ * Whether nginx adds `header` to every answer, an error's too: each but Cache-Control, which goes
+ * on successes, redirects and 304s only. A 404 under a hashed folder, for a file that isn't there
+ * yet, must not be cached as immutable, or the browser would keep failing to load it once it is.
+ */
+const always = (header: string) => header !== 'Cache-Control';
 
 /** One header's map: its name, its variable, and each rule's regex and value, in the rules' order. */
 interface HeaderMap {
@@ -87,7 +94,7 @@ export function nginxConfig(reports: ReportSettings = {}, pyodide?: PyodideCdn, 
   ];
   const server = [
     '# Written by npm run nginx:config --workspace @microquant/app (build/nginx-config.ts), from vite/headers.ts',
-    ...maps.map(({ header, variable }) => `add_header ${header} ${variable} always;`),
+    ...maps.map(({ header, variable }) => `add_header ${header} ${variable}${always(header) ? ' always' : ''};`),
   ];
   return { http: `${http.join('\n')}\n`, server: `${server.join('\n')}\n` };
 }

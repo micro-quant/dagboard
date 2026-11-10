@@ -570,6 +570,24 @@ class Testing(unittest.TestCase):
             [(faasd_pb2.LogEntry.STDOUT, "key=***"), (faasd_pb2.LogEntry.STDERR, "warning: *** expires soon")],
         )
 
+    def test_compute_tmp_fn_masks_each_line_of_a_multi_line_secret_in_logs(self):
+        # given
+        key = "-----BEGIN TEST SECRET-----\nline-of-a-made-up-secret\n-----END TEST SECRET-----\n"
+        request = faasd_pb2.ComputeTmpFnRequest(
+            code=printing_code,
+            function_name="runner.test.printing",
+            inputs={"items": []},
+            with_stdouterr=True,
+            env_vars=[runtime_pb2.EnvironmentVariable(name="API_KEY", value=key, secure=True)],
+        )
+        # when
+        logs = runner.compute_tmp_fn(request).logs
+        # then
+        self.assertEqual(
+            [entry.message for entry in logs],
+            ["key=***", "***", "***", "", "warning: ***", "***", "***", " expires soon"],
+        )
+
     def test_compute_error_masks_secure_env_vars_in_logs_and_details(self):
         # given
         request = faasd_pb2.ComputeWorkerRequest(

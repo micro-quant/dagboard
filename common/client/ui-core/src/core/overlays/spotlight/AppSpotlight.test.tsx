@@ -145,6 +145,7 @@ async function renderSpotlight({
   slots = {},
   spotlightResults = 'global',
   favoriteDashboards = [],
+  failing = {},
 }: {
   path?: string;
   bricks?: FunctionsMetadataJson['items'];
@@ -152,12 +153,28 @@ async function renderSpotlight({
   slots?: ShellSlots;
   spotlightResults?: 'global' | 'contextual';
   favoriteDashboards?: string[];
+  /**
+   * The lists whose reads fail while it says so, as when the service that keeps them can't be
+   * reached: a test changes it as the service comes back.
+   */
+  failing?: { bricks?: boolean; dagboards?: boolean };
 } = {}) {
+  const unreachable = () => new Error('The service can’t be reached right now');
   const backend = fakeBackend({
-    functionCatalog: { list: async () => ({ items: bricks }) },
+    functionCatalog: {
+      list: async () => {
+        if (failing.bricks) {
+          throw unreachable();
+        }
+        return { items: bricks };
+      },
+    },
     dagboardRepository: {
-      listSummaries: async () =>
-        dagboards.map(({ name, description, tags }) => ({
+      listSummaries: async () => {
+        if (failing.dagboards) {
+          throw unreachable();
+        }
+        return dagboards.map(({ name, description, tags }) => ({
           org: 'local',
           bucket: 'mine',
           name,
@@ -168,7 +185,8 @@ async function renderSpotlight({
               ...(tags && { multiValue: { tags: { items: tags } } }),
             },
           },
-        })),
+        }));
+      },
     },
     settingsRepository: {
       getUserSettings: async () => ({
@@ -221,10 +239,12 @@ async function renderSpotlight({
     );
     await router.load();
   });
-  // Once the bricks and the settings are read
+  // Once the bricks, or their failure, and the settings are read
   await vi.waitFor(async () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    expect(queryClient.getQueryData(['functions'])).toBeDefined();
+    expect(queryClient.getQueryState(['functions'])?.status).not.toBe(
+      'pending'
+    );
     expect(queryClient.getQueryData(['user-settings'])).toBeDefined();
   });
 }
@@ -375,6 +395,46 @@ describe('the spotlight', () => {
     expect(category('links').textContent).toContain(
       'No results in this category...'
     );
+  });
+
+  it("says a list didn't load, with Try again, rather than that nothing matches, and reads it again", async () => {
+    // The reads fail at once here, where the app tries them again first
+    queryClient.setQueryDefaults(['functions'], { retry: false });
+    queryClient.setQueryDefaults(['dashboard-search-data'], { retry: false });
+    try {
+      const failing = { bricks: true, dagboards: true };
+      await renderSpotlight({ failing });
+      await openSearch();
+      await vi.waitFor(() =>
+        expect(category('dashboards').textContent).toContain("Didn't load")
+      );
+      // Link Bricks shows too, though nothing is searched, so the failure isn't hidden
+      expect(categories()).toEqual(['dashboards', 'functions', 'links']);
+      for (const name of ['dashboards', 'functions', 'links']) {
+        expect(category(name).textContent).toContain("Didn't load");
+        expect(category(name).textContent).not.toContain('No results');
+        // No count, which a list that didn't load hasn't got
+        expect(header(name)).not.toMatch(/\d+ \/ \d+/);
+      }
+
+      // The service is back
+      failing.bricks = false;
+      failing.dagboards = false;
+      await act(async () => {
+        [...category('functions').querySelectorAll('button')]
+          .find((it) => it.textContent === 'Try again')!
+          .click();
+      });
+      await vi.waitFor(() =>
+        expect(rows('functions').join(' ')).toContain('double')
+      );
+      expect(rows('dashboards').join(' ')).toContain('Prices');
+      expect(header('functions')).toMatch(/2 \/ 2/);
+      expect(category('links').textContent).not.toContain("Didn't load");
+    } finally {
+      queryClient.setQueryDefaults(['functions'], {});
+      queryClient.setQueryDefaults(['dashboard-search-data'], {});
+    }
   });
 
   it('says "No Link Bricks yet" when the user chooses Link Bricks and there are none', async () => {

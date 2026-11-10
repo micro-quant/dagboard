@@ -25,7 +25,7 @@ export interface Assistant {
   /**
    * The managed AI credits that the questions asked in `org`, as `ask` takes it, are charged to, or null when they aren't, as for an org with its own AI engine. A user who can't read
    * whether the org has one reads the credits all the same. With credits, `ask`
-   * takes the `model` to answer with, by its id on the rate card, `@microquant/contracts/rates`: one
+   * takes the `model` to answer with, by its id on the edition's rate card: one
    * that the credits' plan includes, or the plan's first without one. Default: no credits, and `ask`
    * leaves `model` out.
    */

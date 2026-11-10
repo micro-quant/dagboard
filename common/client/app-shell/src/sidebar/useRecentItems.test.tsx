@@ -12,7 +12,7 @@ import { TenantProvider } from '@microquant/ui-core/core/tenant/TenantProvider.t
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { readRecent, RECENT_KEY } from './recent.ts';
+import { forgetRecent, readRecent, RECENT_KEY, recentKey, recordOpened } from './recent.ts';
 import { useBricks, useDagboards, type Listed } from './useRecentItems.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -184,6 +184,50 @@ describe('the bricks of the libraries the scope names short', () => {
     expect(labels(listed.bricks)).toEqual(['txt.upper']);
     // The record keeps what it has, but for the brick that's gone, and so do the settings
     await settle(() => expect(settings.bricks()).toEqual(['_root.lib/brickutils/txt.upper']));
-    expect(readRecent().bricks).toEqual(['brickutils/txt.upper', '_root.lib/brickutils/txt.lower', '_root.lib/brickutils/txt.upper', '_private/double']);
+    expect(readRecent(ROOT_ORG).bricks).toEqual(['brickutils/txt.upper', '_root.lib/brickutils/txt.lower', '_root.lib/brickutils/txt.upper', '_private/double']);
+  });
+});
+
+describe('what was opened, in each org', () => {
+  const inOrg = (org: string): Scope => ({ org, rootOrg: org, privateBucket: 'home', listing: org, links });
+  const ports = (org: string, names: string[]): FakePorts => ({
+    settingsRepository: storedIn([], []).repository,
+    dagboardRepository: { listSummaries: async () => names.map((name) => summary(org, 'shared', name)) },
+    functionCatalog: { list: async () => ({ items: {} }) },
+  });
+  const recent = (listed: Listed | undefined) => listed?.recent?.map((item) => item.label);
+
+  it("keeps each org's apart, so another org's list drops none of them", async () => {
+    recordOpened('acme', 'dagboards', 'shared/Prices');
+    recordOpened('acme', 'dagboards', 'shared/Rates');
+
+    const globex = renderFavorites(inOrg('globex'), ports('globex', ['Sales']));
+    await settle(() => expect(recent(globex.dagboards)).toEqual([]));
+    recordOpened('globex', 'dagboards', 'shared/Sales');
+    await settle(() => expect(recent(globex.dagboards)).toEqual(['Sales']));
+
+    const acme = renderFavorites(inOrg('acme'), ports('acme', ['Prices', 'Rates']));
+    await settle(() => expect(recent(acme.dagboards)).toEqual(['Rates', 'Prices']));
+    expect(readRecent('globex').dagboards).toEqual(['shared/Sales']);
+  });
+
+  it("reads the record kept for every org at once until the org keeps its own", () => {
+    localStorage.setItem(RECENT_KEY, JSON.stringify({ dagboards: ['shared/Prices'], bricks: [] }));
+    expect(readRecent('acme').dagboards).toEqual(['shared/Prices']);
+    recordOpened('acme', 'dagboards', 'shared/Rates');
+    expect(JSON.parse(localStorage.getItem(recentKey('acme'))!)).toEqual({ dagboards: ['shared/Rates', 'shared/Prices'], bricks: [] });
+  });
+
+  it('forgets every org\'s record, and the one kept for all, as the user signs out', () => {
+    localStorage.setItem(RECENT_KEY, JSON.stringify({ dagboards: ['shared/Prices'], bricks: [] }));
+    recordOpened('acme', 'dagboards', 'shared/Rates');
+    recordOpened('globex', 'bricks', 'shared/fx');
+    localStorage.setItem('microquant.home', '{}');
+
+    forgetRecent();
+
+    expect(readRecent('acme')).toEqual({ dagboards: [], bricks: [] });
+    expect(readRecent('globex')).toEqual({ dagboards: [], bricks: [] });
+    expect(localStorage.getItem('microquant.home')).toBe('{}');
   });
 });

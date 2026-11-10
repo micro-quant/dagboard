@@ -2,6 +2,7 @@
 // its Save sends. A choice the user hasn't touched shows the saved one.
 import type { AiSource, AssistantCredits, AssistantKeyStatus, AssistantKeyUpdate } from '@microquant/api-core';
 import { AI_PROVIDERS, type AiProvider, type AiVendor } from '@microquant/contracts/assistant';
+import type { CreditsCard } from '@microquant/contracts/credits';
 import { planModels, type PlanModel } from '@microquant/ui-core/core/ai-assistant/credits/credits.ts';
 import { creditsModelOf, creditsUsable, type AiLinked } from './ai-linked.ts';
 
@@ -37,13 +38,15 @@ interface ShownForm {
 }
 
 /** What the form shows, for the saved status, the AI in use, the account's credits and the user's picks. */
-export function shownForm({ status, linked, credits, offersCredits, picks }: {
+export function shownForm({ status, linked, credits, offersCredits, picks, card }: {
   status: AssistantKeyStatus;
   linked: AiLinked | undefined;
   credits: AssistantCredits | null | undefined;
   /** Whether the build has AI credits: without them, the key is the one source. */
   offersCredits: boolean;
   picks: FormPicks;
+  /** The edition's rate card, whose models the credits answer with. Without it, the plan offers none. */
+  card?: CreditsCard;
 }): ShownForm {
   // Until the user picks one, the source in use, as In use says it; with none, the key, since the
   // credits can't answer then; and the saved choice only until the status of both is read
@@ -60,10 +63,10 @@ export function shownForm({ status, linked, credits, offersCredits, picks }: {
   if (!keyModels.some(({ value }) => value === keyModel)) {
     keyModels.push({ value: keyModel, label: keyModel });
   }
-  const plan = credits ? planModels(credits.plan) : [];
-  const creditsModel = credits ? creditsModelOf(credits.plan, picks.creditsModel ?? status.creditsModel) : undefined;
+  const plan = credits ? planModels(credits.plan, card) : [];
+  const creditsModel = credits ? creditsModelOf(credits.plan, picks.creditsModel ?? status.creditsModel, card) : undefined;
   const onCredits = source === 'credits';
-  const ready = onCredits ? credits != null && creditsUsable(credits) : keySet || picks.key.trim() !== '';
+  const ready = onCredits ? credits != null && creditsUsable(credits, card) : keySet || picks.key.trim() !== '';
   return { source, onCredits, vendor, provider, keyModel, keyModels, remember, keySet, plan, creditsModel, ready };
 }
 

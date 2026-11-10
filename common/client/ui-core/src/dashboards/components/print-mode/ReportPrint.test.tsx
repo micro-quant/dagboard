@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The footer of every printed page: the dagboard's title, which is "Untitled Dagboard"
-// until the dagboard is saved.
+// until the dagboard is saved, and its inputs' labels and values, each set apart so that an
+// Arabic or Hebrew one keeps its place.
 import { NEW_PAGE_ID } from '@microquant/ui-kit/core/utils/constants.ts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -59,5 +60,37 @@ describe("the printed pages' footer", () => {
 
   it('writes "Untitled Dagboard" for a dagboard not saved yet, as the rest of the app does', async () => {
     expect(await titleOf(NEW_PAGE_ID)).toBe('Untitled Dagboard');
+  });
+});
+
+describe("the printed pages' inputs", () => {
+  it('sets each Arabic label and value apart, so a value stays beside its own label', async () => {
+    const input = (label: string) => ({ type: 'inpWidget', label });
+    const value = (value: string, type = 'str') => [
+      { name: '', container: 'scalar', type, value },
+    ];
+    dagboard.state = {
+      ...dagboard.state,
+      nodesById: {
+        1: input('Region'),
+        2: input('العدد'),
+        3: input('Year'),
+      },
+      widgetValuesById: {
+        1: value('الشمال'),
+        2: value('5'),
+        3: value('2024'),
+      },
+    };
+    const rendered = await renderWithAppearance(<PrintFooter />, {
+      defaults: DEFAULTS,
+    });
+    unmount = rendered.unmount;
+    expect(
+      rendered.container.querySelector('[data-testid="report-footer-inputs"]')!
+        .textContent
+    ).toBe(
+      'Region: \u2068الشمال\u2069 · \u2068العدد\u2069: 5 · Year: 2024'
+    );
   });
 });

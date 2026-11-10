@@ -48,8 +48,9 @@ class ManualTimers implements Timers {
 const settled = () => new Promise((done) => setTimeout(done, 0));
 
 const base64url = (text: string) => btoa(text).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
-/** An ID token, as Firebase's, that expires at `expires`, in ms. */
-const idToken = (n: number, expires: number) => `${base64url('{"alg":"RS256"}')}.${base64url(JSON.stringify({ n, exp: expires / 1000 }))}.sig`;
+/** An ID token, as Firebase's, issued at `issued`, in ms, and lasting an hour or until `expires`. */
+const idToken = (n: number, issued: number, expires = issued + HOUR) =>
+  `${base64url('{"alg":"RS256"}')}.${base64url(JSON.stringify({ n, iat: issued / 1000, exp: expires / 1000 }))}.sig`;
 
 /** The app's sign-in: a session in Firebase, which the browser remembers, and its tokens. */
 class FakeAccount implements AccountSignIn {
@@ -63,6 +64,10 @@ class FakeAccount implements AccountSignIn {
   readonly issued: string[] = [];
   /** How many times the user was sent where they sign in. */
   sentToSignIn = 0;
+  /** How far Firebase's clock is ahead of the browser's, in ms, behind where it's negative. */
+  skew = 0;
+  /** How old the token Firebase kept from earlier is when the window first asks for one, in ms. */
+  keptAge = 0;
   private current?: string;
   private readonly listeners = new Set<() => void>();
   private readonly clock: () => number;
@@ -92,7 +97,7 @@ class FakeAccount implements AccountSignIn {
       return undefined;
     }
     if (force || this.current === undefined) {
-      this.current = idToken(this.issued.length + 1, this.clock() + HOUR);
+      this.current = idToken(this.issued.length + 1, this.clock() + this.skew - (force ? 0 : this.keptAge));
       this.issued.push(this.current);
     }
     return this.current;
@@ -120,9 +125,11 @@ afterEach(() => {
   opened.splice(0).forEach((drive) => drive.close());
 });
 
-function setUp({ signedIn = false, kept = false }: { signedIn?: boolean; kept?: boolean } = {}) {
+function setUp({ signedIn = false, kept = false, skew = 0, keptAge = 0 }: { signedIn?: boolean; kept?: boolean; skew?: number; keptAge?: number } = {}) {
   const timers = new ManualTimers();
   const account = new FakeAccount(() => timers.now);
+  account.skew = skew;
+  account.keptAge = keptAge;
   account.session = signedIn;
   account.remembered = signedIn;
   const given: (string | undefined)[] = [];
@@ -158,6 +165,24 @@ describe("the window's account drive", () => {
     expect(account.token).toHaveBeenLastCalledWith(true);
     expect(given).toEqual(account.issued);
     expect(account.issued).toHaveLength(2);
+    expect(timers.scheduled).toEqual([HOUR - RENEW_BEFORE_MS]);
+  });
+
+  it('renews the token on wake once its renewal is due by the clock, which a sleeping computer\'s timer missed', async () => {
+    const { drive, account, given, timers } = setUp({ signedIn: true, kept: true });
+    await drive.ready;
+    // Not due yet: nothing renews
+    await drive.wake();
+    expect(account.issued).toHaveLength(1);
+
+    // The computer sleeps for two hours: the clock moves on, and the timer, which doesn't count the sleep, doesn't fire
+    timers.now += 2 * HOUR;
+    await drive.wake();
+
+    expect(account.token).toHaveBeenLastCalledWith(true);
+    expect(account.issued).toHaveLength(2);
+    expect(given).toEqual(account.issued);
+    // The late timer was replaced by the next renewal
     expect(timers.scheduled).toEqual([HOUR - RENEW_BEFORE_MS]);
   });
 
@@ -212,9 +237,57 @@ describe("the window's account drive", () => {
     expect(account.issued).toHaveLength(2);
   });
 
-  it("reads a token's expiry, or takes an hour where it can't", () => {
+  it("renews the token five minutes before it expires where the browser's clock is hours ahead of Firebase's", async () => {
+    const { drive, account, given, timers } = setUp({ signedIn: true, kept: true, skew: -2 * HOUR });
+    await drive.ready;
+    // The token Firebase kept may be as old as its expiry says: by this clock, it has expired
+    expect(timers.scheduled).toEqual([0]);
+    await timers.advance(0);
+    expect(account.issued).toHaveLength(2);
+    expect(timers.scheduled).toEqual([HOUR - RENEW_BEFORE_MS]);
+
+    await timers.advance(HOUR - RENEW_BEFORE_MS);
+    expect(account.issued).toHaveLength(3);
+    expect(given).toEqual(account.issued);
+    expect(timers.scheduled).toEqual([HOUR - RENEW_BEFORE_MS]);
+  });
+
+  it("renews the token five minutes before it expires where the browser's clock is hours behind Firebase's", async () => {
+    const { drive, account, given, timers } = setUp({ signedIn: true, kept: true, skew: 2 * HOUR, keptAge: 40 * 60_000 });
+    await drive.ready;
+    // The token Firebase kept was issued after this clock's now, so its exp can't say how long it
+    // has left, which here is 20 minutes: it's renewed at once, fresh
+    expect(timers.scheduled).toEqual([0]);
+    await timers.advance(0);
+    expect(account.issued).toHaveLength(2);
+    expect(timers.scheduled).toEqual([HOUR - RENEW_BEFORE_MS]);
+
+    await timers.advance(HOUR - RENEW_BEFORE_MS);
+    expect(account.issued).toHaveLength(3);
+    expect(given).toEqual(account.issued);
+    expect(timers.scheduled).toEqual([HOUR - RENEW_BEFORE_MS]);
+  });
+
+  it('renews a token Firebase kept from earlier five minutes before its exp where the clocks agree', async () => {
+    const { drive, account, timers } = setUp({ signedIn: true, kept: true, keptAge: 40 * 60_000 });
+    await drive.ready;
+    expect(timers.scheduled).toEqual([20 * 60_000 - RENEW_BEFORE_MS]);
+    expect(account.issued).toHaveLength(1);
+  });
+
+  it("reads a token's expiry by the browser's clock, from its lifetime, or takes an hour where it can't", () => {
     const now = Date.parse('2026-10-24T12:00:00Z');
-    expect(expiry(idToken(1, now + 1234_000), now)).toBe(now + 1234_000);
+    // Kept from earlier, as Firebase may have: no later than its exp, nor its lifetime from now
+    expect(expiry(idToken(1, now - 1000_000, now + 1234_000), now)).toBe(now + 1234_000);
+    expect(expiry(idToken(1, now - 2 * HOUR, now - HOUR), now)).toBe(now - HOUR);
+    // Kept, and issued after now: the browser's clock is behind, so it's renewed at once
+    expect(expiry(idToken(1, now + 2 * HOUR), now)).toBe(now);
+    expect(expiry(idToken(1, now + 30_000), now)).toBe(now + HOUR);
+    // Just renewed: its lifetime from now, whatever the issuer's clock said
+    expect(expiry(idToken(1, now - 2 * HOUR, now - HOUR), now, true)).toBe(now + HOUR);
+    expect(expiry(idToken(1, now + 2 * HOUR, now + 2 * HOUR + 1234_000), now, true)).toBe(now + 1234_000);
+    // Without an iat, its exp
+    expect(expiry(`${base64url('{}')}.${base64url(JSON.stringify({ exp: (now + 1234_000) / 1000 }))}.sig`, now, true)).toBe(now + 1234_000);
     expect(expiry('not-a-jwt', now)).toBe(now + HOUR);
   });
 });

@@ -23,6 +23,7 @@ import type {
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import { cv, INFO_ICON } from '@microquant/ui-kit/core/utils/constants.ts';
 
+import { useCrashReport } from '../../core/common/crash-batch.ts';
 import { useShellSlotsIfAny } from '../../core/layouts/main-layout/ShellSlots.tsx';
 import { useWidgetRegistry } from '../../dashboards/widgets/widgetRegistry.ts';
 import {
@@ -55,6 +56,8 @@ const OutputValueVisualization = ({
 
   // ** local state ** //
   const { container, type, name } = outputNamedValue;
+  // A screen reader says that its chart couldn't be drawn, by the output's name
+  const crash = useCrashReport(name);
   // The type that picks the first visualization: the output's, or its result's when the brick
   // doesn't declare one
   const vizType = type === 'unknown' ? (resultNamedValue?.type ?? type) : type;
@@ -146,7 +149,11 @@ const OutputValueVisualization = ({
       {(resultNamedValue?.value !== undefined && resultIsSameAsCurrentOutput) ||
       LazyComp === null ? (
         <Box h="100%" mih={300} w="100%">
-          <VisualizationErrorBoundary resetKey={resetKey}>
+          <VisualizationErrorBoundary
+            resetKey={resetKey}
+            onCatch={crash.crashed}
+            onRecover={crash.recovered}
+          >
             {LazyComp ? (
               // On the surface a dagboard's widget card gives it, so that the preview looks like
               // what the user gets there

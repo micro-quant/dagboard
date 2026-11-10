@@ -1,17 +1,18 @@
 // Subscribing: the SU Subscription, bought by card on Stripe Checkout through the
-// account service, for a signed-in subscriber. It's offered only where the build offers sign-in
-// and the legal list has every document the checkout links before paying: the terms, the privacy
-// policy, and cancellation and withdrawal, which waits on counsel. Until then nothing
-// shows, and nothing is asked.
+// account service, for a signed-in subscriber. It's offered only where the build offers sign-in,
+// has billing's calls from the paid side (#paid), and the legal list has every document the
+// checkout links before paying: the terms, the privacy policy, and cancellation and withdrawal.
+// Until then nothing shows, and nothing is asked.
 // Credit packs, bought once beside a plan in use, add banked credits that expire 12 months
 // after the purchase, and sell through the same Checkout, which comes back to the same page.
 import type { AssistantCredits } from '@microquant/api-core';
-import { accountBilling, BillingError, type BillingCalls } from '@microquant/api-core/billing';
 import { managedCredits } from '@microquant/api-core/managed-ai';
+import { PAID } from '#paid';
 import { ACCOUNT, type AccountConfig } from './config.ts';
 import { accountFetch } from './service.ts';
 import type { Session } from './types.ts';
 import { LEGAL, type LegalDocument } from '../legal.ts';
+import type { BillingCalls } from '../paid-slots.ts';
 
 /** The legal documents a checkout links before paying, by their path in the list, in this order. */
 export const CHECKOUT_DOCUMENTS = ['terms', 'privacy', 'withdrawal'] as const;
@@ -25,16 +26,24 @@ export function checkoutDocuments(list: readonly LegalDocument[] = LEGAL): Legal
 /** The account service's billing, when this build offers subscribing, or null. */
 export const BILLING: { config: AccountConfig; documents: LegalDocument[] } | null = (() => {
   const documents = checkoutDocuments();
-  return ACCOUNT !== null && documents !== null ? { config: ACCOUNT, documents } : null;
+  return ACCOUNT !== null && PAID.billing !== null && documents !== null ? { config: ACCOUNT, documents } : null;
 })();
+
+/** A build's answer to a billing call where it has none of billing's calls, as the account service's while billing is off. */
+class NoBilling extends Error {}
+
+const noBilling = () => Promise.reject(new NoBilling('This build sells nothing'));
+
+/** The calls of a build with none of billing's: each one rejects as a call does while billing is off. */
+const NO_BILLING: BillingCalls = { plan: noBilling, prices: noBilling, catalogue: noBilling, checkout: noBilling, portal: noBilling };
 
 /** Billing's calls for the signed-in subscriber, on the account service, with their ID token. */
 export function billingFor(config: AccountConfig, session: Session): BillingCalls {
-  return accountBilling((path, init) => accountFetch(config, session, path, init));
+  return PAID.billing === null ? NO_BILLING : PAID.billing.calls((path, init) => accountFetch(config, session, path, init));
 }
 
-/** Whether `problem` is the account service's answer while billing is off: no billing route. */
-export const billingOff = (problem: unknown) => problem instanceof BillingError && problem.status === 404;
+/** Whether `problem` is the account service's answer while billing is off, no billing route, or a build's with no billing. */
+export const billingOff = (problem: unknown) => problem instanceof NoBilling || PAID.billing?.errorStatus(problem) === 404;
 
 /** The subscriber's managed AI credits, on the account service, with their ID token. */
 export function creditsFor(config: AccountConfig, session: Session): Promise<AssistantCredits> {

@@ -57,6 +57,7 @@ import DagboardProvider, {
   useDagboardContext,
 } from './providers/DagboardProvider/DagboardProvider.tsx';
 import { ViewOnlyContext } from './providers/ViewOnlyContext.ts';
+import { WidgetCrashStatus } from './widgets/WidgetCrashStatus.tsx';
 import { DagboardShare } from './toolbar/DagboardShare.tsx';
 import DagboardToolbar from './toolbar/DagboardToolbar.tsx';
 
@@ -179,7 +180,7 @@ export function DagboardLayout({
   // The first-app tutorial builds a dagboard in edit mode, which a phone's screen doesn't have
   const editOffered = useEditOffered();
   return (
-    <>
+    <WidgetCrashStatus>
       <DagboardTips viewOnly={viewOnly} />
       <RunStatus />
       <FirstAppTutorial viewOnly={viewOnly || !editOffered} />
@@ -201,7 +202,7 @@ export function DagboardLayout({
         </GraphSplit>
         <FunctionTab />
       </Flex>
-    </>
+    </WidgetCrashStatus>
   );
 }
 

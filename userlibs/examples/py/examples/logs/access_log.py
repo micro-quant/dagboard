@@ -105,8 +105,9 @@ def parse(lines) -> pd.DataFrame:
         'method': frame['method'],
         'path': frame['path'],
         'endpoint': frame['path'].map(endpoint),
-        'status': frame['status'].astype(int),
-        'bytes': pd.to_numeric(frame['bytes'].replace('-', '0')).astype(int),
+        # int64, not int: Pyodide's int is 32 bits, where a response of 2 GiB or more would wrap
+        'status': frame['status'].astype('int64'),
+        'bytes': pd.to_numeric(frame['bytes'].replace('-', '0')).astype('int64'),
         'latency_ms': (frame['rt'].astype(float) * 1000).round(1),
     })
     return out.sort_values('timestamp', kind='stable').reset_index(drop=True)

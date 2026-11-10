@@ -1,6 +1,6 @@
 Package: rexamples
 Title: microQuant's Example Bricks in R
-Version: 1.4.8
+Version: 1.4.11
 Description: Example bricks in R for microQuant's dagboards: R's sample data
     sets, time series (seasonal decomposition, ARIMA fits and forecasts),
     generalised linear models with their analysis of deviance, two-sample

@@ -188,7 +188,9 @@ function NoLinkBricks({
  * the workspace has none of its own, it offers that and the examples' instead of the list. Where
  * the backend has sources side by side, it lists the bricks of the source of the
  * dagboard's `bucket` and the app's libraries' only, as a dagboard may use no other source's.
- * Its first-use tips and an info icon say what it lists and what comes next.
+ * Its first-use tips and an info icon say what it lists and what comes next. While the bricks'
+ * list failed to load, with none read before, it says so, with Try again, above its offer, rather
+ * than list nothing, as if there were no bricks.
  */
 export function FunctionSelection({
   onSelect,
@@ -207,8 +209,12 @@ export function FunctionSelection({
   const { workspaceSources } = useBackend();
 
   // state
-  const { data: everyFunction, refetch: refetchAllFunctions } =
-    useAllFunctions();
+  const {
+    data: everyFunction,
+    refetch: refetchAllFunctions,
+    isError,
+  } = useAllFunctions();
+  const failed = isError && everyFunction === undefined;
   const { data: runtimes = [] } = useRuntimes(listingOrg(scope), '*', '*');
   const own = workspaceSources === undefined ? undefined : bucket;
   const allFunctions =
@@ -264,7 +270,21 @@ export function FunctionSelection({
     );
   }
   return (
-    <Flex data-tour="function-widget-form">
+    <Flex data-tour="function-widget-form" direction="column" gap="xs">
+      {failed && (
+        <Group px={24} gap="xs" wrap="nowrap" role="alert">
+          <Text size="sm">
+            {t("The bricks didn't load, so they aren't listed.")}
+          </Text>
+          <Button
+            size="xs"
+            variant="default"
+            onClick={() => void refetchAllFunctions()}
+          >
+            {t('Try again')}
+          </Button>
+        </Group>
+      )}
       <Group px={24} w="100%" gap="xs" wrap="nowrap" data-tour="brick-picker-select">
         <CustomSelect
           key={offersTaken}

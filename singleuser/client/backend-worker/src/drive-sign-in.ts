@@ -144,7 +144,7 @@ export class WindowSignIn<P extends string> {
     this.now = options.now ?? Date.now;
     this.timers = options.timers ?? { setTimeout: (run, ms) => globalThis.setTimeout(run, ms), clearTimeout: (timer) => globalThis.clearTimeout(timer as number) };
     this.focus = options.focus ?? windowEvents();
-    this.renewals = new Renewals(this.timers, (drive) => void this.renew(drive));
+    this.renewals = new Renewals(this.timers, (drive) => void this.renew(drive), this.now);
     this.events?.addEventListener('storage', this.onStorage);
     this.ready = Promise.all(this.providers.filter((drive) => this.stored.read(drive) !== undefined).map((drive) => this.renew(drive))).then(() => {});
   }
@@ -222,6 +222,14 @@ export class WindowSignIn<P extends string> {
   /** Forgets the drive's sign-in, in every tab, and the monoserver's token. */
   async signOut(drive: P): Promise<void> {
     await this.keep(drive, undefined);
+  }
+
+  /**
+   * Renews at once each sign-in whose renewal is due by the clock, as after the computer slept,
+   * whose timers didn't count the sleep. Settles once the monoserver has their tokens.
+   */
+  async wake(): Promise<void> {
+    await Promise.all(this.renewals.due().map((drive) => this.renew(drive)));
   }
 
   /** Stops renewing the tokens and following the other tabs. */

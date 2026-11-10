@@ -96,13 +96,17 @@ export function useFixtureInputs(
   setNamedValues: SetNamedValues
 ) {
   useEffect(() => {
-    clearStaleFixtures();
+    // The browser's storage may refuse these, as when it's full or blocked: the page then keeps
+    // the brick's own inputs
+    clearStaleFixtures().catch(() => undefined);
 
     if (!loadDataHash) return;
 
-    loadFixture(functionId, loadDataHash).then((loaded) => {
-      if (!loaded) return;
-      setNamedValues(withFixtureValues(inputs ?? [], loaded));
-    });
+    loadFixture(functionId, loadDataHash)
+      .then((loaded) => {
+        if (!loaded) return;
+        setNamedValues(withFixtureValues(inputs ?? [], loaded));
+      })
+      .catch(() => undefined);
   }, [functionId, loadDataHash, inputs]);
 }

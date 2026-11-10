@@ -60,6 +60,8 @@ interface FunctionData {
   types: Record<BrickKind, BrickTypes>;
 
   isLoading: boolean;
+  /** Whether their read failed, with none read before to show. */
+  failed: boolean;
 }
 
 /**
@@ -68,7 +70,12 @@ interface FunctionData {
  * user's own first, then by where they're kept and their names.
  */
 const useFunctionData = (params: BrickQuery): FunctionData => {
-  const { data: functionsMetadata, refetch, isLoading } = useAllFunctions();
+  const {
+    data: functionsMetadata,
+    refetch,
+    isLoading,
+    isError,
+  } = useAllFunctions();
   const items: BrickData[] = Object.entries(functionsMetadata?.items || {}).map(
     ([fnModule, fn]) => {
       const fnInfo = functionNameToInfo(fnModule, params.scope);
@@ -111,7 +118,14 @@ const useFunctionData = (params: BrickQuery): FunctionData => {
   }
 
   const { totals, types } = kindsOf(items);
-  return { results: filtered, refetch, totals, types, isLoading };
+  return {
+    results: filtered,
+    refetch,
+    totals,
+    types,
+    isLoading,
+    failed: isError && functionsMetadata === undefined,
+  };
 };
 
 export default useFunctionData;

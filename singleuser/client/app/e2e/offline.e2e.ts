@@ -21,7 +21,10 @@ test('once the release is installed, an offline reload opens a sample that still
 });
 
 test('a dagboard opened after the network drops, with the app open, opens', async ({ page, server }) => {
+  // Cached before the second sample opens: until the release is ready, the Service Worker leaves
+  // navigations to the network, and Firefox never shows a page it left as controlled
   await openSample(page, 'portfolio-and-pnl');
+  await waitForCached(page);
   await openSample(page, PRICES);
   await computed(page);
   await waitForCached(page);

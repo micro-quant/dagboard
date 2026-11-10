@@ -862,7 +862,10 @@ test("a git library's brick, edited in the workspace's copy of its dagboard, is 
 });
 
 // More than 2 minutes in Chromium, so the daily run alone has it
-test("a git library's brick, edited in the workspace's copy of its dagboard, is published from another context restored from the backup, which keeps the user's commits back to the repo's", { tag: '@daily' }, async ({ page, newContext, fakeHosts }, testInfo) => {
+test("a git library's brick, edited in the workspace's copy of its dagboard, is published from another context restored from the backup, which keeps the user's commits back to the repo's", { tag: '@daily' }, async ({ page, newContext, fakeHosts, browserName }, testInfo) => {
+  // Python starts in three contexts, which takes Chromium close to the three minutes a test has,
+  // and Firefox past them. WebKit's tests here have three times that already
+  test.slow(browserName !== 'webkit', 'Python starts in three contexts');
   const kept = new FakeGitHub();
   kept.token = TOKEN;
   const { other, github, before } = await editedCopy(page, newContext, fakeHosts, testInfo, kept);

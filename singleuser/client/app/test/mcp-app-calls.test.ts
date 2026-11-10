@@ -116,6 +116,10 @@ describe('what the model and the user get', () => {
     expect(ranContext(compute, { output: 'no such brick', isError: true })).toBe("dagboard.ai ran compute_dag in the user's browser, and it failed:\nno such brick");
     const long = ranContext(compute, { output: 'x'.repeat(MODEL_CONTEXT_LIMIT + 12), isError: false });
     expect(long.endsWith(`${'x'.repeat(10)}\n… (12 more characters cut)`)).toBe(true);
+    // the cut keeps whole characters: an emoji across the limit goes, rather than half of it
+    const emoji = ranContext(compute, { output: `${'x'.repeat(MODEL_CONTEXT_LIMIT - 1)}📈 rising`, isError: false });
+    expect(emoji).toContain(`${'x'.repeat(10)}\n… (9 more characters cut)`);
+    expect(emoji).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
     expect(declinedContext(call('save_dagboard'))).toBe("The user declined save_dagboard, so dagboard.ai didn't run it.");
 
     expect(followUp(compute, 'ran')).toBe('dagboard.ai ran “Compute a dagboard”.');

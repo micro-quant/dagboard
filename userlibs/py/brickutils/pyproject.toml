@@ -9,7 +9,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "microquant-brickutils"
-version = "1.4.8"
+version = "1.4.11"
 description = "microQuant's utility bricks: casts, dataframe cells, timeseries and dates."
 readme = "README.md"
 # The Pythons requirements.txt's pins install on

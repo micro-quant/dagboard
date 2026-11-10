@@ -12,6 +12,7 @@
 import json
 import pathlib
 import sys
+import time
 
 import pytest
 
@@ -172,6 +173,33 @@ def test_refuses(filename, data, message):
     with pytest.raises(AnalysisError) as raised:
         analyze(filename, data)
     assert message in str(raised.value)
+
+
+def test_a_notebook_cut_off_inside_a_string_is_refused_at_once():
+    # A printed dict in a saved output puts an escaped quote every few bytes, so a file cut off
+    # inside it has an unclosed string with hundreds of thousands of them
+    printed = json.dumps({f"k{i}": i for i in range(100_000)})
+    data = nb({"source": "print(d)", "outputs": [{"output_type": "stream", "name": "stdout", "text": [printed]}]})
+    cut = data[: data.index(b"k99990")]
+    started = time.monotonic()
+    with pytest.raises(AnalysisError) as raised:
+        analyze("cut.ipynb", cut)
+    assert "cut.ipynb isn't a notebook: it isn't JSON" in str(raised.value)
+    assert time.monotonic() - started < 5
+
+
+@pytest.mark.parametrize(
+    "content, deep",
+    [
+        ('{"x": ' + "[" * (notebook.MAX_NESTING + 1) + '"cut \\" off', True),
+        ('{"x": "cut \\" off ' + "[" * (notebook.MAX_NESTING + 1), False),
+        ('{"x": "ends in a backslash \\', False),
+        ('{"x": "a \\"[\\" quote", "y": ' + "[" * (notebook.MAX_NESTING - 1) + "]" * (notebook.MAX_NESTING - 1) + "}", False),
+        ('{"x": "a \\"[\\" quote", "y": ' + "[" * notebook.MAX_NESTING, True),
+    ],
+)
+def test_nesting_counts_brackets_outside_strings_alone(content, deep):
+    assert notebook.nests_too_deep(content) is deep
 
 
 def test_a_file_of_20_mb_is_read():

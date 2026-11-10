@@ -855,6 +855,98 @@
         ],
         "removed": []
       }
+    },
+    {
+      "version": "1.4.9",
+      "previous": "1.4.8",
+      "bricks": {
+        "added": [],
+        "changed": [
+          "examples/logs.error_rate",
+          "examples/logs.status_codes",
+          "examples/performance.aggregate_returns",
+          "examples/performance.cumulative_returns",
+          "examples/performance.distribution",
+          "examples/performance.drawdown",
+          "examples/performance.monthly_return_matrix",
+          "examples/performance.pct_change",
+          "examples/performance.rolling_beta",
+          "examples/performance.rolling_sharpe",
+          "examples/performance.rolling_sortino",
+          "examples/performance.rolling_volatility",
+          "examples/performance.volatility_matched_returns",
+          "examples/regression.lasso_path"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "version": "1.4.10",
+      "previous": "1.4.9",
+      "bricks": {
+        "added": [],
+        "changed": [
+          "examples/apis.carbon_intensity.intensity_ts",
+          "examples/apis.coingecko.close_ts",
+          "examples/apis.coingecko.markets",
+          "examples/apis.ecb.exchange_rates_ts",
+          "examples/apis.ecb.series_ts",
+          "examples/apis.eurostat.dataset_ts",
+          "examples/apis.fred.search",
+          "examples/apis.fred.series_ts",
+          "examples/apis.github.releases",
+          "examples/apis.github.repos",
+          "examples/apis.global_temp.monthly_ts",
+          "examples/apis.imf.indicator_ts",
+          "examples/apis.imf.indicators",
+          "examples/apis.openmeteo.daily_ts",
+          "examples/apis.openmeteo.hourly_ts",
+          "examples/apis.openmeteo.places",
+          "examples/apis.restcountries.countries",
+          "examples/apis.usgs.earthquakes",
+          "examples/apis.wikipedia.pageviews_ts",
+          "examples/apis.wikipedia.top_articles",
+          "examples/apis.worldbank.countries",
+          "examples/apis.worldbank.indicator_ts",
+          "examples/apis.worldbank.indicators",
+          "examples/apis.worldbank.panel",
+          "examples/db.bigquery.call_procedure",
+          "examples/db.bigquery.list_tables",
+          "examples/db.bigquery.query",
+          "examples/db.bigquery.read_table",
+          "examples/db.bigquery.read_view",
+          "examples/db.snowflake.call_procedure",
+          "examples/db.snowflake.list_tables",
+          "examples/db.snowflake.query",
+          "examples/db.snowflake.read_table",
+          "examples/db.snowflake.read_view",
+          "examples/files.read_table",
+          "examples/files.read_url_table",
+          "examples/logs.endpoints",
+          "examples/logs.error_rate",
+          "examples/logs.lines",
+          "examples/logs.status_codes",
+          "examples/weather.anomalies",
+          "examples/weather.daily",
+          "examples/weather.hourly",
+          "examples/weather.on_day"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "version": "1.4.11",
+      "previous": "1.4.10",
+      "bricks": {
+        "added": [],
+        "changed": [
+          "examples/logs.endpoints",
+          "examples/logs.error_rate",
+          "examples/logs.lines",
+          "examples/logs.status_codes"
+        ],
+        "removed": []
+      }
     }
   ]
 }

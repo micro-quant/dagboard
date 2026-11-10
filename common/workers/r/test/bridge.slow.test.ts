@@ -826,6 +826,13 @@ describe('running a brick', () => {
     expect(await output('handle <- function() unname(Sys.getenv(c("API_KEY", "REGION")))\n')).toEqual({ series: { values: { strings: { items: ['', ''] } } } });
   });
 
+  it('masks each line of a multi-line secret, and the secret as print() escapes it', async () => {
+    const key = '-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0B\n-----END PRIVATE KEY-----\n';
+    const code = 'handle <- function() {\n  key <- Sys.getenv("API_KEY")\n  cat(key)\n  print(key)\n  cat("ab\\ncd\\n")\n  1\n}\n';
+    const response = await compute(code, {}, { envVars: [{ name: 'API_KEY', value: key, secure: true }, { name: 'SHORT', value: 'ab\ncd', secure: true }], withStdouterr: true });
+    expect(response.logs?.map((l) => l.message)).toEqual(['***', '***', '***', '[1] "***"', 'ab', 'cd']);
+  });
+
   it('logs what a terminal shows of a redrawn line, such as a progress bar\'s', async () => {
     const code = 'handle <- function() {\n  pb <- txtProgressBar(min = 0, max = 3, style = 3)\n  for (i in 1:3) setTxtProgressBar(pb, i)\n  close(pb)\n  cat("a\\r\\nx\\ry\\n")\n  message("m\\rn\\nk")\n  1\n}\n';
     const response = await compute(code);

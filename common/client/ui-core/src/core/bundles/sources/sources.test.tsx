@@ -1180,7 +1180,8 @@ describe('Update', () => {
     focusFromKeyboard(trust);
     await click(trust);
     expect(blurred()).toBe(1);
-    expect(document.activeElement).toBe(document.body);
+    // Meanwhile the focus waits on the dialog, inside its focus trap
+    expect(document.activeElement).toBe(trust.closest('[role="dialog"]'));
 
     await act(async () => fail());
     await settle();

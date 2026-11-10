@@ -116,7 +116,9 @@ function log(entries: unknown[], at: string, withheld: Withheld[]): unknown[] {
     }
     const lines = entry.message.split('\n');
     let message = lines.slice(0, LOG_LINES).join('\n');
-    message = message.length > LOG_CHARS ? message.slice(0, LOG_CHARS) : message;
+    // cut between whole characters: the first half of an emoji's UTF-16 pair alone isn't Unicode
+    // text, and the AI vendor's API refuses a request that holds one
+    message = message.length > LOG_CHARS ? message.slice(0, LOG_CHARS).replace(/[\uD800-\uDBFF]$/u, '') : message;
     return message === entry.message ? entry : { ...entry, message: `${message} …` };
   });
 }

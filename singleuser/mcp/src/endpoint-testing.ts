@@ -197,7 +197,7 @@ export function endpointCases(open: OpenEndpoint): void {
       expect(page!.text).toContain('<script type="module" src="https://app.example/releases/mcp-app/app.js"></script>');
       expect(page!.text).toContain('<link rel="stylesheet" href="https://app.example/releases/mcp-app/app.css" />');
       expect(page!._meta).toEqual({
-        ui: { csp: { resourceDomains: ['https://app.example'], connectDomains: ['https://app.example', 'https://api.github.com'] } },
+        ui: { csp: { resourceDomains: ['https://app.example'], connectDomains: ['https://app.example', 'https://cdn.jsdelivr.net', 'https://api.github.com'] } },
         // What it is, for ChatGPT's model
         'openai/widgetDescription': WIDGET_DESCRIPTION,
       });
@@ -207,7 +207,7 @@ export function endpointCases(open: OpenEndpoint): void {
       const { contents } = (await endpoint().result('resources/read', { uri: APP_RESOURCE_URI })) as { contents: Record<string, unknown>[] };
       expect(contents[0]!.text).toContain('src="https://dagboard.ai/mcp-app/app.js"');
       expect(contents[0]!._meta).toEqual({
-        ui: { csp: { resourceDomains: ['https://dagboard.ai'], connectDomains: ['https://dagboard.ai'] } }, 'openai/widgetDescription': WIDGET_DESCRIPTION,
+        ui: { csp: { resourceDomains: ['https://dagboard.ai'], connectDomains: ['https://dagboard.ai', 'https://cdn.jsdelivr.net'] } }, 'openai/widgetDescription': WIDGET_DESCRIPTION,
       });
     });
   });

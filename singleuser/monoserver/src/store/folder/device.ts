@@ -21,6 +21,12 @@ export interface FolderChoice {
   drive?: DriveFolderRef<StorageDrive>;
   /** Or a branch of a repo on a git host, which the driver opens for each sync and commits to. */
   repo?: StorageRepo;
+  /**
+   * For a folder in the subscriber's account: the account it's in, by its user id, as the token the
+   * window gave says. Two accounts give a folder of the same name the same id, so the id alone can't
+   * tell one account's folder from another's.
+   */
+  account?: string;
   /** When it was chosen, in RFC 3339, which tells one choice from the next. */
   chosen: string;
   /** When it last synced, in RFC 3339. */
@@ -75,7 +81,7 @@ export interface KeptPath {
 }
 
 /** The fields of a folder's choice that its syncs, and the user's switch for its history, change. */
-type FolderUpdate = Partial<Pick<FolderChoice, 'lastSync' | 'conflicts' | 'skipped' | 'missing' | 'upgrade' | 'history' | 'review' | 'undo'>>;
+type FolderUpdate = Partial<Pick<FolderChoice, 'account' | 'lastSync' | 'conflicts' | 'skipped' | 'missing' | 'upgrade' | 'history' | 'review' | 'undo'>>;
 
 /** A file as the last sync left it, the same in the folder and in the working copy. */
 export interface SyncedFile {

@@ -250,7 +250,14 @@ export function SaveCopyDialog({
   return (
     <Modal
       opened
-      onClose={onCancel}
+      // Once sent, the copy can't be called back, and it opens the copy when it ends, so the dialog
+      // stays until then, where a failure shows: Cancel and every other way out wait for it
+      onClose={() => {
+        if (!busy) onCancel();
+      }}
+      closeOnEscape={!busy}
+      closeOnClickOutside={!busy}
+      closeButtonProps={{ disabled: busy }}
       title={
         fixed === undefined
           ? t('Save a copy of {name}', { name: id })

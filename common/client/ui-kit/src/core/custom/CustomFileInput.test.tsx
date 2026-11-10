@@ -168,3 +168,152 @@ describe("a File input's Download", () => {
     expect(file.type).toBe('application/vnd.apache.parquet');
   });
 });
+
+/** Picks a CSV file in a File input whose reads fail with `failure`, and what the input then shows. */
+async function pickedUnreadable(failure: DOMException) {
+  const read = vi
+    .spyOn(FileReader.prototype, 'readAsArrayBuffer')
+    .mockImplementation(function (this: FileReader) {
+      Object.defineProperty(this, 'error', { value: failure });
+      setTimeout(() => this.dispatchEvent(new ProgressEvent('error')));
+    });
+  const onChange = vi.fn();
+  const container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  act(() =>
+    root!.render(
+      <MantineProvider>
+        <MantineEmotionProvider>
+          <CustomFileInput label="Positions" value={null} onChange={onChange} />
+        </MantineEmotionProvider>
+      </MantineProvider>
+    )
+  );
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  const file = new File(['a,b\n1,2\n'], 'positions.csv', { type: 'text/csv' });
+  Object.defineProperty(input, 'files', { value: [file], configurable: true });
+  await act(async () => {
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  });
+  read.mockRestore();
+  return { container, onChange };
+}
+
+describe('a File input whose file cannot be read', () => {
+  it('says so under the field, and keeps the value it had', async () => {
+    const { container, onChange } = await pickedUnreadable(
+      new DOMException('The file could not be read.', 'NotReadableError')
+    );
+
+    expect(onChange).not.toHaveBeenCalled();
+    const error = container.querySelector('.mantine-FileInput-error');
+    expect(error?.textContent).toBe(
+      "Couldn't read positions.csv: The file could not be read."
+    );
+  });
+});
+
+/**
+ * A File input holding `value`, whose reads of each file wait until the test lets them finish, in
+ * any order: `pick` picks a file, `finish` ends its read, and `onChange` gets what the field hands on.
+ */
+function slowReads(value: Any | null) {
+  const pending = new Map<string, FileReader>();
+  const read = vi
+    .spyOn(FileReader.prototype, 'readAsArrayBuffer')
+    .mockImplementation(function (this: FileReader, blob: Blob) {
+      pending.set((blob as File).name, this);
+    });
+  const onChange = vi.fn();
+  const container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+  const render = (value: Any | null) =>
+    act(() =>
+      root!.render(
+        <MantineProvider>
+          <MantineEmotionProvider>
+            <CustomFileInput label="Positions" value={value} onChange={onChange} />
+          </MantineEmotionProvider>
+        </MantineProvider>
+      )
+    );
+  render(value);
+  const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+  return {
+    container,
+    onChange,
+    render,
+    restore: () => read.mockRestore(),
+    pick: (name: string, text: string) => {
+      const file = new File([text], name, { type: 'text/csv' });
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      act(() => {
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    },
+    finish: async (name: string, text: string) => {
+      const reader = pending.get(name)!;
+      Object.defineProperty(reader, 'result', {
+        value: new TextEncoder().encode(text).buffer,
+      });
+      await act(async () => {
+        reader.dispatchEvent(new ProgressEvent('load'));
+      });
+    },
+    fail: async (name: string) => {
+      const reader = pending.get(name)!;
+      Object.defineProperty(reader, 'error', {
+        value: new DOMException('The file could not be read.', 'NotReadableError'),
+      });
+      await act(async () => {
+        reader.dispatchEvent(new ProgressEvent('error'));
+      });
+    },
+  };
+}
+
+describe('a File input whose files take a while to read', () => {
+  it('holds the file picked last, though an earlier pick finishes reading after it', async () => {
+    const field = slowReads(null);
+    field.pick('large.csv', 'a,b\n1,2\n');
+    field.pick('small.csv', 'c\n3\n');
+    await field.finish('small.csv', 'c\n3\n');
+    await field.finish('large.csv', 'a,b\n1,2\n');
+    field.restore();
+
+    expect(field.onChange).toHaveBeenCalledTimes(1);
+    expect(field.onChange).toHaveBeenCalledWith({
+      typeRef: 'text/csv',
+      value: btoa('c\n3\n'),
+    });
+  });
+
+  it('stays clear once cleared while a picked file is still being read', async () => {
+    const held: Any = { typeRef: 'text/csv', value: btoa('x\n1\n') };
+    const field = slowReads(held);
+    field.pick('large.csv', 'a,b\n1,2\n');
+    act(() =>
+      field.container
+        .querySelector<HTMLButtonElement>('[aria-label="Clear file"]')!
+        .click()
+    );
+    await field.finish('large.csv', 'a,b\n1,2\n');
+    field.restore();
+
+    expect(field.onChange.mock.calls).toEqual([[null]]);
+  });
+
+  it("doesn't say an earlier pick couldn't be read once a later one is in the field", async () => {
+    const field = slowReads(null);
+    field.pick('moved.csv', 'a\n');
+    field.pick('small.csv', 'c\n3\n');
+    await field.finish('small.csv', 'c\n3\n');
+    await field.fail('moved.csv');
+    field.restore();
+
+    expect(field.container.querySelector('.mantine-FileInput-error')).toBeNull();
+  });
+});

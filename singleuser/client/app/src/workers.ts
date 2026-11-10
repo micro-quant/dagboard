@@ -16,6 +16,8 @@
 // runs no R brick loads no webR file. webR needs cross-origin isolation, which an AI client's frame
 // lacks, so R bricks don't run there. A host starts from the assets the monoserver's pool names,
 // which may be an earlier release's folder under pyodide/ or webr/, for a workspace pinned to it.
+// Both run on WebAssembly, so a browser that runs none, as in Safari's Lockdown Mode, gets no host:
+// each call fails with what's missing, and the window says so once (webassembly-notice.tsx).
 import { refOfRoute } from '@microquant/contracts/names';
 import type { SpawnOptions, WindowWorker } from '@microquant/contracts/runtime-worker';
 import { PRESTART, PYODIDE_LOADED, type Prestart } from '@microquant/pyodide-host/assets';
@@ -27,6 +29,7 @@ import MONOSERVER_WORKER from './monoserver.worker.ts?worker&url';
 import { pyodideAssets, pyodideFolders } from './pyodide-assets.ts';
 import { framedHosts } from './pyodide-frame.ts';
 import PYODIDE_WORKER from './pyodide.worker.ts?worker&url';
+import { NO_WEBASSEMBLY, showWebAssemblyNotice } from './webassembly-notice.tsx';
 import { webrAssets, webrFolders } from './webr-assets.ts';
 import WEBR_WORKER from './webr.worker.ts?worker&url';
 
@@ -35,6 +38,19 @@ export const PYODIDE_RUNTIME = '_root.lib/pyodide';
 
 /** webR's R runtime, as the monoserver names it (`_root.lib/r`), for which it asks for webR hosts. */
 export const R_RUNTIME = '_root.lib/r';
+
+/**
+ * Whether this browser runs WebAssembly, which Pyodide and webR are built on. Safari's Lockdown
+ * Mode, and some browsers' strictest security settings, turn it off.
+ */
+export const runsWebAssembly = (): boolean => typeof globalThis.WebAssembly === 'object' && globalThis.WebAssembly !== null;
+
+// No host can start without WebAssembly, so none does: the pool's call fails with what's
+// missing, rather than with the ReferenceError of each host that tried, and the window says so
+function noWebAssembly(): never {
+  showWebAssemblyNotice().catch((err: unknown) => console.warn('[webassembly] showing the notice:', err));
+  throw new Error(NO_WEBASSEMBLY);
+}
 
 /** Whether the Pyodide hosts run in the frame: everywhere but in `vite dev`. The monoserver's worker interrupts them as it says. */
 const FRAMED = !import.meta.env.DEV;
@@ -119,7 +135,7 @@ let prestarted: WindowWorker | undefined;
  * monoserver's pool first asks for one, which then gets it. `assets` must be the pool's.
  */
 export function prestartPyodide(assets: string): void {
-  if (prestarted === undefined) {
+  if (prestarted === undefined && runsWebAssembly()) {
     prestarted = startPyodideHost();
     prestarted.postMessage({ kind: PRESTART, assets } satisfies Prestart, []);
   }
@@ -142,6 +158,9 @@ export const runsBricks = (path: string): boolean =>
 /** Starts a runtime worker for each runtime, as backend-worker's connectWorker takes them. */
 export const RUNTIMES = {
   [PYODIDE_RUNTIME]: ({ assets }: SpawnOptions = {}): WindowWorker => {
+    if (!runsWebAssembly()) {
+      noWebAssembly();
+    }
     // The prestarted host started from the app's own assets
     if (assets !== undefined && assets !== pyodideAssets(appBaseUrl())) {
       return startPyodideHost(assets);
@@ -150,5 +169,5 @@ export const RUNTIMES = {
     prestarted = undefined;
     return worker;
   },
-  [R_RUNTIME]: ({ assets }: SpawnOptions = {}): WindowWorker => startWebRHost(assets),
+  [R_RUNTIME]: ({ assets }: SpawnOptions = {}): WindowWorker => (runsWebAssembly() ? startWebRHost(assets) : noWebAssembly()),
 };

@@ -39,9 +39,15 @@ describe('the renewals of a sign-in', () => {
     renewals.later('a', 200);
     renewals.later('b', 300);
     expect([...pending.values()].map(({ ms }) => ms)).toEqual([200, 300]);
-    pending.forEach(({ run }) => run());
+    // A timer that ran is gone, as the browser's are
+    pending.forEach(({ run }, id) => {
+      pending.delete(id);
+      run();
+    });
     expect(renewed).toEqual(['a', 'b']);
+    renewals.later('a', 100);
     renewals.later('a', undefined);
+    renewals.later('b', 300);
     expect(pending.size).toBe(1);
     renewals.stop();
     expect(pending.size).toBe(0);

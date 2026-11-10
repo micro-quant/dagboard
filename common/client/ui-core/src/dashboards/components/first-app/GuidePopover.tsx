@@ -2,7 +2,8 @@
 // A tooltip whose control is in a dialog, such as the brick picker, shows beside the dialog where
 // there's room, and else over it, covering as little of its fields as it can, and while a dialog is
 // open, a control outside it doesn't count as on screen. A tooltip is a dialog that doesn't take
-// the focus, whose buttons Tab goes round once it has it.
+// the focus, whose buttons Tab goes round once it has it, and one that can come in from its
+// control, as the offer beside the +, is next after that control in the Tab order.
 import { Group, Paper, Portal, Stack, Text } from '@mantine/core';
 import { useId, useRef, type CSSProperties, type ReactNode } from 'react';
 
@@ -21,6 +22,7 @@ import {
   usePlacement,
 } from '../../../core/tips/useTipPlacement.ts';
 import { Ring } from './Ring.tsx';
+import { SaidOnce } from './SaidOnce.tsx';
 import { useOptionRect } from './useOptionRect.ts';
 import { usePopoverFocus } from './usePopoverFocus.ts';
 
@@ -59,6 +61,16 @@ interface GuidePopoverProps {
   actions: ReactNode;
   /** What Escape does in a popover with no anchor, such as closing it */
   onEscape?: () => void;
+  /**
+   * What a live region says once as it shows, for a popover that shows unasked and doesn't take
+   * the focus, as the offer
+   */
+  said?: string;
+  /**
+   * Whether Tab from its anchor goes into it, as if it came next after the anchor in the page, so
+   * the keyboard reaches a popover that shows unasked without the focus being moved for the user
+   */
+  fromAnchor?: boolean;
 }
 
 /**
@@ -77,6 +89,8 @@ export function GuidePopover({
   extra,
   actions,
   onEscape,
+  said,
+  fromAnchor = false,
 }: GuidePopoverProps) {
   // ** global state ** //
   const rect = useAnchorRect(anchor ?? '');
@@ -95,7 +109,8 @@ export function GuidePopover({
   const { onClickCapture, onFocusCapture, onKeyDown } = usePopoverFocus(
     popover,
     anchor,
-    onEscape
+    onEscape,
+    fromAnchor
   );
 
   // ** local vars ** //
@@ -110,6 +125,7 @@ export function GuidePopover({
   }
   return (
     <Portal>
+      {said && <SaidOnce text={said} />}
       {anchor !== undefined && rect && (
         <Ring of="anchor" rect={rect} gap={4} zIndex={zIndex} />
       )}

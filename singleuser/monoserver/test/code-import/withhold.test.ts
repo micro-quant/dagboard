@@ -71,6 +71,12 @@ describe('a result for the AI vendor', () => {
     expect(withheld).toEqual([{ at: 'logs', rows: 25 }]);
   });
 
+  it('cuts a long log entry between whole characters, never half of an emoji', () => {
+    const message = `${'x'.repeat(999)}${'🟩'.repeat(10)}`;
+    const { logs } = cut({ functionId: 'f', logs: [{ type: 'STDOUT', message }] }) as { logs: { message: string }[] };
+    expect(logs[0]!.message).toBe(`${'x'.repeat(999)} …`);
+  });
+
   it('leaves a short result as it was, with nothing withheld', () => {
     const answer = { outputs: { items: [{ value: { series: { values: { doubles: { items: range(10) } } } } }] }, logs: [{ message: 'ok' }] };
     expect(withhold(JSON.stringify(answer))).toBe(JSON.stringify(answer));

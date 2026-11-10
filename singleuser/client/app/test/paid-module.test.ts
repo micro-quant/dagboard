@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { PAID } from '../src/paid.ts';
 import { appConfig } from '../vite.config.ts';
 import { paidAlias, paidModule } from '../vite/paid.ts';
 
@@ -43,5 +44,9 @@ describe('the paid module', () => {
   it('is what the config names', () => {
     expect(paidAliases(appConfig({ paid: '/elsewhere/paid.ts' })).map(({ replacement }) => replacement)).toEqual(['/elsewhere/paid.ts']);
     expect(paidAliases(appConfig({ paid: null }))).toEqual([]);
+  });
+
+  it("gives the free build every tier by invitation, no marketplace, no plan's model for AI credits, no plan's title, no invite request and no billing", () => {
+    expect(PAID).toEqual({ offers: {}, marketplaces: [], rateCard: { models: [] }, planTitles: {}, interest: null, billing: null });
   });
 });

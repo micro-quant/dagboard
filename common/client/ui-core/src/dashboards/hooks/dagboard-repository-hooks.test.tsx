@@ -413,6 +413,50 @@ describe('useDashboardDeleter', () => {
     expect(queryClient.getQueryData(SNAPSHOT_KEY)).toBeUndefined();
   });
 
+  it('drops what was kept beside it, and where a workspace dagboard came from, so one saved later under its name reads its own', async () => {
+    const beside = ['dashboard-preview', 'library-note', 'needed-libraries'];
+    const own = { ...REF, bucket: SCOPE.privateBucket };
+    for (const ref of [REF, own]) {
+      for (const kind of beside) {
+        queryClient.setQueryData([kind, ref.org, ref.bucket, ref.id], 'kept');
+      }
+    }
+    queryClient.setQueryData(['dagboard-source', REF.id], { changed: ['x'] });
+    const result = renderHook(() => useDashboardDeleter(), {
+      delete: vi.fn().mockResolvedValue(undefined),
+    });
+    const remove = (ref: typeof REF) =>
+      act(async () => {
+        await result.current.mutateAsync({
+          org: ref.org,
+          bucket: ref.bucket,
+          dashboardId: ref.id,
+        });
+      });
+
+    // A source's dagboard of the same name leaves the workspace one's source
+    await remove(REF);
+    for (const kind of beside) {
+      expect(
+        queryClient.getQueryData([kind, REF.org, REF.bucket, REF.id])
+      ).toBeUndefined();
+      expect(
+        queryClient.getQueryData([kind, own.org, own.bucket, own.id])
+      ).toBe('kept');
+    }
+    expect(queryClient.getQueryData(['dagboard-source', REF.id])).toBeDefined();
+
+    await remove(own);
+    for (const kind of beside) {
+      expect(
+        queryClient.getQueryData([kind, own.org, own.bucket, own.id])
+      ).toBeUndefined();
+    }
+    expect(
+      queryClient.getQueryData(['dagboard-source', REF.id])
+    ).toBeUndefined();
+  });
+
   it("forgets the dagboard's graph layout, and only its own", async () => {
     const layout = JSON.stringify({ 1: { position: { x: 5000, y: 5000 } } });
     const other = { ...REF, bucket: 'mine' };

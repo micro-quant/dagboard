@@ -1,6 +1,5 @@
-import { Button, Group, Text, VisuallyHidden } from '@mantine/core';
+import { Button, Group, Text } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
-import { useEffect, useState } from 'react';
 
 import {
   useHasAssistant,
@@ -16,10 +15,7 @@ import {
 import { useFirstAppStore } from '../../../core/tips/useFirstAppStore.ts';
 import { newFunctionPage } from '../../../functions/utils/fn-utils.ts';
 import { GuidePopover } from './GuidePopover.tsx';
-
-// How long after the end shows its live region says it: a screen reader says what changes in a
-// live region that's already there, not what a new one holds as it comes
-const SAY_AFTER_MS = 250;
+import { SaidOnce } from './SaidOnce.tsx';
 
 /**
  * The end, once the app is saved: what to make next. A live region says it, since it takes the
@@ -90,19 +86,5 @@ export function FirstAppEnd() {
         }
       />
     </>
-  );
-}
-
-/** A polite live region that says `text` once it's there */
-function SaidOnce({ text }: { text: string }) {
-  const [said, setSaid] = useState('');
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSaid(text), SAY_AFTER_MS);
-    return () => window.clearTimeout(timer);
-  }, [text]);
-  return (
-    <VisuallyHidden role="status" aria-live="polite">
-      {said}
-    </VisuallyHidden>
   );
 }

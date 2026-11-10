@@ -12,7 +12,7 @@ from typing import Any
 import type_system_pb2 as tspb
 import wire_types_pb2 as wtpb
 
-from bridge_core.encoding.errors import CannotConvertObject
+from bridge_core.encoding.errors import CannotConvertObject, preview
 from bridge_core.encoding.scalar_types import (
     infer_array_type,
     is_missing,
@@ -139,7 +139,7 @@ def multimap_values_type(obj: Any, values: list[Any], value_type: int | None = N
         # As a list of mixed types fails, instead of sending no value
         what = "only None" if len(nulls) == len(values) else "values of mixed types"
         raise CannotConvertObject(
-            f"a dict of {what}, which has no one type to send: {obj}"
+            f"a dict of {what}, which has no one type to send: {preview(obj)}"
         )
     if (
         st != tspb.ScalarType.FLOAT
@@ -150,7 +150,7 @@ def multimap_values_type(obj: Any, values: list[Any], value_type: int | None = N
         # date goes with no value, which reads back as missing (named_values)
         raise CannotConvertObject(
             f"a dict of {tspb.ScalarType.Name(st).lower()} values with None or NaN among them, which only a dict of "
-            f"floats can hold: {obj}"
+            f"floats can hold: {preview(obj)}"
         )
     return st
 

@@ -710,8 +710,13 @@ test("in edit mode a widget shows it can move on hover and keyboard focus, the g
 
   // With reduced motion, it's dropped where it lands at once
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await item.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-  const again = (await item.boundingBox())!;
+  // Its box comes from the same call that scrolls it into view: WebKit's boundingBox() can find
+  // no box for it here, just after the drop and the media change, though it's in view
+  const again = await item.evaluate((element) => {
+    element.scrollIntoView({ block: 'center' });
+    const { x, y } = element.getBoundingClientRect();
+    return { x, y };
+  });
   await page.mouse.move(again.x + 80, again.y + 24);
   await page.mouse.down();
   await page.mouse.move(again.x + 120, again.y - 23, { steps: 4 });

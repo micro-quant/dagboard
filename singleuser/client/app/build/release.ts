@@ -64,7 +64,7 @@ import { siteConfig } from '../../../site/vite.config.ts';
 import { isSitePath } from '../../../site/vite/pages.ts';
 import { appConfig } from '../vite.config.ts';
 import { failOnHits, nameCount, scanFolder, scanTerms, variableCount } from '../vite/artifact-scan.ts';
-import { defaultSourcesLibraries, defaultSourcesOn, readDefaultSources } from '../vite/default-sources.ts';
+import { defaultSourcesLibraries, defaultSourcesOn, fetchDefaultSources, readDefaultSources } from '../vite/default-sources.ts';
 import { PYODIDE_ASSETS, PYODIDE_PATH } from '../vite/pyodide-assets.ts';
 import { WEBR_ASSETS } from '../vite/webr-assets.ts';
 import { MANIFEST as WEBR_MANIFEST } from '@microquant/webr-host/plan';
@@ -185,6 +185,10 @@ export async function buildRelease({
     const served = made ?? assets;
     const pinned = pyodide === undefined ? undefined : pinnedFiles(pyodide, external);
     const path = await pyodidePath(served);
+    // The releases the default sources pin, whose archives the libraries' list and the config read
+    if (defaultSources) {
+      await fetchDefaultSources();
+    }
     // The files of the libraries the default sources hold, which their archives stand in for
     const archived = fromArchives(served, defaultSources ? defaultSourcesLibraries() : []);
     const pyodideInstallFile = pyodideInstall(served);

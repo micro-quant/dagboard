@@ -1,5 +1,5 @@
 import type { AssistantCredits } from '@microquant/api-core';
-import type { RateCard } from '@microquant/contracts/rates';
+import type { CreditsCard } from '@microquant/contracts/credits';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -11,21 +11,17 @@ import {
   TYPICAL_QUESTION,
 } from './credits.ts';
 
-const CARD: RateCard = {
+const CARD: CreditsCard = {
   models: [
     {
       id: 'big',
       title: 'Big',
-      provider: 'vertex',
-      model: 'big-1',
       credits_per_million: { input: 500, cache_read: 50, cache_write: 500, output: 2500 },
       plans: ['enterprise'],
     },
     {
       id: 'small',
       title: 'Small',
-      provider: 'openai',
-      model: 'small-1',
       credits_per_million: { input: 100, cache_read: 10, cache_write: 100, output: 400 },
       plans: ['pro', 'enterprise'],
     },
@@ -59,8 +55,8 @@ describe('planModels', () => {
     expect(planModels('free', CARD)).toEqual([]);
   });
 
-  it('prices from the rate card that the app ships by default', () => {
-    expect(planModels('pro').length).toBeGreaterThan(0);
+  it('offers no model without a rate card', () => {
+    expect(planModels('pro')).toEqual([]);
   });
 });
 

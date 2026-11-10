@@ -2,11 +2,13 @@
 // (account-fakes.ts): its API, with the top folder as the app's folder, names as they are, the
 // plan's refusals of a write with the service's message, which skip the file, and a token it
 // refuses or a service out of reach, which stop a sync; the account only where the build offers
-// accounts; and a folder there under the folder's driver, which a second browser syncs back.
+// accounts; and a folder there under the folder's driver, which a second browser syncs back, and
+// which another account signed in on the same browser syncs as a first sync.
 
 import { STORAGE_ROOT } from '@microquant/contracts/account-storage';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { accountOfToken } from '../../src/store/drive/account.ts';
 import { DriveError, Drives, type DriveApi } from '../../src/store/drive/index.ts';
 import { DAGBOARD, dagboardUsing, searchMetadata, type Workspace } from '../bundles/fixtures.ts';
 import { FakeAccountStorage } from './account-fakes.ts';
@@ -32,6 +34,10 @@ async function rejection(promise: Promise<unknown>): Promise<RpcError> {
   expect(err).toBeInstanceOf(RpcError);
   return err as RpcError;
 }
+
+// A Firebase ID token's shape, for the subscriber `sub`: only its claims are read
+const idToken = (sub: string, issued = 1) =>
+  ['e30', btoa(JSON.stringify({ sub, iat: issued })).replaceAll('=', ''), 'signature'].join('.');
 
 const save = (ws: Workspace, id: string, tabName: string) =>
   ws.store.save({ type: DAGBOARD, id, object: { ...dagboardUsing(), tabs: [{ name: tabName }] }, searchMetadata: searchMetadata(id) });
@@ -171,5 +177,75 @@ describe("a folder in the account, under the folder's driver", () => {
     expect(storage.usage()).toMatchObject({ dagboards: 1, maxDagboards: 1 });
     expect(await a.driver.status()).toMatchObject({ skipped: 0 });
     expect(await a.driver.sync()).toMatchObject({ skipped: [], conflicts: [] });
+  });
+});
+
+describe('another account signed in on the same browser', () => {
+  // The service names a folder by its parent and name, so a folder of the same name has the same id
+  // in both accounts: each fake numbers its items alike
+  let alice: FakeAccountStorage;
+  let bob: FakeAccountStorage;
+  let current: FakeAccountStorage;
+  let shared: Drives;
+  const signIn = (who: FakeAccountStorage, token: string) => {
+    who.token = token;
+    current = who;
+    shared.setToken('dagboard', token);
+  };
+  beforeEach(() => {
+    alice = new FakeAccountStorage({ clock: clock.ms });
+    bob = new FakeAccountStorage({ clock: clock.ms });
+    shared = new Drives({ fetch: (url, init) => current.fetch(url, init), account: alice.service });
+    signIn(alice, idToken('alice'));
+  });
+
+  it("reads the subscriber of an ID token, and none of a token that isn't a JWT", () => {
+    expect(accountOfToken(idToken('alice'))).toBe('alice');
+    expect(accountOfToken('id-token-1')).toBeUndefined();
+    expect(accountOfToken('a.b.c')).toBeUndefined();
+  });
+
+  it("syncs its folder of the same name as a first sync, which writes nothing before the user's word", async () => {
+    bob.token = idToken('bob');
+    const bobs = tab(device(), clock, { drives: bob.drives() });
+    await save(bobs, 'B1', 'bob');
+    const bobFolder = bob.folder('workspace');
+    await bobs.useDrive(bobFolder.ref);
+    const a = tab(device(), clock, { drives: shared });
+    await save(a, 'A1', 'alice');
+    const aliceFolder = alice.folder('workspace');
+    expect(aliceFolder.ref).toEqual(bobFolder.ref);
+    await a.useDrive(aliceFolder.ref);
+    clock.tick();
+    await save(a, 'A2', 'alice again');
+    clock.tick();
+
+    signIn(bob, idToken('bob'));
+    const report = await a.driver.sync();
+
+    expect(report?.review).toMatchObject({ deleted: [], replaced: [], first: { another: true } });
+    expect(report).toMatchObject({ written: [], removed: [], imported: [], deleted: [] });
+    expect(bobFolder.paths().filter((path) => path.startsWith('dagboards/'))).toEqual(['dagboards/B1.dgb']);
+    expect((await a.store.list(DAGBOARD)).map(({ id }) => id).sort()).toEqual(['A1', 'A2']);
+    const status = await a.driver.status();
+    expect(status).toMatchObject({ location: 'folder', folder: 'workspace', drive: 'dagboard' });
+    expect(status).not.toHaveProperty('lastSync');
+  });
+
+  it('syncs as before once the same subscriber signs in again, with a new token', async () => {
+    const a = tab(device(), clock, { drives: shared });
+    await save(a, 'A1', 'alice');
+    const folder = alice.folder('workspace');
+    await a.useDrive(folder.ref);
+    clock.tick();
+    await save(a, 'A2', 'alice again');
+    clock.tick();
+
+    shared.setToken('dagboard', undefined);
+    signIn(alice, idToken('alice', 2));
+    const report = await a.driver.sync();
+
+    expect(report).toMatchObject({ written: expect.arrayContaining(['dagboards/A2.dgb']) });
+    expect(report?.review).toBeUndefined();
   });
 });

@@ -10,6 +10,7 @@
 
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
+import { IDBFactory } from 'fake-indexeddb';
 import { create, fromBinary, fromJson, toBinary } from '@bufbuild/protobuf';
 import { EXPORT_BUNDLE } from '@microquant/contracts/bundles';
 import { SOURCES_APPLY_ENVIRONMENT, type DefaultSourcePin } from '@microquant/contracts/sources';
@@ -17,7 +18,7 @@ import { Client, CONNECT, serve, type Endpoint } from '@microquant/contracts/rpc
 import { START_RUNTIME_WORKER, startRuntimeWorkers, WORKER_COMPUTE, type StartRuntimeWorker, type WindowWorker } from '@microquant/contracts/runtime-worker';
 import { ComputeWorkerRequestSchema, FunctionResponseSchema } from '@microquant/contracts/shared/faasd';
 import { ValueMapSchema } from '@microquant/contracts/shared/wire_types';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { unzip, zip } from '../src/bundles/files.ts';
 import { peekRepo } from '../src/bundles/repo.ts';
 import type { Scope } from '../src/listen.ts';
@@ -31,9 +32,14 @@ const shapes = JSON.parse(readFileSync(new URL('./registry/shapes.json', import.
 const LIBRARIES = { [`${ASSETS}libraries/index.json`]: ['shapes'], [`${ASSETS}libraries/shapes.json`]: shapes };
 
 const open: (() => void)[] = [];
+// Each test's monoserver keeps its workspace, such as the release it pins, in a browser of its own
+beforeEach(() => {
+  vi.stubGlobal('indexedDB', new IDBFactory());
+});
 afterEach(() => {
   open.splice(0).forEach((close) => close());
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 // A runtime worker in the window that answers Start and runs every library brick, giving 6,

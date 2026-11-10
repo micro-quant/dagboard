@@ -6,9 +6,9 @@
 // account's storage is one more drive (account.ts), whose token is the subscriber's ID token.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import { DRIVE_NAMES, type DriveFolderRef, type StorageDrive } from '@microquant/contracts/storage';
+import { ACCOUNT_DRIVE, DRIVE_NAMES, type DriveFolderRef, type StorageDrive } from '@microquant/contracts/storage';
 import type { FolderHandle } from '../folder/handles.ts';
-import { AccountDrive } from './account.ts';
+import { AccountDrive, accountOfToken } from './account.ts';
 import type { DriveApi, DriveSession, Fetch } from './api.ts';
 import { Dropbox, type DropboxRoots } from './dropbox.ts';
 import { driveFolder } from './folder.ts';
@@ -65,6 +65,15 @@ export class Drives {
   /** Whether the monoserver holds a token for the drive that it didn't refuse. */
   signedIn(provider: StorageDrive): boolean {
     return this.tokens.has(provider);
+  }
+
+  /**
+   * The subscriber whose ID token the monoserver holds for the account's storage, by its user id,
+   * or undefined where it holds none, or one it can't read.
+   */
+  account(): string | undefined {
+    const token = this.tokens.get(ACCOUNT_DRIVE);
+    return token === undefined ? undefined : accountOfToken(token);
   }
 
   /** Holds `token` for the drive, or forgets the drive's with undefined, and tells the listeners. */

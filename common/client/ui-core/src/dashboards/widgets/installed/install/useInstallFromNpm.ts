@@ -1,8 +1,10 @@
 // Install from npm's state and actions: the source picked, the package typed, and Install. With
 // a backend that checks a package first, Install keeps what the checks found, and the checked
 // package's own Install installs that file. Picking another source or typing another package
-// drops what was checked. Once a package is installed, it says so and empties the field.
-import { useState } from 'react';
+// drops what was checked, and a check still under way then, whose answer would come for a package
+// no longer in the form. Once a package is installed, it says so and empties the field, unless the
+// user typed another meanwhile.
+import { useRef, useState } from 'react';
 import type { CheckedPackage, ListedPackageSource } from '@microquant/api-core';
 import {
   parsePackageSpec,
@@ -43,15 +45,26 @@ export function useInstallFromNpm({
   const [checked, setChecked] = useState<CheckedPackage>();
   const [failed, setFailed] = useState<string>();
   const [done, setDone] = useState<string>();
+  // The form's package and source as the user last set them, counted: a check or an install takes
+  // seconds, and the field and the source stay open meanwhile, so an answer asked before the latest
+  // change is for a package or source the form no longer shows
+  const edits = useRef(0);
+  const unchangedSince = (asked: number) => asked === edits.current;
 
-  const installed = (name: string, version: string) => {
+  const installed = (
+    name: string,
+    version: string,
+    source: ListedPackageSource,
+    asked: number
+  ) => {
     setDone(
       t('Installed {name} {version} from {source}.', {
         name,
         version,
-        source: installedFromName(from!, kinds),
+        source: installedFromName(source, kinds),
       })
     );
+    if (!unchangedSince(asked)) return;
     setSpec('');
     setChecked(undefined);
   };
@@ -59,6 +72,8 @@ export function useInstallFromNpm({
     setFailed(undefined);
     setDone(undefined);
     setChecked(undefined);
+    const asked = ++edits.current;
+    const source = from!;
     let request: PackageSpec;
     try {
       request = parsePackageSpec(spec);
@@ -68,17 +83,22 @@ export function useInstallFromNpm({
     }
     try {
       if (checks) {
-        setChecked(await check({ url: from!.url, ...request }));
+        const found = await check({ url: source.url, ...request });
+        if (unchangedSince(asked)) setChecked(found);
         return;
       }
-      const { record } = await install({ url: from!.url, ...request });
+      const { record } = await install({ url: source.url, ...request });
       // From a source of the edition's own, by the name asked for, which may stand for several
       // packages installed together
       installed(
-        from!.kind !== 'npm' ? request.name : record.name,
-        record.version
+        source.kind !== 'npm' ? request.name : record.name,
+        record.version,
+        source,
+        asked
       );
     } catch (error) {
+      // A check that failed for a package no longer in the form says nothing about the one there
+      if (checks && !unchangedSince(asked)) return;
       setFailed(await rejectionMessage(error));
     }
   };
@@ -89,9 +109,11 @@ export function useInstallFromNpm({
     sha256,
   }: CheckedPackage['pin']) => {
     setFailed(undefined);
+    const asked = edits.current;
+    const source = from!;
     try {
-      await install({ url: from!.url, name, version, sha256 });
-      installed(name, version);
+      await install({ url: source.url, name, version, sha256 });
+      installed(name, version, source, asked);
     } catch (error) {
       setFailed(await rejectionMessage(error));
     }
@@ -107,11 +129,13 @@ export function useInstallFromNpm({
     checking,
     /** Picks the source at `url`, dropping what was checked. */
     pick: (url: string | null) => {
+      edits.current += 1;
       setPicked(url ?? undefined);
       setChecked(undefined);
     },
     /** Changes the package typed, dropping what was checked. */
     typeSpec: (value: string) => {
+      edits.current += 1;
       setSpec(value);
       setChecked(undefined);
     },

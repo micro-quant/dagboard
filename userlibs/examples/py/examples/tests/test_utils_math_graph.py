@@ -386,6 +386,14 @@ class TestMonthByYear(EncodableMixin, unittest.TestCase):
         self.assertEqual(out.loc[(1958, 'average'), 'Mar'], 315.71)
 
 
+def copy_on_write():
+    '''Copy-on-write for the block: pandas 3 always has it and deprecates the option that turns it
+    on, which pandas 4 removes, so the option is set only on older pandas.'''
+    if int(pd.__version__.split('.')[0]) >= 3:
+        return contextlib.nullcontext()
+    return pd.option_context('mode.copy_on_write', True)
+
+
 class TestFillNaWithDefaults(unittest.TestCase):
     def frame(self):
         return pd.DataFrame({
@@ -404,7 +412,7 @@ class TestFillNaWithDefaults(unittest.TestCase):
 
     def test_fills_under_copy_on_write(self):
         # copy-on-write is the default in pandas 3, where an in-place fillna on df[col] does nothing
-        with pd.option_context('mode.copy_on_write', True):
+        with copy_on_write():
             self.check(fill_na_with_defaults(self.frame()))
 
     def test_with_complete_multiindex(self):
@@ -412,7 +420,7 @@ class TestFillNaWithDefaults(unittest.TestCase):
             'sector': ['Tech', 'Tech', 'Energy'], 'industry': ['Software', 'Hardware', 'Oil'],
             'symbol': ['MSFT', 'AAPL', 'XOM'], 'name': ['Microsoft', 'Apple', 'Exxon'],
         }).set_index(['sector', 'industry', 'symbol'])
-        with pd.option_context('mode.copy_on_write', True):
+        with copy_on_write():
             out = fill_na_with_defaults(complete_multiindex(df))
         self.assertEqual(len(out), 2 * 3 * 3)
         self.assertFalse(out['name'].isna().any())

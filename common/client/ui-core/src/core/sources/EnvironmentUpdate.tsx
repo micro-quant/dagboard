@@ -309,7 +309,14 @@ function EnvironmentUpdate({
   return (
     <Modal
       opened
-      onClose={close}
+      // Once sent, the update can't be called back, so the dialog stays until it ends, where a
+      // failure shows: Cancel and every other way out wait for it
+      onClose={() => {
+        if (!applying) close();
+      }}
+      closeOnEscape={!applying}
+      closeOnClickOutside={!applying}
+      closeButtonProps={{ disabled: applying }}
       title={t('Update the Python environment to {release}', { release })}
       size="lg"
     >

@@ -6,6 +6,7 @@ import type {
   ScalarType,
   ScalarTypeMap,
 } from '../../../../dashboards/types/LatestWidgetConfig.ts';
+import { isDatetimeType } from '../../../../dashboards/utils/converters/scalar-type-converter.ts';
 import { numberToTimestamp, timestampToNumber } from '../../date-utils.ts';
 import { EPOCH, maskNulls, NAN, toWireFloat } from '../dimensions-converter.ts';
 
@@ -71,8 +72,7 @@ export function toWireArrayJson(column: TypedValues): ArrayJson {
 export const timestampDates = (items: string[] | null | undefined): Date[] =>
   (items ?? []).map((ts) => new Date(timestampToNumber(ts)));
 
-// The type of a series' timestamps: datetime where the series is declared to hold times, else date
+// The type of a series' timestamps: datetime where the series is declared to hold times, of any of
+// the time types its slot reads as datetimes, else date
 export const timestampsType = (dataType: DataTypeJson | undefined): 'date' | 'datetime' =>
-  ['TIMESTAMP', 'DATETIME', 'DATETIME64'].includes(dataType?.series?.values ?? '')
-    ? 'datetime'
-    : 'date';
+  isDatetimeType(dataType?.series?.values) ? 'datetime' : 'date';

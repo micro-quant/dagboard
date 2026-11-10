@@ -8,7 +8,7 @@
 // after each answer.
 //
 // The browser's side is the monoserver's ManagedEngine and backend-worker; the service, which
-// isn't in this repo's open-source part, computes what a call cost from the rate card (rates.ts'
+// isn't in this repo's open-source part, computes what a call cost from its rate card (credits.ts'
 // microcredits()). The window gives the monoserver the token and the service's origin as the
 // metadata of the keyed calls (KEYED_METHODS), in place of the user's key, and only while it has no
 // key: a call with the user's own key goes to the vendor and is never charged.
@@ -49,7 +49,7 @@ export interface ManagedTool {
 
 /** POST /v1/ai/reply's body. */
 export interface ManagedReplyRequest {
-  /** The model, by its id on the rate card (plans/rates.json). Without it, the plan's first answers. */
+  /** The model, by its id on the rate card. Without it, the plan's first answers. */
   model?: string;
   /** The system prompt: the AI instructions. It may be empty. */
   instructions: string;
@@ -60,7 +60,7 @@ export interface ManagedReplyRequest {
   messages: ManagedMessage[];
 }
 
-/** The tokens of one call, by the rate card's kinds (rates.ts' TOKEN_KINDS). */
+/** The tokens of one call, by the rate card's kinds (credits.ts' TOKEN_KINDS). */
 export interface ManagedUsage {
   input: number;
   cacheRead: number;

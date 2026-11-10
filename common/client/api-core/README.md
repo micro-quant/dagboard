@@ -82,17 +82,10 @@ It keeps each dagboard's picture too, for the home's cards: an SVG of its first 
   - `useBrowser()` keeps the workspace in the browser only, and leaves the folder its files;
   - `upgradeFolder()` upgrades a folder whose status says `upgrade` to the workspace's repo layout, after copying its old files to its `conflicts/` folder, and syncs it.
 
-## Billing
-
-`@microquant/api-core/billing` has billing's calls and what they answer, for both editions: it isn't a port of `Backend`, since it reaches a hosted service rather than the edition's backend.
-- `accountBilling(send)` calls the single-user account service's billing routes for the signed-in subscriber: `plan`, `prices`, `checkout(price)` and `portal`.
-  The caller's `send` adds its sign-in; studio's Billing page reaches the same paths of the billing service through the API gateway, for an org.
-- `checkout` and `portal` answer only Stripe's own pages, on `checkout.stripe.com` and `billing.stripe.com` (`isStripePage`), and a refusal rejects with a `BillingError` that has its status and reason.
-- `BillingPlan` is a plan as the backend's GetPlan answers it in JSON, and `planStatus` what a page shows of it: its name, its state, when it renews or ends, whether Stripe's billing portal manages it, and whether a subscription can be bought.
-  `offerText` shows a price, such as €9.00 a month, before tax, which Stripe's page adds.
+## Managed AI credits
 
 `@microquant/api-core/managed-ai` reads a subscriber's managed AI credits, which the single-user assistant is charged to, from the account service's `GET /v1/ai/credits` ([the contract](../../contracts/src/managed-ai.ts)).
-- `managedCredits(send)` answers them as the assistant port's `AssistantCredits`, in credits rather than the ledger's millionths (`assistantCredits`); the caller's `send` adds its sign-in, as with billing.
+- `managedCredits(send)` answers them as the assistant port's `AssistantCredits`, in credits rather than the ledger's millionths (`assistantCredits`); the caller's `send` adds its sign-in.
 - A refusal, or an answer that isn't credits, rejects with `UNAVAILABLE`, as the gateway's error `Response`, with the service's words where it gave some.
 
 ## Types

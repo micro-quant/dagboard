@@ -1,12 +1,16 @@
 name: release
 
-# Releases the app to Firebase Hosting when a person runs it: Actions → release → Run workflow. It
-# builds the release as the app's README says ("Hosting it", singleuser/client/app/README.md) and
-# deploys it, with no stored key.
+# Releases the app to Firebase Hosting on each push to main, and when a person runs it: Actions →
+# release → Run workflow. It builds the release as the app's README says ("Hosting it",
+# singleuser/client/app/README.md) and deploys it, with no stored key.
 #
-# - What it releases: a commit in main, the head by default. People merge aimain into main, and that
-#   merge is the release gate. A run started from any other branch does nothing, and any commit that
+# - What it releases: a commit in main, the pushed one or, by hand, the head by default. People
+#   merge aimain into main, and that merge is the release gate: production gets nothing until a
+#   person merges into main. A run started from any other branch does nothing, and any commit that
 #   isn't in main is refused, so no unmerged branch reaches production.
+# - A push's run: the live channel, with subscribers' sign-in only when the prod environment's
+#   variable RELEASE_ACCOUNTS is on. With no app/ release yet, it's the first release, which a run
+#   by hand must ask for with first.
 # - Its settings: the job runs in the GitHub environment prod, which should allow only main and have
 #   required reviewers, and which holds the variables and secrets the deploy and the build read. A
 #   reviewer approves each run before it starts. Until FIREBASE_PROJECT, GCP_WIF_PROVIDER and
@@ -30,6 +34,8 @@ name: release
 # - Source maps go to Sentry only, from build:release with SENTRY_AUTH_TOKEN, from their folder
 #   beside dist/, which is never uploaded to Hosting.
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       ref:
@@ -74,8 +80,9 @@ jobs:
       id-token: write
     env:
       GH_TOKEN: ${{ github.token }}
-      CHANNEL: ${{ inputs.channel }}
+      CHANNEL: ${{ inputs.channel || 'live' }}
       FIRST: ${{ inputs.first }}
+      EVENT: ${{ github.event_name }}
       FIREBASE_PROJECT: ${{ vars.FIREBASE_PROJECT }}
       FIREBASE_SITE: ${{ vars.FIREBASE_SITE || vars.FIREBASE_PROJECT }}
       # Node's default heap on the runner, about 2 GB, is too small for the app's builds with the
@@ -93,11 +100,14 @@ jobs:
       PYODIDE_SOURCE: ${{ vars.PYODIDE_SOURCE }}
       PYODIDE_FALLBACK_URL: ${{ vars.PYODIDE_FALLBACK_URL }}
       APP_GITLAB_CLIENT_ID: ${{ vars.APP_GITLAB_CLIENT_ID }}
-      APP_FIREBASE_API_KEY: ${{ inputs.accounts && vars.APP_FIREBASE_API_KEY || '' }}
-      APP_FIREBASE_PROJECT_ID: ${{ inputs.accounts && vars.APP_FIREBASE_PROJECT_ID || '' }}
-      APP_ACCOUNT_SERVICE: ${{ inputs.accounts && vars.APP_ACCOUNT_SERVICE || '' }}
-      APP_GITHUB_CLIENT_ID: ${{ inputs.accounts && vars.APP_GITHUB_CLIENT_ID || '' }}
-      APP_GITHUB_APP: ${{ inputs.accounts && vars.APP_GITHUB_APP || '' }}
+      APP_FIREBASE_API_KEY: ${{ (inputs.accounts || github.event_name == 'push' && vars.RELEASE_ACCOUNTS == 'on') && vars.APP_FIREBASE_API_KEY || '' }}
+      APP_FIREBASE_PROJECT_ID: ${{ (inputs.accounts || github.event_name == 'push' && vars.RELEASE_ACCOUNTS == 'on') && vars.APP_FIREBASE_PROJECT_ID || '' }}
+      APP_ACCOUNT_SERVICE: ${{ (inputs.accounts || github.event_name == 'push' && vars.RELEASE_ACCOUNTS == 'on') && vars.APP_ACCOUNT_SERVICE || '' }}
+      APP_GITHUB_CLIENT_ID: ${{ (inputs.accounts || github.event_name == 'push' && vars.RELEASE_ACCOUNTS == 'on') && vars.APP_GITHUB_CLIENT_ID || '' }}
+      APP_GITHUB_APP: ${{ (inputs.accounts || github.event_name == 'push' && vars.RELEASE_ACCOUNTS == 'on') && vars.APP_GITHUB_APP || '' }}
+      # Reads the releases default-sources.json pins, with APP_DEFAULT_SOURCES=on, while the
+      # libraries' repos are private
+      DEFAULT_SOURCES_TOKEN: ${{ secrets.DEFAULT_SOURCES_TOKEN }}
     steps:
       # Every later step runs only once the deploy's settings are there
       - id: settings
@@ -149,7 +159,8 @@ jobs:
           tag=$(gh release list --limit 200 --json tagName,createdAt,isDraft \
             --jq '[.[] | select((.tagName | startswith("app/")) and (.isDraft | not))] | sort_by(.createdAt) | last | .tagName // empty')
           if [ -z "$tag" ]; then
-            if [ "$FIRST" != true ]; then
+            # A push has no inputs: with no app/ release, it's the first release
+            if [ "$FIRST" != true ] && [ "$EVENT" != push ]; then
               echo "::error::No app/ release holds the release deployed now. Run with first only for the first release from this workflow."
               exit 1
             fi
@@ -282,7 +293,7 @@ jobs:
       # again (Re-run failed jobs rebuilds the same commit), or the next run builds on the release
       # before, and drops an environment release only this one added.
       - name: Publish the release deployed now
-        if: steps.settings.outputs.ready == 'true' && inputs.channel == 'live'
+        if: steps.settings.outputs.ready == 'true' && (inputs.channel || 'live') == 'live'
         env:
           TAG: ${{ steps.build.outputs.tag }}
           BUILD: ${{ steps.build.outputs.build }}

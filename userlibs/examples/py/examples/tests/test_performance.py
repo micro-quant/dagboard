@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 import examples.performance.returns_math as retmath
+from examples.utils import frequency
 from examples.performance.aggregate_returns import handle as aggregate_returns
 from examples.performance.cumulative_returns import handle as cumulative_returns
 from examples.performance.distribution import handle as distribution
@@ -152,11 +153,23 @@ class TestAggregateReturns(WorkerShapedTest):
         for old, new in (('M', 'ME'), ('Q', 'QE'), ('A', 'YE'), ('Y', 'YE'), ('2M', '2ME')):
             pd.testing.assert_series_equal(aggregate_returns(self.returns, freq=old), aggregate_returns(self.returns, freq=new))
 
+    def test_lowercase_aliases(self):
+        # pandas 3 deprecates them and pandas 4 refuses them, so the brick reads them itself
+        for typed, current in (('3d', '3D'), ('w', 'W'), ('2w-mon', '2W-MON'), ('b', 'B')):
+            with warnings.catch_warnings():
+                warnings.simplefilter('error')
+                got = aggregate_returns(self.returns, freq=typed)
+            pd.testing.assert_series_equal(got, aggregate_returns(self.returns, freq=current))
+
     def test_frequency_alias(self):
         cases = {'M': 'ME', 'Q-DEC': 'QE-DEC', 'A-JUN': 'YE-JUN', '3H': '3h', 'BM': 'BME',
-                 'ME': 'ME', 'W-MON': 'W-MON', 'MS': 'MS', '3D': '3D', 'min': 'min'}
+                 'ME': 'ME', 'W-MON': 'W-MON', 'MS': 'MS', '3D': '3D', 'min': 'min',
+                 '3d': '3D', 'w': 'W', 'w-mon': 'W-MON', 'W-mon': 'W-MON', 'b': 'B', 'c': 'C',
+                 '5MIN': '5min', '15Min': '15Min', '100ms': '100ms', 'US': 'us', 'Ns': 'ns',
+                 '1d2h': '1D2h', ' 1h ': '1h', 'QE-DEC': 'QE-DEC'}
         for old, new in cases.items():
-            self.assertEqual(retmath.frequency_alias(old), new, old)
+            self.assertEqual(frequency.alias(old), new, old)
+        self.assertIsNone(frequency.alias(None))
 
 
 class TestCumulativeReturns(WorkerShapedTest):

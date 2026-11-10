@@ -2,18 +2,18 @@
 import type { ReactNode } from 'react';
 import { Anchor, Box } from '@mantine/core';
 import type { AssistantCredits } from '@microquant/api-core';
-import { PLANS } from '@microquant/contracts/plans';
 import { t } from '@microquant/model/core/i18n/locale';
 import { creditsText } from '@microquant/ui-core/core/ai-assistant/credits/credits.ts';
+import { useShellSlotsIfAny } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { creditsUsable } from './ai-linked.ts';
 import { Source } from './Source.tsx';
 
-/** "Pro", the plan's title, or its id. */
-const planTitle = (plan: string) => PLANS.plans.find(({ id }) => id === plan)?.title ?? plan;
-
 /** The credits' card: the plan and the balance, or what they need, with a way to the account. */
 export function CreditsSource({ credits, checked, onAccount }: { credits: AssistantCredits | null | undefined; checked: boolean; onAccount: () => void }) {
-  const usable = credits != null && creditsUsable(credits);
+  const { rateCard, planTitles = {} } = useShellSlotsIfAny();
+  // "Pro", the plan's title as the edition names it, or its id
+  const planTitle = (plan: string) => (Object.hasOwn(planTitles, plan) ? planTitles[plan]! : plan);
+  const usable = credits != null && creditsUsable(credits, rateCard);
   const account = (label: string) => (
     <Anchor component="button" type="button" size="sm" onClick={onAccount}>
       {label}

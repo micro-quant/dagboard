@@ -8,6 +8,7 @@ import {
   type ComponentType,
   type ReactNode,
 } from 'react';
+import type { CreditsCard } from '@microquant/contracts/credits';
 import type { BrandMark } from '@microquant/ui-kit/core/common/common-loaders/brand-loader.ts';
 import type { Monaco } from '@monaco-editor/react';
 
@@ -158,6 +159,14 @@ export interface ShellSlots {
    * an edition where each user has their own.
    */
   assistantCreditsOwner?: CreditsOwner;
+  /**
+   * The rate card of managed AI credits: the models each plan offers, which the assistant's model
+   * picker and Settings → AI list, with what they cost. The card is the paid side's, so an edition
+   * whose build has it supplies it. Without it, no plan offers a model.
+   */
+  rateCard?: CreditsCard;
+  /** The plans' titles, by plan id, such as `Pro` for `pro`, as Settings → AI says them. Without it, or for a plan it doesn't name, the plan's id. */
+  planTitles?: Readonly<Record<string, string>>;
   /**
    * Whether the app offers its own assistant: the header's button, Explain this dagboard in the
    * menu, and the tip that offers it. Without it, it does. An edition shown in an AI client's frame,

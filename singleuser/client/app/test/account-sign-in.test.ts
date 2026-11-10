@@ -74,7 +74,8 @@ describe('the sign-in page', () => {
 
   it('goes back only to a path of the app', async () => {
     const away = ['https://evil.example/', '//evil.example/', '/\\evil.example', 'javascript:alert(1)', ''];
-    for (const back of [...away, '/\t/evil.example', '/\n/evil.example', '/\r/evil.example', ' //evil.example']) {
+    const dotSegments = ['/.//evil.example/', '/a/..//evil.example', '/%2e//evil.example', '/%2E%2E//evil.example', '/./\\evil.example', '/.\\/evil.example'];
+    for (const back of [...away, ...dotSegments, '/\t/evil.example', '/\n/evil.example', '/\r/evil.example', ' //evil.example']) {
       const auth = redirect(async () => ({ email: 'ada@example.com' }));
       const { it: at, went } = page(`?provider=google&return=${encodeURIComponent(back)}`);
       await runSignIn(auth, at);

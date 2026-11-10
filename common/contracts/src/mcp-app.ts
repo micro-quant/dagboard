@@ -218,6 +218,13 @@ export const APP_STYLES = 'mcp-app/app.css';
 /** The element the entry renders the app in. */
 export const APP_ROOT_ID = 'root';
 
+/**
+ * jsDelivr's origin, where a release built to take Pyodide's own files from jsDelivr fetches its
+ * core, standard library and packages. In an AI client's frame there's no Service Worker, so the
+ * page fetches them itself, and the frame's policy must let it call this origin beside the app's.
+ */
+export const PYODIDE_CDN_ORIGIN = 'https://cdn.jsdelivr.net';
+
 const escapeAttribute = (text: string): string => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
 /**

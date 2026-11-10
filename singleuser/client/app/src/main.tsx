@@ -25,7 +25,8 @@
 // language chosen in Settings → Language, whose catalog loads before the app renders (locale.ts).
 // An address with ?settings=<id>, such as the site's Your data page links, opens Settings at
 // that section, and the parameter leaves the address before the router reads it. The browser's bar
-// follows the scheme the app shows (theme-color.tsx).
+// follows the scheme the app shows (theme-color.tsx). A browser that blocks the site from storing
+// data gets a page that says so in the app's place (storage-blocked.ts).
 import '@microquant/app-shell/fonts.css';
 import { preloadFonts } from '@microquant/app-shell/fonts.ts';
 import { usePromptText } from '@microquant/app-shell/Prompt.tsx';
@@ -56,6 +57,13 @@ import { prestartPays, prestartPyodide, pyodideLoaded, runsBricks, RUNTIMES, sta
 import '@microquant/app-shell/theme.css';
 import { clearAsked } from './browser-data.ts';
 import { showClearBlocked } from './clear-blocked.ts';
+import { showStorageBlocked, storageBlocked } from './storage-blocked.ts';
+
+// A browser that blocks the site from storing data keeps no workspace, so the app doesn't start
+if (storageBlocked()) {
+  showStorageBlocked();
+  await new Promise(() => {});
+}
 
 // What Settings → Privacy asked to clear, before a worker opens a database or a setting is read
 if ((await clearAsked()) === 'blocked') {

@@ -1,7 +1,9 @@
-// What the paid side gives the app, and how the pages read it. The paid tiers' tables are closed
+// What the paid side gives the app, and how the pages and the shell read it. The paid tiers' tables are closed
 // source: `#paid` is the module that gives them, the free build's (paid.ts) or, in a build whose
 // tree has the paid side, its own (vite/paid.ts). The pages import `PAID` from `#paid`, and these
 // types and readers from here, so they show the same either way.
+
+import type { CreditsCard } from '@microquant/contracts/credits';
 
 /** How a paid tier is offered: by invitation only, or open to anyone. */
 export type OfferKind = 'invite' | 'open';
@@ -13,12 +15,167 @@ export interface Marketplace {
   url: string | null;
 }
 
+/** A paid tier that starts by invitation, whose invite the Pro & Enterprise page asks for. */
+export type InterestTier = 'pro' | 'enterprise';
+/** How many people would use it, as buckets. */
+export type TeamSize = '1-10' | '11-50' | '51-250' | '251+';
+/** Where they'd run it: hosted for them, on premise, either, or bought through a cloud's marketplace. */
+export type Hosting = 'hosted' | 'on_premise' | 'either' | 'gcp' | 'aws';
+/** Where a request is: new, or marked once the requester was invited or declined. */
+export type InterestState = 'new' | 'invited' | 'declined';
+
+/** A request for an invite, as the page sends it. */
+export interface InviteRequest {
+  tier: InterestTier;
+  company: string;
+  size: TeamSize;
+  hosting: Hosting;
+  useCase?: string;
+  contact: true;
+}
+
+/** A request as the account service keeps it, as the page reads it back. */
+export interface InterestRequest extends Omit<InviteRequest, 'contact'> {
+  /** The verified email the invite goes to. */
+  email: string;
+  state: InterestState;
+  /** When it was first asked for, and last changed, as RFC 3339 text. */
+  requested: string;
+  updated: string;
+}
+
+/**
+ * How the page asks for an invite, which the account service's contract defines: its route for the
+ * user's own requests, the choices the form offers, the limits on its texts, and the readers that
+ * check a request and the service's answers.
+ */
+export interface InterestContract {
+  /** The route of the signed-in user's own requests: GET lists them, POST sends one. */
+  route: string;
+  teamSizes: readonly TeamSize[];
+  hosting: readonly Hosting[];
+  /** The most characters of the company's name, and of what they'd build. */
+  maxCompany: number;
+  maxUseCase: number;
+  /** `value` as a request, trimmed, or why it isn't one, in English. */
+  readInviteRequest(value: unknown): InviteRequest | { problem: string };
+  /** `value` as a request the service kept, or undefined when it isn't one. */
+  readInterestRequest(value: unknown): InterestRequest | undefined;
+  /** `value` as the service's list of the user's requests, or undefined when it isn't one. */
+  readInterestRequests(value: unknown): { requests: InterestRequest[] } | undefined;
+}
+
+/** A plan, as the backend's GetPlan answers it in JSON: enums by name, an int64 as a string, a time in RFC 3339. */
+export interface BillingPlan {
+  /** The plan's id in the plans table, such as `pro`. */
+  plan?: string;
+  /** Where it was bought, such as `STRIPE` or `GOOGLE_CLOUD`; absent for the plan every subject has until it buys one. */
+  source?: string;
+  /** `ACTIVE`, `SUSPENDED` or `CANCELLED`. */
+  state?: string;
+  /** When the period paid for ends, for a plan that bills by period. */
+  periodEnd?: string;
+  /** Whether the plan ends then, rather than renewing. */
+  endsAtPeriodEnd?: boolean;
+  limits?: Record<string, string>;
+}
+
+/** A price on sale through Stripe, as the billing service answers it. */
+export interface BillingOffer {
+  price: string;
+  /** The plan it buys in author. */
+  plan: string;
+  /** What it costs, in the currency's smallest unit, such as cents. */
+  amount: number;
+  /** The ISO currency code, in lower case. */
+  currency: string;
+  /** How often it bills, such as every 1 month. */
+  interval: string;
+  interval_count: number;
+  /** Whether `amount` includes tax, from the account service, which reads it from Stripe. */
+  taxInclusive?: boolean;
+  /** The currencies it's sold in, its default first, from the account service. */
+  currencies?: string[];
+  /** What the plan allows, as its Stripe Product sets it, from the account service: storage in bytes. */
+  storageBytes?: number;
+  /** The dagboards it keeps, or null for no limit. */
+  dagboards?: number | null;
+  /** The managed AI's credits a month. */
+  aiCreditsMonth?: number;
+}
+
+/**
+ * A credit pack on sale through Stripe, as the account service answers it: whole credits,
+ * bought once, which expire some months after the purchase, 12 unless its Stripe Product says
+ * otherwise. The plan's monthly credits are spent first, then the packs',
+ * soonest-expiring first.
+ */
+export interface CreditPack {
+  price: string;
+  /** The credits it adds, in the credits the assistant's panel shows. */
+  credits: number;
+  /** What it costs, in the currency's smallest unit, such as cents. */
+  amount: number;
+  /** The ISO currency code, in lower case. */
+  currency: string;
+  /** The months after the purchase that its credits expire. */
+  expiryMonths?: number;
+  /** Whether `amount` includes tax. */
+  taxInclusive?: boolean;
+  /** The currencies it's sold in, its default first. */
+  currencies?: string[];
+}
+
+/** What's on sale: the plans' prices, and the credit packs. */
+export interface BillingCatalogue {
+  prices: BillingOffer[];
+  /** None from a service that sells no packs, or answers no `packs`, as an older one doesn't. */
+  packs: CreditPack[];
+}
+
+/** Sends a request to the billing service's `path`, with the caller's sign-in. */
+export type BillingSend = (path: string, init: { method: 'GET' | 'POST'; body?: string; headers?: Record<string, string> }) => Promise<Response>;
+
+/** The calls for the signed-in subscriber's own plan. */
+export interface BillingCalls {
+  plan(): Promise<BillingPlan>;
+  /** The Subscription's prices on sale, in `currency` where they're sold in it. */
+  prices(currency?: string): Promise<BillingOffer[]>;
+  /** The Subscription's prices and the credit packs on sale, in one call, in `currency` where they're sold in it. */
+  catalogue(currency?: string): Promise<BillingCatalogue>;
+  /**
+   * Stripe Checkout's page, where the subscriber pays for `price`, a plan's or a credit pack's, in
+   * `currency`, one the price is sold in, or Stripe's choice without it.
+   */
+  checkout(price: string, currency?: string): Promise<string>;
+  /** Stripe's billing portal, where the subscriber changes the card, sees the invoices or cancels. */
+  portal(): Promise<string>;
+}
+
+/**
+ * Billing's calls, which the account service's billing routes answer: `calls(send)` makes them
+ * through `send`, which adds the subscriber's sign-in, and `errorStatus` reads the HTTP status of
+ * a call's refusal, or undefined for any other failure.
+ */
+export interface BillingContract {
+  calls(send: BillingSend): BillingCalls;
+  errorStatus(problem: unknown): number | undefined;
+}
+
 /** What the paid side gives the app. */
 export interface PaidSlots {
   /** Each paid tier's offer, by its plan id: a tier it doesn't name starts by invitation. */
   offers: Record<string, OfferKind>;
   /** The marketplaces that sell the paid tiers, in the order the pages list them. */
   marketplaces: readonly Marketplace[];
+  /** The rate card of managed AI credits, which the shell's `rateCard` slot takes: the models each plan offers. */
+  rateCard: CreditsCard;
+  /** The plans' titles, by plan id, which the shell's `planTitles` slot takes. */
+  planTitles: Readonly<Record<string, string>>;
+  /** How the page asks for an invite to a tier at `invite`, or null where it can't: it then offers no request. */
+  interest: InterestContract | null;
+  /** Billing's calls, for subscribing, the plan and the credit packs, or null where there are none: the pages then offer no subscribing. */
+  billing: BillingContract | null;
 }
 
 /** How the tier of plan id `tier` is offered: `invite` for one `offers` doesn't name, so no tier opens by mistake. */

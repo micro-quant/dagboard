@@ -2,13 +2,14 @@
 // The brick page stays mounted from one brick to another, and another brick starts with no run:
 // the run going is stopped, and its answer dropped, and the outputs, the console and the inputs
 // are the new brick's own. A new brick's first save, which moves the page to the saved brick,
-// keeps its run on save and its console.
+// keeps its run on save and its console, unless the user left before it ended: then it leaves
+// them where they went, and a failure shows as a notification.
 import { act, forwardRef, useImperativeHandle, type PropsWithChildren } from 'react';
 import { fromJson } from '@bufbuild/protobuf';
 import { FunctionMetadataSchema, FunctionResponseSchema } from '@microquant/contracts/shared/faasd';
 import type { RuntimeHost } from '@microquant/monoserver/hosts';
 import { describe, expect, it, vi } from 'vitest';
-import { click, eventually, giveHosts, openApp, store, typeInto } from './app.tsx';
+import { click, eventually, find, giveHosts, openApp, store, typeInto } from './app.tsx';
 
 // Vitest picks the node build of react-resizable-panels, which never lays its panels out, and the
 // brick's page fails without their sizes. The stand-ins show every panel.
@@ -166,5 +167,84 @@ describe("a new brick's first save", () => {
     await eventually(() => expect(router.state.location.pathname).toBe('/bricks/saved21'));
     await eventually(() => expect(text()).toContain('Save successful'));
     expect(text()).toContain('Executing code (not saved)');
+  });
+
+  /** A host whose Python reads a brick's code once `release` is called, or refuses it with `refusal`. */
+  function slowSaves(refusal?: string) {
+    const waiting: (() => void)[] = [];
+    const held = () =>
+      new Promise<void>((resolve) => waiting.push(resolve)).then(() => {
+        if (refusal !== undefined) throw new Error(refusal);
+      });
+    let holding = false;
+    const runtime: RuntimeHost = {
+      workerLimit: 1,
+      compute: () => Promise.reject(new Error('no library brick runs here')),
+      computeTmpFn: async () => fromJson(FunctionResponseSchema, ANSWER as never),
+      extractTmpFnMetadata: async () => {
+        if (holding) await held();
+        return fromJson(FunctionMetadataSchema, { outputs: OUTPUTS } as never);
+      },
+      validateSyntax: async () => {
+        if (holding) await held();
+      },
+    };
+    giveHosts(new Map([['_root.lib/pyodide', runtime]]));
+    return {
+      hold: () => (holding = true),
+      held: () => waiting.length > 0,
+      release: () => {
+        holding = false;
+        waiting.splice(0).forEach((resolve) => resolve());
+      },
+    };
+  }
+
+  /** Saves the new brick's page as `name`, from its save dialog. */
+  async function saveAs(name: string) {
+    await click(await enabled('Save'));
+    const dialog = await eventually(() => {
+      const found = [...document.querySelectorAll('[role="dialog"]')].find((it) => it.textContent?.includes('Save Logic Brick'));
+      expect(found).toBeDefined();
+      return found!;
+    });
+    await typeInto(dialog.querySelector<HTMLInputElement>('input:not([type="hidden"]):not([readonly])')!, name);
+    await click([...dialog.querySelectorAll('button')].find((it) => it.textContent === 'Save' && !it.disabled)!);
+  }
+
+  it('leaves the user on the page they went to before it ended', async () => {
+    const saves = slowSaves();
+    const { router } = await openApp('/bricks/_new');
+    await enabled('Run');
+    saves.hold();
+    await saveAs('saved21');
+    await eventually(() => expect(saves.held()).toBe(true));
+
+    await act(async () => {
+      await router.navigate({ to: '/dagboards' } as never);
+    });
+    await eventually(() => expect(router.state.location.pathname).toBe('/dagboards'));
+    saves.release();
+    // The save still saves the brick
+    await eventually(async () => expect(await store.list('mq.faasd.FunctionInfo')).toHaveLength(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(router.state.location.pathname).toBe('/dagboards');
+  });
+
+  it('says it failed in a notification once the user left', async () => {
+    const saves = slowSaves('invalid syntax (<string>, line 3)');
+    const { router } = await openApp('/bricks/_new');
+    await enabled('Run');
+    saves.hold();
+    await saveAs('saved21');
+    await eventually(() => expect(saves.held()).toBe(true));
+
+    await act(async () => {
+      await router.navigate({ to: '/dagboards' } as never);
+    });
+    saves.release();
+    const notification = await find('.mantine-Notification-root');
+    expect(notification.textContent).toContain("Couldn't save the Logic Brick");
+    expect(router.state.location.pathname).toBe('/dagboards');
   });
 });

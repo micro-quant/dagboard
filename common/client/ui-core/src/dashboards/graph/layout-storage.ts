@@ -29,6 +29,11 @@ type Layout = Record<number, AdditionalNodeProps>;
 // as it is after a reload
 const newLayouts = new Map<string, Layout>();
 
+// A saved dagboard's layout the browser refused to keep, as it does once the site's storage is
+// full, kept in memory for as long as the page is open, so the graph keeps its places. A later
+// write the browser keeps, or a reset, replaces it.
+const unkept = new Map<string, Layout>();
+
 const isNew = (place: LayoutPlace) => place.id === NEW_PAGE_ID;
 
 function storage(): Storage | undefined {
@@ -36,6 +41,17 @@ function storage(): Storage | undefined {
     return typeof window === 'undefined' ? undefined : window.localStorage;
   } catch {
     return undefined;
+  }
+}
+
+// Keeps `value` at `key`, and whether the browser kept it: a full or blocked storage keeps nothing
+function keep(key: string, value: string): boolean {
+  try {
+    const kept = storage();
+    kept?.setItem(key, value);
+    return kept !== undefined;
+  } catch {
+    return false;
   }
 }
 
@@ -48,25 +64,38 @@ export function readLayout(place: LayoutPlace, legacy = false): Layout | undefin
   if (isNew(place)) {
     return newLayouts.get(storedLayoutKey(place));
   }
+  const page = unkept.get(storedLayoutKey(place));
+  if (page !== undefined) {
+    return page;
+  }
   const kept = storage();
   let value = kept?.getItem(storedLayoutKey(place)) ?? null;
   const old = legacy ? (kept?.getItem(legacyLayoutKey(place.id)) ?? null) : null;
   if (kept && old !== null) {
     if (value === null) {
-      kept.setItem(storedLayoutKey(place), old);
       value = old;
+      // Moved only once its own key has it, so it's never lost
+      if (!keep(storedLayoutKey(place), old)) {
+        return JSON.parse(value) as Layout;
+      }
     }
     kept.removeItem(legacyLayoutKey(place.id));
   }
   return value === null ? undefined : (JSON.parse(value) as Layout);
 }
 
-/** Keeps the dagboard's layout */
+/**
+ * Keeps the dagboard's layout: in the browser's storage, or, where the browser refuses it, for as
+ * long as the page is open. It never throws, since the layout is only where the graph puts things.
+ */
 export function writeLayout(place: LayoutPlace, layout: Layout) {
+  const key = storedLayoutKey(place);
   if (isNew(place)) {
-    newLayouts.set(storedLayoutKey(place), layout);
+    newLayouts.set(key, layout);
+  } else if (keep(key, JSON.stringify(layout))) {
+    unkept.delete(key);
   } else {
-    storage()?.setItem(storedLayoutKey(place), JSON.stringify(layout));
+    unkept.set(key, layout);
   }
 }
 
@@ -76,6 +105,7 @@ export function forgetLayout(place: LayoutPlace, legacy = false) {
     newLayouts.delete(storedLayoutKey(place));
     return;
   }
+  unkept.delete(storedLayoutKey(place));
   storage()?.removeItem(storedLayoutKey(place));
   if (legacy) {
     storage()?.removeItem(legacyLayoutKey(place.id));

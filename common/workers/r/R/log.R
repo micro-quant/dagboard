@@ -3,16 +3,27 @@
 # bridge-core's running/output.py and running/warning.py keep them for Python. The log also records
 # the lines of the brick's code on the stack where an error comes from.
 
-# The values of the call's secure env vars, as they're masked in its error and logs: each, and
-# each URL-encoded, the longest first
+# The values of the call's secure env vars, as they're masked in its error and logs: each as it
+# is, URL-encoded, and escaped as print() writes it inside its quotes, which is also how JSON
+# escapes line breaks, tabs, quotes and backslashes, the longest first.
+# A value that spans lines, such as a PEM key or a JSON key file, has each of its lines masked too,
+# as bridge-core's mask_secrets (running/text.py) does, since a call's logs hold a line to an entry,
+# where the whole value never is. A line shorter than 8 characters, such as a JSON file's "}", is
+# too common to mask.
 mask_secrets <- function(text, secrets) {
   secrets <- secrets[secrets != ""]
-  secrets <- unique(c(secrets, vapply(secrets, URLencode, "", reserved = TRUE)))
+  lines <- as.character(unlist(lapply(secrets[grepl("[\r\n]", secrets)], function(secret) trimws(strsplit(secret, "\r\n|\r|\n")[[1]]))))
+  lines <- lines[nchar(lines) >= 8]
+  escaped <- function(x) c(x, escaped_inside(encodeString(x, quote = "\"")))
+  secrets <- unique(c(escaped(secrets), vapply(secrets, URLencode, "", reserved = TRUE), escaped(lines)))
   for (secret in secrets[order(nchar(secrets), decreasing = TRUE)]) {
     text <- gsub(secret, "***", text, fixed = TRUE)
   }
   text
 }
+
+# Quoted strings' text, without their quotes
+escaped_inside <- function(quoted) substr(quoted, 2, nchar(quoted) - 1)
 
 # A log of what a call writes: stdout's lines, and messages and warnings as stderr's, in order
 new_log <- function() {

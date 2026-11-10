@@ -34,7 +34,7 @@ const { subscriberEmail } = await import('../src/account/access.ts');
 
 afterEach(() => {
   localStorage.clear();
-  Object.assign(fake, { current: undefined, verified: true, fails: false });
+  Object.assign(fake, { current: undefined, verified: true, started: 0, fails: false });
 });
 
 describe("the account a drive's sign-in preselects", () => {

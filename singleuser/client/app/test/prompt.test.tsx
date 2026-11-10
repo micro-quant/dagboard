@@ -542,7 +542,8 @@ describe('the prompt', () => {
 
     // The draft first, with the panel holding the question
     await eventually(() => expect(router.state.location.pathname).toBe(NEW));
-    expect(drawerShown(useRightDrawer.getState(), isWide())).toBe(true);
+    // the panel opens as the draft's page mounts, which can be a render after the path changes
+    await eventually(() => expect(drawerShown(useRightDrawer.getState(), isWide())).toBe(true));
     await waitingPanel();
     expect(disclosure()).toBe(aiDisclosure());
     const dialog = await linkAiDialog();

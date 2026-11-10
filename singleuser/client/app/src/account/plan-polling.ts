@@ -1,9 +1,9 @@
 // The subscriber's plan, as the plan panel reads it from the account service: once as the panel
 // opens, and back from a plan's checkout, again and again for a short while, until the plan
 // Stripe sold shows, since the account service has it only once Stripe's webhook has reached it.
-import type { BillingPlan } from '@microquant/api-core/billing';
 import { useEffect, useState } from 'react';
 import { messageOf } from '../errors.ts';
+import type { BillingPlan } from '../paid-slots.ts';
 import type { AccountConfig } from './config.ts';
 import { inUse } from './pack-text.tsx';
 import { billingFor, billingOff, forgetCheckout, type CheckoutUnderWay } from './subscribe.ts';

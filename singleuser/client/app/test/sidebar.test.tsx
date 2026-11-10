@@ -19,7 +19,8 @@ import { act } from 'react';
 import { saveHomeSettings, type HomeSettings } from '@microquant/app-shell/home/settings.ts';
 import { RAIL_WIDTH, SIDEBAR_WIDTH } from '@microquant/app-shell/sidebar/rail.ts';
 import { learnMoreItems } from '@microquant/app-shell/sidebar/LearnMore.tsx';
-import { RECENT_KEY, readRecent, recordOpened } from '@microquant/app-shell/sidebar/recent.ts';
+import { RECENT_KEY, readRecent, recentKey, recordOpened } from '@microquant/app-shell/sidebar/recent.ts';
+import { ROOT_ORG } from '@microquant/contracts/names';
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
 import type { AddSourceRequest } from '@microquant/contracts/sources';
 import type { LocatedSource, SourceConnection, SourceDriver, SourceRecord } from '@microquant/monoserver/sources';
@@ -204,25 +205,25 @@ describe('the spotlight', () => {
 describe('the record of what was opened', () => {
   it('keeps the ids newest first, an id opened again first, and at most 10 of each', () => {
     for (let i = 1; i <= 12; i++) {
-      recordOpened('dagboards', `_private/d${i}`);
+      recordOpened(ROOT_ORG, 'dagboards', `_private/d${i}`);
     }
-    recordOpened('bricks', '_private/a');
-    recordOpened('bricks', '_private/b');
-    recordOpened('bricks', '_private/a');
+    recordOpened(ROOT_ORG, 'bricks', '_private/a');
+    recordOpened(ROOT_ORG, 'bricks', '_private/b');
+    recordOpened(ROOT_ORG, 'bricks', '_private/a');
 
-    expect(readRecent()).toEqual({
+    expect(readRecent(ROOT_ORG)).toEqual({
       dagboards: ['d12', 'd11', 'd10', 'd9', 'd8', 'd7', 'd6', 'd5', 'd4', 'd3'].map((id) => `_private/${id}`),
       bricks: ['_private/a', '_private/b'],
     });
     // In the app's localStorage, so per browser
-    expect(JSON.parse(localStorage.getItem(RECENT_KEY)!)).toEqual(readRecent());
+    expect(JSON.parse(localStorage.getItem(recentKey(ROOT_ORG))!)).toEqual(readRecent(ROOT_ORG));
   });
 
   it("reads a record it can't as none", () => {
     localStorage.setItem(RECENT_KEY, '{"dagboards": "not a list", "bricks": [1, "_private/a"]}');
-    expect(readRecent()).toEqual({ dagboards: [], bricks: ['_private/a'] });
+    expect(readRecent(ROOT_ORG)).toEqual({ dagboards: [], bricks: ['_private/a'] });
     localStorage.setItem(RECENT_KEY, 'not JSON');
-    expect(readRecent()).toEqual({ dagboards: [], bricks: [] });
+    expect(readRecent(ROOT_ORG)).toEqual({ dagboards: [], bricks: [] });
   });
 
   it("gets a dagboard's and a brick's page as they open, and not a new one's", async () => {
@@ -231,14 +232,14 @@ describe('the record of what was opened', () => {
     await saveBrick('times21');
 
     await openApp('/dagboards/prices');
-    await eventually(() => expect(readRecent().dagboards).toEqual(['_private/prices']));
+    await eventually(() => expect(readRecent(ROOT_ORG).dagboards).toEqual(['_private/prices']));
     await openApp('/dagboards/_new');
     await openApp('/bricks/times21');
-    await eventually(() => expect(readRecent().bricks).toEqual(['_private/times21']));
+    await eventually(() => expect(readRecent(ROOT_ORG).bricks).toEqual(['_private/times21']));
     await openApp('/bricks/_new');
     // Long enough for a new one's page to have recorded it
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
-    expect(readRecent()).toEqual({ dagboards: ['_private/prices'], bricks: ['_private/times21'] });
+    expect(readRecent(ROOT_ORG)).toEqual({ dagboards: ['_private/prices'], bricks: ['_private/times21'] });
   });
 });
 
@@ -257,10 +258,10 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
     await saveDagboards(app, ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7']);
     await saveBrick('times21');
     for (const id of ['d1', 'gone', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7']) {
-      recordOpened('dagboards', `_private/${id}`);
+      recordOpened(ROOT_ORG, 'dagboards', `_private/${id}`);
     }
-    recordOpened('bricks', '_private/deleted');
-    recordOpened('bricks', '_private/times21');
+    recordOpened(ROOT_ORG, 'bricks', '_private/deleted');
+    recordOpened(ROOT_ORG, 'bricks', '_private/times21');
     closeApp();
 
     await openApp('/');
@@ -272,7 +273,7 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
     expect(hrefOf(brick)).toBe('/bricks/times21');
     expect(brick.getAttribute('target')).toBeNull();
     await eventually(() =>
-      expect(readRecent()).toEqual({
+      expect(readRecent(ROOT_ORG)).toEqual({
         dagboards: ['d7', 'd6', 'd5', 'd4', 'd3', 'd2', 'd1'].map((id) => `_private/${id}`),
         bricks: ['_private/times21'],
       }),
@@ -283,7 +284,7 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
     const long = 'Quarterly revenue by region and product line versus forecast';
     const app = await openApp('/');
     await saveDagboards(app, [long]);
-    recordOpened('dagboards', `_private/${long}`);
+    recordOpened(ROOT_ORG, 'dagboards', `_private/${long}`);
     await openApp('/');
     await eventually(() => expect(group('Recent dagboards').names).toEqual([long]));
     expect(group('Recent dagboards').links[0]!.getAttribute('title')).toBe(long);
@@ -292,8 +293,8 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
   it('highlight the open one', async () => {
     const app = await openApp('/');
     await saveDagboards(app, ['prices', 'rates']);
-    recordOpened('dagboards', '_private/prices');
-    recordOpened('dagboards', '_private/rates');
+    recordOpened(ROOT_ORG, 'dagboards', '_private/prices');
+    recordOpened(ROOT_ORG, 'dagboards', '_private/rates');
     // Expanded on a dagboard's page
     localStorage.setItem('drawer-left-state.dagboards', 'open');
     await openApp('/dagboards/prices');
@@ -307,8 +308,8 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
   it('highlight the open one whose title its link encodes', async () => {
     const app = await openApp('/');
     await saveDagboards(app, ['Sales #A', '50% off']);
-    recordOpened('dagboards', '_private/Sales #A');
-    recordOpened('dagboards', '_private/50% off');
+    recordOpened(ROOT_ORG, 'dagboards', '_private/Sales #A');
+    recordOpened(ROOT_ORG, 'dagboards', '_private/50% off');
     localStorage.setItem('drawer-left-state.dagboards', 'open');
     await openApp('/dagboards/Sales%20%23A');
     // The open one is the latest opened
@@ -323,7 +324,7 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
   it('have no + and no Show all, as Search finds every brick', async () => {
     await openApp('/');
     await saveBrick('times21');
-    recordOpened('bricks', '_private/times21');
+    recordOpened(ROOT_ORG, 'bricks', '_private/times21');
     await openApp('/');
     await eventually(() => expect(group('Recent bricks').names).toEqual(['times21']));
     const section = sidebar()!.querySelector('section[aria-label="Recent bricks"]')!;
@@ -340,8 +341,8 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
     await openApp('/');
     await saveBrick('times21');
     await saveBrick('ecb_rates', 'link');
-    recordOpened('bricks', '_private/times21');
-    recordOpened('bricks', '_private/ecb_rates');
+    recordOpened(ROOT_ORG, 'bricks', '_private/times21');
+    recordOpened(ROOT_ORG, 'bricks', '_private/ecb_rates');
     await openApp('/');
     await eventually(() => expect(group('Recent Link Bricks').names).toEqual(['ecb_rates']));
     expect(group('Recent bricks').names).toEqual(['times21']);
@@ -351,7 +352,7 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
     expect(group('Recent bricks').links[0]!.querySelector('.mantine-NavLink-section svg')!.innerHTML).toBe(svgBody('logic-brick'));
 
     // With only Link Bricks, the bricks' group says nothing
-    localStorage.setItem(RECENT_KEY, JSON.stringify({ dagboards: [], bricks: ['_private/ecb_rates'] }));
+    localStorage.setItem(recentKey(ROOT_ORG), JSON.stringify({ dagboards: [], bricks: ['_private/ecb_rates'] }));
     await openApp('/');
     await eventually(() => expect(group('Recent Link Bricks').names).toEqual(['ecb_rates']));
     expect(group('Recent bricks').names).toEqual([]);
@@ -373,7 +374,7 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
 
     // With a brick, it lists only the brick
     await saveBrick('times21');
-    recordOpened('bricks', '_private/times21');
+    recordOpened(ROOT_ORG, 'bricks', '_private/times21');
     await openApp('/dagboards/_new');
     await click(await find('[data-testid="sidebar-rail"] [aria-label="Recent bricks"]'));
     await eventually(() => expect([...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual(['times21']));
@@ -398,7 +399,7 @@ describe('the favorites, separate from the recent ones', () => {
     const app = await openApp('/');
     await saveDagboards(app, ['prices']);
     closeApp();
-    recordOpened('dagboards', '_private/prices');
+    recordOpened(ROOT_ORG, 'dagboards', '_private/prices');
     await openApp('/');
     await eventually(() => expect(group('Recent dagboards').names).toEqual(['prices']));
     expect(sections()).toEqual(['Recent dagboards', 'Recent bricks']);
@@ -410,7 +411,7 @@ describe('the favorites, separate from the recent ones', () => {
     await saveDagboards(app, ['zeta', 'alpha', 'mid']);
     closeApp();
     for (const id of ['zeta', 'alpha', 'mid']) {
-      recordOpened('dagboards', `_private/${id}`);
+      recordOpened(ROOT_ORG, 'dagboards', `_private/${id}`);
     }
     await openApp('/');
     await eventually(() => expect(group('Recent dagboards').names).toEqual(['mid', 'alpha', 'zeta']));
@@ -436,8 +437,8 @@ describe('the favorites, separate from the recent ones', () => {
     await saveDagboards(app, ['prices', 'rates']);
     await app.backend.settingsRepository.saveUserSettings('_root', '_private', { favourites: starred(['rates', 'prices']) });
     closeApp();
-    recordOpened('dagboards', '_private/prices');
-    recordOpened('dagboards', '_private/rates');
+    recordOpened(ROOT_ORG, 'dagboards', '_private/prices');
+    recordOpened(ROOT_ORG, 'dagboards', '_private/rates');
     const reloaded = await openApp('/');
     await eventually(() => expect(group('Favorites').names).toEqual(['prices', 'rates']));
     // With all of them under Favorites, Recent dagboards doesn't say none yet: it doesn't show
@@ -490,6 +491,12 @@ describe('the favorites, separate from the recent ones', () => {
     await find('[data-testid="sidebar-rail"] [aria-label="Recent dagboards"]');
     expect(rail()!.querySelector('[aria-label="Favorites"]')).toBeNull();
 
+    // The new dagboard's page saves its tutorial as seen, reading the settings first: starring
+    // while that save is on its way would lose the stars once it lands
+    const seenTips = async () =>
+      ((await empty.backend.settingsRepository.getUserSettings('_root', '_private'))?.siteAppearance?.styles as { seenTips?: string[] } | undefined)
+        ?.seenTips;
+    await eventually(async () => expect(await seenTips()).toEqual(['first-app']));
     await empty.backend.settingsRepository.saveUserSettings('_root', '_private', { favourites: starred(['zeta', 'alpha']) });
     await openApp('/dagboards/_new');
     await click(await find('[data-testid="sidebar-rail"] [aria-label="Favorites"]'));
@@ -540,10 +547,10 @@ describe('the favorites and the recent ones, by kind', () => {
     });
     closeApp();
     for (const id of ['mid', 'beta', 'zeta']) {
-      recordOpened('dagboards', `_private/${id}`);
+      recordOpened(ROOT_ORG, 'dagboards', `_private/${id}`);
     }
     for (const id of ['fx_rates', 'times21', 'ecb_rates', 'plus21']) {
-      recordOpened('bricks', `_private/${id}`);
+      recordOpened(ROOT_ORG, 'bricks', `_private/${id}`);
     }
   }
 
@@ -573,7 +580,7 @@ describe('the favorites and the recent ones, by kind', () => {
     await workspace();
     setRecentShown(5);
     for (const id of ['d1', 'd2', 'd3', 'd4', 'd5', 'd6']) {
-      recordOpened('dagboards', `_private/${id}`);
+      recordOpened(ROOT_ORG, 'dagboards', `_private/${id}`);
     }
     await openApp('/');
     await eventually(() => expect(group('Dagboards').names).toEqual(['alpha', 'zeta', 'd6', 'd5', 'd4', 'd3', 'd2']));

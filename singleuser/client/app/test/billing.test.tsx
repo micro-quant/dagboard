@@ -41,7 +41,14 @@ vi.mock('../src/legal.ts', async (importOriginal) => {
 const fake = vi.hoisted(() => ({ current: undefined as string | undefined, verified: true, started: 0, currency: 'eur' }));
 
 // The buyer's currency, which the test picks, as their time zone would
-vi.mock('@microquant/api-core/billing', async (importOriginal) => ({ ...(await importOriginal<object>()), buyerCurrency: () => fake.currency }));
+vi.mock('../src/account/billing-text.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), buyerCurrency: () => fake.currency }));
+
+// A build with the paid side's billing calls, which the free build leaves out
+vi.mock('../src/paid.ts', async (importOriginal) => {
+  const { PAID } = await importOriginal<typeof import('../src/paid.ts')>();
+  const { FAKE_BILLING } = await import('./fake-billing.ts');
+  return { PAID: { ...PAID, billing: FAKE_BILLING } };
+});
 
 vi.mock('../src/account/firebase.ts', () => {
   const session = (email: string): Session => ({ email, verified: fake.verified, idToken: async () => `token-for-${email}` });

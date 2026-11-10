@@ -183,6 +183,7 @@ class DriveFile implements FileHandle {
     return {
       lastModified: item.modified,
       size: item.size,
+      ...(!item.readable && { readable: false as const }),
       arrayBuffer: async () => {
         const bytes = await api.read(item);
         return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;

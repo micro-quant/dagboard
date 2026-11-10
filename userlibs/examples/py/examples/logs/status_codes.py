@@ -1,6 +1,7 @@
 import pandas as pd
 
 import examples.logs.access_log as access_log
+from examples.utils import frequency
 
 CLASSES = ['2xx', '3xx', '4xx', '5xx']
 
@@ -23,7 +24,8 @@ def handle(log: str = 'sample', service: str = '', window: str = '1h') -> pd.Ser
     '''
     rows = access_log.services(access_log.table(log), service)
     try:
-        length = pd.Timedelta(pd.tseries.frequencies.to_offset(window or '1h'))
+        # By its nanoseconds, since pandas 3 makes a day a calendar day, which Timedelta doesn't take
+        length = pd.Timedelta(pd.tseries.frequencies.to_offset(frequency.alias(window) or '1h').nanos)
     except ValueError as err:
         raise ValueError(f'logs.status_codes: window is {window!r}; give a length such as 15min, 1h or 1D.') from err
     kind = (rows['status'] // 100).map(lambda n: f'{n}xx')

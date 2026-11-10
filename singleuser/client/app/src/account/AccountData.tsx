@@ -9,14 +9,14 @@
 // Firebase deletes the sign-in, and the section signs out.
 import { Alert, Button, Group, Stack, Text, TextInput } from '@mantine/core';
 import { formatList, t } from '@microquant/model/core/i18n/locale';
-import { BillingError, planStatus, type PlanStatus } from '@microquant/api-core/billing';
 import { useBusyFocus } from '@microquant/ui-core/core/hooks/useBusyFocus.ts';
 import { useEffect, useState } from 'react';
 import { messageOf } from '../errors.ts';
+import { planStatus, type PlanStatus } from './billing-text.ts';
 import type { AccountConfig } from './config.ts';
 import { deleteAccount, exportAccount, exportFileName, files, type Deleted } from './data.ts';
 import { AccountServiceError } from './service.ts';
-import { billingFor, stripeNavigation } from './subscribe.ts';
+import { billingFor, billingOff, stripeNavigation } from './subscribe.ts';
 import type { AccountAuth, Session } from './types.ts';
 
 /** Each record's name, as the deletion's answer names it, with its storage, the files kept in the account. */
@@ -72,7 +72,7 @@ export function AccountData({ config, session, auth, onSignedOut }: AccountDataP
         },
         (problem: unknown) => {
           // A service with no billing has no subscription to end; otherwise the dialog says what happens to one
-          if (live) setSubscription(problem instanceof BillingError && problem.status === 404 ? null : undefined);
+          if (live) setSubscription(billingOff(problem) ? null : undefined);
         },
       );
     return () => {

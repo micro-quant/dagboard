@@ -78,7 +78,7 @@ export class FakeAccount {
     return storage;
   }
 
-  /** Subscribes `email` to Plus: its 1 GiB of storage in plans.json, and any number of dagboards. */
+  /** Subscribes `email` to Plus: its 1 GiB of storage in the paid side's plans table, and any number of dagboards. */
   subscribe(email: string): void {
     const storage = this.storageOf(email);
     storage.plan = 'plus';

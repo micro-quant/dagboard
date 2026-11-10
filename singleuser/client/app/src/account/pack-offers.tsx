@@ -6,7 +6,6 @@
 // them then. Buy opens Stripe Checkout, which comes back to the Pro & Enterprise page, where the
 // credits show once the account service has added them.
 import { Text } from '@mantine/core';
-import { buyerCurrency, type CreditPack } from '@microquant/api-core/billing';
 import { t } from '@microquant/model/core/i18n/locale';
 import { useAiLinked } from '@microquant/app-shell/link-ai.tsx';
 import type { AssistantCreditsOffer } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
@@ -14,7 +13,9 @@ import { notifyError } from '@microquant/ui-kit/core/utils/notification-utils.ts
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { messageOf } from '../errors.ts';
+import type { CreditPack } from '../paid-slots.ts';
 import { loadAccountAuth } from './access.ts';
+import { buyerCurrency } from './billing-text.ts';
 import { inUse, packLabel, packsExpiryText, PackTerms } from './pack-text.tsx';
 import { BILLING, billingFor, buyPack } from './subscribe.ts';
 import type { Session } from './types.ts';

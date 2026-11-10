@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 // The app's icons: ui-kit's CustomIcon draws the subset offline under both of the
-// code's spellings, and microQuant's own, a name the app lacks draws the fallback, a
-// Tabler name outside the subset draws once all of Tabler's icons have loaded, and the picker's
-// search finds them. Nothing is fetched or stored.
+// code's spellings, and microQuant's own, a name the app lacks draws the fallback, and a
+// Tabler name outside the subset draws once all of Tabler's icons have loaded. Nothing is fetched
+// or stored. The picker's search, which loads all of Tabler's, is in icon-search.test.ts, as a page
+// loads them once: here they haven't loaded before the test that waits for them.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
 import { emotionTransform, MantineEmotionProvider } from '@mantine/emotion';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import { DAGBOARD_FUNCTION_ICON, DAGBOARD_INPUT_ICON, DAGBOARD_VIZ_ICON, LINK_BRICK_ICON } from '@microquant/ui-kit/core/utils/constants.ts';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { searchIcons, TERM_LIMIT } from '../src/icons/search.ts';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FALLBACK_ICON, hasIcon, loadTabler } from '../src/icons/store.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -113,29 +113,5 @@ describe("the app's icons", () => {
     expect(rocket).toContain('<path');
     expect(rocket).not.toBe(fallback);
     expect(hasIcon('tabler-rocket')).toBe(true);
-  });
-});
-
-describe("the icon picker's search", () => {
-  beforeAll(() => tabler.release());
-
-  it("finds Tabler's icons for each term, the name itself first", async () => {
-    const found = await searchIcons('rocket, tabler:chart-bar');
-
-    expect(found[0]).toBe('tabler:rocket');
-    expect(found).toContain('tabler:rocket-off');
-    expect(found).toContain('tabler:chart-bar');
-    expect(found.indexOf('tabler:chart-bar')).toBeLessThan(found.indexOf('tabler:chart-bar-off'));
-    expect(found.every((name) => hasIcon(name))).toBe(true);
-  });
-
-  it('finds aliases, and at most TERM_LIMIT icons a term', async () => {
-    expect(await searchIcons('123')).toContain('tabler:123');
-    expect(await searchIcons('a')).toHaveLength(TERM_LIMIT);
-  });
-
-  it('finds nothing in another set, or for no term', async () => {
-    expect(await searchIcons('mdi:home')).toEqual([]);
-    expect(await searchIcons(' , ')).toEqual([]);
   });
 });

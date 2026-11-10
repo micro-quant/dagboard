@@ -3,6 +3,7 @@ football on the 2023/24 Premier League, a made-up year of a fitness tracker, and
 Open-Meteo, on answers written as Open-Meteo documents them."""
 import datetime
 import unittest
+import warnings
 from unittest.mock import patch
 
 import numpy as np
@@ -56,6 +57,17 @@ class TestAccessLog(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'no service'):
             error_rate.handle(service='billing')
 
+    def test_a_response_past_2_gib_keeps_its_size(self):
+        # int64 in every host: Pyodide's default int is 32 bits, where 3,000,000,000 would wrap
+        line = ('203.0.113.7 - - [02/Jun/2025:14:21:07 +0000] "GET /files/disk.iso HTTP/1.1" 200 3000000000 "-" '
+                '"curl/8.5.0" service=web rt=12.5')
+        parsed = access_log.parse([line])
+        self.assertEqual((str(parsed['bytes'].dtype), str(parsed['status'].dtype)), ('int64', 'int64'))
+        self.assertEqual(parsed['bytes'].tolist(), [3_000_000_000])
+        with patch.object(access_log, 'table', return_value=parsed):
+            shown = lines.handle(log='https://logs.example/access.log', status='all')
+        self.assertEqual((str(shown['bytes'].dtype), shown['bytes'].tolist()), ('int64', [3_000_000_000]))
+
     def test_error_rate_flags_the_three_incidents(self):
         rates = error_rate.handle()
         flagged = rates.xs('anomaly', level='id').dropna().index
@@ -71,6 +83,15 @@ class TestAccessLog(unittest.TestCase):
         counts = status_codes.handle()
         self.assertEqual(counts.sum(), access_log.REQUESTS)
         self.assertEqual(list(dict.fromkeys(counts.index.get_level_values('id'))), ['2xx', '3xx', '4xx', '5xx'])
+
+    def test_windows_typed_in_another_case(self):
+        # pandas 3 deprecates 1d and 15MIN, and pandas 4 refuses them, so the bricks read them themselves
+        with warnings.catch_warnings():
+            warnings.simplefilter('error')
+            days = status_codes.handle(window='1d')
+            quarters = error_rate.handle(service='api', window='15MIN')
+        pd.testing.assert_series_equal(days, status_codes.handle(window='1D'))
+        pd.testing.assert_series_equal(quarters, error_rate.handle(service='api', window='15min'))
 
     def test_a_selected_spike_filters_the_endpoints_and_the_lines(self):
         rates = error_rate.handle(service='api')

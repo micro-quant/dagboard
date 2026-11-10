@@ -231,6 +231,107 @@ describe("the first-app tutorial's popover", () => {
     expect(document.activeElement).toBe(anchor);
   });
 
+  describe('that shows unasked, beside its anchor, as the offer', () => {
+    function Unasked({ label }: { label: string }) {
+      return (
+        <GuidePopover
+          kind="offer"
+          anchor="probe"
+          fromAnchor
+          said="An offer. Press Tab to reach it."
+          title={label}
+          text="An offer"
+          actions={
+            <>
+              <button>Not now</button>
+              <button>Start</button>
+            </>
+          }
+        />
+      );
+    }
+
+    const render = (label = 'Offer') =>
+      act(() =>
+        root!.render(
+          <MantineProvider>
+            <Unasked label={label} />
+          </MantineProvider>
+        )
+      );
+
+    // The anchor, then the control after it on the page, then the popover, in a portal at the end
+    function showUnasked(): { anchor: HTMLButtonElement; next: HTMLButtonElement } {
+      const anchor = addAnchor();
+      const next = document.createElement('button');
+      next.textContent = 'Next on the page';
+      next.dataset.tour = 'after-probe';
+      document.body.append(next);
+      host = document.createElement('div');
+      document.body.append(host);
+      root = createRoot(host);
+      render();
+      return { anchor, next };
+    }
+
+    afterEach(() => document.querySelector('[data-tour="after-probe"]')?.remove());
+
+    const status = () => document.querySelector<HTMLElement>('[role="status"]');
+
+    it("says itself once in a polite live region as it shows, and doesn't take the focus", async () => {
+      showUnasked();
+      expect(document.activeElement).toBe(document.body);
+      expect(status()?.getAttribute('aria-live')).toBe('polite');
+      await settle();
+      expect(status()?.textContent).toBe('An offer. Press Tab to reach it.');
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("doesn't say itself again as it renders again", async () => {
+      showUnasked();
+      await settle();
+      const region = status();
+      const changes: MutationRecord[] = [];
+      const observer = new MutationObserver((records) => changes.push(...records));
+      observer.observe(region!, { childList: true, characterData: true, subtree: true });
+      render('Offer, again');
+      await settle();
+      observer.disconnect();
+      expect(status()).toBe(region);
+      expect(changes).toEqual([]);
+    });
+
+    it('is next after its anchor with Tab: in from the anchor, back with Shift+Tab, and on to what follows the anchor', () => {
+      const { anchor, next } = showUnasked();
+      anchor.focus();
+      press('Tab');
+      expect(document.activeElement).toBe(buttonNamed('Not now'));
+      press('Tab', true);
+      expect(document.activeElement).toBe(anchor);
+      press('Tab');
+      press('Tab');
+      expect(document.activeElement).toBe(buttonNamed('Start'));
+      press('Tab');
+      expect(document.activeElement).toBe(next);
+    });
+
+    it("leaves Tab to the anchor's menu while it's open", () => {
+      const { anchor } = showUnasked();
+      anchor.setAttribute('aria-expanded', 'true');
+      anchor.focus();
+      press('Tab');
+      expect(document.activeElement).toBe(anchor);
+    });
+
+    it("doesn't take Tab from the anchor where it isn't asked to", () => {
+      const anchor = addAnchor();
+      show('probe');
+      anchor.focus();
+      press('Tab');
+      expect(document.activeElement).toBe(anchor);
+    });
+  });
+
   describe('with no anchor, as the end', () => {
     // The end, with Close, and what Escape does in it
     function End({ onEscape }: { onEscape?: boolean }) {

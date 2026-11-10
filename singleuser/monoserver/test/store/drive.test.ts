@@ -1,10 +1,10 @@
 // The cloud drives, each over its fake (drive-fakes.ts): each drive's API, the app's
 // folder, listings over pages, writes small and large, overwrites, folders and the bin, and the
 // failures that stop a sync or skip a file; Google Drive's `drive.file`, its own documents, its
-// 403s and its names that repeat; Dropbox's names beyond ASCII; and a drive's folder under the
-// folder's driver, with one listing per folder and no file read when nothing changed, the token
-// it waits for, a token the drive refuses, and a drive that can't be reached. The folder's sync
-// runs its own tests over each drive (folder.test.ts).
+// 403s, its names that repeat and its names with a slash; Dropbox's names beyond ASCII; and a
+// drive's folder under the folder's driver, with one listing per folder and no file read when
+// nothing changed, the token it waits for, a token the drive refuses, and a drive that can't be
+// reached. The folder's sync runs its own tests over each drive (folder.test.ts).
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { DRIVE_PROVIDERS, type DriveProvider } from '@microquant/contracts/storage';
@@ -339,5 +339,34 @@ describe.each(DRIVE_PROVIDERS)("a folder in %s, under the folder's driver", (pro
   it("can't keep the workspace in a drive without the drives", async () => {
     const a = tab(device(), clock, { drives: undefined });
     expect((await rejection(a.useDrive(drive.folder().ref))).code).toBe(Code.FAILED_PRECONDITION);
+  });
+});
+
+describe("names with a slash or a backslash in a folder in Google Drive, under the folder's driver", () => {
+  it('are left alone: never imported, written beside, or a reason to refuse an export', async () => {
+    const drive = new FakeDrive('google-drive', { clock: clock.ms });
+    const a = tab(device(), clock, { drives: drive.drives() });
+    await save(a, 'D1', 'one');
+    await a.store.write({ data: [{ path: 'prices.csv', bytes: bytes('close\n1\n') }] });
+    const folder = drive.folder();
+    await a.useDrive(folder.ref);
+    const data = drive.child(folder.ref.id, 'data')!;
+    // Google Drive takes `/` and `\` in a name, which the folder's handles give as they are
+    drive.add({ name: 'sales 2024/25.csv', kind: 'file', parent: data.id, bytes: bytes('theirs\n') });
+    drive.add({ name: 'a\\b.csv', kind: 'file', parent: data.id, bytes: bytes('theirs\n') });
+    clock.tick();
+
+    expect(await a.driver.sync()).toMatchObject({ imported: [], removed: [], skipped: [] });
+    expect([await a.store.dataFile('sales 2024/25.csv'), await a.store.dataFile('a\\b.csv')]).toEqual([undefined, undefined]);
+    await expect(a.bundles.export()).resolves.toBeInstanceOf(Uint8Array);
+
+    // A data file of the app's at the path the name reads as is its own, in a folder of its own
+    await a.store.write({ data: [{ path: 'sales 2024/25.csv', bytes: bytes('mine\n') }] });
+    clock.tick();
+    await a.driver.sync();
+    clock.tick();
+    expect(await a.driver.sync()).toMatchObject({ written: [], imported: [] });
+    expect(text((await a.store.dataFile('sales 2024/25.csv'))!)).toBe('mine\n');
+    expect(drive.children(data.id).map(({ name, kind }) => `${kind} ${name}`).sort()).toEqual(['file a\\b.csv', 'file prices.csv', 'file sales 2024/25.csv', 'folder sales 2024']);
   });
 });

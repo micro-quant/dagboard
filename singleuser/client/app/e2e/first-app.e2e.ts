@@ -3,10 +3,10 @@
 // steps, each moving on once it's done and counting its parts as they're done, with Fill in for the
 // exact names, to an app whose chart shows the prices' moving average, computed again for another
 // ticker and saved, and its end, which a live region says and Escape closes; it isn't offered
-// again, and the next new dagboard has the tips that waited for it, then the callout. Not now,
-// after which the tips and the callout come back, and Learn more's "Tutorial: build your first
-// app", which starts it on a new dagboard, with Skip step, Back, Next and End tutorial from the
-// keyboard. The fixtures check that no request leaves the origin.
+// again, and the next new dagboard has the tips that waited for it, then the callout. The offer,
+// which a live region says and Tab from the + reaches, and its Not now, from the keyboard, after
+// which the tips and the callout come back, and Learn more's "Tutorial: build your first app",
+// which starts it on a new dagboard, with Skip step, Back, Next and End tutorial from the keyboard. The fixtures check that no request leaves the origin.
 import type { Page } from '@playwright/test';
 import { AVERAGE_BRICK, PRICES_BRICK, REAL_PRICES_BRICK } from '@microquant/ui-core/core/tips/first-app.ts';
 import { expect, test } from './fixtures.ts';
@@ -43,6 +43,9 @@ test("a new visitor builds a first app with the tutorial on their first new dagb
   await expect(page).toHaveURL(/\/dagboards\/_new(\?|$)/);
   const offer = offerOf(page);
   await expect(offer).toContainText('Build your first app in 2 minutes?');
+  // Said once, as it shows unasked and leaves the focus where it was
+  await expect(page.getByRole('status').filter({ hasText: 'Build your first app in 2 minutes?' })).toContainText('Press Tab from the add button');
+  await expect(offer.locator(':focus')).toHaveCount(0);
   await expect(page.locator('[data-tip-set]')).toHaveCount(0);
   await expect(calloutOf(page)).toHaveCount(0);
   await offer.getByRole('button', { name: 'Start' }).click();
@@ -181,10 +184,33 @@ test("a new visitor builds a first app with the tutorial on their first new dagb
   await expect(offer).toHaveCount(0);
 });
 
-test("the tutorial's Not now, after which the tips and the callout come back, and Learn more's Tutorial: build your first app, which starts it on a new dagboard, with Skip step, Back, Next and End tutorial from the keyboard", async ({ page }) => {
+test("the tutorial's Not now, after which the tips and the callout come back, and Learn more's Tutorial: build your first app, which starts it on a new dagboard, with Skip step, Back, Next and End tutorial from the keyboard", async ({ page, browserName }) => {
   await page.goto('/dagboards/_new');
   const offer = offerOf(page);
-  await offer.getByRole('button', { name: 'Not now' }).click();
+  // Next after the + in the Tab order: in from the +, and back with Shift+Tab
+  const plus = page.locator('[data-tour="dagboard-add-floating"]');
+  await expect(offer).toBeVisible();
+  await plus.focus();
+  await page.keyboard.press('Tab');
+  await expect(offer.getByRole('button', { name: 'Not now' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(plus).toBeFocused();
+  // And on from its last button to what follows the + on the page, so it can be passed by
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Tab');
+  await expect(offer.getByRole('button', { name: 'Start' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(offer.locator(':focus')).toHaveCount(0);
+  await expect(plus).not.toBeFocused();
+  // Nothing follows the + on a new dagboard, so the focus leaves the page, as Tab from the + does.
+  // Firefox, with no browser window around the page to take it, leaves it on the page's body
+  await expect.poll(() => page.evaluate(() => document.activeElement === document.body)).toBe(true);
+  if (browserName !== 'firefox') {
+    await expect(page.locator('body')).not.toBeFocused();
+  }
+  await plus.focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
   await expect(offer).toHaveCount(0);
   const tips = page.locator('[data-tip-set="dagboard-edit"]');
   await expect(tips).toBeVisible();

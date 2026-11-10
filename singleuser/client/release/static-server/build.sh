@@ -52,14 +52,17 @@ pyodide_hash() {
 }
 
 # The mounted image's tag: this folder's tree, which needs it committed as it is, and with Pyodide
-# baked in, its <h>
+# baked in, its <h>. Its callers run it in $(...), where bash turns set -e off and die leaves only
+# that subshell, so each step's failure ends it with || exit, and its result is assigned before
+# it's printed: as one of printf's arguments, a failure would print a half tag and return 0.
 mounted_tag() {
   [ -z "$(git -C "$ROOT" status --porcelain -- "$FOLDER")" ] ||
     die "$FOLDER has changes: commit them, or pass TAG"
-  local tree
-  tree=$(git -C "$ROOT" rev-parse "HEAD:$FOLDER" | cut -c1-12)
+  local tree h
+  tree=$(git -C "$ROOT" rev-parse "HEAD:$FOLDER" | cut -c1-12) || exit
   if [ "$PYODIDE" = baked ]; then
-    printf '%s-%s\n' "$tree" "$(pyodide_hash)"
+    h=$(pyodide_hash) || exit
+    printf '%s-%s\n' "$tree" "$h"
   else
     printf '%s\n' "$tree"
   fi
@@ -73,7 +76,8 @@ esac
 case ${1:-build} in
   tag)
     [ "$CONTENT" = mounted ] || die "only the mounted image's tag is known before it's built"
-    printf '%s\n' "${TAG:-$(mounted_tag)}"
+    tag=${TAG:-$(mounted_tag)}
+    printf '%s\n' "$tag"
     exit 0
     ;;
   build) [ $# -le 1 ] || die "usage: ./build.sh [build|tag]" ;;

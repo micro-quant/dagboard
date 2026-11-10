@@ -191,6 +191,28 @@ describe('the sign-in to a cloud drive, from the window', () => {
     },
   );
 
+  it("renews a sign-in on wake once its renewal is due by the clock, which a sleeping computer's timer missed", async () => {
+    const setup = setUp();
+    await signInWith(setup, 'onedrive', { code: 'the-code' });
+    await signInWith(setup, 'google-drive', { access_token: 'google', expires_in: '3600' });
+    // Not due yet: nothing renews
+    await setup.signIn.wake();
+    expect(setup.requests).toHaveLength(1);
+
+    // The computer sleeps for two hours: the clock moves on, and the timer, which doesn't count the sleep, doesn't fire
+    setup.timers.now += 2 * 3_600_000;
+    await setup.signIn.wake();
+
+    expect(setup.requests.map(({ fields }) => fields.get('refresh_token'))).toEqual([null, 'refresh-1']);
+    expect(setup.given).toEqual([['onedrive', 'access-1'], ['google-drive', 'google'], ['onedrive', 'access-2']]);
+    // Only the next renewal waits, its late timer gone: once the clock's next renewal comes, a second wake renews again
+    await setup.signIn.wake();
+    expect(setup.requests).toHaveLength(2);
+    setup.timers.now += 3_600_000;
+    await setup.signIn.wake();
+    expect(setup.requests).toHaveLength(3);
+  });
+
   it("gives the drives that take an account hint the dagboard.ai session's email, and none without a session", async () => {
     const drives = { 'google-drive': { ...GOOGLE, hint: 'login_hint' }, onedrive: { ...ONEDRIVE, hint: 'login_hint' }, dropbox: DROPBOX };
     const hints = async (account?: () => Promise<string | undefined>) => {

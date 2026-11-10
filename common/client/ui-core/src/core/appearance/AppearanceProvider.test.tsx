@@ -203,3 +203,43 @@ describe('AppearanceProvider', () => {
     expect(storedAppearance()).toBeNull();
   });
 });
+
+describe("AppearanceProvider, where the browser's storage is full", () => {
+  // Every write the browser refuses, as it does once the site's storage is full
+  const full = () =>
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException(
+        'The quota has been exceeded.',
+        'QuotaExceededError'
+      );
+    });
+
+  it("loads the org's appearance all the same, rather than the edition's defaults", async () => {
+    full();
+
+    await render(backendWith({ getAppearance: async () => APPEARANCE }));
+
+    await settle(() =>
+      expect(settings?.state).toEqual({
+        name: 'Test',
+        primaryColor: '#6aabaf',
+      })
+    );
+  });
+
+  it('saves the appearance, and says it saved', async () => {
+    const saveAppearance = vi.fn(async () => undefined);
+    await render(
+      backendWith({ getAppearance: async () => APPEARANCE, saveAppearance })
+    );
+    full();
+
+    act(() => settings!.update((s) => ({ ...s, name: 'Renamed' })));
+    await act(() => settings!.save());
+
+    const renamed = { name: 'Renamed', primaryColor: '#6aabaf' };
+    expect(saveAppearance).toHaveBeenCalledWith('test', { styles: renamed });
+    expect(settings?.state).toEqual(renamed);
+    expect(settings?.isDirty).toBe(false);
+  });
+});

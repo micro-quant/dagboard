@@ -99,8 +99,12 @@ export const CombinedOverlays = () => {
   // ** handlers ** //
   return (
     <>
+      {/* Its own boundary, so Ctrl/⌘+K, which it listens for, works once its own chunk has loaded,
+          whichever of the overlays below is still loading */}
       <Suspense fallback={null}>
         <AppSpotlight favoriteDashboards={favoriteDashboards} />
+      </Suspense>
+      <Suspense fallback={null}>
         <TipsHost />
         {bundles && <BundleOverlays />}
         {workspaceSources && <SourceOverlays />}

@@ -30,11 +30,26 @@ def handle(train: pd.DataFrame, target: str = TARGET, regressors: list[str] = No
         raise ValueError(f'lasso_path: steps is {steps}; it must be from 2 to 30.')
     x, y = columns(train, target, regressors, 'lasso_path')
     z, _, _ = regularised.standardise(x)
-    alphas, coefficients, _ = lasso_path(z, y.to_numpy() - y.mean(), n_alphas=steps, eps=1e-3)
+    centred = y.to_numpy() - y.mean()
+    alphas, coefficients, _ = lasso_path(z, centred, alphas=alpha_grid(z, centred, steps))
     order = np.argsort(alphas)
     names = [f'alpha {alpha:.3g}' for alpha in alphas[order]]
     # + 0.0 turns -0.0 into 0.0
     return pd.DataFrame(coefficients[:, order] + 0.0, index=pd.Index(list(x.columns), name='regressor'), columns=names)
+
+
+def alpha_grid(z: np.ndarray, y: np.ndarray, steps: int, eps: float = 1e-3) -> np.ndarray:
+    '''
+    steps alphas, evenly on a log scale from the one at which Lasso drops every regressor down to
+    eps times it: the grid that scikit-learn's lasso_path builds when it's given a number of alphas.
+
+    The brick builds it here because scikit-learn 1.9 moved that number from n_alphas, which 1.11
+    removes, to alphas, which the scikit-learn 1.8 that Pyodide has doesn't read as a number.
+    '''
+    largest = np.sqrt(np.max((z.T @ y) ** 2)) / len(y)
+    if largest <= np.finfo(np.float64).resolution:
+        return np.full(steps, np.finfo(np.float64).resolution)
+    return np.geomspace(largest, largest * eps, num=steps)
 
 
 input_fixtures = dict(

@@ -110,7 +110,10 @@ export function syntaxChecker(
           }
         })
         .finally(() => {
-          setIsWaitingToValidateRef.current?.(false);
+          // An earlier check ending leaves the latest one's wait, which its own end ends
+          if (latestRequestRef.current == latestRequestId) {
+            setIsWaitingToValidateRef.current?.(false);
+          }
         });
     }, 800);
   };

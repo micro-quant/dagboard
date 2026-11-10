@@ -33,7 +33,7 @@ async function rejection(promise: Promise<unknown>): Promise<RpcError> {
 // A branch's commits, each with its tree and parent, and the commit the branch is at, if any
 class FakeRepo {
   readonly trees = new Map<string, Map<string, Uint8Array>>();
-  readonly commits = new Map<string, { tree: string; parent?: string; message: string }>();
+  readonly commits = new Map<string, { tree: string; parent?: string; message: string; author?: { name: string; email: string } }>();
   head?: string;
   private made = 0;
 
@@ -45,8 +45,8 @@ class FakeRepo {
   }
 
   /** A commit of `files` on top of the branch, as the host or someone else pushes it. */
-  commit(files: Map<string, Uint8Array>, message: string): string {
-    this.head = this.newCommit(this.tree(files), this.head, message);
+  commit(files: Map<string, Uint8Array>, message: string, author?: { name: string; email: string }): string {
+    this.head = this.newCommit(this.tree(files), this.head, message, author);
     return this.head;
   }
 
@@ -61,9 +61,9 @@ class FakeRepo {
     return sha;
   }
 
-  newCommit(tree: string, parent: string | undefined, message: string): string {
+  newCommit(tree: string, parent: string | undefined, message: string, author?: { name: string; email: string }): string {
     const sha = this.sha();
-    this.commits.set(sha, { tree, ...(parent !== undefined && { parent }), message });
+    this.commits.set(sha, { tree, ...(parent !== undefined && { parent }), message, ...(author !== undefined && { author }) });
     return sha;
   }
 
@@ -246,7 +246,13 @@ function gitlab(
     }
     let commit = /^GET \/repository\/commits\/(\w{40})$/.exec(call);
     if (commit) {
-      return repo.commits.has(commit[1]!) ? { body: { id: commit[1] } } : undefined;
+      const found = repo.commits.get(commit[1]!);
+      return found && {
+        body: {
+          id: commit[1], message: found.message, parent_ids: found.parent === undefined ? [] : [found.parent],
+          author_name: found.author?.name ?? 'Ada', author_email: found.author?.email ?? 'ada@example.com',
+        },
+      };
     }
     if (call === 'GET /repository/branches/main') {
       return repo.head === undefined ? undefined : { body: { name: 'main', commit: { id: repo.head }, ...(canPush !== undefined && { can_push: canPush }) } };
@@ -280,7 +286,9 @@ function gitlab(
         }
       }
       const parent = repo.head;
-      const id = repo.commit(files, body.commit_message as string);
+      const id = repo.commit(files, body.commit_message as string, body.author_name === undefined ? undefined : {
+        name: body.author_name as string, email: body.author_email as string,
+      });
       return { status: 201, body: { id, message: body.commit_message, parent_ids: parent === undefined ? [] : [parent] } };
     }
     return undefined;
@@ -704,6 +712,45 @@ describe('a branch push to GitLab', () => {
     });
     expect(await rejection(pushBranch(TEAM, { base: 'f'.repeat(40), branch: 'main', commits, author: AUTHOR, token: TOKEN }, { fetch: host.fetch })))
       .toMatchObject({ code: Code.FAILED_PRECONDITION });
+    expect(writes(host)).toEqual([]);
+  });
+
+  it('answers the commits a push whose answer was lost put on the branch, and pushes only those it left, writing nothing twice', async () => {
+    const repo = new FakeRepo(LICENSED());
+    const base = repo.head!;
+    const host = gitlab(repo);
+    const commits = saves(
+      { files: { 'dagboards/FX.dgb': 'v1', LICENSE: 'Apache\n' }, added: ['dagboards/FX.dgb'] },
+      { files: { 'dagboards/FX.dgb': 'v2', 'scripts/build.py': null } },
+    );
+    const branch = (pushed: readonly BranchCommit[]) => pushBranch(TEAM, { base, branch: 'main', commits: pushed, author: AUTHOR, token: TOKEN }, { fetch: host.fetch });
+    // The first commit landed, and the push stopped before the second, as when the tab closes
+    const first = await branch(commits.slice(0, 1));
+
+    const written = host.asked.length;
+    const head = await branch(commits);
+
+    expect(repo.since(base, head)).toEqual(['Save 1\n', 'Save 2\n']);
+    expect(repo.commits.get(head)!.parent).toBe(first);
+    expect(writes(host, written)).toEqual(['POST /repository/commits']);
+    expect(listing(repo.files())).toEqual(listing(new Map([['LICENSE', encode('Apache\n')], ['dagboards/FX.dgb', encode('v2')]])));
+
+    // Both landed, and the answer was lost
+    const again = host.asked.length;
+    expect(await branch(commits)).toBe(head);
+    expect(writes(host, again)).toEqual([]);
+  });
+
+  it("is refused when the branch's commits since the base have the push's messages and author, but not its files", async () => {
+    const repo = new FakeRepo(LICENSED());
+    const base = repo.head!;
+    const host = gitlab(repo);
+    // Another tab or device saved other text under the same message
+    repo.commit(new Map([...repo.files(), ['LICENSE', encode('BSD\n')]]), 'Save 1\n', AUTHOR);
+
+    expect(await rejection(pushBranch(TEAM, { base, branch: 'main', commits: saves({ files: { LICENSE: 'Apache\n' } }), author: AUTHOR, token: TOKEN }, {
+      fetch: host.fetch,
+    }))).toMatchObject({ code: Code.FAILED_PRECONDITION, message: expect.stringContaining("has commits that aren't") });
     expect(writes(host)).toEqual([]);
   });
 

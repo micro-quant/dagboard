@@ -103,21 +103,25 @@ export class ImportFiles {
       return [];
     }
     const { code } = this.file(name);
+    // The first file at a path, as the project keeps it. It's picked as the zip is read: unzipSync
+    // answers by entry name, so a later entry of the very same name would take the first's place.
+    const picked = new Set<string>();
     let unpacked: Record<string, Uint8Array>;
     try {
-      unpacked = unzipSync(code.data, { filter: (entry) => named.has(pathInProject(entry.name)) });
+      unpacked = unzipSync(code.data, {
+        filter: (entry) => {
+          const path = pathInProject(entry.name);
+          if (!named.has(path) || picked.has(path)) {
+            return false;
+          }
+          picked.add(path);
+          return true;
+        },
+      });
     } catch (err) {
       throw new Error(`the data files of ${name} can't be unpacked: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
     }
-    const found = new Map<string, Uint8Array>();
-    for (const [entry, bytes] of Object.entries(unpacked)) {
-      // The first file at a path, as the project keeps it
-      const path = pathInProject(entry);
-      if (!found.has(path)) {
-        found.set(path, bytes);
-      }
-    }
-    return [...found].map(([path, bytes]) => ({ path: named.get(path)!, bytes }));
+    return Object.entries(unpacked).map(([entry, bytes]) => ({ path: named.get(pathInProject(entry))!, bytes }));
   }
 
   /** A workbook's tables, each as its data file. */

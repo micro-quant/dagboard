@@ -3,7 +3,7 @@
 // a new dagboard's only while it's open, carried to the dagboard it's saved as, and the layout kept
 // by name alone read once by the workspace's own bucket.
 import { NEW_PAGE_ID } from '@microquant/ui-kit/core/utils/constants.ts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { AdditionalNodeProps } from './graph-model.ts';
 import {
@@ -112,5 +112,56 @@ describe("a dagboard's graph layout", () => {
     forgetLayout(SALES, true);
     expect(readLayout(SALES)).toBeUndefined();
     expect(localStorage.getItem(legacyLayoutKey('Sales'))).toBeNull();
+  });
+});
+
+describe("a dagboard's graph layout, where the browser's storage is full", () => {
+  // Every write the browser refuses, as it does once the site's storage is full
+  const full = () =>
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
+    });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    forgetLayout(SALES);
+    forgetLayout({ ...SALES, id: 'Sales 2' });
+  });
+
+  it('is kept for as long as the page is open, and nothing throws', () => {
+    full();
+    expect(() => writeLayout(SALES, at(5, 5))).not.toThrow();
+    expect(readLayout(SALES)).toEqual(at(5, 5));
+  });
+
+  it("is carried to the dagboard it's saved as, so the save goes on", () => {
+    writeLayout(NEW, at(5, 5));
+    full();
+    expect(() => carryLayout(NEW, SALES)).not.toThrow();
+    expect(readLayout(SALES)).toEqual(at(5, 5));
+    expect(() => carryLayout(SALES, { ...SALES, id: 'Sales 2' })).not.toThrow();
+    expect(readLayout({ ...SALES, id: 'Sales 2' })).toEqual(at(5, 5));
+  });
+
+  it('keeps the one kept by name alone where it is, until it can move', () => {
+    localStorage.setItem(legacyLayoutKey('Sales'), JSON.stringify(at(7, 8)));
+    full();
+    expect(readLayout(SALES, true)).toEqual(at(7, 8));
+    expect(localStorage.getItem(legacyLayoutKey('Sales'))).not.toBeNull();
+    vi.restoreAllMocks();
+    expect(readLayout(SALES, true)).toEqual(at(7, 8));
+    expect(localStorage.getItem(legacyLayoutKey('Sales'))).toBeNull();
+  });
+
+  it('is replaced by a later one the browser keeps, and forgotten as a reset does', () => {
+    full();
+    writeLayout(SALES, at(5, 5));
+    vi.restoreAllMocks();
+    writeLayout(SALES, at(6, 6));
+    expect(readLayout(SALES)).toEqual(at(6, 6));
+    full();
+    writeLayout(SALES, at(7, 7));
+    forgetLayout(SALES);
+    expect(readLayout(SALES)).toBeUndefined();
   });
 });

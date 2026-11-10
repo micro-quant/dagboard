@@ -220,6 +220,11 @@ export class WindowHostTokens implements HostTokens {
     return token === undefined ? {} : { [HOST_TOKEN_METADATA]: token };
   }
 
+  /** Renews at once each one-click sign-in whose renewal is due by the clock, as after the computer slept. */
+  wake(): Promise<void> {
+    return this.oauth?.wake() ?? Promise.resolve();
+  }
+
   /** Stops following the other tabs, and renewing the sign-ins. */
   close(): void {
     this.events?.removeEventListener('storage', this.onStorage);

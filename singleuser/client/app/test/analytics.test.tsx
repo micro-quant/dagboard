@@ -63,8 +63,11 @@ async function go(app: OpenApp, path: string) {
 }
 
 describe('the analytics', () => {
-  it('count nothing before they start', () => {
-    trackEvent('Prompt sent');
+  it('count nothing before they start', async () => {
+    // The tracker starts once a page: a page of its own, whichever test started it before
+    vi.resetModules();
+    const fresh = await import('../src/analytics.ts');
+    fresh.trackEvent('Prompt sent');
     expect(events).toEqual([]);
   });
 
@@ -75,7 +78,8 @@ describe('the analytics', () => {
 
     const app = await open('/dagboards/my-private-dagboard?layout=xl');
     await eventually(() => expect(pageViews()).toEqual(['https://dagboard.ai/dagboards/:dashboardId']));
-    expect(events[0]).toMatchObject({ n: 'pageview', d: 'dagboard.ai', r: null });
+    // the first page view's, after what the page that the test before left may still send
+    expect(events.find(({ n }) => n === 'pageview')).toMatchObject({ n: 'pageview', d: 'dagboard.ai', r: null });
 
     // A search param alone is the same page
     await go(app, '/dagboards/my-private-dagboard?layout=sm');

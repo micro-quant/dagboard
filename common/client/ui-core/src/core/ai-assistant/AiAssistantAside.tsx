@@ -1,7 +1,7 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { AppShell, ScrollArea } from '@mantine/core';
-import type { ChatMessageJson } from '@microquant/api-core';
+import type { ChatMessageJson, ChatThreadJson } from '@microquant/api-core';
 import { numberToTimestamp } from '@microquant/model/core/utils/date-utils';
 import { ASSISTANT_ICON } from '@microquant/ui-kit/core/utils/constants.ts';
 
@@ -30,19 +30,30 @@ export { aiDisclosure } from './AiAssistantAside/disclosure.ts';
 
 export const AiAssistantAside = () => {
   // ** global state ** //
-  const { assistantSetup, assistantCreditsOwner = 'org' } = useShellSlots();
+  const { assistantSetup, assistantCreditsOwner = 'org', rateCard } = useShellSlots();
   const ready = useAssistantReady();
   const {
-    thread,
-    threadTooLong,
+    thread: kept,
+    org: keptIn,
+    threadTooLong: keptTooLong,
     pendingQuestion,
     pendingNote,
-    setThread,
+    setThread: keep,
     clearPendingQuestion,
   } = useAiChatStore();
-  const { data: threadHistory } = useAiChatHistory(thread?.id);
   const scope = useScope();
   const org = scope.assistant ?? scope.org;
+  // The conversation is the org's it started in: after switching org, as an edition with several
+  // orgs lets the user, the panel starts a new one, so one org's conversation is neither shown in
+  // another nor sent to its AI engine with its questions
+  const ours = keptIn === undefined || keptIn === org;
+  const thread = ours ? kept : undefined;
+  const threadTooLong = ours && keptTooLong;
+  const setThread = useCallback(
+    (next: ChatThreadJson | undefined) => keep(next, org),
+    [keep, org]
+  );
+  const { data: threadHistory } = useAiChatHistory(thread?.id);
   const { codeImport } = useBackend();
   // The managed AI credits the questions are charged to, if any
   const { data: credits, refetch: refetchCredits } = useAssistantCredits(org);
@@ -78,8 +89,8 @@ export const AiAssistantAside = () => {
   const startsThread = thread === undefined || threadTooLong;
   // The plan's models, and the one that answers: the one picked, or else the plan's first
   const models = useMemo(
-    () => (credits ? planModels(credits.plan) : []),
-    [credits?.plan]
+    () => (credits ? planModels(credits.plan, rateCard) : []),
+    [credits?.plan, rateCard]
   );
   const model = models.find(({ id }) => id === picked) ?? models[0];
   const { submitQuestion, submittedMsg, isPending, asking, answered } = useAskQuestions({

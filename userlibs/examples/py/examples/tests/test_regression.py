@@ -3,17 +3,19 @@ and scikit-learn's own numbers, against values worked out by hand on small table
 Diabetes data's known OLS fit: R² 0.5177 with all ten regressors (Efron et al., 2004)."""
 import math
 import unittest
+import warnings
 
 import numpy as np
 import pandas as pd
+import sklearn
 import statsmodels.api as sm
 from scipy import stats as scipy_stats
-from sklearn.linear_model import Lasso, Ridge
+from sklearn.linear_model import Lasso, Ridge, lasso_path as sklearn_lasso_path
 from sklearn.preprocessing import StandardScaler
 from statsmodels.stats.diagnostic import het_breuschpagan
 from statsmodels.stats.outliers_influence import variance_inflation_factor
 
-from examples.regression import compare_models, diabetes, fit, lasso_path, predict, qq, residuals, split, vif
+from examples.regression import compare_models, diabetes, fit, lasso_path, predict, qq, regularised, residuals, split, vif
 
 LINE = pd.DataFrame({'x': [1.0, 2.0, 3.0, 4.0], 'progression': [3.0, 5.0, 7.0, 9.0]})
 
@@ -158,6 +160,28 @@ class TestRegularised(unittest.TestCase):
         self.assertEqual(path.iloc[:, -2].abs().idxmax(), 'BMI')
         with self.assertRaisesRegex(ValueError, 'from 2 to 30'):
             lasso_path.handle(self.train, steps=1)
+
+    def test_lasso_path_is_scikit_learns_default_path(self):
+        # scikit-learn takes the number of alphas as n_alphas before 1.9 and as alphas from 1.9;
+        # the brick gives the grid itself, which must be the one scikit-learn builds
+        version = tuple(int(part) for part in sklearn.__version__.split('.')[:2])
+        count = 'alphas' if version >= (1, 9) else 'n_alphas'
+        z, _, _ = regularised.standardise(self.x)
+        centred = self.y - self.y.mean()
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', FutureWarning)
+            alphas, coefficients, _ = sklearn_lasso_path(z, centred, eps=1e-3, **{count: 12})
+        np.testing.assert_allclose(lasso_path.alpha_grid(z, centred, 12), alphas, rtol=1e-12)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', FutureWarning)
+            path = lasso_path.handle(self.train, steps=12)
+        np.testing.assert_allclose(path.to_numpy(), coefficients[:, ::-1] + 0.0, rtol=1e-9, atol=1e-12)
+
+    def test_lasso_path_of_a_constant_target(self):
+        # Nothing to explain: the largest alpha is 0, and every coefficient is 0 at every step
+        path = lasso_path.handle(self.train.assign(progression=100.0), steps=3)
+        self.assertEqual(path.shape, (10, 3))
+        self.assertTrue((path == 0).all().all())
 
 
 class TestDiagnostics(unittest.TestCase):

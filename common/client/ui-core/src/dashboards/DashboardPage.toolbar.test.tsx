@@ -945,7 +945,12 @@ describe('the toolbar', () => {
   });
 
   it("Share's PDF, Lay out as a report, opens the report, the one way to it, whose own controls take the toolbar's place, and its print dialog once the dagboard is idle", async () => {
-    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    // the document's title as each print dialog opens, which a browser's Save as PDF names its file after
+    const titles: string[] = [];
+    const print = vi
+      .spyOn(window, 'print')
+      .mockImplementation(() => void titles.push(document.title));
+    document.title = 'prices · Edition';
     const { router } = await openPage();
     await click(button('Edit'));
 
@@ -986,10 +991,21 @@ describe('the toolbar', () => {
       )!
     );
     await waitForPage(() => expect(save).toHaveBeenCalledWith('prices.pdf'));
+
+    // both prints are titled as the image PDF is named, and the tab's title comes back after
+    expect(titles).toEqual(['prices', 'prices']);
+    act(() => {
+      window.dispatchEvent(new Event('afterprint'));
+    });
+    expect(document.title).toBe('prices · Edition');
   });
 
   it("Share's PDF, Save as PDF, closes the dialog and prints the layout on screen once the dagboard is idle, on the paper and orientation picked for it, in the light theme, and changes nothing else", async () => {
-    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    const titles: string[] = [];
+    const print = vi
+      .spyOn(window, 'print')
+      .mockImplementation(() => void titles.push(document.title));
+    document.title = 'prices · Edition';
     const { router } = await openPage();
 
     await openPdf();
@@ -1019,11 +1035,15 @@ describe('the toolbar', () => {
     expect(document.querySelector('style[data-report-print]')).toBeNull();
     const footer = document.querySelector('.report-print-footer')!;
     expect(footer.textContent).toContain('prices · Results of');
+    // titled as the image PDF is named while the dialog is open, which Save as PDF names its file after
+    expect(titles).toEqual(['prices']);
 
-    // once the print dialog closes, the screen goes back to its theme, with no changes to save
+    // once the print dialog closes, the screen goes back to its theme and the tab to its title, with
+    // no changes to save
     act(() => {
       window.dispatchEvent(new Event('afterprint'));
     });
+    expect(document.title).toBe('prices · Edition');
     await waitForPage(() =>
       expect(document.querySelector('style[data-screen-print]')).toBeNull()
     );

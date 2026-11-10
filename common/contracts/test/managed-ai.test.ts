@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { FAKE_ACCOUNT_SERVICE, FAKE_CREDITS, FAKE_ID_TOKEN, FakeManagedAi } from '../src/managed-ai-testing.ts';
+import { microcredits } from '../src/credits.ts';
+import { FAKE_ACCOUNT_SERVICE, FAKE_CREDITS, FAKE_ID_TOKEN, FAKE_RATE_CARD, FakeManagedAi } from '../src/managed-ai-testing.ts';
 import {
   AI_SUSPENDED, CREDITS_EXHAUSTED, MANAGED_CREDITS_PATH, MANAGED_REPLY_PATH, ManagedShapeError, RATE_LIMITED, readManagedCredits, readManagedRefusal, readManagedReply,
   readManagedRequest, readManagedSuspension, type ManagedReplyRequest,
 } from '../src/managed-ai.ts';
-import { microcredits, RATES } from '../src/rates.ts';
 
 const REQUEST: ManagedReplyRequest = {
   model: 'claude-sonnet-5-5',
@@ -79,7 +79,7 @@ describe('FakeManagedAi', () => {
   it('answers in turn, charges each reply from the rate card, and refuses once no credits are left', async () => {
     const usage = { input: 1_000_000, output: 0 };
     const fake = new FakeManagedAi({ turns: [[{ type: 'text', text: 'One.' }], [{ type: 'text', text: 'Two.' }]], usage });
-    const sonnet = RATES.models.find(({ id }) => id === 'claude-sonnet-5-5')!;
+    const sonnet = FAKE_RATE_CARD.models.find(({ id }) => id === 'claude-sonnet-5-5')!;
     const cost = microcredits(sonnet.credits_per_million, { input: 1_000_000 });
 
     const first = readManagedReply(await (await post(fake, REQUEST)).json());

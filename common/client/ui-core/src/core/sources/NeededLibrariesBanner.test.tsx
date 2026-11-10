@@ -112,6 +112,27 @@ describe('NeededLibrariesBanner', () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['function'] });
   });
 
+  it('keeps the confirmation open until the trust ends, which Cancel, the close button and Escape wait for', async () => {
+    let finish = () => {};
+    trustGitVersion.mockImplementationOnce(() => new Promise<void>((resolve) => (finish = resolve)));
+    render([RATES]);
+    act(() => byTestId('trust-library')[0]!.click());
+    await act(async () => byTestId('trust-library-confirm')[0]!.click());
+
+    const dialog = document.querySelector<HTMLElement>('.mantine-Modal-content')!;
+    const cancel = [...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Cancel')!;
+    const close = dialog.querySelector<HTMLButtonElement>('.mantine-Modal-close')!;
+    expect(cancel.disabled).toBe(true);
+    expect(close.disabled).toBe(true);
+    act(() => cancel.click());
+    act(() => close.click());
+    await act(async () => dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(byTestId('trust-library-confirm')).toHaveLength(1);
+
+    await act(async () => finish());
+    expect(byTestId('trust-library-confirm')).toHaveLength(0);
+  });
+
   it('says why a trust failed, and keeps the confirmation open', async () => {
     trustGitVersion.mockRejectedValueOnce(new Error('The workspace is full'));
     render([RATES]);

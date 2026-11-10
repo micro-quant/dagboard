@@ -1,10 +1,12 @@
 // Where a folder's driver keeps the workspace, as the user chooses: a folder on the device, a folder
 // in a cloud drive, or a repo's branch on a git host, each checked, recorded on the device and synced
 // at once, under the lock; the folder's git history, turned on or off for a folder on the device;
-// or the browser alone again. And which of those is chosen now.
+// or the browser alone again. And which of those is chosen now. A folder in the subscriber's
+// account is recorded with the account it's in, and chosen afresh when another account signs in.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import type { DriveFolderRef, StorageDrive, StorageRepo } from '@microquant/contracts/storage';
+import { ACCOUNT_DRIVE, type DriveFolderRef, type StorageDrive, type StorageRepo } from '@microquant/contracts/storage';
+import type { FolderChoice } from '../device.ts';
 import type { FolderHandle } from '../handles.ts';
 import { canKeepHistory } from '../history.ts';
 import type { SyncReport } from '../sync.ts';
@@ -105,10 +107,42 @@ export abstract class ChoosingDriver extends SyncingDriver {
   protected choose(folder: FolderHandle, named: ChosenFolder, history = false): Promise<SyncReport> {
     return this.exclusive(async () => {
       await checkChosen(folder);
-      const choice = newChoice(named, this.now(), history && (await canKeepHistory(folder)));
+      const account = this.accountOf(named);
+      const choice = { ...newChoice(named, this.now(), history && (await canKeepHistory(folder))), ...(account !== undefined && { account }) };
       this.blobs.clear();
       await this.device.choose(choice);
       return this.syncWith(choice, folder);
     });
+  }
+
+  /**
+   * The choice as the account signed in now has its folder, under the lock, before a sync. Two
+   * accounts give a folder of the same name the same id, so where another account than the one the
+   * device recorded signs in on this browser, the device's records of the last syncs are the other
+   * account's folder's: synced against them, the files that folder had and this one lacks would
+   * count as deleted there, and this browser's changes would be written to it. The folder is then
+   * chosen afresh, in the account signed in now, so its next sync is a first one, which names what
+   * it adds to each side, or the two workspaces where the folder keeps another, and waits for the
+   * user's word before it writes anything. A record from before the device kept the account takes
+   * the one signed in now.
+   */
+  protected async inAccount(choice: FolderChoice): Promise<FolderChoice> {
+    const account = this.accountOf(choice);
+    if (account === undefined || account === choice.account) {
+      return choice;
+    }
+    if (choice.account === undefined) {
+      await this.device.update({ account });
+      return { ...choice, account };
+    }
+    const chosen = { ...newChoice(chosenDrive(choice.drive!), this.now(), false), account };
+    await this.device.choose(chosen);
+    this.statusListeners.forEach((listener) => listener());
+    return chosen;
+  }
+
+  // The account signed in now, for a folder in the subscriber's account, where the token says
+  private accountOf(named: ChosenFolder): string | undefined {
+    return named.drive?.drive === ACCOUNT_DRIVE ? this.drives?.account() : undefined;
   }
 }

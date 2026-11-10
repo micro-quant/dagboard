@@ -1766,6 +1766,81 @@ describe("Install from npm's check before the install", () => {
     expect(checkedCard()).toBeNull();
     expect(sources.install).toHaveBeenCalledTimes(1);
   });
+
+  it('drops a check that answers after another package was typed', async () => {
+    const checking = held(async () => CHECKED);
+    const sources = { ...checkingPort(), check: vi.fn(checking.request) };
+    await render(
+      <WidgetsSettings />,
+      { list: async () => [], sources },
+      { codeReview: codeReviewPort().port }
+    );
+    await type('@acme/candlestick');
+    await click(installButton());
+    await type('@acme/other');
+    await checking.give();
+
+    expect(checkedCard()).toBeNull();
+    expect(npmField()!.value).toBe('@acme/other');
+    expect(installButton()!.disabled).toBe(false);
+    expect(sources.install).not.toHaveBeenCalled();
+  });
+
+  it("doesn't say why a check failed once another package was typed", async () => {
+    const checking = waiting(
+      "@acme/candlestick@1.2.0 isn't from a publisher you allow: allow its scope, @acme"
+    );
+    const sources = { ...checkingPort(), check: vi.fn(checking.request) };
+    await render(
+      <WidgetsSettings />,
+      { list: async () => [], sources },
+      { codeReview: codeReviewPort().port }
+    );
+    await type('@acme/candlestick');
+    await click(installButton());
+    await type('@other/chart');
+    await checking.fail();
+
+    expect(shown('npm-install-failed')).toBeUndefined();
+  });
+
+  it('drops a check that answers after another source was picked', async () => {
+    const ACME: PackageSource = {
+      ...NPM,
+      url: 'https://npm.acme.example/',
+      added: '2026-10-21T09:00:00.000Z',
+    };
+    const checking = held(async () => CHECKED);
+    const sources = {
+      ...checkingPort(),
+      list: vi.fn(async () => [ACME, NPM]),
+      check: vi.fn(checking.request),
+    };
+    await render(
+      <WidgetsSettings />,
+      { list: async () => [], sources },
+      { codeReview: codeReviewPort().port }
+    );
+    const picker = document.querySelector<HTMLInputElement>(
+      '[data-testid="install-source"]'
+    );
+    const pick = async (label: string) => {
+      await click(picker);
+      await click(
+        [...document.querySelectorAll('[role="option"]')].find(
+          ({ textContent }) => textContent === label
+        )
+      );
+    };
+    await pick(ACME.url);
+    await type('@acme/candlestick');
+    await click(installButton());
+    await pick("npm's public registry");
+    await checking.give();
+
+    expect(checkedCard()).toBeNull();
+    expect(sources.install).not.toHaveBeenCalled();
+  });
 });
 
 describe("the Widgets section's publishers", () => {

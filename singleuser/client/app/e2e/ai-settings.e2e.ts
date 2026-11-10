@@ -1,14 +1,20 @@
 // Settings → AI on the release, with the fake account (fakeAccount, account.ts), signed in
 // by email in Settings → Account: AI credits listed before the own key, a key and its model saved,
-// then the credits, with the rate card's models, and back to the key, whose model is kept.
+// then the credits, with the rate card's models, and back to the key, whose model is kept. The
+// rate card and the plans' titles are the paid side's, which a release of the open-source tree
+// doesn't have.
 import { planModels } from '@microquant/ui-core/core/ai-assistant/credits/credits.ts';
 import { expect, test } from './fixtures.ts';
 import { aiSourcePart, KEY } from './helpers.ts';
+import { releasePaid } from './paid.ts';
 
 const EMAIL = 'ada@example.com';
 const PASSWORD = 'a password of ada';
 
 test("keeps the key's model through a switch to AI credits, whose models are the plan's on the rate card", async ({ newContext, fakeAccount }) => {
+  const { rateCard, planTitles } = await releasePaid();
+  test.skip(rateCard.models.length === 0, 'the release has no rate card, so no plan offers a model for AI credits');
+  const models = planModels('pro', rateCard);
   fakeAccount.user(EMAIL, PASSWORD);
   const context = await newContext();
   await fakeAccount.offer(context);
@@ -33,7 +39,7 @@ test("keeps the key's model through a switch to AI credits, whose models are the
   await expect(part.getByRole('radio')).toHaveCount(2);
   await expect(part.locator('input[type="radio"]').first()).toHaveAttribute('value', 'credits');
   await expect(credits).toBeChecked();
-  await expect(part).toContainText('Pro plan · 100 credits left');
+  await expect(part).toContainText(`${planTitles.pro ?? 'pro'} plan · 100 credits left`);
   const model = part.getByRole('combobox', { name: 'Model', exact: true });
 
   // A key and its model
@@ -49,8 +55,8 @@ test("keeps the key's model through a switch to AI credits, whose models are the
   await expect(model).toHaveValue('Claude Opus 5.5');
   await model.click();
   const options = page.getByRole('option');
-  await expect(options).toHaveCount(planModels('pro').length);
-  for (const [index, { title }] of planModels('pro').entries()) {
+  await expect(options).toHaveCount(models.length);
+  for (const [index, { title }] of models.entries()) {
     await expect(options.nth(index)).toContainText(title);
     await expect(options.nth(index)).toContainText(/in, .* out/);
   }

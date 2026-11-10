@@ -153,6 +153,18 @@ class TestBigQuery(unittest.TestCase):
             self.assertEqual(bq_call_procedure('sales.refresh', {'month': '2024-01'}).to_dict('list'), {'rows_changed': [3]})
         self.assertEqual(fake.requests[-1].body['query'], 'CALL sales.refresh(@month)')
 
+    def test_a_write_posted_again_after_a_gateway_error_keeps_its_request_id(self):
+        answers = iter([Response({'error': {'message': 'Bad Gateway'}}, 502),
+                        Response({'jobComplete': True, 'numDmlAffectedRows': '3'}),
+                        Response({'jobComplete': True, 'numDmlAffectedRows': '3'})])
+        with FakeWeb({'https://oauth2.googleapis.com/token': self.token,
+                      f'{BQ}/projects/my-project/queries': lambda r: next(answers)}) as fake:
+            self.assertEqual(bq_call_procedure('sales.refresh').to_dict('list'), {'rows_changed': [3]})
+            bq_call_procedure('sales.refresh')
+        first, again, other = [r.body['requestId'] for r in fake.requests if r.method == 'POST' and 'query' in (r.body or {})]
+        self.assertEqual(first, again)  # BigQuery runs it once
+        self.assertNotEqual(first, other)
+
     def test_names_the_secret_it_needs_and_keeps_the_key_out_of_errors(self):
         with patch.dict(os.environ, {'BIGQUERY_CREDENTIALS': ''}), self.assertRaisesRegex(ConnectionError, 'BIGQUERY_CREDENTIALS'):
             bq_query('SELECT 1')
@@ -235,6 +247,18 @@ class TestSnowflake(unittest.TestCase):
         with FakeWeb(answers) as fake:
             sf_query('DELETE FROM T; INSERT INTO T VALUES (1)', account='myorg-myaccount', allow_writes=True)
         self.assertEqual(fake.requests[0].body['parameters'], {'MULTI_STATEMENT_COUNT': '0'})
+
+    def test_a_write_posted_again_after_a_gateway_error_keeps_its_request_id(self):
+        answers = iter([Response({'message': 'Bad Gateway'}, 502),
+                        Response({'statementHandle': 'h', 'resultSetMetaData': {'rowType': []}, 'data': []}),
+                        Response({'statementHandle': 'i', 'resultSetMetaData': {'rowType': []}, 'data': []})])
+        with FakeWeb({SF: lambda r: next(answers)}) as fake:
+            sf_query('INSERT INTO T VALUES (1)', account='myorg-myaccount', allow_writes=True)
+            sf_query('INSERT INTO T VALUES (1)', account='myorg-myaccount', allow_writes=True)
+        first, again, other = [r.params for r in fake.requests]
+        self.assertEqual(again['requestId'], first['requestId'])  # with retry=true, Snowflake doesn't run it again
+        self.assertEqual((first.get('retry'), again.get('retry'), other.get('retry')), (None, 'true', None))
+        self.assertNotEqual(other['requestId'], first['requestId'])
 
     def test_names_the_secret_and_the_account_it_needs_and_keeps_the_token_out_of_errors(self):
         with patch.dict(os.environ, {'SNOWFLAKE_TOKEN': ''}), self.assertRaisesRegex(ConnectionError, 'SNOWFLAKE_TOKEN'):

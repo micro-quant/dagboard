@@ -141,7 +141,12 @@ export class WorkspaceImport {
         data.push(file);
       }
     }
-    const { user, appearance } = bundle.settings;
+    // A bundle from outside brings what its trust dialog lists, and never the user settings and
+    // appearance of whoever exported it: their language, their stars, the repo they push to, the
+    // dagboards whose results they commit, and the app's look, its custom CSS included. The user's
+    // own stay, or the app's defaults in a new workspace. A backup restores them.
+    const settings: typeof bundle.settings = untrusted || source !== undefined ? {} : bundle.settings;
+    const { user, appearance } = settings;
     if (appearance !== undefined) {
       const how = write(APPEARANCE, 'settings', settingKey(APPEARANCE, appearance.id));
       if (how !== undefined) {

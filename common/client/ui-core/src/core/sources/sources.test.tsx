@@ -540,6 +540,34 @@ async function type(input: HTMLInputElement, value: string) {
   });
 }
 
+/**
+ * Tries each way out of the dialog at `inside` while its change is written:
+ * Cancel, where it has one, the close button and Escape, which all leave it open.
+ */
+async function tryToLeave(inside: HTMLElement) {
+  // A dialog's test id may be on its root, around its content, or inside it
+  const dialog =
+    inside.closest<HTMLElement>('.mantine-Modal-content') ??
+    inside.querySelector<HTMLElement>('.mantine-Modal-content')!;
+  const cancel = [...dialog.querySelectorAll('button')].find(
+    (b) => b.textContent === 'Cancel'
+  );
+  if (cancel) {
+    expect(cancel.disabled).toBe(true);
+    await click(cancel);
+  }
+  const close = dialog.querySelector<HTMLButtonElement>('.mantine-Modal-close')!;
+  expect(close.disabled).toBe(true);
+  await click(close);
+  await act(async () =>
+    dialog.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    )
+  );
+  await settle();
+  expect(inside.isConnected).toBe(true);
+}
+
 async function openSources() {
   await act(async () =>
     useOverlayStore.setState({
@@ -755,6 +783,29 @@ describe("Settings' Trusted sources", () => {
       'workspace',
       REPO.namespace,
     ]);
+  });
+
+  it('keeps the Remove dialog open until the removal ends, which Cancel and Escape wait for', async () => {
+    const sources = fakeSources([WORKSPACE, RATES]);
+    let finish = () => {};
+    sources.remove.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finish = resolve))
+    );
+    await render(sources);
+    await openSources();
+    await openRow('rates');
+    await click(row('rates').querySelector('[data-testid="source-remove"]'));
+    await click(byTestId('remove-source-confirm'));
+
+    await tryToLeave(byTestId('remove-source-dialog')!);
+
+    await act(async () => finish());
+    await settle();
+    expect(byTestId('remove-source-dialog')).toBeNull();
+    expect(useOverlayStore.getState().activeOverlay).toEqual({
+      type: 'settings',
+      section: 'sources',
+    });
   });
 
   it('asks the browser to let the app write to a folder again, as after a reload', async () => {
@@ -3113,6 +3164,38 @@ describe("Environments' Python environment", () => {
     expect(document.activeElement).toBe(byTestId('environment-apply'));
   });
 
+  it('keeps the update dialog open until the update is written, which Escape waits for', async () => {
+    const sources = fakeSources();
+    sources.environment.mockResolvedValue(OLDER);
+    let finish = () => {};
+    sources.applyEnvironment.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () =>
+            resolve({
+              pinned: 'py-2026.11',
+              running: 'py-2026.11',
+              current: 'py-2026.11',
+              needs: [],
+            });
+        })
+    );
+    await render(sources);
+    await openEnvironments();
+    await check();
+    await click(byTestId('environment-apply'));
+
+    await tryToLeave(byTestId('environment-checked')!);
+
+    await act(async () => finish());
+    await settle();
+    expect(byTestId('environment-checked')).toBeNull();
+    expect(useOverlayStore.getState().activeOverlay).toEqual({
+      type: 'settings',
+      section: 'environments',
+    });
+  });
+
   it("says, as an alert, why the update couldn't be written", async () => {
     const sources = fakeSources();
     sources.environment.mockResolvedValue(OLDER);
@@ -3345,6 +3428,37 @@ describe("a read-only source's dagboard", () => {
       to: 'workspace',
       trust: true,
     });
+    expect(byTestId('save-copy-dialog')).toBeNull();
+    expect(useOverlayStore.getState().activeOverlay).toBeNull();
+  });
+  it('keeps the copy dialog open until the copy ends, which Escape and the close button wait for', async () => {
+    const sources = fakeSources([WORKSPACE, RATES, FX]);
+    sources.copyDagboard.mockResolvedValue({ id: 'FX', pinned: [], data: [] });
+    await render(
+      sources,
+      <ReadOnlySourceBanner
+        source={FX}
+        org="local"
+        copied={{ kind: 'dagboard', id: 'FX' }}
+      />
+    );
+    await click(byTestId('use-source-dagboard'));
+    let finish = () => {};
+    sources.copyDagboard.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve({ id: 'FX', pinned: [], data: [] });
+        })
+    );
+    await click(byTestId('save-copy-confirm'));
+
+    await tryToLeave(byTestId('save-copy-dialog')!);
+    expect(useOverlayStore.getState().activeOverlay).toMatchObject({
+      type: 'useSourceDagboard',
+    });
+
+    await act(async () => finish());
+    await settle();
     expect(byTestId('save-copy-dialog')).toBeNull();
     expect(useOverlayStore.getState().activeOverlay).toBeNull();
   });

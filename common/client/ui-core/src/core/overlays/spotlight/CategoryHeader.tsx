@@ -9,7 +9,9 @@ import type { SpotlightSearchType } from './spotlight-context.ts';
 
 /**
  * A category's header: its name, or a View More button with how many of its results show, a Back
- * button while it's shown alone, what it says when it shows nothing, and its New button.
+ * button while it's shown alone, what it says when it shows nothing, and its New button. A
+ * category whose list failed to load says so, with Try again, rather than that nothing matches,
+ * and has no count, since it has none to give.
  */
 export const CategoryHeader = ({
   category,
@@ -18,6 +20,7 @@ export const CategoryHeader = ({
   shown,
   total,
   loading,
+  onTryAgain,
   onViewMore,
   onBack,
   empty,
@@ -33,6 +36,8 @@ export const CategoryHeader = ({
   /** How many results it has in all. */
   total: number;
   loading: boolean;
+  /** Reads its list again, given while that list failed to load. */
+  onTryAgain?: () => void;
   onViewMore: () => void;
   /** Goes back to every category, while this one is shown alone. */
   onBack: (() => void) | undefined;
@@ -61,7 +66,7 @@ export const CategoryHeader = ({
               leftSection={icon}
               onClick={onViewMore}
               rightSection={
-                loading ? null : (
+                loading || onTryAgain ? null : (
                   <Badge
                     size="xs"
                     variant="default"
@@ -86,7 +91,20 @@ export const CategoryHeader = ({
         )}
       </Group>
 
-      {shown === 0 && !loading && <Spotlight.Empty>{empty}</Spotlight.Empty>}
+      {shown === 0 &&
+        !loading &&
+        (onTryAgain ? (
+          <Group gap="xs" wrap="nowrap">
+            <Text size="sm" c="dimmed">
+              {t("Didn't load")}
+            </Text>
+            <CustomButton size="xs" variant="subtle" onClick={onTryAgain}>
+              {t('Try again')}
+            </CustomButton>
+          </Group>
+        ) : (
+          <Spotlight.Empty>{empty}</Spotlight.Empty>
+        ))}
 
       {onNew ? (
         // As wide as its label, which it never cuts

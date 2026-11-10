@@ -927,6 +927,35 @@ describe('a bundle from outside', () => {
     expect(await target.bundles.import(bytes, 'skip', { source: 'shared.zip' })).not.toHaveProperty('untrusted');
   });
 
+  it("brings none of the user settings or the appearance of whoever exported it, trusted or not, and a backup restores them", async () => {
+    // A whole workspace, as Share via git pushes it, with its author's settings: the repo they push to, the dagboards whose results they commit, and the app's look
+    const shared = await author('D1', DOUBLE);
+    await saveSettings(shared, { userSettings: userWith({ gitRemote: 'https://github.com/someone/work', committedResults: ['D1', 'Prices'] }), appearance: LOOK });
+    const bytes = await shared.bundles.export();
+    const none = { dagboards: [], functions: [], data: [], settings: [] };
+
+    // A new workspace keeps the app's defaults
+    const fresh = workspace();
+    expect((await fresh.bundles.import(bytes, 'skip', { untrusted: true })).imported).toEqual({ ...none, dagboards: ['D1'], functions: ['_private/double'] });
+    expect(await fresh.bundles.import(bytes, 'skip', { source: 'shared.zip' })).toMatchObject({ imported: { ...none, dagboards: ['D1'], functions: ['_private/double'] }, skipped: none });
+    expect((await contents(fresh)).userSettings).toEqual({});
+    expect((await contents(fresh)).appearance).toEqual({});
+
+    // A user's own stay, even when they replace what the bundle has too
+    const own = workspace();
+    await saveSettings(own, { userSettings: { language: 'de' }, appearance: { primaryColor: 'grape' } });
+    const before = await contents(own);
+    const origin = { kind: 'git', repo: { host: 'github.com', path: 'someone/work' }, ref: 'main', commit: 'a'.repeat(40) } as const;
+    expect(await own.bundles.import(bytes, 'replace', { source: origin })).toMatchObject({ imported: { settings: [] }, skipped: { settings: [] } });
+    expect((await contents(own)).userSettings).toEqual(before.userSettings);
+    expect((await contents(own)).appearance).toEqual(before.appearance);
+
+    // A backup, imported as it is, restores them
+    const restored = workspace();
+    expect((await restored.bundles.import(bytes, 'skip')).imported.settings).toEqual([APPEARANCE, USER_SETTINGS]);
+    expect(Object.keys((await contents(restored)).userSettings)).toEqual([SETTINGS_ID]);
+  });
+
   it("imported untrusted, names a default source's library's bricks in its preview as the app does, and writes nothing", async () => {
     const bytes = await (await sample()).bundles.export(['D1']);
     const target = workspace({ shortLibraries: ['examples'] });

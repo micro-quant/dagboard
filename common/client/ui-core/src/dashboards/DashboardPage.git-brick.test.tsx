@@ -126,7 +126,8 @@ describe('Edit this brick', () => {
     focusFromKeyboard(save);
     await click(save);
     await waitForPage(() => expect(blurred()).toBe(1));
-    expect(document.activeElement).toBe(document.body);
+    // Meanwhile the focus waits on the dialog, inside its focus trap
+    await waitForPage(() => expect(document.activeElement).toBe(save.closest('[role="dialog"]')));
 
     await act(async () => fail());
     await waitForPage(() => expect(dialog()!.textContent).toContain('The library ada/lib is busy'));

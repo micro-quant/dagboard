@@ -160,6 +160,10 @@ jobs:
           done
           exit 1
       - id: build
+        env:
+          # Reads the releases default-sources.json pins, with APP_DEFAULT_SOURCES=on, while the
+          # libraries' repos are private
+          DEFAULT_SOURCES_TOKEN: ${{ secrets.DEFAULT_SOURCES_TOKEN }}
         run: |
           npm run fetch --workspace @microquant/bridge-core-pyodide
           npm run build:release --workspace @microquant/app

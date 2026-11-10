@@ -334,6 +334,22 @@ describe('a source in a cloud drive', () => {
     expect(paths(await reader.read({ kind: 'drive', drive: 'google-drive', id: folder.id }))).toContain('data/2026/q2.csv');
   });
 
+  it('in Google Drive, is read without the Sheets, Docs and shortcuts it holds, which have no bytes to read', async () => {
+    const drive = new FakeDrive('google-drive');
+    const folder = drive.folder('ada-dagboards');
+    fill(folder);
+    const data = drive.child(folder.id, 'data')!;
+    drive.add({ name: 'budget', kind: 'file', parent: data.id, native: 'application/vnd.google-apps.spreadsheet' });
+    drive.add({ name: 'rates.csv', kind: 'file', parent: data.id, native: 'application/vnd.google-apps.shortcut' });
+    drive.add({ name: 'Notes', kind: 'file', parent: drive.child(folder.id, 'ada')!.id, native: 'application/vnd.google-apps.document' });
+
+    const read = await new SourceReader({ drives: drive.drives() }).read({ kind: 'drive', drive: 'google-drive', id: folder.id });
+
+    expect(paths(read)).toEqual(READ);
+    expect(read.skipped).toEqual([]);
+    expect(unzip(read.bundle).get('data/prices.csv')).toEqual(ADA.get('data/prices.csv'));
+  });
+
   it('is pinned by the SHA-256 of each file once trusted, and read again, its update shows the diff of what changed in the drive', async () => {
     const author = workspace();
     await saveBrick(author, '_private/double', 'def handle(x):\n    return 2 * x\n');

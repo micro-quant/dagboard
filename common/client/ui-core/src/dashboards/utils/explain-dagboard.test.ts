@@ -115,6 +115,17 @@ describe('the question that explains a dagboard', () => {
     expect(explainDagboardPrompt(SAMPLE)).toContain('  Docstring: none\n');
   });
 
+  it('clips a docstring between whole characters, never half of an emoji', () => {
+    const doc = `${'x'.repeat(DOC_LIMIT - 1)}📈 rising`;
+    const withDoc = {
+      ...SAMPLE,
+      nodesById: { ...SAMPLE.nodesById, 2: { ...PRICES, doc } },
+    } as ExplainedDagboard;
+    const prompt = explainDagboardPrompt(withDoc);
+    expect(prompt).toContain(`  Docstring: ${'x'.repeat(DOC_LIMIT - 1)}...\n`);
+    expect(prompt).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  });
+
   it('says none for what an empty dagboard lacks', () => {
     const empty = {
       dashboard: { id: 'new', description: '', tabIds: [] },

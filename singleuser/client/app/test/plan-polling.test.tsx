@@ -5,16 +5,24 @@
 // return, which forgets its checkout only without a plan in use; and the unmount, which stops them.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { BillingError, type BillingPlan } from '@microquant/api-core/billing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AccountConfig } from '../src/account/config.ts';
 import type { CheckoutUnderWay } from '../src/account/subscribe.ts';
 import type { Session } from '../src/account/types.ts';
+import type { BillingPlan } from '../src/paid-slots.ts';
+import { FakeBillingError } from './fake-billing.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 /** What the fake plan route answers next: a plan, or a failure it rejects with. */
 const route = vi.hoisted(() => ({ answer: undefined as unknown, asked: 0 }));
+
+// A build with the paid side's billing calls, which the free build leaves out
+vi.mock('../src/paid.ts', async (importOriginal) => {
+  const { PAID } = await importOriginal<typeof import('../src/paid.ts')>();
+  const { FAKE_BILLING } = await import('./fake-billing.ts');
+  return { PAID: { ...PAID, billing: FAKE_BILLING } };
+});
 
 vi.mock('../src/account/subscribe.ts', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -117,14 +125,14 @@ describe('usePlanPolling', () => {
   });
 
   it('stops at a read that fails, with billing off or the error’s message', async () => {
-    route.answer = new BillingError(404, 'Not found');
+    route.answer = new FakeBillingError(404, 'Not found');
     rememberCheckout();
     await mount({ kind: 'plan' });
     expect(seen).toMatchObject({ plan: undefined, waiting: false, off: true, error: undefined });
     expect(sessionStorage.getItem(CHECKOUT_KEY)).toBeNull();
     unmount();
 
-    route.answer = new BillingError(500, 'The account service is down');
+    route.answer = new FakeBillingError(500, 'The account service is down');
     route.asked = 0;
     await mount({ kind: 'plan' });
     expect(seen).toMatchObject({ waiting: false, off: false, error: 'The account service is down' });

@@ -1071,7 +1071,8 @@ describe('import', () => {
     focusFromKeyboard(importButton);
     await click(importButton);
     expect(blurred()).toBe(1);
-    expect(document.activeElement).toBe(document.body);
+    // Meanwhile the focus waits on the dialog, inside its focus trap
+    expect(document.activeElement).toBe(importButton.closest('[role="dialog"]'));
 
     await act(async () => fail());
     await settle();

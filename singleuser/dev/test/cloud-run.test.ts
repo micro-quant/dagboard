@@ -155,3 +155,48 @@ describe.skipIf(!hasTools)('cloud-run.sh --dry-run', () => {
     expect(stdout).toBe('');
   });
 });
+
+// build.sh tag names the image the deploy looks up and builds, so when it can't name one, it must
+// fail with nothing on stdout, for the deploy to stop there rather than carry on with a half tag
+describe.skipIf(!hasTools)("the static server's build.sh tag", () => {
+  const tag = (env: Record<string, string> = {}) =>
+    spawnSync('bash', [join(checkout, STATIC_SERVER, 'build.sh'), 'tag'], {
+      encoding: 'utf8',
+      env: { PATH: process.env.PATH ?? '', HOME: scratch, DIST: dist, ...env },
+    });
+
+  it("prints the folder's tree, and with Pyodide baked in, its pyodide/<h>/ too", () => {
+    expect(tag()).toMatchObject({ status: 0, stdout: `${imageTag}\n` });
+    mkdirSync(join(dist, 'pyodide/0123456789abcdef'), { recursive: true });
+    try {
+      expect(tag({ PYODIDE: 'baked' })).toMatchObject({ status: 0, stdout: `${imageTag}-0123456789abcdef\n` });
+    } finally {
+      rmSync(join(dist, 'pyodide'), { recursive: true, force: true });
+    }
+  });
+
+  it('fails with no tag when the release has no pyodide/<h>/ to bake in', () => {
+    const result = tag({ PYODIDE: 'baked' });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('must hold one pyodide/<h>/');
+  });
+
+  it('fails with no tag when the folder has changes, unless TAG names one', () => {
+    const readme = join(checkout, STATIC_SERVER, 'README.md');
+    writeFileSync(readme, 'A change\n', { flag: 'a' });
+    try {
+      const result = tag();
+      expect(result.status).toBe(1);
+      expect(result.stdout).toBe('');
+      expect(result.stderr).toContain('has changes');
+      expect(tag({ TAG: 'given' })).toMatchObject({ status: 0, stdout: 'given\n' });
+      const deploy = dryRun([]);
+      expect(deploy.status).toBe(1);
+      expect(deploy.stderr).toContain("can't name the image's tag");
+      expect(deploy.commands).toEqual([]);
+    } finally {
+      git('checkout', '--', STATIC_SERVER);
+    }
+  });
+});

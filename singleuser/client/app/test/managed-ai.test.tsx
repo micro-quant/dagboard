@@ -14,7 +14,7 @@
 //   when the credits are saved after another provider was only looked at, and shows the source in
 //   use rather than the one chosen once the chosen one can't answer, as after signing out.
 import { CREDITS_EXHAUSTED } from '@microquant/contracts/managed-ai';
-import { FakeManagedAi } from '@microquant/contracts/managed-ai-testing';
+import { FAKE_RATE_CARD, FakeManagedAi } from '@microquant/contracts/managed-ai-testing';
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
 import settingsAndLayouts from '@microquant/model/dashboards/utils/converters/dashboard-converter/mocks/lossless/settings-and-layouts.json';
 import { formatCredits, planModels } from '@microquant/ui-core/core/ai-assistant/credits/credits.ts';
@@ -29,6 +29,12 @@ const TOKEN = 'token-for-ada@example.com';
 const KEY = 'sk-ant-api03-managed-app-test-key';
 
 vi.mock('../src/account/config.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), ACCOUNT }));
+// A build with the paid side, whose rate card, plans' titles and billing calls are the tests' own
+vi.mock('../src/paid.ts', async () => {
+  const { FAKE_PLAN_TITLES, FAKE_RATE_CARD } = await import('@microquant/contracts/managed-ai-testing');
+  const { FAKE_BILLING } = await import('./fake-billing.ts');
+  return { PAID: { offers: {}, marketplaces: [], rateCard: FAKE_RATE_CARD, planTitles: FAKE_PLAN_TITLES, interest: null, billing: FAKE_BILLING } };
+});
 // A build that offers subscribing, so the offer at zero has the packs and a bigger plan
 vi.mock('../src/account/subscribe.ts', async (importOriginal) => {
   const { LEGAL } = await import('../src/legal.ts');
@@ -348,7 +354,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
     expect((await part()).textContent).toContain('Billed by the provider.');
     await eventually(async () => expect((await modelField()).value).toBe('Claude Opus 5.5'));
     expect((await optionsOf(await modelField())).map((it) => it.textContent)).toEqual(
-      planModels('pro').map(({ title, rates }) => `${title}${formatCredits(rates.input)} in, ${formatCredits(rates.output)} out`),
+      planModels('pro', FAKE_RATE_CARD).map(({ title, rates }) => `${title}${formatCredits(rates.input)} in, ${formatCredits(rates.output)} out`),
     );
 
     await pickModel('Claude Haiku 5.5');

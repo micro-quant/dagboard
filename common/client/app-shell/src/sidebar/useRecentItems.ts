@@ -68,12 +68,13 @@ function useRecentItems(
   idOf: (id: string) => string = same,
 ): RecentItem[] | undefined {
   const ids = useRecent()[kind];
+  const org = listingOrg(useScope());
   // Only when the list changes, which is when it's read again, so a stale list can't drop what another tab just opened
   useEffect(() => {
     if (found !== undefined) {
-      dropMissing(kind, (id) => found.has(idOf(id)));
+      dropMissing(org, kind, (id) => found.has(idOf(id)));
     }
-  }, [kind, found, idOf]);
+  }, [org, kind, found, idOf]);
   return useMemo(
     () =>
       found &&

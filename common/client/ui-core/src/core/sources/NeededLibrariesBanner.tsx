@@ -154,7 +154,19 @@ function TrustLibrary({
   const trustRef = useBusyFocus(trusting);
 
   return (
-    <Modal opened onClose={onClose} title={t('Trust {repo} at {commit}?', { repo: library.repo, commit: short })} size="lg">
+    <Modal
+      opened
+      // Once sent, the trust can't be called back, so the dialog stays until it ends, where a
+      // failure shows: Cancel and every other way out wait for it
+      onClose={() => {
+        if (!trusting) onClose();
+      }}
+      closeOnEscape={!trusting}
+      closeOnClickOutside={!trusting}
+      closeButtonProps={{ disabled: trusting }}
+      title={t('Trust {repo} at {commit}?', { repo: library.repo, commit: short })}
+      size="lg"
+    >
       <Stack gap="sm">
         <Text size="sm">
           {t(
@@ -182,7 +194,7 @@ function TrustLibrary({
           </Text>
         )}
         <Group justify="flex-end" gap="sm">
-          <Button variant="default" onClick={onClose}>
+          <Button variant="default" onClick={onClose} disabled={trusting}>
             {t('Cancel')}
           </Button>
           <Button ref={trustRef} loading={trusting} onClick={() => void trust()} data-testid="trust-library-confirm">

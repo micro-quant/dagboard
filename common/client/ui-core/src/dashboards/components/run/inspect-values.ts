@@ -138,6 +138,16 @@ function csvField(value: unknown, day = false): string {
   return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
+// A negative number as JavaScript writes one, such as -1, -0.5 or -1e-7
+const NEGATIVE_NUMBER = /^-\d+(\.\d+)?(e[+-]\d+)?$/;
+
+// A column's name as a CSV field. A column labelled by a number, such as a crosstab's -1, 0 and
+// 1, is named by the number's text, which a spreadsheet reads as a number and never runs as a
+// formula, so it's written as pandas' to_csv writes it, without the formula guard's '.
+function nameField(name: string): string {
+  return NEGATIVE_NUMBER.test(name) ? name : csvField(name);
+}
+
 // The text protobuf JSON gives a float's NaN and infinities, which float columns hold
 const FLOAT_WORDS = new Set(['NaN', 'Infinity', '-Infinity']);
 
@@ -165,7 +175,7 @@ function columnField(column: TableType[number]): (value: unknown) => string {
 }
 
 export function tableCsv(table: TableType): string {
-  const rows = [table.map((column) => csvField(column.name)).join(',')];
+  const rows = [table.map((column) => nameField(column.name)).join(',')];
   const fields = table.map(columnField);
   const count = rowCount(table);
   for (let row = 0; row < count; row++) {

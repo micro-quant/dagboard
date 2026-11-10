@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import type {
   InputWidgetNode,
   NodeType,
@@ -20,9 +20,10 @@ import {
   currentUrl,
   fillFields,
   hasFields,
+  isolated,
   type PageSetupFields,
 } from './utils/page-setup-text.ts';
-import { whenReadyToPrint } from './utils/print-ready.ts';
+import { printAsPdf, whenReadyToPrint } from './utils/print-ready.ts';
 import {
   dagboardTitle,
   inputText,
@@ -73,6 +74,9 @@ function usePrintWhenAsked() {
   const requested = useReportPrintRequested();
   const showsEveryTab = useDagboardContext((s) => s.showsEveryTab);
   const whenIdle = useDagboardContext((s) => s.whenIdle);
+  // The title the PDF is named after, read when the dialog opens, so that a rename doesn't start it again
+  const title = useRef('');
+  title.current = useDagboardContext((s) => dagboardTitle(s.dashboard.id));
 
   useEffect(() => {
     if (!requested || !showsEveryTab) {
@@ -86,7 +90,7 @@ function usePrintWhenAsked() {
       }
       cancelReportPrint();
       fitChartsToContainers();
-      window.print();
+      printAsPdf(title.current);
     })();
     return () => {
       cancelled = true;
@@ -135,7 +139,9 @@ export function PrintFooter() {
             className="report-print-footer-inputs"
             data-testid="report-footer-inputs"
           >
-            {inputs.map(({ label, text }) => `${label}: ${text}`).join(' · ')}
+            {inputs
+              .map(({ label, text }) => `${isolated(label)}: ${isolated(text)}`)
+              .join(' · ')}
           </div>
         )}
       </div>

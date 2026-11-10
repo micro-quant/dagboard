@@ -311,6 +311,9 @@ describe('on a phone', () => {
 
 describe('the shortcuts', () => {
   it('⌘ + K opens Search', async () => {
+    // Search listens for the key once its chunk has loaded, which in a test can take longer than the
+    // sidebar takes to show: loaded first, as it is by the time a user reaches for the key
+    await import('@microquant/ui-core/core/overlays/spotlight/AppSpotlight.tsx');
     await openApp('/');
     await find('[data-testid="sidebar"]');
     await press('k', { ctrlKey: true });

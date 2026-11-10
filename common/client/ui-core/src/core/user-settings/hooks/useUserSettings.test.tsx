@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BackendProvider } from '../../backend/BackendProvider.tsx';
 import { fakeBackend } from '../../backend/fake-backend.ts';
+import { storageFullMessage } from '../../backend/errors.ts';
 import type { Scope } from '../../tenant/scope.ts';
 import { TenantProvider } from '../../tenant/TenantProvider.tsx';
 import type { UserSettings } from '../../types/UserSettings.ts';
@@ -24,6 +25,15 @@ import { DEFAULT_USER_SETTINGS, useUserSettings } from './useUserSettings.ts';
 import useUserSettingsSaver, {
   useUserSettingsMutations,
 } from './useUserSettingsSaver.ts';
+
+const { notifyError } = vi.hoisted(() => ({ notifyError: vi.fn() }));
+vi.mock(
+  '@microquant/ui-kit/core/utils/notification-utils.tsx',
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    notifyError,
+  })
+);
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -150,6 +160,7 @@ afterEach(() => {
   act(() => root.unmount());
   queryClient.clear();
   vi.restoreAllMocks();
+  notifyError.mockClear();
 });
 
 describe('useUserSettings', () => {
@@ -433,6 +444,44 @@ describe('useUserSettingsSaver', () => {
 });
 
 describe('useUserSettingsMutations', () => {
+  it("says that a change wasn't saved, and resolves once its save has ended, however it ends", async () => {
+    const saveUserSettings = vi.fn(() =>
+      Promise.reject(new DOMException('', 'QuotaExceededError'))
+    );
+    await render({ getUserSettings: async () => STORED, saveUserSettings });
+
+    await act(() =>
+      hooks.mutations.toggleFavoriteDashboard('test', 'rates', 'home')
+    );
+
+    expect(saveUserSettings).toHaveBeenCalledTimes(1);
+    expect(notifyError).toHaveBeenCalledWith(
+      "Couldn't save your settings",
+      storageFullMessage()
+    );
+    expect(hooks.settings.data).toEqual(LOADED);
+  });
+
+  it("drops a deleted dagboard's star quietly when its save fails, since the user didn't ask for it", async () => {
+    const saveUserSettings = vi.fn(() => Promise.reject(new Error('down')));
+    await render({
+      getUserSettings: async () => ({
+        ...STORED,
+        favourites: ['dashboard:test.home.prices', 'dashboard:test.home.gone'],
+      }),
+      saveUserSettings,
+    });
+
+    await act(() =>
+      hooks.mutations.dropFavoriteDashboards(
+        (favorite) => favorite !== 'dashboard:test.home.gone'
+      )
+    );
+
+    expect(saveUserSettings).toHaveBeenCalledTimes(1);
+    expect(notifyError).not.toHaveBeenCalled();
+  });
+
   it('keeps no finished save in the mutation cache beyond the one each hook shows', async () => {
     await render(storedIn(STORED));
 

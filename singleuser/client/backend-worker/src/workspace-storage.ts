@@ -280,18 +280,66 @@ export function windowStorage(
   };
 }
 
+/** How long the tab, shown again, waits for the sign-ins due to be renewed before it tells the monoserver, in ms. */
+export const WAKE_WAIT_MS = 5_000;
+/** How often the window looks at the clock for sign-ins due to be renewed, in ms. */
+export const WAKE_CHECK_MS = 60_000;
+
+/** What followVisibility uses of the window's timers. */
+export interface WakeTimers {
+  setTimeout(run: () => void, ms: number): unknown;
+  clearTimeout(timer: unknown): void;
+  setInterval(run: () => void, ms: number): unknown;
+  clearInterval(timer: unknown): void;
+}
+
+const windowTimers: WakeTimers = {
+  setTimeout: (run, ms) => globalThis.setTimeout(run, ms),
+  clearTimeout: (timer) => globalThis.clearTimeout(timer as number),
+  setInterval: (run, ms) => globalThis.setInterval(run, ms),
+  clearInterval: (timer) => globalThis.clearInterval(timer as number),
+};
+
 /**
  * Tells the monoserver whether the tab is shown, now and as it changes, so its folder syncs when
  * the tab is shown again and stops its periodic syncs while it's hidden. Returns the stop.
+ *
+ * `wake` renews the sign-ins whose renewal is due by the clock. A browser's timers don't count the
+ * time the computer sleeps, so after a sleep a renewal's timer fires late, while the token it renews
+ * has expired by the clock, and the monoserver's first sync would have the drive refuse it, and ask
+ * the user to sign in again. So a tab shown again renews them first, waiting WAKE_WAIT_MS at most
+ * where the network isn't back, and the window looks at the clock every WAKE_CHECK_MS too, for a
+ * computer that slept while the tab stayed shown.
  */
-export function followVisibility(gateway: Gateway, page: PageVisibility | null | undefined): () => void {
+export function followVisibility(
+  gateway: Gateway, page: PageVisibility | null | undefined, wake: () => Promise<unknown> = async () => {}, timers: WakeTimers = windowTimers,
+): () => void {
   if (!page) {
     return () => {};
   }
+  // The changes, told in turn, so that a hidden tab's word never overtakes a shown one's waiting for the renewals
+  let telling = Promise.resolve();
+  const renewed = () => {
+    let timer: unknown;
+    const waited = new Promise<void>((done) => {
+      timer = timers.setTimeout(done, WAKE_WAIT_MS);
+    });
+    return Promise.race([wake().catch(() => {}), waited]).finally(() => timers.clearTimeout(timer));
+  };
   const tell = () => {
-    gateway.call(STORAGE_VISIBLE, { shown: page.visibilityState === 'visible' } satisfies TabVisibility).catch(() => {});
+    const shown = page.visibilityState === 'visible';
+    telling = telling.then(async () => {
+      if (shown) {
+        await renewed();
+      }
+      gateway.call(STORAGE_VISIBLE, { shown } satisfies TabVisibility).catch(() => {});
+    });
   };
   tell();
   page.addEventListener('visibilitychange', tell);
-  return () => page.removeEventListener('visibilitychange', tell);
+  const check = timers.setInterval(() => void wake().catch(() => {}), WAKE_CHECK_MS);
+  return () => {
+    page.removeEventListener('visibilitychange', tell);
+    timers.clearInterval(check);
+  };
 }

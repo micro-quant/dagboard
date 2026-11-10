@@ -8,6 +8,10 @@ import { useEffect, useRef } from 'react';
  * turns disabled, to the page: the focus ring goes, a screen reader loses its place, and Enter or
  * Space does nothing once the work is done. Once `busy` turns false, the button takes the focus
  * back, unless the focus went somewhere else on the page meanwhile, or the button is gone.
+ *
+ * In a dialog, the focus waits on the dialog itself while the work runs. On the page, it's outside
+ * the dialog's focus trap, which then lets Tab go to the page behind the dialog, where it stayed
+ * once the work ended.
  */
 export function useBusyFocus<T extends HTMLElement = HTMLButtonElement>(
   busy: boolean
@@ -15,6 +19,8 @@ export function useBusyFocus<T extends HTMLElement = HTMLButtonElement>(
   const ref = useRef<T>(null);
   // The button the browser took the focus from as it turned disabled
   const dropped = useRef<HTMLElement | null>(null);
+  // The dialog that holds the focus meanwhile
+  const held = useRef<HTMLElement | null>(null);
 
   // On the document, so that the ref's element may come later than the hook, as a dialog's
   // content does, which Mantine's portal renders once it has mounted
@@ -25,11 +31,26 @@ export function useBusyFocus<T extends HTMLElement = HTMLButtonElement>(
     const onFocusOut = (event: FocusEvent) => {
       if (within(event.target) && event.target.matches(':disabled')) {
         dropped.current = event.target;
+        held.current = null;
+        // Mantine's dialog takes the focus itself (tabindex="-1"), once the browser has put it on
+        // the page
+        const dialog = event.target.closest<HTMLElement>(
+          '[role="dialog"][tabindex]'
+        );
+        if (dialog !== null) {
+          queueMicrotask(() => {
+            if (onPage() && dialog.isConnected && dropped.current !== null) {
+              dialog.focus({ preventScroll: true });
+              if (document.activeElement === dialog) held.current = dialog;
+            }
+          });
+        }
       }
     };
     const onFocusIn = (event: FocusEvent) => {
       if (within(event.target)) {
         dropped.current = null;
+        held.current = null;
       }
     };
     document.addEventListener('focusout', onFocusOut);
@@ -44,15 +65,22 @@ export function useBusyFocus<T extends HTMLElement = HTMLButtonElement>(
     const button = dropped.current;
     if (busy || !button) return;
     dropped.current = null;
-    const active = document.activeElement;
+    const holder = held.current;
+    held.current = null;
     if (
       button.isConnected &&
       !button.matches(':disabled') &&
-      (active === null || active === document.body)
+      (onPage() || (holder !== null && document.activeElement === holder))
     ) {
       button.focus({ preventScroll: true });
     }
   }, [busy]);
 
   return ref;
+}
+
+// Whether the focus is on the page itself, as where the browser puts it from a disabled element
+function onPage() {
+  const active = document.activeElement;
+  return active === null || active === document.body;
 }

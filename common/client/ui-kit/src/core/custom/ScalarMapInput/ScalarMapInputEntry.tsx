@@ -105,6 +105,8 @@ export const ScalarMapInputEntry = ({
               newData: num ?? NaN,
             })
           }
+          // A whole-number field, which refuses 1.5 or 1e-5 rather than sending it as an int
+          allowDecimal={false}
           size="xs"
           disabled={disableValues}
           error={valueError}

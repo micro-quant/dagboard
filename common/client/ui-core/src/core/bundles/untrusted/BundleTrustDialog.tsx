@@ -12,7 +12,6 @@ import {
 import { t } from '@microquant/model/core/i18n/locale';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { useReloadAppearance } from '../../appearance/AppearanceProvider.tsx';
 import { useBackend } from '../../backend/BackendProvider.tsx';
 import { rejectionMessage } from '../../backend/errors.ts';
 import useAppRouter from '../../hooks/useAppRouter.tsx';
@@ -20,10 +19,7 @@ import { useScope } from '../../tenant/TenantProvider.tsx';
 import { usePersistenceRequest } from '../../workspace-storage/workspace-storage.ts';
 import { hasExisting } from '../bundle-preview.ts';
 import { ConflictsChoice } from '../ConflictsChoice.tsx';
-import {
-  refreshImported,
-  refreshImportedSettings,
-} from '../imported-queries.ts';
+import { refreshImported } from '../imported-queries.ts';
 import { CodeFindings, dagboardsDescription } from './CodeFindings.tsx';
 import { TrustDialog } from './TrustDialog.tsx';
 import { useUntrustedStore } from './untrusted-store.ts';
@@ -34,7 +30,6 @@ export function BundleTrustDialog() {
   const bundle = useUntrustedStore((state) => state.bundle);
   const review = useUntrustedStore((state) => state.review);
   const queryClient = useQueryClient();
-  const reloadAppearance = useReloadAppearance();
   const requestPersistence = usePersistenceRequest();
   const scope = useScope();
   const { push } = useAppRouter();
@@ -67,14 +62,10 @@ export function BundleTrustDialog() {
     setNote(undefined);
     setFailed(undefined);
     try {
-      const result = await bundles.import(bundle.bytes, conflicts, {
+      await bundles.import(bundle.bytes, conflicts, {
         source: bundle.origin,
       });
       refreshImported(queryClient);
-      if (result.imported.settings.length > 0) {
-        refreshImportedSettings(queryClient);
-        reloadAppearance();
-      }
       // The workspace now holds work the user chose to keep, so the browser is asked to keep it
       requestPersistence();
       const ids = bundle.untrusted.dagboards.map(({ id }) => id);
@@ -136,7 +127,8 @@ export function BundleTrustDialog() {
         />
       }
       conflicts={
-        hasExisting(bundle.preview) ? (
+        // Its settings and appearance aren't imported, so only what is can conflict
+        hasExisting({ ...bundle.preview, settings: [] }) ? (
           <ConflictsChoice value={conflicts} onChange={setConflicts} />
         ) : undefined
       }

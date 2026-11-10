@@ -7,6 +7,10 @@ interface VisualizationErrorBoundaryProps {
   children: ReactNode;
   /** Any value: a change of it clears the error */
   resetKey?: unknown;
+  /** Called as it catches an error, which it then shows in place of its children */
+  onCatch?: (error: Error) => void;
+  /** Called each time it draws its children without an error */
+  onRecover?: () => void;
 }
 
 interface VisualizationErrorBoundaryState {
@@ -30,6 +34,7 @@ export class VisualizationErrorBoundary extends Component<
   }
 
   componentDidUpdate(prevProps: VisualizationErrorBoundaryProps) {
+    if (!this.state.hasError) this.props.onRecover?.();
     if (prevProps.resetKey !== this.props.resetKey) {
       this.setState({ hasError: false, error: undefined });
     }
@@ -37,6 +42,7 @@ export class VisualizationErrorBoundary extends Component<
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
     console.warn('Visualization rendering error:', error, errorInfo);
+    this.props.onCatch?.(error);
   }
 
   render() {

@@ -85,13 +85,33 @@ describe('a report', () => {
     const thrown = values.find(({ type }) => type === 'TypeError')!;
     expect(thrown.stacktrace!.frames.map(({ filename, function: name }) => [filename, name])).toEqual([
       [`${SCRIPTS}DagboardRoute-Cq1x.js`, 'HTMLButtonElement.onClick'],
-      ['<anonymous>', 'eval'],
+      ['<anonymous>', undefined],
       [`${SCRIPTS}index-BW5b9q4t.js`, 'saveDagboard'],
     ]);
     expect(thrown.stacktrace!.frames[2]).toEqual({ filename: `${SCRIPTS}index-BW5b9q4t.js`, function: 'saveDagboard', lineno: 1, colno: 2345, in_app: true });
     // The SDK's settings, which tell Sentry to store no IP address
     expect(event!.sdk).toMatchObject({ name: 'sentry.javascript.browser', settings: { infer_ip: 'never' } });
     expect(sent[0]!.header).not.toHaveProperty('user');
+  });
+
+  it("holds none of a message whose lines look like frames, as a brick's traceback in Chromium's stack", async () => {
+    await start();
+    const message = [
+      'Traceback (most recent call last):',
+      '  File "<brick>", line 3, in handle',
+      '    prices = fetch(token="tok_secret", url="https://api.example.com/v1/prices")',
+      'notes for my-private-dagboard at https://dagboard.ai/dagboards/my-private-dagboard:1:2',
+      '    at privateHelper (https://dagboard.ai/dagboards/my-private-dagboard:3:4)',
+    ].join('\n');
+    const error = new Error(message);
+    // As Chromium writes it: the name and the whole message, then the frames
+    error.stack = `Error: ${message}\n    at saveDagboard (${SCRIPTS}index-BW5b9q4t.js:1:2345)`;
+    reportError(error);
+
+    const [event] = await events();
+    const [value] = (event!.exception as { values: { stacktrace: { frames: Record<string, unknown>[] } }[] }).values;
+    expect(value!.stacktrace.frames[0]).toEqual({ filename: `${SCRIPTS}index-BW5b9q4t.js`, function: 'saveDagboard', lineno: 1, colno: 2345, in_app: true });
+    expect(JSON.stringify(sent)).not.toMatch(/secret|private|prices|fetch|notes|Helper/);
   });
 
   it("goes for an error the page doesn't handle too", async () => {

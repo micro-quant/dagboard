@@ -3,7 +3,6 @@
 // edition adds its own documents to. The documents are kept and published in Termly,
 // and each page shows its document in a frame.
 import list from '../legal/documents.json' with { type: 'json' };
-import type { PlansTable } from './plans.ts';
 
 /** Where the documents are: the one origin that the pages frame them from, which their CSPs allow. */
 export const TERMLY = 'https://app.termly.io';
@@ -22,7 +21,7 @@ export type LegalDocument = {
   version: number;
   /** The editions it applies to. */
   editions: Edition[];
-  /** The tiers it applies to, by plan id, such as `pro` (plans/plans.json). Without it, every tier. */
+  /** The tiers it applies to, by plan id, such as `pro`. Without it, every tier. */
   tiers?: string[];
   /**
    * Set while the document is a placeholder for counsel's text, at the address `PLACEHOLDER_DOCUMENT_ID`
@@ -74,8 +73,11 @@ function onTermly(address: string): boolean {
   }
 }
 
+/** The plans that a multi-user document's tiers must name, by id: the plans table, or any list of plans. */
+export type PlanIds = { plans: readonly { id: string }[] };
+
 /** What's wrong with a list, one line per problem: empty when the pages can show it. */
-export function legalProblems(legal: LegalList, plans: PlansTable): string[] {
+export function legalProblems(legal: LegalList, plans: PlanIds): string[] {
   const problems: string[] = [];
   if (legal.documents.length === 0) problems.push('the list has no documents');
   const seen: SeenDocuments = { paths: new Set(), addresses: new Set() };

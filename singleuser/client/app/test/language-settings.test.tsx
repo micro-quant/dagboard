@@ -42,6 +42,9 @@ function options(testId: string): string[] {
   return [...(listbox?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].map((element) => element.textContent ?? '');
 }
 
+/** The zones the time zone's Select lists now, without Automatic, which a search for the browser's own zone finds too. */
+const zones = () => options('time-zone').filter((option) => !option.startsWith('Automatic'));
+
 const input = (testId: string) => document.querySelector<HTMLInputElement>(`[data-testid="settings-section"] input[data-testid="${testId}"]`)!;
 const status = () => document.querySelector('[data-section="language"]')?.textContent;
 
@@ -59,6 +62,10 @@ describe('Settings → Language', () => {
   it('applies each choice at once, and keeps it in this browser', async () => {
     await openApp('/');
     await openSettingsFromSidebar('language');
+    // The browser's zone as the field names it, under its current name: Asia/Kolkata where the
+    // runtime says Asia/Calcutta
+    await find('[data-testid="settings-section"] input[data-testid="time-zone"]');
+    const browserZone = /^Automatic \((.+)\)$/.exec(input('time-zone').value)![1];
     await pick('formats', 'Deutsch (Schweiz)');
     const section = await find('[data-testid="settings-section"]');
     // The group separator is the runtime's ICU data's: ’ or '
@@ -71,7 +78,7 @@ describe('Settings → Language', () => {
 
     // In the pseudo-locale's words
     await pick('formats', t('Same as language'));
-    await pick('time-zone', t('Automatic ({zone})', { zone: new Intl.DateTimeFormat().resolvedOptions().timeZone }));
+    await pick('time-zone', t('Automatic ({zone})', { zone: browserZone }));
     await pick('language', 'English');
     await eventually(() => expect(JSON.parse(localStorage.getItem(LOCALE_KEY)!)).toEqual(ENGLISH));
   });
@@ -137,9 +144,9 @@ describe('Settings → Language', () => {
     // Mantine takes a change to an input that isn't focused for autofill
     input('time-zone').focus();
     await typeInto(input('time-zone'), 'Kolkata');
-    await eventually(() => expect(options('time-zone')).toEqual(['Asia/Kolkata']));
+    await eventually(() => expect(zones()).toEqual(['Asia/Kolkata']));
     await typeInto(input('time-zone'), 'Kyiv');
-    await eventually(() => expect(options('time-zone')).toEqual(['Europe/Kyiv']));
+    await eventually(() => expect(zones()).toEqual(['Europe/Kyiv']));
   });
 
   it('finds a zone by its city written with spaces, as with the underscore', async () => {
@@ -149,11 +156,11 @@ describe('Settings → Language', () => {
     await find('[data-testid="settings-section"] input[data-testid="time-zone"]');
     input('time-zone').focus();
     await typeInto(input('time-zone'), 'new york ');
-    await eventually(() => expect(options('time-zone')).toEqual(['America/New_York']));
+    await eventually(() => expect(zones()).toEqual(['America/New_York']));
     await typeInto(input('time-zone'), 'Hong Kong');
-    await eventually(() => expect(options('time-zone')).toEqual(['Asia/Hong_Kong']));
+    await eventually(() => expect(zones()).toEqual(['Asia/Hong_Kong']));
     await typeInto(input('time-zone'), 'america/new_y');
-    await eventually(() => expect(options('time-zone')).toEqual(['America/New_York']));
+    await eventually(() => expect(zones()).toEqual(['America/New_York']));
   });
 
   it('keeps at most the limit of the zones the search finds', () => {

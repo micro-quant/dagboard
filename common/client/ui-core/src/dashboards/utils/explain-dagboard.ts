@@ -115,8 +115,15 @@ const typeOf = ({
       ? container
       : `${container} of ${type}`;
 
+// Cut between whole characters: the first half of an emoji's UTF-16 pair alone isn't Unicode text,
+// and the AI vendor's API refuses a request that holds one
 const clip = (text: string): string =>
-  text.length > DOC_LIMIT ? `${text.slice(0, DOC_LIMIT).trimEnd()}...` : text;
+  text.length > DOC_LIMIT
+    ? `${text
+        .slice(0, DOC_LIMIT)
+        .replace(/[\uD800-\uDBFF]$/u, '')
+        .trimEnd()}...`
+    : text;
 
 // A docstring's lines after its first, under the brick's
 const indent = (text: string): string =>

@@ -12,7 +12,13 @@ import {
   refocusIfLost,
   useLastingFocusChecks,
 } from '../../../core/utils/menu-focus.ts';
-import { buttonsOf, focusAnchor, leavesPopover, tabTarget } from './popover-focus.ts';
+import {
+  buttonsOf,
+  focusAnchor,
+  leavesPopover,
+  tabbableAfter,
+  tabTarget,
+} from './popover-focus.ts';
 
 // A button was picked from inside a popover, whose focus the popover keeps as its step changes,
 // and the next popover keeps as it takes the place of this one, as Start's and Next's do: the
@@ -46,13 +52,17 @@ const TOOLBAR = ['dagboard-toolbar-edit', 'dagboard-toolbar-more'];
  * button, or in the popover that takes its place; once the popover itself goes, as Not now and
  * End tutorial make it, on its anchor, rather than on the page. A popover with no anchor, as the
  * end's, has nothing to point at: Escape closes it with `onEscape`, where it has one, as a tip's
- * does, and the focus goes back to where it came from, else to the toolbar. Its handlers go on the
- * popover.
+ * does, and the focus goes back to where it came from, else to the toolbar. With `fromAnchor`, as
+ * the offer that shows unasked beside the +, the popover comes next after its anchor in the Tab
+ * order instead: Tab from the anchor goes to its first button, Shift+Tab from that button back to
+ * the anchor, and Tab from its last button on to what follows the anchor on the page, so the
+ * keyboard can pass it by as well as reach it. Its handlers go on the popover.
  */
 export function usePopoverFocus(
   popover: RefObject<HTMLDivElement | null>,
   anchor?: string,
-  onEscape?: () => void
+  onEscape?: () => void,
+  fromAnchor = false
 ): {
   onClickCapture: () => void;
   onFocusCapture: (event: FocusEvent<HTMLDivElement>) => void;
@@ -98,6 +108,25 @@ export function usePopoverFocus(
     [anchor, keepFocus]
   );
 
+  // Tab from the anchor goes into the popover, which shows elsewhere on the page: but not while
+  // the anchor's own menu is open, which has the keys then
+  useEffect(() => {
+    if (!fromAnchor || anchor === undefined) return;
+    const onAnchorKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Tab' || event.shiftKey || event.defaultPrevented) return;
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = findAnchor(anchor);
+      if (!target || event.target !== target) return;
+      if (target.getAttribute('aria-expanded') === 'true') return;
+      const first = buttonsOf(popover.current)[0];
+      if (!first) return;
+      event.preventDefault();
+      first.focus();
+    };
+    document.addEventListener('keydown', onAnchorKeyDown);
+    return () => document.removeEventListener('keydown', onAnchorKeyDown);
+  }, [anchor, fromAnchor, popover]);
+
   // ** handlers ** //
   const onClickCapture = () => {
     keepsFocus = !!popover.current?.contains(document.activeElement);
@@ -129,10 +158,18 @@ export function usePopoverFocus(
     const buttons = buttonsOf(popover.current);
     if (buttons.length === 0) return;
     const at = buttons.indexOf(document.activeElement as HTMLElement);
-    if (
-      leavesPopover(at, buttons.length, event.shiftKey) &&
-      focusAnchor(target)
-    ) {
+    const leaves = leavesPopover(at, buttons.length, event.shiftKey);
+    // Next after its anchor: on from its last button to what follows the anchor, and where nothing
+    // does, off the page, as from the anchor itself
+    if (leaves && fromAnchor && !event.shiftKey && target) {
+      const next = tabbableAfter(target, popover.current);
+      if (next) {
+        event.preventDefault();
+        next.focus();
+      }
+      return;
+    }
+    if (leaves && focusAnchor(target)) {
       event.preventDefault();
       return;
     }

@@ -20,13 +20,14 @@
 // while.
 import { Alert, Badge, Button, Group, List, Paper, Stack, Text } from '@mantine/core';
 import type { AssistantCredits } from '@microquant/api-core';
-import { buyerCurrency, dayText, offerText, planName, planStatus, type BillingOffer, type CreditPack } from '@microquant/api-core/billing';
 import { numberFormat, t } from '@microquant/model/core/i18n/locale';
 import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
 import { formatCredits } from '@microquant/ui-core/core/ai-assistant/credits/credits.ts';
 import { useBusyFocus } from '@microquant/ui-core/core/hooks/useBusyFocus.ts';
 import { useEffect, useState } from 'react';
 import { messageOf } from '../errors.ts';
+import type { BillingOffer, CreditPack } from '../paid-slots.ts';
+import { buyerCurrency, dayText, offerText, planName, planStatus } from './billing-text.ts';
 import type { AccountConfig } from './config.ts';
 import { useCreditsPolling } from './credits-polling.ts';
 import { DocumentLinks, inUse, packExpiryText, packLabel, PackTerms } from './pack-text.tsx';

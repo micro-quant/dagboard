@@ -1,6 +1,6 @@
 // A fake of the account service's managed AI routes, for the tests of the
-// browser's side: POST /v1/ai/reply answers the replies it's given in turn, charges each one from the
-// rate card, and refuses with CREDITS_EXHAUSTED once none are left, and GET /v1/ai/credits answers
+// browser's side: POST /v1/ai/reply answers the replies it's given in turn, charges each one from a
+// rate card, by default FAKE_RATE_CARD, and refuses with CREDITS_EXHAUSTED once none are left, and GET /v1/ai/credits answers
 // the balance. It checks the token as the service does, and keeps every request it got. The app
 // never imports this module.
 
@@ -8,7 +8,7 @@ import {
   CREDITS_EXHAUSTED, MANAGED_CREDITS_PATH, MANAGED_REPLY_PATH, MODEL_NOT_IN_PLAN, readManagedRequest, type ManagedCredits, type ManagedMessage,
   type ManagedPart, type ManagedReply, type ManagedReplyRequest, type ManagedUsage,
 } from './managed-ai.ts';
-import { microcredits, RATES, type RateCard } from './rates.ts';
+import { microcredits, type CreditsCard } from './credits.ts';
 
 /** The fake's origin, by default. */
 export const FAKE_ACCOUNT_SERVICE = 'https://api.account.test';
@@ -26,7 +26,8 @@ export interface FakeManagedAiOptions {
   turns?: FakeTurn[];
   /** The tokens each reply used. Default: 10,000 in and 500 out. */
   usage?: Partial<ManagedUsage>;
-  card?: RateCard;
+  /** The card it charges from. Default: FAKE_RATE_CARD. */
+  card?: CreditsCard;
 }
 
 export interface FakeRequest {
@@ -37,6 +38,25 @@ export interface FakeRequest {
 }
 
 const CREDIT = 1_000_000;
+
+/** The plans that give credits, as the fake card has them. */
+const WITH_CREDITS = ['plus', 'max', 'pro', 'enterprise'];
+
+/**
+ * A rate card for tests, whose rates are made up: Anthropic's three models and a Gemini one, which
+ * every plan that gives credits offers. The editions' own cards are the paid side's.
+ */
+export const FAKE_RATE_CARD: CreditsCard = {
+  models: [
+    { id: 'claude-opus-5-5', title: 'Claude Opus 5.5', credits_per_million: { input: 400, cache_read: 40, cache_write: 500, output: 2000 }, plans: [...WITH_CREDITS] },
+    { id: 'claude-sonnet-5-5', title: 'Claude Sonnet 5.5', credits_per_million: { input: 200, cache_read: 20, cache_write: 250, output: 1000 }, plans: [...WITH_CREDITS] },
+    { id: 'claude-haiku-5-5', title: 'Claude Haiku 5.5', credits_per_million: { input: 20, cache_read: 2, cache_write: 25, output: 100 }, plans: [...WITH_CREDITS] },
+    { id: 'gemini-3-flash', title: 'Gemini 3 Flash', credits_per_million: { input: 50, cache_read: 5, cache_write: 50, output: 300 }, plans: [...WITH_CREDITS] },
+  ],
+};
+
+/** Plan titles for tests, by plan id. */
+export const FAKE_PLAN_TITLES: Readonly<Record<string, string>> = { free: 'Free', plus: 'Plus', max: 'Max', pro: 'Pro', enterprise: 'Enterprise' };
 
 /** Pro's credits, with 100 of 1,000 left. */
 export const FAKE_CREDITS: ManagedCredits = {
@@ -51,9 +71,9 @@ export class FakeManagedAi {
   private readonly token: string;
   private readonly turns: FakeTurn[];
   private readonly usage: ManagedUsage;
-  private readonly card: RateCard;
+  private readonly card: CreditsCard;
 
-  constructor({ origin = FAKE_ACCOUNT_SERVICE, token = FAKE_ID_TOKEN, credits = {}, turns = [], usage = {}, card = RATES }: FakeManagedAiOptions = {}) {
+  constructor({ origin = FAKE_ACCOUNT_SERVICE, token = FAKE_ID_TOKEN, credits = {}, turns = [], usage = {}, card = FAKE_RATE_CARD }: FakeManagedAiOptions = {}) {
     this.origin = origin;
     this.token = token;
     this.credits = { ...FAKE_CREDITS, ...credits };

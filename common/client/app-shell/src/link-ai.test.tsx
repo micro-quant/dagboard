@@ -2,8 +2,10 @@
 // jsdom provides the browser globals that React reads.
 import { act } from 'react';
 import type { AssistantCredits, AssistantKeyStatus } from '@microquant/api-core';
+import { FAKE_RATE_CARD } from '@microquant/contracts/managed-ai-testing';
 import { BackendProvider } from '@microquant/ui-core/core/backend/BackendProvider.tsx';
 import { fakeBackend, type FakePorts } from '@microquant/ui-core/core/backend/fake-backend.ts';
+import { ShellSlotsProvider } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,7 +23,7 @@ afterEach(() => {
   act(() => root.unmount());
 });
 
-/** Renders useAiLinked under a backend with the ports given, and returns its latest result. */
+/** Renders useAiLinked under a backend with the ports given, with a rate card for tests, and returns its latest result. */
 function renderAiLinked(ports: FakePorts) {
   const result = { current: undefined as AiLinked | undefined };
   function Probe() {
@@ -32,7 +34,9 @@ function renderAiLinked(ports: FakePorts) {
     root.render(
       <BackendProvider backend={fakeBackend(ports)}>
         <QueryClientProvider client={new QueryClient()}>
-          <Probe />
+          <ShellSlotsProvider slots={{ rateCard: FAKE_RATE_CARD }}>
+            <Probe />
+          </ShellSlotsProvider>
         </QueryClientProvider>
       </BackendProvider>,
     ),

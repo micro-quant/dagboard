@@ -107,7 +107,7 @@ function protoc(python, out, cwd, args, files) {
       `--descriptor_set_out=${inputs}`,
       '--include_imports',
       `--plugin=protoc-gen-es=${join(here, 'protoc-gen-es.mjs')}`,
-      '--es_opt=target=ts,json_types=true,erasable_syntax=true',
+      '--es_opt=target=ts,json_types=true,erasable_syntax=true,import_extension=ts',
       `--es_out=${join(out, 'ts')}`,
       ...files,
     ],

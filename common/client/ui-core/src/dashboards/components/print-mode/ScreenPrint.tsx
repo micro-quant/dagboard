@@ -12,7 +12,8 @@ import {
 } from './hooks/useScreenPrint.ts';
 import { PrintFooter } from './ReportPrint.tsx';
 import { screenPrintCss } from './utils/print-css.ts';
-import { whenReadyToPrint } from './utils/print-ready.ts';
+import { printAsPdf, whenReadyToPrint } from './utils/print-ready.ts';
+import { dagboardTitle } from './utils/report-footer.ts';
 import { screenPage } from './utils/report-page.ts';
 
 /**
@@ -74,6 +75,7 @@ export function ScreenPrint({ request }: { request: ScreenPrintRequest }) {
     forcedTheme: Theme;
   };
   const whenIdle = useDagboardContext((s) => s.whenIdle);
+  const title = useDagboardContext((s) => dagboardTitle(s.dashboard.id));
   const page = useMemo(
     () => screenPage(request.paper, request.orientation),
     [request]
@@ -82,8 +84,8 @@ export function ScreenPrint({ request }: { request: ScreenPrintRequest }) {
   // The theme the screen goes back to, as it was when the PDF was asked for
   const [screenTheme] = useState(forcedTheme);
   // What the print reads when it's ready, so that a change to them doesn't start it again
-  const latest = useRef({ navigate, whenIdle, layout });
-  latest.current = { navigate, whenIdle, layout };
+  const latest = useRef({ navigate, whenIdle, layout, title });
+  latest.current = { navigate, whenIdle, layout, title };
 
   useEffect(() => {
     let cancelled = false;
@@ -108,7 +110,7 @@ export function ScreenPrint({ request }: { request: ScreenPrintRequest }) {
       );
       fitChartsToContainers();
       window.addEventListener('afterprint', afterPrint, { once: true });
-      window.print();
+      printAsPdf(latest.current.title);
     })();
     return () => {
       cancelled = true;

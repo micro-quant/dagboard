@@ -5,6 +5,7 @@ import logging
 import os
 import threading
 import time
+import uuid
 
 import pandas as pd
 
@@ -163,8 +164,10 @@ def run(statement, params=None, allow_writes=False, project='', location='') -> 
     sql.check_read_only(statement, allow_writes, backslash=True)
     statement, values = sql.bind(statement, params, 'at', backslash=True)
     project = project_of(project)
+    # requestId makes the statement run once however many times the web client posts it, as it
+    # does again after a gateway's 502 or 504, which can come once a write has run
     body = {'query': statement, 'useLegacySql': False, 'timeoutMs': WAIT_MS, 'maxResults': PAGE_ROWS,
-            'formatOptions': {'useInt64Timestamp': True}}
+            'formatOptions': {'useInt64Timestamp': True}, 'requestId': str(uuid.uuid4())}
     if location:
         body['location'] = location
     if values:

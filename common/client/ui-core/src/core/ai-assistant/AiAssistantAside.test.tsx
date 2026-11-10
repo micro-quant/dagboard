@@ -18,6 +18,7 @@ import {
   AI_KEY_REFUSED,
   AI_TOOLS_FAILED,
 } from '@microquant/contracts/assistant';
+import { FAKE_RATE_CARD } from '@microquant/contracts/managed-ai-testing';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   createMemoryHistory,
@@ -130,6 +131,7 @@ beforeEach(() => {
   }));
   useAiChatStore.setState({
     thread: undefined,
+    org: undefined,
     threadTooLong: false,
     pendingQuestion: undefined,
     pendingNote: undefined,
@@ -157,7 +159,8 @@ afterEach(() => {
 async function renderPanel(
   slots: ShellSlots,
   ports: FakePorts = {},
-  queryClient = new QueryClient()
+  queryClient = new QueryClient(),
+  scope: Scope = NO_ORGS
 ) {
   const store = createMutationStore(
     {},
@@ -181,7 +184,7 @@ async function renderPanel(
       <QueryClientProvider client={queryClient}>
         <MantineProvider stylesTransform={emotionTransform}>
           <MantineEmotionProvider>
-            <TenantProvider scope={NO_ORGS}>
+            <TenantProvider scope={scope}>
               <BackendProvider backend={fakeBackend(ports)}>
                 <ShellSlotsProvider slots={slots}>
                   <AppearanceContext.Provider
@@ -616,6 +619,56 @@ describe("the assistant's panel", () => {
     );
     expect(questionInput()?.placeholder).toBe('Ask for a change');
     expect(questionInput()?.value).toBe('');
+  });
+
+  it("starts a new conversation after switching org, showing and continuing none of the other org's", async () => {
+    const inOrg = (org: string): Scope => ({
+      ...NO_ORGS,
+      org,
+      rootOrg: org,
+    });
+    const createThread = vi
+      .fn()
+      .mockResolvedValueOnce({ thread: { id: 't-acme', title: '' } })
+      .mockResolvedValueOnce({ thread: { id: 't-globex', title: '' } });
+    const ask_ = vi.fn().mockResolvedValue({
+      response: { role: 'assistant', content: 'Done.', id: 'a-1' },
+    });
+    const history = vi.fn(async (threadId: string) => ({
+      messages:
+        threadId === 't-acme'
+          ? [
+              { role: 'user', content: 'Sum the Acme sales', id: 'q-1' },
+              { role: 'assistant', content: 'Acme sold 12.', id: 'a-1' },
+            ]
+          : [],
+    }));
+    const ports = { assistant: { createThread, ask: ask_, history } };
+    const queryClient = new QueryClient();
+    await renderPanel({}, ports, queryClient, inOrg('acme'));
+    ask('Sum the Acme sales');
+    await eventually(() =>
+      expect(container.textContent).toContain('Acme sold 12.')
+    );
+
+    // The same panel, now in another org
+    await renderPanel({}, ports, queryClient, inOrg('globex'));
+    await eventually(() =>
+      expect(container.textContent).not.toContain('Acme sold 12.')
+    );
+    expect(questionInput()?.placeholder).toBe('Ask the assistant');
+    ask('Sum the sales');
+    await eventually(() => expect(ask_).toHaveBeenCalledTimes(2));
+    expect(createThread).toHaveBeenCalledTimes(2);
+    expect(ask_.mock.calls[1]!.slice(0, 3)).toEqual([
+      't-globex',
+      'Sum the sales',
+      'globex',
+    ]);
+    expect(useAiChatStore.getState()).toMatchObject({
+      thread: { id: 't-globex' },
+      org: 'globex',
+    });
   });
 
   it('sends the next question only once the one before is answered, keeping it in the input until then', async () => {
@@ -1132,10 +1185,10 @@ describe("the panel's managed AI credits", () => {
   });
 
   it("lists the plan's models in the picker, with their rates and what a message costs, and asks with the one picked", async () => {
-    const models = planModels('pro');
+    const models = planModels('pro', FAKE_RATE_CARD);
     const assistant = creditsPorts(CREDITS);
 
-    await renderPanel({}, { assistant });
+    await renderPanel({ rateCard: FAKE_RATE_CARD }, { assistant });
     const picker = await eventually(() => {
       expect(modelPicker()).not.toBeNull();
       return modelPicker()!;
@@ -1353,10 +1406,10 @@ describe("the panel's managed AI credits", () => {
         ],
       })
     );
-    const models = planModels('pro');
+    const models = planModels('pro', FAKE_RATE_CARD);
     act(() => useAssistantCreditsStore.getState().pick(models.at(-1)!.id));
 
-    await renderPanel({}, { assistant });
+    await renderPanel({ rateCard: FAKE_RATE_CARD }, { assistant });
     await eventually(() =>
       expect(modelPicker()?.value).toBe(models.at(-1)!.title)
     );

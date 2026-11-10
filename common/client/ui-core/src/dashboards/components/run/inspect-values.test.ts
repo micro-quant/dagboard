@@ -179,6 +179,20 @@ describe("the panel's values", () => {
     );
   });
 
+  test('writes a column named by a negative number as the number, and guards other names', () => {
+    expect(
+      tableCsv([
+        { name: 'sector', type: 'str', isIndex: true, values: ['Tech'] },
+        { name: '-1', type: 'int', values: [2] },
+        { name: '-0.5', type: 'int', values: [3] },
+        { name: '-1e-7', type: 'int', values: [4] },
+        { name: '-2+3', type: 'int', values: [5] },
+        { name: '-', type: 'int', values: [6] },
+        { name: '-1,5', type: 'int', values: [7] },
+      ] as TableType)
+    ).toBe(`sector,-1,-0.5,-1e-7,'-2+3,'-,"'-1,5"\r\nTech,2,3,4,5,6,7\r\n`);
+  });
+
   test("names a value's file after its node and its name, CSV for a table and JSON otherwise", () => {
     expect(valueFile(dataframe(2), 'examples/upper')).toEqual({
       name: 'examples_upper-words.csv',

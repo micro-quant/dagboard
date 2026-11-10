@@ -4,9 +4,9 @@
 import type { RepoPush } from '@microquant/contracts/bundles';
 import type { HostRoots } from '../git-hosts.ts';
 import { base64, sha, type PushApi } from './api.ts';
-import { textOf } from './blobs.ts';
+import { blobSha, textOf } from './blobs.ts';
 import { changesOf, movedSince } from './changes.ts';
-import type { BranchPush, Push } from './push.ts';
+import type { BranchCommit, BranchPush, Push } from './push.ts';
 
 /** The workspace's push to the project's default branch on GitLab (pushRepo). */
 export async function gitlabPush(api: PushApi, push: Push, roots: HostRoots): Promise<RepoPush> {
@@ -16,19 +16,7 @@ export async function gitlabPush(api: PushApi, push: Push, roots: HostRoots): Pr
   const head = empty
     ? undefined
     : (await api.json<{ commit?: { id?: string } } | undefined>('GET', `${project}/repository/branches/${encodeURIComponent(branch)}`, undefined, [404]))?.commit?.id;
-  const blobs = new Map<string, string>();
-  // The tree comes 100 files a page, each page naming the next one
-  for (let page: string | null = head === undefined ? null : '1'; page; ) {
-    const { body, next } = await api.page<{ id: string; path: string; type: string }[]>(
-      `${project}/repository/tree?ref=${head}&recursive=true&per_page=100&page=${page}`,
-    );
-    for (const { id, path, type } of body) {
-      if (type === 'blob') {
-        blobs.set(path, id);
-      }
-    }
-    page = next;
-  }
+  const blobs = head === undefined ? new Map<string, string>() : await blobsAt(api, project, head);
   const { put, removed } = await changesOf(push, blobs);
   if (head !== undefined && put.length + removed.length === 0) {
     return { kind: 'unchanged', branch, commit: head };
@@ -83,10 +71,14 @@ export async function gitlabBranch(api: PushApi, push: BranchPush, roots: HostRo
     }
     head = push.base;
   }
-  if (head !== push.base) {
+  // GitLab names each commit it makes by a sha of its own, so a push whose answer was lost, as when
+  // the tab closed or the connection dropped after a commit landed, finds the branch past the base:
+  // the commits it already has are this push's, and only the rest are sent
+  const landed = head === push.base ? 0 : await pushedAlready(api, project, push, head);
+  if (landed === undefined) {
     throw api.otherCommits(push.branch);
   }
-  for (const commit of push.commits) {
+  for (const commit of push.commits.slice(landed)) {
     const actions = [...commit.files].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([path, file]) => (file === null
       ? { action: 'delete', file_path: path }
       : { action: commit.added?.has(path) ? 'create' : 'update', file_path: path, content: base64(file.bytes), encoding: 'base64' }));
@@ -104,4 +96,66 @@ export async function gitlabBranch(api: PushApi, push: BranchPush, roots: HostRo
     head = sha(made.id, api);
   }
   return head;
+}
+
+/**
+ * How many of the push's commits, from the first, the branch's commits since the base are, with
+ * `head` the last of them: each with the push's message and author, one on top of the other, and
+ * the branch's files those the push's commits write and delete. Undefined when they aren't, as for
+ * others' commits, or another tab's saves of other files under the same message.
+ */
+async function pushedAlready(api: PushApi, project: string, push: BranchPush, head: string): Promise<number | undefined> {
+  const chain: { message?: string; author_name?: string; author_email?: string }[] = [];
+  for (let at = head; at !== push.base; ) {
+    if (chain.length === push.commits.length) {
+      return undefined;
+    }
+    const commit = await api.json<{ message?: string; parent_ids?: string[]; author_name?: string; author_email?: string } | undefined>(
+      'GET', `${project}/repository/commits/${at}`, undefined, [404],
+    );
+    const parent = commit?.parent_ids?.length === 1 ? commit.parent_ids[0] : undefined;
+    if (parent === undefined) {
+      return undefined;
+    }
+    chain.unshift(commit!);
+    at = parent;
+  }
+  const landed = push.commits.slice(0, chain.length);
+  const same = landed.every(({ message }, i) => chain[i]!.message?.trimEnd() === message.trimEnd()
+    && chain[i]!.author_name === push.author.name && chain[i]!.author_email === push.author.email);
+  return same && (await holds(api, project, head, landed)) ? chain.length : undefined;
+}
+
+// Whether the files at `ref` are those `commits` write, and none of those they delete last
+async function holds(api: PushApi, project: string, ref: string, commits: readonly BranchCommit[]): Promise<boolean> {
+  const written = new Map<string, Uint8Array | null>();
+  for (const { files } of commits) {
+    for (const [path, file] of files) {
+      written.set(path, file === null ? null : file.bytes);
+    }
+  }
+  const blobs = await blobsAt(api, project, ref);
+  for (const [path, bytes] of written) {
+    if (bytes === null ? blobs.has(path) : blobs.get(path) !== (await blobSha(bytes))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The SHA-1 of each file at `ref`, by path. The tree comes 100 files a page, each page naming the next one
+async function blobsAt(api: PushApi, project: string, ref: string): Promise<Map<string, string>> {
+  const blobs = new Map<string, string>();
+  for (let page: string | null = '1'; page !== null; ) {
+    const { body, next }: { body: { id: string; path: string; type: string }[]; next: string | null } = await api.page(
+      `${project}/repository/tree?ref=${ref}&recursive=true&per_page=100&page=${page}`,
+    );
+    for (const { id, path, type } of body) {
+      if (type === 'blob') {
+        blobs.set(path, id);
+      }
+    }
+    page = next;
+  }
+  return blobs;
 }

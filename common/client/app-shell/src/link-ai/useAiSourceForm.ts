@@ -38,12 +38,12 @@ export function useAiSourceForm({ initialVendor, onLinked, onLeave }: AiSourceFo
   const [creditsModel, setCreditsModel] = useState<string>();
   const [key, setKey] = useState('');
   const [remember, setRemember] = useState<boolean>();
-  const { track } = useShellSlotsIfAny();
+  const { track, rateCard } = useShellSlotsIfAny();
 
   if (status === undefined) {
     return undefined;
   }
-  const shown = shownForm({ status, linked, credits, offersCredits, picks: { source, vendor, keyModel, creditsModel, key, remember } });
+  const shown = shownForm({ status, linked, credits, offersCredits, picks: { source, vendor, keyModel, creditsModel, key, remember }, card: rateCard });
 
   const save = async (event: FormEvent) => {
     event.preventDefault();

@@ -12,6 +12,7 @@
     "",
     "## There's no draft",
     "- create_function and save_dagboard write in the user's workspace once the user confirms each in the app. A write the user declines doesn't run: go on without it, or ask the user what to change.",
+    "- Importing code says save_dagboard refuses a name the user's workspace already has. Here it doesn't: it saves in place of the user's dagboard of that name. So before you first save the import's dagboard, call list_dagboards, and save it under a name that list doesn't have, such as `sales 2` when the user has `sales`, and name that in import_bundle. Saving the import's own dagboard again is fine.",
     "- import_bundle saves nothing. It checks the saved dagboard, then the app opens it and shows the user your report. Call it once, last, as Importing code says.",
     "- If the import stops before import_bundle, tell the user which bricks and dagboard you saved.",
     "",

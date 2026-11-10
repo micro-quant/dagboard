@@ -5,14 +5,12 @@
 // (interest.ts): Request an invite opens a short form, and once it's sent the tier says when it was
 // requested and where the invite goes, with Change your request.
 import { Button, Checkbox, Group, Modal, NativeSelect, Stack, Text, Textarea, TextInput } from '@mantine/core';
-import {
-  HOSTING, MAX_COMPANY, MAX_USE_CASE, readInviteRequest, TEAM_SIZES, type Hosting, type InterestRequest, type InterestTier, type TeamSize,
-} from '@microquant/contracts/account-interest';
-import { PLANS } from '@microquant/contracts/plans';
 import { formatsOr, localeTimeZone, t } from '@microquant/model/core/i18n/locale';
 import { useBusyFocus } from '@microquant/ui-core/core/hooks/useBusyFocus.ts';
 import { openSettings } from '@microquant/ui-core/core/user-settings/openSettings.ts';
+import { PAID } from '#paid';
 import { useEffect, useState } from 'react';
+import type { Hosting, InterestContract, InterestRequest, InterestTier, TeamSize } from '../paid-slots.ts';
 import { loadAccountAuth } from './access.ts';
 import { useRememberedSignIn } from './AccountSettings.tsx';
 import { ACCOUNT, type AccountConfig } from './config.ts';
@@ -37,7 +35,10 @@ const hostingTexts = (): Readonly<Record<Hosting, string>> => ({
   aws: t('Bought through AWS Marketplace'),
 });
 
-const tierName = (tier: InterestTier) => PLANS.plans.find(({ id }) => id === tier)?.title ?? tier;
+/** Each tier's name, as the Pro & Enterprise page names it. */
+const TIER_NAMES: Readonly<Record<InterestTier, string>> = { pro: 'Pro', enterprise: 'Enterprise' };
+
+const tierName = (tier: InterestTier) => TIER_NAMES[tier];
 
 // The day in the user's time zone, as the app's other dates are
 const day = (time: string) =>
@@ -52,13 +53,16 @@ export function requestedText({ state, requested, email }: InterestRequest): str
 
 /**
  * What's wrong with the form's fields, in the chosen language, or undefined where they'd make a
- * request. The contract's readInviteRequest checks them too, with English messages for the account
- * service's responses.
+ * request, within the contract's limits. The contract's readInviteRequest checks them too, with
+ * English messages for the account service's responses.
  */
-export function formProblem({ company, useCase, contact }: { company: string; useCase: string; contact: boolean }): string | undefined {
+export function formProblem(
+  { company, useCase, contact }: { company: string; useCase: string; contact: boolean },
+  { maxCompany, maxUseCase }: Pick<InterestContract, 'maxCompany' | 'maxUseCase'>,
+): string | undefined {
   const name = company.trim();
-  if (name === '' || name.length > MAX_COMPANY) return t('Name the company or team, in at most {count} characters', { count: MAX_COMPANY });
-  if (useCase.trim().length > MAX_USE_CASE) return t('What you’d build is at most {count} characters', { count: MAX_USE_CASE });
+  if (name === '' || name.length > maxCompany) return t('Name the company or team, in at most {count} characters', { count: maxCompany });
+  if (useCase.trim().length > maxUseCase) return t('What you’d build is at most {count} characters', { count: maxUseCase });
   if (!contact) return t('Agree to be contacted about your invite');
   return undefined;
 }
@@ -67,7 +71,7 @@ export function formProblem({ company, useCase, contact }: { company: string; us
 const failureOf = (error: unknown) =>
   error instanceof AccountServiceError ? error.message : t('Our servers couldn’t be reached: check your connection and try again.');
 
-function TierRequestFor({ config, tier }: { config: AccountConfig; tier: InterestTier }) {
+function TierRequestFor({ contract, config, tier }: { contract: InterestContract; config: AccountConfig; tier: InterestTier }) {
   const remembered = useRememberedSignIn();
   const [session, setSession] = useState<Session | null>();
 
@@ -107,17 +111,17 @@ function TierRequestFor({ config, tier }: { config: AccountConfig; tier: Interes
       </Stack>
     );
   }
-  return <RequestPanel config={config} session={session} tier={tier} />;
+  return <RequestPanel contract={contract} config={config} session={session} tier={tier} />;
 }
 
-function RequestPanel({ config, session, tier }: { config: AccountConfig; session: Session; tier: InterestTier }) {
+function RequestPanel({ contract, config, session, tier }: { contract: InterestContract; config: AccountConfig; session: Session; tier: InterestTier }) {
   const [requests, setRequests] = useState<InterestRequest[]>();
   const [error, setError] = useState<string>();
   const [opened, setOpened] = useState(false);
 
   useEffect(() => {
     let live = true;
-    interestRequests(config, session)
+    interestRequests(contract, config, session)
       .then((got) => live && setRequests(got))
       .catch((failure: unknown) => {
         if (!live) return;
@@ -127,7 +131,7 @@ function RequestPanel({ config, session, tier }: { config: AccountConfig; sessio
     return () => {
       live = false;
     };
-  }, [config, session]);
+  }, [contract, config, session]);
 
   if (requests === undefined) {
     return (
@@ -155,6 +159,7 @@ function RequestPanel({ config, session, tier }: { config: AccountConfig; sessio
       <RequestForm
         opened={opened}
         onClose={() => setOpened(false)}
+        contract={contract}
         config={config}
         session={session}
         tier={tier}
@@ -172,6 +177,7 @@ function RequestPanel({ config, session, tier }: { config: AccountConfig; sessio
 interface RequestFormProps {
   opened: boolean;
   onClose: () => void;
+  contract: InterestContract;
   config: AccountConfig;
   session: Session;
   tier: InterestTier;
@@ -181,9 +187,9 @@ interface RequestFormProps {
 }
 
 /** The request's form, in a modal: the company, the team's size, where it would run, what they'd build and the consent. */
-function RequestForm({ opened, onClose, config, session, tier, before, onSent }: RequestFormProps) {
+function RequestForm({ opened, onClose, contract, config, session, tier, before, onSent }: RequestFormProps) {
   const [company, setCompany] = useState(before?.company ?? '');
-  const [size, setSize] = useState<TeamSize>(before?.size ?? TEAM_SIZES[0]);
+  const [size, setSize] = useState<TeamSize>(before?.size ?? contract.teamSizes[0]!);
   const [hosting, setHosting] = useState<Hosting>(before?.hosting ?? 'hosted');
   const [useCase, setUseCase] = useState(before?.useCase ?? '');
   const [contact, setContact] = useState(before !== undefined);
@@ -196,23 +202,23 @@ function RequestForm({ opened, onClose, config, session, tier, before, onSent }:
   useEffect(() => {
     if (!opened) return;
     setCompany(before?.company ?? '');
-    setSize(before?.size ?? TEAM_SIZES[0]);
+    setSize(before?.size ?? contract.teamSizes[0]!);
     setHosting(before?.hosting ?? 'hosted');
     setUseCase(before?.useCase ?? '');
     setContact(before !== undefined);
     setProblem(undefined);
-  }, [opened, before]);
+  }, [opened, before, contract]);
 
   const send = async () => {
-    const request = readInviteRequest({ tier, company, size, hosting, useCase, contact });
+    const request = contract.readInviteRequest({ tier, company, size, hosting, useCase, contact });
     if ('problem' in request) {
-      setProblem(formProblem({ company, useCase, contact }) ?? request.problem);
+      setProblem(formProblem({ company, useCase, contact }, contract) ?? request.problem);
       return;
     }
     setBusy(true);
     setProblem(undefined);
     try {
-      onSent(await requestInvite(config, session, request));
+      onSent(await requestInvite(contract, config, session, request));
     } catch (error) {
       setProblem(failureOf(error));
     } finally {
@@ -229,25 +235,25 @@ function RequestForm({ opened, onClose, config, session, tier, before, onSent }:
             email: session.email,
           })}
         </Text>
-        <TextInput label={t('Company or team')} autoComplete="organization" required maxLength={MAX_COMPANY} value={company} onChange={(event) => setCompany(event.currentTarget.value)} />
+        <TextInput label={t('Company or team')} autoComplete="organization" required maxLength={contract.maxCompany} value={company} onChange={(event) => setCompany(event.currentTarget.value)} />
         <NativeSelect
           label={t('How many people would use it')}
           value={size}
           onChange={(event) => setSize(event.currentTarget.value as TeamSize)}
-          data={TEAM_SIZES.map((value) => ({ value, label: sizeTexts()[value] }))}
+          data={contract.teamSizes.map((value) => ({ value, label: sizeTexts()[value] }))}
         />
         <NativeSelect
           label={t('Where it would run')}
           value={hosting}
           onChange={(event) => setHosting(event.currentTarget.value as Hosting)}
-          data={HOSTING.map((value) => ({ value, label: hostingTexts()[value] }))}
+          data={contract.hosting.map((value) => ({ value, label: hostingTexts()[value] }))}
         />
         <Textarea
           label={t('What you’d build')}
           description={t('Optional')}
           autosize
           minRows={3}
-          maxLength={MAX_USE_CASE}
+          maxLength={contract.maxUseCase}
           value={useCase}
           onChange={(event) => setUseCase(event.currentTarget.value)}
         />
@@ -270,7 +276,7 @@ function RequestForm({ opened, onClose, config, session, tier, before, onSent }:
   );
 }
 
-/** Request an invite to `tier`, where the build offers sign-in: nothing otherwise. */
+/** Request an invite to `tier`, where the build offers sign-in and has the paid side's contract for it: nothing otherwise. */
 export function TierRequest({ tier }: { tier: InterestTier }) {
-  return ACCOUNT === null ? null : <TierRequestFor config={ACCOUNT} tier={tier} />;
+  return ACCOUNT === null || PAID.interest === null ? null : <TierRequestFor contract={PAID.interest} config={ACCOUNT} tier={tier} />;
 }

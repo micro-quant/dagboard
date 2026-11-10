@@ -53,6 +53,8 @@ interface SearchResults {
   /** How many there are in each category, whatever the search. */
   totals: Record<SpotlightSearchType, number>;
   isLoading: Record<SpotlightSearchType, boolean>;
+  /** Whether each category's list failed to load, so that it says so rather than that nothing matches. */
+  failed: Record<SpotlightSearchType, boolean>;
   /** Each category's New button's action, where it has one. */
   newActions: Partial<Record<SpotlightSearchType, () => void>>;
   /** The types the bricks of the brick category shown alone take and give, if one is. */
@@ -67,7 +69,7 @@ const BASE_LIMIT = 5;
 /**
  * The results of the search, in groups: the category shown alone, or every category, the page's
  * own first, but one with nothing in it while there's no search text, unless it has its New
- * button.
+ * button or its list failed to load.
  */
 export function useSearchResults({
   pathname,
@@ -121,11 +123,17 @@ export function useSearchResults({
     functions: bricks.isLoading,
     links: bricks.isLoading,
   };
+  const failed = {
+    dashboards: dashboards.failed,
+    functions: bricks.failed,
+    links: bricks.failed,
+  };
   const newActions = makes ? {} : newCategoryActions(scope);
 
   const shown = (category: SpotlightSearchType) =>
     query.trim() !== '' ||
     isLoading[category] ||
+    failed[category] ||
     totals[category] > 0 ||
     newActions[category] !== undefined;
   const categories: SpotlightSearchType[] = categoryToShow
@@ -162,6 +170,7 @@ export function useSearchResults({
     })),
     totals,
     isLoading,
+    failed,
     newActions,
     brickTypes:
       brickCategory !== undefined

@@ -17,6 +17,7 @@ import {
   MantineProvider,
   Menu,
   Modal,
+  NavLink,
   Notification,
   Pagination,
   Paper,
@@ -25,6 +26,7 @@ import {
   SegmentedControl,
   Switch,
   Tabs,
+  Text,
   Tooltip,
   type CloseButtonProps,
   type CSSVariablesResolver,
@@ -302,6 +304,20 @@ export default function ThemeProvider({
               title: { overflowWrap: 'anywhere' },
               message: { overflowWrap: 'anywhere' },
             },
+          }),
+          // A line cut with an ellipsis takes its direction from its first letter, so a name in
+          // Arabic or Hebrew, which reads from the right, keeps its start and loses its end, as a
+          // Latin one does. Laid out left to right, it overflowed at its right edge, where it
+          // begins. Text cut at its start already sets its own direction to cut there
+          Text: Text.extend({
+            styles: (_theme, { truncate }) =>
+              truncate === true || truncate === 'end'
+                ? { root: { unicodeBidi: 'plaintext' } }
+                : {},
+          }),
+          NavLink: NavLink.extend({
+            styles: (_theme, { noWrap }) =>
+              noWrap ? { body: { unicodeBidi: 'plaintext' } } : {},
           }),
           Paper: Paper.extend({
             styles: {

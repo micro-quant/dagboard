@@ -247,7 +247,9 @@ function folderTree(folder: FolderHandle): SourceTree {
       ])).flat();
       const lock = await findFile(folder, LOCK);
       const files = lock === undefined ? found : [...found, lock];
-      return Promise.all(files.map(async ({ path, handle }) => ({ path, size: (await handle.getFile()).size })));
+      const listed = await Promise.all(files.map(async ({ path, handle }) => ({ path, file: await handle.getFile() })));
+      // A drive lists its own documents and shortcuts as files, with no bytes to read: they're left out, as the folder's sync leaves them
+      return listed.filter(({ file }) => file.readable !== false).map(({ path, file }) => ({ path, size: file.size }));
     },
     read: async (path, limit) => {
       const found = await findFile(folder, path);
@@ -255,6 +257,9 @@ function folderTree(folder: FolderHandle): SourceTree {
         return 'missing';
       }
       const file = await found.handle.getFile();
+      if (file.readable === false) {
+        return 'missing';
+      }
       return file.size > limit ? 'too large' : new Uint8Array(await file.arrayBuffer());
     },
   };

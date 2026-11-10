@@ -66,6 +66,22 @@ export class AccountDrive implements DriveApi {
   }
 }
 
+/**
+ * The subscriber a Firebase ID token is for, by its user id, its `sub`, or undefined for a token
+ * that isn't a JWT the monoserver can read. The account service checks the token: this only tells
+ * one account from another on this browser.
+ */
+export function accountOfToken(token: string): string | undefined {
+  let claims: unknown;
+  try {
+    claims = JSON.parse(atob((token.split('.')[1] ?? '').replaceAll('-', '+').replaceAll('_', '/')));
+  } catch {
+    return undefined;
+  }
+  const sub = (typeof claims === 'object' && claims !== null ? claims : {}) as { sub?: unknown };
+  return typeof sub.sub === 'string' && sub.sub !== '' ? sub.sub : undefined;
+}
+
 function itemOf(item: StorageItem): DriveItem {
   return { id: item.id, name: item.name, kind: item.kind, modified: Date.parse(item.modified) || 0, size: item.size, readable: true };
 }

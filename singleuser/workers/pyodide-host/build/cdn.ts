@@ -13,10 +13,11 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import { lockFile, PACKAGE_DIR, PYODIDE_VERSION } from '@microquant/bridge-core-pyodide';
+import { PYODIDE_CDN_ORIGIN } from '@microquant/contracts/mcp-app';
 import type { Lockfile } from 'pyodide';
 
 /** jsDelivr's copy of the pinned Pyodide release's full build. */
-export const CDN_URL = `https://cdn.jsdelivr.net/pyodide/v${PYODIDE_VERSION}/full/`;
+export const CDN_URL = `${PYODIDE_CDN_ORIGIN}/pyodide/v${PYODIDE_VERSION}/full/`;
 
 /** Where the files the release pins are: the npm package's core, and the release's packages in bridge-core-pyodide's folder. */
 export const PINNED_FOLDERS = { core: dirname(createRequire(import.meta.url).resolve('pyodide/package.json')), packages: PACKAGE_DIR };

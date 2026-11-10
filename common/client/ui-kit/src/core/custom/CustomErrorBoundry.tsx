@@ -4,6 +4,10 @@ import { Component } from 'react';
 interface AppErrorBoundryProps {
   alternative: (error?: Error) => React.ReactNode;
   children: React.ReactNode;
+  /** Called as it catches an error, which it then shows in place of its children */
+  onCatch?: (error: Error) => void;
+  /** Called each time it draws its children without an error */
+  onRecover?: () => void;
 }
 
 interface AppErrorBoundryState {
@@ -27,7 +31,13 @@ class AppErrorBoundry extends Component<
     };
   }
 
+  componentDidCatch(error: Error): void {
+    this.props.onCatch?.(error);
+  }
+
   componentDidUpdate(prevProps: Readonly<AppErrorBoundryProps>): void {
+    if (!this.state.hasError) this.props.onRecover?.();
+    // New children are tried again, with no error
     if (prevProps.children !== this.props.children) {
       this.setState({ hasError: false });
     }

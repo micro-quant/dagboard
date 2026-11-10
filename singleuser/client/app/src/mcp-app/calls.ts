@@ -131,10 +131,15 @@ export const MODEL_CONTEXT_LIMIT = 100_000;
  * An operation's output as the model gets it, however it reaches the model: its first
  * MODEL_CONTEXT_LIMIT characters, then how many more there were. A dagboard's computed results
  * can be many megabytes, more than a model's context holds, and over the local server's relay,
- * more than one of its messages carries.
+ * more than one of its messages carries. The cut is between whole characters: the first half of
+ * an emoji's UTF-16 pair alone isn't Unicode text, and the AI vendor's API refuses a request that
+ * holds one.
  */
-export const cut = (text: string): string =>
-  text.length <= MODEL_CONTEXT_LIMIT ? text : `${text.slice(0, MODEL_CONTEXT_LIMIT)}\n… (${text.length - MODEL_CONTEXT_LIMIT} more characters cut)`;
+export function cut(text: string): string {
+  if (text.length <= MODEL_CONTEXT_LIMIT) return text;
+  const kept = text.slice(0, MODEL_CONTEXT_LIMIT).replace(/[\uD800-\uDBFF]$/u, '');
+  return `${kept}\n… (${text.length - kept.length} more characters cut)`;
+}
 
 /** What the model gets once the app ran `call`: the operation's output, or why it failed. */
 export function ranContext({ operation }: ToolCall, { output, isError }: RunOperationResult): string {

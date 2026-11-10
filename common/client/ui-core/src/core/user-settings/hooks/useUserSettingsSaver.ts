@@ -1,8 +1,11 @@
 import type { SettingsRepository } from '@microquant/api-core';
+import { t } from '@microquant/model/core/i18n/locale';
+import { notifyError } from '@microquant/ui-kit/core/utils/notification-utils.tsx';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { appBrickIds } from '../../../functions/utils/fn-utils.ts';
 import { useBackend } from '../../backend/BackendProvider.tsx';
+import { rejectionMessage } from '../../backend/errors.ts';
 import { useScope } from '../../tenant/TenantProvider.tsx';
 import type {
   ColorScheme,
@@ -90,8 +93,23 @@ export const useUserSettingsMutations = () => {
   const colorScheme = useAppliedColorScheme();
   const brickIds = appBrickIds(useScope());
   const { mutateAsync } = useUserSettingsSaver();
-  const saveUserSettings = (change: UserSettingsChange) =>
-    mutateAsync({ change });
+  // Resolves once the save has ended, however it ends, so that no caller is left with a
+  // rejection to handle. A change the user asked for says when it wasn't saved; a quiet one,
+  // such as dropping a deleted dagboard's star, is made again the next time it's needed
+  const saveUserSettings = (
+    change: UserSettingsChange,
+    quiet = false
+  ): Promise<void> =>
+    mutateAsync({ change }).then(
+      () => undefined,
+      async (error: unknown) => {
+        if (quiet) return;
+        notifyError(
+          t("Couldn't save your settings"),
+          await rejectionMessage(error)
+        );
+      }
+    );
   return {
     toggleFavoriteDashboard: async (
       org: string,
@@ -99,7 +117,7 @@ export const useUserSettingsMutations = () => {
       bucket: string
     ) => {
       const clickedFavorite = favoriteDashboardKey(org, bucket, dashboardId);
-      saveUserSettings((userSettings) => {
+      return saveUserSettings((userSettings) => {
         const currClickedStatus =
           userSettings.favoriteDashboards.includes(clickedFavorite);
 
@@ -118,14 +136,14 @@ export const useUserSettingsMutations = () => {
     // Drops the favorites that `kept` doesn't keep, such as a deleted dagboard's, and saves only
     // when there are some
     dropFavoriteDashboards: async (kept: (favorite: string) => boolean) => {
-      saveUserSettings((userSettings) => {
+      return saveUserSettings((userSettings) => {
         const favoriteDashboards = userSettings.favoriteDashboards.filter(kept);
         if (
           favoriteDashboards.length === userSettings.favoriteDashboards.length
         )
           return undefined;
         return { ...userSettings, favoriteDashboards };
-      });
+      }, true);
     },
     // Moves a dagboard's star to where it moved, in the same place in the favorites, and saves
     // nothing when it wasn't starred
@@ -135,7 +153,7 @@ export const useUserSettingsMutations = () => {
     ) => {
       const was = favoriteDashboardKey(from.org, from.bucket, from.id);
       const is = favoriteDashboardKey(to.org, to.bucket, to.id);
-      saveUserSettings((userSettings) => {
+      return saveUserSettings((userSettings) => {
         if (was === is || !userSettings.favoriteDashboards.includes(was)) {
           return undefined;
         }
@@ -152,7 +170,7 @@ export const useUserSettingsMutations = () => {
     toggleFavoriteBrick: async (id: string) => {
       const brick = brickIds.short(id);
       const same = (favorite: string) => brickIds.short(favorite) === brick;
-      saveUserSettings(({ favoriteBricks = [], ...rest }) => {
+      return saveUserSettings(({ favoriteBricks = [], ...rest }) => {
         const ids = favoriteBricks.some(same)
           ? favoriteBricks.filter((favorite) => !same(favorite))
           : [...favoriteBricks, brickIds.stored(id)];
@@ -164,45 +182,45 @@ export const useUserSettingsMutations = () => {
     },
     // As dropFavoriteDashboards does, for the starred bricks, such as a deleted brick's
     dropFavoriteBricks: async (kept: (id: string) => boolean) => {
-      saveUserSettings(({ favoriteBricks = [], ...rest }) => {
+      return saveUserSettings(({ favoriteBricks = [], ...rest }) => {
         const ids = favoriteBricks.filter(kept);
         if (ids.length === favoriteBricks.length) return undefined;
         return {
           ...rest,
           ...(ids.length > 0 && { favoriteBricks: ids }),
         };
-      });
+      }, true);
     },
     // Picks the other scheme from the one shown, which may be the system's
     toggleColorScheme: async () => {
-      saveUserSettings((userSettings) => ({
+      return saveUserSettings((userSettings) => ({
         ...userSettings,
         colorScheme: colorScheme === 'light' ? 'dark' : 'light',
       }));
     },
     // A scheme, or none to follow the system's again
     setColorScheme: async (colorScheme: ColorScheme | undefined) => {
-      saveUserSettings(({ colorScheme: _picked, ...rest }) => ({
+      return saveUserSettings(({ colorScheme: _picked, ...rest }) => ({
         ...rest,
         ...(colorScheme && { colorScheme }),
       }));
     },
     setSpotlightResults: async (spotlightResults: SpotlightResults) => {
-      saveUserSettings((userSettings) => ({
+      return saveUserSettings((userSettings) => ({
         ...userSettings,
         spotlightResults,
       }));
     },
     // A name for the workspace's library, or none for the default
     setWorkspaceLibrary: async (workspaceLibrary: string | undefined) => {
-      saveUserSettings(({ workspaceLibrary: _named, ...rest }) => ({
+      return saveUserSettings(({ workspaceLibrary: _named, ...rest }) => ({
         ...rest,
         ...(workspaceLibrary && { workspaceLibrary }),
       }));
     },
     // The URL of the repo the workspace is pushed to, or none
     setGitRemote: async (gitRemote: string | undefined) => {
-      saveUserSettings(({ gitRemote: _given, ...rest }) => ({
+      return saveUserSettings(({ gitRemote: _given, ...rest }) => ({
         ...rest,
         ...(gitRemote && { gitRemote }),
       }));
@@ -210,7 +228,7 @@ export const useUserSettingsMutations = () => {
     // Keeps the dagboard's last results with it in the workspace's files, or stops, and saves
     // nothing when that's how it is already, as for a deleted dagboard whose results weren't kept
     setResultsCommitted: async (dagboardId: string, committed: boolean) => {
-      saveUserSettings(({ committedResults = [], ...rest }) => {
+      return saveUserSettings(({ committedResults = [], ...rest }) => {
         if (committedResults.includes(dagboardId) === committed) {
           return undefined;
         }

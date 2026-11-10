@@ -46,6 +46,10 @@ export function CommonForm<F extends readonly FormVariable[]>({
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        // While Save shows it's busy, as while the form saves or reads what its checks compare
+        // against, nothing submits it again: Save keeps the focus rather than turn disabled, so
+        // a press of it and Enter in a field both come here
+        if (isLoading) return;
         // Enter submits without leaving the field, so no field has been checked yet
         if (!validateAll()) return;
         onSubmit?.(values);

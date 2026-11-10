@@ -1,10 +1,10 @@
 import type { AssistantCredits } from '@microquant/api-core';
 import {
   microcredits,
-  RATES,
-  type RateCard,
+  NO_CARD,
+  type CreditsCard,
   type TokenRates,
-} from '@microquant/contracts/rates';
+} from '@microquant/contracts/credits';
 import { formatsOr, t } from '@microquant/model/core/i18n/locale';
 
 /**
@@ -25,8 +25,14 @@ export interface PlanModel {
   perMessage: number;
 }
 
-/** The rate card's models that `plan` includes, in the card's order: the first answers when none is picked. */
-export function planModels(plan: string, card: RateCard = RATES): PlanModel[] {
+/**
+ * The rate card's models that `plan` includes, in the card's order: the first answers when none is
+ * picked. The card is the edition's, from its shell slots, and without one no plan offers a model.
+ */
+export function planModels(
+  plan: string,
+  card: CreditsCard = NO_CARD
+): PlanModel[] {
   return card.models
     .filter((model) => model.plans.includes(plan))
     .map((model) => {

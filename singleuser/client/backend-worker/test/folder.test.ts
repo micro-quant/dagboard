@@ -80,6 +80,8 @@ describe("the workspace's folder, from the window", () => {
     expect(backend.storage.useBrowser).toBeDefined();
     expect(backend.storage.repoHosts).toEqual(['github.com', 'gitlab.com']);
     page.show('hidden');
+    // A shown tab is told once the sign-ins due are renewed, in turn
+    await vi.waitFor(() => expect(gateway.callsTo(STORAGE_VISIBLE)).toHaveLength(2));
     await expect(backend.storage.status()).resolves.toEqual({ location: 'browser', persisted: false });
     expect(gateway.calls.map(({ method, body }) => [method, body])).toEqual([
       [STORAGE_VISIBLE, { shown: true }], [STORAGE_VISIBLE, { shown: false }], [STORAGE_STATUS, {}],

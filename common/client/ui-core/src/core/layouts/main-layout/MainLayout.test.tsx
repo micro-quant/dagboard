@@ -160,6 +160,8 @@ function screen(phone: boolean) {
 beforeEach(() => {
   localStorage.clear();
   resetDrawers();
+  // No dialog open, as the store starts, whichever test ran before
+  useOverlayStore.setState({ activeOverlay: null });
   screen(false);
   globalThis.ResizeObserver = vi.fn(
     class {
@@ -726,7 +728,6 @@ describe("a brick's top bar's buttons", () => {
 
   afterEach(() => {
     useBrickBarStore.setState({ actions: undefined });
-    useOverlayStore.setState({ activeOverlay: undefined });
   });
 
   it('has Run, Save, Share and ⋯, then the assistant, as icons whose names a screen reader reads, each a button the keyboard reaches', async () => {
@@ -802,7 +803,7 @@ describe("a brick's top bar's buttons", () => {
 
     await act(async () => button('Share')!.click());
     expect(given.onShare).toHaveBeenCalledOnce();
-    expect(useOverlayStore.getState().activeOverlay).toBeUndefined();
+    expect(useOverlayStore.getState().activeOverlay).toBeNull();
   });
 
   it('has Stop while the brick computes, and no Share where the edition has no git repo', async () => {

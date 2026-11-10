@@ -7,10 +7,11 @@
 // Monaco and the icon picker's search from its own files, which edition the first-use
 // tips are for, the outside widgets' frame, the docs, with their results in Search,
 // the site's pages of the docs and the legal documents, and its part of Learn more, and what the assistant offers when a subscriber's AI
-// credits run out, with the credit packs. Settings has Widgets only where this browser's flag turns it on.
+// credits run out, with the credit packs, and the paid side's rate card and plans' titles. Settings has Widgets only where this browser's flag turns it on.
 // There's no account, no bucket or runtime to pick when saving, no origin beside a brick other than
 // ui-core's, and no devtools. In an AI client's frame, where the client is the assistant,
 // the app has no assistant of its own, and so no AI key.
+import { PAID } from '#paid';
 import { DocsResults } from '@microquant/app-shell/docs/DocsResults.tsx';
 import { ASSISTANT_SETUP, openAiSettings, useAiLinked } from '@microquant/app-shell/link-ai.tsx';
 import { MAKE_ICON, openMakeDialog, openMakeDialogOn } from '@microquant/app-shell/make/make.ts';
@@ -225,6 +226,9 @@ export const APP_SHELL_SLOTS: ShellSlots = {
   assistantSetup: ASSISTANT_SETUP,
   // A subscriber's own AI credits, and what to do when they run out
   assistantCreditsOwner: 'user',
+  // The paid side's rate card and plans' titles, where the build has it (#paid)
+  rateCard: PAID.rateCard,
+  planTitles: PAID.planTitles,
   useAssistantCreditsOffers: useCreditsOffers,
   AssistantCreditsNote: PackTermsNote,
   // The shell's events, in the app's Plausible

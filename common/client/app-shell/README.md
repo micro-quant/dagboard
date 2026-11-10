@@ -6,7 +6,7 @@ The single-user app mounts it, and so does studio.
 
 | Path in `src/` | What |
 |---|---|
-| `sidebar/recent.ts` | The record of the dagboards and bricks opened last, in localStorage's `microquant.recent` |
+| `sidebar/recent.ts` | The record of the dagboards and bricks opened last, for each org the lists show, in localStorage's `microquant.recent:<org>`, read from the earlier `microquant.recent` while an org has none of its own; `forgetRecent()` forgets every org's, for an app that signs users out |
 | `sidebar/useRecentItems.ts`, `sidebar/groups.ts` | The sidebar's favorites and recent ones, and its groups of them |
 | `sidebar/listed-places.ts` | Where the sidebar's lists look, so that a star is dropped only for a dagboard or brick gone from there |
 | `sidebar/rail.ts` | The sidebar's widths, and the rail that a route asks for with `staticData.rail` |

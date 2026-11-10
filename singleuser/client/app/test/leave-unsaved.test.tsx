@@ -5,6 +5,7 @@
 import { act, forwardRef, useImperativeHandle, type PropsWithChildren } from 'react';
 import { saveHomeSettings } from '@microquant/app-shell/home/settings.ts';
 import { recordOpened } from '@microquant/app-shell/sidebar/recent.ts';
+import { ROOT_ORG } from '@microquant/contracts/names';
 import { describe, expect, it, vi } from 'vitest';
 import { click, eventually, find, openApp, store } from './app.tsx';
 
@@ -72,7 +73,7 @@ describe('leaving a brick with unsaved code by the sidebar', () => {
     await openApp('/');
     await saveBrick('times21');
     await saveBrick('plus21');
-    recordOpened('bricks', '_private/plus21');
+    recordOpened(ROOT_ORG, 'bricks', '_private/plus21');
     const { router } = await openApp('/bricks/times21');
     await eventually(() => expect(editor()?.value).toBe(CODE));
     await typeCode(`${CODE}# my precious work\n`);

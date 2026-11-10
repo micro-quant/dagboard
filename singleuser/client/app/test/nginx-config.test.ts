@@ -8,7 +8,7 @@
 // serves a release laid out as in the bucket, with these files, and answers each path as above,
 // with index.html for the routes and a 404 for a missing file under assets/ and pyodide/, and the
 // site's pages and files with the site's headers, a folder's path without its `/` redirecting to
-// it, and a 404 for a path that names nothing there.
+// it, and a 404 for a path that names nothing there. A 404 carries no Cache-Control.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { request } from 'node:http';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -30,7 +30,7 @@ const unquote = (text: string) => text.slice(1, -1).replace(/\\([\\"])/g, '$1');
 
 interface Parsed {
   maps: Map<string, { regex: RegExp; value: string }[]>;
-  added: { header: string; variable: string }[];
+  added: { header: string; variable: string; always: boolean }[];
   types: Map<string, string>;
 }
 
@@ -66,9 +66,9 @@ function parse({ http, server }: { http: string; server: string }): Parsed {
     }
   }
   const added = server.split('\n').filter((line) => line.startsWith('add_header')).map((line) => {
-    const [, header, variable, always] = line.replace(/;$/, '').split(' ');
-    expect(always, line).toBe('always');
-    return { header: header!, variable: variable! };
+    const [, header, variable, always, ...more] = line.replace(/;$/, '').split(' ');
+    expect([always ?? 'always', ...more], line).toEqual(['always']);
+    return { header: header!, variable: variable!, always: always !== undefined };
   });
   return { maps, added, types };
 }
@@ -102,6 +102,14 @@ describe('nginxConfig', () => {
       expect(Object.fromEntries(parsed.types)).toEqual(CONTENT_TYPES);
       expect(parsed.added.map(({ header }) => header)).not.toContain('Content-Type');
     }
+  });
+
+  it('sends Cache-Control with found files only, and every other header with errors too', () => {
+    // nginx adds a header without `always` to successes, redirects and 304s only, so a 404 under
+    // a hashed folder, for a file that isn't there yet, isn't cached as immutable
+    const { added } = parse(nginxConfig(REPORTS));
+    expect(added.filter(({ always }) => !always).map(({ header }) => header)).toEqual(['Cache-Control']);
+    expect(added.length).toBeGreaterThan(1);
   });
 
   it('names the page CSP\'s report hosts only when the release sends reports', () => {
@@ -262,7 +270,18 @@ describe.skipIf(!nginx)('the static server, in nginx', () => {
         expect(response.headers.get(name), `${path}: ${name}`).toBe(value);
       }
       expect(response.headers.get('Cross-Origin-Embedder-Policy'), path).toBeNull();
-      expect(response.headers.get('Cache-Control'), path).toBe(siteAsset(path) ? IMMUTABLE : NO_CACHE);
+      // A 404 is never cached, an immutable folder's least of all: the file may be there next time
+      expect(response.headers.get('Cache-Control'), path).toBe(response.status === 404 ? null : siteAsset(path) ? IMMUTABLE : NO_CACHE);
+    }
+  });
+
+  it("answers a file missing under a hashed folder with a 404 that isn't cached", async () => {
+    // The file may be there at the next request, such as a release's assets reaching the bucket
+    // after it goes live: an immutable 404 would keep the browser from loading it for a year
+    for (const path of ['/assets/index-Missing0.js', '/pyodide/0123456789abcdef/missing.whl', '/site/missing-Bx1c2d3e.css']) {
+      const response = await fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual' });
+      expect(response.status, path).toBe(404);
+      expect(response.headers.get('Cache-Control'), path).toBeNull();
     }
   });
 
@@ -283,7 +302,7 @@ describe.skipIf(!nginx)('the static server, in nginx', () => {
       for (const [name, value] of Object.entries(appHeaders(path))) {
         expect(response.headers.get(name), `${path}: ${name}`).toBe(value);
       }
-      expect(response.headers.get('Cache-Control'), path).toBe(hashed(path) ? IMMUTABLE : NO_CACHE);
+      expect(response.headers.get('Cache-Control'), path).toBe(response.status === 404 ? null : hashed(path) ? IMMUTABLE : NO_CACHE);
       const type = CONTENT_TYPES[extname(path)];
       if (type !== undefined && response.status === 200) {
         expect(response.headers.get('Content-Type'), path).toBe(type);

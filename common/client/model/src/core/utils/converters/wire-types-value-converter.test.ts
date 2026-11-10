@@ -5,12 +5,14 @@ import {
   ValueSchema,
   type ValueJson,
 } from '@microquant/contracts/shared/wire_types';
+import { ScalarTypeSchema, type ScalarTypeJson } from '@microquant/contracts/shared/type_system';
 import { describe, expect, test } from 'vitest';
 
 import type {
   NamedVariable,
   TableType,
 } from '../../../dashboards/types/LatestWidgetConfig.ts';
+import { fromDataType } from '../../../dashboards/utils/converters/data-type-converter.ts';
 import {
   fromWireTypesValue,
   toWireTypesValue,
@@ -300,6 +302,27 @@ describe('converters/wire-types-value-converter', () => {
       type: 'datetime',
       value: [rangeIndex, { name: '', type: 'datetime', values: [day, null] }],
     });
+  });
+
+  test('lists and series of every time type the slots read as datetimes read as datetimes', () => {
+    const index = { dimensions: [{ name: '', size: 1, values: { ints: { items: ['0'] } } }] };
+    const timestamps: ArrayJson = { timestamps: { items: ['2024-03-01T12:30:00Z'] } };
+    // Every scalar type of the contract, so that a time type added to it is checked too
+    const times = ScalarTypeSchema.values
+      .map(({ name }) => name as ScalarTypeJson)
+      .filter((name) => fromDataType({ scalar: name }).type === 'datetime');
+    expect(times).toEqual(expect.arrayContaining(['TIMESTAMP', 'DATETIME', 'DATETIME64', 'EPOCH', 'ISO8601']));
+    for (const values of times) {
+      expect(fromWireTypesValue({ series: { values: timestamps } }, { series: { values, container: 'LIST' } }).type).toBe(
+        'datetime'
+      );
+      expect(fromWireTypesValue({ series: { values: timestamps, index } }, { series: { values } }).type).toBe('datetime');
+      expect(fromWireTypesValue({ series: { values: {} } }, { series: { values, container: 'LIST' } })).toEqual({
+        container: 'array',
+        type: 'datetime',
+        value: [],
+      });
+    }
   });
 
   test('arrays of bools and of times read back as they are written', () => {

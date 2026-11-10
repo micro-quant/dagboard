@@ -5,7 +5,6 @@
   "description": "The backend ports through which shared UI code reaches its backend, typed by the gateway's JSON, with a contract test suite for each port that any implementation runs.",
   "exports": {
     ".": "./src/index.ts",
-    "./billing": "./src/billing.ts",
     "./managed-ai": "./src/managed-ai.ts",
     "./contract": "./src/contract/index.ts"
   },
@@ -15,8 +14,7 @@
     "typecheck": "node ../../workspace/typecheck.mjs"
   },
   "dependencies": {
-    "@microquant/contracts": "*",
-    "@microquant/model": "*"
+    "@microquant/contracts": "*"
   },
   "devDependencies": {
     "@microquant/workspace": "*"

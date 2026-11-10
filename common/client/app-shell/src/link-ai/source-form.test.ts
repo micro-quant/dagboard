@@ -1,5 +1,6 @@
 import type { AssistantCredits, AssistantKeyStatus } from '@microquant/api-core';
 import { AI_PROVIDERS } from '@microquant/contracts/assistant';
+import { FAKE_RATE_CARD } from '@microquant/contracts/managed-ai-testing';
 import { describe, expect, it } from 'vitest';
 import { settingsToSave, shownForm, type FormPicks } from './source-form.ts';
 
@@ -36,17 +37,26 @@ describe('shownForm', () => {
 
   it("shows the plan's models, the one chosen or the plan's first, and is ready only with credits that can answer", () => {
     const status: AssistantKeyStatus = { ...SET, source: 'credits', creditsModel: 'claude-haiku-5-5' };
-    const shown = shownForm({ status, linked: undefined, credits: CREDITS, offersCredits: true, picks: NO_PICKS });
+    const shown = shownForm({ status, linked: undefined, credits: CREDITS, offersCredits: true, picks: NO_PICKS, card: FAKE_RATE_CARD });
     expect(shown.creditsModel?.id).toBe('claude-haiku-5-5');
     expect(shown.plan[0]?.id).toBe('claude-opus-5-5');
     expect(shown.ready).toBe(true);
-    const signedOut = shownForm({ status, linked: undefined, credits: null, offersCredits: true, picks: NO_PICKS });
+    const signedOut = shownForm({ status, linked: undefined, credits: null, offersCredits: true, picks: NO_PICKS, card: FAKE_RATE_CARD });
     expect(signedOut).toMatchObject({ onCredits: true, plan: [], creditsModel: undefined, ready: false });
+  });
+
+  it('shows no model for the credits without a rate card, and is ready only while credits are left', () => {
+    const status: AssistantKeyStatus = { ...SET, source: 'credits' };
+    expect(shownForm({ status, linked: undefined, credits: CREDITS, offersCredits: true, picks: NO_PICKS })).toMatchObject({ plan: [], creditsModel: undefined, ready: true });
+    const spent = { ...CREDITS, balance: 0, available: false };
+    expect(shownForm({ status, linked: undefined, credits: spent, offersCredits: true, picks: NO_PICKS }).ready).toBe(false);
   });
 });
 
 describe('settingsToSave', () => {
-  const onCredits = shownForm({ status: { ...SET, source: 'credits' }, linked: undefined, credits: CREDITS, offersCredits: true, picks: { ...NO_PICKS, vendor: 'openai' } });
+  const onCredits = shownForm({
+    status: { ...SET, source: 'credits' }, linked: undefined, credits: CREDITS, offersCredits: true, picks: { ...NO_PICKS, vendor: 'openai' }, card: FAKE_RATE_CARD,
+  });
 
   it("saves the credits and their model, and leaves the key's provider alone, with no key typed", () => {
     expect(settingsToSave(onCredits, '', true)).toEqual({ source: 'credits', creditsModel: 'claude-opus-5-5' });

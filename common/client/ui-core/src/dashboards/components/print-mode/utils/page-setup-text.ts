@@ -13,16 +13,34 @@ export function hasFields(fields: PageSetupFields | undefined): boolean {
   );
 }
 
+// A letter of a script written from right to left: Hebrew, Arabic, Syriac, Thaana, N'Ko and
+// Samaritan, and the Hebrew and Arabic presentation forms
+const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+
 /**
- * A header's or footer's text with its placeholders, such as `${date}`, filled in from `values`.
- * A placeholder with no value, such as `${pageCount}` in the browser's print, which only the
- * browser knows, is left out.
+ * `text` set apart from the text around it, as the browser lays it out, when it has a letter
+ * written from right to left: between Unicode's first-strong isolate and pop directional isolate,
+ * which take its direction from its first letter and keep it in its place. Without them, the
+ * digits and punctuation after an Arabic or Hebrew name, such as a date's, join its right-to-left
+ * run, and print before the name. Other text is returned as it is, so a Latin header stays
+ * plain text that jsPDF's own fonts can write.
+ */
+export function isolated(text: string): string {
+  return RIGHT_TO_LEFT.test(text) ? `\u2068${text}\u2069` : text;
+}
+
+/**
+ * A header's or footer's text with its placeholders, such as `${date}`, filled in from `values`,
+ * each value set apart from the text around it (`isolated`). A placeholder with no value, such
+ * as `${pageCount}` in the browser's print, which only the browser knows, is left out.
  */
 export function fillPlaceholders(
   template: string,
   values: Record<string, string>
 ): string {
-  return template.replace(/\$\{(\w+)\}/g, (_, key: string) => values[key] ?? '');
+  return template.replace(/\$\{(\w+)\}/g, (_, key: string) =>
+    isolated(values[key] ?? '')
+  );
 }
 
 /** A header or footer with each of its texts filled in from `values`. */

@@ -4,8 +4,11 @@
 // app's router on a memory history.
 
 // The store reads IDBKeyRange from the globals
+import { closeMakeDialog } from '@microquant/app-shell/make/make.ts';
 import { usePromptText } from '@microquant/app-shell/Prompt.tsx';
 import 'fake-indexeddb/auto';
+import { notifications } from '@mantine/notifications';
+import { spotlight } from '@mantine/spotlight';
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { withPreviews } from '@microquant/app-shell/home/previews.ts';
@@ -19,6 +22,7 @@ import useAiChatStore from '@microquant/ui-core/core/ai-assistant/store/useAiCha
 import { usePanelConversion } from '@microquant/ui-core/core/code-import/usePanelConversion.ts';
 import useOverlayStore from '@microquant/ui-core/core/hooks/useOverlayStore.ts';
 import { loadDrawers } from '@microquant/ui-core/core/layouts/main-layout/drawers/drawer-store.ts';
+import { useFirstAppStore } from '@microquant/ui-core/core/tips/useFirstAppStore.ts';
 import { queryClient } from '@microquant/ui-core/core/utils/queryClient.tsx';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { IDBFactory } from 'fake-indexeddb';
@@ -72,6 +76,9 @@ afterEach(() => {
   sourceDrivers = [];
   hosts = undefined;
   strict = false;
+  // The next test starts with the tutorial neither offered nor asked for yet, whichever test ran
+  // before it. Within a test, reopening the page keeps it, as it keeps the other stores' state
+  useFirstAppStore.setState(useFirstAppStore.getInitialState());
   store.close();
   container.remove();
   vi.restoreAllMocks();
@@ -215,13 +222,17 @@ export function closeApp() {
   blurring?.disconnect();
   blurring = undefined;
   // A new tab starts with no queries, its drawers as the device keeps them, no overlay, such as
-  // Settings, no conversation or conversion in the panel, and nothing in the prompt
+  // Settings, no conversation or conversion in the panel, nothing in the prompt, Make's dialog and
+  // the search closed, and no toast
   queryClient.clear();
   loadDrawers();
   useOverlayStore.setState({ activeOverlay: null });
   useAiChatStore.setState({ thread: undefined, threadTooLong: false, pendingQuestion: undefined, pendingNote: undefined });
   usePanelConversion.getState().clear();
   usePromptText.setState({ text: '', files: [], repo: '', handedOff: undefined });
+  closeMakeDialog();
+  spotlight.close();
+  notifications.clean();
 }
 
 /** Waits until `check` passes, letting the monoserver answer and React render in between. */

@@ -40,8 +40,9 @@ def handle(log: str = 'sample', service: str = '', selected: pd.Series = None, s
         'ip': latest['ip'],
         'method': latest['method'],
         'path': latest['path'],
-        'status': latest['status'].astype(int),
-        'bytes': latest['bytes'].astype(int),
+        # int64, not int: Pyodide's int is 32 bits, where a response of 2 GiB or more would wrap
+        'status': latest['status'].astype('int64'),
+        'bytes': latest['bytes'].astype('int64'),
         'latency_ms': latest['latency_ms'].astype(float),
     }).reset_index(drop=True)
 

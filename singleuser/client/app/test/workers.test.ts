@@ -1,7 +1,8 @@
 // The app's runtime workers: it starts Pyodide hosts and webR hosts for the
 // runtimes that the monoserver's catalogue lists, which are those its pools ask for, and hears when one has loaded
 // Pyodide. A host it prestarts goes to the pool's first ask, and the pages that prestart
-// one are those that run bricks, outside WebKit.
+// one are those that run bricks, outside WebKit. A browser that runs no WebAssembly gets no host:
+// each ask fails with what's missing, and the window says so.
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { createRouter } from '@microquant/monoserver/router';
@@ -9,7 +10,13 @@ import { ObjectStore } from '@microquant/monoserver/store';
 import { PRESTART, PYODIDE_LOADED } from '@microquant/pyodide-host/assets';
 import { expect, it, vi } from 'vitest';
 import { pyodideAssets } from '../src/pyodide-assets.ts';
-import { prestartPays, prestartPyodide, pyodideLoaded, PYODIDE_RUNTIME, R_RUNTIME, runsBricks, RUNTIMES } from '../src/workers.ts';
+import { NO_WEBASSEMBLY, showWebAssemblyNotice } from '../src/webassembly-notice.tsx';
+import { prestartPays, prestartPyodide, pyodideLoaded, PYODIDE_RUNTIME, R_RUNTIME, runsBricks, RUNTIMES, runsWebAssembly } from '../src/workers.ts';
+
+vi.mock('../src/webassembly-notice.tsx', async (actual) => ({
+  ...(await actual<typeof import('../src/webassembly-notice.tsx')>()),
+  showWebAssemblyNotice: vi.fn(async () => {}),
+}));
 
 it("starts hosts for each of the monoserver's runtimes, Pyodide's and webR's", async () => {
   const store = new ObjectStore({ indexedDB: new IDBFactory(), persist: async () => true });
@@ -115,4 +122,27 @@ it('prestarts in Chromium and Firefox, but not in WebKit, by the vendor each nam
   expect(prestartPays({ vendor: 'Google Inc.' })).toBe(true);
   expect(prestartPays({ vendor: '' })).toBe(true);
   expect(prestartPays({ vendor: 'Apple Computer, Inc.' })).toBe(false);
+});
+
+it("starts no host in a browser that runs no WebAssembly, says why to the pool's ask, and shows the notice", () => {
+  const started: unknown[] = [];
+  vi.stubGlobal('Worker', class extends EventTarget {
+    constructor(url: string | URL) {
+      super();
+      started.push(url);
+    }
+  });
+  vi.stubGlobal('WebAssembly', undefined);
+  try {
+    expect(runsWebAssembly()).toBe(false);
+    prestartPyodide('https://app.test/pyodide/');
+    expect(() => RUNTIMES[PYODIDE_RUNTIME]()).toThrow(NO_WEBASSEMBLY);
+    expect(() => RUNTIMES[PYODIDE_RUNTIME]({ assets: 'https://app.test/pyodide/1.0.0/' })).toThrow(NO_WEBASSEMBLY);
+    expect(() => RUNTIMES[R_RUNTIME]()).toThrow(NO_WEBASSEMBLY);
+    expect(started).toEqual([]);
+    expect(showWebAssemblyNotice).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+  expect(runsWebAssembly()).toBe(true);
 });

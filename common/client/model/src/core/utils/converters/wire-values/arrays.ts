@@ -5,6 +5,7 @@ import type {
 } from '@microquant/contracts/shared/wire_types';
 
 import type { ScalarType } from '../../../../dashboards/types/LatestWidgetConfig.ts';
+import { isDatetimeType } from '../../../../dashboards/utils/converters/scalar-type-converter.ts';
 import { floatItems, floatsOf, unmask } from '../dimensions-converter.ts';
 import {
   timestampDates,
@@ -58,13 +59,10 @@ const emptyArrayType = (dataType: DataTypeJson | undefined): ScalarType => {
       return 'str';
     case 'BOOL':
       return 'bool';
-    case 'TIMESTAMP':
-    case 'DATETIME':
-    case 'DATETIME64':
     case 'DATE':
-      return timestampsType(dataType);
+      return 'date';
     default:
-      return 'float';
+      return isDatetimeType(dataType?.series?.values) ? 'datetime' : 'float';
   }
 };
 

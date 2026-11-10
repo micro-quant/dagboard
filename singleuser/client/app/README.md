@@ -83,6 +83,9 @@ The app reads them (`src/samples.ts`), from the app's own files only:
 
 **Default sources.** `APP_DEFAULT_SOURCES=on` gives every workspace the default sources `default-sources.json` lists, brickutils and the samples, in place of the built-in libraries (`vite/default-sources.ts`).
 The build makes each source's archive from the libraries' folders its entry names, as they are, pins it at the libraries' release tag and the archive's SHA-256, and writes it into `default-sources/`, which `vite dev` serves too.
+An entry may instead pin a published release of the libraries' repo, by its tag, `ref`, and the SHA-256 of the release's `source.zip`, the repo's libraries and samples in its own layout, which its release script publishes.
+Before the config is made, the build fetches each such archive, checks it against the pin, and keeps it in `node_modules/.cache/default-sources/`, so it's fetched once; it then serves the release's files as it serves a tree's, pinned at the release's tag.
+While the libraries' repos are private, `DEFAULT_SOURCES_TOKEN`, a token that may read them, fetches it through GitHub's API; without it, the build uses the release's public download URL.
 Each archive also holds the file of each library it holds, `.dagboard/libraries/<name>.json`, copied from the Pyodide host's assets the build serves, `libraries/<name>.json`, which their build wrote from the same tree: the monoserver lists those libraries' bricks from it, instead of from the assets.
 The build refuses assets whose file of such a library is another release's, and where the assets aren't built, the archives hold no such file, the build warns, and the monoserver lists none of those libraries' bricks.
 The Python libraries' bricks run from the archives' folders too: every Python worker gets their packages with Start and imports them in place of the assets' wheels, which stay in the assets for a build without the switch.
@@ -243,6 +246,9 @@ microQuant's Terms of Service, Privacy Policy, Cookie Policy and Disclaimer, kep
 - **Coming soon:** every tier says so, and there's no price, sign-up or payment. Pro and Enterprise name Google Cloud Marketplace and AWS Marketplace as where they'll be sold, as coming.
   Once the paid side's marketplaces have a listing's URL, they link that listing instead, in a new tab: the app sells nothing itself.
 - **The paid side's tables,** the offers and the marketplaces, come from `#paid` ([below](#the-paid-side)): the free build has every tier by invitation and no marketplace.
+- **Request an invite:** where the build offers sign-in and `#paid` has the contract of invite requests, Pro and Enterprise have Request an invite (`src/account/TierRequest.tsx`), whose form sends the request to the account service (`src/account/interest.ts`), and the tier then says when it was requested and where the invite goes.
+  Someone not signed in gets Sign in to request an invite, which opens Settings → Account.
+  The free build has no such contract, so its tiers have no request.
 - **Subscribe:** where the build offers subscribing ([below](#subscribing)), Individual is open now instead, with Subscribe (`src/account/TierSubscribe.tsx`).
   Someone not signed in gets Sign in to subscribe, which opens Settings → Account, so the page loads no Firebase for them.
 - **Tell me when it's ready** opens `APP_CONFIG`'s Discord in a new tab, and shows only once the config has one.
@@ -252,11 +258,14 @@ microQuant's Terms of Service, Privacy Policy, Cookie Policy and Disclaimer, kep
 ## The paid side
 
 The paid tiers' tables are closed source, so the app reads them through one import, `#paid`, and never names where they live.
-- **The free build's,** `src/paid.ts`, which the app's `package.json` maps `#paid` to: every paid tier starts by invitation, and no marketplace sells one.
+- **The free build's,** `src/paid.ts`, which the app's `package.json` maps `#paid` to: every paid tier starts by invitation, no marketplace sells one, no plan offers a model for AI credits, a plan is named by its id, no invite can be asked for, and nothing can be bought.
   The open-source tree and the app's own tests have only this one.
 - **The paid side's,** in a tree that has it: `vite/paid.ts` makes `#paid` that side's module, so the monorepo's builds and releases read its tables.
   `appConfig({ paid })` names another module, or `null` for the free build's.
 - `src/paid-slots.ts` types what both modules export, `PAID`, and holds the readers the pages use, `offerOf()` and `listedMarketplaces()`.
+- `PAID.interest`, the contract of invite requests, gives Request an invite the account service's route, the form's choices and limits, and the readers that check a request and the service's answers.
+- `PAID.billing`, billing's calls, makes the account service's billing calls for subscribing, the plan and the credit packs, and reads a refusal's status.
+- The shell's slots take the rate card of managed AI credits and the plans' titles from it, `rateCard` and `planTitles` (`src/shell-slots.ts`), for the assistant's model picker and Settings → AI.
 
 ## The docs
 
@@ -293,7 +302,7 @@ Every page shows the sidebar in ui-core's navbar slot, the shell's left drawer, 
   Each row has a star, ui-core's `FavoriteStar`, which shows with the pointer or the focus on the row, and always on a favorite in a group that lists other ones too: it stars or unstars the dagboard or the brick.
   The starred dagboards are the user settings' `favoriteDashboards`, which the dagboard's toolbar and the home's cards star too, and the starred bricks their `favoriteBricks`, by brick id, which the star beside the name in a saved brick's `BrickBar` sets too (app-shell's `sidebar/useRecentItems.ts`).
   Each list, once loaded, drops the favorites the workspace doesn't have.
-- **The record** (app-shell's `sidebar/recent.ts`): each time a dagboard's or a brick's page opens, its route records its id first, a dagboard's as `<bucket>/<id>` and a brick's as its function id, at most 10 of each, in localStorage's `microquant.recent`, so per browser, as the key is. A new one isn't recorded. Each list, once loaded, drops the ids it doesn't have, and finds a default source's library's brick that an earlier release recorded by its stored id by its short one. `readRecent()` reads it.
+- **The record** (app-shell's `sidebar/recent.ts`): each time a dagboard's or a brick's page opens, its route records its id first, a dagboard's as `<bucket>/<id>` and a brick's as its function id, at most 10 of each, in localStorage's `microquant.recent:<org>`, for the org the lists show, so per browser, as the key is, and read from the earlier `microquant.recent` until it writes its own, so an earlier release's recents stay. A new one isn't recorded. Each list, once loaded, drops the ids it doesn't have, and finds a default source's library's brick that an earlier release recorded by its stored id by its short one. `readRecent()` reads it.
 - **The foot:** Learn more (app-shell's `sidebar/LearnMore.tsx`, with the app's part from its `learnMore` slot, `src/learn-more.ts`), a menu that opens upwards, as wide as the sidebar, with About dagboard.ai and Keyboard shortcuts, ui-core's modals, Show tips again, with a line on what the tips are, and Tutorial: build your first app, which opens a new dagboard with ui-core's tutorial on it; [Pro & Enterprise](#pro--enterprise), the app's own `/pro`, with an Upcoming badge (app-shell's `Upcoming.tsx`); [the docs](#the-docs), the site's `/docs/`; Terms of Service and Privacy Policy, the site's [legal pages](#legal-pages); Discord and GitHub, only once `APP_CONFIG` has their URLs; and Licences, `licenses.txt`. The links out open in a new tab. Then the `sidebarFoot` slot's Set up AI, a card with "Not set up" on its right, while `useAiLinked()` says no AI is set up, which opens [Settings → AI](#ai-settings) at its first part; and Settings, which opens ui-core's Settings dialog, with Appearance and AI among its sections. An AI client's frame has no Set up AI. There's no Sign in or Register until v2's accounts.
 - **The rail:** the collapse button turns it into a column of icons with tooltips, 68 px wide: expand, Make, filled, which opens its dialog, Search, Samples, then one icon per group of [the favorites and the recent ones](#the-sidebar), the star for Both's Favorites, which open their lists as menus, with a favorite's star where the group lists other ones too, then Learn more, Set up AI while not set up, and Settings. A dagboard's page, its preview and a brick's open with the rail, their routes' `staticData.rail`, so a dagboard keeps its width, until the user expands it. The left drawer's state, open, a rail or closed, remembers that for them, as localStorage's `drawer-left-state.dagboards`, and as `drawer-left-state` for the other pages (app-shell's `sidebar/rail.ts`). Closed, the header comes back, with the menu button at its start and the robot at its end.
 - **On a phone** the header stays, with the menu button at its start, then the whole logo, and the assistant at its end; the menu button opens the sidebar as a full-height sheet over the page, never a rail, which a link closes. The sheet is the only menu, with Make; N opens Make's dialog, which fills the screen. On a phone's browser, a dagboard's page has its inputs' button there too.
@@ -303,8 +312,9 @@ Every page shows the sidebar in ui-core's navbar slot, the shell's left drawer, 
 The workspace lives in this browser, so the app exports it as a bundle, a zip of its files. The flows are ui-core's, and show because backend-worker has the `bundles` port. Downloading the user's data is a privacy task, so the workspace's export is in Settings → Privacy, and the dagboard's Share and the home keep only what acts on a dagboard:
 - **Export:** "Download your data", in Privacy, downloads every dagboard, brick and data file, the user's settings and the appearance, as `workspace-<yyyy-mm-dd>.zip`. A dagboard isn't exported as a file on its own: it's shared from a repo or a folder. No bundle holds the AI key, or the dates of the export and the first save's warning below.
   A failed export says why under its button, since the Settings dialog covers the bundles' overlays.
-- **Import:** Settings offers no restore: a workspace comes back from the folder or repo it's kept in, and a repo or folder comes in through Settings → Sources. The import's modal, "Restore from a backup", is still ui-core's, and picks a .zip and previews it: its dagboards, bricks, data files and "Settings and appearance", which of them the workspace already has, and the runtimes and bricks it lacks. When some exist, the user keeps theirs (the default) or replaces them, settings included, and a workspace without settings takes the bundle's. Imported settings and appearance show at once, without a reload. A bundle of a newer format says so and doesn't import. A bundle that isn't a backup the app exported isn't restored: the modal says that dagboards from outside come from a repo or a folder, and offers Add a source.
+- **Import:** Settings offers no restore: a workspace comes back from the folder or repo it's kept in, and a repo or folder comes in through Settings → Sources. The import's modal, "Restore from a backup", is still ui-core's, and picks a .zip and previews it: its dagboards, bricks, data files and "Settings and appearance", which of them the workspace already has, and the runtimes and bricks it lacks. When some exist, the user keeps theirs (the default) or replaces them, settings included, and a workspace without settings takes the backup's. Imported settings and appearance show at once, without a reload. A bundle of a newer format says so and doesn't import. A bundle that isn't a backup the app exported isn't restored: the modal says that dagboards from outside come from a repo or a folder, and offers Add a source.
 - **From outside:** a bundle that isn't a backup of the user's workspace imports only once the user reviews its code and trusts its author. Open shows its dagboards at `/preview/<id>`, where they compute in the bundle's sandbox, a workspace of its own whose bricks run on Pyodide hosts of their own ([the monoserver](../../monoserver/README.md#sandboxes)), under a banner with View code and Save a copy, which opens the trust dialog.
+  Trusting it writes its dagboards, bricks, data files and widget packages, never its user settings or appearance: the sharer's language, stars, push repo, committed results and look, custom CSS included, stay out, the user's own stay, and the dialog's Keep mine or Replace mine shows only when what it writes exists already.
 - **The first save's warning:** the first time a dagboard is saved, a warning says "Your dagboards are kept only in this browser". It stays until it's closed, and its link, "Back up in Storage", opens Settings at Storage, where the user picks a folder or a repo, and closes it. It shows once in the browser: the user's settings keep when it showed, with the last export's date, and another tab reads them again before it would show. It stays away while the workspace is kept in a folder too ([below](#where-the-workspace-is-kept)), whose sync is a copy outside the browser.
 
 None of them makes a request: the bundle is built and read by the monoserver, in the page's worker, and saved and picked through the browser's own download and file chooser.
@@ -363,7 +373,7 @@ Its id is `ai`, and the ids of the two sections it replaced open it at their par
 - **The form**, `AiSourceForm`, which the dialog and Settings both show, so the two never drift apart:
   - **The sources,** as radio cards, AI credits first: the plan and the credits left, with Buy credits, or Sign in or Subscribe, which open Settings → Account, while they can't answer; then the own key, with Provider, from the contracts' list (`AI_PROVIDERS` in `@microquant/contracts/assistant`): Anthropic, OpenAI, Google Gemini and xAI Grok, the key in a password field that only takes a new one and never shows the stored key back, "Remember on this device", on by default, a link to the provider's console, one line on what goes to the provider, with a "How the key is stored" toggle that shows the [threat model](../../monoserver/README.md#threat-model) in two sentences, and Remove key once one is set.
     A build without the account service has no credits, so the key is the one source.
-  - **Model, one for both sources,** whose list follows the source: the plan's models on the rate card (`@microquant/contracts/rates`), with their credits per million tokens, or the provider's, with Claude Opus 5.5 by default, and a saved one the list lacks shown by its id.
+  - **Model, one for both sources,** whose list follows the source: the plan's models on the rate card, from the shell's `rateCard` slot ([the paid side](#the-paid-side)), with their credits per million tokens, or the provider's, with Claude Opus 5.5 by default, and a saved one the list lacks shown by its id.
     Each source keeps its own, so switching back restores it.
   - In the dialog, "Set up AI", Save and Not now, or the labels it's given, such as Start building and Explore samples first for Go, and Continue and Not now for the conversion. In Settings, Save alone.
 
@@ -403,9 +413,10 @@ The build fails on an account service at any other host but the user's own machi
 ### Subscribing
 
 The SU Subscription, bought by card on Stripe Checkout through the account service's billing routes, for a signed-in subscriber with a verified email.
-- **Where it's offered** (`src/account/subscribe.ts`): only in a build that offers sign-in, and only once the legal list has every document the checkout links: `terms`, `privacy` and `withdrawal`, the cancellation and withdrawal document, which waits on counsel.
+- **Where it's offered** (`src/account/subscribe.ts`): only in a build that offers sign-in and has billing's calls from `#paid` ([the paid side](#the-paid-side)), and only once the legal list has every document the checkout links: `terms`, `privacy` and `withdrawal`, the cancellation and withdrawal document, which waits on counsel.
   Until then nothing shows and nothing is asked.
-- **The calls** are `@microquant/api-core/billing`'s, which studio can reuse, on the account service, with the subscriber's ID token.
+- **The calls** are the paid side's, `PAID.billing`, on the account service, with the subscriber's ID token.
+  What the pages show of a plan and a price, and the buyer's currency, are `src/account/billing-text.ts`'s.
 - **The plan** (`src/account/Billing.tsx`), in Settings → Account and on Pro & Enterprise: its name, its state, and when it renews or ends, as the account service has it.
   A plan bought through Stripe has Manage billing, which opens Stripe's billing portal, to change the card, see the invoices or cancel.
 - **Subscribe,** for a subscriber with no plan bought, or one that ended: a button for each price on sale, and before paying, links to the terms, the privacy policy, and cancellation and withdrawal, each in a new tab.
@@ -694,9 +705,11 @@ Until its required variables are set, a run deploys nothing, and says which are 
   It builds the release, then runs `singleuser/dev/deploy/cloud-run.sh`, which uploads it to the bucket the static server mounts ([its README](../release/static-server/README.md)), deploys a revision with no traffic, runs the smoke run on that revision's tag URL through IAP, and only then moves the traffic.
   When a step fails, traffic goes back to the tag that served before, and the workflow opens an issue labelled `ci:test-env-failure`, which the next deploy that passes closes.
   One deploy runs at a time.
-- **`release.yml`: production,** on Firebase Hosting, when a person runs it from `main`, in the GitHub environment `prod`, which should allow only `main` and have required reviewers.
+- **`release.yml`: production,** on Firebase Hosting, on each push to `main` and when a person runs it from `main`, in the GitHub environment `prod`, which should allow only `main` and may have required reviewers.
+  Merging `aimain` into `main` is the release gate: production gets nothing until a person merges into `main`.
+  A push's run deploys to the live channel, with subscribers' sign-in only when the `prod` environment's variable `RELEASE_ACCOUNTS` is `on`.
   It releases a commit in `main`, builds it with `--previous` from the newest `app/` GitHub release, deploys it with the previous release's `assets/` kept, checks that the site serves the new build, and publishes the folder it built as the next `app/` release.
-  Its first run, with no `app/` release to keep, needs `first`.
+  Its first run, with no `app/` release to keep, needs `first` when run by hand; a push's run with no `app/` release is the first.
   Channel `live` deploys to the live site; any other name, to that preview channel for 7 days, publishing nothing.
   When the repo has no `firebase.json` or `.firebaserc`, it writes them: the `app` target from `npm run firebase:config`, mapped to the Hosting site.
 
@@ -736,6 +749,7 @@ Its one secret, optional, is `ARTIFACT_SCAN_TERMS`, the terms [the artifact scan
 | `PYODIDE_SOURCE`, `PYODIDE_FALLBACK_URL` | Where Pyodide's own files come from ([above](#the-release-build)) |
 | `APP_GITLAB_CLIENT_ID` | GitLab's one-click sign-in |
 | `APP_FIREBASE_API_KEY`, `APP_FIREBASE_PROJECT_ID`, `APP_ACCOUNT_SERVICE`, `APP_GITHUB_CLIENT_ID`, `APP_GITHUB_APP` | [Subscribers' accounts](#subscribers-accounts) and GitHub's one-click sign-in, which go into the build only when the run's `accounts` is on |
+| `RELEASE_ACCOUNTS` | `on` puts subscribers' accounts into the builds that a push to `main` runs, as `accounts` does in a run by hand |
 | `ARTIFACT_SCAN_TERMS` | A secret, optional: the terms the artifact scan looks for |
 
 ## Tests

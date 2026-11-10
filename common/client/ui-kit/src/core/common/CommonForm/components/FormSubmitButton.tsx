@@ -34,6 +34,8 @@ export const FormSubmitButton = ({
         )
       }
       color={submitButtonOptions?.color || undefined}
+      // Busy, and still enabled so it keeps the focus: the form takes no submit meanwhile
+      aria-busy={isLoading || undefined}
       disabled={isSubmitButtonDisabled}
     >
       {submitButtonOptions?.label || t('Save')}

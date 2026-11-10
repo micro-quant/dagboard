@@ -123,3 +123,68 @@ it("shows a bytes entry's base64, and keeps it an Any, with its type, as it's ty
     newData: { typeRef: 'image/png', value: 'aGVsbG8=' },
   });
 });
+
+/** Draws an entry of `valueType` holding 3, and returns its value field and what it sends. */
+function drawNumberEntry(valueType: 'int' | 'float') {
+  const handleEntryChange = vi.fn();
+  act(() =>
+    root.render(
+      <MantineProvider>
+        <MantineEmotionProvider>
+          <ScalarMapInputEntry
+            entry={{ key: 'count', value: 3 }}
+            entryIdx={0}
+            handleEntryChange={handleEntryChange}
+            handleRemoveEntry={() => {}}
+            valueSuggestions={[]}
+            valueType={valueType}
+            readOnly={false}
+          />
+        </MantineEmotionProvider>
+      </MantineProvider>
+    )
+  );
+  const field = container.querySelector<HTMLInputElement>('input[aria-label="Value 1"]')!;
+  const sent = () =>
+    handleEntryChange.mock.calls.map(([change]) => (change as { newData: unknown }).newData);
+  return { field, sent };
+}
+
+/** Pastes `text` over the whole field, as the browser does: a paste event, then the text. */
+function paste(field: HTMLInputElement, text: string) {
+  act(() => field.focus());
+  const event = new Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'clipboardData', {
+    value: { getData: (type: string) => (type === 'text/plain' ? text : '') },
+  });
+  act(() => {
+    field.dispatchEvent(event);
+  });
+  if (event.defaultPrevented) return;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, text);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+it.each(['1.5', '1e-5'])(
+  "refuses %s pasted in an int entry's value, and keeps what it had",
+  (text) => {
+    const { field, sent } = drawNumberEntry('int');
+    paste(field, text);
+    expect(sent()).toEqual([]);
+    expect(field.value).toBe('3');
+  }
+);
+
+it("takes a whole number written otherwise, such as 1.5e3, in an int entry's value", () => {
+  const { field, sent } = drawNumberEntry('int');
+  paste(field, '1.5e3');
+  expect(sent()).toEqual([1500]);
+});
+
+it("takes a decimal in a float entry's value", () => {
+  const { field, sent } = drawNumberEntry('float');
+  paste(field, '1e-5');
+  expect(sent()).toEqual([0.00001]);
+});

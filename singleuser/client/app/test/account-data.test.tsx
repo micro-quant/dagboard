@@ -16,6 +16,13 @@ const ACCOUNT = vi.hoisted(() => ({ apiKey: 'AIzaSyA-fake-key-0123456789', proje
 
 vi.mock('../src/account/config.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), ACCOUNT }));
 
+// A build with the paid side's billing calls, which the free build leaves out
+vi.mock('../src/paid.ts', async (importOriginal) => {
+  const { PAID } = await importOriginal<typeof import('../src/paid.ts')>();
+  const { FAKE_BILLING } = await import('./fake-billing.ts');
+  return { PAID: { ...PAID, billing: FAKE_BILLING } };
+});
+
 const fake = vi.hoisted(() => ({ current: undefined as string | undefined, deleted: [] as string[], refuseDelete: false }));
 
 vi.mock('../src/account/firebase.ts', () => {

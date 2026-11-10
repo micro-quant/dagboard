@@ -232,6 +232,46 @@ describe('MonacoEditor', () => {
     ]);
   });
 
+  it('waits for the latest check, and an earlier one ending meanwhile leaves it waiting', async () => {
+    // Each check answers once told to
+    const answers: (() => void)[] = [];
+    const validateSyntax = vi.fn(
+      () => new Promise<undefined>((resolve) => answers.push(() => resolve(undefined)))
+    );
+    const backend = fakeBackend({ functionCatalog: { validateSyntax } });
+    const waits: boolean[] = [];
+    const render = (code: string) =>
+      act(() =>
+        root.render(
+          <MantineProvider stylesTransform={emotionTransform}>
+            <MantineEmotionProvider>
+              <BackendProvider backend={backend}>
+                <MonacoEditor
+                  code={code}
+                  functionId={FUNCTION_ID}
+                  setIsWaitingToValidate={(waiting) => waits.push(waiting)}
+                />
+              </BackendProvider>
+            </MantineEmotionProvider>
+          </MantineProvider>
+        )
+      );
+
+    render('a = 1');
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(validateSyntax).toHaveBeenCalledTimes(1);
+    // An edit while the first check is going: its check waits its turn
+    render('a = 2');
+    await act(async () => answers[0]!());
+    expect(waits.at(-1)).toBe(true);
+
+    await act(() => vi.advanceTimersByTimeAsync(800));
+    expect(validateSyntax).toHaveBeenLastCalledWith(FUNCTION_ID, 'a = 2');
+    expect(waits.at(-1)).toBe(true);
+    await act(async () => answers[1]!());
+    expect(waits.at(-1)).toBe(false);
+  });
+
   it("highlights an R brick as R, checks it in R's runtime, and marks where its first syntax error is", async () => {
     const validateSyntax = vi.fn(async (_functionId: string, code: string) => {
       if (code.includes('{{')) {

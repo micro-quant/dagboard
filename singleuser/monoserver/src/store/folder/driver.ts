@@ -119,6 +119,7 @@ export class FolderDriver extends ChoosingDriver implements StorageDriver {
         this.unwatch();
         return undefined;
       }
+      choice = await this.inAccount(choice);
       const folder = this.folderOf(choice);
       if (folder === undefined || (await access(folder)) !== 'granted') {
         return undefined;
@@ -146,7 +147,8 @@ export class FolderDriver extends ChoosingDriver implements StorageDriver {
    */
   read<T>(read: (folder: FolderHandle) => Promise<T>): Promise<T | undefined> {
     return this.exclusive(async () => {
-      const choice = await this.device.folder();
+      const recorded = await this.device.folder();
+      const choice = recorded && (await this.inAccount(recorded));
       const folder = choice && this.folderOf(choice);
       if (choice === undefined || folder === undefined || (await access(folder)) !== 'granted') {
         return undefined;

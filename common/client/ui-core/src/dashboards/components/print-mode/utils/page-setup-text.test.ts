@@ -5,6 +5,7 @@ import {
   fillFields,
   fillPlaceholders,
   hasFields,
+  isolated,
 } from './page-setup-text.ts';
 
 describe('hasFields', () => {
@@ -32,6 +33,24 @@ describe('fillPlaceholders', () => {
 
   test('leaves out a placeholder with no value, such as the page count in the browser print', () => {
     expect(fillPlaceholders('Page ${pageCount}', values)).toBe('Page ');
+  });
+});
+
+describe('isolated', () => {
+  test('sets a text with Arabic or Hebrew letters apart, and leaves other text as it is', () => {
+    expect(isolated('تقرير 2024')).toBe('\u2068تقرير 2024\u2069');
+    expect(isolated('דוח מכירות')).toBe('\u2068דוח מכירות\u2069');
+    expect(isolated('Sales 2024')).toBe('Sales 2024');
+    expect(isolated('Отчёт 2024')).toBe('Отчёт 2024');
+    expect(isolated('')).toBe('');
+  });
+
+  test("keeps an Arabic name's digits from pulling the date after it in front of it", () => {
+    const filled = fillPlaceholders('Report: ${dashboardName} - ${date}', {
+      dashboardName: 'تقرير المبيعات 2024',
+      date: '11/10/2026',
+    });
+    expect(filled).toBe('Report: \u2068تقرير المبيعات 2024\u2069 - 11/10/2026');
   });
 });
 

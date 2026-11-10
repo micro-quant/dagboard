@@ -3,7 +3,7 @@
 // to what the app's network policy allows: the exceptions' types and stack traces, the release and the
 // browser. A report has no message, breadcrumb, page URL, user, IP address, session or context,
 // so no brick code, data, results or AI key, which can all reach an error's message; and a frame
-// keeps its URL only in the app's own scripts. Sentry's own setting, which the SDK sends with
+// keeps its URL and function name only in the app's own scripts. Sentry's own setting, which the SDK sends with
 // every report, has it store no IP address. Settings → Privacy turns the reports off, in this
 // browser, at once (privacy-settings.tsx). Only the page reports: the workers' errors come to it
 // as the calls' answers.
@@ -65,13 +65,22 @@ export function useErrorReports(): boolean {
 /** A frame's URL outside the app's scripts, such as eval's or an extension's, which could be a page's URL. */
 const ELSEWHERE = '<anonymous>';
 
-const scrubFrame = ({ filename, function: name, lineno, colno, in_app }: StackFrame, scripts: string): StackFrame => ({
-  filename: filename?.startsWith(scripts) ? filename : ELSEWHERE,
-  ...(name !== undefined && { function: name }),
-  ...(lineno !== undefined && { lineno }),
-  ...(colno !== undefined && { colno }),
-  ...(in_app !== undefined && { in_app }),
-});
+/**
+ * What a report keeps of a frame: its URL and function name in the app's scripts only. Chromium's
+ * stack starts with the error's whole message, and the SDK reads a frame from each of its lines that
+ * looks like one, such as a line of a brick's traceback that holds a URL, so a frame outside the
+ * app's scripts may be text from the message, which keeps neither.
+ */
+function scrubFrame({ filename, function: name, lineno, colno, in_app }: StackFrame, scripts: string): StackFrame {
+  const ours = filename?.startsWith(scripts) === true;
+  return {
+    filename: ours ? filename : ELSEWHERE,
+    ...(ours && name !== undefined && { function: name }),
+    ...(lineno !== undefined && { lineno }),
+    ...(colno !== undefined && { colno }),
+    ...(in_app !== undefined && { in_app }),
+  };
+}
 
 const scrubException = ({ type, stacktrace, mechanism }: Exception, scripts: string): Exception => ({
   ...(type !== undefined && { type }),

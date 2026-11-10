@@ -3,6 +3,7 @@ a protobuf string can hold it, and with the values of the call's secure env vars
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Iterable
 from typing import TYPE_CHECKING
@@ -35,10 +36,32 @@ def mask_log_entries(
 
 
 def mask_secrets(text: str, env_vars: Iterable[runtime_pb2.EnvironmentVariable]) -> str:
-    """text, with each value of a secure env var in env_vars as "***", whether as it is or URL-encoded."""
-    secrets = {env_var.value for env_var in env_vars if env_var.secure and env_var.value}
-    secrets |= {quote(secret, safe="") for secret in secrets}
+    """text, with each value of a secure env var in env_vars as "***": as it is, URL-encoded, or escaped as JSON or
+    repr() shows it. A value that spans lines, such as a PEM key or a JSON key file, has each of its lines masked too,
+    since a call's logs hold a line to an entry, where the whole value never is."""
+    values = {env_var.value for env_var in env_vars if env_var.secure and env_var.value}
+    secrets = {quote(value, safe="") for value in values}
+    for value in values:
+        secrets |= _escaped_forms(value)
+        lines = LINE_BREAK.split(value)
+        if len(lines) > 1:
+            for line in lines:
+                line = line.strip()
+                if len(line) >= MIN_LINE_SECRET:
+                    secrets |= _escaped_forms(line)
     # longest first, so that a secret containing another one is masked whole
     for secret in sorted(secrets, key=len, reverse=True):
         text = text.replace(secret, "***")
     return text
+
+
+LINE_BREAK = re.compile("\r\n|\r|\n")
+
+# A line of a multi-line secret shorter than this, such as a JSON file's "}", is too common to mask
+MIN_LINE_SECRET = 8
+
+
+def _escaped_forms(value: str) -> set[str]:
+    """value as it is, and as JSON and repr() write it inside their quotes, where line breaks, quotes and
+    backslashes are escaped."""
+    return {value, json.dumps(value)[1:-1], json.dumps(value, ensure_ascii=False)[1:-1], repr(value)[1:-1]}

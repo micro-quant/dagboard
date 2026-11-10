@@ -1,7 +1,7 @@
 // The endpoint's resources: the app's UI resource, with the frame policy its files need, the
 // instructions' sections and the widget catalogue.
 import { instructionSections, sectionMarkdown, widgetCatalog, type InstructionSection } from '@microquant/contracts/ai';
-import { APP_RESOURCE_MIME_TYPE, APP_RESOURCE_URI, appResourceHtml } from '@microquant/contracts/mcp-app';
+import { APP_RESOURCE_MIME_TYPE, APP_RESOURCE_URI, appResourceHtml, PYODIDE_CDN_ORIGIN } from '@microquant/contracts/mcp-app';
 import { WIDGET_DESCRIPTION } from './apps.ts';
 import { RESOURCE_NOT_FOUND, RpcError } from './protocol.ts';
 
@@ -47,9 +47,10 @@ export function createResources(appBase: string, connectDomains: readonly string
         text: appResourceHtml(appBase),
         _meta: {
           ui: {
-            // The app's modules, styles, fonts and images, and its fetches of its own files. No
-            // domain: Claude allows none for a local server, so the frame's origin is the client's
-            csp: { resourceDomains: [appOrigin], connectDomains: [...new Set([appOrigin, ...connectDomains])] },
+            // The app's modules, styles, fonts and images, and its fetches of its own files and of
+            // Pyodide's from jsDelivr, where its release takes them from there. No domain: Claude
+            // allows none for a local server, so the frame's origin is the client's
+            csp: { resourceDomains: [appOrigin], connectDomains: [...new Set([appOrigin, PYODIDE_CDN_ORIGIN, ...connectDomains])] },
           },
           'openai/widgetDescription': WIDGET_DESCRIPTION,
         },

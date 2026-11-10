@@ -9,8 +9,11 @@ import {
   PLACEHOLDER_DOCUMENT_ID,
   TERMLY,
   type LegalDocument,
+  type PlanIds,
 } from '../src/legal.ts';
-import { PLANS } from '../src/plans.ts';
+
+/** The plans that a multi-user document's tiers may name. */
+const PLANS: PlanIds = { plans: ['free', 'plus', 'max', 'pro', 'enterprise'].map((id) => ({ id })) };
 
 /** A document on Termly, for both editions, with `changes`. */
 const doc = (changes: Partial<LegalDocument> = {}): LegalDocument => ({

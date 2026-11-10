@@ -106,7 +106,14 @@ function RemoveSource({
   return (
     <Modal
       opened
-      onClose={close}
+      // Once sent, the removal can't be called back, so the dialog stays until it ends, where a
+      // failure shows: Cancel and every other way out wait for it
+      onClose={() => {
+        if (!removing) close();
+      }}
+      closeOnEscape={!removing}
+      closeOnClickOutside={!removing}
+      closeButtonProps={{ disabled: removing }}
       title={t('Remove {name}?', { name: titleOf(namespace) })}
       data-testid="remove-source-dialog"
     >
@@ -139,7 +146,7 @@ function RemoveSource({
           </Alert>
         )}
         <Group justify="flex-end">
-          <Button variant="default" onClick={close}>
+          <Button variant="default" onClick={close} disabled={removing}>
             {t('Cancel')}
           </Button>
           <Button

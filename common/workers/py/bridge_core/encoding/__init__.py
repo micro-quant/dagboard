@@ -3,7 +3,7 @@
 bridge_core.encoder is where callers import it from: it picks the module for each value, and
 re-exports the names of these modules. Each module imports only those above it in this list.
 
-- errors: the exceptions the encoder raises;
+- errors: the exceptions the encoder raises, and the preview of a value that their text shows;
 - scalar_types: the scalar types, the tables between them, dtypes and wire fields, and how a
   value's type is found;
 - scalars: one value, such as a number, a text, a time or a file's bytes, and None and errors;

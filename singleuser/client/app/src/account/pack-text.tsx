@@ -3,13 +3,14 @@
 // (Billing.tsx), so this is kept apart, light, for the panel, which loads with the app, while the
 // pages' billing loads only when one opens.
 import { Anchor } from '@mantine/core';
-import { planStatus, priceText, type BillingPlan, type CreditPack } from '@microquant/api-core/billing';
 import { formatList, t } from '@microquant/model/core/i18n/locale';
 import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
 import { creditsText } from '@microquant/ui-core/core/ai-assistant/credits/credits.ts';
 import { Link } from '@tanstack/react-router';
 import { Fragment } from 'react';
 import { legalPage, type LegalDocument } from '../legal.ts';
+import type { BillingPlan, CreditPack } from '../paid-slots.ts';
+import { planStatus, priceText } from './billing-text.ts';
 
 /** Whether `plan` is one bought and in use, beside which credit packs sell: the free plan has no AI credits to add to. */
 export const inUse = (plan: BillingPlan) => {

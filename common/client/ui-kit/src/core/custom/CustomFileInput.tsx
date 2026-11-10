@@ -1,5 +1,5 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { useMemo } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ActionIcon,
   FileInput,
@@ -31,6 +31,7 @@ export const CustomFileInput = ({
   onChange,
   hideDownload = false,
   downloadName,
+  error,
   ...props
 }: Omit<FileInputProps, 'onChange' | 'value'> & {
   value: Any | null;
@@ -40,16 +41,35 @@ export const CustomFileInput = ({
 }) => {
   // A new File from the whole base64 text only when the value changes, not on each render
   const file = useMemo(() => (value ? anyToFile(value) : null), [value]);
+  // Why the file picked last couldn't be read, such as one deleted or changed since it was
+  // picked, or one too large for the browser to hold: the field keeps the file it had
+  const [unread, setUnread] = useState<string>();
+  // Each pick or clear, counted: a large file takes a while to read, so a read that finishes after
+  // a later pick or clear is dropped, and the field holds what the user chose last
+  const picks = useRef(0);
 
   return (
     <FileInput
       {...props}
       value={file}
+      error={unread ?? error}
       onChange={(payload) => {
+        setUnread(undefined);
+        const pick = ++picks.current;
         if (payload != null) {
-          fileToAny(payload).then((anybytes) => {
-            onChange?.(anybytes);
-          });
+          fileToAny(payload).then(
+            (anybytes) => {
+              if (pick === picks.current) onChange?.(anybytes);
+            },
+            (problem: unknown) =>
+              pick === picks.current &&
+              setUnread(
+                t("Couldn't read {name}: {reason}", {
+                  name: payload.name,
+                  reason: unreadReason(problem),
+                })
+              )
+          );
         } else {
           onChange?.(null);
         }
@@ -93,7 +113,11 @@ export const CustomFileInput = ({
 
           {value?.value && (
             <ActionIcon
-              onClick={() => onChange?.(null)}
+              onClick={() => {
+                picks.current += 1;
+                setUnread(undefined);
+                onChange?.(null);
+              }}
               aria-label={t('Clear file')}
             >
               <CustomIcon icon="tabler:x" />
@@ -106,6 +130,17 @@ export const CustomFileInput = ({
     />
   );
 };
+
+/** Why a file couldn't be read, in words for people. */
+function unreadReason(problem: unknown): string {
+  // A file too large for a string of its bytes, which the browser can't make
+  if (problem instanceof RangeError) return t('The file is too large.');
+  // A DOMException, as FileReader fails with, is an Error in browsers but not in every runtime
+  const { message } = (problem ?? {}) as { message?: unknown };
+  return typeof message === 'string' && message !== ''
+    ? message
+    : t('Try again.');
+}
 
 const mimeTypeMap = (): Record<string, string> => ({
   'image/svg+xml': t('SVG Image'),

@@ -20,6 +20,13 @@ const ACCOUNT = vi.hoisted(() => ({ apiKey: 'AIzaSyA-fake-key-0123456789', proje
 
 vi.mock('../src/account/config.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), ACCOUNT }));
 
+// The paid side's contract of invite requests, which the free build leaves out
+vi.mock('../src/paid.ts', async (importOriginal) => {
+  const { PAID } = await importOriginal<typeof import('../src/paid.ts')>();
+  const { FAKE_INTEREST } = await import('./fake-interest.ts');
+  return { PAID: { ...PAID, interest: FAKE_INTEREST } };
+});
+
 const fake = vi.hoisted(() => ({ current: undefined as string | undefined, verified: true, started: 0 }));
 
 vi.mock('../src/account/firebase.ts', () => {
@@ -43,6 +50,7 @@ const { formProblem, requestedText } = await import('../src/account/TierRequest.
 const { startLocale } = await import('../src/locale.ts');
 
 const AT = '2026-10-26T07:00:00.000Z';
+const LIMITS = { maxCompany: 200, maxUseCase: 1000 };
 
 /** The requests to the account service, by method and path, with their token and body. */
 let requests: { method: string; path: string; authorization: string | null; body?: unknown }[];
@@ -233,11 +241,11 @@ describe("The request form's problems and day", () => {
   it("says the form's problems in the chosen language", async () => {
     startLocale();
     await chooseLocale({ language: 'de', formats: null, timeZone: null });
-    expect(formProblem({ company: '   ', useCase: '', contact: true })).toBe('Nennen Sie das Unternehmen oder Team, mit höchstens 200 Zeichen');
-    expect(formProblem({ company: 'x'.repeat(201), useCase: '', contact: true })).toBe('Nennen Sie das Unternehmen oder Team, mit höchstens 200 Zeichen');
-    expect(formProblem({ company: 'Acme', useCase: '', contact: false })).toBe('Stimmen Sie zu, dass wir Sie zu Ihrer Einladung kontaktieren dürfen');
-    expect(formProblem({ company: 'Acme', useCase: 'x'.repeat(1001), contact: true })).toBe('„Was Sie bauen würden“ hat höchstens 1.000 Zeichen');
-    expect(formProblem({ company: ' Acme ', useCase: '', contact: true })).toBeUndefined();
+    expect(formProblem({ company: '   ', useCase: '', contact: true }, LIMITS)).toBe('Nennen Sie das Unternehmen oder Team, mit höchstens 200 Zeichen');
+    expect(formProblem({ company: 'x'.repeat(201), useCase: '', contact: true }, LIMITS)).toBe('Nennen Sie das Unternehmen oder Team, mit höchstens 200 Zeichen');
+    expect(formProblem({ company: 'Acme', useCase: '', contact: false }, LIMITS)).toBe('Stimmen Sie zu, dass wir Sie zu Ihrer Einladung kontaktieren dürfen');
+    expect(formProblem({ company: 'Acme', useCase: 'x'.repeat(1001), contact: true }, LIMITS)).toBe('„Was Sie bauen würden“ hat höchstens 1.000 Zeichen');
+    expect(formProblem({ company: ' Acme ', useCase: '', contact: true }, LIMITS)).toBeUndefined();
   });
 
   it('shows the day requested in the user’s time zone, not UTC’s', async () => {

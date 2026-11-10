@@ -40,31 +40,49 @@ export function renewIn(session: Session | undefined, config: DriveSignInConfig 
   return Math.max(0, session.expires - RENEW_BEFORE_MS - now);
 }
 
-/** Each provider's next renewal, one at a time, until they stop. */
+/**
+ * Each provider's next renewal, one at a time, until they stop. A renewal keeps its time by the
+ * clock too, since a browser's timers don't count the time the computer sleeps, and the tokens
+ * expire by the clock: `due` takes the renewals whose time has come that a timer hasn't run yet.
+ */
 export class Renewals<P extends string> {
   private readonly timers: Timers;
   private readonly run: (provider: P) => void;
-  private readonly pending = new Map<P, unknown>();
+  private readonly now: () => number;
+  private readonly pending = new Map<P, { timer: unknown; at: number }>();
   private stopped = false;
 
-  constructor(timers: Timers, run: (provider: P) => void) {
+  constructor(timers: Timers, run: (provider: P) => void, now: () => number = Date.now) {
     this.timers = timers;
     this.run = run;
+    this.now = now;
   }
 
   /** Renews the provider's sign-in `ms` from now, in place of the renewal it had, or never with undefined. */
   later(drive: P, ms: number | undefined): void {
-    this.timers.clearTimeout(this.pending.get(drive));
+    this.timers.clearTimeout(this.pending.get(drive)?.timer);
     this.pending.delete(drive);
     if (ms !== undefined && !this.stopped) {
-      this.pending.set(drive, this.timers.setTimeout(() => this.run(drive), ms));
+      const timer = this.timers.setTimeout(() => {
+        this.pending.delete(drive);
+        this.run(drive);
+      }, ms);
+      this.pending.set(drive, { timer, at: this.now() + ms });
     }
+  }
+
+  /** The providers whose renewal's time has come by the clock, which no longer wait for their timers: the caller renews them. */
+  due(): P[] {
+    const now = this.now();
+    const due = [...this.pending].filter(([, { at }]) => at <= now).map(([drive]) => drive);
+    due.forEach((drive) => this.later(drive, undefined));
+    return due;
   }
 
   /** Cancels every renewal, and schedules none from then on. */
   stop(): void {
     this.stopped = true;
-    this.pending.forEach((timer) => this.timers.clearTimeout(timer));
+    this.pending.forEach(({ timer }) => this.timers.clearTimeout(timer));
     this.pending.clear();
   }
 }

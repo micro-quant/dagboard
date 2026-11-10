@@ -2,6 +2,7 @@ import numpy as np
 import pandas as pd
 
 import examples.logs.access_log as access_log
+from examples.utils import frequency
 
 MIN_ERRORS = 3  # a window with fewer errors is never flagged: one or two are noise
 
@@ -35,7 +36,8 @@ def handle(log: str = 'sample', service: str = '', window: str = '5min', thresho
         raise ValueError(f'logs.error_rate: threshold is {threshold}; it must be more than 0.')
     rows = access_log.services(access_log.table(log), service)
     try:
-        length = pd.Timedelta(pd.tseries.frequencies.to_offset(window))
+        # By its nanoseconds, since pandas 3 makes a day a calendar day, which Timedelta doesn't take
+        length = pd.Timedelta(pd.tseries.frequencies.to_offset(frequency.alias(window)).nanos)
     except ValueError as err:
         raise ValueError(f'logs.error_rate: window is {window!r}; give a length such as 1min, 5min, 15min or 1h.') from err
     stats = rows.set_index('timestamp').resample(length)['status'].agg(['size', lambda s: (s >= 500).sum()])
