@@ -11,13 +11,13 @@ import 'fake-indexeddb/auto';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { create, toJson } from '@bufbuild/protobuf';
 import { IDBFactory } from 'fake-indexeddb';
 import { EXPORT_BUNDLE } from '@microquant/contracts/bundles';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
 import type { DefaultSourcePin } from '@microquant/contracts/sources';
 import { ComputeWorkerRequestSchema, FunctionResponseSchema } from '@microquant/contracts/shared/faasd';
+import { rLibraryFolder } from '@microquant/pyodide-host/library';
 import { R_DEPENDENCIES, R_VERSION } from '@microquant/webr-host/runtime';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ASSETS, pyodideMonoserver, type PyodideMonoserver } from '../../src/node/pyodide-monoserver.ts';
@@ -97,13 +97,12 @@ describe('R bricks', () => {
   });
 });
 
-const USERLIBS = fileURLToPath(new URL('../../../../userlibs/', import.meta.url));
 const encode = (text: string) => new TextEncoder().encode(text);
 
 // The R library rexamples' folder, at its path in the libraries' folders, with a brick and package
 // code that only the archive's copy holds, and the library's file, from the assets, which the
 // test builds first
-const R_FOLDER = join(USERLIBS, 'examples', 'r');
+const R_FOLDER = rLibraryFolder('rexamples');
 const ARCHIVE = zip(new Map([
   ...(readdirSync(R_FOLDER, { recursive: true, withFileTypes: true }) as { name: string; parentPath: string; isFile(): boolean }[])
     .filter((entry) => entry.isFile())

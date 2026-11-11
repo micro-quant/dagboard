@@ -32,8 +32,9 @@ const UPDATE = process.env.UPDATE === '1';
 const schemaPath = fileURLToPath(new URL('../dgb/dgb.schema.json', import.meta.url));
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
-// The default library's samples, which name its bricks by their module path from its root
-const samplesDir = `${root}userlibs/dagboards/`;
+// A sample of the default library, which names its bricks by their module path from the library's
+// root, as its file holds it. The samples' own tests check every sample this way.
+const samplesDir = fileURLToPath(new URL('fixtures/', import.meta.url));
 // mq-init's fixtures that both editions share (common/conformance/README.md)
 const fixtureDir = `${root}common/conformance/fixtures/`;
 const losslessDir = `${root}common/client/model/src/dashboards/utils/converters/dashboard-converter/mocks/lossless/`;
@@ -51,7 +52,7 @@ const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
 const files = (dir: string, suffix: string) =>
   existsSync(dir) ? readdirSync(dir).filter((file) => file.endsWith(suffix)).sort() : [];
 
-// The single-user samples, and the model's dagboards that keep parts the app doesn't edit, in the
+// A single-user sample, and the model's dagboards that keep parts the app doesn't edit, in the
 // single-user app's ids. Where a folder is missing, as in a sync of this package on its own, its
 // cases are skipped.
 const singleUser: [string, DgbFile][] = [
@@ -214,7 +215,7 @@ describe('dagboard files', () => {
 `);
   });
 
-  it("reads the default library's samples as their files hold them, byte for byte", () => {
+  it("reads a sample of the default library as its file holds it, byte for byte", () => {
     for (const file of files(samplesDir, '.dgb')) {
       const text = readFileSync(samplesDir + file, 'utf8');
       expect(writeDgb(readDgb(text, library), library), file).toBe(text);

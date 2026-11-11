@@ -2,16 +2,19 @@
 // runtime catalogue, so a change to the plan that no build wrote fails here; the wheels come from
 // bridge-core, the host and every library of the default library's release (build/library.ts);
 // the release's packages are the managed environment's base and allow-list, with the lock's
-// changes; and the environment lists what each library declares.
+// changes; the environment lists what each library declares; and each library depends, in
+// Pyodide, only on packages the assets can hold.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ANALYTICS_PACKAGES, LIBRARY_PACKAGES, lockFile, SDISTS, withDependencies } from '@microquant/bridge-core-pyodide';
+import {
+  ANALYTICS_PACKAGES, BRIDGE_CORE_PACKAGES, LIBRARY_PACKAGES, lockFile, pyodideDependencies, SDISTS, withDependencies,
+} from '@microquant/bridge-core-pyodide';
 import { isEnvironmentRelease } from '@microquant/contracts/repo-layout';
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../build/assets.ts';
-import { LIBRARY_RELEASE, releasedLibraries } from '../build/library.ts';
+import { LIBRARY_RELEASE, releasedLibraries, treeSource } from '../build/library.ts';
 import {
   ALLOWED_PACKAGES, BASE_PACKAGES, environment, ENVIRONMENT_RELEASE, lazyPackages, NEVER_ALLOWED, OVERRIDES, PACKAGE, plannedPackages, projectValue, releaseEntries,
   RELEASE_PACKAGES, thirdPartyPackages, upgrades, UPGRADES, wheels,
@@ -115,7 +118,7 @@ describe('the assets plan', () => {
     try {
       mkdirSync(join(root, 'py', 'plots'), { recursive: true });
       writeFileSync(join(root, 'py', 'plots', 'pyproject.toml'), '[project]\nname = "plots"\nversion = "1.0.0"\n\n[tool.bricks]\nname = "plots"\npackages = ["scipy", "matplotlib"]\n');
-      expect(() => environment({ ...LIBRARY_RELEASE, root })).toThrow(/declares matplotlib, which the allow-list \(build\/plan\.ts\) doesn't hold/);
+      expect(() => environment(treeSource(root))).toThrow(/declares matplotlib, which the allow-list \(build\/plan\.ts\) doesn't hold/);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -141,6 +144,20 @@ describe('the assets plan', () => {
     expect(projectValue(text, 'name')).toBe('microquant-examples');
     expect(projectValue(text, 'version')).toBe('0.1.0');
     expect(() => projectValue(text, 'description')).toThrow('no description');
+  });
+});
+
+describe("the default library's Python libraries", () => {
+  const known = new Set([...BRIDGE_CORE_PACKAGES, ...LIBRARY_PACKAGES, ...SDISTS.map((s) => s.name)]);
+
+  it('are brickutils and examples', () => {
+    expect(releasedLibraries().map(({ name }) => name)).toEqual(expect.arrayContaining(['brickutils', 'examples']));
+  });
+
+  it.each(releasedLibraries().map(({ name, source }) => [name, source]))("%s depends, in Pyodide, only on bridge-core-pyodide's packages and sdists", (_, source) => {
+    const dependencies = pyodideDependencies(readFileSync(join(source, 'pyproject.toml'), 'utf8'));
+    expect(dependencies.length).toBeGreaterThan(0);
+    expect(dependencies.filter((dependency) => !known.has(dependency))).toEqual([]);
   });
 });
 

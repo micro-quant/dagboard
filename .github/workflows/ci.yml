@@ -1,15 +1,16 @@
 name: ci
 
 # The fast suite, on each pull request, each push to main and aimain, and by hand: the workspace's
-# typecheck, lint, builds and the tests that aren't marked slow, the Python libraries' and the Python
-# bridge's tests, buf's checks of the shared protos, and the scans for what a public repo must not
+# typecheck, lint, builds and the tests that aren't marked slow, the Python bridge's tests, buf's
+# checks of the shared protos, and the scans for what a public repo must not
 # hold, private names and secrets. The slow suite, the app's browser tests, test:pyodide and the
 # tests marked slow, runs in ci-slow.yml. Each job aims to finish within 3 minutes, its setup
 # included: the workspace's Vitest runs are split into jobs that fit (.github/scripts/ci-parts.mjs),
-# and ci-guard.yml keeps an issue open while a job's median is over. The jobs restore node_modules,
-# the Python libraries' venvs, and what tsc and ESLint checked, from the caches that this workflow's
-# runs on aimain save (.github/actions/node-modules and python-venv), so a pull request installs
-# only what it changes. Its only secrets are the artifact scan's optional lists,
+# and ci-guard.yml keeps an issue open while a job's median is over. The jobs restore node_modules
+# and what tsc and ESLint checked from the caches that this workflow's runs on aimain save
+# (.github/actions/node-modules), so a pull request installs only what it changes. The brick
+# libraries' own repos run their tests; the app takes their releases at the pins in
+# singleuser/client/app/default-sources.json, and ci-slow.yml tests those under Pyodide. Its only secrets are the artifact scan's optional lists,
 # ARTIFACT_SCAN_TERMS, which the hygiene scan reads too, and ARTIFACT_SCAN_NAMES, so a fork's pull
 # request runs it as is, without them. The last job, check, is the check to require: it reports even
 # when a job before it is skipped, and fails when one fails.
@@ -27,28 +28,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The workspace job's parts, and the Python libraries, from what the tree holds
+  # The workspace job's parts, from what the tree holds
   parts:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       workspace: ${{ steps.parts.outputs.workspace }}
-      python: ${{ steps.parts.outputs.python }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
       - id: parts
-        run: |
-          echo "workspace=$(node .github/scripts/ci-parts.mjs)" | tee -a "$GITHUB_OUTPUT"
-          # Every Python library, in userlibs/py/<lib> or userlibs/<lib>/py, and the libraries'
-          # release script beside them
-          folders=()
-          for folder in userlibs/py/*/ userlibs/*/py/ userlibs/release/; do
-            [ -f "$folder/requirements.txt" ] && folders+=("${folder%/}")
-          done
-          echo "python=$(jq -nc '$ARGS.positional' --args "${folders[@]}")" | tee -a "$GITHUB_OUTPUT"
+        run: echo "workspace=$(node .github/scripts/ci-parts.mjs)" | tee -a "$GITHUB_OUTPUT"
 
   # The npm workspace, in parts that each take under 3 minutes. checks: tsc and ESLint in every
   # package, then the boundary and manifest checks that keep enterprise code out, the check that the
@@ -93,10 +85,8 @@ jobs:
           path: |
             common/**/*.tsbuildinfo
             singleuser/**/*.tsbuildinfo
-            userlibs/**/*.tsbuildinfo
             common/**/node_modules/.cache/eslint
             singleuser/**/node_modules/.cache/eslint
-            userlibs/**/node_modules/.cache/eslint
           key: checks-${{ github.event.pull_request.base.sha || github.sha }}
           restore-keys: checks-
       - if: matrix.name == 'checks'
@@ -109,10 +99,8 @@ jobs:
           path: |
             common/**/*.tsbuildinfo
             singleuser/**/*.tsbuildinfo
-            userlibs/**/*.tsbuildinfo
             common/**/node_modules/.cache/eslint
             singleuser/**/node_modules/.cache/eslint
-            userlibs/**/node_modules/.cache/eslint
           key: checks-${{ github.sha }}
       - if: matrix.name == 'build'
         run: npm run build --workspaces --if-present
@@ -127,37 +115,6 @@ jobs:
           [ -z "$SHARD" ] || args+=(-- --shard "$SHARD")
           echo "npm run test --if-present ${args[*]}"
           npm run test --if-present "${args[@]}"
-
-  # Each Python library's tests that aren't marked slow, in its venv. The libraries are
-  # distributions too: the wheel builds, and bridge-core describes the bricks the app keeps, failing
-  # when one imports a module that browser-exclude leaves out. The generated *_pb2 modules need the
-  # protobuf that the codegen pins. The same tests and metadata under Pyodide run in ci-slow.yml.
-  python:
-    needs: parts
-    if: needs.parts.outputs.python != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        folder: ${{ fromJSON(needs.parts.outputs.python) }}
-    defaults:
-      run:
-        working-directory: ${{ matrix.folder }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/python-venv
-        with:
-          requirements: ${{ matrix.folder }}/requirements.txt
-          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/aimain' }}
-      - run: python -m pytest -m "not slow"
-      - name: wheel and brick metadata
-        if: matrix.folder != 'userlibs/release'
-        run: |
-          pip wheel --no-deps -w "$RUNNER_TEMP/wheel" .
-          pip install "$(grep -E '^protobuf==' "$GITHUB_WORKSPACE/common/contracts/codegen/requirements.txt")"
-          PYTHONPATH="$GITHUB_WORKSPACE/common/workers/py:$GITHUB_WORKSPACE/common/contracts/shared/py" \
-            python -m bridge_core.library . --browser -o "$RUNNER_TEMP/bricks.json"
 
   # The Python bridge in common/workers/py, its tests that aren't marked slow and its import-linter
   # contracts
@@ -271,7 +228,7 @@ jobs:
 
   check:
     if: always()
-    needs: [parts, workspace, python, bridge, contracts, hygiene]
+    needs: [parts, workspace, bridge, contracts, hygiene]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

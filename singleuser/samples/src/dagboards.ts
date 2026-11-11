@@ -13,13 +13,17 @@ import type { Sample } from './index.ts';
 /** How the samples name the library's bricks, `<library>.<module.path>`, its R libraries' too, and the app's ids for them. */
 export const SAMPLE_BRICKS: BrickIds = defaultLibraryBrickIds([...releasedLibraries(), ...releasedRLibraries()].map(({ name }) => name));
 
+/** How samples name the bricks of `libraries`, `<library>.<module.path>`, and the app's ids for them, as for another copy of the library's samples. */
+export const sampleBricks = (libraries: readonly string[]): BrickIds => defaultLibraryBrickIds(libraries);
+
 /**
- * The sample's dagboard, in protojson, with the app's brick ids. Throws when its file is another
- * dagboard's, or names a brick that isn't the library's.
+ * The sample's dagboard, in protojson, with the app's brick ids, from the samples in `folder`, whose
+ * libraries `bricks` names. Throws when its file is another dagboard's, or names a brick that isn't
+ * the library's.
  */
-export function readDagboard(sample: Pick<Sample, 'id'>, folder = LIBRARY_FOLDER): DagboardJson {
+export function readDagboard(sample: Pick<Sample, 'id'>, folder = LIBRARY_FOLDER, bricks: BrickIds = SAMPLE_BRICKS): DagboardJson {
   const path = dagboardFile(sample, folder);
-  const { title, dagboard, unresolved } = readDgb(readFileSync(path), SAMPLE_BRICKS);
+  const { title, dagboard, unresolved } = readDgb(readFileSync(path), bricks);
   if (title !== sample.id) {
     throw new Error(`${path} holds the dagboard ${JSON.stringify(title)}, not ${JSON.stringify(sample.id)}`);
   }

@@ -18,24 +18,32 @@
 // An entry of a published release names its tag, `ref`, and the SHA-256 of the release's source
 // archive, `source.zip`, which the libraries' repo's release script publishes with each release:
 // its libraries' folders and its samples, in the repo's layout. Before the config is made, the
-// build fetches each such archive from GitHub's release, checks it against the entry's SHA-256 and
-// keeps it in a cache, by that SHA-256, so a build fetches it once (fetchDefaultSources). While the
-// repos are private, DEFAULT_SOURCES_TOKEN, a token that may read them, fetches it through GitHub's
-// API; without one, the release's public download URL does. The build then serves the release's
+// build fetches each such archive from the release's public download URL, checks it against the
+// entry's SHA-256 and keeps it in a cache, by that SHA-256, so a build fetches it once
+// (fetchDefaultSources, in @microquant/pyodide-host/library). The build then serves the release's
 // files as it serves a tree's, with the libraries' files added, so the archive the app pins is the
 // build's, at the release's tag. Archives at an https URL are refused: the app serves its own.
+//
+// The samples' default source, the one whose files hold the samples' index, is also where the
+// app's pages take the samples from: the welcome's row, the home's chips, the site's gallery and
+// /samples/<file> (vite/samples.ts, defaultSamples). The pin moves only with the app's releases, so
+// the build reads the same samples a workspace's default source lists, and packs them with the
+// snapshots and pictures only the app has, which the pages read from the app's own files, offline
+// and before the monoserver has started.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPyproject } from '@microquant/contracts/repo-layout';
+import { DAGBOARDS_FOLDER, readPyproject, SAMPLES_INDEX } from '@microquant/contracts/repo-layout';
 import {
   archiveName, libraryTagVersion, parseDefaultSources, type DefaultSourceEntry, type DefaultSourcePin, type DefaultSourcesFetch, type DefaultSourcesFile,
 } from '@microquant/contracts/sources';
-import { libraryFolders, LIBRARY_RELEASE, plannedRLibraries, projectValue, releasedLibraries } from '@microquant/pyodide-host/library';
+import { parseSampleIndex, type Sample } from '@microquant/samples';
+import {
+  cachedArchive, DEFAULT_SOURCES_CACHE, libraryFolders, LIBRARY_RELEASE, plannedRLibraries, projectValue, releasedLibraries, treeSource,
+} from '@microquant/pyodide-host/library';
 import { unzipSync, zipSync, type Zippable } from 'fflate';
 import type { Plugin, ResolvedConfig } from 'vite';
-import { REPO_ROOT } from './no-enterprise-modules.ts';
 import { PYODIDE_ASSETS } from './pyodide-assets.ts';
 
 /** The app's default-sources.json. */
@@ -143,7 +151,7 @@ export interface HeldLibraries {
 
 export function treeLibraries(root: string, tree: readonly string[]): HeldLibraries {
   const folders = tree.map((folder) => join(root, folder));
-  const source = { ...LIBRARY_RELEASE, root };
+  const source = treeSource(root);
   const python = releasedLibraries(source).filter(({ source: folder }) => isUnder(folder, folders));
   // In the order of their folders, as plannedRLibraries() reads them
   const rFolders = libraryFolders(root, 'r');
@@ -155,95 +163,13 @@ export function treeLibraries(root: string, tree: readonly string[]): HeldLibrar
   return { libraries: [...python.map(({ name }) => name), ...r].sort(), version, ref: `library/${libraryTagVersion(version)}` };
 }
 
-/** Where a fetched release's archive is kept, by its SHA-256, so the build fetches each once. */
-export const DEFAULT_SOURCES_CACHE = join(REPO_ROOT, 'node_modules', '.cache', 'default-sources');
-
-/** The asset of a libraries' repo's release that holds its source archive, which its release script writes. */
-export const SOURCE_ARCHIVE = 'source.zip';
-
-/** The token that reads the libraries' repos' releases while they're private. */
-export const TOKEN_VARIABLE = 'DEFAULT_SOURCES_TOKEN';
+// The fetch and its cache are the Pyodide host's, whose builds fetch the pinned releases too
+export { DEFAULT_SOURCES_CACHE, fetchDefaultSources, SOURCE_ARCHIVE } from '@microquant/pyodide-host/library';
 
 /** A default source of a published release. */
 type ReleaseEntry = Extract<DefaultSourceEntry, { ref: string }>;
 
 const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
-
-/** Where `entry`'s archive is kept once it's fetched. */
-const cachedArchive = (entry: ReleaseEntry, cache: string): string => join(cache, `${entry.sha256}.zip`);
-
-/** The GitHub owner and repo of `entry`'s repo, which only github.com's releases are fetched from. */
-function githubRepo(entry: ReleaseEntry): { owner: string; repo: string } {
-  const [host, owner, repo] = entry.repo.split('/');
-  if (host !== 'github.com' || owner === undefined || repo === undefined) {
-    throw new Error(`The default source ${entry.name} is at ${entry.repo}: the build fetches only GitHub's releases`);
-  }
-  return { owner, repo };
-}
-
-/** What fetchDefaultSources reads with. */
-export interface FetchDefaultSourcesOptions {
-  /** The default sources' file. Default: the app's default-sources.json. */
-  file?: string;
-  /** Where the fetched archives are kept. Default: DEFAULT_SOURCES_CACHE. */
-  cache?: string;
-  /** The environment, whose DEFAULT_SOURCES_TOKEN, where it's set, fetches through GitHub's API. Default: the process's. */
-  env?: Readonly<Record<string, string | undefined>>;
-  fetch?: typeof globalThis.fetch;
-}
-
-/** The bytes of `url`'s response, or an Error that says what the release is and why it failed. */
-async function download(fetch: typeof globalThis.fetch, url: string, headers: Record<string, string>, what: string): Promise<Response> {
-  const response = await fetch(url, { headers });
-  if (!response.ok) {
-    const hint = response.status === 404 || response.status === 401 || response.status === 403
-      ? `: is it published, with ${SOURCE_ARCHIVE}, and${headers.Authorization === undefined ? ` while the repo is private, is ${TOKEN_VARIABLE} set to a token that may read it` : ` may ${TOKEN_VARIABLE} read the repo`}?`
-      : '';
-    throw new Error(`Could not fetch ${what}: ${response.status} ${response.statusText}`.trimEnd() + hint);
-  }
-  return response;
-}
-
-/**
- * Fetches the source archive of each default source of `file` that names a published release, and
- * keeps it in `cache`, by its SHA-256, once it's checked against the entry's. One already there is
- * fetched again only if its bytes changed. With a token, it reads the release's assets through
- * GitHub's API, which a private repo needs; without one, from the release's public download URL.
- * Rejects when an archive can't be fetched or isn't the one pinned.
- */
-export async function fetchDefaultSources({ file = DEFAULT_SOURCES_FILE, cache = DEFAULT_SOURCES_CACHE, env = process.env, fetch = globalThis.fetch }: FetchDefaultSourcesOptions = {}): Promise<void> {
-  const token = env[TOKEN_VARIABLE]?.trim() || undefined;
-  for (const entry of readDefaultSources(file).sources) {
-    if ('tree' in entry) continue;
-    const path = cachedArchive(entry, cache);
-    if (existsSync(path) && sha256Of(readFileSync(path)) === entry.sha256) continue;
-    const { owner, repo } = githubRepo(entry);
-    const what = `${SOURCE_ARCHIVE} of ${entry.repo}'s release ${entry.ref}, the default source ${entry.name}`;
-    let response: Response;
-    if (token === undefined) {
-      response = await download(fetch, `https://github.com/${owner}/${repo}/releases/download/${entry.ref.split('/').map(encodeURIComponent).join('/')}/${SOURCE_ARCHIVE}`, {}, what);
-    } else {
-      const api = { Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28' };
-      const release = await download(fetch, `https://api.github.com/repos/${owner}/${repo}/releases/tags/${encodeURIComponent(entry.ref)}`, { ...api, Accept: 'application/vnd.github+json' }, what);
-      const asset = ((await release.json()) as { assets?: { name: string; url: string }[] }).assets?.find(({ name }) => name === SOURCE_ARCHIVE);
-      if (asset === undefined) {
-        throw new Error(`${entry.repo}'s release ${entry.ref} has no ${SOURCE_ARCHIVE}, the default source ${entry.name}'s archive`);
-      }
-      // GitHub answers with a redirect to the asset's storage, which the fetch follows without the token
-      response = await download(fetch, asset.url, { ...api, Accept: 'application/octet-stream' }, what);
-    }
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    const digest = sha256Of(bytes);
-    if (digest !== entry.sha256) {
-      throw new Error(`The ${what} isn't the one default-sources.json pins: its SHA-256 is ${digest}, not ${entry.sha256}`);
-    }
-    mkdirSync(cache, { recursive: true });
-    // Written beside and moved, so a build stopped midway leaves no part of it
-    const part = `${path}.${process.pid}.part`;
-    writeFileSync(part, bytes);
-    renameSync(part, path);
-  }
-}
 
 // A library's marker at the top of a release's archive, or in its language's folder, where the
 // repo's release script finds its libraries
@@ -263,7 +189,7 @@ const descriptionField = (text: string, field: string): string | undefined => ne
 export function releaseArchive(entry: ReleaseEntry, cache = DEFAULT_SOURCES_CACHE): { files: Map<string, Uint8Array>; held: HeldLibraries } {
   const path = cachedArchive(entry, cache);
   if (!existsSync(path)) {
-    throw new Error(`The default source ${entry.name}'s archive, of ${entry.repo}'s release ${entry.ref}, isn't fetched: the build fetches it first (fetchDefaultSources)`);
+    throw new Error(`The default source ${entry.name}'s archive, of ${entry.repo}'s release ${entry.ref}, isn't fetched: the build fetches it first (fetchDefaultSources, npm run fetch:libraries)`);
   }
   const bytes = readFileSync(path);
   if (sha256Of(bytes) !== entry.sha256) {
@@ -296,7 +222,7 @@ export function defaultSourcesLibraries(file = DEFAULT_SOURCES_FILE, root = LIBR
     .flatMap((entry) => ('tree' in entry ? treeLibraries(root, entry.tree) : releaseArchive(entry, cache).held).libraries).sort();
 }
 
-/** Where buildDefaultSources reads from. */
+/** Where buildDefaultSources and defaultSamples read from. */
 interface DefaultSourcesInputs {
   /** The default sources' file. Default: the app's default-sources.json. */
   file?: string;
@@ -376,4 +302,53 @@ export function defaultSources(built: DefaultSourcesBuild): Plugin {
       }
     },
   };
+}
+
+/** The samples of the samples' default source, which the app's pages show with the default sources on. */
+export interface DefaultSamples {
+  /** The source's name. */
+  name: string;
+  /** Its samples, as its index lists them, checked. */
+  samples: Sample[];
+  /** A folder that holds its dagboards/, with their index, as the libraries' root lays them out. */
+  folder: string;
+  /** The libraries the default sources hold, by name, whose bricks the samples' dagboards name. */
+  libraries: string[];
+}
+
+/**
+ * The samples of the first default source of `file` whose files hold the samples' index,
+ * dagboards/index.json: a tree's, from its folders in `root`, the libraries' root, or a release's,
+ * from its archive in `cache`, whose dagboards/ it writes beside the archive, in a folder named by
+ * its SHA-256, once. Throws when no default source holds the samples, since the app's pages show
+ * them, or their index isn't one the pages can show.
+ */
+export function defaultSamples({ file = DEFAULT_SOURCES_FILE, root = LIBRARY_RELEASE.root, cache = DEFAULT_SOURCES_CACHE }: Omit<DefaultSourcesInputs, 'assets'> = {}): DefaultSamples {
+  const libraries = defaultSourcesLibraries(file, root, cache);
+  for (const entry of readDefaultSources(file).sources) {
+    let folder: string;
+    if ('tree' in entry) {
+      if (!entry.tree.some((held) => SAMPLES_INDEX.startsWith(`${held}/`)) || !existsSync(join(root, SAMPLES_INDEX))) continue;
+      folder = root;
+    } else {
+      const { files } = releaseArchive(entry, cache);
+      if (!files.has(SAMPLES_INDEX)) continue;
+      folder = join(cache, entry.sha256);
+      if (!existsSync(join(folder, SAMPLES_INDEX))) {
+        // Written beside and moved, so a build stopped midway leaves no part of it
+        const part = `${folder}.${process.pid}.part`;
+        rmSync(part, { recursive: true, force: true });
+        for (const [path, bytes] of files) {
+          if (!path.startsWith(`${DAGBOARDS_FOLDER}/`)) continue;
+          mkdirSync(dirname(join(part, path)), { recursive: true });
+          writeFileSync(join(part, path), bytes);
+        }
+        rmSync(folder, { recursive: true, force: true });
+        renameSync(part, folder);
+      }
+    }
+    const index = join(folder, SAMPLES_INDEX);
+    return { name: entry.name, samples: parseSampleIndex(JSON.parse(readFileSync(index, 'utf8')), `${SAMPLES_INDEX} of the default source ${entry.name}`), folder, libraries };
+  }
+  throw new Error(`No default source of ${file} holds the samples' ${SAMPLES_INDEX}, which the app's pages show`);
 }

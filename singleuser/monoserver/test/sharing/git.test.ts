@@ -14,10 +14,10 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { JsonObject } from '@bufbuild/protobuf';
 import { defaultLibraryBrickIds, readDgb } from '@microquant/contracts/dgb';
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
+import { releasedSamples } from '@microquant/pyodide-host/library';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { diskFolder } from './disk-folder.ts';
 import { changes, commitAll, git, tryGit } from './git.ts';
@@ -270,7 +270,7 @@ describe('a dagboard file, .dgb, in a shared git repo', () => {
   const TITLE = 'Prices and indicators';
   const PATH = `dagboards/${TITLE}.dgb`;
   // The default library's sample, with the app's ids for the library's bricks it names
-  const SAMPLE = fileURLToPath(new URL(`../../../../userlibs/${PATH}`, import.meta.url));
+  const SAMPLE = join(releasedSamples(), PATH);
 
   // An input's default value on a node of the dagboard, as the node's inputs panel sets it
   function withInput(dagboard: JsonObject, node: number, input: string, int: number): JsonObject {

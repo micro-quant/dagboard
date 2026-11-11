@@ -2,7 +2,7 @@
 // the app's release holds and which link the app on their own origin. Each page in
 // src/ has its <title>, its description and one <main>. The plugin gives every page the shared head
 // (the stylesheet and the favicons), header (the logo, NAV's links and Open the app) and footer (the legal pages and Your data, and the community's Discord),
-// fills the gallery from @microquant/samples' index, the docs' menu from
+// fills the gallery from @microquant/samples' index, or the samples it's given, the docs' menu from
 // DOCS, each docs page from the app's file of it and each legal page's Termly
 // document from LEGAL, and puts the app at / for %APP_URL%, its host for %APP_HOST%, and the
 // address for privacy requests for %PRIVACY_EMAIL%. When the build counts page views,

@@ -231,11 +231,20 @@ export const useSaveDashboard = ({
         ).queryKey
       ) ?? []
     ).flatMap((d) => d.tags);
+    // Whether the dialog has saved the dagboard, whose changes may take the control that opened it
+    let hasSaved = false;
     modals.open({
       title: copy ? t('Duplicate dagboard') : t('Save dagboard'),
       size: 'lg',
       modalId: SAVE_DASHBOARD_MODAL_ID,
       closeOnClickOutside: false,
+      // The focus falls to the page only as the dialog goes, once its closing transition has ended,
+      // which on a busy page can be more than a second after the save. The toolbar's check, which
+      // gives a fallen focus to Edit for a second, starts then, so it can't end before the focus
+      // falls.
+      onExitTransitionEnd: () => {
+        if (hasSaved) keepFocus(keepFocusInToolbar);
+      },
       children: (
         <SaveDashboardForm
           dashboardId={dashboardId}
@@ -273,8 +282,8 @@ export const useSaveDashboard = ({
             // bricks still running, and a change made meanwhile wouldn't be in it
             return save(saved, replace).then(
               () => {
+                hasSaved = true;
                 modals.closeAll();
-                keepFocus(keepFocusInToolbar);
               },
               (error) => {
                 modals.closeAll();

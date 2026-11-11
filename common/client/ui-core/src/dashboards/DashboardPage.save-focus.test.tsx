@@ -57,6 +57,52 @@ async function press(element: HTMLElement) {
   await click(element);
 }
 
+// A busy page, whose animation frames come late: a dialog, which closes over two frames and then
+// its transition, goes more than a second after it's closed. The page's teardown puts the frames
+// back.
+function lateFrames() {
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) =>
+    window.setTimeout(() => frame(performance.now()), 600)
+  );
+  vi.stubGlobal('cancelAnimationFrame', (id: number) =>
+    window.clearTimeout(id)
+  );
+}
+
+// Saves an unsaved change from the keyboard, with the Save dialog's Save, in a store that saves
+// it, and waits until the dialog has gone. `busy`: the page's frames come late as it saves.
+async function saveInDialog({ busy = false } = {}) {
+  const get = vi.fn().mockResolvedValue({ dagboard: STORED, version: 'v1' });
+  const put = vi.fn().mockResolvedValue({ version: 'v2' });
+  const { calls } = await openPage({ dagboardRepository: { get, put } });
+  ended.set(calls, 1);
+  await change();
+
+  await press(
+    unsaved()!.querySelector<HTMLElement>(
+      "[data-tour='save-dashboard-button']"
+    )!
+  );
+  await waitForPage(() =>
+    expect(tour('save-dashboard-form-save-button')).not.toBeNull()
+  );
+  if (busy) {
+    lateFrames();
+  }
+  await press(tour('save-dashboard-form-save-button')!);
+  // The save waits for the runs, and the dialog stays open until it ends
+  await waitForPage(() => {
+    endRuns(calls);
+    expect(put).toHaveBeenCalled();
+  });
+  // Then the dialog goes, once its closing transition has ended
+  await waitForPage(() => {
+    endRuns(calls);
+    expect(modal()).toBeNull();
+  });
+  expect(put).toHaveBeenCalledOnce();
+}
+
 describe("the focus as the dagboard's changes are saved or discarded", () => {
   afterEach(() => {
     act(() => useLayoutStore.getState().setDashboardEditMode(undefined));
@@ -75,28 +121,15 @@ describe("the focus as the dagboard's changes are saved or discarded", () => {
   });
 
   it("moves to Edit once the Save dialog's Save has saved them", async () => {
-    // A store that saves it
-    const get = vi.fn().mockResolvedValue({ dagboard: STORED, version: 'v1' });
-    const put = vi.fn().mockResolvedValue({ version: 'v2' });
-    const { calls } = await openPage({ dagboardRepository: { get, put } });
-    ended.set(calls, 1);
-    await change();
-
-    await press(
-      unsaved()!.querySelector<HTMLElement>(
-        "[data-tour='save-dashboard-button']"
-      )!
-    );
+    await saveInDialog();
+    await waitForPage(() => expect(isDirty()).toBe(false));
     await waitForPage(() =>
-      expect(tour('save-dashboard-form-save-button')).not.toBeNull()
+      expect(document.activeElement).toBe(button('Edit'))
     );
-    await press(tour('save-dashboard-form-save-button')!);
-    // The dialog stays open until the save, which waits for the runs, ends
-    await waitForPage(() => {
-      endRuns(calls);
-      expect(modal()).toBeNull();
-    });
-    expect(put).toHaveBeenCalledOnce();
+  });
+
+  it('moves to Edit once the Save dialog has gone, though it goes more than a second after the save', async () => {
+    await saveInDialog({ busy: true });
     await waitForPage(() => expect(isDirty()).toBe(false));
     await waitForPage(() =>
       expect(document.activeElement).toBe(button('Edit'))

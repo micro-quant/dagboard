@@ -3,14 +3,19 @@
 // each bundle is small enough and imports into a workspace with its snapshot,
 // every node a snapshot has is in its dagboard's DAG, each has a small picture of its first
 // chart, and no id has a slash, which its dagboard's URL would take as a folder.
+// Each round-trips in the app's own brick ids, and its id is a name the app saves a dagboard under.
 // The answers recorded from web APIs are a sample's own, and any site may read them.
+// Another copy of the library's samples, such as the app's default source of them, packs from
+// its own index and dagboards, once its index is checked, with the snapshots recorded here.
 
 import 'fake-indexeddb/auto';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { IDBFactory } from 'fake-indexeddb';
-import { fromJson, type JsonValue } from '@bufbuild/protobuf';
-import { IMPORT_BUNDLE } from '@microquant/contracts/bundles';
+import { equals, fromJson, type JsonValue } from '@bufbuild/protobuf';
+import { dagboardNameProblem, IMPORT_BUNDLE } from '@microquant/contracts/bundles';
+import { readDgb, singleUserBrickIds, writeDgb } from '@microquant/contracts/dgb';
 import { dgbPath } from '@microquant/contracts/repo-layout';
 import { DagResultsSchema } from '@microquant/contracts/shared/dag';
 import { DagboardSchema } from '@microquant/contracts/shared/dagboard';
@@ -18,14 +23,17 @@ import { readBundle } from '@microquant/monoserver/bundles';
 import { readAnswers, RECORDING_ORIGIN } from '@microquant/monoserver/recorded-http';
 import { createRouter } from '@microquant/monoserver/router';
 import { ObjectStore } from '@microquant/monoserver/store';
+import { releasedLibraries, releasedRLibraries } from '@microquant/pyodide-host/library';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CATEGORIES, mixedSamples, SAMPLE_TAG, SAMPLES, sampleSections, type SampleCategory } from '../src/index.ts';
+import { CATEGORIES, mixedSamples, parseSampleIndex, SAMPLE_TAG, SAMPLES, sampleSections, type SampleCategory } from '../src/index.ts';
 import {
   answersFolder, bundleName, dagboardFile, dagboardText, FOLDER, LIBRARY_FOLDER, packFolder, packIndex, packSample, previewName, readDagboard, readJson,
-  samplePreview, snapshotFile,
+  sampleBricks, samplePreview, snapshotFile,
 } from '../src/pack.ts';
 
 const KIB = 1024;
+// The app's ids for the bricks of the default library's libraries, Python's and R's
+const APP_BRICKS = singleUserBrickIds([...releasedLibraries(), ...releasedRLibraries()].map(({ name }) => name));
 const files = (base: string, folder: string) => readdirSync(join(base, folder)).sort();
 const context = { metadata: {}, signal: new AbortController().signal };
 
@@ -106,6 +114,20 @@ describe('the samples', () => {
         expect(sample.id).not.toContain('/');
       });
 
+      it('has an id that the app takes as the name of a dagboard it saves', () => {
+        expect(dagboardNameProblem(sample.id)).toBeUndefined();
+      });
+
+      it("round-trips byte for byte in the app's own brick ids, with nothing lost", () => {
+        const file = { title: sample.id, tags: [SAMPLE_TAG], dagboard: readDagboard(sample) };
+        const text = writeDgb(file, APP_BRICKS);
+        const read = readDgb(text, APP_BRICKS);
+        expect(writeDgb(read, APP_BRICKS)).toBe(text);
+        expect(equals(DagboardSchema, fromJson(DagboardSchema, read.dagboard as JsonValue), fromJson(DagboardSchema, file.dagboard as JsonValue))).toBe(true);
+        expect(read.unresolved).toEqual([]);
+        expect(read.title).toBe(sample.id);
+      });
+
       it("has a .dgb file as the app writes it, which names the library's bricks by their module path from its root", () => {
         const text = readFileSync(dagboardFile(sample), 'utf8');
         expect(dagboardText(sample, readDagboard(sample))).toBe(text);
@@ -161,4 +183,37 @@ describe('the samples', () => {
       });
     });
   }
+});
+
+describe("another copy of the library's samples", () => {
+  const index = () => readJson(join(LIBRARY_FOLDER, 'dagboards', 'index.json'));
+
+  it('has its index checked: the library\'s gives its samples, and one the pages can\'t show is refused, naming the sample', () => {
+    expect(parseSampleIndex(index(), 'the index')).toEqual(SAMPLES);
+    const [first, second] = SAMPLES as [typeof SAMPLES[0], typeof SAMPLES[0]];
+    expect(() => parseSampleIndex({}, 'the index')).toThrow('the index lists no samples: it has no "samples" array');
+    expect(() => parseSampleIndex({ samples: [{ ...first, category: 'Astrology', tags: 'sample' }] }, 'the index'))
+      .toThrow(`The sample 1, "${first.id}", of the index has a missing or wrong tags, category`);
+    expect(() => parseSampleIndex({ samples: [first, 'x'] }, 'the index')).toThrow('The sample 2 of the index has a missing or wrong id, file, line, tags, credit, licence, category');
+    expect(() => parseSampleIndex({ samples: [first, { ...second, file: first.file }] }, 'the index')).toThrow(`the index lists the sample "${second.id}", or its file ${first.file}, twice`);
+  });
+
+  it('packs from its own index and dagboards, with the snapshots recorded here, and refuses a sample that has none', () => {
+    const folder = mkdtempSync(join(tmpdir(), 'samples-copy-'));
+    try {
+      const listed = SAMPLES.slice(0, 2).reverse();
+      mkdirSync(join(folder, 'dagboards'));
+      for (const sample of listed) copyFileSync(dagboardFile(sample), dagboardFile(sample, folder));
+      const bricks = sampleBricks(['brickutils', 'examples', 'rexamples']);
+      const packed = packFolder('test', listed, folder, bricks);
+      expect(packed.get('index.json')).toEqual(packIndex(listed));
+      expect([...packed.keys()].sort()).toEqual(['index.json', ...listed.flatMap((sample) => [bundleName(sample), previewName(sample)])].sort());
+      expect(packed.get(bundleName(listed[0]!))).toEqual(packSample(listed[0]!, 'test'));
+
+      const unrecorded = { ...listed[0]!, id: 'Unrecorded', file: 'unrecorded' };
+      expect(() => packFolder('test', [...listed, unrecorded], folder, bricks)).toThrow(/The samples "Unrecorded" have no snapshot in .*snapshots: record them/);
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
+  });
 });

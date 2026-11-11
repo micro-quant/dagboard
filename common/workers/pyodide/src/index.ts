@@ -4,4 +4,4 @@ export {
   ANALYTICS_PACKAGES, BRIDGE_CORE_PACKAGES, LIBRARY_PACKAGES, lockFile, missingFiles, PACKAGE_DIR, PYODIDE_VERSION, type Sdist,
   SDISTS, sha256, withDependencies,
 } from './packages.ts';
-export { parseRequirement, projectDependencies } from './pyproject.ts';
+export { parseRequirement, projectDependencies, pyodideDependencies } from './pyproject.ts';

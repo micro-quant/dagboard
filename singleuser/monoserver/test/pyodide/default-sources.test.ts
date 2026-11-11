@@ -8,26 +8,29 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { IDBFactory } from 'fake-indexeddb';
 import type { JsonObject } from '@bufbuild/protobuf';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
 import type { DefaultSourcePin, ListSourcesResponse } from '@microquant/contracts/sources';
 import { ComputeTmpFnRequestSchema } from '@microquant/contracts/shared/faasd';
+import { releasedLibraries, releasedSamples, rLibraryFolder } from '@microquant/pyodide-host/library';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { zip } from '../../src/bundles/files.ts';
 import { ASSETS, pyodideMonoserver, type PyodideMonoserver } from '../../src/node/pyodide-monoserver.ts';
 import { ObjectStore } from '../../src/store/index.ts';
 
-const USERLIBS = fileURLToPath(new URL('../../../../userlibs/', import.meta.url));
+// The default library's samples, and the folder of its Python library examples
+const SAMPLES = releasedSamples();
+const EXAMPLES = releasedLibraries().find(({ name }) => name === 'examples')!.source;
 // A sample whose bricks need no network: its prices are a random walk of the symbol and the day
 const SAMPLE = 'Prices and indicators';
 
-// The files under a folder of the libraries' root, by their paths from it, without tools' files
-function filesOf(folder: string): [string, Uint8Array][] {
-  return readdirSync(`${USERLIBS}${folder}`).sort().filter((name) => !name.startsWith('.') && name !== '__pycache__').flatMap((name) => {
-    const path = `${folder}/${name}`;
-    return statSync(`${USERLIBS}${path}`).isDirectory() ? filesOf(path) : [[path, readFileSync(`${USERLIBS}${path}`)] as [string, Uint8Array]];
+// The files under a folder, by their paths from it, under `to`, without tools' files
+function filesOf(folder: string, to: string): [string, Uint8Array][] {
+  return readdirSync(folder).sort().filter((name) => !name.startsWith('.') && name !== '__pycache__').flatMap((name) => {
+    const path = join(folder, name);
+    return statSync(path).isDirectory() ? filesOf(path, `${to}/${name}`) : [[`${to}/${name}`, readFileSync(path)] as [string, Uint8Array]];
   });
 }
 
@@ -35,10 +38,10 @@ function filesOf(folder: string): [string, Uint8Array][] {
 // rexamples' folder, at their paths in the libraries' folders, and the libraries' files, from the
 // assets, which the test builds first
 const ARCHIVE = zip(new Map([
-  ...readdirSync(`${USERLIBS}dagboards`).map((name) => [`dagboards/${name}`, readFileSync(`${USERLIBS}dagboards/${name}`)] as const),
-  ['examples/py/pyproject.toml', readFileSync(`${USERLIBS}examples/py/pyproject.toml`)],
-  ...filesOf('examples/py/examples'),
-  ...filesOf('examples/r'),
+  ...readdirSync(join(SAMPLES, 'dagboards')).map((name) => [`dagboards/${name}`, readFileSync(join(SAMPLES, 'dagboards', name))] as const),
+  ['examples/py/pyproject.toml', readFileSync(join(EXAMPLES, 'pyproject.toml'))],
+  ...filesOf(join(EXAMPLES, 'examples'), 'examples/py/examples'),
+  ...filesOf(rLibraryFolder('rexamples'), 'examples/r'),
   ...['examples', 'rexamples'].map((name) => [`.dagboard/libraries/${name}.json`, readFileSync(`${ASSETS}libraries/${name}.json`)] as const),
 ]));
 const PIN: DefaultSourcePin = {

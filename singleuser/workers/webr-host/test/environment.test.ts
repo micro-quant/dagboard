@@ -2,15 +2,14 @@
 // library declares, which refuses a declaration off both by name, and the packages a library's
 // bricks may load, with those R loads with them.
 
-import { join } from 'node:path';
+import { rLibraryFolder } from '@microquant/pyodide-host/library';
 import { readRLibrary } from '@microquant/r-bridge/read-library';
 import { describe, expect, it } from 'vitest';
 import { rEnvironment } from '../build/plan.ts';
 import { isREnvironment, loadablePackages, R_ALLOWED, R_BASE, undeclarable } from '../src/environment.ts';
 
-const USERLIBS = join(import.meta.dirname, '..', '..', '..', '..', 'userlibs');
-// The R library rexamples, in the examples library's r/
-const REXAMPLES = join(USERLIBS, 'examples', 'r');
+// The R library rexamples, in the default library's release
+const REXAMPLES = rLibraryFolder('rexamples');
 
 describe('the managed R environment', () => {
   it("has R's base packages and the bridge's in its base, and R's recommended ones on its allow-list", () => {

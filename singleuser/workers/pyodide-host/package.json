@@ -8,6 +8,7 @@
     "./assets": "./src/assets.ts",
     "./cdn": "./build/cdn.ts",
     "./environment": "./src/environment.ts",
+    "./fetch-libraries": "./build/fetch-libraries.ts",
     "./frame": "./src/frame.ts",
     "./frame-document": "./src/frame-document.ts",
     "./library": "./build/library.ts",

@@ -1,16 +1,14 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { Lockfile, LockfilePackage } from 'pyodide';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BRIDGE_CORE_PATH, loadBridgeCore } from '../src/boot.ts';
 import {
   ANALYTICS_PACKAGES, BRIDGE_CORE_PACKAGES, LIBRARY_PACKAGES, lockFile, missingFiles, PYODIDE_VERSION, SDISTS, TEST_PACKAGES, withDependencies,
 } from '../src/packages.ts';
-import { pyodideDependencies } from '../src/pyproject.ts';
 
 const dirs: string[] = [];
 
@@ -90,29 +88,6 @@ describe("Pyodide's release", () => {
       expect(lock.packages[name], name).toBeUndefined();
       expect(sha256, name).toMatch(/^[0-9a-f]{64}$/);
     }
-  });
-});
-
-describe('The brick libraries in userlibs', () => {
-  // Each in userlibs/py/<name> or userlibs/<name>/py, by its name
-  const userlibs = fileURLToPath(new URL('../../../../userlibs/', import.meta.url));
-  const folders = new Map(
-    [
-      ...readdirSync(join(userlibs, 'py')).map((name): [string, string] => [name, join(userlibs, 'py', name)]),
-      ...readdirSync(userlibs).map((name): [string, string] => [name, join(userlibs, name, 'py')]),
-    ].filter(([, folder]) => existsSync(join(folder, 'pyproject.toml'))),
-  );
-  const libraries = [...folders.keys()];
-  const known = new Set([...BRIDGE_CORE_PACKAGES, ...LIBRARY_PACKAGES, ...SDISTS.map((s) => s.name)]);
-
-  it('are there', () => {
-    expect(libraries).toEqual(expect.arrayContaining(['brickutils', 'examples']));
-  });
-
-  it.each(libraries)("%s depends, in Pyodide, only on packages.ts's packages and sdists", (name) => {
-    const dependencies = pyodideDependencies(readFileSync(join(folders.get(name) ?? '', 'pyproject.toml'), 'utf8'));
-    expect(dependencies.length).toBeGreaterThan(0);
-    expect(dependencies.filter((dependency) => !known.has(dependency))).toEqual([]);
   });
 });
 

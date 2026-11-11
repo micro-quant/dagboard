@@ -18,7 +18,8 @@ ROOT = "/work/repo"
 TODAY = datetime.date(2026, 10, 23)
 CONTEXT = {"sha": "0123456789abcdef", "repo": "o/r", "server": "https://github.com",
            "run_url": "https://github.com/o/r/actions/runs/1"}
-BRICKS = ("userlibs/py/brickutils", True)
+# A folder whose Python requirements would ship, as a place the fixtures name
+HOST = ("singleuser/workers/pyodide-host", True)
 # What comes before an issue's number in the report's lines
 ISSUE = "#"
 
@@ -51,8 +52,8 @@ class ClassifyTest(unittest.TestCase):
     def test_places(self):
         cases = {
             "package-lock.json": ("the root workspace (the app and common/)", True),
-            "userlibs/py/brickutils/requirements.txt": BRICKS,
-            "userlibs/examples/py/requirements.txt": ("userlibs/examples/py", True),
+            "singleuser/workers/pyodide-host/requirements.txt": HOST,
+            "common/workers/py/requirements.txt": ("common/workers/py", True),
             "common/contracts/codegen/requirements.txt": ("common/contracts/codegen", False),
             "common/workers/py/tests/analysis/projects/p/requirements.txt":
                 ("common/workers/py/tests/analysis/projects/p", False),
@@ -140,24 +141,24 @@ class OsvTest(unittest.TestCase):
 
 class UpgradesTest(unittest.TestCase):
     def test_one_row_a_package(self):
-        bricks, examples = BRICKS, ("userlibs/examples/py", True)
+        host, bridge = HOST, ("common/workers/py", True)
         found = [
-            vuln_scan.finding("PYSEC-1", [], "PyPI", "lxml", "5.0", "5.1", "unknown", bricks),
-            vuln_scan.finding("PYSEC-2", [], "PyPI", "lxml", "5.0", "5.3", "high", bricks),
-            vuln_scan.finding("PYSEC-3", [], "PyPI", "lxml", "5.0", "", "high", examples),
-            vuln_scan.finding("GHSA-1", [], "npm", "zod", "3.24.1", "3.25.0", "critical", bricks)]
+            vuln_scan.finding("PYSEC-1", [], "PyPI", "lxml", "5.0", "5.1", "unknown", host),
+            vuln_scan.finding("PYSEC-2", [], "PyPI", "lxml", "5.0", "5.3", "high", host),
+            vuln_scan.finding("PYSEC-3", [], "PyPI", "lxml", "5.0", "", "high", bridge),
+            vuln_scan.finding("GHSA-1", [], "npm", "zod", "3.24.1", "3.25.0", "critical", host)]
         items = vuln_scan.upgrades(vuln_scan.group(found))
         self.assertEqual(
             [(i["package"], i["severity"], i["fixed"], i["unfixed"], sorted(i["where"]))
              for i in items],
-            [("zod", "critical", "3.25.0", [], ["userlibs/py/brickutils"]),
+            [("zod", "critical", "3.25.0", [], ["singleuser/workers/pyodide-host"]),
              ("lxml", "high", "5.3", ["PYSEC-3"],
-              ["userlibs/examples/py", "userlibs/py/brickutils"])])
+              ["common/workers/py", "singleuser/workers/pyodide-host"])])
         osv = "https://osv.dev/vulnerability"
         self.assertIn(
             f"| lxml (PyPI) | 5.0 | **high** [PYSEC-2]({osv}/PYSEC-2), "
             f"[PYSEC-3]({osv}/PYSEC-3) · **unknown** [PYSEC-1]({osv}/PYSEC-1) "
-            "| 5.3 (none yet for PYSEC-3) | userlibs/examples/py, userlibs/py/brickutils |",
+            "| 5.3 (none yet for PYSEC-3) | common/workers/py, singleuser/workers/pyodide-host |",
             vuln_scan.upgrade_table(vuln_scan.group(found)))
 
 
@@ -209,10 +210,10 @@ allow:
 
     def test_apply(self):
         zod = vuln_scan.finding("GHSA-aaaa", ["CVE-9"], "npm", "zod", "3.24.1", "3.25.0", "high",
-                                BRICKS)
+                                HOST)
         other = vuln_scan.finding("CVE-9", ["GHSA-aaaa"], "npm", "zod-other", "1.0", "1.1",
-                                  "high", BRICKS)
-        old = vuln_scan.finding("CVE-2", [], "PyPI", "lxml", "1.0", "1.1", "critical", BRICKS)
+                                  "high", HOST)
+        old = vuln_scan.finding("CVE-2", [], "PyPI", "lxml", "1.0", "1.1", "critical", HOST)
         entries = vuln_scan.read_allowlist(self.TEXT)
         active, expired, _ = vuln_scan.check_allowlist(entries, TODAY)
         vuln_scan.apply_allowlist([zod, other, old], active, expired)
@@ -311,7 +312,7 @@ class MainTest(unittest.TestCase):
                     osv_package("zod", "3.24.1", "npm", ["GHSA-aaaa"], "8.2", "3.25.0")],
                 "common/contracts/codegen/requirements.txt": [
                     osv_package("grpcio", "1.0.0", "PyPI", ["GHSA-dddd"], "9.0", "1.2.1")],
-                "userlibs/py/brickutils/requirements.txt": [
+                "singleuser/workers/pyodide-host/requirements.txt": [
                     osv_package("lxml", "5.0", "PyPI", ["GHSA-eeee"], "5.0", "5.1")],
             })))
             (path / "allow.yml").write_text("allow: []\n")

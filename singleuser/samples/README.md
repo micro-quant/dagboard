@@ -45,5 +45,7 @@ A new sample needs its entry in the library's `index.json`, its `.dgb` file ther
 ## In the app
 
 The app's Vite plugin (`singleuser/client/app/vite/samples.ts`) serves `samples/index.json`, `samples/<file>.zip` and `samples/<file>.svg` under the app's base in dev, and writes them to `samples/` in the build, with the app's version as each bundle's build.
+With the app's default sources on, it packs the samples of the samples' default source instead: its index and dagboards, which `packFolder()` takes with the folder that holds them and the libraries their bricks are of, with the snapshots here, and it fails on a sample that has none.
+`parseSampleIndex()` checks such an index.
 A build with the Pyodide host's assets fails when a sample names a library brick that their libraries don't describe, so no release ships a sample that can't compute.
 The app's gallery and home show the index's cards, with the pictures, and `/samples/<file>` imports a sample's bundle and opens it ([the app](../client/app/README.md#samples)).

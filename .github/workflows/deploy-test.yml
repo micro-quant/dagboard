@@ -32,13 +32,6 @@ on:
       - singleuser/client/**
       - singleuser/samples/**
       - singleuser/site/**
-      - userlibs/py/**
-      - userlibs/r/**
-      - userlibs/*/py/**
-      - userlibs/*/r/**
-      - userlibs/dagboards/**
-      - userlibs/answers/**
-      - userlibs/release/release.py
       - package.json
       - package-lock.json
       - singleuser/dev/deploy/**
@@ -137,7 +130,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: singleuser/workers/pyodide-host/.build
-          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('userlibs/py/*/requirements.txt', 'userlibs/*/py/requirements.txt', 'common/workers/py/pyproject.toml') }}
+          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
           restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
       # apt can fail or stall on the runner, so Playwright's install tries three times, each within
       # 5 minutes
@@ -160,10 +153,6 @@ jobs:
           done
           exit 1
       - id: build
-        env:
-          # Reads the releases default-sources.json pins, with APP_DEFAULT_SOURCES=on, while the
-          # libraries' repos are private
-          DEFAULT_SOURCES_TOKEN: ${{ secrets.DEFAULT_SOURCES_TOKEN }}
         run: |
           npm run fetch --workspace @microquant/bridge-core-pyodide
           npm run build:release --workspace @microquant/app

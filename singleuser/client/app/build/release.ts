@@ -40,7 +40,8 @@
 // their hashes in their names, and are no install files: release.json lists them as background
 // files, or as lazy ones where default-sources.json fetches them on first use. The libraries those
 // sources hold then run from the archives, so their wheels and their files in the assets'
-// libraries/ are lazy, out of the install set and the background (fromArchives).
+// libraries/ are lazy, out of the install set and the background (fromArchives). The app's
+// samples/ and the site's gallery then hold the samples' default source's samples.
 //
 // Its parts are in release/ beside it: app.ts, the app's folder, the default build name and the
 // commands the build runs; folders.ts, the runtimes' folders pyodide/<h>/ and webr/<h>/ and the
@@ -64,7 +65,7 @@ import { siteConfig } from '../../../site/vite.config.ts';
 import { isSitePath } from '../../../site/vite/pages.ts';
 import { appConfig } from '../vite.config.ts';
 import { failOnHits, nameCount, scanFolder, scanTerms, variableCount } from '../vite/artifact-scan.ts';
-import { defaultSourcesLibraries, defaultSourcesOn, fetchDefaultSources, readDefaultSources } from '../vite/default-sources.ts';
+import { defaultSamples, defaultSourcesLibraries, defaultSourcesOn, fetchDefaultSources, readDefaultSources } from '../vite/default-sources.ts';
 import { PYODIDE_ASSETS, PYODIDE_PATH } from '../vite/pyodide-assets.ts';
 import { WEBR_ASSETS } from '../vite/webr-assets.ts';
 import { MANIFEST as WEBR_MANIFEST } from '@microquant/webr-host/plan';
@@ -185,10 +186,9 @@ export async function buildRelease({
     const served = made ?? assets;
     const pinned = pyodide === undefined ? undefined : pinnedFiles(pyodide, external);
     const path = await pyodidePath(served);
-    // The releases the default sources pin, whose archives the libraries' list and the config read
-    if (defaultSources) {
-      await fetchDefaultSources();
-    }
+    // The releases default-sources.json pins, whose archives the libraries, the libraries' list
+    // and the config read: nothing is fetched for an entry built from the tree
+    await fetchDefaultSources();
     // The files of the libraries the default sources hold, which their archives stand in for
     const archived = fromArchives(served, defaultSources ? defaultSourcesLibraries() : []);
     const pyodideInstallFile = pyodideInstall(served);
@@ -226,7 +226,8 @@ export async function buildRelease({
     });
     await viteBuild(mergeConfig(mergeConfig(app, config), vite));
     if (site) {
-      await viteBuild({ ...siteConfig({ outDir: out }), configFile: false, logLevel: 'warn' });
+      // Its gallery shows the samples the app's pages show: with the default sources, the samples' default source's
+      await viteBuild({ ...siteConfig({ outDir: out, ...(defaultSources && { samples: defaultSamples().samples }) }), configFile: false, logLevel: 'warn' });
     }
     writeFileSync(join(out, SERVICE_WORKER_FILE), serviceWorkerScript());
     // The earlier releases' folders as they were, but their .br files, which the release writes again

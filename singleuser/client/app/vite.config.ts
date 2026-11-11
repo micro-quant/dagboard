@@ -45,7 +45,7 @@ import { accountSettings, accountSignInPage, type AccountSettings } from './vite
 import { ALIASES } from './vite/aliases.ts';
 import { artifactScan } from './vite/artifact-scan.ts';
 import { brandSplash } from './vite/brand-splash.ts';
-import { buildDefaultSources, defaultSources, defaultSourcesOn, fetchDefaultSources } from './vite/default-sources.ts';
+import { buildDefaultSources, defaultSamples, defaultSources, defaultSourcesOn, fetchDefaultSources } from './vite/default-sources.ts';
 import { docs } from './vite/docs.ts';
 import { driveMode, driveSignInPage, type DriveMode } from './vite/drives.ts';
 import { entryChunks } from './vite/entry-chunks.ts';
@@ -141,8 +141,10 @@ export function appConfig({
 }: AppOptions = {}): UserConfig {
   const pyodidePath = release?.pyodidePath ?? PYODIDE_PATH;
   const webrPath = release?.webrPath ?? WEBR_PATH;
+  // The samples the pages show, with the default sources the samples' default source's
+  const samplesSource = withDefaultSources ? defaultSamples() : undefined;
   // The workers' bundles add their packages to the app's licenses.txt, and webR's assets theirs
-  const thirdParty = licenses({ assets: creditedAssets, ...(webr !== undefined && { webr }) });
+  const thirdParty = licenses({ assets: creditedAssets, ...(webr !== undefined && { webr }), ...(samplesSource && { samples: samplesSource.samples }) });
   // Their archives hold the libraries' files of the Pyodide host's assets the build serves
   const builtSources = withDefaultSources ? buildDefaultSources({ assets: assets ?? PYODIDE_ASSETS }) : undefined;
   return {
@@ -192,7 +194,7 @@ export function appConfig({
       pyodideAssets(assets, { path: pyodidePath }),
       webrAssets(webr, { path: webrPath }),
       thirdParty.app,
-      samples({ build: release?.build ?? version, assets: assets ?? PYODIDE_ASSETS }),
+      samples({ build: release?.build ?? version, assets: assets ?? PYODIDE_ASSETS, ...(samplesSource && { source: samplesSource }) }),
       ...(builtSources ? [defaultSources(builtSources)] : []),
       widgetFrame(),
       pyodideFrame(),
@@ -226,10 +228,10 @@ export function appConfig({
   };
 }
 
-// With the default sources on, the releases they pin are fetched first, whose archives the config reads
+// The releases default-sources.json pins are fetched first, whose archives the libraries and the
+// default sources come from: nothing is fetched for an entry built from the tree, or for an
+// archive already fetched
 export default defineConfig(async () => {
-  if (defaultSourcesOn()) {
-    await fetchDefaultSources();
-  }
+  await fetchDefaultSources();
   return appConfig();
 });

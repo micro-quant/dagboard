@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import {
   READ_ONLY_SOURCE,
   SOURCES_ERROR_DOMAIN,
@@ -35,29 +33,7 @@ function refusal(code: number, message: string, status: number) {
   });
 }
 
-// The default library's samples' index, which a sync of this package on its own doesn't have
-const samplesIndex = fileURLToPath(
-  new URL('../../../../../../../userlibs/dagboards/index.json', import.meta.url)
-);
-const samples: string[] = existsSync(samplesIndex)
-  ? (
-      JSON.parse(readFileSync(samplesIndex, 'utf8')) as {
-        samples: { id: string }[];
-      }
-    ).samples.map((sample) => sample.id)
-  : [];
-
 describe('dagboardNameError', () => {
-  it.skipIf(samples.length === 0)(
-    "takes every sample's name, such as \"Regression with R's glm\"",
-    () => {
-      expect(samples).toContain("Regression with R's glm");
-      expect(
-        samples.filter((name) => dagboardNameError(name) !== null)
-      ).toEqual([]);
-    }
-  );
-
   it.each([
     'Café',
     'Prévisions',
@@ -66,6 +42,9 @@ describe('dagboardNameError', () => {
     'Ελλάδα',
     '東京 2',
     "Growth by child with R's nlme",
+    "Regression with R's glm",
+    'Premier League 2023-24',
+    'CO2 at Mauna Loa',
     'Prices (daily), v2.1',
     'A-B test',
     'snake_case',

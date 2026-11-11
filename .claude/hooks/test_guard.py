@@ -12,6 +12,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 GUARD = os.path.join(HERE, "guard.py")
 # The repo's AGENTS.md, whose rule 1 gives the pattern for branch names
 AGENTS_MD = os.path.join(HERE, "..", "..", "AGENTS.md")
+# The CI check of pull requests, which holds the same pattern for the human-only files
+AI_GUARD = os.path.join(HERE, "..", "..", ".github", "scripts", "ai-guard.sh")
 GIT_ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e.x",
                GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e.x")
 
@@ -93,6 +95,19 @@ class GuardTest(unittest.TestCase):
             else:
                 self.assertBlocked("Bash", command=f"git switch -c {name} origin/aimain")
                 self.assertBlocked("Bash", command=f"git push -u origin {name}")
+
+    def test_human_only_files_are_the_ones_ai_guard_checks(self):
+        with open(AI_GUARD) as f:
+            stated = re.findall(r"^HUMAN_ONLY='([^']+)'$", f.read(), re.M)
+        self.assertEqual(len(stated), 1, "ai-guard.sh should give one HUMAN_ONLY pattern")
+        spec = importlib.util.spec_from_file_location("guard", GUARD)
+        guard = importlib.util.module_from_spec(spec)
+        sys.dont_write_bytecode, before = True, sys.dont_write_bytecode  # no __pycache__ here
+        try:
+            spec.loader.exec_module(guard)
+        finally:
+            sys.dont_write_bytecode = before
+        self.assertEqual(guard.HUMAN_ONLY.pattern, stated[0])
 
     def test_cloud_clis(self):
         for cmd in ["gcloud auth list", "cd x && gsutil ls gs://b", "sudo kubectl get pods",
@@ -304,12 +319,13 @@ class GuardTest(unittest.TestCase):
         self.assertBlocked("Edit", file_path=os.path.join(self.repo, "AGENTS.md"),
                            old_string="a", new_string="b")
         for path in ["src/main.py", "py/README.md", "README.md", "src/.github.txt",
-                     "/tmp/scratch-notes.md"]:
+                     "/tmp/scratch-notes.md", "human-only/agents-rules.patch",
+                     "src/AGENTS.md.txt"]:
             self.assertAllowed("Write", file_path=path, content="x")
         self.assertAllowed("Edit", file_path="README.md", old_string="x", new_string="y")
 
-    def test_staging_agent_files(self):
-        # Changes to the agent files can't be staged or committed in the project's working
+    def test_staging_human_only_files(self):
+        # Changes to the human-only files can't be staged or committed in the project's working
         # tree, however they were written, except those a merge takes from the merged branch.
         # Another worktree, such as a scratch one, isn't checked.
         repo, wt = tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), "wt")

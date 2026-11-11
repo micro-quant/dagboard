@@ -3,15 +3,16 @@
 //   npm run build:assets --workspace @microquant/webr-host [-- --out <dir>]
 // build/plan.ts says what goes in: webR's runtime, unmodified, from its release's tarball on GitHub,
 // R's recommended packages, as webR's package repository builds them, in packages/, the R
-// bridge's files from common/workers/r/R/, R's brick libraries, read from the default
-// library's source packages of them, which userlibs/release/release.py writes, the managed R
-// environment in environment.json, and the licence texts of webR and R, each file from
+// bridge's files from common/workers/r/R/, R's brick libraries, read from the default library's
+// release (@microquant/pyodide-host/library): from the source packages of them that
+// userlibs/release/release.py writes, or from a published release's unpacked folders, whose
+// archives the build fetches first (npm run fetch:libraries), the managed R environment in environment.json, and the licence texts of webR and R, each file from
 // outside checked against its SHA-256. A library that declares a package off the environment fails
 // the build. The downloads are kept in .build/, so a later build reads them from there. <dir> is
 // dist/ by default, and is emptied first. The manifest, webr.json, says what the folder holds: the
 // environment release it's part of, Python's and R's, webR's and R's versions, R's
-// packages, and each file's SHA-256. It needs curl, tar and python3, a CPython 3.11 or later, or the
-// one the PYTHON environment variable names. Relative paths are from the folder npm was run in.
+// packages, and each file's SHA-256. It needs curl and tar, and, for the tree's release, python3, a
+// CPython 3.11 or later, or the one the PYTHON environment variable names. Relative paths are from the folder npm was run in.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -19,7 +20,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from 'node:os';
 import { basename, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buildRPackages } from '@microquant/pyodide-host/library';
+import { buildRPackages, fetchDefaultSources } from '@microquant/pyodide-host/library';
 import { ENVIRONMENT_RELEASE } from '@microquant/pyodide-host/plan';
 import type { RLibrary } from '@microquant/r-bridge/library';
 import { ENVIRONMENT_FILE } from '../src/environment.ts';
@@ -150,8 +151,11 @@ export function buildAssets(
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
+    const { out } = parseArgs(process.argv.slice(2), process.env.INIT_CWD ?? process.cwd());
+    // The pinned releases' archives, which the R libraries come from where the release is one
+    await fetchDefaultSources();
     // npm runs scripts in this package's folder, and says in INIT_CWD where it was run
-    buildAssets(parseArgs(process.argv.slice(2), process.env.INIT_CWD ?? process.cwd()).out);
+    buildAssets(out);
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
     process.exitCode = 1;

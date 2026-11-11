@@ -34,6 +34,7 @@ export default mergeConfig(
     plugins: [docs()],
     resolve: { alias: ALIASES },
     // The app's tests load its pages and build it
-    test: { testTimeout: 30_000, exclude: [...configDefaults.exclude, 'test/pyodide/**'] },
+    // after fetching the libraries' pinned releases, which they read (@microquant/pyodide-host/fetch-libraries)
+    test: { testTimeout: 30_000, exclude: [...configDefaults.exclude, 'test/pyodide/**'], globalSetup: ['@microquant/pyodide-host/fetch-libraries'] },
   }),
 );

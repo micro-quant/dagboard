@@ -23,6 +23,18 @@ def utc_times(values, **kwargs):
     return pandas.DatetimeIndex(values, tz="UTC", **kwargs).as_unit("ns")
 
 
+def take_apart(value):
+    """Unlinks a value nested as {"k": [inner, ...]} a level at a time, so that freeing it never
+    recurses. Pyodide can't free a value nested a few thousand levels deep in one go: CPython's
+    guard against deep deallocation doesn't engage there, so the WebAssembly stack overflows, which
+    stops the runtime. An error that names the value keeps it in a reference cycle, so the garbage
+    collector would free it later, during whichever test happens to be running."""
+    while isinstance(value, dict):
+        items = value.pop("k")
+        value = items[0]
+        items.clear()
+
+
 class Assertions:
     def assertEqualNarrays(self, x, y):
         numpy.testing.assert_array_equal(x, y)
@@ -1508,6 +1520,7 @@ class Testing(unittest.TestCase, Assertions):
         deep: object = 1
         for _ in range(20_000):
             deep = {"k": [deep, "s"]}
+        self.addCleanup(take_apart, deep)
         for result, start in (
             (records, "Cannot send the result: [{'id': 0, 'name': 'item 0', 'meta': {'x': 0, 'y': {...}}}, "),
             ({"out": deep, "n": 1}, "Cannot send output 'out': a dict of values of mixed types, which has no one type "

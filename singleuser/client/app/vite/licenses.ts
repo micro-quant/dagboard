@@ -20,6 +20,7 @@
 // file in one of this repo's wheels that DATA doesn't list; and with webR's assets, on a webR, an R
 // or a recommended R package that RUNTIMES doesn't name by its version.
 import { resolve } from 'node:path';
+import { releasedLibraries } from '@microquant/pyodide-host/library';
 import { SAMPLES, type Sample } from '@microquant/samples';
 import type { Plugin, Rollup } from 'vite';
 import { ROOT, type IconSet } from './icon-subset.ts';
@@ -48,6 +49,8 @@ interface LicensesOptions {
   iconSets?: () => IconSet[];
   /** The repo's root, for the Python packages it builds. */
   root?: string;
+  /** The brick libraries' distributions, which the repo builds too: by default, the default library release's. */
+  libraries?: readonly string[];
   /** The samples the build packs, whose data the file credits. */
   samples?: readonly Sample[];
 }
@@ -58,7 +61,7 @@ interface LicensesOptions {
  */
 export function readLicenses(
   folders: Iterable<string>,
-  { assets = PYODIDE_ASSETS, webr = WEBR_ASSETS, iconSets = subsetSets, root = ROOT, samples = SAMPLES }: LicensesOptions = {},
+  { assets = PYODIDE_ASSETS, webr = WEBR_ASSETS, iconSets = subsetSets, root = ROOT, libraries, samples = SAMPLES }: LicensesOptions = {},
 ): { file: string; refused: string[] } {
   const packages = new Map<string, Section>();
   const refused: string[] = [];
@@ -67,7 +70,7 @@ export function readLicenses(
     packages.set(key, section);
     if (why !== undefined) refused.push(`npm ${key}: ${why}`);
   }
-  const python = pythonSections(assets, root);
+  const python = pythonSections(assets, root, () => libraries ?? releasedLibraries().map(({ distribution }) => distribution));
   const r = rSection(webr);
   const credited = samplesSection(samples);
   const file = `${[

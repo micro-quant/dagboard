@@ -1,17 +1,20 @@
-// Import boundaries for common/ and singleuser/, for suserver/, the single-user edition's
-// closed-source server side, and for pro/, the closed-source paid side, checked by
-// dependency-cruiser on resolved paths, so relative paths, path aliases and packages linked into
-// multiuser/ are all caught. Run it from the repo root: npm run check:boundaries
+// Import boundaries for common/ and singleuser/, checked by dependency-cruiser on resolved paths, so
+// relative paths, path aliases and linked packages are all caught. Run it from the repo root:
+// npm run check:boundaries
+// A repo that keeps closed-source folders next to these two builds its own config on this one: it
+// imports it and adds its rules to `forbidden`, so that its rules stay its own whatever this file
+// becomes.
 import { workspace } from './packages.mjs';
-import { enterprisePackages } from './enterprise.mjs';
+import { enterpriseThirdParty } from './enterprise.mjs';
 import { firebaseAuthFiles, firebaseAuthPackages } from './firebase-auth.mjs';
 import { highchartsPackages, highchartsWidgets as highchartsWidgetsPackage } from './highcharts.mjs';
 
 /** @param {string} s */
 const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// A package name, installed (in any node_modules) or unresolved (as written in the import).
-const packages = enterprisePackages(process.cwd())
+// A third-party enterprise package's name, installed (in any node_modules) or unresolved (as written
+// in the import).
+const packages = enterpriseThirdParty
   .map((n) => (n.endsWith('/') ? `${escape(n)}[^/]+` : escape(n)))
   .join('|');
 const enterprisePackage = `(^|/)node_modules/(${packages})(/|$)|^(${packages})(/|$)`;
@@ -24,7 +27,6 @@ const firebasePackage = `(^|/)node_modules/(${firebase})(/|$)|^(${firebase})(/|$
 const firebaseFiles = firebaseAuthFiles.map((f) => `^${escape(f)}${f.endsWith('/') ? '' : '$'}`).join('|');
 
 // Highcharts' packages, installed or unresolved, and multi-user's package of its widgets, by name.
-// Resolved, the widgets are in multiuser/, which no-multiuser keeps out too.
 const highcharts = highchartsPackages
   .map((n) => (n.endsWith('/') ? `${escape(n)}[^/]+` : escape(n)))
   .join('|');
@@ -64,56 +66,10 @@ const undeclared = members.flatMap((from) => {
 export default {
   forbidden: [
     {
-      name: 'no-multiuser',
-      comment: 'common/, singleuser/, suserver/ and pro/ never import multi-user code.',
-      severity: 'error',
-      from: { path: '^(common|singleuser|suserver|pro)/', pathNot: spikes },
-      to: { path: '^multiuser/' },
-    },
-    {
-      name: 'open-source-not-to-suserver',
-      comment:
-        'common/ and singleuser/ will be open source, so they never import suserver/, the ' +
-        "single-user edition's closed-source server side.",
-      severity: 'error',
-      from: { path: '^(common|singleuser)/' },
-      to: { path: '^suserver/' },
-    },
-    {
-      name: 'open-source-not-to-pro',
-      comment:
-        'common/ and singleuser/ will be open source, so they never import pro/, the closed-source ' +
-        "paid side: a build whose tree has it takes its module for the app's #paid import.",
-      severity: 'error',
-      from: { path: '^(common|singleuser)/' },
-      to: { path: '^pro/' },
-    },
-    {
-      name: 'pro-not-to-suserver',
-      comment: "pro/ is the paid side that both editions' clients use, so it never imports suserver/.",
-      severity: 'error',
-      from: { path: '^pro/' },
-      to: { path: '^suserver/' },
-    },
-    {
-      name: 'suserver-only-contracts',
-      comment:
-        "Of common/, singleuser/ and pro/, suserver/ imports only the contracts, the shared ones and " +
-        "the paid side's, which the clients read too, the workspace's shared config, and " +
-        "@microquant/mcp's endpoint and its tests, which the account service's hosted MCP endpoint " +
-        "serves: none of the clients' packages.",
-      severity: 'error',
-      from: { path: '^suserver/' },
-      to: {
-        path: '^(common|singleuser|pro)/',
-        pathNot: '^common/(contracts|workspace)/|^pro/contracts/|^singleuser/mcp/src/endpoint(-testing)?\\.ts$',
-      },
-    },
-    {
       name: 'no-enterprise-packages',
       comment:
-        'common/ and singleuser/ never import enterprise packages: those in multiuser/, and the ' +
-        'third-party ones listed in enterprise.mjs.',
+        'common/ and singleuser/ never import the third-party enterprise packages that ' +
+        'enterprise.mjs lists, for gRPC, cluster and cloud access, and sign-in.',
       severity: 'error',
       from: { path: '^(common|singleuser)/', pathNot: spikes },
       to: { path: enterprisePackage, pathNot: firebasePackage },
@@ -177,12 +133,11 @@ export default {
     {
       name: 'no-highcharts',
       comment:
-        "Nothing here imports Highcharts or the Highcharts widgets: those are multi-user's, in " +
-        "multiuser/extensions/, and reach studio as microQuant's Highcharts extension where an org " +
-        'installed it. The default widgets and the single-user app ship none, so that they need no ' +
-        'Highcharts licence.',
+        "Nothing here imports Highcharts or the Highcharts widgets: those are multi-user's, and " +
+        "reach studio as microQuant's Highcharts extension where an org installed it. The default " +
+        'widgets and the single-user app ship none, so that they need no Highcharts licence.',
       severity: 'error',
-      from: { path: '^(common|singleuser|suserver)/', pathNot: spikes },
+      from: { path: '^(common|singleuser)/', pathNot: spikes },
       to: { path: `${highchartsPackage}|${highchartsWidgets}` },
     },
     {
@@ -240,7 +195,7 @@ export default {
       name: 'no-unresolvable',
       comment: "An import that can't be resolved can't be checked against the rules above.",
       severity: 'error',
-      from: { path: '^(common|singleuser|suserver)/', pathNot: spikes },
+      from: { path: '^(common|singleuser)/', pathNot: spikes },
       to: { couldNotResolve: true },
     },
   ],

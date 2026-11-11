@@ -7,7 +7,10 @@ import { join } from 'node:path';
 import type { JsonValue } from '@bufbuild/protobuf';
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
 import { isStoredLibraryBrick, storedLibraryBrickId } from '@microquant/contracts/sources';
-import { readDagboard } from './dagboards.ts';
+import type { BrickIds } from '@microquant/contracts/dgb';
+import { readDagboard, SAMPLE_BRICKS } from './dagboards.ts';
+
+export { sampleBricks } from './dagboards.ts';
 import { LIBRARY_FOLDER } from './files.ts';
 import { SAMPLES, type Sample } from './index.ts';
 
@@ -38,12 +41,13 @@ const describedBricks = (folder: string): Set<string> =>
   }));
 
 /**
- * The library bricks that the samples name and the libraries in `folder`, an assets' libraries/,
- * don't describe, one line each: none when every sample can compute on those assets.
+ * The library bricks that the samples name, from their dagboards in `library`, whose libraries
+ * `bricks` names, and the libraries in `folder`, an assets' libraries/, don't describe, one line
+ * each: none when every sample can compute on those assets.
  */
-export function missingBricks(folder: string, samples: Sample[] = SAMPLES, library = LIBRARY_FOLDER): string[] {
+export function missingBricks(folder: string, samples: Sample[] = SAMPLES, library = LIBRARY_FOLDER, bricks: BrickIds = SAMPLE_BRICKS): string[] {
   const described = describedBricks(folder);
-  return samples.flatMap((sample) => libraryBricks(readDagboard(sample, library))
+  return samples.flatMap((sample) => libraryBricks(readDagboard(sample, library, bricks))
     .filter((brick) => !described.has(brick))
     .map((brick) => `"${sample.id}" names ${brick}, which the libraries in ${folder} don't describe`));
 }

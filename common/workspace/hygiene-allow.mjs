@@ -13,7 +13,7 @@ export const ALLOWED = [
     rule: 'private-path',
     term: CLOSED,
     file: 'common/workspace',
-    reason: "the workspace's boundary and manifest checks, and their tests and README, name the closed-source folders they keep the open-source code from importing",
+    reason: "the workspace's checks, this scan's own rule among them, and their tests and README, name the closed-source folders that they keep out of the open-source code",
   },
   {
     rule: 'private-path',

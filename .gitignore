@@ -3,6 +3,9 @@ __pycache__/
 # deploy scripts' clean-tree check would otherwise count as a change
 gha-creds-*.json
 /gen/
+# the libraries' releases that the app's default-sources.json pins, fetched and unpacked
+# (singleuser/workers/pyodide-host/build/library.ts)
+/.cache/
 # Without a trailing slash, so that a node_modules symlink, which a sandbox can link to another
 # checkout's, is ignored too, not only a folder
 /node_modules

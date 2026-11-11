@@ -6,6 +6,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: ['test/pyodide/**/*.test.ts'],
+    // The libraries' pinned releases, fetched first
+    globalSetup: ['@microquant/pyodide-host/fetch-libraries'],
     testTimeout: 300_000,
     hookTimeout: 120_000,
   },

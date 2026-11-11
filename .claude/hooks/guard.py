@@ -3,13 +3,15 @@
 
 Blocks cloud CLIs, git pushes other than ai-* branches on origin, force pushes,
 history rewrites, git subtree, commits and new branches outside ai-*, edits to the
-agent files (AGENTS.md, CLAUDE.md, .github/ and .claude/), staging or committing them
-in the project's working tree, new markdown other than README.md, and reads of .env
-files. Deleting a branch on origin is allowed only for ai-* branches whose work is
+human-only files (AGENTS.md, CLAUDE.md, .github/ and .claude/), staging or committing
+them in the project's working tree, new markdown other than README.md, and reads of
+.env files. A change to a human-only file is made in a scratch worktree outside the
+project and proposed as a patch in human-only/ (human-only/README.md). Deleting a branch on origin is allowed only for ai-* branches whose work is
 already in aimain. Exit code 2 blocks the tool call and shows the reason to the agent.
 
 AI_BRANCH is the pattern that rule 1 of AGENTS.md gives for branch names, and
-test_guard.py checks that the two agree.
+test_guard.py checks that the two agree, and that HUMAN_ONLY is the pattern that
+.github/scripts/ai-guard.sh checks pull requests with.
 
 Shell writes such as `> file`, cp, mv, rm, tee and sed -i are checked by Claude Code
 itself against the Edit deny rules in .claude/settings.json; the commit check here
@@ -22,8 +24,8 @@ import subprocess
 import sys
 
 AI_BRANCH = re.compile(r"^ai-(co|su|ul)-(f|b|t)[0-9]*(-[a-z0-9]+)+$")
-# The agent files, which a person changes (AGENTS.md, rule 3)
-AGENT_FILES = re.compile(r"^(\.github|\.claude)/|(^|/)(AGENTS\.md|CLAUDE\.md)$")
+# The human-only files, which a person changes (AGENTS.md, rule 3)
+HUMAN_ONLY = re.compile(r"^(\.github|\.claude)/|(^|/)(AGENTS|CLAUDE)\.md$")
 NO_READ = re.compile(r"(^|/)\.env(\.[^/]*)?$")
 CLOUD_CLIS = {"gcloud", "gsutil", "bq", "kubectl", "helm", "skaffold", "minikube",
               "kind", "terraform", "tofu", "pulumi"}
@@ -308,7 +310,8 @@ def check_deletions(branches, cwd):
 
 def in_project(cwd):
     """Whether cwd is in the project's own working tree. Other repositories and other
-    worktrees of this one aren't."""
+    worktrees of this one, such as the scratch worktrees where human-only patches are made
+    (human-only/README.md), aren't."""
     top = git_output(cwd, "rev-parse", "--show-toplevel")
     root = os.environ.get("CLAUDE_PROJECT_DIR") or top
     return bool(top) and os.path.realpath(top) == os.path.realpath(root)
@@ -320,19 +323,19 @@ def git_paths(cwd, *args):
     return set(p for p in out.split("\0") if p) if code == 0 else set()
 
 
-def check_agent_files(paths, verb):
+def check_human_only(paths, verb):
     for path in sorted(paths):
-        if AGENT_FILES.search(path):
-            raise Blocked(f"{verb} {path}, an agent file, which a person changes. Leave it out, "
-                          "and describe the change you need in the pull request or an issue "
-                          "(AGENTS.md, rule 3)")
+        if HUMAN_ONLY.search(path):
+            raise Blocked(f"{verb} {path}, which is human-only. Leave it out, and propose the "
+                          "change as a patch pull request instead (human-only/README.md; "
+                          "AGENTS.md, rule 3)")
 
 
 def check_add(rest, cwd):
     """git add, checked with a dry run of the same command."""
     code, out = git_run(cwd, "-c", "core.quotepath=off", "add", "--dry-run", *rest)
     if code == 0:
-        check_agent_files(re.findall(r"^(?:add|remove) '(.*)'$", out, re.M), "this would stage")
+        check_human_only(re.findall(r"^(?:add|remove) '(.*)'$", out, re.M), "this would stage")
 
 
 def check_commit(rest, cwd):
@@ -369,7 +372,7 @@ def check_commit(rest, cwd):
     if paths and git_run(cwd, "rev-parse", "-q", "--verify", "MERGE_HEAD")[0] == 0:
         paths &= (git_paths(cwd, "diff", "--cached", "--name-only", "-z", "MERGE_HEAD")
                   | git_paths(cwd, "diff", "--name-only", "-z", "MERGE_HEAD"))
-    check_agent_files(paths, "this commit would include")
+    check_human_only(paths, "this commit would include")
 
 
 def check_git(args, cwd, state, via_xargs=False):
@@ -624,9 +627,10 @@ def check_file(tool, path, cwd):
         if NO_READ.search(rel):
             raise Blocked(f"{rel} may hold secrets; agents don't read it (AGENTS.md, rule 5)")
         return
-    if AGENT_FILES.search(rel):
-        raise Blocked(f"{rel} is an agent file, which a person changes; describe the change you "
-                      "need in the pull request or an issue instead (AGENTS.md, rule 3)")
+    if HUMAN_ONLY.search(rel):
+        raise Blocked(f"{rel} is human-only: make the change in a scratch worktree outside the "
+                      "project and propose it as a patch pull request (human-only/README.md; "
+                      "AGENTS.md, rule 3)")
     full = os.path.join(cwd, path)
     if (re.search(r"\.(md|markdown|mdx)$", rel) and os.path.basename(rel) != "README.md"
             and not os.path.exists(full)):

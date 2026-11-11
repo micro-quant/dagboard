@@ -4,7 +4,8 @@
 // its R bricks ran on. The host's tests check them against the R that runs (test/webr.slow.test.ts).
 // It imports only the R bridge's list of its packages, which imports nothing, so the monoserver can
 // import it alone. R's brick libraries are in src/libraries.json, by name and version, which
-// userlibs/release/release.py bump --app sets with the Python libraries' versions.
+// userlibs/release/release.py bump --app sets from the tree, and npm run pin from a pinned release
+// (@microquant/pyodide-host's build/pin.ts), each at its own repo's version.
 
 import { BRIDGE_PACKAGES } from '@microquant/r-bridge/packages';
 import libraries from './libraries.json' with { type: 'json' };
@@ -65,7 +66,8 @@ export const R_PACKAGES: readonly RPackage[] = [
 
 /**
  * R's brick libraries that the assets hold, such as rexamples, by name and version: the default
- * library's, in userlibs/, at the libraries' one version.
+ * library's release's, each at the version of its own repo's release, which its Python library
+ * carries too.
  */
 export const R_LIBRARIES: readonly RPackage[] = libraries;
 

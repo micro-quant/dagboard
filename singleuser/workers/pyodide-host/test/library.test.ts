@@ -10,13 +10,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  buildRelease, buildRPackages, LIBRARY_RELEASE, libraryFolders, type LibrarySource, type Manifest, MANIFEST_FORMAT, plannedRLibraries, releasedLibraries, releasedRLibraries,
-  releasedSamples, releaseRLibraries, releaseWheels,
+  buildRelease, buildRPackages, LIBRARY_RELEASE, libraryFolders, type Manifest, MANIFEST_FORMAT, plannedRLibraries, releasedLibraries, releasedRLibraries,
+  releasedSamples, releaseRLibraries, releaseWheels, rLibraryFolder, type TreeSource,
 } from '../build/library.ts';
 import { defaultPython } from '../build/python.ts';
 
 let root: string;
-let source: LibrarySource;
+let source: TreeSource;
 
 const library = (name: string, version: string) => {
   mkdirSync(join(root, 'py', name), { recursive: true });
@@ -63,9 +63,7 @@ afterEach(() => {
 
 describe("the default library's release", () => {
   it("comes from this commit's libraries and samples, which userlibs/release/release.py releases", () => {
-    expect(LIBRARY_RELEASE.kind).toBe('tree');
-    expect(LIBRARY_RELEASE.script).toMatch(/\/userlibs\/release\/release\.py$/);
-    expect(LIBRARY_RELEASE.root).toMatch(/\/userlibs$/);
+    expect(LIBRARY_RELEASE).toMatchObject({ kind: 'tree', script: expect.stringMatching(/\/userlibs\/release\/release\.py$/), root: expect.stringMatching(/\/userlibs$/) });
     expect(releasedSamples()).toMatch(/\/userlibs$/);
     expect(releasedSamples(source)).toBe(root);
   });
@@ -103,6 +101,8 @@ describe("the default library's release", () => {
     ]);
     expect(plannedRLibraries(source)).toEqual([{ name: 'rexamples', version: '2026.10.1' }]);
     expect(releasedRLibraries(source).map(({ name }) => name)).toEqual(['rexamples']);
+    expect(rLibraryFolder('rexamples', source)).toBe(join(root, 'examples', 'r'));
+    expect(() => rLibraryFolder('rlib', source)).toThrow("The library's release has no R library rlib");
   });
 
   it("gives each library's wheel once the manifest holds those libraries, at their version, with those files", () => {
@@ -183,7 +183,7 @@ with open(os.path.join(out, "manifest.json"), "w") as f:
 `);
     const release = buildRelease(python, join(root, 'out'), source);
     expect(JSON.parse(readFileSync(join(root, 'args.json'), 'utf8'))).toEqual(['build', '--out', join(root, 'out'), '--python', python, '--since', 'HEAD']);
-    expect(release.manifest.version).toBe('2026.10.1');
+    expect(release.manifest?.version).toBe('2026.10.1');
     expect([...release.wheels.keys()]).toEqual(['microquant-brickutils', 'microquant-examples']);
     expect(release.rLibraries).toEqual([]);
 

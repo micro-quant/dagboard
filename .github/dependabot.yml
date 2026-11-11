@@ -1,0 +1,55 @@
+# Dependabot's version updates, into aimain, the repo's default branch, as every change goes.
+# Its alerts and security updates are switched on in the repo's settings, not here. Its pull
+# requests come from dependabot/... branches, which a person reviews and merges: the merge manager
+# leaves them.
+# The nightly vulnerability scan (vuln-scan.yml) covers what these leave out.
+version: 2
+updates:
+  # The npm workspace: common/ and singleuser/
+  - package-ecosystem: "npm"
+    directory: "/"
+    target-branch: "aimain"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    # No majors: each needs a migration, and comes as its own issue. common/'s packages are also
+    # built by microQuant's multi-user client with its own copies of the shared dependencies, so a
+    # major of one of those moves in both at once. Minors and patches still come.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  # bridge-core, the Python bridge. Not the brick libraries, whose own repos keep their
+  # requirements.
+  - package-ecosystem: "pip"
+    directory: "/common/workers/py"
+    target-branch: "aimain"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    # Pins that move by hand, all at once. The nightly vulnerability scan still reports them.
+    ignore:
+      # Pyodide's versions, so a brick computes the same in CPython and in the browser
+      - dependency-name: "numpy"
+      - dependency-name: "pandas"
+      # The generated *_pb2 modules are protobuf 6's code, which a new major's runtime may refuse
+      - dependency-name: "protobuf"
+        update-types: ["version-update:semver-major"]
+    groups:
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+
+  # The workflows' actions, and those the repo's own actions use
+  - package-ecosystem: "github-actions"
+    directories: ["/", "/.github/actions/*"]
+    target-branch: "aimain"
+    schedule:
+      interval: "monthly"
+    groups:
+      actions:
+        patterns: ["*"]

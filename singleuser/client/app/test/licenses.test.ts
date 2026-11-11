@@ -85,7 +85,7 @@ describe('licenses.txt', () => {
       'index.js': "export const dropped = 'dropped';",
       LICENSE: 'Dropped',
     });
-    const plugins = licenses({ assets: join(root, 'assets'), iconSets: () => [ICON_SET], root });
+    const plugins = licenses({ assets: join(root, 'assets'), iconSets: () => [ICON_SET], root, libraries: [] });
 
     await build({
       root: join(root, 'app'),
@@ -119,7 +119,7 @@ describe('licenses.txt', () => {
     npmPackage('bare-b', { version: '3.0.0', license: 'MIT' }, {});
     const folders = ['@ui/hooks', 'other', '@ui/core', 'bare-a', 'bare-b'].map((name) => join(root, 'app', 'node_modules', name));
 
-    const file = licensesFile(folders, { assets: join(root, 'assets'), iconSets: () => [], root });
+    const file = licensesFile(folders, { assets: join(root, 'assets'), iconSets: () => [], root, libraries: [] });
 
     const rule = '-'.repeat(80);
     expect(file).toContain(
@@ -141,7 +141,7 @@ describe('licenses.txt', () => {
       'files/f.woff2': 'wOF2'.padEnd(8192, '.'),
       LICENSE: 'Font licence',
     });
-    const plugins = licenses({ assets: join(root, 'assets'), iconSets: () => [], root });
+    const plugins = licenses({ assets: join(root, 'assets'), iconSets: () => [], root, libraries: [] });
 
     await build({ root: join(root, 'app'), configFile: false, logLevel: 'silent', build: { outDir: join(root, 'dist') }, plugins: [plugins.app] });
 
@@ -169,7 +169,7 @@ describe('licenses.txt', () => {
       wheel('pytz', { METADATA: 'Name: pytz\nLicense: The MIT License\n        Copyright (c) pytz\nClassifier: License :: OSI Approved :: MIT License\n' }),
     );
 
-    const file = licensesFile([], { assets: join(root, 'assets'), iconSets: () => [], root });
+    const file = licensesFile([], { assets: join(root, 'assets'), iconSets: () => [], root, libraries: [] });
 
     const python = file.slice(file.indexOf('Python\n'));
     expect(python).toContain('Pyodide 314.0.7, with CPython 3.14.2 and its standard library');
@@ -193,7 +193,7 @@ describe('licenses.txt', () => {
       b: { version: '1.0', file_name: 'b-1.0-py3-none-any.whl', files: files('b') },
     });
 
-    const file = licensesFile([], { assets: join(root, 'assets'), iconSets: () => [], root });
+    const file = licensesFile([], { assets: join(root, 'assets'), iconSets: () => [], root, libraries: [] });
 
     const rule = '-'.repeat(80);
     expect(file).toContain(
@@ -208,7 +208,7 @@ describe('licenses.txt', () => {
     write('webr/R-COPYING', 'GNU GENERAL PUBLIC LICENSE');
     for (const pkg of R_PACKAGE_FILES) write(`webr/${packageLicenseFile(pkg)}`, 'GNU GENERAL PUBLIC LICENSE\n');
 
-    const file = licensesFile([], { assets: join(root, 'assets'), webr: join(root, 'webr'), iconSets: () => [], root });
+    const file = licensesFile([], { assets: join(root, 'assets'), webr: join(root, 'webr'), iconSets: () => [], root, libraries: [] });
 
     const r = file.slice(file.indexOf('\nR\n'));
     expect(r.split('GNU GENERAL PUBLIC LICENSE')).toHaveLength(2);
@@ -236,7 +236,7 @@ function assets(python: string, wheels: Record<string, { version: string; file_n
 }
 
 describe('the licence check', () => {
-  const app = () => ({ assets: join(root, 'assets'), iconSets: () => [], root });
+  const app = () => ({ assets: join(root, 'assets'), iconSets: () => [], root, libraries: [] });
 
   it("fails the build on an npm package whose licence it doesn't allow, or can't read, a commercial one among them", async () => {
     write('app/index.html', '<!doctype html><script type="module" src="./main.js"></script>');
@@ -280,7 +280,6 @@ describe('the licence check', () => {
   });
 
   it("credits the public datasets in this repo's wheels, and refuses a data file that DATA doesn't list", () => {
-    write('userlibs/examples/py/pyproject.toml', '[project]\nname = "microquant-examples"\nversion = "0.1.0"\n');
     const data = (file: string) => [`examples/data/${file}`, 'a,b\n1,2\n'];
     assets('3.14.2', {
       'microquant-examples': {
@@ -296,7 +295,7 @@ describe('the licence check', () => {
       },
     });
 
-    const { file, refused } = readLicenses([], app());
+    const { file, refused } = readLicenses([], { ...app(), libraries: ['microquant-examples'] });
 
     expect(refused).toEqual(["microquant_examples-0.1.0-py3-none-any.whl!examples/data/new.csv: a data file that DATA doesn't list (vite/licenses.ts)"]);
     const rule = '-'.repeat(80);

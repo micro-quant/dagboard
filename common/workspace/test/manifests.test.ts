@@ -1,11 +1,11 @@
 // The manifest check (check-manifests.mjs) fails on each way a package.json can declare an
-// enterprise package, and passes on clean manifests.
+// enterprise package or Highcharts, and passes on clean manifests.
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { checkManifests } from '../check-manifests.mjs';
 import { json, node, tree } from '../test-tree.mjs';
 
-// Clean manifests in the root and both areas, and enterprise packages next to them.
+// Clean manifests in the root and both areas.
 const base = {
   'package.json': json({ private: true, devDependencies: { typescript: '~5.9.3' } }),
   'common/client/model/package.json': json({ name: '@microquant/model', dependencies: { zod: '^3.24.1' } }),
@@ -13,10 +13,6 @@ const base = {
     name: '@microquant/solo',
     dependencies: { '@microquant/model': '*', react: '^18.2.0', model: 'file:../../common/client/model' },
   }),
-  'multiuser/studio/package.json': json({ name: 'frontend' }),
-  'multiuser/client/ui-enterprise/package.json': json({ name: '@microquant/ui-enterprise' }),
-  'suserver/account/package.json': json({ name: '@microquant/account', dependencies: { '@microquant/contracts': '*' } }),
-  'pro/contracts/package.json': json({ name: '@microquant/pro-contracts', dependencies: { '@microquant/contracts': '*' } }),
 };
 
 const check = (files: Record<string, string>) => checkManifests(tree({ ...base, ...files }));
@@ -25,7 +21,7 @@ test('passes on clean manifests', () => {
   expect(
     check({
       // The spikes and installed packages are left out.
-      'singleuser/spikes/engine/package.json': json({ dependencies: { frontend: '*' } }),
+      'singleuser/spikes/engine/package.json': json({ dependencies: { '@grpc/grpc-js': '*' } }),
       'common/client/model/node_modules/x/package.json': json({ dependencies: { '@grpc/grpc-js': '*' } }),
       // Multi-user's Highcharts widgets, outside common/ and singleuser/, may declare Highcharts
       'multiuser/extensions/highcharts/package.json': json({
@@ -45,19 +41,6 @@ test('passes on clean manifests', () => {
 describe('fails on', () => {
   test.each([
     {
-      what: 'a package from multiuser/',
-      file: 'singleuser/client/package.json',
-      manifest: { dependencies: { frontend: '^1.0.0' } },
-      problem: 'singleuser/client/package.json: dependencies.frontend: frontend is an enterprise package',
-    },
-    {
-      what: 'a scoped package from multiuser/, as a dev dependency',
-      file: 'common/client/ui-kit/package.json',
-      manifest: { devDependencies: { '@microquant/ui-enterprise': '*' } },
-      problem:
-        'common/client/ui-kit/package.json: devDependencies.@microquant/ui-enterprise: @microquant/ui-enterprise is an enterprise package',
-    },
-    {
       what: 'a package in an enterprise third-party scope, as a peer dependency',
       file: 'common/client/model/package.json',
       manifest: { peerDependencies: { '@google-cloud/storage': '^7' } },
@@ -69,18 +52,6 @@ describe('fails on', () => {
       file: 'singleuser/client/package.json',
       manifest: { optionalDependencies: { rpc: 'npm:@grpc/grpc-js@^1.8.14' } },
       problem: 'singleuser/client/package.json: optionalDependencies.rpc: npm:@grpc/grpc-js@^1.8.14 is an enterprise package',
-    },
-    {
-      what: 'a file: path into multiuser/',
-      file: 'singleuser/client/package.json',
-      manifest: { dependencies: { studio: 'file:../../multiuser/studio' } },
-      problem: 'singleuser/client/package.json: dependencies.studio: file:../../multiuser/studio is enterprise code',
-    },
-    {
-      what: 'a bare path into multiuser/',
-      file: 'common/client/model/package.json',
-      manifest: { dependencies: { studio: '../../../multiuser/studio' } },
-      problem: 'common/client/model/package.json: dependencies.studio: ../../../multiuser/studio is enterprise code',
     },
     {
       what: 'an enterprise package in the workspace root',
@@ -105,30 +76,6 @@ describe('fails on', () => {
       file: 'singleuser/client/app/package.json',
       manifest: { dependencies: { '@firebase/auth': '1.13.6', 'firebase-admin': '^13' } },
       problem: 'singleuser/client/app/package.json: dependencies.firebase-admin: firebase-admin is an enterprise package',
-    },
-    {
-      what: 'a package of suserver/, closed source, in the single-user edition',
-      file: 'singleuser/client/package.json',
-      manifest: { dependencies: { '@microquant/account': '*' } },
-      problem: 'singleuser/client/package.json: dependencies.@microquant/account: @microquant/account is in suserver/, which is closed source',
-    },
-    {
-      what: 'a file: path into suserver/ in shared code',
-      file: 'common/client/model/package.json',
-      manifest: { devDependencies: { account: 'file:../../../suserver/account' } },
-      problem: 'common/client/model/package.json: devDependencies.account: file:../../../suserver/account is in suserver/, which is closed source',
-    },
-    {
-      what: 'a package of pro/, closed source, in the single-user edition',
-      file: 'singleuser/client/package.json',
-      manifest: { dependencies: { '@microquant/pro-contracts': '*' } },
-      problem: 'singleuser/client/package.json: dependencies.@microquant/pro-contracts: @microquant/pro-contracts is in pro/, which is closed source',
-    },
-    {
-      what: 'a file: path into pro/ in shared code',
-      file: 'common/client/model/package.json',
-      manifest: { devDependencies: { paid: 'file:../../../pro/contracts' } },
-      problem: 'common/client/model/package.json: devDependencies.paid: file:../../../pro/contracts is in pro/, which is closed source',
     },
     {
       what: "Highcharts in the single-user app",
@@ -164,8 +111,8 @@ describe('fails on', () => {
 test('exits with an error from the command line', async () => {
   const script = fileURLToPath(new URL('../check-manifests.mjs', import.meta.url));
   const clean = await node(script, [], tree(base));
-  expect(clean).toEqual({ code: 0, output: 'No enterprise, suserver/, pro/ or Highcharts dependencies in 3 manifests.\n' });
-  const failing = await node(script, [], tree({ ...base, 'singleuser/client/package.json': json({ dependencies: { frontend: '*' } }) }));
+  expect(clean).toEqual({ code: 0, output: 'No enterprise or Highcharts dependencies in 3 manifests.\n' });
+  const failing = await node(script, [], tree({ ...base, 'singleuser/client/package.json': json({ dependencies: { '@grpc/grpc-js': '*' } }) }));
   expect(failing.code).toBe(1);
-  expect(failing.output).toContain('singleuser/client/package.json: dependencies.frontend: frontend is an enterprise package');
+  expect(failing.output).toContain('singleuser/client/package.json: dependencies.@grpc/grpc-js: @grpc/grpc-js is an enterprise package');
 });

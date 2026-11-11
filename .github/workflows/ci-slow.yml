@@ -1,8 +1,8 @@
 name: ci-slow
 
 # The slow suite, which ci.yml leaves out of pull requests to save runner minutes and wait: the app's
-# browser tests and browser:pyodide's checks, test:pyodide, the Python libraries' tests and brick
-# metadata under Pyodide, and the tests marked slow (the workspace's test:slow scripts, among them the
+# browser tests and browser:pyodide's checks, test:pyodide, the pinned brick libraries' tests and
+# brick metadata under Pyodide, and the tests marked slow (the workspace's test:slow scripts, among them the
 # R bridge's, the webR host's and the R libraries' testthat tests in webR, and pytest's slow marker). It runs on aimain every hour in
 # Chromium, without the app's tests tagged @daily, and once a day, in place of that hour's run, it
 # runs everything, in Firefox and WebKit too. An hourly run tests nothing when aimain hasn't moved
@@ -74,10 +74,10 @@ jobs:
       browsers: ${{ steps.plan.outputs.browsers }}
       matrix: ${{ steps.plan.outputs.matrix }}
       daily: ${{ steps.plan.outputs.daily }}
-      python: ${{ steps.plan.outputs.python }}
       workspace: ${{ steps.plan.outputs.workspace }}
       bridge: ${{ steps.plan.outputs.bridge }}
       pyodide: ${{ steps.plan.outputs.pyodide }}
+      libraries: ${{ steps.plan.outputs.libraries }}
       appe2e: ${{ steps.plan.outputs.appe2e }}
     steps:
       - uses: actions/checkout@v7
@@ -137,7 +137,7 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: singleuser/workers/pyodide-host/.build
-          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('userlibs/py/*/requirements.txt', 'userlibs/*/py/requirements.txt', 'common/workers/py/pyproject.toml') }}
+          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
           restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
       - run: npm ci
       # apt or the download can stall on the runner: each try gets 5 minutes, and a third that fails
@@ -174,8 +174,6 @@ jobs:
           SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
           SPECS: ${{ matrix.specs }}
           APP_DEFAULT_SOURCES: ${{ matrix.sources || 'off' }}
-          # Reads the releases default-sources.json pins while the libraries' repos are private
-          DEFAULT_SOURCES_TOKEN: ${{ matrix.sources == 'on' && secrets.DEFAULT_SOURCES_TOKEN || '' }}
         run: |
           args=(--project "$BROWSER" --shard "$SHARD")
           [ "$DAILY" = true ] || args+=(--grep-invert @daily)
@@ -198,8 +196,7 @@ jobs:
           if-no-files-found: ignore
 
   # bridge-core's tests and the encoder vectors under Pyodide in Node, and the Pyodide host's, the
-  # monoserver's, the library's checks (each sample of userlibs/dagboards fits its bricks' API and
-  # computes), the samples' and the app's release build (npm run test:pyodide). Pyodide comes from
+  # monoserver's, the library's checks (each pinned sample fits its bricks' API and computes), the samples' and the app's release build (npm run test:pyodide). Pyodide comes from
   # npm; its packages from its GitHub release, checked against pinned hashes, and cached. Python
   # builds the host's wheels and the libraries' files.
   pyodide:
@@ -232,18 +229,20 @@ jobs:
       - run: npm ci
       - run: npm run test:pyodide
 
-  # Each Python library's tests and brick metadata under Pyodide in Node: the runner installs the
+  # Each brick library's tests and brick metadata under Pyodide in Node: the runner installs the
   # library's wheel with micropip, offline, runs its tests, and compares the brick metadata with
-  # CPython's. Each library in the areas that changed, in a venv with its requirements and the
+  # CPython's. The libraries are the ones the app pins in default-sources.json, as the Pyodide host's
+  # build takes them (releasedLibraries in its build/library.ts): from the pinned releases'
+  # source.zip, fetched and unpacked, or from the tree an entry names. The libraries' own repos run
+  # these tests on CPython; this job runs them on Pyodide when the pins move, or what runs them
+  # changes (ci-areas.sh's libraries). Each library in a venv with its requirements, pytest and the
   # protobuf that the codegen pins, for the metadata. Pyodide's packages are cached as in the
   # pyodide job.
   libraries:
     needs: plan
-    if: needs.plan.outputs.run == 'true' && (contains(needs.plan.outputs.python, 'userlibs/py/') || contains(needs.plan.outputs.python, '/py"'))
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.libraries == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      PYTHON: ${{ needs.plan.outputs.python }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/node-modules
@@ -254,35 +253,43 @@ jobs:
         with:
           path: common/workers/pyodide/.pyodide
           key: pyodide-${{ hashFiles('common/workers/pyodide/src/packages.ts') }}
+      - name: The pinned libraries
+        run: |
+          node --experimental-strip-types --no-warnings --input-type=module -e "
+            import { fetchDefaultSources, releasedLibraries } from './singleuser/workers/pyodide-host/build/library.ts';
+            await fetchDefaultSources();
+            for (const library of releasedLibraries()) console.log(library.source);" \
+            | tee "$RUNNER_TEMP/libraries.txt"
+          [ -s "$RUNNER_TEMP/libraries.txt" ] || { echo "::error::default-sources.json pins no Python library"; exit 1; }
       - name: tests and brick metadata under Pyodide
         run: |
           protobuf=$(grep -E '^protobuf==' common/contracts/codegen/requirements.txt)
-          status=0
-          for folder in $(jq -r '.[] | select(startswith("userlibs/py/") or (startswith("userlibs/") and endswith("/py")))' <<< "$PYTHON"); do
-            echo "::group::$folder"
-            venv="$RUNNER_TEMP/venv-${folder//\//-}"
+          status=0 n=0
+          while IFS= read -r folder; do
+            n=$((n + 1))
+            echo "::group::${folder#"$PWD"/}"
+            venv="$RUNNER_TEMP/venv-$n"
             python -m venv "$venv"
             "$venv/bin/pip" install -q -r "$folder/requirements.txt" pytest "$protobuf"
             npm run test:pyodide:library --workspace @microquant/bridge-core-pyodide \
-              -- "$PWD/$folder" --python "$venv/bin/python" || status=1
+              -- "$folder" --python "$venv/bin/python" < /dev/null || status=1
             echo "::endgroup::"
-          done
+          done < "$RUNNER_TEMP/libraries.txt"
           exit $status
 
   # The tests that ci.yml's fast suite leaves out, in the areas that changed: the workspace's
   # test:slow scripts, such as the R bridge's, the webR host's and the library's checks of the R
-  # libraries in webR, which download webR from npm and R's packages from the webR repository, and the Python folders with tests marked slow,
-  # each in a venv set up as in ci.yml. Folders with none are left alone.
+  # libraries in webR, which download webR from npm and R's packages from the webR repository, and
+  # the Python bridge's tests marked slow, in a venv set up as in ci.yml, when it has any.
   marked:
     name: tests marked slow
     needs: plan
     if: >-
       needs.plan.outputs.run == 'true' && (needs.plan.outputs.workspace == 'true' ||
-      needs.plan.outputs.python != '[]' || needs.plan.outputs.bridge == 'true')
+      needs.plan.outputs.bridge == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      PYTHON: ${{ needs.plan.outputs.python }}
       BRIDGE: ${{ needs.plan.outputs.bridge }}
     steps:
       - uses: actions/checkout@v7
@@ -290,7 +297,7 @@ jobs:
         name: What is marked slow
         run: |
           folders=()
-          for folder in $(jq -r '.[]' <<< "$PYTHON") $([ "$BRIDGE" = true ] && echo common/workers/py); do
+          for folder in $([ "$BRIDGE" = true ] && echo common/workers/py); do
             grep -rqE 'pytest\.mark\.slow' --include='*.py' "$folder" && folders+=("$folder")
           done
           echo "python=$(jq -nc '$ARGS.positional' --args "${folders[@]}")" | tee -a "$GITHUB_OUTPUT"

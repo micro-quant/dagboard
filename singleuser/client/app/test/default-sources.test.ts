@@ -5,21 +5,22 @@
 // tag and the archive's SHA-256, which the monoserver reads their samples, their libraries'
 // bricks, their Python libraries' packages and their R libraries at, the config's define and
 // plugin only with the switch on, and the plugin, which serves each archive in dev, writes it into
-// the build, and warns where the archives hold no libraries' files.
+// the build, and warns where the archives hold no libraries' files. The samples' default source
+// gives the samples the app's pages show.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PYODIDE_PYTHON, WEBR_R } from '@microquant/monoserver/runtimes';
 import { defaultSourcesCode, defaultSourcesLibrary, readArchive } from '@microquant/monoserver/sources';
-import { releasedRLibraries } from '@microquant/pyodide-host/library';
+import { LIBRARY_RELEASE, releasedRLibraries } from '@microquant/pyodide-host/library';
 import { SAMPLES } from '@microquant/samples';
 import { unzipSync } from 'fflate';
 import { build, createLogger, createServer, resolveConfig } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultSourcePins } from '../src/default-sources.ts';
 import {
-  archiveOf, buildDefaultSources, defaultSources, defaultSourcesLibraries, defaultSourcesOn, fetchDefaultSources, libraryFiles, readDefaultSources, releaseArchive,
+  archiveOf, buildDefaultSources, defaultSamples, defaultSources, defaultSourcesLibraries, defaultSourcesOn, fetchDefaultSources, libraryFiles, readDefaultSources, releaseArchive,
   treeFiles, treeLibraries, type DefaultSourcesBuild,
 } from '../vite/default-sources.ts';
 import { PYODIDE_ASSETS } from '../vite/pyodide-assets.ts';
@@ -237,6 +238,19 @@ describe('the default sources the build makes', () => {
     expect(read.samples.map(({ id }) => id)).toEqual(SAMPLES.map(({ id }) => id));
   }, 60_000);
 
+  it("give the app's pages the samples of the samples' source, whose tree is the libraries' root", () => {
+    expect(defaultSamples()).toEqual({ name: 'examples', samples: SAMPLES, folder: LIBRARY_RELEASE.root, libraries: ['brickutils', 'examples', 'rexamples'] });
+  });
+
+  it('are refused for the pages where none holds the samples', () => {
+    const file = join(root, 'default-sources.json');
+    writeFileSync(file, JSON.stringify({
+      format: 'default-sources/1', archives: { url: 'default-sources/', fetch: 'precache' },
+      sources: [{ name: 'brickutils', title: 'brickutils', repo: 'github.com/micro-quant/brickutils', tree: ['py/brickutils'] }],
+    }));
+    expect(() => defaultSamples({ file })).toThrow(/No default source of .* holds the samples' dagboards\/index.json/);
+  });
+
   it("refuses archives at another host's URL", () => {
     const file = join(root, 'default-sources.json');
     writeFileSync(file, JSON.stringify({ format: 'default-sources/1', archives: { url: 'https://cdn.example/', fetch: 'precache' }, sources: [] }));
@@ -283,38 +297,20 @@ describe("a published release's default source", () => {
     const archive = RELEASED('1.4.3');
     const inputs = release(archive);
     const { fetch, asked } = server({ 'https://github.com/example/samples/releases/download/v1.4.3/source.zip': () => new Response(archive as Uint8Array<ArrayBuffer>) });
-    await fetchDefaultSources({ ...inputs, env: {}, fetch });
+    await fetchDefaultSources({ ...inputs, fetch, log: () => {} });
     expect(asked).toEqual([{ url: 'https://github.com/example/samples/releases/download/v1.4.3/source.zip', headers: {} }]);
     expect(readdirSync(inputs.cache)).toEqual([`${sha256(archive)}.zip`]);
-    await fetchDefaultSources({ ...inputs, env: {}, fetch });
+    await fetchDefaultSources({ ...inputs, fetch, log: () => {} });
     expect(asked).toHaveLength(1);
-  });
-
-  it("is fetched through GitHub's API with DEFAULT_SOURCES_TOKEN, as a private repo needs", async () => {
-    const archive = RELEASED('1.4.3');
-    const inputs = release(archive);
-    const asset = 'https://api.github.com/repos/example/samples/releases/assets/7';
-    const { fetch, asked } = server({
-      'https://api.github.com/repos/example/samples/releases/tags/v1.4.3': () => Response.json({ assets: [{ name: 'samples.zip', url: `${asset}0` }, { name: 'source.zip', url: asset }] }),
-      [asset]: () => new Response(archive as Uint8Array<ArrayBuffer>),
-    });
-    await fetchDefaultSources({ ...inputs, env: { DEFAULT_SOURCES_TOKEN: ' read-only ' }, fetch });
-    expect(asked.map(({ url, headers }) => [url, headers.Authorization, headers.Accept])).toEqual([
-      ['https://api.github.com/repos/example/samples/releases/tags/v1.4.3', 'Bearer read-only', 'application/vnd.github+json'],
-      [asset, 'Bearer read-only', 'application/octet-stream'],
-    ]);
-    expect(readdirSync(inputs.cache)).toEqual([`${sha256(archive)}.zip`]);
   });
 
   it("is refused when it isn't the archive pinned, or can't be fetched, which says why", async () => {
     const inputs = release(RELEASED('1.4.3'));
     const other = server({ 'https://github.com/example/samples/releases/download/v1.4.3/source.zip': () => new Response(RELEASED('1.4.4') as Uint8Array<ArrayBuffer>) });
-    await expect(fetchDefaultSources({ ...inputs, env: {}, fetch: other.fetch })).rejects.toThrow(/isn't the one default-sources.json pins: its SHA-256 is [0-9a-f]{64}/);
+    await expect(fetchDefaultSources({ ...inputs, fetch: other.fetch, log: () => {} })).rejects.toThrow(/isn't the one default-sources.json pins: its SHA-256 is [0-9a-f]{64}/);
     expect(existsSync(inputs.cache) ? readdirSync(inputs.cache) : []).toEqual([]);
     const none = server({});
-    await expect(fetchDefaultSources({ ...inputs, env: {}, fetch: none.fetch })).rejects.toThrow(/404 Not Found: is it published, with source.zip, and while the repo is private, is DEFAULT_SOURCES_TOKEN set/);
-    const empty = server({ 'https://api.github.com/repos/example/samples/releases/tags/v1.4.3': () => Response.json({ assets: [] }) });
-    await expect(fetchDefaultSources({ ...inputs, env: { DEFAULT_SOURCES_TOKEN: 't' }, fetch: empty.fetch })).rejects.toThrow(/release v1.4.3 has no source.zip/);
+    await expect(fetchDefaultSources({ ...inputs, fetch: none.fetch, log: () => {} })).rejects.toThrow(/404 Not Found: is the release published, with source.zip, in a public repo\?/);
   });
 
   it("serves the release's files with the libraries' files added, pinned at the release's tag, which the monoserver lists the bricks of", async () => {
@@ -351,9 +347,34 @@ describe("a published release's default source", () => {
     expect(() => buildDefaultSources(older)).toThrow(/is the file of examples at 1\.4\.2, not of examples at 1\.4\.3/);
   });
 
+  it("gives the app's pages its samples, from its dagboards written once beside its archive, and refuses an index they can't show", () => {
+    const sample = { id: 'Upper', file: 'upper', line: 'Text in capitals.', tags: ['sample'], credit: 'Made up.', licence: 'None needed.', category: 'Statistics', featured: 1 };
+    const archiveWith = (index: unknown) => archiveOf(new Map(Object.entries({
+      'dagboards/index.json': JSON.stringify(index), 'dagboards/Upper.dgb': '{}\n', 'py/examples/txt/upper.py': 'def handle(x):\n    return x\n',
+      'py/pyproject.toml': PYPROJECT('examples', '1.4.3'),
+    }).map(([path, text]) => [path, encode(text)])));
+    const archive = archiveWith({ samples: [sample] });
+    const inputs = release(archive);
+    mkdirSync(inputs.cache);
+    writeFileSync(join(inputs.cache, `${sha256(archive)}.zip`), archive);
+    const folder = join(inputs.cache, sha256(archive));
+    expect(defaultSamples({ ...inputs, root })).toEqual({ name: 'examples', samples: [sample], folder, libraries: ['examples'] });
+    expect(readdirSync(join(folder, 'dagboards')).sort()).toEqual(['Upper.dgb', 'index.json']);
+    expect(readdirSync(inputs.cache).sort()).toEqual([sha256(archive), `${sha256(archive)}.zip`]);
+    // Kept, and read again as it is
+    writeFileSync(join(folder, 'dagboards', 'Upper.dgb'), 'kept');
+    defaultSamples({ ...inputs, root });
+    expect(readFileSync(join(folder, 'dagboards', 'Upper.dgb'), 'utf8')).toBe('kept');
+
+    const wrong = archiveWith({ samples: [{ ...sample, category: 'Astrology' }] });
+    const refused = release(wrong);
+    writeFileSync(join(refused.cache, `${sha256(wrong)}.zip`), wrong);
+    expect(() => defaultSamples({ ...refused, root })).toThrow('The sample 1, "Upper", of dagboards/index.json of the default source examples has a missing or wrong category');
+  });
+
   it('is fetched only from GitHub', async () => {
     write({ 'default-sources.json': JSON.stringify({ format: 'default-sources/1', archives: { url: 'default-sources/', fetch: 'precache' }, sources: [{ ...ENTRY, repo: 'gitlab.com/example/samples', sha256: 'a'.repeat(64) }] }) });
-    await expect(fetchDefaultSources({ file: join(root, 'default-sources.json'), cache: join(root, 'cache'), env: {}, fetch: server({}).fetch })).rejects.toThrow(/fetches only GitHub's releases/);
+    await expect(fetchDefaultSources({ file: join(root, 'default-sources.json'), cache: join(root, 'cache'), fetch: server({}).fetch })).rejects.toThrow(/only GitHub's releases are fetched/);
   });
 });
 

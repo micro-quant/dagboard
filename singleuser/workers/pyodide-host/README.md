@@ -144,15 +144,27 @@ Its `__init__.py` exports the functions the worker calls, and lists its modules.
 
 ### The library's release
 
-The assets take the brick libraries only from the default library's release (step 3): each library's wheel and version, from the release's manifest ([userlibs/release](../../../userlibs/release/README.md)).
+The assets take the brick libraries only from the default library's release: each library's wheel and version, and its R libraries.
 The app and the site take the samples from it too: `releasedSamples()` gives the folder of its `dagboards/` and `answers/`, which `@microquant/samples` reads ([the samples](../../samples/README.md)).
 `LIBRARY_RELEASE`, in `build/library.ts`, is the one place that says where the release comes from, exported as `@microquant/pyodide-host/library`.
-- **Now: this commit's libraries.** The build runs `userlibs/release/release.py build` with the first library's venv, and checks that the manifest holds every Python library in `userlibs/`, `brickutils` in `userlibs/py/brickutils` and `examples` in `userlibs/examples/py`, at the version its `pyproject.toml` carries, with the wheels it names.
+Whatever else reads the libraries' or the samples' files, a build, the licences or a test, reads them through it, with `releasedLibraries()`, `releasedRLibraries()`, `rLibraryFolder()` or `releasedSamples()`, or reads a fixture of its own.
+It has two kinds, and `LIBRARY_RELEASE` is the tree's:
+- **`tree`: this commit's libraries.** The build runs `userlibs/release/release.py build` with the first library's venv, and checks that the manifest holds every Python library in `userlibs/`, `brickutils` in `userlibs/py/brickutils` and `examples` in `userlibs/examples/py`, at the version its `pyproject.toml` carries, with the wheels it names ([userlibs/release](../../../userlibs/release/README.md)).
   The samples are the files in `userlibs/`, which the release copies as they are.
   A build of the app isn't a release, so it asks for the bricks changed since `HEAD` (`--since HEAD`): that works in CI's shallow clones, and whether or not the version moved.
-- **Later: a GitHub release asset**, pinned by version and SHA-256, once the public `dagboard-library` is the library's source. Only `build/library.ts` changes then, and the path of the samples' index, which `@microquant/samples` imports for the app's pages.
+- **`release`: the published releases that the app's `default-sources.json` pins** (`pinnedRelease()`), each by its tag, `ref`, and the SHA-256 of its `source.zip`, the repo's libraries and samples in the repo's own layout, which the repo's release script publishes.
+  - `fetchDefaultSources()` fetches each archive from the release's public download URL, `https://github.com/<owner>/<repo>/releases/download/<tag>/source.zip`, with no token, checks it against the pin, and keeps it in `.cache/default-sources/<sha256>.zip` at the repo's root, which `npm ci` leaves alone.
+    It makes no request for an entry built from the tree or an archive already kept, and tries a download again when the network or the server fails.
+  - `npm run fetch:libraries`, from the repo's root, runs it (`build/fetch-libraries.ts`), and so do both hosts' `build:assets`, the app's Vite config and release build, and, as their global setup, the Vitest configs of the packages whose tests read the libraries.
+  - Whatever reads the release unpacks the archives the first time, synchronously, into `.cache/libraries/<pins>/`, in the layout `libraryFolders()` reads: an archive with a library at its top, as brickutils', to `py/<name>/`, and one with `py/` and `r/`, as the samples', to `<name>/`, with its `dagboards/` and `answers/`, which are then the samples.
+    An archive that isn't fetched fails with "run npm run fetch:libraries".
+  - The build makes each wheel with `pip wheel --no-deps` of the library's unpacked folder, as the repos' release scripts do, and reads the R libraries from their folders, with neither the script nor git.
+  - Each repo has its own version, so each R library must carry its own archive's Python library's version.
+  - `npm run pin -- <name> <tag>` (`build/pin.ts`) pins a source to another release: it fetches the archive, and sets the entry's `ref` and `sha256`, the libraries' versions in `src/packages.json` and the webR host's `src/libraries.json`, and, from the archive that holds the samples, the copy of their index in `singleuser/samples/src/index.json`.
+    It refuses a release whose libraries don't carry its tag's version.
+    When the samples changed, their snapshots are then recorded again, with `npm run record --workspace @microquant/samples`.
 - The libraries' folders still give what the release doesn't hold: each library's `requirements.txt` for its venv, its sources for its file, its `browser-exclude`, and the sdists it depends on.
-- **R's libraries** come from the release's source packages of them, as the wheels do: the build checks that the manifest holds every R library in `userlibs/`, at the version its `DESCRIPTION` carries, with the packages it names, and reads each one that `tar` unpacks, for this host's `libraries/`.
+- **R's libraries,** in the tree's release, come from the release's source packages of them, as the wheels do: the build checks that the manifest holds every R library in `userlibs/`, at the version its `DESCRIPTION` carries, with the packages it names, and reads each one that `tar` unpacks, for this host's `libraries/`.
   The webR host's build takes them from the packages too, which `buildRPackages()` has `release.py r-packages` write, for its `libraries.json`.
   Their `DESCRIPTION` carries the release's version, as `release.py` sets it, and `release.py` refuses one whose version isn't the Python libraries'.
   The Node harness and the samples read them from `userlibs/` with `releasedRLibraries()`, which refuses the same.

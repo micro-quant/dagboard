@@ -105,9 +105,6 @@ jobs:
       APP_ACCOUNT_SERVICE: ${{ (inputs.accounts || github.event_name == 'push' && vars.RELEASE_ACCOUNTS == 'on') && vars.APP_ACCOUNT_SERVICE || '' }}
       APP_GITHUB_CLIENT_ID: ${{ (inputs.accounts || github.event_name == 'push' && vars.RELEASE_ACCOUNTS == 'on') && vars.APP_GITHUB_CLIENT_ID || '' }}
       APP_GITHUB_APP: ${{ (inputs.accounts || github.event_name == 'push' && vars.RELEASE_ACCOUNTS == 'on') && vars.APP_GITHUB_APP || '' }}
-      # Reads the releases default-sources.json pins, with APP_DEFAULT_SOURCES=on, while the
-      # libraries' repos are private
-      DEFAULT_SOURCES_TOKEN: ${{ secrets.DEFAULT_SOURCES_TOKEN }}
     steps:
       # Every later step runs only once the deploy's settings are there
       - id: settings
@@ -199,7 +196,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: singleuser/workers/pyodide-host/.build
-          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('userlibs/py/*/requirements.txt', 'userlibs/*/py/requirements.txt', 'common/workers/py/pyproject.toml') }}
+          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
           restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
       - if: steps.settings.outputs.ready == 'true'
         run: npm ci

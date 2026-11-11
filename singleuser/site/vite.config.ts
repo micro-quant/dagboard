@@ -6,8 +6,11 @@
 // `vite dev` and `vite preview`. SITE_APP_URL names the app whose host the docs name, and
 // SITE_PLAUSIBLE_DOMAIN the Plausible site that its page views count for: with
 // it, each page loads the site's analytics script, from site/, its only script. SITE_PRIVACY_EMAIL
-// names the address that the Your data page gives for privacy requests.
+// names the address that the Your data page gives for privacy requests. The gallery shows the
+// samples of @microquant/samples' index, or those the app's release build gives, which are the
+// samples' default source's when the app has default sources.
 import { readdirSync } from 'node:fs';
+import type { Sample } from '@microquant/samples';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type UserConfig } from 'vite';
 import { headers } from './vite/headers.ts';
@@ -27,6 +30,8 @@ interface SiteOptions {
   plausible?: string;
   /** The address the Your data page gives for privacy requests. Default: SITE_PRIVACY_EMAIL, or PRIVACY_EMAIL. */
   privacy?: string;
+  /** The samples the gallery shows. Default: @microquant/samples' index. */
+  samples?: Sample[];
 }
 
 /** A host name, such as `dagboard.ai`. */
@@ -51,7 +56,7 @@ function inputs(): Record<string, string> {
 
 /** The site's config, which `vite`, `vite build` and `vite preview` take with no options. */
 export function siteConfig({
-  app = process.env.SITE_APP_URL || APP_URL, outDir, plausible = plausibleDomain(), privacy = process.env.SITE_PRIVACY_EMAIL?.trim() || PRIVACY_EMAIL,
+  app = process.env.SITE_APP_URL || APP_URL, outDir, plausible = plausibleDomain(), privacy = process.env.SITE_PRIVACY_EMAIL?.trim() || PRIVACY_EMAIL, samples,
 }: SiteOptions = {}): UserConfig {
   const analytics = plausible !== undefined;
   const assets = IN_APP_ASSETS;
@@ -62,7 +67,7 @@ export function siteConfig({
     appType: 'mpa',
     // The brand files come from the app's public/, through the pages plugin
     publicDir: false,
-    plugins: [pages({ app, analytics, privacy }), headers({ analytics })],
+    plugins: [pages({ app, analytics, privacy, ...(samples && { samples }) }), headers({ analytics })],
     define: { __SITE_PLAUSIBLE_DOMAIN__: JSON.stringify(plausible ?? null) },
     build: {
       outDir: outDir ?? fileURLToPath(new URL('./dist/', import.meta.url)),

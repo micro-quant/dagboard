@@ -1,7 +1,8 @@
 // Builds the Pyodide host's assets: the static folder a worker starts Pyodide from
 // (src/assets.ts), which the app's release serves. build/plan.ts says what goes in: Pyodide from the npm package,
 // Pyodide's packages from bridge-core-pyodide's folder, the wheels pip builds, the libraries' wheels from the
-// default library's release (build/library.ts), each library's file, each R library's, read from
+// default library's release (build/library.ts), whose pinned archives it fetches first, where the
+// release is a published one (npm run fetch:libraries), each library's file, each R library's, read from
 // its bricks' roxygen tags, a pyodide-lock.json of only these, and the managed environment's
 // environment.json, which the host's wheel holds too, beside its package. Everything Python is precompiled, in zips stored uncompressed (build/repack.py).
 //   npm run build:assets --workspace @microquant/pyodide-host [-- --python <exe>] [--out <dir>]
@@ -23,7 +24,7 @@ import { describeInCPython, lockFile, missingFiles, PACKAGE_DIR, sha256 } from '
 import { libraryFile } from '@microquant/r-bridge/library';
 import type { LockfilePackage } from 'pyodide';
 import { inputsHash, recordBuilt } from './inputs.ts';
-import { buildRelease, releasedLibraries } from './library.ts';
+import { buildRelease, fetchDefaultSources, releasedLibraries } from './library.ts';
 import { copyLibraryReleases } from './library-releases.ts';
 import { HOST_PACKAGE } from '../src/assets.ts';
 import { ENVIRONMENT_FILE } from '../src/environment.ts';
@@ -258,8 +259,11 @@ export async function buildAssets({ python, out }: AssetsArgs): Promise<void> {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
+    const args = parseArgs(process.argv.slice(2), process.env.INIT_CWD ?? process.cwd());
+    // The pinned releases' archives, which the libraries come from where the release is one
+    await fetchDefaultSources();
     // npm runs scripts in this package's folder, and says in INIT_CWD where it was run
-    await buildAssets(parseArgs(process.argv.slice(2), process.env.INIT_CWD ?? process.cwd()));
+    await buildAssets(args);
   } catch (err) {
     console.error(err instanceof Error ? err.message : String(err));
     process.exitCode = 1;

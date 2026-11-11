@@ -1,0 +1,904 @@
+{
+  "dagboard": {
+    "dag": {
+      "arcs": [
+        {
+          "source": {
+            "nodeId": 2
+          },
+          "target": {
+            "nodeId": 3,
+            "slotKey": "df"
+          }
+        },
+        {
+          "source": {
+            "nodeId": 3
+          },
+          "target": {
+            "nodeId": 4,
+            "slotKey": "s"
+          }
+        },
+        {
+          "source": {
+            "nodeId": 4
+          },
+          "target": {
+            "nodeId": 5,
+            "slotKey": "ts"
+          }
+        },
+        {
+          "source": {
+            "nodeId": 1
+          },
+          "target": {
+            "nodeId": 5,
+            "slotKey": "periods"
+          }
+        },
+        {
+          "source": {
+            "nodeId": 4
+          },
+          "target": {
+            "nodeId": 6,
+            "slotKey": "ts"
+          }
+        },
+        {
+          "source": {
+            "nodeId": 3
+          },
+          "target": {
+            "nodeId": 7
+          }
+        },
+        {
+          "source": {
+            "nodeId": 5
+          },
+          "target": {
+            "nodeId": 8
+          }
+        },
+        {
+          "source": {
+            "nodeId": 6
+          },
+          "target": {
+            "nodeId": 9
+          }
+        },
+        {
+          "source": {
+            "nodeId": 4
+          },
+          "target": {
+            "nodeId": 10,
+            "slotKey": "ts"
+          }
+        },
+        {
+          "source": {
+            "nodeId": 7,
+            "slotKey": "Selected Range"
+          },
+          "target": {
+            "nodeId": 10,
+            "slotKey": "selected"
+          }
+        },
+        {
+          "source": {
+            "nodeId": 10,
+            "slotKey": "trend"
+          },
+          "target": {
+            "nodeId": 11
+          }
+        },
+        {
+          "source": {
+            "nodeId": 10,
+            "slotKey": "cycle"
+          },
+          "target": {
+            "nodeId": 12
+          }
+        }
+      ],
+      "nodes": {
+        "1": {
+          "widget": {
+            "outputs": [
+              {
+                "spec": {
+                  "dataType": {
+                    "scalar": "INT"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "10": {
+          "function": {
+            "functionId": "examples.stats.seasonal_decomposition",
+            "inputs": [
+              {
+                "name": "ts",
+                "spec": {
+                  "dataType": {
+                    "series": {}
+                  }
+                }
+              },
+              {
+                "name": "selected",
+                "spec": {
+                  "dataType": {
+                    "series": {}
+                  },
+                  "defaultValue": {
+                    "none": {}
+                  }
+                }
+              },
+              {
+                "name": "period",
+                "spec": {
+                  "dataType": {
+                    "scalar": "INT"
+                  },
+                  "defaultValue": {
+                    "scalar": {
+                      "int": "12"
+                    }
+                  }
+                }
+              },
+              {
+                "name": "years",
+                "spec": {
+                  "dataType": {
+                    "scalar": "INT"
+                  },
+                  "defaultValue": {
+                    "scalar": {
+                      "int": "10"
+                    }
+                  }
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "name": "trend",
+                "spec": {
+                  "dataType": {
+                    "series": {}
+                  }
+                }
+              },
+              {
+                "name": "cycle",
+                "spec": {
+                  "dataType": {
+                    "series": {}
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "11": {
+          "widget": {
+            "inputs": [
+              {
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "name": "Selected Range",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              },
+              {
+                "name": "Selected Timestamp",
+                "spec": {
+                  "dataType": {
+                    "scalar": "DATETIME"
+                  }
+                }
+              },
+              {
+                "name": "Selection at Timestamp",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              },
+              {
+                "name": "Selected Point",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "12": {
+          "widget": {
+            "inputs": [
+              {
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "name": "Selected Range",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              },
+              {
+                "name": "Selected Timestamp",
+                "spec": {
+                  "dataType": {
+                    "scalar": "DATETIME"
+                  }
+                }
+              },
+              {
+                "name": "Selection at Timestamp",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              },
+              {
+                "name": "Selected Point",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "2": {
+          "function": {
+            "functionId": "examples.utils.df.read_csv",
+            "inputs": [
+              {
+                "name": "csv_location",
+                "spec": {
+                  "dataType": {
+                    "scalar": "STRING"
+                  },
+                  "fixture": {
+                    "scalar": {
+                      "string": "co2_mauna_loa_monthly.csv"
+                    }
+                  }
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "spec": {
+                  "dataType": {
+                    "dataframe": {}
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "3": {
+          "function": {
+            "functionId": "examples.utils.df.convert_to_ts",
+            "inputs": [
+              {
+                "name": "df",
+                "spec": {
+                  "dataType": {
+                    "dataframe": {}
+                  }
+                }
+              },
+              {
+                "name": "ts_col",
+                "spec": {
+                  "dataType": {
+                    "scalar": "STRING"
+                  },
+                  "fixture": {
+                    "scalar": {
+                      "string": "month"
+                    }
+                  }
+                }
+              },
+              {
+                "name": "val_cols",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "container": "LIST",
+                      "values": "STRING"
+                    }
+                  },
+                  "fixture": {
+                    "series": {
+                      "index": {},
+                      "values": {
+                        "strings": {
+                          "items": [
+                            "average",
+                            "deseasonalized"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "spec": {
+                  "dataType": {
+                    "series": {}
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "4": {
+          "function": {
+            "functionId": "brickutils.series.filter",
+            "inputs": [
+              {
+                "name": "s",
+                "spec": {
+                  "dataType": {
+                    "series": {}
+                  }
+                }
+              },
+              {
+                "name": "index",
+                "spec": {
+                  "dataType": {
+                    "scalar": "STRING"
+                  },
+                  "fixture": {
+                    "scalar": {
+                      "string": "id"
+                    }
+                  }
+                }
+              },
+              {
+                "name": "values",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "container": "LIST",
+                      "values": "STRING"
+                    }
+                  },
+                  "fixture": {
+                    "series": {
+                      "index": {},
+                      "values": {
+                        "strings": {
+                          "items": [
+                            "average"
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "spec": {
+                  "dataType": {
+                    "series": {}
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "5": {
+          "function": {
+            "functionId": "examples.utils.timeseries.change",
+            "inputs": [
+              {
+                "name": "ts",
+                "spec": {
+                  "dataType": {
+                    "series": {}
+                  }
+                }
+              },
+              {
+                "name": "periods",
+                "spec": {
+                  "dataType": {
+                    "scalar": "INT"
+                  },
+                  "defaultValue": {
+                    "scalar": {
+                      "int": "1"
+                    }
+                  }
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "spec": {
+                  "dataType": {
+                    "series": {}
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "6": {
+          "function": {
+            "functionId": "examples.utils.timeseries.month_by_year",
+            "inputs": [
+              {
+                "name": "ts",
+                "spec": {
+                  "dataType": {
+                    "series": {}
+                  }
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "spec": {
+                  "dataType": {
+                    "dataframe": {}
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "7": {
+          "widget": {
+            "inputs": [
+              {
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "name": "Selected Range",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              },
+              {
+                "name": "Selected Timestamp",
+                "spec": {
+                  "dataType": {
+                    "scalar": "DATETIME"
+                  }
+                }
+              },
+              {
+                "name": "Selection at Timestamp",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              },
+              {
+                "name": "Selected Point",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "8": {
+          "widget": {
+            "inputs": [
+              {
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              }
+            ],
+            "outputs": [
+              {
+                "name": "Selected Range",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              },
+              {
+                "name": "Selected Timestamp",
+                "spec": {
+                  "dataType": {
+                    "scalar": "DATETIME"
+                  }
+                }
+              },
+              {
+                "name": "Selection at Timestamp",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              },
+              {
+                "name": "Selected Point",
+                "spec": {
+                  "dataType": {
+                    "series": {
+                      "values": "FLOAT"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "9": {
+          "widget": {
+            "inputs": [
+              {
+                "spec": {
+                  "dataType": {
+                    "dataframe": {}
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "defaultValues": {
+      "1": {
+        "items": [
+          {
+            "value": {
+              "scalar": {
+                "int": "12"
+              }
+            }
+          }
+        ]
+      },
+      "7": {
+        "items": [
+          {
+            "name": "Selected Range",
+            "value": {
+              "none": {}
+            }
+          }
+        ]
+      }
+    },
+    "inputPanel": {
+      "inputWidgets": [
+        {
+          "widget": {
+            "id": 1,
+            "jsonSettings": {},
+            "label": "Change over (months)",
+            "widgetSubtype": "Int Input"
+          }
+        }
+      ]
+    },
+    "settings": {
+      "refreshOnInputChange": true
+    },
+    "tabs": [
+      {
+        "inputPanel": {},
+        "name": "Overview",
+        "outputPanels": [
+          {
+            "inputPanel": {},
+            "title": "Monthly mean CO2 at Mauna Loa, since 1958",
+            "visualizationWidgets": [
+              {
+                "layoutByLayoutmode": {
+                  "1": {
+                    "height": 4,
+                    "width": 1
+                  },
+                  "2": {
+                    "height": 4,
+                    "width": 6
+                  },
+                  "3": {
+                    "height": 4,
+                    "width": 8
+                  },
+                  "4": {
+                    "height": 4,
+                    "width": 12
+                  },
+                  "5": {
+                    "height": 4,
+                    "width": 16
+                  },
+                  "6": {
+                    "height": 4,
+                    "width": 16
+                  }
+                },
+                "widget": {
+                  "id": 7,
+                  "jsonSettings": {
+                    "Config": "{\"yAxis\":{\"title\":{\"text\":\"\"}}}"
+                  },
+                  "label": "CO2 (ppm), with the seasonal cycle removed: drag across it to decompose a range",
+                  "widgetSubtype": "Line Chart"
+                }
+              },
+              {
+                "layoutByLayoutmode": {
+                  "1": {
+                    "height": 4,
+                    "row": 4,
+                    "width": 1
+                  },
+                  "2": {
+                    "height": 4,
+                    "row": 4,
+                    "width": 3
+                  },
+                  "3": {
+                    "height": 4,
+                    "row": 4,
+                    "width": 4
+                  },
+                  "4": {
+                    "height": 4,
+                    "row": 4,
+                    "width": 6
+                  },
+                  "5": {
+                    "height": 4,
+                    "row": 4,
+                    "width": 8
+                  },
+                  "6": {
+                    "height": 4,
+                    "row": 4,
+                    "width": 8
+                  }
+                },
+                "widget": {
+                  "id": 11,
+                  "jsonSettings": {
+                    "Config": "{\"yAxis\":{\"title\":{\"text\":\"\"}}}"
+                  },
+                  "label": "The range selected above, or the last 10 years, and its trend (ppm)",
+                  "widgetSubtype": "Line Chart"
+                }
+              },
+              {
+                "layoutByLayoutmode": {
+                  "1": {
+                    "height": 4,
+                    "row": 8,
+                    "width": 1
+                  },
+                  "2": {
+                    "column": 3,
+                    "height": 4,
+                    "row": 4,
+                    "width": 3
+                  },
+                  "3": {
+                    "column": 4,
+                    "height": 4,
+                    "row": 4,
+                    "width": 4
+                  },
+                  "4": {
+                    "column": 6,
+                    "height": 4,
+                    "row": 4,
+                    "width": 6
+                  },
+                  "5": {
+                    "column": 8,
+                    "height": 4,
+                    "row": 4,
+                    "width": 8
+                  },
+                  "6": {
+                    "column": 8,
+                    "height": 4,
+                    "row": 4,
+                    "width": 8
+                  }
+                },
+                "widget": {
+                  "id": 12,
+                  "jsonSettings": {
+                    "Config": "{\"yAxis\":{\"title\":{\"text\":\"\"}}}"
+                  },
+                  "label": "Its seasonal cycle and what remains (ppm)",
+                  "widgetSubtype": "Line Chart"
+                }
+              },
+              {
+                "layoutByLayoutmode": {
+                  "1": {
+                    "height": 3,
+                    "row": 12,
+                    "width": 1
+                  },
+                  "2": {
+                    "height": 3,
+                    "row": 8,
+                    "width": 6
+                  },
+                  "3": {
+                    "height": 3,
+                    "row": 8,
+                    "width": 8
+                  },
+                  "4": {
+                    "height": 3,
+                    "row": 8,
+                    "width": 12
+                  },
+                  "5": {
+                    "height": 3,
+                    "row": 8,
+                    "width": 16
+                  },
+                  "6": {
+                    "height": 3,
+                    "row": 8,
+                    "width": 16
+                  }
+                },
+                "widget": {
+                  "id": 8,
+                  "jsonSettings": {
+                    "Config": "{\"yAxis\":{\"title\":{\"text\":\"\"}}}"
+                  },
+                  "label": "Change of the monthly mean over the months chosen (ppm)",
+                  "widgetSubtype": "Line Chart"
+                }
+              },
+              {
+                "layoutByLayoutmode": {
+                  "1": {
+                    "height": 8,
+                    "row": 15,
+                    "width": 1
+                  },
+                  "2": {
+                    "height": 8,
+                    "row": 11,
+                    "width": 6
+                  },
+                  "3": {
+                    "height": 8,
+                    "row": 11,
+                    "width": 8
+                  },
+                  "4": {
+                    "height": 8,
+                    "row": 11,
+                    "width": 12
+                  },
+                  "5": {
+                    "height": 8,
+                    "row": 11,
+                    "width": 16
+                  },
+                  "6": {
+                    "height": 8,
+                    "row": 11,
+                    "width": 16
+                  }
+                },
+                "widget": {
+                  "id": 9,
+                  "jsonSettings": {},
+                  "label": "Monthly mean by year (ppm)",
+                  "widgetSubtype": "Heatmap"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "format": "dgb/1",
+  "title": "CO2 at Mauna Loa"
+}

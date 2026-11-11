@@ -17,6 +17,8 @@ const PRICES = 'prices-and-indicators';
 const TITLE = 'Prices and indicators';
 const FOLDER = 'shared';
 const REPO = { host: 'github.com' as const, path: 'ada/dagboards' };
+// The file in a folder's .git that says the app keeps the repo's history
+const HISTORY_MARKER = 'dagboard';
 
 // git as a user runs it, with none of the machine's own config
 const ENV = {
@@ -118,11 +120,16 @@ test('in Chromium, Share makes a dagboard shareable in a folder, and pins its li
     git(tree, 'commit', '--quiet', '-m', 'Share my dagboards');
     git(tree, 'push', '--quiet', '-u', 'origin', 'main');
     const commit = git(tree, 'rev-parse', 'HEAD').trim();
-    // The user's .git takes the place of the app's, whose marker would keep the repo the app's
-    await page.evaluate(async (name) => {
-      await (await (await navigator.storage.getDirectory()).getDirectoryHandle(name)).removeEntry('.git', { recursive: true });
-    }, FOLDER);
-    await writeToFolder(page,filesUnder(join(tree, '.git')).map(([path, bytes]) => [`.git/${path}`, bytes]));
+    // The user's .git takes the place of the app's: its files go over the app's, and the app's
+    // marker, which would keep the repo the app's, goes last. The folder's changes schedule the
+    // app's syncs meanwhile, and none may commit into the user's repo. A sync makes the app's repo
+    // again in a folder with no .git, and takes a .git with no config yet for its own, so the folder
+    // never has either. Until the marker goes, a sync finds the app's repo at a commit of the
+    // folder's files as they are, as the user's commit is, and commits nothing.
+    await writeToFolder(page, filesUnder(join(tree, '.git')).map(([path, bytes]) => [`.git/${path}`, bytes]));
+    await page.evaluate(async ([name, marker]) => {
+      await (await (await (await navigator.storage.getDirectory()).getDirectoryHandle(name)).getDirectoryHandle('.git')).removeEntry(marker);
+    }, [FOLDER, HISTORY_MARKER] as const);
 
     dialog = await openShare();
     await expect(dialog).toContainText(`Pinned to commit ${commit.slice(0, 7)}, so everyone sees the same version.`);

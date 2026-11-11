@@ -1,10 +1,13 @@
-// What counts as enterprise code for the workspace checks. The single-user
-// edition ships whatever common/ and singleuser/ use, so they must never use any of it.
+// What counts as enterprise code for the workspace checks and the app's build checks. The
+// single-user edition ships whatever common/ and singleuser/ use, so they must never use any of it.
+// The boundary and manifest checks refuse the third-party packages; the app's build checks also
+// refuse the modules under enterprisePaths and in their packages, in a repo that has them.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * Folders, relative to the repo root, that hold enterprise code: the multi-user stack.
+ * Folders, relative to the repo root, that hold enterprise code where a repo has them: the
+ * multi-user stack.
  */
 export const enterprisePaths = ['multiuser/'];
 
@@ -31,19 +34,6 @@ export const enterpriseThirdParty = [
 export function enterprisePackages(root) {
   const names = [...enterpriseThirdParty];
   for (const path of enterprisePaths) collectNames(join(root, path), names);
-  return names;
-}
-
-/**
- * The names of the packages under a folder of the repo, read from their package.json files.
- * @param {string} root the repo root
- * @param {string} path such as suserver/
- * @returns {string[]}
- */
-export function packagesUnder(root, path) {
-  /** @type {string[]} */
-  const names = [];
-  collectNames(join(root, path), names);
   return names;
 }
 
