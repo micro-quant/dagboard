@@ -17,8 +17,8 @@ import { Code } from '@microquant/contracts/rpc';
 import type { StorageRepo } from '@microquant/contracts/storage';
 import { base64Encode } from '@bufbuild/protobuf/wire';
 import { gitlabProtected, type Fetch } from '../../bundles/git-hosts.ts';
-import { DriveError, type DriveSession } from '../drive/api.ts';
-import { HostCalls, moved, sha, textOf, type RepoApi, type RepoChanges, type RepoCommit, type RepoFile, type RepoHead } from './api.ts';
+import { DriveError } from '../drive/api.ts';
+import { HostCalls, moved, sha, textOf, type RepoApi, type RepoChanges, type RepoCommit, type RepoFile, type RepoHead, type RepoSession } from './api.ts';
 
 /** Where GitLab's API answers. */
 export const GITLAB_API = 'https://gitlab.com/api/v4';
@@ -40,7 +40,7 @@ export class GitLabRepos implements RepoApi {
   private readonly calls: HostCalls;
   private readonly root: string;
 
-  constructor(session: DriveSession, { fetch, root = GITLAB_API }: { fetch?: Fetch; root?: string } = {}) {
+  constructor(session: RepoSession, { fetch, root = GITLAB_API }: { fetch?: Fetch; root?: string } = {}) {
     this.calls = new HostCalls('gitlab.com', session, {
       ...(fetch !== undefined && { fetch }),
       write: async (path, response) =>

@@ -13,10 +13,9 @@
 
 import { REPO_FILE_LIMIT, type StorageRepo } from '@microquant/contracts/storage';
 import { blobSha } from '../../bundles/git-push.ts';
-import type { DriveSession } from '../drive/api.ts';
 import type { SyncedFile } from '../folder/device.ts';
 import type { FileHandle, FileState, FolderHandle } from '../folder/handles.ts';
-import type { RepoApi, RepoChanges, RepoHead } from './api.ts';
+import type { RepoApi, RepoChanges, RepoHead, RepoSession } from './api.ts';
 
 /** What a branch's folder needs beside its repo: what the last syncs recorded, and the clock for the files it writes. */
 export interface RepoFolderOptions {
@@ -41,7 +40,7 @@ interface Entry {
 }
 
 /** The branch `repo.branch` of `repo`, as a folder's handle that reads the branch afresh, named `<host>/<path>`. */
-export function repoFolder(api: RepoApi, session: DriveSession, repo: StorageRepo, options: RepoFolderOptions): RepoFolder {
+export function repoFolder(api: RepoApi, session: RepoSession, repo: StorageRepo, options: RepoFolderOptions): RepoFolder {
   return new RepoFolder(new Branch(api, session, repo, options), '');
 }
 
@@ -49,7 +48,7 @@ export function repoFolder(api: RepoApi, session: DriveSession, repo: StorageRep
 // since, and the folders it made
 class Branch {
   readonly api: RepoApi;
-  readonly session: DriveSession;
+  readonly session: RepoSession;
   readonly repo: StorageRepo;
   readonly options: RepoFolderOptions;
   head?: RepoHead;
@@ -58,7 +57,7 @@ class Branch {
   readonly changes = new Map<string, Uint8Array | null>();
   private loaded?: Promise<void>;
 
-  constructor(api: RepoApi, session: DriveSession, repo: StorageRepo, options: RepoFolderOptions) {
+  constructor(api: RepoApi, session: RepoSession, repo: StorageRepo, options: RepoFolderOptions) {
     this.api = api;
     this.session = session;
     this.repo = repo;
@@ -231,7 +230,7 @@ export class RepoFolder implements FolderHandle {
   }
 
   async queryPermission(): Promise<PermissionState> {
-    return this.branch.session.token() === undefined ? 'prompt' : 'granted';
+    return this.branch.session.token(this.branch.repo.path) === undefined ? 'prompt' : 'granted';
   }
 
   /**

@@ -145,8 +145,8 @@ export function createWorkerBackend(
   const client = new Client(port);
   const gateway = new Gateway(client);
   const assistantKey = new WindowAssistantKey(keyStorage);
-  // The monoserver holds the token of each host the workspace can be kept in a repo on, and of each git server by its URL
-  // and of each private source with a token of its own
+  // The monoserver holds the token of each host the workspace can be kept in a repo on, and of each git server by its URL,
+  // and of each repo with a token of its own
   const hostTokens = new WindowHostTokens(keyStorage, (host, token, path) => ((REPO_HOSTS as readonly string[]).includes(host) || isGitServer(host)
     ? gateway.call(STORAGE_REPO_TOKEN, { host, ...(path !== undefined && { path }), ...(token !== undefined && { token }) } satisfies RepoTokenRequest)
     : Promise.resolve()), gitSignIns);
@@ -173,7 +173,7 @@ export function createWorkerBackend(
     settingsRepository: workerSettingsRepository(gateway),
     assistant: workerAssistant(gateway, keyMetadata, ai.offersCredits ? ai : undefined),
     runtimeCatalog: workerRuntimeCatalog(gateway),
-    bundles: workerBundles(gateway, (host) => hostTokens.metadata(host)),
+    bundles: workerBundles(gateway, (host, path) => hostTokens.metadata(host, path)),
     assistantKey,
     hostTokens,
     snapshots: workerSnapshots(gateway),
@@ -181,7 +181,7 @@ export function createWorkerBackend(
     codeImport: workerCodeImport(gateway, () => keyMetadata()),
     codeReview: workerCodeReview(gateway, () => keyMetadata()),
     sources: windowSources(gateway, folderPicker, driveSignIn),
-    workspaceSources: windowWorkspaceSources(gateway, folderPicker, (host) => hostTokens.metadata(host)),
+    workspaceSources: windowWorkspaceSources(gateway, folderPicker, (host, path) => hostTokens.metadata(host, path)),
     widgets: {
       ...workerWidgets(gateway),
       ...(packageSources && { sources: workerPackageSources(gateway), publishers: workerAllowedPublishers(gateway) }),

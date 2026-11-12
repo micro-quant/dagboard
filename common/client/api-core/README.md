@@ -40,6 +40,9 @@ The ports are declared one concern to a module in `src/ports/`, such as `src/por
 - `status(host)` says whether a token is set and whether "Remember on this device" is on. Nothing gives a token back.
 - `set(host, { token?, remember? })` and `clear(host)` work as `AssistantKey`'s do.
 - A token travels only in the metadata of `Bundles.pushRepo`'s PushRepo, as `mq-host-token`, and only the token of the repo's host.
+- A repo may have a token of its own, beside its host's, where `repoStatus`, `setRepo` and `clearRepo` are there: a git source's repo, or the one the workspace is kept in, by its host and path.
+  Every call to that repo sends it in place of the host's, and a push to it carries it in `mq-host-token`.
+  It has its own "Remember on this device", which is the host's until set, and `clearRepo` falls back to the host's token.
 
 ## CodeImport
 

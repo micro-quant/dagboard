@@ -60,7 +60,7 @@ export const STORAGE_USE_DRIVE = `${SERVICE}/UseDrive`;
 /**
  * RepoTokenRequest → {}: the user's own token for a git host, which the monoserver holds in
  * memory only, or none once the user removes it. A repo on the host syncs at once with a new one.
- * With a path, a private source's own token for its repo alone.
+ * With a path, a repo's own token, for the calls to that repo alone, in place of the host's.
  */
 export const STORAGE_REPO_TOKEN = `${SERVICE}/RepoToken`;
 /**

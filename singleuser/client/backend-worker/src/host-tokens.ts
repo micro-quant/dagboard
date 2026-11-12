@@ -16,27 +16,32 @@
 // origin, kept and handed on as a host's is, which only the syncs of a repo there send. It has no
 // one-click sign-in. The servers with a token are the ones whose Remember the settings name.
 //
-// A private repo added as a source on GitHub or GitLab may have a token of its own, which
-// reads that repo alone, so that a token made to read it doesn't replace the host's, which the
-// workspace's syncs and pushes send. The sources' tokens are kept together, by repo, in one item,
-// in the session and, for a host whose Remember is on, on the device, and handed to the monoserver
-// as the host's are, with the repo's path.
+// A repo may have a token of its own too, on GitHub, GitLab or a git server by its URL: a git
+// source's, or the one the workspace is kept in. Every call to that repo sends it in place of the
+// host's, and no call to another repo does, so that a token made for one repo, as a fine-grained
+// token that reaches one owner's repos alone, doesn't replace the host's. It's always pasted: a
+// host's one-click sign-in stays the host's. The repos' tokens are kept together, by repo, in one
+// item, in the session and, for a repo whose Remember is on, on the device, and handed to the
+// monoserver as the host's are, with the repo's path. A repo's Remember is the host's until the
+// user sets its own.
 
-import { Code, type GitAccess, type GitHost, type HostSignIn, type HostTokens, type HostTokenStatus, type HostTokenUpdate, type RepoHost } from '@microquant/api-core';
-import { HOST_TOKEN_METADATA, type HostedRepo } from '@microquant/contracts/bundles';
+import {
+  Code, type GitAccess, type GitHost, type HostSignIn, type HostTokens, type HostTokenStatus, type HostTokenUpdate, type RepoHost, type TokenRepo,
+} from '@microquant/api-core';
+import { HOST_TOKEN_METADATA } from '@microquant/contracts/bundles';
 import type { KeyStorage } from './assistant-key.ts';
 import { WindowSignIn, type DriveSignInConfig, type SignInOptions } from './drive-sign-in.ts';
 import { checkHost, failure, HOST_NAMES, HOSTS, isHosted } from './host-tokens/hosts.ts';
-import { clearedKey, SETTINGS, SOURCES, tokenKey } from './host-tokens/keys.ts';
+import { clearedKey, REPO_SETTINGS, SETTINGS, SOURCE_CLEARED, SOURCES, tokenKey } from './host-tokens/keys.ts';
 import { keptHosts, readSettings, remembers } from './host-tokens/settings.ts';
-import { hostOfKey, keepSources, readSources, sourceKey, sourcesOf } from './host-tokens/sources.ts';
+import { keepSources, readRepoSettings, readSources, remembersRepo, repoKey, repoOfKey, sourcesOf } from './host-tokens/sources.ts';
 import { forget, tokenOf, windowEvents, windowStorage } from './host-tokens/stored.ts';
 
 // Each host's one-click sign-in, under this prefix and the host, and its window's name
 const SIGN_IN_KEY = 'microquant.git.sign-in.';
 const SIGN_IN_WINDOW = 'microquant-git-sign-in';
 
-/** Hands the monoserver the host's token, or none once it's removed, or with `path`, the token of that source's repo there. */
+/** Hands the monoserver the host's token, or none once it's removed, or with `path`, the own token of that repo there. */
 export type GiveToken = (host: RepoHost, token: string | undefined, path?: string) => Promise<unknown>;
 
 /** A host's one-click sign-in: the drives' config, with the page where the user picks the repos it reaches, and the scopes each use asks for. */
@@ -190,33 +195,86 @@ export class WindowHostTokens implements HostTokens {
   }
 
   /**
-   * Keeps `token` for the reads of one private source's repo, apart from the host's token,
-   * or forgets the repo's with undefined. It's kept on the device while the host's Remember is on.
+   * Keeps `token` as the own token of a private source's repo on GitHub or GitLab, apart from the
+   * host's, or forgets the repo's with undefined. It's kept on the device while the repo's Remember is on.
    */
-  async setSource(repo: HostedRepo, token: string | undefined): Promise<void> {
-    if (!isHosted(repo.host) || !/^[^/\s]+(\/[^/\s]+)+$/.test(repo.path)) {
+  async setSource(repo: { host: GitHost; path: string }, token: string | undefined): Promise<void> {
+    if (!isHosted(repo.host)) {
       throw failure(Code.INVALID_ARGUMENT, `The app keeps a source's own token for a repo on GitHub or GitLab, not ${JSON.stringify(`${repo.host}/${repo.path}`)}`);
     }
+    if (token === undefined) {
+      await this.clearRepo(repo);
+    } else {
+      await this.setRepo(repo, { token });
+    }
+  }
+
+  async repoStatus(repo: TokenRepo): Promise<HostTokenStatus> {
+    const key = repoKey(repo);
+    const storage = this.stores();
+    return {
+      set: storage !== undefined && sourcesOf(storage)[key] !== undefined,
+      remember: storage === undefined || remembersRepo(storage.local, key),
+    };
+  }
+
+  async setRepo(repo: TokenRepo, { token, remember }: HostTokenUpdate): Promise<HostTokenStatus> {
+    const key = repoKey(repo);
     if (token !== undefined && token.trim() === '') {
-      throw failure(Code.INVALID_ARGUMENT, `The token for ${repo.host}/${repo.path} is empty`);
+      throw failure(Code.INVALID_ARGUMENT, `The token for ${key} is empty`);
     }
     const storage = this.stores();
     if (storage === undefined) {
       throw failure(Code.FAILED_PRECONDITION, `The browser doesn't let the app keep your token for ${repo.host}. Allow this site to store data, and try again.`);
     }
-    const key = sourceKey(repo);
-    const others = Object.fromEntries(Object.entries(sourcesOf(storage)).filter(([kept]) => kept !== key));
     try {
-      keepSources(storage, token === undefined ? others : { ...others, [key]: token.trim() });
+      if (remember !== undefined) {
+        storage.local.setItem(REPO_SETTINGS, JSON.stringify({ ...readRepoSettings(storage.local), [key]: remember }));
+      }
+      const sources = sourcesOf(storage);
+      keepSources(storage, token === undefined ? sources : { ...sources, [key]: token.trim() });
     } catch {
       throw failure(Code.FAILED_PRECONDITION, `The browser didn't let the app keep your token for ${repo.host}. Allow this site to store data, and try again.`);
+    }
+    if (token !== undefined) {
+      this.handSource(key);
+    }
+    return this.repoStatus(repo);
+  }
+
+  async clearRepo(repo: TokenRepo): Promise<void> {
+    const key = repoKey(repo);
+    const storage = this.stores();
+    if (storage === undefined) {
+      return;
+    }
+    const others = Object.fromEntries(Object.entries(sourcesOf(storage)).filter(([kept]) => kept !== key));
+    try {
+      keepSources(storage, others);
+      // The other tabs drop their session's copy as they hear the mark, as a host's cleared token
+      storage.local.setItem(SOURCE_CLEARED, key);
+      storage.local.removeItem(SOURCE_CLEARED);
+    } catch {
+      throw failure(Code.FAILED_PRECONDITION, `The browser didn't let the app forget your token for ${repo.host}. Allow this site to store data, and try again.`);
     }
     this.handSource(key);
   }
 
-  /** The metadata that carries the host's token to the monoserver: none without one. */
-  metadata(host: GitHost): Record<string, string> {
-    const token = HOSTS.includes(host) ? this.current(host) : undefined;
+  /**
+   * The metadata that carries the token of a call to the host to the monoserver: with `path`, the
+   * repo's own, where the window keeps one, and else the host's, or none without either.
+   */
+  metadata(host: GitHost, path?: string): Record<string, string> {
+    const storage = this.stores();
+    let own: string | undefined;
+    if (path !== undefined && storage !== undefined) {
+      try {
+        own = sourcesOf(storage)[repoKey({ host, path })];
+      } catch {
+        // A path the app keeps no token for has none of its own
+      }
+    }
+    const token = own ?? (HOSTS.includes(host) ? this.current(host) : undefined);
     return token === undefined ? {} : { [HOST_TOKEN_METADATA]: token };
   }
 
@@ -252,6 +310,14 @@ export class WindowHostTokens implements HostTokens {
     if (storage !== undefined && (key === SOURCES || key === null)) {
       this.sourcesElsewhere(storage, key === null ? undefined : newValue);
     }
+    if (storage !== undefined && key === SOURCE_CLEARED && newValue !== null) {
+      const sources = readSources(storage.session.getItem(SOURCES));
+      if (newValue in sources) {
+        delete sources[newValue];
+        storage.session.setItem(SOURCES, JSON.stringify(sources));
+        this.handSource(newValue);
+      }
+    }
     for (const host of keptHosts(storage)) {
       if (key === tokenKey(host) && newValue !== null) {
         storage?.session.setItem(tokenKey(host), newValue);
@@ -268,19 +334,22 @@ export class WindowHostTokens implements HostTokens {
     this.give?.(host, this.current(host)).catch(() => {});
   }
 
-  // The monoserver's copy of a source's token, by its key
+  // The monoserver's copy of a repo's own token, by its key
   private handSource(key: string): void {
     const storage = this.stores();
-    const cut = key.indexOf('/');
+    const repo = repoOfKey(key);
+    if (repo === undefined) {
+      return;
+    }
     const token = storage === undefined ? undefined : sourcesOf(storage)[key];
-    this.give?.(key.slice(0, cut) as GitHost, token, key.slice(cut + 1)).catch(() => {});
+    this.give?.(repo.host, token, repo.path).catch(() => {});
   }
 
-  // Another tab changed the sources' tokens on the device, or the site's data was cleared (undefined):
-  // this tab's session takes the device's, and keeps its own of the hosts whose Remember is off
+  // Another tab changed the repos' tokens on the device, or the site's data was cleared (undefined):
+  // this tab's session takes the device's, and keeps its own of the repos whose Remember is off
   private sourcesElsewhere(storage: KeyStorage, device: string | null | undefined): void {
     const before = readSources(storage.session.getItem(SOURCES));
-    const own = Object.entries(before).filter(([key]) => !remembers(storage.local, hostOfKey(key)));
+    const own = Object.entries(before).filter(([key]) => !remembersRepo(storage.local, key));
     const after: Record<string, string> = device === undefined ? {} : { ...Object.fromEntries(own), ...readSources(device) };
     storage.session.setItem(SOURCES, JSON.stringify(after));
     for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {

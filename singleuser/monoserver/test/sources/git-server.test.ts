@@ -162,6 +162,30 @@ describe('a repo on a git server as a git source', () => {
     expect(await w.client.unary(SOURCES_REVIEW_UPDATE, { namespace: 'rates' })).toMatchObject({ files: [{ path: 'rates/fx.py', change: 'changed' }] });
   });
 
+  it("is read with its repo's own token in place of the server's, lists its repo, and asks for a new one of its own once the server refuses it", async () => {
+    const repo = server.repo('ada/rates.git', FILES);
+    const w = world();
+    // The server's token the window gave reaches no repo: the repo's own does
+    const own = server.token!;
+    w.repos.setToken(server.host, 'a-token-for-other-repos');
+    w.repos.setSourceToken({ host: server.host, path: 'ada/rates.git' }, own);
+
+    expect(await add(w.client, urlOf(repo))).toMatchObject({ namespace: 'rates' });
+    expect((await list(w.client))[1]).toMatchObject({ repo: { host: server.host, path: 'ada/rates.git' } });
+    expect((await list(w.client))[1]?.status).not.toHaveProperty('askToken');
+
+    // The server refuses the repo's own token: the source asks for its own, and the server's stays
+    server.token = 'server-token-2';
+    server.commit(repo, 'Triple', { 'rates/fx.py': CONVERT_2 });
+    expect((await errorOf(w.client.unary(SOURCES_REVIEW_UPDATE, { namespace: 'rates' }))).code).toBe(Code.UNAUTHENTICATED);
+    expect((await list(w.client))[1]?.status.askToken).toEqual({ host: server.host, to: 'read', refused: true });
+    expect(w.repos.token(server.host)).toBe('a-token-for-other-repos');
+
+    w.repos.setSourceToken({ host: server.host, path: 'ada/rates.git' }, 'server-token-2');
+    expect((await list(w.client))[1]?.status).not.toHaveProperty('askToken');
+    expect(await w.client.unary(SOURCES_REVIEW_UPDATE, { namespace: 'rates' })).toMatchObject({ files: [{ path: 'rates/fx.py', change: 'changed' }] });
+  });
+
   it("asks for the server's token in place once a review finds the server asks for one the window didn't give, as on a new start", async () => {
     const repo = server.repo('ada/rates.git', FILES);
     const w = world();

@@ -1982,6 +1982,79 @@ describe("the Settings dialog's git repos", () => {
     expect(row('storage-folder')).toContain(lastSynced);
   });
 
+  it("says which token the repo syncs with, takes one of its own for this repo alone, and forgets it to sync with the host's again", async () => {
+    const storage = fakeStorage({
+      repos: true,
+      folder: {
+        name: 'github.com/ada/dagboards',
+        repo: { host: 'github.com', path: 'ada/dagboards', branch: 'main' },
+      },
+    });
+    const hostTokens = fakeHostTokens(['github.com']);
+    let own = { set: false, remember: true };
+    const port = {
+      ...hostTokens.port,
+      repoStatus: vi.fn(async () => own),
+      setRepo: vi.fn(async (_repo: unknown, { token }: { token?: string }) => {
+        own = { ...own, set: own.set || token !== undefined };
+        return own;
+      }),
+      clearRepo: vi.fn(async () => {
+        own = { ...own, set: false };
+      }),
+    };
+    await render({ storage, hostTokens: port });
+    await openSettings();
+    expect(port.repoStatus).toHaveBeenCalledWith({ host: 'github.com', path: 'ada/dagboards' });
+    expect(row('repo-token-used')).toBe('Uses your GitHub token.');
+
+    await click(button('Use a different token for this repo'));
+    expect(row('repo-own-token')).toContain('A token for this repo alone');
+    await type(tokenField(), 'fine-grained-token-for-ada');
+    const read = storage.status.mock.calls.length;
+    await click(button('Use token'));
+
+    expect(port.setRepo).toHaveBeenCalledWith({ host: 'github.com', path: 'ada/dagboards' }, { token: 'fine-grained-token-for-ada' });
+    expect(hostTokens.port.set).not.toHaveBeenCalled();
+    // The folder's status is read again, as the monoserver syncs with it at once
+    expect(storage.status.mock.calls.length).toBeGreaterThan(read);
+    expect(row('repo-token-used')).toBe('Uses a token of its own.');
+    expect(tokenField()?.value).toBe('');
+    expect(button('Replace token')).toBeDefined();
+
+    await click(button('Forget token'));
+    expect(port.clearRepo).toHaveBeenCalledWith({ host: 'github.com', path: 'ada/dagboards' });
+    expect(hostTokens.port.clear).not.toHaveBeenCalled();
+    expect(row('repo-token-used')).toBe('Uses your GitHub token.');
+  });
+
+  it("takes a new token of the repo's own where the host refused it, in place of the host's", async () => {
+    const storage = fakeStorage({
+      repos: true,
+      folder: {
+        name: 'github.com/ada/dagboards',
+        repo: { host: 'github.com', path: 'ada/dagboards', branch: 'main' },
+        access: 'prompt',
+      },
+    });
+    const hostTokens = fakeHostTokens(['github.com']);
+    const port = {
+      ...hostTokens.port,
+      repoStatus: vi.fn(async () => ({ set: true, remember: true })),
+      setRepo: vi.fn(async () => ({ set: true, remember: true })),
+      clearRepo: vi.fn(async () => {}),
+    };
+    await render({ storage, hostTokens: port });
+    await openSettings();
+    // One field, the prompt's, which replaces the repo's own
+    expect(row('repo-own-token')).toBeUndefined();
+    expect(row('repo-token')).toContain('A token for this repo alone');
+    await type(tokenField(), 'new-fine-grained-token');
+    await click(button('Use token'));
+    expect(port.setRepo).toHaveBeenCalledWith({ host: 'github.com', path: 'ada/dagboards' }, { token: 'new-fine-grained-token' });
+    expect(hostTokens.port.set).not.toHaveBeenCalled();
+  });
+
   it("reads the repo from its URL as the host's page gives it, with a query or fragment", () => {
     for (const typed of [
       'https://github.com/ada/dagboards?tab=readme-ov-file',

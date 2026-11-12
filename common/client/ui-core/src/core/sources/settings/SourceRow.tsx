@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Source } from '@microquant/contracts/sources';
+import { t } from '@microquant/model/core/i18n/locale';
 
 import { useBackend } from '../../backend/BackendProvider.tsx';
+import { useRepoToken } from '../../bundles/HostTokenField.tsx';
+import { RepoOwnToken } from '../../bundles/RepoOwnToken.tsx';
 import useOverlayStore from '../../hooks/useOverlayStore.ts';
 import {
   kindText,
@@ -20,12 +23,22 @@ import { useSourceChange } from './useSourceChange.ts';
 
 /**
  * A source's row: its line, and once clicked, what it says of the source, its actions, and its
- * dagboards, or a default source's samples, as its index lists them, once listed.
+ * dagboards, or a default source's samples, as its index lists them, once listed. A git source that
+ * reads or pushes with a token says which one, its repo's own or the host's, and offers one of its
+ * own for its repo alone.
  */
 export function SourceRow({ source }: { source: Source }) {
   const { sources, refresh } = useSourceChanges();
   const { hostTokens } = useBackend();
   const askToken = source.status.askToken;
+  const ownToken = useRepoToken(source.repo);
+  const ownKept = ownToken.status?.set === true;
+  // A source that sends a token, or waits for one, may have one of its own, which can be forgotten too
+  const tokened =
+    source.private === true ||
+    askToken !== undefined ||
+    source.status.pushesTo !== undefined ||
+    ownKept;
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
   const [opened, setOpened] = useState(false);
   const { failed, busy, change } = useSourceChange(refresh);
@@ -67,7 +80,7 @@ export function SourceRow({ source }: { source: Source }) {
         name={source.title}
         kind={kindText(source.kind)}
         version={versionAt(source)}
-        attention={attentionText(source, failed, lapsed)}
+        attention={attentionText(source, failed, lapsed, ownKept)}
         opened={opened}
         onToggle={() => setOpened(!opened)}
         lineRef={lineRef}
@@ -75,7 +88,21 @@ export function SourceRow({ source }: { source: Source }) {
       <RowDetails shown={opened}>
         <SourceFacts source={source} lapsed={lapsed} failed={failed} />
         {added && askToken && hostTokens && (
-          <SourceToken ask={askToken} busy={busy} change={change} />
+          <SourceToken
+            ask={askToken}
+            own={ownKept ? source.repo : undefined}
+            busy={busy}
+            change={change}
+          />
+        )}
+        {added && source.repo && tokened && !(askToken && ownKept) && (
+          <RepoOwnToken
+            repo={source.repo}
+            offer={t('Use a different token for this source')}
+            reads={source.access === 'read-only'}
+            busy={busy}
+            change={change}
+          />
         )}
         {added && sources && (
           <SourceActions

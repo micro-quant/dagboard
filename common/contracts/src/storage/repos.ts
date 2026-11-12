@@ -44,8 +44,9 @@ export interface StorageRepo {
 export interface RepoTokenRequest {
   host: RepoHost;
   /**
-   * A private source's repo on GitHub or GitLab, `<owner>/<name>`: the token is then that
-   * source's own, which its reads send ahead of the host's, and no sync of the workspace sends.
+   * A repo on the host, as StorageRepo's path names it: the token is then that repo's own, which
+   * every call to that repo sends in place of the host's, a git source's reads, reviews, updates and
+   * pushes, and the syncs of the workspace kept in it, and no call to another repo sends.
    * Default: the token is the host's.
    */
   path?: string;

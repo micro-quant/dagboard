@@ -8,7 +8,8 @@
 // read only, for a source. A git server the user names by its URL takes a token of its
 // own, which may be left empty where the server asks for none, and offers no sign-in. How to make
 // one shows under the field, setting by setting, with the docs' section on it, where the app has
-// the docs' pages.
+// the docs' pages. A repo may have a token of its own, which its calls send in place of the
+// host's: the same field takes it, pasted, with no sign-in, and Forget token falls back to the host's.
 import { useState } from 'react';
 import {
   Alert,
@@ -22,7 +23,7 @@ import {
   Text,
   TextInput,
 } from '@mantine/core';
-import type { HostTokenStatus, RepoHost } from '@microquant/api-core';
+import type { HostTokenStatus, RepoHost, TokenRepo } from '@microquant/api-core';
 import { t } from '@microquant/model/core/i18n/locale';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -64,6 +65,46 @@ export function useHostToken(host: RepoHost) {
   };
 }
 
+/** The query of whether the window keeps a token of its own for `repo`, under its host's, so that a change to the host's reads it again too. */
+export const repoTokenStatusKey = ({ host, path }: TokenRepo) =>
+  ['hostTokens', host, path] as const;
+
+/**
+ * Whether the window keeps a token of its own for `repo`, and the changes to it, as useHostToken's
+ * are for a host's, with `forget`, which falls back to the host's. Its status stays undefined
+ * without a repo, or where the window keeps no repo's own token.
+ */
+export function useRepoToken(repo: TokenRepo | undefined) {
+  const { hostTokens } = useBackend();
+  const queryClient = useQueryClient();
+  const offered =
+    repo !== undefined &&
+    hostTokens?.repoStatus !== undefined &&
+    hostTokens.setRepo !== undefined &&
+    hostTokens.clearRepo !== undefined;
+  const key = repoTokenStatusKey(repo ?? { host: 'github.com', path: '' });
+  const { data } = useQuery({
+    queryKey: key,
+    queryFn: () => hostTokens!.repoStatus!(repo!),
+    staleTime: Infinity,
+    enabled: offered,
+  });
+  const shown = async (next: Promise<HostTokenStatus>) => {
+    queryClient.setQueryData(key, await next);
+  };
+  return {
+    status: offered ? data : undefined,
+    keep: async (token: string) => {
+      if (token.trim() !== '') await shown(hostTokens!.setRepo!(repo!, { token }));
+    },
+    remember: (on: boolean) => shown(hostTokens!.setRepo!(repo!, { remember: on })),
+    forget: async () => {
+      await hostTokens!.clearRepo!(repo!);
+      await shown(hostTokens!.repoStatus!(repo!));
+    },
+  };
+}
+
 export function HostTokenField({
   host,
   status,
@@ -74,6 +115,7 @@ export function HostTokenField({
   onRemove,
   syncs = false,
   reads = false,
+  own = false,
   onConnected,
 }: {
   host: RepoHost;
@@ -87,13 +129,18 @@ export function HostTokenField({
   syncs?: boolean;
   /** Whether the token is for the reads of a private repo added as a source, which need no write access. */
   reads?: boolean;
+  /** Whether the token is a repo's own, which is pasted, with no sign-in, and forgotten rather than removed. */
+  own?: boolean;
   /** Hears that the user connected the host with one click, once the window keeps its token. */
   onConnected?: () => void;
 }) {
   const named = hostTokenInfo(host);
   const { hostTokens } = useBackend();
   const queryClient = useQueryClient();
-  const offered = hostTokens?.signIns?.find((one) => one.host === host);
+  // A repo's own token is pasted: the sign-in stays the host's
+  const offered = own
+    ? undefined
+    : hostTokens?.signIns?.find((one) => one.host === host);
   const [connecting, setConnecting] = useState(false);
   // Connect takes back the focus the browser takes from it while it's busy, as where the sign-in fails
   const connectRef = useBusyFocus(connecting || busy);
@@ -108,7 +155,8 @@ export function HostTokenField({
     `${sitePages.docs(TOKEN_DOCS.page)}#${TOKEN_DOCS.section}`;
   // Connected with what this use needs: a read-only sign-in won't sync or push
   const connected =
-    status.connected === 'write' || (reads && status.connected === 'read');
+    !own &&
+    (status.connected === 'write' || (reads && status.connected === 'read'));
   // Called at once, while the click's activation lasts, which alone may open the host's window
   const connect = (signIn: NonNullable<typeof offered>) => {
     setFailed(undefined);
@@ -210,7 +258,11 @@ export function HostTokenField({
         </Stack>
       )}
       <TextInput
-        label={t('Your {host} token', { host: named.label })}
+        label={
+          own
+            ? t('A token for this repo alone')
+            : t('Your {host} token', { host: named.label })
+        }
         description={
           <>
             {reads ? named.reads : named.needs}
@@ -306,7 +358,7 @@ export function HostTokenField({
             disabled={busy}
             onClick={onRemove}
           >
-            {t('Remove token')}
+            {own ? t('Forget token') : t('Remove token')}
           </Button>
         )}
       </Group>

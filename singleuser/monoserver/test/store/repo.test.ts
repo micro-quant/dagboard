@@ -318,6 +318,38 @@ describe("Storage's methods for a repo", () => {
     expect(await a.driver.status()).toEqual({ location: 'browser' });
   });
 
+  it("syncs a repo with its own token in place of the host's, sends none once GitHub refuses it, and the host's once it's forgotten", async () => {
+    const repos = new Repos({ fetch: github.fetch });
+    const a = tabOver(repos);
+    await save(a, 'Prices', 'one');
+    const repo = github.repo('ada/dagboards');
+    const storage = serviceOf(a, repos);
+    // The repo's own token alone, with none for the host
+    await storage[STORAGE_REPO_TOKEN]({ host: 'github.com', path: 'Ada/Dagboards', token: github.token });
+    expect(await storage[STORAGE_USE_REPO]({ host: 'github.com', path: 'ada/dagboards' })).toMatchObject({ location: 'folder' });
+    await storage[STORAGE_SYNC]({ confirm: true });
+    expect(await storage[STORAGE_SHARE]({ dagboard: 'Prices' })).toMatchObject({ where: 'repo', access: 'granted', saved: true });
+    expect(repos.signedIn('github.com')).toBe(false);
+
+    // GitHub now takes another token, which the host's is: the repo's own goes, and its syncs send no other
+    github.token = 'github-token-2';
+    await storage[STORAGE_REPO_TOKEN]({ host: 'github.com', token: 'github-token-2' });
+    await save(a, 'Prices', 'two');
+    clock.tick();
+    expect((await rejection(a.driver.sync())).code).toBe(Code.UNAUTHENTICATED);
+    expect(await a.driver.status()).toMatchObject({ access: 'prompt' });
+    expect(repos.repoToken('github.com', 'ada/dagboards')).toBeUndefined();
+    expect(repos.token('github.com')).toBe('github-token-2');
+    expect(await a.driver.sync()).toBeUndefined();
+    expect(tabsIn(repo, 'Prices')).toEqual(['one']);
+
+    // Forgotten, the repo's calls send the host's
+    await storage[STORAGE_REPO_TOKEN]({ host: 'github.com', path: 'ada/dagboards' });
+    expect(repos.repoToken('github.com', 'ada/dagboards')).toBe('github-token-2');
+    expect(await a.driver.sync()).toMatchObject({ written: ['dagboards/Prices.dgb'] });
+    expect(tabsIn(repo, 'Prices')).toEqual(['two']);
+  });
+
   it("takes a private source's own token by its repo's path, which leaves the host's and the syncs as they are", async () => {
     const repos = new Repos({ fetch: github.fetch });
     const a = tabOver(repos);

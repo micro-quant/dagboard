@@ -1064,6 +1064,135 @@ describe("Settings' Trusted sources", () => {
     expect(sources.list.mock.calls.length).toBeGreaterThan(before);
   });
 
+  it("says a private source reads with the host's token, and offers one of its own for its repo alone, which then shows with Replace token and Forget token, never shown back", async () => {
+    const hidden: Source = { ...REPO, private: true, repo: { host: 'github.com', path: 'acme/rates' } };
+    const sources = fakeSources([WORKSPACE, hidden]);
+    let own = { set: false, remember: true };
+    const hostTokens = {
+      status: vi.fn(async () => ({ set: true, remember: true })),
+      set: vi.fn(async () => ({ set: true, remember: true })),
+      clear: vi.fn(async () => {}),
+      repoStatus: vi.fn(async () => own),
+      setRepo: vi.fn(async (_repo: unknown, update: { token?: string; remember?: boolean }) => {
+        own = { set: own.set || update.token !== undefined, remember: update.remember ?? own.remember };
+        return own;
+      }),
+      clearRepo: vi.fn(async () => {
+        own = { ...own, set: false };
+      }),
+    };
+    await render(sources, undefined, { hostTokens });
+    await openSources();
+    await openRow(REPO.namespace);
+    const repo = row(REPO.namespace);
+    expect(hostTokens.repoStatus).toHaveBeenCalledWith({ host: 'github.com', path: 'acme/rates' });
+    expect(repo.querySelector('[data-testid="repo-token-used"]')?.textContent).toBe('Uses your GitHub token.');
+    // Its own token is offered, not asked for: no field until the user chooses it
+    expect(repo.querySelector('[data-testid="host-token"]')).toBeNull();
+    await click(repo.querySelector<HTMLButtonElement>('[data-testid="repo-token-offer"]')!);
+
+    const field = repo.querySelector<HTMLInputElement>('[data-testid="host-token"]')!;
+    expect(field.type).toBe('password');
+    expect(repo.querySelector('label')?.textContent).toContain('A token for this repo alone');
+    // A repo's own token is pasted: no one-click sign-in
+    expect(repo.querySelector('[data-testid="host-connect"]')).toBeNull();
+    const use = repo.querySelector<HTMLButtonElement>('[data-testid="repo-token-use"]')!;
+    expect(use.textContent).toBe('Use token');
+    expect(use.disabled).toBe(true);
+    await type(field, 'fine-grained-token-for-acme');
+    const listed = sources.list.mock.calls.length;
+    await click(use);
+    await settle();
+    expect(hostTokens.setRepo).toHaveBeenCalledWith({ host: 'github.com', path: 'acme/rates' }, { token: 'fine-grained-token-for-acme' });
+    expect(hostTokens.set).not.toHaveBeenCalled();
+    expect(sources.list.mock.calls.length).toBeGreaterThan(listed);
+
+    // Its own now: said so, with the field empty, Replace token and Forget token
+    expect(repo.querySelector('[data-testid="repo-token-used"]')?.textContent).toBe('Uses a token of its own.');
+    const kept = repo.querySelector<HTMLInputElement>('[data-testid="host-token"]')!;
+    expect(kept.value).toBe('');
+    expect(kept.placeholder).toBe('A token is set. Paste another to replace it.');
+    expect(repo.querySelector('[data-testid="repo-token-use"]')?.textContent).toBe('Replace token');
+    expect(repo.textContent).not.toContain('fine-grained-token-for-acme');
+
+    // Its own Remember is its own
+    await click(repo.querySelector('[data-testid="repo-own-token"] input[type="checkbox"]'));
+    expect(hostTokens.setRepo).toHaveBeenLastCalledWith({ host: 'github.com', path: 'acme/rates' }, { remember: false });
+
+    // Forget token falls back to the host's
+    await click([...repo.querySelectorAll('button')].find((button) => button.textContent === 'Forget token')!);
+    await settle();
+    expect(hostTokens.clearRepo).toHaveBeenCalledWith({ host: 'github.com', path: 'acme/rates' });
+    expect(hostTokens.clear).not.toHaveBeenCalled();
+    expect(repo.querySelector('[data-testid="repo-token-used"]')?.textContent).toBe('Uses your GitHub token.');
+    expect(repo.querySelector('[data-testid="repo-token-offer"]')?.textContent).toBe('Use a different token for this source');
+  });
+
+  it("replaces a source's own token that the host refused, saying it's the source's own, and offers no other field for it", async () => {
+    const refused: Source = {
+      ...REPO,
+      private: true,
+      repo: { host: 'github.com', path: 'acme/rates' },
+      status: { writable: false, askToken: { host: 'github.com', to: 'read', refused: true } },
+    };
+    const sources = fakeSources([WORKSPACE, refused]);
+    const hostTokens = {
+      status: vi.fn(async () => ({ set: true, remember: true })),
+      set: vi.fn(async () => ({ set: true, remember: true })),
+      clear: vi.fn(async () => {}),
+      repoStatus: vi.fn(async () => ({ set: true, remember: true })),
+      setRepo: vi.fn(async () => ({ set: true, remember: true })),
+      clearRepo: vi.fn(async () => {}),
+    };
+    await render(sources, undefined, { hostTokens });
+    await openSources();
+    const repo = row(REPO.namespace);
+    const said = "GitHub refused this source's own token: it may be wrong or expired. Paste a new one, then choose Replace token.";
+    await vi.waitFor(() => expect(repo.querySelector('[data-testid="source-attention"]')?.getAttribute('aria-label')).toBe(said));
+    await openRow(REPO.namespace);
+    expect(repo.querySelector('[data-testid="source-token-refused"]')?.textContent).toBe(said);
+    expect(repo.querySelectorAll('[data-testid="host-token"]')).toHaveLength(1);
+    expect(repo.querySelector('[data-testid="repo-own-token"]')).toBeNull();
+
+    await type(repo.querySelector<HTMLInputElement>('[data-testid="host-token"]')!, 'new-fine-grained-token');
+    await click(repo.querySelector<HTMLButtonElement>('[data-testid="source-token-use"]')!);
+    await settle();
+    expect(hostTokens.setRepo).toHaveBeenCalledWith({ host: 'github.com', path: 'acme/rates' }, { token: 'new-fine-grained-token' });
+    expect(hostTokens.set).not.toHaveBeenCalled();
+    await click([...repo.querySelectorAll('button')].find((button) => button.textContent === 'Forget token')!);
+    await settle();
+    expect(hostTokens.clearRepo).toHaveBeenCalledWith({ host: 'github.com', path: 'acme/rates' });
+  });
+
+  it("offers a host's token and one of the source's own for a source that waits for a token, and none for a public read-only one", async () => {
+    const asking: Source = {
+      ...REPO,
+      private: true,
+      repo: { host: 'github.com', path: 'acme/rates' },
+      status: { writable: false, askToken: { host: 'github.com', to: 'read' } },
+    };
+    const open: Source = { ...REPO, namespace: 'github.com/acme/open', title: 'acme/open', repo: { host: 'github.com', path: 'acme/open' } };
+    const hostTokens = {
+      status: async () => ({ set: false, remember: true }),
+      set: async () => ({ set: true, remember: true }),
+      clear: async () => {},
+      repoStatus: async () => ({ set: false, remember: true }),
+      setRepo: async () => ({ set: true, remember: true }),
+      clearRepo: async () => {},
+    };
+    await render(fakeSources([WORKSPACE, asking, open]), undefined, { hostTokens });
+    await openSources();
+    await openRow(REPO.namespace);
+    const repo = row(REPO.namespace);
+    expect(repo.querySelector('[data-testid="source-token"]')).not.toBeNull();
+    expect(repo.querySelector('[data-testid="repo-token-offer"]')?.textContent).toBe('Use a different token for this source');
+    // With no token for the host, the row says none is used
+    expect(repo.querySelector('[data-testid="repo-token-used"]')).toBeNull();
+
+    await openRow('github.com/acme/open');
+    expect(row('github.com/acme/open').querySelector('[data-testid="repo-own-token"]')).toBeNull();
+  });
+
   it("offers no token field for a git source that doesn't wait for one", async () => {
     await render(fakeSources([WORKSPACE, REPO]), undefined, {
       hostTokens: {

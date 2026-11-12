@@ -351,6 +351,7 @@ Its cloud option, "Or in a cloud drive", offers the drives as Your data does, an
 The folder gets the README the app writes for git, whose "Open in dagboard.ai" link opens the folder for the people it's shared with in the drive.
 
 A build that offers the git hosts' one-click sign-ins shows "Connect GitHub" or "Connect GitLab" beside each field for a host's token: the repo the workspace is kept in, a private repo added as a source, Share via git and Publish my changes.
+A git source's row and the repo the workspace is kept in say which token they use, and offer one of their own for that repo alone, which is always pasted: the sign-in stays the host's.
 `APP_GITHUB_CLIENT_ID` and `APP_GITHUB_APP` name the GitHub App, and `APP_GITLAB_CLIENT_ID` the GitLab application, in the build's environment (`vite/git-sign-in.ts`); all three are public.
 GitHub's sign-in needs the build's account service, whose exchange holds the app's client secret, and the app reaches only the repos the user installs it on, which a link beside the button picks.
 GitLab's is OAuth with PKCE, which the window finishes at `gitlab.com/oauth/token`, asking `read_api` for a source and `api` for a sync or a push.

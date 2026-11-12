@@ -6,17 +6,19 @@
 // and the bytes of the small files it read, by their blobs, so a sync that compares a file by
 // content while its blob is unchanged reads nothing. It calls only the git servers the user named:
 // the one the user keeps the workspace in, as UseRepo names it or the folder's driver opens it, and
-// those of the sources the user adds from a server (sources/git.ts). A private source on GitHub or
-// GitLab may have a token of its own too, for its repo alone, which its reads send ahead of
-// the host's and which no sync or push of the workspace sends.
+// those of the sources the user adds from a server (sources/git.ts). A repo may have a token of its
+// own too, on any of them, which every call to that repo sends in place of the host's, a git
+// source's reads and pushes and the syncs of the workspace kept in it, and no call to another repo
+// sends. Once the host refuses a repo's own token, that repo's calls send none, not the host's,
+// until the window gives it another or forgets it, so that the user replaces the token they chose.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { HostedRepo } from '@microquant/contracts/bundles';
 import { isGitServer, type GitServer, type RepoHost, type StorageRepo } from '@microquant/contracts/storage';
 import type { Fetch } from '../../bundles/git-hosts.ts';
 import { blobSha } from '../../bundles/git-push.ts';
-import type { DriveSession, Fetch as ServerFetch } from '../drive/api.ts';
-import { GitHubRepos, type RepoApi, type RepoCommit, type RepoHead } from './api.ts';
+import type { Fetch as ServerFetch } from '../drive/api.ts';
+import { GitHubRepos, type RepoApi, type RepoCommit, type RepoHead, type RepoSession } from './api.ts';
 import { GitLabRepos } from './gitlab.ts';
 import { repoFolder, type RepoFolder, type RepoFolderOptions } from './folder.ts';
 import { GitServerRepos } from './server.ts';
@@ -42,8 +44,9 @@ const KEPT_BYTES = 16 * 1024 * 1024;
 
 export class Repos {
   private readonly tokens = new Map<RepoHost, string>();
-  // The private sources' own tokens, by their repos (sourceKey)
-  private readonly sourceTokens = new Map<string, string>();
+  // The repos' own tokens, by their repos (repoKey), and those the host refused
+  private readonly repoTokens = new Map<string, string>();
+  private readonly refusedOwn = new Set<string>();
   // The git servers that refused a call without a token
   private readonly asking = new Set<RepoHost>();
   // The git servers the user named, which alone are called, and each one's client
@@ -112,24 +115,43 @@ export class Repos {
 
   /**
    * The token a git source on GitHub or GitLab reads and pushes its repo with: the repo's own, which
-   * the window gave for that source alone, or else the host's, or undefined.
+   * the window gave for that repo alone, or else the host's, or undefined, as the repo's calls send it.
    */
   sourceToken(repo: HostedRepo): string | undefined {
-    return this.sourceTokens.get(sourceKey(repo)) ?? this.tokens.get(repo.host);
+    return this.repoToken(repo.host, repo.path);
   }
 
-  /** Holds `token` for the reads of a private source's repo alone, or forgets it with undefined: no sync calls with it. */
-  setSourceToken(repo: HostedRepo, token: string | undefined): void {
+  /**
+   * The token the calls to a repo send: the repo's own, none once the host refused it, or else the
+   * host's, or undefined.
+   */
+  repoToken(host: RepoHost, path: string): string | undefined {
+    const key = repoKey(host, path);
+    return this.repoTokens.get(key) ?? (this.refusedOwn.has(key) ? undefined : this.tokens.get(host));
+  }
+
+  /**
+   * Holds `token` as the repo's own, which every call to that repo sends in place of the host's, or
+   * forgets it with undefined, so that its calls send the host's again, and tells the listeners,
+   * since the workspace may be kept in it.
+   */
+  setSourceToken(repo: { host: RepoHost; path: string }, token: string | undefined): void {
+    const key = repoKey(repo.host, repo.path);
+    this.refusedOwn.delete(key);
     if (token === undefined) {
-      this.sourceTokens.delete(sourceKey(repo));
+      this.repoTokens.delete(key);
     } else {
-      this.sourceTokens.set(sourceKey(repo), token);
+      this.repoTokens.set(key, token);
     }
+    this.listeners.forEach((listener) => listener(repo.host));
   }
 
-  /** Whether the monoserver holds a token for the host that it didn't refuse. */
-  signedIn(host: RepoHost): boolean {
-    return this.tokens.has(host);
+  /**
+   * Whether the monoserver holds a token for the host that it didn't refuse, or, with `path`, one
+   * that the calls to that repo send: its own, or else the host's.
+   */
+  signedIn(host: RepoHost, path?: string): boolean {
+    return path === undefined ? this.tokens.has(host) : this.repoToken(host, path) !== undefined;
   }
 
   /** Holds `token` for the host, or forgets the host's with undefined, and tells the listeners. */
@@ -185,13 +207,25 @@ export class Repos {
   }
 
   // A git server may ask for no token, as one on the device may: its session gives '' for none,
-  // until the server asks for one
-  private session(host: RepoHost): DriveSession {
+  // until the server asks for one. A call to a repo sends the repo's own token, where it has one.
+  private session(host: RepoHost): RepoSession {
     const server = isGitServer(host);
     return {
-      token: () => this.tokens.get(host) ?? (server && !this.asking.has(host) ? '' : undefined),
-      refused: (token) => {
-        if (token === '') {
+      token: (path) => {
+        const key = path === undefined ? undefined : repoKey(host, path);
+        if (key !== undefined && (this.repoTokens.has(key) || this.refusedOwn.has(key))) {
+          return this.repoTokens.get(key);
+        }
+        return this.tokens.get(host) ?? (server && !this.asking.has(host) ? '' : undefined);
+      },
+      refused: (token, path) => {
+        const key = path === undefined ? undefined : repoKey(host, path);
+        if (key !== undefined && this.repoTokens.get(key) === token) {
+          // The repo's own token goes, and its calls send none until the window gives another
+          this.repoTokens.delete(key);
+          this.refusedOwn.add(key);
+          this.listeners.forEach((listener) => listener(host));
+        } else if (token === '') {
           this.asking.add(host);
           this.listeners.forEach((listener) => listener(host));
         } else if (this.tokens.get(host) === token) {
@@ -203,8 +237,8 @@ export class Repos {
 }
 
 const keyOf = ({ host, path, branch }: StorageRepo): string => `${host}/${path}#${branch}`;
-// GitHub's and GitLab's repo names don't tell case apart
-const sourceKey = ({ host, path }: HostedRepo): string => `${host}/${path.toLowerCase()}`;
+// GitHub's and GitLab's repo names don't tell case apart, and a git server's may
+const repoKey = (host: RepoHost, path: string): string => `${host}/${isGitServer(host) ? path : path.toLowerCase()}`;
 
 // A host's API whose blobs this tab keeps, by their SHA-1s, which name their bytes
 class KeepingBlobs implements RepoApi {

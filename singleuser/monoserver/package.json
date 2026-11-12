@@ -11,6 +11,7 @@
     "./code-review": "./src/code-review/index.ts",
     "./drive-fakes": "./test/store/drive-fakes.ts",
     "./engine": "./src/engine/index.ts",
+    "./github-fakes": "./src/node/fake-github.ts",
     "./hosts": "./src/hosts/index.ts",
     "./node": "./src/node/pyodide-monoserver.ts",
     "./protojson": "./src/protojson.ts",

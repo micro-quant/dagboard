@@ -13,7 +13,7 @@ export type {
   CodeImportStep, CodeReview, CodeReviewBrick,
   CodeReviewConcern, CodeReviewFile, CodeReviewRequest, CodeReviewResult, CodeReviewUpdate, CodeScan, CodeScanFile, CodeScanFinding, CodeScanRule,
   DagboardRef,
-  DagboardRepository, DagboardShare, DagCompute, FunctionCatalog, GitAccess, GitHost, HostSignIn, HostTokens, HostTokenStatus, HostTokenUpdate, RepoHost, RuntimeCatalog, RuntimeDescriptor,
+  DagboardRepository, DagboardShare, DagCompute, FunctionCatalog, GitAccess, GitHost, HostSignIn, HostTokens, HostTokenStatus, HostTokenUpdate, RepoHost, RuntimeCatalog, RuntimeDescriptor, TokenRepo,
   RuntimeEnvironmentId, Sandbox, SettingsRepository, Snapshots,
   AllowedPublishers, ListedPackageSource, PackageSources, SourceDrive, Sources, UnsavedCode, Widgets,
   CloudDriveId, WorkspaceChanges, WorkspaceDrive, WorkspaceDriveFolder, WorkspaceDriveId, WorkspaceFolder, WorkspaceLocation, WorkspaceRepo, WorkspaceSources, WorkspaceStorage,

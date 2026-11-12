@@ -21,10 +21,10 @@ const PICKER_ID = 'microquant-folder-source';
 
 /**
  * The sources, over the monoserver, with the folders `picker` gives, when there's one, and the
- * token of a git host that `tokenMetadata` gives, which a branch's push alone carries.
+ * token that `tokenMetadata` gives for a repo, its own or its host's, which a branch's push alone carries.
  */
 export function windowWorkspaceSources(
-  gateway: Gateway, picker: FolderPicker | null, tokenMetadata: (host: GitHost) => Record<string, string> = () => ({}),
+  gateway: Gateway, picker: FolderPicker | null, tokenMetadata: (host: GitHost, path: string) => Record<string, string> = () => ({}),
 ): WorkspaceSources {
   return {
     list: () => gateway.call<ListSourcesResponse>(SOURCES_LIST, {} satisfies ListSourcesRequest),
@@ -39,7 +39,7 @@ export function windowWorkspaceSources(
     copyDagboard: (request) => gateway.call<CopyDagboardResponse>(SOURCES_COPY_DAGBOARD, request),
     commitGitBrick: (request) => gateway.call<CommitGitBrickResponse>(SOURCES_COMMIT_GIT_BRICK, request),
     publishGitBranch: (request) =>
-      gateway.call<PublishGitBranchResponse>(SOURCES_PUBLISH_GIT_BRANCH, request, request.dryRun === true ? undefined : { metadata: tokenMetadata(request.to.host) }),
+      gateway.call<PublishGitBranchResponse>(SOURCES_PUBLISH_GIT_BRANCH, request, request.dryRun === true ? undefined : { metadata: tokenMetadata(request.to.host, request.to.path) }),
     pinnedCommit: ({ repo, commit }) => gateway.call<PinnedCommit | null>(SOURCES_PINNED_COMMIT, { repo, commit }),
     reviewUpdate: (namespace) => gateway.call<SourceUpdateReview>(SOURCES_REVIEW_UPDATE, { namespace } satisfies ReviewUpdateRequest),
     applyUpdate: (request) => gateway.call<Source>(SOURCES_APPLY_UPDATE, request),

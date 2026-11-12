@@ -30,8 +30,8 @@ import { gitServer, type GitServer, type StorageRepo } from '@microquant/contrac
 import type { GitTree } from '../../bundles/git-hosts.ts';
 import { messageOf } from '../../errors.ts';
 import { objectSha, type PackObject } from '../../sources/git-pack.ts';
-import { DriveError, type DriveSession, type Fetch } from '../drive/api.ts';
-import { moved, type RepoApi, type RepoChanges, type RepoCommit, type RepoHead } from './api.ts';
+import { DriveError, type Fetch } from '../drive/api.ts';
+import { moved, type RepoApi, type RepoChanges, type RepoCommit, type RepoHead, type RepoSession } from './api.ts';
 import { defaultName, readAdvertised, type Advertised } from './server/advertised.ts';
 import { pushedCommit, pushRequest, readPushStatus } from './server/push.ts';
 import { fetchRequest, headFiles, readSnapshot, sourceEntries, type Snapshot } from './server/snapshot.ts';
@@ -53,14 +53,14 @@ interface GitServerOptions {
 /** A git server's repos over its smart HTTP protocol, with the session's token, or none. */
 export class GitServerRepos implements RepoApi {
   readonly host: GitServer;
-  private readonly session: DriveSession;
+  private readonly session: RepoSession;
   private readonly named: (server: GitServer) => boolean;
   private readonly fetch: Fetch;
   private readonly now: () => number;
   // The last snapshot read or pushed of each repo, by its path
   private readonly snapshots = new Map<string, Snapshot>();
 
-  constructor(host: GitServer, session: DriveSession, { named, fetch = (url, init) => globalThis.fetch(url, init), now = Date.now }: GitServerOptions) {
+  constructor(host: GitServer, session: RepoSession, { named, fetch = (url, init) => globalThis.fetch(url, init), now = Date.now }: GitServerOptions) {
     this.host = host;
     this.session = session;
     this.named = named;
@@ -210,7 +210,7 @@ export class GitServerRepos implements RepoApi {
     if (gitServer(url) !== this.host) {
       throw new RpcError(Code.PERMISSION_DENIED, `The app reaches only ${this.host} for ${this.name(path)}, not ${url}`);
     }
-    const token = this.session.token();
+    const token = this.session.token(path);
     // '' is the session's token for a server that hasn't asked for one
     const auth: Record<string, string> = token === undefined || token === '' ? {} : { Authorization: `Basic ${base64Encode(encoder.encode(token.includes(':') ? token : `${TOKEN_USER}:${token}`))}` };
     let response: Response;
@@ -221,7 +221,7 @@ export class GitServerRepos implements RepoApi {
     }
     if (response.status === 401) {
       if (token !== undefined) {
-        this.session.refused(token);
+        this.session.refused(token, path);
       }
       throw new DriveError(Code.UNAUTHENTICATED, `${this.host} refused your token, or asks for one: give a new one to sync`);
     }

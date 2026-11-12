@@ -348,6 +348,7 @@ describe('a git source', () => {
     expect(await add(w.client)).toEqual({
       namespace: NAMESPACE, kind: 'git', title: 'Acme/Rates', access: 'read-only', library: 'rates', published: true,
       location: 'https://github.com/Acme/Rates at main', added: expect.any(String), untrusted: true,
+      repo: { host: 'github.com', path: 'Acme/Rates' },
       status: { writable: false, lastRead: NOW, version: FIRST },
     });
     expect(await code(w.client, `${NAMESPACE}/fx.convert`)).toBe(CONVERT);

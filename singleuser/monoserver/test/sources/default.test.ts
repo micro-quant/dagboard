@@ -176,6 +176,7 @@ describe('a new workspace', () => {
     expect(sources[2]).toEqual({
       namespace: 'examples', kind: 'git', title: 'Samples', access: 'read-only', library: 'examples', libraries: ['examples', 'rexamples'], default: true,
       published: false, location: 'https://github.com/micro-quant/samples at v1.4.11', added: expect.any(String) as string,
+      repo: { host: 'github.com', path: 'micro-quant/samples' },
       status: { writable: false, version: SAMPLES_AT, lastRead: expect.any(String) as string },
       // Only the samples whose dagboard it has
       samples: [{ id: 'Roots', line: 'Square roots.', tags: ['sample'] }],

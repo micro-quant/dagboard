@@ -35,6 +35,17 @@ export interface HostSignIn {
   install?: string;
 }
 
+/**
+ * A repo that the user may give a token of its own, apart from its host's: a git source's repo,
+ * which is that source's id on GitHub and GitLab, or the repo the workspace is kept in. Its path is
+ * as @microquant/contracts/storage's StorageRepo names it, and on GitHub and GitLab, it's the same
+ * repo in any case.
+ */
+export interface TokenRepo {
+  host: RepoHost;
+  path: string;
+}
+
 /** What `HostTokens.set` changes. A field left out keeps its value. */
 export interface HostTokenUpdate {
   token?: string;
@@ -45,7 +56,8 @@ export interface HostTokenUpdate {
  * The user's own tokens for the git hosts the workspace is pushed to, one per host, kept
  * as the AI key is: in the window, and travelling to the backend only with `Bundles.pushRepo`.
  * A git server the user names by its URL has a token of its own, by its origin, for the
- * syncs of a repo there. Only the single-user edition has them. Nothing here gives a token back.
+ * syncs of a repo there. A repo may have a token of its own too, which its calls send in place of
+ * its host's. Only the single-user edition has them. Nothing here gives a token back.
  */
 export interface HostTokens {
   status(host: RepoHost): Promise<HostTokenStatus>;
@@ -73,4 +85,20 @@ export interface HostTokens {
    * empty token rejects with INVALID_ARGUMENT.
    */
   setSource?(repo: HostedRepo, token: string | undefined): Promise<void>;
+  /**
+   * The settings of the repo's own token, without the token: whether one is set, which every call
+   * to that repo then sends in place of the host's, a git source's reads, reviews, updates and
+   * pushes, and the syncs and pushes of the workspace kept in it, and its own "Remember on this
+   * device", which is the host's until the user sets it. Never `connected`: a repo's own token is
+   * pasted, and a host's one-click sign-in stays the host's.
+   */
+  repoStatus?(repo: TokenRepo): Promise<HostTokenStatus>;
+  /**
+   * Sets the repo's own token or its "Remember on this device", as `set` does the host's, and
+   * resolves with the new status. The host's token stays as it is. An empty token rejects with
+   * INVALID_ARGUMENT.
+   */
+  setRepo?(repo: TokenRepo, update: HostTokenUpdate): Promise<HostTokenStatus>;
+  /** Removes the repo's own token from every tab of the app, so that its calls send the host's again, and keeps its "Remember". */
+  clearRepo?(repo: TokenRepo): Promise<void>;
 }

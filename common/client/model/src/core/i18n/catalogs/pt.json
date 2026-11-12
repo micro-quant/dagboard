@@ -2634,5 +2634,13 @@
   "Each was checked at {version}, its Logic Bricks and then its results. Those that passed use it now; the others stay as they were until you choose.": "Cada um foi verificado em {version}, seus Logic Bricks e depois seus resultados. Os aprovados agora a usam; os outros ficam como estavam até você escolher.",
   "Didn't load": "Não carregou",
   "The bricks didn't load, so they aren't listed.": "Os bricks não carregaram, por isso não aparecem.",
-  "Add the default libraries back": "Adicionar de novo as bibliotecas predefinidas"
+  "Add the default libraries back": "Adicionar de novo as bibliotecas predefinidas",
+  "A token for this repo alone": "Um token só para este repositório",
+  "Forget token": "Esquecer o token",
+  "Uses a token of its own.": "Usa um token próprio.",
+  "Uses your {host} token.": "Usa seu token do {host}.",
+  "Use a different token for this source": "Usar outro token para esta origem",
+  "Use a different token for this repo": "Usar outro token para este repositório",
+  "{host} refused this source's own token: it may be wrong or expired. Paste a new one, then choose Replace token.": "O {host} recusou o token próprio desta origem: ele pode estar errado ou expirado. Cole um novo e escolha Substituir o token.",
+  "This source's own token may not see its repo yet: a token for an organization may wait on the organization's approval, or the token may have no access to this repo. Paste a new one, then choose Replace token, or choose Forget token to use your {host} token.": "O token próprio desta origem pode ainda não ver o repositório dela: um token para uma organização pode aguardar a aprovação da organização, ou o token pode não ter acesso a este repositório. Cole um novo e escolha Substituir o token, ou escolha Esquecer o token para usar seu token do {host}."
 }

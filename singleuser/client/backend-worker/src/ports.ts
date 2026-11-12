@@ -231,9 +231,9 @@ export function workerRuntimeCatalog(gateway: Gateway): RuntimeCatalog {
 
 /**
  * The monoserver's own Bundles methods, with the bundle as bytes both ways, and PushRepo with the
- * token of the repo's host that `tokenMetadata` gives.
+ * token that `tokenMetadata` gives for the repo: its own, or its host's.
  */
-export function workerBundles(gateway: Gateway, tokenMetadata: (host: GitHost) => Record<string, string>): Bundles {
+export function workerBundles(gateway: Gateway, tokenMetadata: (host: GitHost, path: string) => Record<string, string>): Bundles {
   return {
     export: (dagboards) => gateway.call(EXPORT_BUNDLE, dagboards === undefined ? {} : { dagboards }),
     exportRepo: () => gateway.call(EXPORT_BUNDLE, { share: true }),
@@ -247,7 +247,7 @@ export function workerBundles(gateway: Gateway, tokenMetadata: (host: GitHost) =
       const { sandbox } = await gateway.call<OpenedSandbox>(OPEN_SANDBOX, { bundle });
       return workerSandbox(gateway, sandbox);
     },
-    pushRepo: (request) => gateway.call(PUSH_REPO, request, { metadata: tokenMetadata(request.repo.host) }),
+    pushRepo: (request) => gateway.call(PUSH_REPO, request, { metadata: tokenMetadata(request.repo.host, request.repo.path) }),
   };
 }
 

@@ -1,8 +1,8 @@
 // Git sources on a git server the user names by its URL, such as Gitea, Forgejo or `git
-// http-backend`, read over git's smart HTTP protocol with the server's own token, or none
-// (store/repo/server.ts), and kept in the workspace's git objects as a host's repo is. The server's
-// client calls a server only once the user named it, so adding or opening such a source names it
-// first. A server's URL isn't the same for everyone, as `localhost` shows, so its source isn't
+// http-backend`, read over git's smart HTTP protocol with the repo's own token, else the server's,
+// or none (store/repo/server.ts), and kept in the workspace's git objects as a host's repo is. The
+// server's client calls a server only once the user named it, so adding or opening such a source
+// names it first. A server's URL isn't the same for everyone, as `localhost` shows, so its source isn't
 // published: it has a local name, as a folder's has, and no dagboard pins its commits. It opens
 // read-only, as a folder named by its URL, and its review lists no commit messages, since the
 // protocol compares none without the history. Its record's details are
@@ -27,8 +27,8 @@ export interface GitServers {
   /** Lets the server's client call it, since the user named it. */
   name(host: GitServer): void;
   server(host: GitServer): { tree(path: string, ref?: string): Promise<GitTree> };
-  /** Whether the window gave a token for the server that it didn't refuse. */
-  signedIn(host: GitServer): boolean;
+  /** Whether the window gave a token for the server that it didn't refuse, or, with `path`, one that the calls to that repo send: its own, or else the server's. */
+  signedIn(host: GitServer, path?: string): boolean;
 }
 
 /** A repo on a git server by its URL: the server's origin, and the repo's path there. */
@@ -107,7 +107,7 @@ async function readServer(
   if (servers === undefined) {
     throw new RpcError(Code.FAILED_PRECONDITION, `This app can't read ${serverName(server)}, a repo on a git server`);
   }
-  const given = servers.signedIn(server.host);
+  const given = servers.signedIn(server.host, server.path);
   try {
     const tree = await servers.server(server.host).tree(server.path, ref);
     return { tree, read: { ...(await objects.read(serverName(server), tree, since)), ...(also !== undefined && { also: await otherFiles(tree, also) }) } };
@@ -140,7 +140,7 @@ export async function openOnServer(
   return {
     store, origin: { kind: 'folder', name: serverName(server) }, hosts, samples, ...(requires !== undefined && { requires }),
     status: async () => {
-      const askToken = asked !== undefined && !servers?.signedIn(server.host)
+      const askToken = asked !== undefined && !servers?.signedIn(server.host, server.path)
         ? { host: server.host, to: 'read' as const, ...(asked.refused && { refused: true as const }) }
         : undefined;
       return { writable: false, lastRead, version: commit, ...(askToken !== undefined && { askToken }) };

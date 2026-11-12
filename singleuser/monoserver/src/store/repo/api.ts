@@ -17,7 +17,7 @@
 import { base64Decode, base64Encode } from '@bufbuild/protobuf/wire';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { RepoHost, StorageRepo } from '@microquant/contracts/storage';
-import { DriveError, type DriveSession } from '../drive/api.ts';
+import { DriveError } from '../drive/api.ts';
 import { githubCantWrite, githubRefusedRef, pathOf, rateLimited, type Fetch } from '../../bundles/git-hosts.ts';
 
 /** A file of a branch's tree: its blob's SHA-1 and its size, where the host gives it. */
@@ -77,13 +77,24 @@ const FIRST = 'README.md';
 /** A text file's mode, which the sync writes all files with. */
 const FILE_MODE = '100644';
 
+/**
+ * The token a host's calls send, as a drive's session gives it: with a repo's path, that repo's
+ * own where it has one, which `refused` then names too.
+ */
+export interface RepoSession {
+  /** The token, or undefined while the window gave none, or once the host refused it. */
+  token(path?: string): string | undefined;
+  /** Hears that the host refused `token`, sent to the repo at `path`, which the window then replaces. */
+  refused(token: string, path?: string): void;
+}
+
 /** GitHub's REST API, with the session's token. */
 export class GitHubRepos implements RepoApi {
   readonly host = 'github.com' as const;
   private readonly calls: HostCalls;
   private readonly root: string;
 
-  constructor(session: DriveSession, { fetch, root = GITHUB_API }: { fetch?: Fetch; root?: string } = {}) {
+  constructor(session: RepoSession, { fetch, root = GITHUB_API }: { fetch?: Fetch; root?: string } = {}) {
     this.calls = new HostCalls('github.com', session, {
       ...(fetch !== undefined && { fetch }), accept: 'application/vnd.github+json', write: githubCantWrite,
     });
@@ -205,14 +216,14 @@ export class GitHubRepos implements RepoApi {
 /** A host's REST API as the repos' APIs call it, with the session's token, and its refusals as the module's header says. */
 export class HostCalls {
   readonly host: RepoHost;
-  private readonly session: DriveSession;
+  private readonly session: RepoSession;
   private readonly fetch: Fetch;
   private readonly accept: string;
   // Why a token can't write the repo, and what it needs, from the host's answer to a write it refused, if any
   private readonly write: (path: string, response?: Response) => Promise<string>;
 
   constructor(
-    host: RepoHost, session: DriveSession,
+    host: RepoHost, session: RepoSession,
     { fetch = (url, init) => globalThis.fetch(url, init), accept = 'application/json', write }: { fetch?: Fetch; accept?: string; write: (path: string, response?: Response) => Promise<string> },
   ) {
     this.host = host;
@@ -237,7 +248,7 @@ export class HostCalls {
 
   /** The host's answer, which is ok, or has its status in `allowed`. */
   async send(method: string, url: string, path: string, body?: unknown, allowed: number[] = []): Promise<Response> {
-    const token = this.session.token();
+    const token = this.session.token(path);
     if (token === undefined) {
       throw this.signIn();
     }
@@ -271,7 +282,7 @@ export class HostCalls {
       return new DriveError(Code.RESOURCE_EXHAUSTED, limited);
     }
     if (response.status === 401) {
-      this.session.refused(token);
+      this.session.refused(token, path);
       return this.signIn();
     }
     // GitHub answers 404 rather than 403 to some writes a token may not make, in a repo it can read

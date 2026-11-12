@@ -66,6 +66,17 @@ describe("a git source's ask for its host's token", () => {
     );
   });
 
+  it("says a token of the source's own that the host refused or showed no such repo is its own, with Forget token to use the host's", () => {
+    expect(tokenText({ host: 'github.com', to: 'read', refused: true }, true)).toBe(
+      "GitHub refused this source's own token: it may be wrong or expired. Paste a new one, then choose Replace token."
+    );
+    expect(tokenText({ host: 'gitlab.com', to: 'read', unseen: true }, true)).toBe(
+      "This source's own token may not see its repo yet: a token for an organization may wait on the organization's approval, or the token may have no access to this repo. Paste a new one, then choose Replace token, or choose Forget token to use your GitLab token."
+    );
+    // An ask for a token that isn't there is the host's, as before
+    expect(tokenText({ host: 'github.com', to: 'read' }, true)).toBe('Give your GitHub token to read this private repo.');
+  });
+
   it("says the read's error on the row's line before the token it asks for", () => {
     const unseen = source({
       status: { writable: false, error: 'Not found', askToken: { host: 'github.com', to: 'read', unseen: true } },

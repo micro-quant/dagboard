@@ -245,7 +245,7 @@ describe('a private repo as a git source', () => {
     repos.setToken('github.com', 'workspace-sync-token');
     repos.setSourceToken({ host: 'github.com', path: 'Acme/Secret' }, TOKEN);
 
-    expect(await add(w.client)).toMatchObject({ namespace: NAMESPACE, private: true });
+    expect(await add(w.client)).toMatchObject({ namespace: NAMESPACE, private: true, repo: { host: 'github.com', path: expect.stringMatching(/^acme\/secret$/i) } });
     expect(w.asked.filter(({ token }) => token !== undefined).every(({ token }) => token === TOKEN)).toBe(true);
     expect(repos.token('github.com')).toBe('workspace-sync-token');
 

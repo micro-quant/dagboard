@@ -13,6 +13,7 @@ import { FolderDetails } from './FolderStatus.tsx';
 import {
   hostName,
   RepoChooser,
+  RepoOwnSyncToken,
   RepoTokenPrompt,
   ServerRepoChooser,
   type ServerKind,
@@ -121,7 +122,14 @@ export function useFolderParts(offers: Offers): FolderParts {
         )
       )}
       {repo && folder?.access === 'prompt' && (
-        <RepoTokenPrompt host={repo.host} action={action} />
+        <RepoTokenPrompt host={repo.host} path={repo.path} action={action} />
+      )}
+      {repo && (
+        <RepoOwnSyncToken
+          repo={repo}
+          prompted={folder?.access === 'prompt'}
+          action={action}
+        />
       )}
       {choosing && (
         <DriveFolderChooser

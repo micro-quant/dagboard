@@ -231,6 +231,88 @@ describe('the git host tokens in the window', () => {
     expect(JSON.parse(two.session.getItem(SOURCES) ?? '{}')).toEqual({});
   });
 
+  it("keep a repo's own token, on GitHub, GitLab or a git server, with a Remember of its own, and never give it back", async () => {
+    const SOURCES = 'microquant.git.sources';
+    const OWN = 'backend-worker-test-token-of-one-repo';
+    const SERVER = 'http://localhost:3000';
+    const device = new Device();
+    const tab = device.tab();
+    const handed: [string, string | undefined, string | undefined][] = [];
+    const tokens = open(tab, async (host, token, path) => {
+      handed.push([host, token, path]);
+    });
+    await tokens.set('github.com', { token: TOKEN });
+    handed.length = 0;
+    const repo = { host: 'github.com', path: 'Acme/Rates' } as const;
+
+    await expect(tokens.repoStatus(repo)).resolves.toEqual({ set: false, remember: true });
+    const status = await tokens.setRepo(repo, { token: ` ${OWN} ` });
+    expect(status).toEqual({ set: true, remember: true });
+    expect(JSON.stringify(status)).not.toContain(OWN);
+    expect(handed).toEqual([['github.com', OWN, 'acme/rates']]);
+    // The same repo in any case, and the host's token stays as it was
+    await expect(tokens.repoStatus({ host: 'github.com', path: 'acme/rates' })).resolves.toEqual({ set: true, remember: true });
+    await expect(tokens.status('github.com')).resolves.toEqual({ set: true, remember: true });
+
+    // Its own Remember, off, keeps it in this session alone, while the host's stays on
+    await expect(tokens.setRepo(repo, { remember: false })).resolves.toEqual({ set: true, remember: false });
+    expect(tab.local.getItem(SOURCES)).toBeNull();
+    expect(JSON.parse(tab.session.getItem(SOURCES)!)).toEqual({ 'github.com/acme/rates': OWN });
+    await expect(tokens.status('github.com')).resolves.toEqual({ set: true, remember: true });
+    await expect(open(device.tab()).repoStatus(repo)).resolves.toEqual({ set: false, remember: false });
+    await tokens.setRepo(repo, { remember: true });
+    expect(JSON.parse(tab.local.getItem(SOURCES)!)).toEqual({ 'github.com/acme/rates': OWN });
+
+    // A repo on a git server by its URL, whose path keeps its case
+    handed.length = 0;
+    await tokens.setRepo({ host: SERVER, path: 'ada/Rates.git' }, { token: 'server-repo-token' });
+    expect(handed).toEqual([[SERVER, 'server-repo-token', 'ada/Rates.git']]);
+    await expect(tokens.repoStatus({ host: SERVER, path: 'ada/rates.git' })).resolves.toEqual({ set: false, remember: true });
+    await expect(tokens.status(SERVER)).resolves.toEqual({ set: false, remember: true });
+
+    // Each token is in its own item alone
+    for (const store of [tab.session, tab.local]) {
+      for (const [name, value] of store.items) {
+        expect(value.includes(OWN), name).toBe(name === SOURCES);
+      }
+    }
+
+    const refused = async (call: Promise<unknown>) =>
+      (await statusOfRejection(await call.then(() => expect.unreachable('the call should have failed'), (e: unknown) => e)))?.code;
+    expect(await refused(tokens.setRepo(repo, { token: ' ' }))).toBe(Code.INVALID_ARGUMENT);
+    expect(await refused(tokens.setRepo({ host: 'github.com', path: 'acme' }, { token: OWN }))).toBe(Code.INVALID_ARGUMENT);
+    expect(await refused(tokens.setRepo({ host: SERVER, path: 'ada/../rates.git' }, { token: OWN }))).toBe(Code.INVALID_ARGUMENT);
+    expect(await refused(tokens.repoStatus({ host: 'example.com' as 'github.com', path: 'acme/rates' }))).toBe(Code.INVALID_ARGUMENT);
+  });
+
+  it("send a repo's own token with the calls to that repo alone, and the host's once it's cleared, from every tab", async () => {
+    const OWN = 'backend-worker-test-token-of-one-repo';
+    const device = new Device();
+    const [one, two] = [device.tab(), device.tab()];
+    const first = open(one);
+    await first.set('github.com', { token: TOKEN });
+    // Kept in the session alone, which a cleared mark still reaches in the other tab
+    await first.setRepo({ host: 'github.com', path: 'acme/rates' }, { token: OWN, remember: false });
+    const others: [string, string | undefined, string | undefined][] = [];
+    const second = open(two, async (host, token, path) => {
+      others.push([host, token, path]);
+    });
+    await second.setRepo({ host: 'github.com', path: 'acme/rates' }, { token: OWN });
+
+    expect(second.metadata('github.com', 'Acme/Rates')).toEqual({ [HOST_TOKEN_METADATA]: OWN });
+    expect(second.metadata('github.com', 'ada/dagboards')).toEqual({ [HOST_TOKEN_METADATA]: TOKEN });
+    expect(second.metadata('github.com')).toEqual({ [HOST_TOKEN_METADATA]: TOKEN });
+    expect(second.metadata('gitlab.com', 'acme/rates')).toEqual({});
+
+    others.length = 0;
+    await first.clearRepo({ host: 'github.com', path: 'acme/rates' });
+    await expect(second.repoStatus({ host: 'github.com', path: 'acme/rates' })).resolves.toEqual({ set: false, remember: false });
+    expect(second.metadata('github.com', 'acme/rates')).toEqual({ [HOST_TOKEN_METADATA]: TOKEN });
+    expect(others).toEqual([['github.com', undefined, 'acme/rates']]);
+    // Its Remember stays
+    await expect(first.repoStatus({ host: 'github.com', path: 'acme/rates' })).resolves.toEqual({ set: false, remember: false });
+  });
+
   it("use the window's sessionStorage and localStorage by default, and refuse to keep a token when the browser blocks them", async () => {
     vi.stubGlobal('sessionStorage', new MemoryStorage());
     vi.stubGlobal('localStorage', new MemoryStorage());

@@ -49,7 +49,8 @@ export {
 } from './sources/errors.ts';
 export {
   BROWSER_BUCKET, BROWSER_NAMESPACE, SOURCE_KINDS, type AddableSourceKind, type BuiltInSource, type ListSourcesRequest, type ListSourcesResponse,
-  type MissingDefaultSource, type Source, type SourceAccess, type SourceKind, type SourceSample, type SourceStatus, type SourceTokenAsk,
+  type MissingDefaultSource, type Source, type SourceAccess, type SourceKind, type SourceRepo, type SourceSample, type SourceStatus,
+  type SourceTokenAsk,
 } from './sources/source.ts';
 export {
   DEFAULT_SOURCES_FORMAT, defaultSourcesLibraries, parseDefaultSources, type DefaultSourceEntry, type DefaultSourcePin, type DefaultSourcesFile,

@@ -6,9 +6,10 @@
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import {
   BROWSER_NAMESPACE, isPublishedNamespace, LIBRARY_PREFIX, type MissingDefaultSource, localNameFor, localNameProblem, SOURCE_KINDS, type AddSourceRequest, type ApplyUpdateRequest, type Source,
-  type SourceAccess, type SourceDagboard, type SourceSample, type SourceUpdateReview, type SourceUsage, type UpdateSourceRequest,
+  type SourceAccess, type SourceDagboard, type SourceRepo, type SourceSample, type SourceUpdateReview, type SourceUsage, type UpdateSourceRequest,
 } from '@microquant/contracts/sources';
 import { messageOf } from '../../errors.ts';
+import { isObject } from '../../json.ts';
 import type { AddedKind, LocatedSource, SourceConnection, SourceDriver, SourceEvents, SourceRecord } from '../driver.ts';
 import { everyBrickIdOf, usesSource } from '../dagboard-bricks.ts';
 import { isDefaultRecord } from '../default.ts';
@@ -298,7 +299,7 @@ export class AddedSources {
       published: isPublishedNamespace(record.namespace), ...(record.location !== undefined && { location: record.location }), added: record.added,
       ...(isDefault && { location: defaultLocation(record) }),
       ...(handle !== undefined && { handle }), ...(this.ctx.connections.untrusted(record) && { untrusted: true }),
-      ...(record.details?.private === true && { private: true }),
+      ...(record.details?.private === true && { private: true }), ...repoOf(record),
       status: { ...status, writable: access === 'read-write' && status.writable }, ...(samples.length > 0 && { samples }),
     };
   }
@@ -314,6 +315,19 @@ export class AddedSources {
       throw new RpcError(Code.INVALID_ARGUMENT, problem);
     }
   }
+}
+
+// A git source's repo, on GitHub, GitLab or a git server, as its record's details keep it, which a
+// token of its own may read: none for another source
+function repoOf(record: SourceRecord): { repo?: SourceRepo } {
+  if (record.kind !== 'git') {
+    return {};
+  }
+  const { repo, server } = record.details ?? {};
+  const at = isObject(repo) ? repo : isObject(server) ? server : undefined;
+  return at !== undefined && typeof at.host === 'string' && typeof at.path === 'string'
+    ? { repo: { host: at.host as SourceRepo['host'], path: at.path } }
+    : {};
 }
 
 // Where a default source is, for the user: its repo, at the tag it was read at

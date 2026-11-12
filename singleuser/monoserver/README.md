@@ -95,7 +95,7 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
       Its parts are in `server/`: `advertised.ts`, the refs and capabilities a repo advertises and its default branch; `snapshot.ts`, the fetch of a commit and its snapshot's files; `write-tree.ts`, the trees a commit builds on the head's; `push.ts`, a commit's object, its push and the status the server answers;
     - `wire.ts` and `inflate.ts`: that protocol's pkt-lines, and the packs a server sends, deltas and all, with zlib's inflate, which says where each object ends;
     - `folder.ts`: `repoFolder`, a branch as a folder with the handles of `folder/handles.ts`;
-    - `repos.ts`: `Repos`, the token the window gave for each host, and for a private source's repo, in memory, each host's API over it, and the git servers the user named, in UseRepo or as the repo the workspace is kept in.
+    - `repos.ts`: `Repos`, the token the window gave for each host, and for a repo with a token of its own, in memory, each host's API over it, and the git servers the user named, in UseRepo or as the repo the workspace is kept in.
   - `overlay.ts`: `OverlayDriver`, a draft of the workspace: it reads through to the workspace's driver and keeps its own commits in memory, [below](#object-store).
   - `hash.ts`: sos's hash, the SHA-256 of an object's type URL and its binary value. The value is Go's deterministic encoding, with map entries sorted by key, which protobuf-es's `toBinary` can't give.
   - `database.ts`: the schema, one migration per version, and the database's opening.
@@ -548,7 +548,9 @@ List answers the kinds the router has a driver for, `kinds`, which are those Add
   It's read-only, and published, so its namespace is its URI.
   Its record pins the commit, so the app reads the same files at its next start, and never a newer commit until the user takes it.
 - **Private git sources** are read with the user's own token for the host, which the window gives the monoserver (`Storage/RepoToken`).
-  A source may have a token of its own instead, which `RepoToken` gives with the repo's `path`, and which its reads send ahead of the host's; no sync or push of the workspace sends it.
+  A repo may have a token of its own instead, on GitHub, GitLab or a git server, which `RepoToken` gives with the repo's `path`.
+  Every call to that repo sends it in place of the host's: a source's reads, reviews, updates and pushes, and the syncs of the workspace kept in it; no call to another repo sends it.
+  Once the host refuses a repo's own token, its calls send none, not the host's, until the window gives another or forgets it.
   The app asks with no token first, and sends the token only once the host says it has no public repo of that name.
   The source's record and its `Source` say `private`, so its reads send the token from then on, and GitHub's files come through its contents API rather than its raw files.
   A commit the git objects keep opens with no token; a read of a newer one without a token is `UNAUTHENTICATED`, as is one with a token the host refuses.
@@ -669,7 +671,7 @@ The app's key prompt says so too.
 - **What limits that.** The app's Content Security Policy limits which scripts run on the origin and which hosts they can reach, and the app loads no third-party script.
 - **Bricks.** A brick, whatever its source, runs in a Pyodide host in the app's frame, in an opaque origin ([the app](../client/app/README.md#what-a-brick-can-reach)): it can't reach the window's storage, where the key is, nor the workspace in the origin's IndexedDB and private file system, which throw there. It calls the hosts its code names, with `Origin: null`.
 - **Remember on this device** keeps the key unencrypted in the browser profile's localStorage, where it lasts until it's removed in the app or the site's data is cleared. With Remember off, the key lasts until the tab's session ends.
-- **The git host tokens** that Share via git pushes with are kept as the key is, so all of this holds for them too. The monoserver's worker sees a token only during the `PushRepo` call that carries it, and sends it to the repo's host alone, in the push's own requests.
+- **The git host tokens** that Share via git pushes with, and the repos' own tokens, are kept as the key is, so all of this holds for them too. The monoserver's worker sees a token only during the `PushRepo` call that carries it, and sends it to the repo's host alone, in the push's own requests.
 
 ## Code conversion
 

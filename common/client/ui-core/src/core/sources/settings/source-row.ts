@@ -19,9 +19,23 @@ export function versionAt(source: Source): string | undefined {
   return version === undefined ? undefined : versionText(version);
 }
 
-/** Why a git source asks for the user's token for its host, and what to do. */
-export function tokenText(ask: SourceTokenAsk): string {
+/**
+ * Why a git source asks for the user's token for its host, and what to do, or, with `own`, for the
+ * token of its own that it uses in place of the host's.
+ */
+export function tokenText(ask: SourceTokenAsk, own = false): string {
   const host = hostTokenInfo(ask.host).label;
+  if (own && (ask.refused || ask.unseen)) {
+    return ask.refused
+      ? t(
+          "{host} refused this source's own token: it may be wrong or expired. Paste a new one, then choose Replace token.",
+          { host }
+        )
+      : t(
+          "This source's own token may not see its repo yet: a token for an organization may wait on the organization's approval, or the token may have no access to this repo. Paste a new one, then choose Replace token, or choose Forget token to use your {host} token.",
+          { host }
+        );
+  }
   return ask.refused
     ? t(
         '{host} refused your token: it may be wrong or expired. Paste a new one, then choose Replace token.',
@@ -39,18 +53,20 @@ export function tokenText(ask: SourceTokenAsk): string {
 
 /**
  * Why a source needs the user, as its warning icon says it: the last action's failure first, then
- * the error its read gave, then the token it asks for, then the browser's asking for access again.
+ * the error its read gave, then the token it asks for, its own with `own`, then the browser's asking
+ * for access again.
  */
 export function attentionText(
   source: Source,
   failed: string | undefined,
-  lapsed: boolean
+  lapsed: boolean,
+  own = false
 ): string | undefined {
   const { error, askToken } = source.status;
   return (
     failed ??
     error ??
-    (askToken !== undefined ? tokenText(askToken) : undefined) ??
+    (askToken !== undefined ? tokenText(askToken, own) : undefined) ??
     (lapsed ? lapsedText() : undefined)
   );
 }

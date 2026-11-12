@@ -3,14 +3,20 @@
 // Remember, or to read its private repo, or a new one in place of a token the host refused, as a
 // wrong or expired one, or of one the host showed no such repo, as a token that may not see the repo
 // yet. The window keeps the token as Share's push and Add a source do (HostTokenField.tsx): it goes
-// to the host alone, and the field never shows it back.
+// to the host alone, and the field never shows it back. Where the source's repo has a token of its
+// own, which its reads send in place of the host's, the field replaces or forgets that one.
 import { useState } from 'react';
 import { Group, Stack, Text } from '@mantine/core';
+import type { TokenRepo } from '@microquant/api-core';
 import type { SourceTokenAsk } from '@microquant/contracts/sources';
 import { t } from '@microquant/model/core/i18n/locale';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { HostTokenField, useHostToken } from '../../bundles/HostTokenField.tsx';
+import {
+  HostTokenField,
+  useHostToken,
+  useRepoToken,
+} from '../../bundles/HostTokenField.tsx';
 import { CardButton } from '../../user-settings/SettingsParts.tsx';
 import { WORKSPACE_SOURCES_KEY } from '../workspace-sources.ts';
 import { tokenText } from './source-row.ts';
@@ -24,18 +30,26 @@ import { tokenText } from './source-row.ts';
  *
  * A token the host refused, or showed no such repo, is said as an alert, with what to do next, and
  * again after each new token the host refuses or shows no such repo too. The field keeps what was
- * pasted, so the button keeps the focus.
+ * pasted, so the button keeps the focus. With `own`, the source's repo, whose own token the window
+ * keeps, the field replaces that one, and Forget token falls back to the host's.
  */
 export function SourceToken({
   ask,
+  own,
   busy,
   change,
 }: {
   ask: SourceTokenAsk;
+  own?: TokenRepo;
   busy: boolean;
   change: (call: () => Promise<unknown>) => Promise<void>;
 }) {
-  const token = useHostToken(ask.host);
+  const hostToken = useHostToken(ask.host);
+  const repoToken = useRepoToken(own);
+  const ownKept = own !== undefined && repoToken.status?.set === true;
+  const token = ownKept
+    ? { ...repoToken, remove: repoToken.forget }
+    : hostToken;
   const queryClient = useQueryClient();
   const [pasted, setPasted] = useState('');
   // The tokens given here, whose count keys the refusal, so that it's said again once the sources
@@ -54,7 +68,7 @@ export function SourceToken({
           role="alert"
           data-testid="source-token-refused"
         >
-          {tokenText(ask)}
+          {tokenText(ask, ownKept)}
         </Text>
       )}
       <HostTokenField
@@ -67,6 +81,7 @@ export function SourceToken({
         // Removed, the token goes from the source's reads, which the list then says
         onRemove={() => void change(() => token.remove())}
         reads={ask.to === 'read'}
+        own={ownKept}
         // The window handed the backend the sign-in's token as it kept it
         onConnected={() => void change(async () => {})}
       />

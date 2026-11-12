@@ -3,8 +3,8 @@
 // PublishGitBranch's push, and, for a host the workspace can be kept in a repo on,
 // in the body of Storage's RepoToken, which hands it to the monoserver's memory, never in another
 // body or call, and clear() stops it. A git server the user names by its URL has a token of
-// its own, by its origin, which only RepoToken carries, as it carries a private source's own token,
-// with its repo's path.
+// its own, by its origin, which only RepoToken carries, as it carries a repo's own token, with its
+// repo's path. A repo's own token goes in place of the host's in the metadata of a push to that repo.
 // backend-http has no HostTokens, so describeBackendContract leaves this suite out. The suite runs
 // each test on a new connection, which must start with no token kept.
 
@@ -149,6 +149,39 @@ export function hostTokensContract(connect: Connect): void {
       await hostTokens.setSource({ host: 'github.com', path: 'acme/secret' }, undefined);
       // The hand reaches the gateway after setSource resolves
       await expect.poll(() => gateway.callsTo(STORAGE_REPO_TOKEN).at(-1)?.body).toEqual({ host: 'github.com', path: 'acme/secret' });
+    });
+
+    it("a repo's own token goes in the body of RepoToken, with its path, and in the metadata of a push to that repo alone, and its clear falls back to the host's", async () => {
+      const { hostTokens, bundles, backend, gateway } = connectTokens();
+      if (hostTokens.setRepo === undefined || hostTokens.repoStatus === undefined || hostTokens.clearRepo === undefined) return;
+      const OWN = 'contract-test-token-of-one-repo-0123456789';
+      await hostTokens.set('github.com', { token: GITHUB_TOKEN });
+      await expect(hostTokens.repoStatus(ADA)).resolves.toEqual({ set: false, remember: true });
+      const status = await hostTokens.setRepo(ADA, { token: OWN });
+      expect(status).toEqual({ set: true, remember: true });
+      await expect(hostTokens.status('github.com')).resolves.toEqual({ set: true, remember: true });
+      await expect(rejectionCode(hostTokens.setRepo(ADA, { token: ' ' }))).resolves.toBe(Code.INVALID_ARGUMENT);
+
+      await bundles.pushRepo({ repo: ADA, message: 'Share the workspace' });
+      await bundles.pushRepo({ repo: { host: 'github.com', path: 'ada/other' }, message: 'Share the workspace' });
+      await backend.workspaceSources!.publishGitBranch({ brick: `github.com/acme/rates@${'b'.repeat(40)}/fx.convert`, to: ADA });
+      expect(gateway.callsTo(PUSH_REPO).map(({ metadata }) => metadata[HOST_TOKEN_METADATA])).toEqual([OWN, GITHUB_TOKEN]);
+      expect(gateway.callsTo(SOURCES_PUBLISH_GIT_BRANCH).map(({ metadata }) => metadata[HOST_TOKEN_METADATA])).toEqual([OWN]);
+      expect(gateway.callsTo(STORAGE_REPO_TOKEN).map(({ body }) => body)).toContainEqual({ host: 'github.com', path: ADA.path, token: OWN });
+      for (const { method, body, metadata } of gateway.calls) {
+        if (method !== STORAGE_REPO_TOKEN) {
+          expect(JSON.stringify(body), method).not.toContain(OWN);
+        }
+        if (method !== PUSH_REPO && method !== SOURCES_PUBLISH_GIT_BRANCH) {
+          expect(JSON.stringify(metadata), method).not.toContain(OWN);
+        }
+      }
+
+      await hostTokens.clearRepo(ADA);
+      await expect(hostTokens.repoStatus(ADA)).resolves.toEqual({ set: false, remember: true });
+      await bundles.pushRepo({ repo: ADA, message: 'Share the workspace' });
+      expect(gateway.callsTo(PUSH_REPO).at(-1)!.metadata[HOST_TOKEN_METADATA]).toBe(GITHUB_TOKEN);
+      await expect.poll(() => gateway.callsTo(STORAGE_REPO_TOKEN).at(-1)?.body).toEqual({ host: 'github.com', path: ADA.path });
     });
 
     it("PublishGitBranch carries the token of the host it pushes to, and its dry run none", async () => {

@@ -45,6 +45,9 @@ export function fakeBackend(ports: FakePorts = {}): Backend {
       hostTokens: fakePort('hostTokens', ports.hostTokens, [
         'signIns',
         'signIn',
+        'repoStatus',
+        'setRepo',
+        'clearRepo',
       ]),
     }),
     ...(ports.codeImport && {

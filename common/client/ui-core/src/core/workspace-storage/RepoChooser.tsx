@@ -20,7 +20,9 @@ import {
   HostTokenField,
   tokenStatusKey,
   useHostToken,
+  useRepoToken,
 } from '../bundles/HostTokenField.tsx';
+import { RepoOwnToken } from '../bundles/RepoOwnToken.tsx';
 import { hostTokenInfo } from '../bundles/share-repo.ts';
 import { withoutQuery } from '../bundles/sources/sources.ts';
 import { CardButton } from '../user-settings/SettingsParts.tsx';
@@ -331,19 +333,28 @@ function ServerToken({
 
 /**
  * A new token for the host of the repo the workspace is kept in, where this browser has none, or
- * the host refused it: the window hands it to the monoserver, whose folder syncs at once.
+ * the host refused it, or for the repo's own, where the window keeps one, which its syncs send in
+ * place of the host's: the window hands it to the monoserver, whose folder syncs at once.
  */
 export function RepoTokenPrompt({
   host,
+  path,
   action: { run, working },
   onGiven,
 }: {
   host: RepoHost;
+  /** The repo's path on the host, whose own token, where the window keeps one, the prompt replaces. */
+  path?: string;
   action: FolderAction;
   /** Hears that the token was given, and the status read again. */
   onGiven?: () => void;
 }) {
-  const token = useHostToken(host);
+  const hostToken = useHostToken(host);
+  const repoToken = useRepoToken(
+    path === undefined ? undefined : { host, path }
+  );
+  const own = repoToken.status?.set === true;
+  const token = own ? { ...repoToken, remove: repoToken.forget } : hostToken;
   const [pasted, setPasted] = useState('');
   const give = () =>
     void run(async (port) => {
@@ -368,6 +379,7 @@ export function RepoTokenPrompt({
           onRemove={() => void token.remove()}
           onConnected={connected}
           syncs
+          own={own}
         />
       )}
       <Group gap="xs">
@@ -381,5 +393,40 @@ export function RepoTokenPrompt({
         </CardButton>
       </Group>
     </Stack>
+  );
+}
+
+/**
+ * The token of the repo the workspace is kept in: which one its syncs send, its own or the
+ * host's, and one of its own for this repo alone, which the monoserver's folder syncs with at once.
+ * While the prompt asks for a new token, it replaces the repo's own, so this offers none then.
+ */
+export function RepoOwnSyncToken({
+  repo,
+  prompted,
+  action: { run, working },
+}: {
+  repo: { host: RepoHost; path: string };
+  /** Whether RepoTokenPrompt asks for a new token. */
+  prompted: boolean;
+  action: FolderAction;
+}) {
+  // The repo alone, whichever branch the workspace is kept in
+  const { host, path } = repo;
+  const own = useRepoToken({ host, path });
+  if (prompted && own.status?.set) return null;
+  return (
+    <RepoOwnToken
+      repo={{ host, path }}
+      offer={t('Use a different token for this repo')}
+      syncs
+      busy={working}
+      change={async (call) => {
+        await run(async (port) => {
+          await call();
+          return port.status();
+        });
+      }}
+    />
   );
 }

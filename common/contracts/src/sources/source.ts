@@ -59,8 +59,13 @@ export interface Source {
    * the user trusting them.
    */
   untrusted?: true;
-  /** Whether it's a private repo, which the app reads with the user's own token for its host. */
+  /** Whether it's a private repo, which the app reads with the user's own token for its host, or the repo's own. */
   private?: true;
+  /**
+   * A git source's repo, on GitHub, GitLab or a git server by its URL, which a token of its own may
+   * read and push, in place of the host's, where the window keeps one for it.
+   */
+  repo?: SourceRepo;
   status: SourceStatus;
   /**
    * The sample dagboards its `dagboards/index.json` lists, in the index's order, for a source read
@@ -68,6 +73,15 @@ export interface Source {
    * index, or none the app can read.
    */
   samples?: SourceSample[];
+}
+
+/**
+ * A git repo: its host, GitHub, GitLab or a git server by its URL's origin, and its path there, as
+ * `<owner>/<name>` on GitHub, a project's path on GitLab, or the path of the repo's URL on a git server.
+ */
+export interface SourceRepo {
+  host: RepoHost;
+  path: string;
 }
 
 /**
@@ -122,9 +136,9 @@ export interface SourceStatus {
 }
 
 /**
- * The token a git source waits for: its host's, to push its saves, or to read its private repo, and
- * whether the host refused the one the window gave, as a wrong or expired one, or showed it no such
- * repo, either of which a new one replaces.
+ * The token a git source waits for: its host's, or the repo's own where the window keeps one, to
+ * push its saves, or to read its private repo, and whether the host refused the one the window gave,
+ * as a wrong or expired one, or showed it no such repo, either of which a new one replaces.
  */
 export interface SourceTokenAsk {
   host: RepoHost;
