@@ -1,0 +1,168 @@
+{
+  "commit": "8cb63425e6516858bde2686ecc9537a5cbc5d803",
+  "root": "1c573fee756cf4faff50d82ec3bb35938940d8d0",
+  "answer": {
+    "sha": "8cb63425e6516858bde2686ecc9537a5cbc5d803",
+    "url": "https://api.github.com/repos/micro-quant/brickutils/git/trees/8cb63425e6516858bde2686ecc9537a5cbc5d803",
+    "tree": [
+      {
+        "path": ".dagboard",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "5781c63e018b3a2e5d0c29b2cfe5bcbea8c6f1d3",
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/trees/5781c63e018b3a2e5d0c29b2cfe5bcbea8c6f1d3"
+      },
+      {
+        "path": ".dagboard/libraries",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "d2fed5288a64d32de358ac0e8c8adc9841e917f3",
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/trees/d2fed5288a64d32de358ac0e8c8adc9841e917f3"
+      },
+      {
+        "path": ".dagboard/libraries/brickutils.json",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ae8f7dd80528c913f31666deb338729648bd2fd1",
+        "size": 83,
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/blobs/ae8f7dd80528c913f31666deb338729648bd2fd1"
+      },
+      {
+        "path": ".gitattributes",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "d9bd16b0923e8d3f1904878df64b8a8ca655f87a",
+        "size": 17,
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/blobs/d9bd16b0923e8d3f1904878df64b8a8ca655f87a"
+      },
+      {
+        "path": ".github",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "c30992f861c7c67fdd7586c652554e9aae73f32b",
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/trees/c30992f861c7c67fdd7586c652554e9aae73f32b"
+      },
+      {
+        "path": ".github/scripts",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "51232a3fcce0537af35919ff73773b28a4d186e5",
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/trees/51232a3fcce0537af35919ff73773b28a4d186e5"
+      },
+      {
+        "path": ".github/scripts/release.sh",
+        "mode": "100755",
+        "type": "blob",
+        "sha": "5823da427e675020889bd391fdb075ac15e391bc",
+        "size": 79,
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/blobs/5823da427e675020889bd391fdb075ac15e391bc"
+      },
+      {
+        "path": "README.md",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "bfe5e987fc073b8187eb99fbac8b119a601b4776",
+        "size": 35,
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/blobs/bfe5e987fc073b8187eb99fbac8b119a601b4776"
+      },
+      {
+        "path": "brickutils",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "55e0e1af13647686e384c80ccb29c197661444fd",
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/trees/55e0e1af13647686e384c80ccb29c197661444fd"
+      },
+      {
+        "path": "brickutils/__init__.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "size": 0,
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/blobs/e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+      },
+      {
+        "path": "brickutils/tests",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "38f0dd0ed7ce7d60682ee093b0bdb00ca65b1e03",
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/trees/38f0dd0ed7ce7d60682ee093b0bdb00ca65b1e03"
+      },
+      {
+        "path": "brickutils/tests/test_uppercase.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "ec2dbbf080bfab7bafd33911d5b9ed55bdc7a06e",
+        "size": 98,
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/blobs/ec2dbbf080bfab7bafd33911d5b9ed55bdc7a06e"
+      },
+      {
+        "path": "brickutils/txt",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "2d12580de8edd070550e5417ca1056611365ebf1",
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/trees/2d12580de8edd070550e5417ca1056611365ebf1"
+      },
+      {
+        "path": "brickutils/txt/__init__.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+        "size": 0,
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/blobs/e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+      },
+      {
+        "path": "brickutils/txt/uppercase.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "baba4f7f786a37fcba5ccd5a54c56aef8364d4ea",
+        "size": 86,
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/blobs/baba4f7f786a37fcba5ccd5a54c56aef8364d4ea"
+      },
+      {
+        "path": "pyproject.toml",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "45ed6231500e727649865561bbcad78b0ff000a7",
+        "size": 95,
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/blobs/45ed6231500e727649865561bbcad78b0ff000a7"
+      },
+      {
+        "path": "pyproject_test.py",
+        "mode": "100644",
+        "type": "blob",
+        "sha": "a29d4326c39a37ebca96b00bb871201541c491dc",
+        "size": 31,
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/blobs/a29d4326c39a37ebca96b00bb871201541c491dc"
+      },
+      {
+        "path": "release",
+        "mode": "040000",
+        "type": "tree",
+        "sha": "1240640d03070ef27273188d0d2c64e8a83696c8",
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/trees/1240640d03070ef27273188d0d2c64e8a83696c8"
+      },
+      {
+        "path": "release/build.sh",
+        "mode": "100755",
+        "type": "blob",
+        "sha": "940343f4297de5adfeba02fdb1f0a94c348c36c0",
+        "size": 68,
+        "url": "https://api.github.com/repos/micro-quant/brickutils/git/blobs/940343f4297de5adfeba02fdb1f0a94c348c36c0"
+      }
+    ],
+    "truncated": false
+  },
+  "files": {
+    ".dagboard/libraries/brickutils.json": "{\"name\": \"brickutils\", \"package\": \"brickutils\", \"version\": \"1.4.12\", \"bricks\": []}\n",
+    ".gitattributes": "*.py text eol=lf\n",
+    ".github/scripts/release.sh": "#!/bin/sh\n# Opens the release of the tag it is given\nset -eu\necho \"release $1\"\n",
+    "README.md": "# brickutils\n\nThe standard bricks.\n",
+    "brickutils/__init__.py": "",
+    "brickutils/tests/test_uppercase.py": "from brickutils.txt.uppercase import handle\n\n\ndef test_uppercase():\n    assert handle(\"a\") == \"A\"\n",
+    "brickutils/txt/__init__.py": "",
+    "brickutils/txt/uppercase.py": "def handle(text: str) -> str:\n    \"\"\"The text in capitals.\"\"\"\n    return text.upper()\n",
+    "pyproject.toml": "[project]\nname = \"microquant-brickutils\"\nversion = \"1.4.12\"\n\n[tool.bricks]\nname = \"brickutils\"\n",
+    "pyproject_test.py": "def test_pyproject():\n    pass\n",
+    "release/build.sh": "#!/bin/sh\n# Builds the release archive\nset -eu\nzip -qr source.zip .\n"
+  }
+}

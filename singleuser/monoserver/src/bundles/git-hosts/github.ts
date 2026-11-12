@@ -29,7 +29,9 @@ export async function githubTree(host: Host, ref: string | undefined, roots: Hos
   if (!/^[0-9a-f]{40}$/.test(commit)) {
     throw new RpcError(Code.UNAVAILABLE, `${host.name} answered ${JSON.stringify(commit.slice(0, 80))} for the commit of ${name}`);
   }
-  const tree = await host.json<{ sha?: string; truncated?: boolean; tree?: { path: string; type: string; size?: number; mode?: string; sha?: string }[] }>(
+  // The answer's own sha is the one asked for, the commit's, not its root tree's, so the listing
+  // names no SHA-1 of the root tree: its folders' SHA-1s, and its files', are what the reader checks
+  const tree = await host.json<{ truncated?: boolean; tree?: { path: string; type: string; size?: number; mode?: string; sha?: string }[] }>(
     `${api}/git/trees/${commit}?recursive=1`, host.missingRef(name),
   );
   if (tree.truncated) {
@@ -37,7 +39,7 @@ export async function githubTree(host: Host, ref: string | undefined, roots: Hos
   }
   const listed = tree.tree ?? [];
   return {
-    ref: name, commit, ...(typeof tree.sha === 'string' && { tree: tree.sha }),
+    ref: name, commit,
     files: listed.filter(({ type }) => type === 'blob').map((file) => fileOf(file)),
     entries: entriesOf(listed),
     // A private repo's files come through the API, which takes the token, raw

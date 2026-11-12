@@ -25,6 +25,52 @@ export interface FakeRepo {
 
 const blobSha = (bytes: Uint8Array) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
 
+// A tree's entries as GitHub's recursive listing names them: each file, and each folder with the
+// SHA-1 git names its tree by, the folders' mode with its leading zero, in git's order
+function listingOf(files: Map<string, Uint8Array>) {
+  type Node = { files: Map<string, Uint8Array>; folders: Map<string, Node> };
+  const top: Node = { files: new Map(), folders: new Map() };
+  for (const [path, data] of files) {
+    const parts = path.split('/');
+    let node = top;
+    for (const part of parts.slice(0, -1)) {
+      let next = node.folders.get(part);
+      if (next === undefined) {
+        next = { files: new Map(), folders: new Map() };
+        node.folders.set(part, next);
+      }
+      node = next;
+    }
+    node.files.set(parts.at(-1)!, data);
+  }
+  const listed: { path: string; mode: string; type: 'blob' | 'tree'; sha: string; size?: number }[] = [];
+  // Lists the node's entries under `prefix`, and answers its tree's SHA-1
+  const walk = (node: Node, prefix: string): string => {
+    // Git orders a folder's name as if it ended with /
+    const names = [...[...node.files.keys()].map((name) => ({ name, key: name, folder: false })), ...[...node.folders.keys()].map((name) => ({ name, key: `${name}/`, folder: true }))]
+      .sort((a, b) => Buffer.compare(Buffer.from(a.key), Buffer.from(b.key)));
+    const parts: Buffer[] = [];
+    for (const { name, folder } of names) {
+      const path = `${prefix}${name}`;
+      if (folder) {
+        const at = listed.push({ path, mode: '040000', type: 'tree', sha: '' }) - 1;
+        const sha = walk(node.folders.get(name)!, `${path}/`);
+        listed[at]!.sha = sha;
+        parts.push(Buffer.from(`40000 ${name}\0`), Buffer.from(sha, 'hex'));
+      } else {
+        const data = node.files.get(name)!;
+        const sha = blobSha(data);
+        listed.push({ path, mode: '100644', type: 'blob', sha, size: data.length });
+        parts.push(Buffer.from(`100644 ${name}\0`), Buffer.from(sha, 'hex'));
+      }
+    }
+    const bytes = Buffer.concat(parts);
+    return createHash('sha1').update(`tree ${bytes.length}\0`).update(bytes).digest('hex');
+  };
+  walk(top, '');
+  return listed;
+}
+
 /** A commit's sha made from a name, so a test names commits by what they are. */
 export const commitOf = (name: string): string => createHash('sha1').update(name).digest('hex');
 
@@ -71,9 +117,8 @@ export function fakeGitHub(repos: Record<string, FakeRepo>, roots: HostRoots = G
       const tree = /^\/git\/trees\/([0-9a-f]{40})\?recursive=1$/.exec(rest);
       if (tree !== null) {
         const files = repo.commits[tree[1]!]?.files;
-        return files === undefined
-          ? missing()
-          : json({ truncated: false, tree: [...files].map(([path, data]) => ({ path, type: 'blob', size: data.length, mode: '100644', sha: blobSha(data) })) });
+        // As GitHub answers it, its sha the commit's asked for, not its root tree's
+        return files === undefined ? missing() : json({ sha: tree[1], url: `${api}/git/trees/${tree[1]}`, tree: listingOf(files), truncated: false });
       }
       const contents = /^\/contents\/(.+)\?ref=([0-9a-f]{40})$/.exec(rest);
       if (contents !== null && init?.headers?.Accept === 'application/vnd.github.raw+json') {

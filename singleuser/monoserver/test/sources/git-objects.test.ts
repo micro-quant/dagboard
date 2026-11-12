@@ -94,7 +94,7 @@ interface Host {
   asked: string[];
   branches: Record<string, string>;
   /** What the host answers for a commit's tree and files instead, as a test changes it. */
-  tamper: { root?: string; files?: Record<string, string> };
+  tamper: { folders?: Record<string, string>; files?: Record<string, string> };
 }
 
 // GitHub's API and raw files for Acme/Rates, whose main branch is at `branches.main`
@@ -110,11 +110,14 @@ function github(): Host {
       const ref = decodeURIComponent(url.slice(`${API}/commits/`.length));
       return new Response(host.branches[ref] ?? ref);
     }
-    for (const [commit, { root, entries }] of Object.entries(COMMITS)) {
+    for (const [commit, { entries }] of Object.entries(COMMITS)) {
       if (url === `${API}/git/trees/${commit}?recursive=1`) {
+        // GitHub's answer names the commit asked for as its sha, not the root tree's
         return json({
-          sha: host.tamper.root ?? root, truncated: false,
-          tree: entries.map(({ text, ...entry }) => ({ ...entry, ...(text !== undefined && { size: encode(text).length }) })),
+          sha: commit, truncated: false,
+          tree: entries.map(({ text, ...entry }) => ({
+            ...entry, sha: host.tamper.folders?.[entry.path] ?? entry.sha, ...(text !== undefined && { size: encode(text).length }),
+          })),
         });
       }
       const raw = `${ROOTS.githubRaw}/Acme/Rates/${commit}/`;
@@ -237,16 +240,16 @@ describe("the workspace's git objects", () => {
     expect(new Set(tokens)).toEqual(new Set(['Bearer gitlab-token-1']));
   });
 
-  it("refuse a file that isn't the blob its tree lists, or a tree that isn't the one the host names, and keep nothing", async () => {
+  it("refuse a file that isn't the blob its tree lists, or a folder that isn't the tree the host names, and keep nothing", async () => {
     const store = memory();
     const host = github();
     host.tamper = { files: { 'rates/old.py': 'def handle(x):\n    return -x\n' } };
     expect(await rejection(objects(store, host).fetch(REPO))).toMatchObject({
       code: Code.UNAVAILABLE, message: `github.com/Acme/Rates answered a file for rates/old.py at ${FIRST} that isn't the one its tree lists`,
     });
-    host.tamper = { root: COMMITS[SECOND]!.root };
+    host.tamper = { folders: { rates: COMMITS[SECOND]!.entries.find(({ path }) => path === 'rates')!.sha } };
     expect(await rejection(objects(store, host).fetch(REPO))).toMatchObject({
-      code: Code.UNAVAILABLE, message: `github.com/Acme/Rates's tree at ${FIRST} isn't the one its listing names`,
+      code: Code.UNAVAILABLE, message: `github.com/Acme/Rates's folder rates at ${FIRST} isn't the one its listing names`,
     });
     expect(await ids(store, GIT_TYPE)).toEqual([]);
     expect(await ids(store, BLOB_TYPE)).toEqual([]);
