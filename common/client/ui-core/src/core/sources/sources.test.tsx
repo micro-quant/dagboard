@@ -2095,6 +2095,89 @@ describe('Add a source', () => {
     ]);
   });
 
+  it("names each floor the environment doesn't meet, and where an R library's DESCRIPTION disagrees with renv.json", async () => {
+    const sources = fakeSources();
+    sources.preview.mockResolvedValue({
+      title: 'Rates',
+      library: 'rates',
+      access: 'read-only',
+      blocked: true,
+      differences: [
+        { kind: 'floor', runtime: 'python', package: 'python', floor: '>=3.99', version: '3.14.2' },
+        { kind: 'floor', runtime: 'python', package: 'pandas', floor: '>=3.1', version: '3.0.2' },
+        { kind: 'floor', runtime: 'r', package: 'survival', floor: '>=9.0', version: '3.8-12', library: 'rrates' },
+        { kind: 'mismatch', runtime: 'r', library: 'rrates', file: 'settings.json', declared: '1.1.0', described: '1.0.0' },
+        { kind: 'mismatch', runtime: 'r', library: 'rrates', file: 'renv.json', declared: '>=4.4' },
+        { kind: 'mismatch', runtime: 'r', library: 'rrates', file: 'renv.json', package: 'MASS', declared: '*', described: '>=7.3' },
+      ],
+    });
+    await render(sources);
+    await addSource();
+    await click(byTestId('source-choose-folder'));
+    await click(byTestId('source-add'));
+
+    expect(
+      [...document.querySelectorAll('[data-testid="source-difference"]')].map(
+        (line) => line.textContent
+      )
+    ).toEqual([
+      "Its library needs Python >=3.99, and dagboard.ai's Python environment has 3.14.2.",
+      "Its library needs pandas >=3.1, and dagboard.ai's Python environment has 3.0.2.",
+      "Its R library rrates needs survival >=9.0, and dagboard.ai's R environment has 3.8-12.",
+      "Its R library rrates's DESCRIPTION and settings.json disagree on its version: 1.0.0 and 1.1.0.",
+      "Its R library rrates's DESCRIPTION and renv.json disagree on R: none and >=4.4.",
+      "Its R library rrates's DESCRIPTION and renv.json disagree on MASS: >=7.3 and any version.",
+    ]);
+    expect(byTestId('source-fixes')).toBeNull();
+    await click(byTestId('source-add-anyway'));
+    expect(sources.add.mock.calls).toEqual([
+      [{ kind: 'folder', folder: HANDLE, acceptDifferences: true }],
+    ]);
+  });
+
+  it("offers the packages the workspace's pyenv.json lacks, even where nothing differs, and adds those the user keeps", async () => {
+    const sources = fakeSources();
+    sources.preview.mockResolvedValue({
+      title: 'Models',
+      library: 'models',
+      access: 'read-only',
+      blocked: false,
+      differences: [],
+      fixes: [
+        { package: 'scipy', version: '>=1.14' },
+        { package: 'statsmodels', version: '*' },
+      ],
+    });
+    await render(sources);
+    await addSource();
+    await click(byTestId('source-choose-folder'));
+    await click(byTestId('source-add'));
+
+    expect(sources.add).not.toHaveBeenCalled();
+    expect(byTestId('source-preview')!.getAttribute('aria-label')).toBe(
+      "Its library declares packages this workspace's pyenv.json lacks"
+    );
+    expect(byTestId('source-difference')).toBeNull();
+    expect(byTestId('source-anyway-text')).toBeNull();
+    const fixes = [
+      ...document.querySelectorAll<HTMLInputElement>(
+        '[data-testid="source-fix"]'
+      ),
+    ];
+    expect(
+      fixes.map((fix) => [fix.checked, fix.closest('.mantine-Checkbox-root')!.textContent])
+    ).toEqual([
+      [true, "Add scipy >=1.14 to this workspace's pyenv.json"],
+      [true, "Add statsmodels to this workspace's pyenv.json"],
+    ]);
+    await click(fixes[1]!);
+    expect(byTestId('source-add-anyway')!.textContent).toBe('Add source');
+    await click(byTestId('source-add-anyway'));
+    expect(sources.add.mock.calls).toEqual([
+      [{ kind: 'folder', folder: HANDLE, addPackages: ['scipy'] }],
+    ]);
+  });
+
   it("says a browser without a folder picker can't add a source", async () => {
     const { pickFolder: _, allowFolder: __, ...sources } = fakeSources();
     await render(sources);

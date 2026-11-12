@@ -16,7 +16,7 @@ import {
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRouter } from '../../src/router.ts';
-import { WEBR_R } from '../../src/runtimes.ts';
+import { PYODIDE_PYTHON, WEBR_R } from '../../src/runtimes.ts';
 import {
   folderSources, keepSyncedChoice, openSyncedSource, readRecords, Sources, syncedChoice, type SourceRecord, type SyncedFolders, type SyncedSourceOptions,
 } from '../../src/sources/index.ts';
@@ -236,7 +236,7 @@ describe('adding a folder', () => {
     expect(await w.sources.namespaces()).toEqual([]);
   });
 
-  it("previews a folder with what its R libraries' DESCRIPTIONs require, one in r/ or one in each of its folders", async () => {
+  it("previews a folder with what its R libraries' DESCRIPTIONs require, one in r/ or one in each of its folders, and refuses a floor webR's R doesn't meet", async () => {
     const w = world();
     const one = repoFolder('Survival', 'survival_fx');
     one.put('r/DESCRIPTION', 'Package: rsurv\nVersion: 1.0\nDepends: R (>= 4.4), stats\nImports: survival (>= 3.0), MASS, dplyr\n');
@@ -251,10 +251,10 @@ describe('adding a folder', () => {
     several.put('r/notes/README.md', '# Notes\n');
     expect(await w.sources.preview({ kind: 'folder', folder: several })).toMatchObject({
       differences: [
-        { kind: 'version', runtime: 'r', package: 'R', version: '>= 99.0', workspace: '4.6.0' },
+        { kind: 'floor', runtime: 'r', package: 'R', floor: '>=99.0', version: '4.6.0', library: 'rfits' },
         { kind: 'version', runtime: 'r', package: 'lattice', version: '< 0.20', workspace: '0.23-1' },
       ],
-      blocked: false,
+      blocked: true,
     });
     // A DESCRIPTION that names a package R wouldn't take is refused, by its path
     const bad = repoFolder('Bad', 'bad');
@@ -263,6 +263,11 @@ describe('adding a folder', () => {
       code: Code.INVALID_ARGUMENT, message: "r/DESCRIPTION's Depends or Imports: survival MASS isn't an R package's name",
     });
     expect(w.synced.folders.size).toBe(0);
+    // A floor newer than webR's version keeps its bricks from running as they are, so it's added once the user accepts it
+    expect(await errorOf(w.add(several))).toMatchObject({
+      code: Code.FAILED_PRECONDITION, message: "Plots's r/rfits/DESCRIPTION needs R >=99.0, and dagboard.ai's R environment has 4.6.0",
+    });
+    expect(await w.add(several, { acceptDifferences: true })).toMatchObject({ namespace: 'plots' });
   });
 
   it('refuses a folder that is a source already, which two syncs would write', async () => {
@@ -475,6 +480,157 @@ describe('a folder source in workspace format 4', () => {
     expect((await readRecords(browser))[0]?.access).toBe('read-only');
     expect(folder.take()).toEqual([]);
     expect(folder.files().has('pyproject.toml')).toBe(false);
+  });
+});
+
+describe("a folder's declarations, checked against the app's environment release", () => {
+  // The app's environment release, py-2026.11, with Pyodide's and webR's packages, and the
+  // workspace's own pyenv.json, where a test gives one
+  function checking(own?: Record<string, string>) {
+    const browser = new ObjectStore({ driver: new MemoryDriver(new MemoryStorage()), persist: async () => false });
+    const added: Record<string, string>[] = [];
+    const sources = new Sources({
+      browser,
+      drivers: [folderSources({ synced: new FakeSynced(), libraries: () => ['examples', 'brickutils'] })],
+      libraries: () => ['examples', 'brickutils'],
+      environment: async () => ({ release: 'py-2026.11', base: ['numpy', 'pandas'], packages: ['scipy', 'statsmodels', 'scikit-learn'], libraries: {}, never: [] }),
+      runtimes: () => [PYODIDE_PYTHON, WEBR_R],
+      ...(own !== undefined && {
+        workspacePyenv: { packages: async () => own, add: async (packages: Record<string, string>) => void added.push(packages) },
+      }),
+    });
+    closing.push(() => sources.close(), () => browser.close());
+    return { sources, added, preview: (folder: FolderHandle) => sources.preview({ kind: 'folder', folder }) };
+  }
+  const pyodide = (name: string) => PYODIDE_PYTHON.dependencies.find((dependency) => dependency.name === name)!.version;
+  const json = (value: unknown) => JSON.stringify(value);
+
+  it("refuses a format-4 library whose pyenv.json or renv.json needs a newer release, Python or package than the app's, naming each", async () => {
+    const { sources, preview } = checking();
+    const ahead = format4Folder('Ahead', 'ahead');
+    ahead.put('pyenv.json', json({ format: 4, release: 'py-2026.10', python: '>=3.99', packages: { pandas: '>=99.0', scipy: '>=1.0', yfinance: '>=0.2' } }));
+    // One environment release covers Python and R, so renv.json's newer one is the library's
+    ahead.put('renv.json', json({ format: 4, release: 'py-2026.12' }));
+    expect(await preview(ahead)).toMatchObject({
+      workspace: 'py-2026.11', blocked: true,
+      differences: [
+        { kind: 'newer-release', release: 'py-2026.12', workspace: 'py-2026.11', required: true },
+        { kind: 'not-allowed', package: 'yfinance' },
+        { kind: 'floor', runtime: 'python', package: 'python', floor: '>=3.99', version: PYODIDE_PYTHON.languageVersion },
+        { kind: 'floor', runtime: 'python', package: 'pandas', floor: '>=99.0', version: pyodide('pandas') },
+      ],
+    });
+    ahead.put('pyenv.json', json({ format: 4, python: '>=3.99', packages: { pandas: '>=99.0', scipy: '>=1.0' } }));
+    expect(await errorOf(sources.add({ kind: 'folder', folder: ahead }))).toMatchObject({
+      code: Code.FAILED_PRECONDITION, message: "Ahead's renv.json requires the environment py-2026.12, and this app has py-2026.11: reload when the app offers a newer release",
+    });
+    ahead.put('renv.json', json({ format: 4, release: 'py-2026.10' }));
+    expect(await errorOf(sources.add({ kind: 'folder', folder: ahead }))).toMatchObject({
+      code: Code.FAILED_PRECONDITION,
+      message: `Ahead's pyenv.json needs python >=3.99, and dagboard.ai's Python environment has ${PYODIDE_PYTHON.languageVersion}; `
+        + `Ahead's pyenv.json needs pandas >=99.0, and dagboard.ai's Python environment has ${pyodide('pandas')}`,
+    });
+    // Accepted, it's added with the newer of its two releases, which the workspace's environment names as a need
+    ahead.put('renv.json', json({ format: 4, release: 'py-2026.12' }));
+    expect(await sources.add({ kind: 'folder', folder: ahead, acceptDifferences: true })).toMatchObject({ namespace: 'ahead' });
+    expect(await sources.requiringLibraries()).toEqual([{ name: 'ahead', source: 'ahead', release: 'py-2026.12' }]);
+    // Floors the release meets are no difference
+    const met = format4Folder('Met', 'met');
+    met.put('pyenv.json', json({ format: 4, release: 'py-2026.11', python: '>=3.11', packages: { numpy: '>=2.1.2', pandas: '>=2.2.3', scipy: '*' } }));
+    expect(await preview(met)).toMatchObject({ differences: [], blocked: false });
+  });
+
+  it("checks a format-3 library's requires-python and dependencies, of the packages the environment holds, as before", async () => {
+    const { preview } = checking();
+    const old = repoFolder('Old', 'old');
+    old.put('pyproject.toml', [
+      '[project]', 'name = "old"', 'version = "0.1.0"', 'requires-python = ">=3.99"',
+      'dependencies = ["pandas>=99.0", "numpy>=1.0", "yfinance>=0.2.40", "scipy>=99; sys_platform == \'linux\'"]',
+      '', '[tool.bricks]', 'name = "old"', 'packages = ["scipy"]', 'requires-environment = "py-2026.10"', '',
+    ].join('\n'));
+    expect(await preview(old)).toMatchObject({
+      blocked: true,
+      differences: [
+        { kind: 'floor', runtime: 'python', package: 'python', floor: '>=3.99', version: PYODIDE_PYTHON.languageVersion },
+        { kind: 'floor', runtime: 'python', package: 'pandas', floor: '>=99.0', version: pyodide('pandas') },
+      ],
+    });
+    // Without floors, [tool.bricks] reads as it did
+    expect(await preview(repoFolder('Plain', 'plain'))).toMatchObject({ differences: [], blocked: false });
+  });
+
+  it("reads a format-4 R library's needs from renv.json, and warns where its DESCRIPTION doesn't agree with renv.json and settings.json", async () => {
+    const { sources, preview } = checking();
+    const folder = format4Folder('Rates', 'rates');
+    folder.put('settings.json', json({ format: 4, version: '1.1.0', library: { python: 'rates', r: 'rrates' } }));
+    folder.put('renv.json', json({ format: 4, r: '>=4.4', packages: { survival: '>=99.0', MASS: '*' } }));
+    // The DESCRIPTION's dplyr is off webR's allow-list, but renv.json is what the app reads
+    folder.put('logicbricks/r/rrates/DESCRIPTION', 'Package: rrates\nVersion: 1.0.0\nDepends: R (>= 4.3)\nImports: survival (>= 3.0), dplyr\n');
+    expect(await preview(folder)).toMatchObject({
+      blocked: true,
+      differences: [
+        { kind: 'floor', runtime: 'r', package: 'survival', floor: '>=99.0', version: '3.8-12', library: 'rrates' },
+        { kind: 'mismatch', runtime: 'r', library: 'rrates', file: 'settings.json', declared: '1.1.0', described: '1.0.0' },
+        { kind: 'mismatch', runtime: 'r', library: 'rrates', file: 'renv.json', declared: '>=4.4', described: '>=4.3' },
+        { kind: 'mismatch', runtime: 'r', library: 'rrates', file: 'renv.json', package: 'MASS', declared: '*' },
+        { kind: 'mismatch', runtime: 'r', library: 'rrates', file: 'renv.json', package: 'dplyr', described: '*' },
+        { kind: 'mismatch', runtime: 'r', library: 'rrates', file: 'renv.json', package: 'survival', declared: '>=99.0', described: '>=3.0' },
+      ],
+    });
+    expect(await errorOf(sources.add({ kind: 'folder', folder }))).toMatchObject({
+      code: Code.FAILED_PRECONDITION, message: "Rates's renv.json needs survival >=99.0, and dagboard.ai's R environment has 3.8-12",
+    });
+    // Mismatches alone are warnings
+    folder.put('renv.json', json({ format: 4, r: '>=4.4', packages: { survival: '>=3.0', MASS: '*' } }));
+    expect(await preview(folder)).toMatchObject({ blocked: false, differences: expect.arrayContaining([expect.objectContaining({ kind: 'mismatch' })]) });
+    // A package off webR's allow-list in renv.json is refused by that file
+    folder.put('renv.json', json({ format: 4, packages: { ggplot2: '*' } }));
+    expect(await errorOf(sources.add({ kind: 'folder', folder }))).toMatchObject({
+      code: Code.INVALID_ARGUMENT, message: "Rates's R library rrates's renv.json declares ggplot2 in packages, which isn't in dagboard.ai's R environment",
+    });
+    // Without renv.json, its DESCRIPTION declares what it needs, and only settings.json's version is compared
+    folder.remove('renv.json');
+    expect(await preview(folder)).toMatchObject({
+      differences: [
+        { kind: 'not-allowed', runtime: 'r', library: 'rrates', package: 'dplyr' },
+        { kind: 'mismatch', runtime: 'r', library: 'rrates', file: 'settings.json', declared: '1.1.0', described: '1.0.0' },
+      ],
+    });
+  });
+
+  it("offers the packages its library declares that the workspace's own pyenv.json lacks, and adds those the user confirms", async () => {
+    const own = { numpy: '>=2.0' };
+    const { sources, added, preview } = checking(own);
+    const folder = format4Folder('Models', 'models');
+    folder.put('pyenv.json', json({ format: 4, packages: { scipy: '>=1.14', numpy: '>=2.1', statsmodels: '*' } }));
+    expect(await preview(folder)).toMatchObject({
+      differences: [], blocked: false, fixes: [{ package: 'scipy', version: '>=1.14' }, { package: 'statsmodels', version: '*' }],
+    });
+    // One that isn't a fix is refused, and nothing is added
+    expect(await errorOf(sources.add({ kind: 'folder', folder, addPackages: ['scipy', 'pandas'] }))).toMatchObject({
+      code: Code.INVALID_ARGUMENT, message: "pandas isn't a package Models's library declares and the workspace's pyenv.json lacks",
+    });
+    expect(await errorOf(sources.add({ kind: 'folder', folder, addPackages: 'scipy' as unknown as string[] }))).toMatchObject({ code: Code.INVALID_ARGUMENT });
+    expect(added).toEqual([]);
+    expect(await sources.add({ kind: 'folder', folder, addPackages: ['scipy'] })).toMatchObject({ namespace: 'models' });
+    expect(added).toEqual([{ scipy: '>=1.14' }]);
+    // A package off the allow-list is no fix, and a format-3 library's [tool.bricks] packages are offered too
+    const old = repoFolder('Old', 'old');
+    old.put('pyproject.toml', '[project]\nname = "old"\ndependencies = ["statsmodels>=0.14"]\n\n[tool.bricks]\nname = "old"\npackages = ["statsmodels", "seaborn"]\n');
+    expect(await preview(old)).toMatchObject({ fixes: [{ package: 'statsmodels', version: '>=0.14' }], blocked: true });
+  });
+
+  it("offers nothing where the workspace has no pyenv.json of its own", async () => {
+    const folder = format4Folder('Models', 'models');
+    expect(await checking().preview(folder)).not.toHaveProperty('fixes');
+    const none = new Sources({
+      browser: new ObjectStore({ driver: new MemoryDriver(new MemoryStorage()), persist: async () => false }),
+      drivers: [folderSources({ synced: new FakeSynced(), libraries: () => [] })], libraries: () => [],
+      workspacePyenv: { packages: async () => undefined, add: async () => expect.unreachable('nothing to add') },
+    });
+    closing.push(() => none.close());
+    expect(await none.preview({ kind: 'folder', folder })).not.toHaveProperty('fixes');
+    expect(await errorOf(none.add({ kind: 'folder', folder, addPackages: ['scipy'] }))).toMatchObject({ code: Code.INVALID_ARGUMENT });
   });
 });
 

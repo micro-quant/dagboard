@@ -22,7 +22,8 @@
 // library it names in pyproject.ts; the managed Python environment's releases in environment.ts;
 // format 4's names and the reader its JSON files share in format.ts; settings.json in settings.ts;
 // pyenv.json, and the same declaration from a `pyproject.toml`, in pyenv.ts; renv.json, and the
-// same from a DESCRIPTION, in renv.ts; the detection of a listing's format, a workspace's layout,
+// same from a DESCRIPTION, in renv.ts; the version floors those two declare, beside an
+// environment's versions, in floors.ts; the detection of a listing's format, a workspace's layout,
 // and readLayout, which reads its library, settings and declarations in either format, in
 // layout.ts; and the little TOML that pyproject.ts reads in toml.ts, which nothing outside the
 // folder uses.
@@ -47,6 +48,9 @@ export { DEFAULT_PYTHON_LIBRARY, libraryNames, readSettings, settingsSchema, typ
 export {
   dependencyFloors, normalizedPackageName, pyenvSchema, pyprojectEnvironment, readPyenv, type PyprojectEnvironment, type PythonEnvironment,
 } from './repo-layout/pyenv.ts';
+export {
+  compareFloors, comparePythonVersions, compareRPackageVersions, meetsFloor, type FloorLanguage, type UnmetFloor,
+} from './repo-layout/floors.ts';
 export { R_BASE_PACKAGES, readRenv, renvOfRequirements, renvSchema, type DescriptionRequirement, type REnvironment } from './repo-layout/renv.ts';
 export {
   detectFormat, DETECTION_FILES, FORMAT3_R_FOLDER, FORMAT3_SETTINGS_FILES, LAYOUT_FILES, readLayout, workspaceLayout, type DetectedFormat, type FormatEvidence,

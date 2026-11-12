@@ -10,6 +10,7 @@ import type { RuntimeHosts } from '../../hosts/host.ts';
 import type { ObjectChange, ObjectStore } from '../../store/object-store.ts';
 import type { DefaultSources } from '../default.ts';
 import type { SourceDriver } from '../driver.ts';
+import type { WorkspacePyenv } from '../environment-differences.ts';
 
 /** The object type dagboards are stored as. */
 export const DAGBOARD = 'mq.dagboard.Dagboard';
@@ -87,4 +88,10 @@ export interface SourcesOptions {
    * from. Default: the webR host's, as the app is built with it.
    */
   rEnvironment?: () => Promise<Pick<REnvironment, 'base' | 'packages'>>;
+  /**
+   * The workspace's own pyenv.json, where its store declares its packages there, as workspace
+   * format 4 does: a source's preview offers to add the packages its library declares and the
+   * workspace's doesn't. Default: none, so none is offered.
+   */
+  workspacePyenv?: WorkspacePyenv;
 }

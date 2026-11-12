@@ -60,7 +60,7 @@ export type {
 } from './sources/manage.ts';
 export type {
   ApplyEnvironmentRequest, CheckEnvironmentRequest, DagboardCheck, EnvironmentCheck, EnvironmentDifference, EnvironmentNeed,
-  EnvironmentStatus,
+  EnvironmentStatus, PackageFix,
 } from './sources/environment.ts';
 export { compareEnvironmentReleases } from './repo-layout/environment.ts';
 export type { CopiedFile, CopyDagboardRequest, CopyDagboardResponse, PinnedBrick } from './sources/copy.ts';

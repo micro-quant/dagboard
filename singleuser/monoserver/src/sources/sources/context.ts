@@ -55,7 +55,7 @@ export class SourcesContext {
     browser, drivers = [], defaults, shortLibraries = defaults?.libraries() ?? [], libraries, browserLibrary = async () => BROWSER_NAMESPACE, now = () => new Date(),
     appLibrary = () => undefined, libraryReleases = LIBRARY_RELEASES, environment = async () => undefined,
     workspaceRelease = async () => (await environment())?.release, runtimes = () => [],
-    rEnvironment = async () => ({ base: [...R_BASE], packages: [...R_ALLOWED] }),
+    rEnvironment = async () => ({ base: [...R_BASE], packages: [...R_ALLOWED] }), workspacePyenv,
   }: SourcesOptions) {
     this.browser = { namespace: BROWSER_NAMESPACE, browser: true, store: browser };
     this.drivers = new Map(drivers.map((driver) => [driver.kind, driver]));
@@ -69,7 +69,7 @@ export class SourcesContext {
     this.now = now;
     this.appLibrary = appLibrary;
     this.libraryReleases = libraryReleases;
-    this.environments = { environment, workspaceRelease, runtimes, rEnvironment };
+    this.environments = { environment, workspaceRelease, runtimes, rEnvironment, ...(workspacePyenv !== undefined && { workspacePyenv }) };
     this.connections = new SourceConnections({
       workspace: browser, drivers: this.drivers, tell: (change) => this.tell(change),
       driverOf: (record) => (defaults !== undefined && isDefaultRecord(record) ? defaults : this.drivers.get(record.kind)),

@@ -1,5 +1,5 @@
-// Add a source's rules: whether the place picked names its source, the request the form adds and
-// the one its preview confirms, what the dialog says where it can add from no place, and what a
+// Add a source's rules: whether the place picked names its source, the request the form adds,
+// whether its preview shows, and the one its preview confirms, what the dialog says where it can add from no place, and what a
 // failed preview or add says.
 import { errorInfoOfRejection } from '@microquant/api-core';
 import {
@@ -52,16 +52,26 @@ export function askedRequest(
   };
 }
 
-/** The source its preview showed, as the user confirms it: accepting the differences that block it. */
+/**
+ * The source its preview showed, as the user confirms it: accepting the differences that block it,
+ * and adding the packages the user kept of its fixes to the workspace's pyenv.json.
+ */
 export function acceptedRequest(
   asked: AddSourceRequest,
-  preview: SourcePreview
+  preview: SourcePreview,
+  addPackages: readonly string[] = []
 ): AddSourceRequest {
   return {
     ...asked,
     ...(preview.blocked && { acceptDifferences: true }),
+    ...(addPackages.length > 0 && { addPackages: [...addPackages] }),
   };
 }
+
+/** Whether the dialog shows a source's preview before adding it: where its environment differs, or it offers the workspace's pyenv.json packages. */
+export const showsPreview = (preview: SourcePreview | undefined): boolean =>
+  preview !== undefined &&
+  (preview.differences.length > 0 || (preview.fixes?.length ?? 0) > 0);
 
 /** What the dialog says where it can add from no place: while it reads the kinds, or why there are none. */
 export function noPlacesText({

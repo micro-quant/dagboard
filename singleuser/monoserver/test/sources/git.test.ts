@@ -177,6 +177,18 @@ COMMITS[R_LIBRARY] = {
   message: 'R', files: new Map([...COMMITS[FIRST]!.files, ['r/DESCRIPTION', R_DESCRIPTION], ['r/R/rates.R', encode('rate <- function() 1\n')]]),
 };
 
+// The same R library in workspace format 4, whose renv.json declares what it needs and doesn't agree with its DESCRIPTION
+const R_FORMAT4 = 'f5'.repeat(20);
+COMMITS[R_FORMAT4] = {
+  message: 'R in format 4',
+  files: new Map([
+    ...format4Of(COMMITS[FIRST]!.files),
+    ['settings.json', encode(JSON.stringify({ format: 4, library: { python: 'rates', r: 'rrates' } }))],
+    ['renv.json', encode(JSON.stringify({ format: 4, release: 'py-2026.10', r: '>=4.4', packages: { survival: '>=9.0' } }))],
+    ['logicbricks/r/rrates/DESCRIPTION', R_DESCRIPTION], ['logicbricks/r/rrates/R/rates.R', encode('rate <- function() 1\n')],
+  ]),
+};
+
 // FIRST's files, whose library now requires a newer environment release
 const REQUIRING = '7'.repeat(40);
 COMMITS[REQUIRING] = {
@@ -425,12 +437,27 @@ describe('a git source', () => {
     expect(await add(w.client, request)).toMatchObject({ namespace: NAMESPACE, status: { version: LOCKED } });
   });
 
+  it("is previewed in workspace format 4 with what its renv.json declares, and where its DESCRIPTION disagrees", async () => {
+    const w = world();
+    const request = { kind: 'git', repo: 'https://github.com/Acme/Rates', ref: R_FORMAT4 };
+    expect(await w.client.unary(SOURCES_PREVIEW, request)).toMatchObject({
+      library: 'rates', blocked: true,
+      differences: [
+        { kind: 'floor', runtime: 'r', package: 'survival', floor: '>=9.0', version: expect.any(String), library: 'rrates' },
+        { kind: 'mismatch', runtime: 'r', library: 'rrates', file: 'renv.json', package: 'dplyr', described: '*' },
+      ],
+    });
+    expect(await errorOf(add(w.client, request))).toMatchObject({
+      code: Code.FAILED_PRECONDITION, message: expect.stringContaining("Acme/Rates's renv.json needs survival >=9.0, and dagboard.ai's R environment has"),
+    });
+  });
+
   it("is previewed with what its R library's DESCRIPTION requires beside the app's R, read from its host and kept nowhere", async () => {
     const w = world();
     const request = { kind: 'git', repo: 'https://github.com/Acme/Rates', ref: R_LIBRARY };
     const differences = [
       { kind: 'not-allowed', runtime: 'r', library: 'rrates', package: 'dplyr' },
-      { kind: 'version', runtime: 'r', package: 'survival', version: '>= 9.0', workspace: expect.any(String) },
+      { kind: 'floor', runtime: 'r', package: 'survival', floor: '>=9.0', version: expect.any(String), library: 'rrates' },
     ];
     expect(await w.client.unary(SOURCES_PREVIEW, request)).toMatchObject({ library: 'rates', differences, blocked: true });
     // The commit the workspace keeps now keeps no DESCRIPTION, so a preview of it reads its host again

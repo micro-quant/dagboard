@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { libraryFile } from '../src/library.ts';
 import { rLibraryOfFiles } from '../src/library-files.ts';
 import { readRLibrary, readWorkspaceRLibrary } from '../src/read-library.ts';
-import { renvMismatches, rLibraryOfWorkspace } from '../src/workspace.ts';
+import { descriptionDisagreements, renvMismatches, rLibraryOfWorkspace } from '../src/workspace.ts';
 
 let root = '';
 
@@ -116,5 +116,20 @@ describe("a format-4 workspace's R library", () => {
       ],
     });
     expect(renvMismatches({ format: 4 }, 'Package: a\nVersion: 1\nImports: stats, utils\n')).toEqual([]);
+  });
+
+  it('says each disagreement by its file, its package and both values, for the app to word', () => {
+    const description = 'Package: rdemo\nVersion: 1.5.0\nDepends: R (>= 4.4)\nImports: survival (>= 3.0), MASS\n';
+    expect(descriptionDisagreements({
+      settings: { format: 4, version: '1.6.0' }, renv: { format: 4, packages: { survival: '*', nlme: '>=3.1' } },
+    }, description)).toEqual([
+      { file: 'settings.json', declared: '1.6.0', described: '1.5.0' },
+      { file: 'renv.json', described: '>=4.4' },
+      { file: 'renv.json', package: 'MASS', described: '*' },
+      { file: 'renv.json', package: 'nlme', declared: '>=3.1' },
+      { file: 'renv.json', package: 'survival', declared: '*', described: '>=3.0' },
+    ]);
+    expect(descriptionDisagreements({}, description)).toEqual([]);
+    expect(descriptionDisagreements({ renv: { format: 4, r: '>=4.4', packages: { survival: '>=3.0', MASS: '*' } } }, description)).toEqual([]);
   });
 });

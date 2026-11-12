@@ -25,6 +25,7 @@ import { toGatewayJson } from '../protojson.ts';
 import { RuntimeCatalogue } from '../runtimes.ts';
 import { ObjectStore } from '../store/object-store.ts';
 import { EmptyDriver, OverlayDriver } from '../store/overlay.ts';
+import { pythonDeclarations } from './declarations.ts';
 import type { SourceConnection } from './driver.ts';
 import { bundleSamples } from './samples.ts';
 
@@ -135,14 +136,15 @@ export function changes(before: Map<string, Uint8Array>, after: Map<string, Uint
 
 /**
  * What a source's library requires at the version its files are, as its pyproject.toml says, or
- * its pyenv.json in workspace format 4: the environment release in `[tool.bricks]`
- * requires-environment, or pyenv.json's `release`, if any. Undefined for files with neither a
+ * its pyenv.json and renv.json in workspace format 4: the environment release in `[tool.bricks]`
+ * requires-environment, or the newer of pyenv.json's and renv.json's `release`, if any. Undefined for files with neither a
  * pyproject.toml nor format 4's files the app can read, which say nothing of it.
  */
 export function requiresOf(files: Map<string, Uint8Array>): SourceConnection['requires'] {
   try {
-    const { requiresEnvironment } = layoutOf(files).library;
-    return requiresEnvironment === undefined ? {} : { environment: requiresEnvironment };
+    const layout = layoutOf(files);
+    const release = pythonDeclarations(layout).release?.release;
+    return release === undefined ? {} : { environment: release };
   } catch {
     return undefined;
   }

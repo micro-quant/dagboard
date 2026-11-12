@@ -34,6 +34,7 @@ import { IndexedDBDriver } from '../store/indexeddb.ts';
 import type { ObjectStore } from '../store/object-store.ts';
 import { appLibraries, changes, KeptReads, openBundle, outOfSync, requiresOf, type BundledSourceOptions } from './bundled.ts';
 import type { LocatedSource, SourceConnection, SourceDriver, SourceRecord, SourceReview } from './driver.ts';
+import { declaredFields, declarationsOf } from './declarations.ts';
 import { readRecords } from './records.ts';
 import { lockedEnvironment, notAWorkspace, readWorkspaceFolder } from './workspace-files.ts';
 import { forgetSyncedSource, keepSyncedChoice, openSyncedSource, SOURCE_DATABASE, type SyncedSourceOptions } from './synced.ts';
@@ -135,7 +136,8 @@ class CloudSources implements SourceDriver {
     await checkFormat(folder);
     const locked = lockedEnvironment(found.lock);
     const located = {
-      ...(found.layout !== undefined && { format: found.layout.format }), library, packages, ...(requiresEnvironment !== undefined && { requiresEnvironment }), ...(locked !== undefined && { locked }),
+      ...(found.layout !== undefined && { format: found.layout.format }), library, packages, ...declaredFields(declarationsOf(found), requiresEnvironment),
+      ...(locked !== undefined && { locked }),
       ...(found.rLibraries.length > 0 && { rLibraries: found.rLibraries }), title: item.name, location: where,
     };
     if (item.shared === true) {

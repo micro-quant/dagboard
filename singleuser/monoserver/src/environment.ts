@@ -53,14 +53,13 @@ export function rEnvironmentAssets(assets: string, fetch: (url: string) => Promi
 
 /**
  * Throws INVALID_ARGUMENT, naming them, where the R library of the source `title` declares packages
- * in its DESCRIPTION, `declared`, that `environment` holds neither in its base nor in its allow-list.
+ * in its DESCRIPTION, or in `file`, renv.json, where workspace format 4 declares them, `declared`,
+ * that `environment` holds neither in its base nor in its allow-list.
  */
-export function refuseRDeclarations(environment: Pick<REnvironment, 'base' | 'packages'>, title: string, declared: readonly string[]): void {
+export function refuseRDeclarations(environment: Pick<REnvironment, 'base' | 'packages'>, title: string, declared: readonly string[], file?: string): void {
   const off = undeclarable(environment, declared);
   if (off.length > 0) {
-    throw new RpcError(
-      Code.INVALID_ARGUMENT,
-      `${title}'s DESCRIPTION declares ${off.join(', ')} in Depends or Imports, which ${off.length === 1 ? "isn't" : "aren't"} in dagboard.ai's R environment`,
-    );
+    const where = file === undefined ? `DESCRIPTION declares ${off.join(', ')} in Depends or Imports` : `${file} declares ${off.join(', ')} in packages`;
+    throw new RpcError(Code.INVALID_ARGUMENT, `${title}'s ${where}, which ${off.length === 1 ? "isn't" : "aren't"} in dagboard.ai's R environment`);
   }
 }

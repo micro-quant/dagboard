@@ -101,7 +101,9 @@ function AddSourceSteps({
           preview={shown.preview}
           adding={steps.adding}
           back={back}
-          confirm={(update) => void steps.confirm(update)}
+          confirm={(update, addPackages) =>
+            void steps.confirm(update, addPackages)
+          }
         />
       ) : (
         <SourceDetails

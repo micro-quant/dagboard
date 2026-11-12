@@ -10,12 +10,15 @@
 // R package, with its DESCRIPTION, or holds one in each of its folders, `r/<name>/`, as the
 // libraries' release lays them out, and format 4 keeps its R library in `logicbricks/r/<name>/`,
 // named by its settings.json. The app reads their DESCRIPTIONs only to compare them, and
-// keeps them in no source's read, so a save into the source never touches them.
+// keeps them in no source's read, so a save into the source never touches them. Format 4
+// declares what its R library needs in renv.json, where it has one, which the app reads in place
+// of the DESCRIPTION, and says where the DESCRIPTION doesn't agree with it or with settings.json.
 
-import { DAGBOARDS_FOLDER, DGB_EXTENSION, hasBricksTable, LOGICBRICKS_FOLDER, PYPROJECT } from '@microquant/contracts/repo-layout';
+import { DAGBOARDS_FOLDER, DGB_EXTENSION, hasBricksTable, LOGICBRICKS_FOLDER, PYPROJECT, RENV_FILE } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { NOT_A_WORKSPACE, SOURCES_ERROR_DOMAIN } from '@microquant/contracts/sources';
 import { declaredRequirements, readDescription, type RRequirement } from '@microquant/r-bridge/description';
+import { descriptionDisagreements, type DescriptionDisagreement } from '@microquant/r-bridge/workspace';
 import { decode, isFormat4, layoutTexts, LOCK, lockText, MARKER_FILES, readLock, repoLayout, type RepoLayout } from '../bundles/repo.ts';
 import { bytesOf, findFile, ignored, listFiles, named, names, type FolderHandle } from '../store/folder/handles.ts';
 
@@ -27,15 +30,25 @@ export interface LockedEnvironment {
   runtimes: { language: string; packages: { name: string; version: string }[] }[];
 }
 
-/** What an R library of a workspace requires of R, as its DESCRIPTION's Depends and Imports say. */
+/**
+ * What an R library of a workspace requires of R, as its DESCRIPTION's Depends and Imports say, or
+ * in format 4, its renv.json, where the workspace has one.
+ */
 export interface RLibraryNeeds {
   /** Its DESCRIPTION's path, such as `r/DESCRIPTION`. */
   path: string;
   /** Its package's name, or its folder's, where its DESCRIPTION names none. */
   name: string;
-  /** The packages it requires, with their versions where it names them, and R itself where Depends names it. */
+  /** The packages it requires, with their versions where it names them, and R itself where Depends names it, or renv.json's `r`. */
   requires: RRequirement[];
+  /** The file that declares what it requires, renv.json in format 4, where the workspace has one. Default: its DESCRIPTION. */
+  declaredIn?: typeof RENV_FILE;
+  /** In format 4, where its DESCRIPTION doesn't agree with renv.json and settings.json. Default: none. */
+  mismatches?: DescriptionDisagreement[];
 }
+
+/** What a format-4 workspace declares beside its R library's DESCRIPTION: its renv.json and settings.json, those it has. */
+export type RLibraryDeclarations = Pick<RepoLayout, 'renv' | 'settings'>;
 
 /** The folder a workspace keeps its R libraries in. */
 const R_FOLDER = 'r';
@@ -73,22 +86,53 @@ export function rDescriptionPaths(paths: Iterable<string>): string[] {
  * What the R library whose DESCRIPTION is at `path` requires, from its bytes. Throws
  * INVALID_ARGUMENT, naming the file, for a Depends or Imports that names a package R wouldn't take.
  */
-function rLibraryNeeds(path: string, bytes: Uint8Array): RLibraryNeeds {
+function rLibraryNeeds(path: string, bytes: Uint8Array, format4?: RLibraryDeclarations): RLibraryNeeds {
   // A DESCRIPTION may be in Latin-1, as its Encoding says, and the fields read here are ASCII
-  const description = readDescription(new TextDecoder().decode(bytes));
+  const text = new TextDecoder().decode(bytes);
+  const description = readDescription(text);
   const folder = path.split('/').at(-2)!;
   try {
-    return { path, name: description.Package || folder, requires: declaredRequirements(description) };
+    const name = description.Package || folder;
+    if (format4 === undefined) {
+      return { path, name, requires: declaredRequirements(description) };
+    }
+    // Format 4 declares what the library needs in renv.json, which the app reads in place of the
+    // DESCRIPTION, and the DESCRIPTION, kept for R's own tools, should agree with it
+    const { renv, settings } = format4;
+    const mismatches = descriptionDisagreements({ ...(renv !== undefined && { renv }), ...(settings !== undefined && { settings }) }, text);
+    return {
+      path, name, ...(renv === undefined ? { requires: declaredRequirements(description) } : { requires: renvRequirements(renv), declaredIn: RENV_FILE }),
+      ...(mismatches.length > 0 && { mismatches }),
+    };
   } catch (err) {
     throw new RpcError(Code.INVALID_ARGUMENT, `${path}'s Depends or Imports: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
-/** What each of the R libraries whose DESCRIPTIONs `read` gives by path requires, in path order, leaving out one too large to read. */
-export async function readRLibraries(paths: readonly string[], read: (path: string, limit: number) => Promise<Uint8Array | undefined>): Promise<RLibraryNeeds[]> {
+// What renv.json requires, as a DESCRIPTION's requirements say it: R's floor, and each package,
+// with its floor where it names one
+function renvRequirements({ r, packages = {} }: NonNullable<RepoLayout['renv']>): RRequirement[] {
+  const floor = (value: string | undefined): Pick<RRequirement, 'version'> => {
+    const [, version] = /^>=(\S+)$/u.exec(value ?? '') ?? [];
+    return version === undefined ? {} : { version: { operator: '>=', version } };
+  };
+  return [
+    ...(r === undefined ? [] : [{ name: 'R', ...floor(r) }]),
+    ...Object.entries(packages).map(([name, value]) => ({ name, ...floor(value) })),
+  ];
+}
+
+/**
+ * What each of the R libraries whose DESCRIPTIONs `read` gives by path requires, in path order,
+ * leaving out one too large to read: in format 4, `format4` gives the workspace's renv.json and
+ * settings.json, which the library's needs are read from and its DESCRIPTION compared with.
+ */
+export async function readRLibraries(
+  paths: readonly string[], read: (path: string, limit: number) => Promise<Uint8Array | undefined>, format4?: RLibraryDeclarations,
+): Promise<RLibraryNeeds[]> {
   const found = await Promise.all(paths.map(async (path) => {
     const bytes = await read(path, DESCRIPTION_LIMIT);
-    return bytes === undefined || bytes.length > DESCRIPTION_LIMIT ? [] : [rLibraryNeeds(path, bytes)];
+    return bytes === undefined || bytes.length > DESCRIPTION_LIMIT ? [] : [rLibraryNeeds(path, bytes, format4)];
   }));
   return found.flat();
 }
@@ -146,7 +190,7 @@ export async function readWorkspaceFolder(folder: FolderHandle): Promise<Workspa
     return file === undefined || (await file.handle.getFile()).size > limit ? undefined : bytesOf(file.handle);
   };
   const rLibraries = layout !== undefined
-    ? await readRLibraries(layout.names.r === undefined ? [] : [`${LOGICBRICKS_FOLDER}/${R_FOLDER}/${layout.names.r}/${DESCRIPTION}`], readDescription)
+    ? await readRLibraries(layout.names.r === undefined ? [] : [`${LOGICBRICKS_FOLDER}/${R_FOLDER}/${layout.names.r}/${DESCRIPTION}`], readDescription, layout)
     : workspace && found.includes(R_FOLDER) ? await readRLibraries(await rDescriptionsIn(folder), readDescription) : [];
   return {
     workspace, empty: found.length === 0 && lock === undefined,

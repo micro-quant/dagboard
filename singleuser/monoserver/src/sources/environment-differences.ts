@@ -1,15 +1,23 @@
 // Where the environment a source was made in differs from the workspace's, for its preview before
-// it's added: the release its library requires and the one its lock says it was made in, beside
+// it's added: the release its libraries require and the one its lock says it was made in, beside
 // the workspace's; the packages its library declares that the managed Python environment never
-// holds; the packages its lock lists of each runtime, beside the app's; and what its R libraries'
-// DESCRIPTIONs require, beside the app's R. It proposes the update of the workspace's release
-// where the app's is newer and has what the source needs, and says what keeps the source's bricks
-// from running here at all, which add() refuses unless the user accepts it.
+// holds; the oldest version of Python and of each package its library runs on, its floors, beside
+// the app's environment release's; the packages its lock lists of each runtime, beside the app's;
+// and what its R libraries require, from their DESCRIPTIONs or, in workspace format 4, renv.json,
+// beside the app's R, with where a format-4 library's DESCRIPTION doesn't agree with renv.json. It
+// proposes the update of the workspace's release where the app's is newer and has what the source
+// needs, and says what keeps the source's bricks from running here at all, which add() refuses
+// unless the user accepts it: a package off an allow-list, a release newer than the app's, or a
+// floor newer than the app's version.
+//
+// Where the workspace declares its own packages in a pyenv.json, it offers to add there each
+// package the source's library declares and the workspace's doesn't, with the source's floor,
+// which add() applies as the user confirmed them.
 
-import { compareEnvironmentReleases, PYENV_FILE, PYPROJECT } from '@microquant/contracts/repo-layout';
+import { compareEnvironmentReleases, compareFloors, meetsFloor, normalizedPackageName, PYENV_FILE, PYPROJECT, RENV_FILE } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { RuntimeDescriptor } from '@microquant/contracts/shared/runtime';
-import type { EnvironmentDifference } from '@microquant/contracts/sources';
+import type { EnvironmentDifference, PackageFix } from '@microquant/contracts/sources';
 import { FORMER_LIBRARY_PACKAGES, undeclarable, type PythonEnvironment } from '@microquant/pyodide-host/environment';
 import { meetsRVersion, rVersionText } from '@microquant/r-bridge/description';
 import { FORMER_R_LIBRARIES, undeclarable as rUndeclarable, type REnvironment } from '@microquant/webr-host/environment';
@@ -27,6 +35,16 @@ export interface AppEnvironments {
   runtimes: () => readonly RuntimeDescriptor[];
   /** The managed R environment's base and allow-list. */
   rEnvironment: () => Promise<Pick<REnvironment, 'base' | 'packages'>>;
+  /** The workspace's own pyenv.json, where its store declares its packages there. Default: none. */
+  workspacePyenv?: WorkspacePyenv;
+}
+
+/** The workspace's own pyenv.json, where its store keeps one, as workspace format 4 does. */
+export interface WorkspacePyenv {
+  /** The packages it declares, by name, each with its floor or `*`, or undefined where the workspace has no pyenv.json now. */
+  packages(): Promise<Record<string, string> | undefined>;
+  /** Adds `packages`, by name, each with its floor or `*`, to it, keeping the rest of the file. */
+  add(packages: Record<string, string>): Promise<void>;
 }
 
 /** An R library that declares packages off the R environment's base and allow-list, with what it declares, and that environment. */
@@ -34,6 +52,17 @@ interface ROff {
   library: string;
   declared: string[];
   environment: Pick<REnvironment, 'base' | 'packages'>;
+  /** The file it declares them in, renv.json in workspace format 4. Default: its DESCRIPTION. */
+  declaredIn?: string;
+}
+
+/** A floor of a source's library that the app's environment release doesn't meet, with the file that declares it. */
+interface UnmetFloor {
+  runtime: 'python' | 'r';
+  package: string;
+  floor: string;
+  version: string;
+  file: string;
 }
 
 /** What compareEnvironment() found of a source's environment beside the workspace's. */
@@ -47,6 +76,10 @@ interface Compared {
   off: string[];
   /** Each R library that declares packages off the R environment's base and allow-list. */
   rOff: ROff[];
+  /** Its floors that the app's environment release doesn't meet. */
+  floors: UnmetFloor[];
+  /** The packages to offer the workspace's own pyenv.json, in name order. */
+  fixes: PackageFix[];
   blocked: boolean;
 }
 
@@ -62,15 +95,75 @@ export async function compareEnvironment(located: LocatedSource, app: AppEnviron
     ...off.map((name): EnvironmentDifference => ({ kind: 'not-allowed', package: name })),
   ];
   const runtimes = app.runtimes();
+  const floors = pythonFloors(located, runtimes.find((runtime) => runtime.language === 'python'));
+  differences.push(...floors.map((floor) => floorDifference(floor)));
   differences.push(...lockedPackageDifferences(located.locked?.runtimes ?? [], runtimes));
   const r = await rLibraryDifferences(located, runtimes.find((runtime) => runtime.language === 'r'), app.rEnvironment);
   differences.push(...r.differences);
+  floors.push(...r.floors);
   const update = proposedUpdate(release, workspace, differences);
   const tooNew = requires !== undefined && release !== undefined && compareEnvironmentReleases(requires, release) > 0;
+  const fixes = await packageFixes(located, environment, app.workspacePyenv);
   return {
     ...(workspace !== undefined && { workspace }), ...(release !== undefined && { app: release }), differences, ...(update !== undefined && { update }),
-    off, rOff: r.off, blocked: off.length > 0 || r.off.length > 0 || tooNew,
+    off, rOff: r.off, floors, fixes, blocked: off.length > 0 || r.off.length > 0 || tooNew || floors.length > 0,
   };
+}
+
+// The floors of a source's Python library that the app's Python runtime, `runtime`, doesn't meet:
+// Python's own, then each package's that the runtime holds, in name order
+function pythonFloors({ declarations }: LocatedSource, runtime: RuntimeDescriptor | undefined): UnmetFloor[] {
+  if (declarations === undefined || runtime === undefined) {
+    return [];
+  }
+  const { file, python, floors } = declarations;
+  const unmet: UnmetFloor[] = [];
+  if (python !== undefined && runtime.languageVersion !== '' && meetsFloor(runtime.languageVersion, python, 'python') === false) {
+    unmet.push({ runtime: 'python', package: 'python', floor: python, version: runtime.languageVersion, file });
+  }
+  unmet.push(...compareFloors(floors, runtime.dependencies, 'python').map((found) => ({ runtime: 'python' as const, ...found, file })));
+  return unmet;
+}
+
+const floorDifference = ({ runtime, package: name, floor, version }: UnmetFloor, library?: string): EnvironmentDifference =>
+  ({ kind: 'floor', runtime, package: name, floor, version, ...(library !== undefined && { library }) });
+
+// The packages a source's library declares, by normalized name, that the workspace's own
+// pyenv.json doesn't, and the managed environment holds, each with the source's floor
+async function packageFixes(located: LocatedSource, environment: PythonEnvironment | undefined, own: WorkspacePyenv | undefined): Promise<PackageFix[]> {
+  const declared = located.declarations?.packages ?? Object.fromEntries((located.packages ?? []).map((name) => [name, '*']));
+  if (own === undefined || Object.keys(declared).length === 0) {
+    return [];
+  }
+  const workspace = await own.packages();
+  if (workspace === undefined) {
+    return [];
+  }
+  const has = new Set(Object.keys(workspace).map(normalizedPackageName));
+  return Object.entries(declared)
+    .filter(([name]) => !has.has(normalizedPackageName(name)) && (environment === undefined || undeclarable(environment, [name]).length === 0))
+    .sort(([a], [b]) => compareText(a, b))
+    .map(([name, version]) => ({ package: name, version }));
+}
+
+/**
+ * The packages of a source's preview's fixes that `names` chooses, by name, with their floors,
+ * as add() adds them to the workspace's own pyenv.json. Throws INVALID_ARGUMENT for a list that
+ * isn't one of names, and for a name that isn't one of the fixes.
+ */
+export function chosenFixes(located: Pick<LocatedSource, 'title'>, names: unknown, { fixes }: Pick<Compared, 'fixes'>): Record<string, string> {
+  if (!Array.isArray(names) || names.some((name) => typeof name !== 'string')) {
+    throw new RpcError(Code.INVALID_ARGUMENT, 'addPackages lists packages by name, such as "scipy"');
+  }
+  const chosen: Record<string, string> = {};
+  for (const name of names as string[]) {
+    const fix = fixes.find((found) => found.package === name);
+    if (fix === undefined) {
+      throw new RpcError(Code.INVALID_ARGUMENT, `${name} isn't a package ${located.title}'s library declares and the workspace's ${PYENV_FILE} lacks`);
+    }
+    chosen[fix.package] = fix.version;
+  }
+  return chosen;
 }
 
 // The release a source's library requires, where it's newer than the workspace's, and the one its
@@ -121,30 +214,42 @@ function lockedPackageDifferences(locked: LockedEnvironment['runtimes'], runtime
 // version R itself or a package of the runtime doesn't meet
 async function rLibraryDifferences(
   located: LocatedSource, runtime: RuntimeDescriptor | undefined, rEnvironment: AppEnvironments['rEnvironment'],
-): Promise<{ differences: EnvironmentDifference[]; off: ROff[] }> {
+): Promise<{ differences: EnvironmentDifference[]; off: ROff[]; floors: UnmetFloor[] }> {
   const libraries = located.rLibraries ?? [];
   if (libraries.length === 0) {
-    return { differences: [], off: [] };
+    return { differences: [], off: [], floors: [] };
   }
   const environment = await rEnvironment();
   const has = new Map(runtime?.dependencies.map(({ name, version }) => [name, version]));
   const differences: EnvironmentDifference[] = [];
   const off: ROff[] = [];
-  for (const { name: library, requires } of libraries) {
+  const floors: UnmetFloor[] = [];
+  for (const { path, name: library, requires, declaredIn, mismatches = [] } of libraries) {
     const declared = requires.flatMap(({ name }) => (name === 'R' ? [] : [name]));
     const lacking = rUndeclarable(environment, declared);
     if (lacking.length > 0) {
-      off.push({ library, declared, environment });
+      off.push({ library, declared, environment, ...(declaredIn !== undefined && { declaredIn }) });
     }
     differences.push(...[...lacking].sort(compareText).map((name): EnvironmentDifference => ({ kind: 'not-allowed', runtime: 'r', library, package: name })));
     for (const { name, version } of [...requires].sort((a, b) => compareText(a.name, b.name))) {
       const other = name === 'R' ? runtime?.languageVersion : has.get(name);
       if (version !== undefined && other !== undefined && !lacking.includes(name) && !meets(other, version)) {
-        differences.push({ kind: 'version', runtime: 'r', package: name, version: rVersionText(version), workspace: other });
+        if (version.operator === '>=') {
+          // A floor: the oldest version its bricks run on
+          const floor: UnmetFloor = { runtime: 'r', package: name, floor: `>=${version.version}`, version: other, file: declaredIn ?? path };
+          floors.push(floor);
+          differences.push(floorDifference(floor, library));
+        } else {
+          differences.push({ kind: 'version', runtime: 'r', package: name, version: rVersionText(version), workspace: other });
+        }
       }
     }
+    differences.push(...mismatches.map(({ file, package: name, declared: value, described }): EnvironmentDifference => ({
+      kind: 'mismatch', runtime: 'r', library, file, ...(name !== undefined && { package: name }), ...(value !== undefined && { declared: value }),
+      ...(described !== undefined && { described }),
+    })));
   }
-  return { differences, off };
+  return { differences, off, floors };
 }
 
 // The app's release, as the update proposed for the workspace, where it's newer than the
@@ -157,24 +262,30 @@ function proposedUpdate(app: string | undefined, workspace: string | undefined, 
 
 /**
  * Throws for what keeps a source's bricks from running here as they are: a package off either
- * allow-list, or a release newer than the app's.
+ * allow-list, a release newer than the app's, or a floor newer than the app's version.
  */
-export function refuseBlocked(located: LocatedSource, { off, rOff, app }: Compared): void {
+export function refuseBlocked(located: LocatedSource, { off, rOff, floors, app }: Compared): void {
   if (off.length > 0) {
     throw new RpcError(
       Code.INVALID_ARGUMENT,
       `${located.title}'s ${declaredIn(located)} ${off.join(', ')} in ${packagesKey(located)}, which ${off.length === 1 ? "isn't" : "aren't"} in dagboard.ai's Python environment`,
     );
   }
-  for (const { library, declared, environment } of rOff) {
-    refuseRDeclarations(environment, `${located.title}'s R library ${library}`, declared);
+  for (const { library, declared, environment, declaredIn: file } of rOff) {
+    refuseRDeclarations(environment, `${located.title}'s R library ${library}`, declared, file);
   }
   const { requiresEnvironment: requires } = located;
   if (requires !== undefined && app !== undefined && compareEnvironmentReleases(requires, app) > 0) {
+    const file = located.declarations?.release?.file ?? (located.format === 4 ? PYENV_FILE : PYPROJECT);
     throw new RpcError(
       Code.FAILED_PRECONDITION,
-      `${located.title}'s ${located.format === 4 ? PYENV_FILE : PYPROJECT} requires Python environment ${requires}, and this app has ${app}: reload when the app offers a newer release`,
+      `${located.title}'s ${file} requires ${file === RENV_FILE ? 'the' : 'Python'} environment ${requires}, and this app has ${app}: reload when the app offers a newer release`,
     );
+  }
+  if (floors.length > 0) {
+    const needs = floors.map(({ runtime, package: name, floor, version, file }) =>
+      `${located.title}'s ${file} needs ${name} ${floor}, and dagboard.ai's ${runtime === 'python' ? 'Python' : 'R'} environment has ${version}`);
+    throw new RpcError(Code.FAILED_PRECONDITION, needs.join('; '));
   }
 }
 

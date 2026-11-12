@@ -14,7 +14,7 @@ import { isObject } from '../../json.ts';
 import type { AddedKind, LocatedSource, SourceConnection, SourceDriver, SourceEvents, SourceRecord } from '../driver.ts';
 import { everyBrickIdOf, usesSource } from '../dagboard-bricks.ts';
 import { isDefaultRecord } from '../default.ts';
-import { compareEnvironment, refuseBlocked } from '../environment-differences.ts';
+import { chosenFixes, compareEnvironment, refuseBlocked } from '../environment-differences.ts';
 import { closeConnection } from '../pinned-commits.ts';
 import { localCommits } from '../pinned.ts';
 import { readOnly, unversioned } from '../refusals.ts';
@@ -93,6 +93,11 @@ export class AddedSources {
       const compared = await compareEnvironment(located, this.ctx.environments);
       if (request.acceptDifferences !== true) {
         refuseBlocked(located, compared);
+      }
+      // The packages the user chose of its preview's fixes go in the workspace's own pyenv.json first
+      const fixes = request.addPackages === undefined ? {} : chosenFixes(located, request.addPackages, compared);
+      if (Object.keys(fixes).length > 0) {
+        await this.ctx.environments.workspacePyenv!.add(fixes);
       }
       const { requiresEnvironment: requires } = located;
       const record: SourceRecord = {

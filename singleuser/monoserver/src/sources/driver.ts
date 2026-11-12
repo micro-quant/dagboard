@@ -22,6 +22,7 @@ import type { PackageFile } from '@microquant/contracts/runtime-worker';
 import type { ShareCheck, StorageDrive, StorageFolderHandle } from '@microquant/contracts/storage';
 import type { RuntimeHosts } from '../hosts/host.ts';
 import type { ObjectStore } from '../store/object-store.ts';
+import type { PythonDeclarations } from './declarations.ts';
 import type { Pin } from './pinned.ts';
 import type { LockedEnvironment, RLibraryNeeds } from './workspace-files.ts';
 
@@ -38,8 +39,9 @@ export interface SourceRecord {
   /** Its library, as its `pyproject.toml` names it in `[tool.bricks]`. */
   library: string;
   /**
-   * The managed Python environment's release its library requires, as its `pyproject.toml` says
-   * when it was added, or at the version an update applied last. Default: none.
+   * The managed environment's release its libraries require, as its `pyproject.toml` says, or in
+   * format 4 the newer of its pyenv.json's and renv.json's, when it was added, or at the version an
+   * update applied last. Default: none.
    */
   requiresEnvironment?: string;
   /** Where it is, for the user. */
@@ -64,8 +66,17 @@ export interface LocatedSource {
    * which Sources refuses off the managed Python environment's allow-list. Default: none.
    */
   packages?: string[];
-  /** The managed Python environment's release its library requires, in `[tool.bricks]` requires-environment. Default: none. */
+  /**
+   * The managed environment's release its libraries require, in `[tool.bricks]` requires-environment,
+   * or in format 4, the newer of pyenv.json's and renv.json's `release`. Default: none.
+   */
   requiresEnvironment?: string;
+  /**
+   * What its files declare of the environment's versions, which Sources checks: the file that
+   * declares the release it requires, its floors and its packages (declarations.ts). Default: none,
+   * so only `packages` and `requiresEnvironment` are checked.
+   */
+  declarations?: PythonDeclarations;
   /** The environment its lock says it was made in, which Sources compares with the workspace's. Default: none, without a lock. */
   locked?: LockedEnvironment;
   /** What its R libraries' DESCRIPTIONs require of R, which Sources compares with the app's R environment. Default: none, without R libraries. */

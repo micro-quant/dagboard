@@ -357,8 +357,8 @@ describe('the sources', () => {
         { kind: 'version', runtime: 'r', package: 'lattice', version: '< 0.20', workspace: '0.23-1' },
         { kind: 'not-allowed', runtime: 'r', library: 'rplots', package: 'dplyr' },
         { kind: 'not-allowed', runtime: 'r', library: 'rplots', package: 'ggplot2' },
-        { kind: 'version', runtime: 'r', package: 'R', version: '>= 4.7', workspace: '4.6.0' },
-        { kind: 'version', runtime: 'r', package: 'nlme', version: '>= 9.0', workspace: '3.1-171' },
+        { kind: 'floor', runtime: 'r', package: 'R', floor: '>=4.7', version: '4.6.0', library: 'rplots' },
+        { kind: 'floor', runtime: 'r', package: 'nlme', floor: '>=9.0', version: '3.1-171', library: 'rplots' },
       ],
       blocked: true,
     });

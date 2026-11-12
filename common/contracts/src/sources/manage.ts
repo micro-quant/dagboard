@@ -2,7 +2,7 @@
 // changing it, and what removing it takes with it.
 
 import type { DriveFolderRef, StorageFolderHandle } from '../storage.ts';
-import type { EnvironmentDifference } from './environment.ts';
+import type { EnvironmentDifference, PackageFix } from './environment.ts';
 import type { AddableSourceKind, SourceAccess } from './source.ts';
 
 /**
@@ -29,9 +29,16 @@ export interface AddSourceRequest {
   /**
    * Add it though its environment differs from the workspace's in a way its bricks can't run with, as
    * its preview showed: a package off the managed Python environment's allow-list, or off the R
-   * environment's for an R library, or a release newer than the app's. Default: such a source is refused.
+   * environment's for an R library, a release newer than the app's, or a package floor newer than
+   * its version. Default: such a source is refused.
    */
   acceptDifferences?: boolean;
+  /**
+   * The packages of its preview's `fixes`, by name, to add to the workspace's own pyenv.json with
+   * the source, as the user confirmed them. A package that isn't one of its fixes is
+   * INVALID_ARGUMENT. Default: none.
+   */
+  addPackages?: string[];
 }
 
 /**
@@ -60,6 +67,12 @@ export interface SourcePreview {
   update?: string;
   /** Whether Add refuses it without acceptDifferences, since its bricks can't run here as they are. */
   blocked: boolean;
+  /**
+   * Where the workspace declares its own packages in a pyenv.json, the packages the source's
+   * library declares that it doesn't list, which Add adds there as `addPackages` names them, in
+   * name order. Default: none.
+   */
+  fixes?: PackageFix[];
 }
 
 /** A source's changes. A published source's namespace never changes, and the browser's is always `workspace`. */

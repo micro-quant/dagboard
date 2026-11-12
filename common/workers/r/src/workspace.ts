@@ -67,13 +67,8 @@ export function rLibraryOfWorkspace(files: ReadonlyMap<string, WorkspaceFile>, w
   }
   const renvText = textOf(files.get(RENV_FILE));
   const renv = renvText === undefined ? undefined : readRenv(renvText);
-  const mismatches: string[] = [];
-  if (settings?.version !== undefined && settings.version !== library.version) {
-    mismatches.push(`DESCRIPTION's Version is ${library.version}, and settings.json's version ${settings.version}`);
-  }
-  if (renv !== undefined) {
-    mismatches.push(...renvMismatches(renv, textOf(own.get('DESCRIPTION'))!));
-  }
+  const mismatches = descriptionDisagreements({ ...(settings !== undefined && { settings }), ...(renv !== undefined && { renv }) }, textOf(own.get('DESCRIPTION'))!)
+    .map(disagreementText);
   return {
     library: renv === undefined ? library : { ...library, packages: Object.keys(renv.packages ?? {}) },
     folder,
@@ -88,17 +83,64 @@ export function rLibraryOfWorkspace(files: ReadonlyMap<string, WorkspaceFile>, w
  * sentence, and they're empty when the two agree.
  */
 export function renvMismatches(renv: REnvironment, description: string): string[] {
-  const described = renvOfRequirements(declaredRequirements(readDescription(description)));
-  const mismatches: string[] = [];
-  if ((renv.r ?? '') !== (described.r ?? '')) {
-    mismatches.push(`renv.json's r is ${renv.r ?? 'none'}, and DESCRIPTION's Depends requires R ${described.r ?? 'with no version'}`);
+  return descriptionDisagreements({ renv }, description).map(disagreementText);
+}
+
+/**
+ * Where an R library's DESCRIPTION doesn't agree with a format-4 workspace's own files:
+ * renv.json's `r`, or one of its `packages`, beside what the DESCRIPTION's Depends and Imports
+ * require, or settings.json's `version` beside its Version.
+ */
+export interface DescriptionDisagreement {
+  /** The workspace's file that declares it. */
+  file: typeof RENV_FILE | typeof SETTINGS_FILE;
+  /** The package, for renv.json's `packages`; none for renv.json's `r` and settings.json's `version`. */
+  package?: string;
+  /** The file's value, such as `>=4.4` or `1.5.0`: none where it has none. */
+  declared?: string;
+  /** The DESCRIPTION's, such as `>=4.3` or `1.4.0`: none where it has none. */
+  described?: string;
+}
+
+/**
+ * Where the DESCRIPTION whose text is `description` doesn't agree with a workspace's renv.json
+ * and settings.json, those given: the version first, then R's floor, then each package beyond R's
+ * base ones, by name, as renvOfRequirements reads them, with its floor or `*`. Empty when
+ * they agree. Throws for a Depends or Imports that names a package R wouldn't take.
+ */
+export function descriptionDisagreements(
+  { settings, renv }: { settings?: WorkspaceSettings; renv?: REnvironment }, description: string,
+): DescriptionDisagreement[] {
+  const fields = readDescription(description);
+  const found: DescriptionDisagreement[] = [];
+  const pair = (declared: string | undefined, described: string | undefined) => ({
+    ...(declared !== undefined && { declared }), ...(described !== undefined && { described }),
+  });
+  if (settings?.version !== undefined && settings.version !== fields.Version) {
+    found.push({ file: SETTINGS_FILE, ...pair(settings.version, fields.Version) });
   }
-  const declared = renv.packages ?? {};
-  const required = described.packages ?? {};
-  for (const name of [...new Set([...Object.keys(declared), ...Object.keys(required)])].sort()) {
-    if (declared[name] !== required[name]) {
-      mismatches.push(`${name}: renv.json's packages have ${declared[name] ?? 'none'}, and DESCRIPTION's Depends and Imports ${required[name] ?? 'none'}`);
+  if (renv !== undefined) {
+    const described = renvOfRequirements(declaredRequirements(fields));
+    if ((renv.r ?? '') !== (described.r ?? '')) {
+      found.push({ file: RENV_FILE, ...pair(renv.r, described.r) });
+    }
+    const declared = renv.packages ?? {};
+    const required = described.packages ?? {};
+    for (const name of [...new Set([...Object.keys(declared), ...Object.keys(required)])].sort()) {
+      if (declared[name] !== required[name]) {
+        found.push({ file: RENV_FILE, package: name, ...pair(declared[name], required[name]) });
+      }
     }
   }
-  return mismatches;
+  return found;
+}
+
+// A disagreement as a sentence, in English, as the library's mismatches say it
+function disagreementText({ file, package: name, declared, described }: DescriptionDisagreement): string {
+  if (file === SETTINGS_FILE) {
+    return `DESCRIPTION's Version is ${described ?? 'none'}, and settings.json's version ${declared ?? 'none'}`;
+  }
+  return name === undefined
+    ? `renv.json's r is ${declared ?? 'none'}, and DESCRIPTION's Depends requires R ${described ?? 'with no version'}`
+    : `${name}: renv.json's packages have ${declared ?? 'none'}, and DESCRIPTION's Depends and Imports ${described ?? 'none'}`;
 }

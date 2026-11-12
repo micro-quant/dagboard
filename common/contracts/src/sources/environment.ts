@@ -7,16 +7,39 @@
  *   library runs on, is newer or older than the workspace's;
  * - `missing`: a package its lock lists that the app's runtime lacks;
  * - `version`: a package both have, at other versions, or, for an R library, a version of R or of
- *   a package that its DESCRIPTION requires, such as `>= 3.9`, and the app's doesn't meet;
+ *   a package that its DESCRIPTION requires other than a floor, such as `< 0.20`, and the app's doesn't meet;
  * - `not-allowed`: a package its library declares that the managed environment never holds: its
  *   Python library's, or, with `runtime` `r`, the R library `library`'s, from its DESCRIPTION's
- *   Depends or Imports, off the R environment's base and allow-list.
+ *   Depends or Imports, off the R environment's base and allow-list;
+ * - `floor`: the oldest version of a package, or of the language itself, `python` or `R`, that its
+ *   library runs on, `floor`, such as `>=3.1`, newer than the app's environment release's
+ *   `version`: from its pyenv.json's `packages` and `python`, or a `pyproject.toml`'s
+ *   `dependencies` and `requires-python`, or, with `library`, its R library's renv.json, or its
+ *   DESCRIPTION's `>=` requirements. Its bricks may fail on the older version, so the source is
+ *   added only once the user accepts it;
+ * - `mismatch`: where its R library `library`'s DESCRIPTION doesn't agree with the file that
+ *   declares the same in workspace format 4, `file`: renv.json's floor for R, or for `package`,
+ *   or settings.json's `version` for the DESCRIPTION's Version. `declared` is the file's value and
+ *   `described` the DESCRIPTION's, each absent where it has none. The app reads the format's
+ *   file, so it's a warning only.
  */
 export type EnvironmentDifference =
   | { kind: 'newer-release' | 'older-release'; release: string; workspace: string; required?: true }
   | { kind: 'missing'; runtime: string; package: string; version: string }
   | { kind: 'version'; runtime: string; package: string; version: string; workspace: string }
-  | { kind: 'not-allowed'; package: string; runtime?: 'r'; library?: string };
+  | { kind: 'not-allowed'; package: string; runtime?: 'r'; library?: string }
+  | { kind: 'floor'; runtime: 'python' | 'r'; package: string; floor: string; version: string; library?: string }
+  | { kind: 'mismatch'; runtime: 'r'; library: string; file: 'renv.json' | 'settings.json'; package?: string; declared?: string; described?: string };
+
+/**
+ * A package a source's library declares in its pyenv.json, or its `pyproject.toml`, that the
+ * workspace's own pyenv.json doesn't list, which the preview offers to add there, with the
+ * source's floor, such as `>=1.14`, or `*` for any version.
+ */
+export interface PackageFix {
+  package: string;
+  version: string;
+}
 
 /**
  * The managed Python environment's release the workspace runs on, as Settings' Sources

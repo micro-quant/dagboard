@@ -22,6 +22,7 @@ import { isBlob, openRepo, type GitRepo } from '../store/folder/git.ts';
 import { access, bytesOf, findFile, ignored, listFiles, names, present, type FileHandle, type FolderHandle } from '../store/folder/handles.ts';
 import { checkFormat } from '../store/folder/sync.ts';
 import type { ObjectStore } from '../store/object-store.ts';
+import { declaredFields, declarationsOf } from './declarations.ts';
 import { readRecords } from './records.ts';
 import { lockedEnvironment, notAWorkspace, readWorkspaceFolder } from './workspace-files.ts';
 import type { ConnectionStatus, LocatedSource, SourceConnection, SourceDriver, SourceRecord } from './driver.ts';
@@ -103,7 +104,8 @@ class FolderSources implements SourceDriver {
     // checkFormat refused a newer lock
     const locked = lockedEnvironment(read.lock);
     return {
-      ...(read.layout !== undefined && { format: read.layout.format }), library, packages: pyproject?.packages ?? [], ...(pyproject?.requiresEnvironment !== undefined && { requiresEnvironment: pyproject.requiresEnvironment }),
+      ...(read.layout !== undefined && { format: read.layout.format }), library, packages: pyproject?.packages ?? [],
+      ...declaredFields(declarationsOf(read), pyproject?.requiresEnvironment),
       ...(locked !== undefined && { locked }), ...(read.rLibraries.length > 0 && { rLibraries: read.rLibraries }), title: folder.name, location: folder.name, writable,
       ...(!dryRun && { details: await this.synced.keep(folder) }),
     };

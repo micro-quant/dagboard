@@ -13,6 +13,7 @@ import {
   askedRequest,
   failureOf,
   noPlacesText,
+  showsPreview,
   sourceNaming,
 } from './add-source.ts';
 
@@ -96,6 +97,30 @@ describe('adding a source', () => {
       ...asked,
       acceptDifferences: true,
     });
+  });
+
+  it('adds the packages the user kept of its fixes, and none where they kept none', () => {
+    const asked = { kind: 'git' as const, repo: 'https://github.com/a/b' };
+    const fixes = [{ package: 'scipy', version: '>=1.14' }];
+    expect(acceptedRequest(asked, preview({ fixes }), ['scipy'])).toEqual({
+      ...asked,
+      addPackages: ['scipy'],
+    });
+    expect(acceptedRequest(asked, preview({ fixes }), [])).toEqual(asked);
+  });
+
+  it('shows the preview where the environment differs or it offers packages, and else adds at once', () => {
+    expect(showsPreview(undefined)).toBe(false);
+    expect(showsPreview(preview())).toBe(false);
+    expect(showsPreview(preview({ fixes: [] }))).toBe(false);
+    expect(
+      showsPreview(preview({ fixes: [{ package: 'scipy', version: '*' }] }))
+    ).toBe(true);
+    expect(
+      showsPreview(
+        preview({ differences: [{ kind: 'not-allowed', package: 'seaborn' }] })
+      )
+    ).toBe(true);
   });
 
   it('says why there is no place to add a source from', () => {

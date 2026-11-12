@@ -1,7 +1,7 @@
 // What Add a source says of the ways a source's environment differs from the workspace's.
 import { describe, expect, it } from 'vitest';
 
-import { differenceLines } from './difference-lines.ts';
+import { differenceLines, fixLine } from './difference-lines.ts';
 
 describe("a source's environment differences", () => {
   it('says each release on its own line', () => {
@@ -79,6 +79,76 @@ describe("a source's environment differences", () => {
       'julia packages the workspace lacks: DataFrames 1.6.',
       'R packages at other versions: zoo 1.8-12 (here 1.8-11).',
     ]);
+  });
+
+  it("names each floor the environment doesn't meet, Python by its name, in its order", () => {
+    expect(
+      differenceLines([
+        { kind: 'not-allowed', package: 'torch' },
+        {
+          kind: 'floor',
+          runtime: 'python',
+          package: 'python',
+          floor: '>=3.99',
+          version: '3.14.2',
+        },
+        {
+          kind: 'floor',
+          runtime: 'r',
+          package: 'R',
+          floor: '>=4.7',
+          version: '4.6.0',
+          library: 'rfits',
+        },
+      ])
+    ).toEqual([
+      "Its library needs Python >=3.99, and dagboard.ai's Python environment has 3.14.2.",
+      "Its R library rfits needs R >=4.7, and dagboard.ai's R environment has 4.6.0.",
+      "Its library declares torch, which dagboard.ai's Python environment doesn't hold.",
+    ]);
+  });
+
+  it("says where an R library's DESCRIPTION disagrees with renv.json or settings.json, with none and any version in words", () => {
+    expect(
+      differenceLines([
+        {
+          kind: 'mismatch',
+          runtime: 'r',
+          library: 'rrates',
+          file: 'renv.json',
+          package: 'dplyr',
+          described: '*',
+        },
+        {
+          kind: 'mismatch',
+          runtime: 'r',
+          library: 'rrates',
+          file: 'renv.json',
+          declared: '>=4.4',
+          described: '>=4.3',
+        },
+        {
+          kind: 'mismatch',
+          runtime: 'r',
+          library: 'rrates',
+          file: 'settings.json',
+          declared: '1.1.0',
+        },
+      ])
+    ).toEqual([
+      "Its R library rrates's DESCRIPTION and renv.json disagree on dplyr: any version and none.",
+      "Its R library rrates's DESCRIPTION and renv.json disagree on R: >=4.3 and >=4.4.",
+      "Its R library rrates's DESCRIPTION and settings.json disagree on its version: none and 1.1.0.",
+    ]);
+  });
+
+  it("offers a package for the workspace's pyenv.json with its floor, or alone for any version", () => {
+    expect(fixLine({ package: 'scipy', version: '>=1.14' })).toBe(
+      "Add scipy >=1.14 to this workspace's pyenv.json"
+    );
+    expect(fixLine({ package: 'statsmodels', version: '*' })).toBe(
+      "Add statsmodels to this workspace's pyenv.json"
+    );
   });
 
   it('says nothing where nothing differs', () => {

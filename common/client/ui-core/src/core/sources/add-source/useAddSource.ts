@@ -1,8 +1,9 @@
 // The state of Add a source's steps: the place picked, the source it names and what it does before
 // that source is added, such as keeping a private repo's token, the title and name typed, and the
-// preview shown where the source's environment differs from the workspace's. Adding asks the
-// backend for the preview first, and adds the source at once only where nothing differs; else the
-// user confirms it from the preview, as it is or with the workspace's update.
+// preview shown where the source's environment differs from the workspace's, or it offers packages
+// for the workspace's pyenv.json. Adding asks the backend for the preview first, and adds the
+// source at once only where it shows nothing; else the user confirms it from the preview, as it
+// is or with the workspace's update, and with the packages they keep.
 import { useRef, useState } from 'react';
 import type { WorkspaceSources } from '@microquant/api-core';
 import type {
@@ -18,6 +19,7 @@ import {
   acceptedRequest,
   askedRequest,
   failureOf,
+  showsPreview,
   sourceNaming,
 } from './add-source.ts';
 
@@ -73,7 +75,7 @@ export function useAddSource(sources: WorkspaceSources, close: () => void) {
       await before.current?.();
       const asked = askedRequest(request, { named, name, title });
       const preview = await sources.preview?.(asked);
-      if (preview && preview.differences.length > 0) {
+      if (preview && showsPreview(preview)) {
         setShown({ request: asked, preview });
         return;
       }
@@ -87,14 +89,15 @@ export function useAddSource(sources: WorkspaceSources, close: () => void) {
     }
   };
 
-  // Adds the source its preview showed, as it is, or with the workspace's update, which opens its check
-  const confirm = async (update: boolean) => {
+  // Adds the source its preview showed, as it is, or with the workspace's update, which opens its
+  // check, and with the packages the user kept of its fixes
+  const confirm = async (update: boolean, addPackages: readonly string[] = []) => {
     if (!shown) return;
     const { request: asked, preview } = shown;
     setAdding(true);
     setFailed(undefined);
     try {
-      await sources.add(acceptedRequest(asked, preview));
+      await sources.add(acceptedRequest(asked, preview, addPackages));
       refresh();
       if (update && preview.update !== undefined) {
         setActiveOverlay({
