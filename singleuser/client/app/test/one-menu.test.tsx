@@ -415,7 +415,7 @@ describe('the shortcuts', () => {
       ['Brick editor', [['Ctrl + S', 'Save'], ['Ctrl + R', 'Run']]],
       ['Assistant', [['Ctrl + I', 'Assistant'], ['Enter', 'Send']]],
     ]);
-    // Last, the code editor's own keys, which its Alt + F1 list names too
+    // Last, the code editor's own keys, which the list of its keys in the editor names too
     const [title, rows] = groups.at(-1) as [string, string[][]];
     expect(title).toBe('Code editor');
     expect(rows.map(([keys]) => keys)).toEqual(['Ctrl + M', 'F8', 'Shift + F8', 'Ctrl + F', 'Ctrl + Space', 'Ctrl + G', 'Alt + Z', 'F1', 'Escape', 'Alt + F1']);

@@ -115,8 +115,9 @@ interface ShortcutGroup {
 
 /**
  * The page's groups, in order: each place's, then one for each `pages` of the shortcuts that name
- * no place, as an edition's own may not, and last the code editor's own keys, which its Alt + F1
- * list names. A shortcut that works in several places is in each of their groups.
+ * no place, as an edition's own may not, and last the code editor's own keys, which the list of
+ * its keys in the editor names too. A shortcut that works in several places is in each of their
+ * groups.
  */
 export function shortcutGroups(shortcuts: KeyboardShortcut[]): ShortcutGroup[] {
   const groups: ShortcutGroup[] = PLACES.map(({ place, title }) => ({
