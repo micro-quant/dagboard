@@ -9,6 +9,7 @@ import {
   builtInLine,
   isAdded,
   lapsedText,
+  tokenText,
   versionAt,
 } from './source-row.ts';
 
@@ -50,6 +51,26 @@ describe("a source's row", () => {
     expect(attentionText(failing, undefined, true)).toBe('Not found');
     expect(attentionText(source(), undefined, true)).toBe(lapsedText());
     expect(attentionText(source(), undefined, false)).toBeUndefined();
+  });
+});
+
+describe("a git source's ask for its host's token", () => {
+  it('says what to give: a token to push or to read, a new one for a token refused, and another for one that may not see the repo', () => {
+    expect(tokenText({ host: 'github.com', to: 'push' })).toBe('Give your GitHub token to push the saves made here.');
+    expect(tokenText({ host: 'github.com', to: 'read' })).toBe('Give your GitHub token to read this private repo.');
+    expect(tokenText({ host: 'github.com', to: 'read', refused: true })).toBe(
+      'GitHub refused your token: it may be wrong or expired. Paste a new one, then choose Replace token.'
+    );
+    expect(tokenText({ host: 'github.com', to: 'read', unseen: true })).toBe(
+      "Your GitHub token may not see this repo yet: a token for an organization may wait on the organization's approval, or the token may have no access to this repo. Paste a new one, then choose Replace token, or choose Remove token."
+    );
+  });
+
+  it("says the read's error on the row's line before the token it asks for", () => {
+    const unseen = source({
+      status: { writable: false, error: 'Not found', askToken: { host: 'github.com', to: 'read', unseen: true } },
+    });
+    expect(attentionText(unseen, undefined, false)).toBe('Not found');
   });
 });
 

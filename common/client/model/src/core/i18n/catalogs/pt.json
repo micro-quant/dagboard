@@ -2623,6 +2623,7 @@
   "Give your {host} token to push the saves made here.": "Informe seu token do {host} para enviar o que foi salvo aqui.",
   "Give your {host} token to read this private repo.": "Informe seu token do {host} para ler este repositório privado.",
   "{host} refused your token: it may be wrong or expired. Paste a new one, then choose Replace token.": "O {host} recusou seu token: ele pode estar errado ou expirado. Cole um novo e escolha Substituir o token.",
+  "Your {host} token may not see this repo yet: a token for an organization may wait on the organization's approval, or the token may have no access to this repo. Paste a new one, then choose Replace token, or choose Remove token.": "Seu token do {host} pode ainda não ver este repositório: um token para uma organização pode aguardar a aprovação da organização, ou o token pode não ter acesso a este repositório. Cole um novo e escolha Substituir o token, ou escolha Remover o token.",
   "{count, plural, one {# dagboard updated} other {# dagboards updated}}": "{count, plural, one {# dagboard atualizado} other {# dagboards atualizados}}",
   "{moved}, {count, plural, one {# needs a choice} other {# need a choice}}.": "{moved}, {count, plural, one {# precisa de uma escolha} other {# precisam de uma escolha}}.",
   "The new version removes {bricks} or changes {count, plural, one {its} other {their}} inputs or outputs: map its nodes with Replace brick….": "A nova versão remove {bricks} ou muda as entradas ou saídas {count, plural, one {dele} other {deles}}: mapeie os nós dele com Substituir o brick….",

@@ -1,23 +1,26 @@
 // When a git source's read sends the user's token: never to a repo the host has a public one of,
 // only once the host says it has no public repo of that name, and on every read of a repo its
-// record says is private.
+// record says is private; and what a read with the token that finds nothing says, where the host
+// shows the token no such repo, or refuses it.
 
 import type { HostedRepo } from '@microquant/contracts/bundles';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { describe, expect, it } from 'vitest';
 import type { Fetch, HostRoots } from '../../src/bundles/git-hosts.ts';
-import { readWithToken } from '../../src/sources/git-tokens.ts';
+import { readWithToken, TokenCantSee, TokenNeeded } from '../../src/sources/git-tokens.ts';
 
 const REPO: HostedRepo = { host: 'github.com', path: 'acme/rates' };
 const TOKEN = 'token-of-the-user';
 const ROOTS: HostRoots = { githubApi: 'https://api.github.test', githubRaw: 'https://raw.github.test', gitlabApi: 'https://gitlab.test/api/v4' };
 
-// GitHub's API for the repo, public or not, and the URLs asked, with whether each sent a token
-function github(isPublic: boolean) {
+// GitHub's API for the repo, public or not, and shown to the token or not, and the URLs asked, with
+// whether each sent a token
+function github(isPublic: boolean, seen = false) {
   const asked: { url: string; token: boolean }[] = [];
   const fetch: Fetch = async (url, init) => {
-    asked.push({ url: String(url), token: init?.headers?.Authorization !== undefined });
-    return isPublic
+    const token = init?.headers?.Authorization !== undefined;
+    asked.push({ url: String(url), token });
+    return isPublic || (seen && token)
       ? new Response('{}', { headers: { 'Content-Type': 'application/json' } })
       : new Response('{"message":"Not Found"}', { status: 404 });
   };
@@ -83,5 +86,46 @@ describe('readWithToken', () => {
     };
     await expect(readWithToken(REPO, undefined, () => TOKEN, git, failing)).rejects.toMatchObject({ code: Code.UNAVAILABLE });
     expect(asked).toEqual([]);
+  });
+
+  it("says the token can't see the repo, as NOT_FOUND with the read's message, when the read with it finds nothing and the host shows it no such repo", async () => {
+    const { asked, git } = github(false);
+    const nowhere = async () => {
+      throw new RpcError(Code.NOT_FOUND, 'github.com/acme/rates has no branch, tag or commit "v1", or isn\'t a repo your token can see');
+    };
+    for (const hidden of [undefined, true]) {
+      const error = await readWithToken(REPO, hidden, () => TOKEN, git, nowhere).then(() => expect.unreachable('the read should fail'), (e: unknown) => e);
+      expect(error).toBeInstanceOf(TokenCantSee);
+      expect(error).toMatchObject({ code: Code.NOT_FOUND, host: 'github.com', message: 'github.com/acme/rates has no branch, tag or commit "v1", or isn\'t a repo your token can see' });
+    }
+    // The host was asked with the token whether it shows the repo
+    expect(asked.filter(({ token }) => token)).toEqual([
+      { url: `${ROOTS.githubApi}/repos/acme/rates`, token: true },
+      { url: `${ROOTS.githubApi}/repos/acme/rates`, token: true },
+    ]);
+  });
+
+  it('rejects as the read with the token did where the host shows the token the repo, as for a ref it lacks', async () => {
+    const { git } = github(false, true);
+    const noRef = async () => {
+      throw new RpcError(Code.NOT_FOUND, 'no such ref');
+    };
+    for (const hidden of [undefined, true]) {
+      const error = await readWithToken(REPO, hidden, () => TOKEN, git, noRef).then(() => expect.unreachable('the read should fail'), (e: unknown) => e);
+      expect(error).not.toBeInstanceOf(TokenCantSee);
+      expect(error).toMatchObject({ code: Code.NOT_FOUND, message: 'no such ref' });
+    }
+  });
+
+  it('asks for a new token when the host refuses the one sent, whether or not the record says the repo is private', async () => {
+    const { git } = github(false);
+    const refusing = async (token?: string) => {
+      throw new RpcError(token === undefined ? Code.NOT_FOUND : Code.UNAUTHENTICATED, token === undefined ? 'no such repo' : 'github.com refused your token');
+    };
+    for (const hidden of [undefined, true]) {
+      const error = await readWithToken(REPO, hidden, () => TOKEN, git, refusing).then(() => expect.unreachable('the read should fail'), (e: unknown) => e);
+      expect(error).toBeInstanceOf(TokenNeeded);
+      expect(error).toMatchObject({ code: Code.UNAUTHENTICATED, host: 'github.com', refused: true });
+    }
   });
 });

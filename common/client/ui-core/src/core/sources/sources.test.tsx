@@ -1012,6 +1012,58 @@ describe("Settings' Trusted sources", () => {
     expect(document.activeElement).toBe(repo.querySelector('[data-testid="source-toggle"]'));
   });
 
+  it("offers Replace token and Remove token for a token the host showed no such repo, saying it may not see the repo yet, and never shows the token", async () => {
+    const unseen: Source = {
+      ...REPO,
+      default: true,
+      status: {
+        writable: false,
+        error: 'github.com/acme/rates has no branch, tag or commit "v1.4.12", or isn\'t a repo your token can see',
+        askToken: { host: 'github.com', to: 'read', unseen: true },
+      },
+    };
+    const sources = fakeSources([WORKSPACE, unseen]);
+    const hostTokens = {
+      status: vi.fn(async () => ({ set: true, remember: true })),
+      set: vi.fn(async () => ({ set: true, remember: true })),
+      clear: vi.fn(async () => {}),
+    };
+    await render(sources, undefined, { hostTokens });
+    await openSources();
+    const repo = row(REPO.namespace);
+    // The line says the read's error
+    expect(repo.querySelector('[data-testid="source-attention"]')?.getAttribute('aria-label')).toBe(unseen.status.error);
+    await openRow(REPO.namespace);
+
+    const alert = repo.querySelector('[data-testid="source-token-refused"]')!;
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(alert.textContent).toBe(
+      "Your GitHub token may not see this repo yet: a token for an organization may wait on the organization's approval, or the token may have no access to this repo. Paste a new one, then choose Replace token, or choose Remove token."
+    );
+    const field = repo.querySelector<HTMLInputElement>('[data-testid="host-token"]')!;
+    expect(field.type).toBe('password');
+    expect(field.value).toBe('');
+    expect(field.placeholder).toBe('A token is set. Paste another to replace it.');
+    const replace = repo.querySelector<HTMLButtonElement>('[data-testid="source-token-use"]')!;
+    expect(replace.textContent).toBe('Replace token');
+
+    // Replace token keeps the new one and lists the sources again
+    await type(field, 'github-token-approved');
+    const listed = sources.list.mock.calls.length;
+    await click(replace);
+    await settle();
+    expect(hostTokens.set).toHaveBeenCalledWith('github.com', { token: 'github-token-approved' });
+    expect(sources.list.mock.calls.length).toBeGreaterThan(listed);
+
+    // Remove token forgets it, and lists the sources again, which read the repo without it
+    const remove = [...repo.querySelectorAll('button')].find((button) => button.textContent === 'Remove token')!;
+    const before = sources.list.mock.calls.length;
+    await click(remove);
+    await settle();
+    expect(hostTokens.clear).toHaveBeenCalledWith('github.com');
+    expect(sources.list.mock.calls.length).toBeGreaterThan(before);
+  });
+
   it("offers no token field for a git source that doesn't wait for one", async () => {
     await render(fakeSources([WORKSPACE, REPO]), undefined, {
       hostTokens: {

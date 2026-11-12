@@ -123,12 +123,19 @@ export interface SourceStatus {
 
 /**
  * The token a git source waits for: its host's, to push its saves, or to read its private repo, and
- * whether the host refused the one the window gave, as a wrong or expired one, which a new one replaces.
+ * whether the host refused the one the window gave, as a wrong or expired one, or showed it no such
+ * repo, either of which a new one replaces.
  */
 export interface SourceTokenAsk {
   host: RepoHost;
   to: 'push' | 'read';
   refused?: true;
+  /**
+   * The host took the token the window gave, but showed it no such repo: the token may not see the
+   * repo yet, as one for an organization that waits on the organization's approval, or one without
+   * access to the repo.
+   */
+  unseen?: true;
 }
 
 /** No fields yet. */

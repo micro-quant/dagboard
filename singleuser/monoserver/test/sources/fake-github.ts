@@ -1,7 +1,8 @@
 // A fake GitHub for the default sources' tests: repos whose commits hold files, with tags that name
 // commits, answered through GitHub's REST API and raw files as the git sources' reader asks for them.
-// A private repo answers only a request with the token it accepts, as missing otherwise, and gives
-// its files through the contents API, as GitHub does.
+// A private repo answers only a request with the token it accepts, as missing otherwise, refuses
+// another token unless it's one GitHub takes that can't see the repo, and gives its files through
+// the contents API, as GitHub does.
 
 import { createHash } from 'node:crypto';
 import type { Fetch, HostRoots } from '../../src/bundles/git-hosts.ts';
@@ -15,6 +16,11 @@ export interface FakeRepo {
   branch?: { name: string; commit: string };
   /** The token that reads it, for a private repo. Default: none, so it's public. */
   token?: string;
+  /**
+   * Tokens GitHub takes that can't see the private repo, as one for an organization that waits on
+   * the organization's approval, which it answers as it answers a repo that isn't there.
+   */
+  blind?: string[];
 }
 
 const blobSha = (bytes: Uint8Array) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
@@ -33,7 +39,7 @@ export function fakeGitHub(repos: Record<string, FakeRepo>) {
     asked.push({ url, ...(token !== undefined && { token }) });
     for (const [name, repo] of Object.entries(repos)) {
       const visible = repo.token === undefined || token === repo.token;
-      if (token !== undefined && repo.token !== undefined && token !== repo.token && url.toLowerCase().includes(`/${name.toLowerCase()}`)) {
+      if (token !== undefined && repo.token !== undefined && token !== repo.token && !repo.blind?.includes(token) && url.toLowerCase().includes(`/${name.toLowerCase()}`)) {
         return new Response('{"message":"Bad credentials"}', { status: 401 });
       }
       const raw = `${GITHUB_ROOTS.githubRaw}/${name}/`;

@@ -1,8 +1,9 @@
 // The token a git source's row asks for in place, while the source waits for the user's token for
 // its host: to push the saves made in it, as after a reload that forgot a token kept without
 // Remember, or to read its private repo, or a new one in place of a token the host refused, as a
-// wrong or expired one. The window keeps the token as Share's push and Add a source do
-// (HostTokenField.tsx): it goes to the host alone, and the field never shows it back.
+// wrong or expired one, or of one the host showed no such repo, as a token that may not see the repo
+// yet. The window keeps the token as Share's push and Add a source do (HostTokenField.tsx): it goes
+// to the host alone, and the field never shows it back.
 import { useState } from 'react';
 import { Group, Stack, Text } from '@mantine/core';
 import type { SourceTokenAsk } from '@microquant/contracts/sources';
@@ -17,11 +18,13 @@ import { tokenText } from './source-row.ts';
 /**
  * The host's token field and Add token, or Replace token where the window keeps one, which keeps the
  * token pasted and lists the sources again, so that the source is read, or its saves pushed, with
- * it. Connect, where the app offers it, does the same once the window keeps the sign-in's token.
- * `change` runs each, as the row's other actions.
+ * it, and Remove token, which forgets it and lists the sources again too. Connect, where the app
+ * offers it, does the same once the window keeps the sign-in's token. `change` runs each, as the
+ * row's other actions.
  *
- * A token the host refused is said as an alert, with what to do next, and again after each new
- * token the host refuses too. The field keeps what was pasted, so the button keeps the focus.
+ * A token the host refused, or showed no such repo, is said as an alert, with what to do next, and
+ * again after each new token the host refuses or shows no such repo too. The field keeps what was
+ * pasted, so the button keeps the focus.
  */
 export function SourceToken({
   ask,
@@ -39,9 +42,11 @@ export function SourceToken({
   // are listed again after a new token the host refused too
   const [given, setGiven] = useState(0);
   if (token.status === undefined) return null;
+  // A token the window gave that didn't do, which a new one replaces
+  const replaces = ask.refused === true || ask.unseen === true;
   return (
     <Stack gap="xs" data-testid="source-token">
-      {ask.refused && (
+      {replaces && (
         <Text
           key={given}
           size="xs"
@@ -59,7 +64,8 @@ export function SourceToken({
         busy={busy}
         onToken={setPasted}
         onRemember={(on) => void token.remember(on)}
-        onRemove={() => void token.remove()}
+        // Removed, the token goes from the source's reads, which the list then says
+        onRemove={() => void change(() => token.remove())}
         reads={ask.to === 'read'}
         // The window handed the backend the sign-in's token as it kept it
         onConnected={() => void change(async () => {})}
@@ -81,7 +87,7 @@ export function SourceToken({
           }
           data-testid="source-token-use"
         >
-          {ask.refused || token.status.set
+          {replaces || token.status.set
             ? t('Replace token')
             : t('Add token')}
         </CardButton>

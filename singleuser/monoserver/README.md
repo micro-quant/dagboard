@@ -551,6 +551,7 @@ List answers the kinds the router has a driver for, `kinds`, which are those Add
   The app asks with no token first, and sends the token only once the host says it has no public repo of that name.
   The source's record and its `Source` say `private`, so its reads send the token from then on, and GitHub's files come through its contents API rather than its raw files.
   A commit the git objects keep opens with no token; a read of a newer one without a token is `UNAUTHENTICATED`, as is one with a token the host refuses.
+  A read with the token that the host answers as missing, of a repo the host shows the token none of, is `NOT_FOUND` with the host's message, and the source asks for a new token for the host, `askToken` with `unseen`: the token may not see the repo yet, as one for an organization that waits on the organization's approval, or one without access to the repo.
 - **Git sources on a git server**: a repo on a git server the user names by its URL, `https://` or `http://` on this device, as Storage takes one, is added by that URL and a branch, tag or commit, or its default branch.
   `GitSources` names the server for its client (`Repos.server()`), which reads the ref's commit over git's smart HTTP protocol at a depth of 1, with the server's token if the window gave one, and the git objects keep it as they keep a host's.
   Its URL isn't the same for everyone, so it isn't published: its namespace is a local name, its library's by default, and its record's `details` are `{"server": {"host", "path"}, "ref", "commit"}`.
