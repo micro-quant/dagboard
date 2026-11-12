@@ -13,6 +13,7 @@ import { type ChartOptions, useChartTheme } from '@microquant/widgets/shared/cha
 import chroma from 'chroma-js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DARK as SIDEBAR_DARK, LIGHT as SIDEBAR_LIGHT } from '@microquant/app-shell/sidebar/Sidebar.tsx';
+import { APP_THEME } from '@microquant/app-shell/theme.ts';
 import { APP_APPEARANCE } from '../src/appearance.ts';
 
 type Scheme = 'light' | 'dark';
@@ -161,6 +162,31 @@ describe("the app's default appearance", () => {
     for (const scheme of ['light', 'dark'] as const) {
       await render(scheme);
       expect(chroma.contrast(key(scheme)!, resolve('var(--mantine-color-body)', scheme))).toBeGreaterThanOrEqual(4.5);
+      unmount?.();
+    }
+  });
+
+  it('outlines every dialog against the dimmed page behind it, at least 3:1 against both in dark, where the two are almost alike', async () => {
+    const css = readFileSync(createRequire(import.meta.url).resolve('@microquant/app-shell/theme.css'), 'utf8');
+    const border = (scheme: Scheme) => new RegExp(`\\[data-mantine-color-scheme='${scheme}'\\]\\s*\\{[^}]*--app-dialog-border:\\s*([^;]+);`).exec(css)?.[1];
+    const modal = APP_THEME.components!.Modal!;
+    expect(modal.styles).toMatchObject({ content: { '&&': { border: expect.stringMatching(/^1px solid var\(--app-dialog-border\b/) } } });
+    const { color: ink, backgroundOpacity } = (modal.defaultProps as { overlayProps: { color: string; backgroundOpacity: number } }).overlayProps;
+    for (const scheme of ['light', 'dark'] as const) {
+      await render(scheme);
+      const dialog = resolve('var(--mantine-color-body)', scheme);
+      // The page behind a dialog is the same colour, under the overlay's ink
+      const dim = chroma.mix(dialog, ink, backgroundOpacity, 'rgb').hex();
+      const line = resolve(border(scheme)!, scheme);
+      if (scheme === 'dark') {
+        expect(chroma.contrast(dialog, dim)).toBeLessThan(1.2);
+        expect(chroma.contrast(line, dialog)).toBeGreaterThanOrEqual(3);
+        expect(chroma.contrast(line, dim)).toBeGreaterThanOrEqual(3);
+      } else {
+        // The white dialog already stands out from the dim, and the border draws a fine line round it
+        expect(chroma.contrast(dialog, dim)).toBeGreaterThanOrEqual(2.5);
+        expect(chroma.contrast(line, dialog)).toBeGreaterThanOrEqual(1.4);
+      }
       unmount?.();
     }
   });

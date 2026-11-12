@@ -2,7 +2,8 @@
 // section to section, 640 px or the window less its margins, and fills a phone's screen; and in
 // every section no text or icon sits on another, on a desktop and on a phone, in light and dark.
 // So Appearance's theme has no icon on top of its Light option's, and the dialog's height
-// doesn't follow the open section.
+// doesn't follow the open section. Its border, the theme's for every dialog, outlines it against
+// the dimmed page in both schemes.
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 
@@ -141,5 +142,19 @@ test('nothing overlaps in any Settings section, on a desktop and a phone, in lig
         if (phone) await back.click();
       }
     }
+  }
+});
+
+test("Settings has the theme's dialog border, which outlines it against the dimmed page, in light and dark", async ({ page }) => {
+  await page.setViewportSize(DESKTOP);
+  await page.goto('/');
+  await openSettings(page);
+  const dialog = page.locator('.mantine-Modal-content');
+  // The app's grey 4 in light and grey 6 in dark, not the paler border every Paper takes, which a
+  // dialog's content is
+  for (const [colorScheme, color] of [['light', 'rgb(203, 214, 217)'], ['dark', 'rgb(99, 117, 124)']] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(dialog).toHaveCSS('border-top-width', '1px');
+    await expect(dialog).toHaveCSS('border-top-color', color);
   }
 });

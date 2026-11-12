@@ -1,7 +1,11 @@
 /* The shell's colours that differ between the schemes (theme.ts): a control's border,
    the primary teal's tint behind what's chosen or new, amber for what comes later, and the logo's
-   teal for the tagline's key word, darker on white to pass AA at the subtitle's size. */
+   teal for the tagline's key word, darker on white to pass AA at the subtitle's size.
+   A dialog's border outlines it against the dimmed page behind it. In dark, the dialog and the dim
+   are almost the same colour, so its border is light enough to stand 3:1 against both; in light,
+   the white dialog already stands out from the dim, and its border is a fine grey line. */
 :root[data-mantine-color-scheme='light'] {
+  --app-dialog-border: var(--mantine-color-gray-4);
   --app-control-border: var(--mantine-color-gray-3);
   --app-tint: #f2f8f8;
   --app-tint-border: #d6e8e9;
@@ -11,6 +15,7 @@
 }
 
 :root[data-mantine-color-scheme='dark'] {
+  --app-dialog-border: var(--mantine-color-gray-6);
   --app-control-border: var(--mantine-color-dark-4);
   --app-tint: rgba(95, 179, 183, 0.08);
   --app-tint-border: rgba(95, 179, 183, 0.24);

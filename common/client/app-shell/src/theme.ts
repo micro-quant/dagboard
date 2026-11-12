@@ -2,7 +2,8 @@
 // appearance, which gives its colours, fonts, corners, buttons and charts.
 // The app's look has what isn't a setting: greys tinted with the primary teal,
 // papers as round as cards, floating menus with a shadow, and dialogs over a dim of the ink with
-// room inside. theme.css holds the colours that differ between the schemes.
+// room inside and a border that outlines them against it. theme.css holds the colours that differ
+// between the schemes.
 import { Menu, Modal, Paper, Popover, Title, type MantineThemeOverride } from '@mantine/core';
 
 /** The greys, tinted with the primary teal, from the panels' to the ink. */
@@ -31,7 +32,14 @@ export const APP_THEME: MantineThemeOverride = {
         shadow: 'xl',
         overlayProps: { color: APP_GRAYS[9], backgroundOpacity: 0.42, blur: 0 },
       },
-      styles: { title: { fontSize: 'var(--mantine-font-size-lg)', fontWeight: 650 } },
+      styles: {
+        title: { fontSize: 'var(--mantine-font-size-lg)', fontWeight: 650 },
+        // Every dialog, those opened through Mantine's modals manager too, takes this. A dialog's
+        // content is a Paper, whose theme gives it the appearance's border colour after this rule,
+        // so the selector is doubled to come first. Without theme.css, the border falls back to
+        // the appearance's own border colour
+        content: { '&&': { border: '1px solid var(--app-dialog-border, var(--mantine-color-default-border))' } },
+      },
     }),
     Title: Title.extend({ styles: { root: { letterSpacing: '-0.02em' } } }),
   },
