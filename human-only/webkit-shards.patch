@@ -1,0 +1,35 @@
+diff --git a/.github/scripts/ci-slow.sh b/.github/scripts/ci-slow.sh
+index 90d8d4a..5e3c460 100755
+--- a/.github/scripts/ci-slow.sh
++++ b/.github/scripts/ci-slow.sh
+@@ -26,11 +26,14 @@ LABEL=ci:slow-failure
+ ALL_BROWSERS='chromium firefox webkit'
+ 
+ # The shards of a browser's tests, a job each, so that each stays well inside the job's 45 minutes.
+-# Playwright shards them by count, in order, and WebKit runs the slow flows slowest, so it has one
+-# more.
++# The app's e2e/shards.ts deals the tests out to them in turn, and the tests tagged @daily in a turn
++# of their own, so the first shard always has the first of those, Edit mode's on every sample,
++# which takes about 14 minutes in WebKit. WebKit runs the slow flows slowest, so it has two more:
++# with five, its first shard also had a second @daily test and ran over 45 minutes; with six, each
++# shard has one @daily test, and the first about 32 minutes of tests.
+ shards_of() {  # browser
+   case $1 in
+-    webkit) echo 5 ;;
++    webkit) echo 6 ;;
+     *) echo 4 ;;
+   esac
+ }
+diff --git a/.github/workflows/ci-slow.yml b/.github/workflows/ci-slow.yml
+index a36b110..3e5b5ec 100644
+--- a/.github/workflows/ci-slow.yml
++++ b/.github/workflows/ci-slow.yml
+@@ -16,7 +16,7 @@ name: ci-slow
+ #
+ # Each browser's tests are split into shards, each on a runner of its own, so that each job stays
+ # well inside its limit as tests are added: Chromium's and Firefox's in four, WebKit's, the slowest,
+-# in five (shards_of in ci-slow.sh). Each shard builds the release and the Pyodide host's assets;
++# in six (shards_of in ci-slow.sh). Each shard builds the release and the Pyodide host's assets;
+ # sharing one build as an artifact would save a minute or two per job, but would store about 400 MB
+ # per run. A browser's last shard runs browser:pyodide's checks.
+ #
