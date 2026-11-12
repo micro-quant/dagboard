@@ -146,7 +146,7 @@ Its `__init__.py` exports the functions the worker calls, and lists its modules.
 
 The assets take the brick libraries only from the default library's release: each library's wheel and version, and its R libraries.
 The app and the site take the samples from it too: `releasedSamples()` gives the folder of its `dagboards/` and `answers/`, which `@microquant/samples` reads ([the samples](../../samples/README.md)).
-`LIBRARY_RELEASE`, in `build/library.ts`, is the one place that says where the release comes from, exported as `@microquant/pyodide-host/library`.
+`LIBRARY_RELEASE`, in `build/library/sources.ts`, is the one place that says where the release comes from, exported as `@microquant/pyodide-host/library`.
 Whatever else reads the libraries' or the samples' files, a build, the licences or a test, reads them through it, with `releasedLibraries()`, `releasedRLibraries()`, `rLibraryFolder()` or `releasedSamples()`, or reads a fixture of its own.
 It has two kinds, and `LIBRARY_RELEASE` is the tree's:
 - **`tree`: this commit's libraries.** The build runs `userlibs/release/release.py build` with the first library's venv, and checks that the manifest holds every Python library in `userlibs/`, `brickutils` in `userlibs/py/brickutils` and `examples` in `userlibs/examples/py`, at the version its `pyproject.toml` carries, with the wheels it names ([userlibs/release](../../../userlibs/release/README.md)).
@@ -187,7 +187,12 @@ It has two kinds, and `LIBRARY_RELEASE` is the tree's:
 | `py/` | The host's Python package, `pyodide_host`, and its `pyproject.toml` |
 | `build/plan.ts` | What the assets hold, and what their lock changes in the release's entries |
 | `build/assets.ts` | The build of the assets |
-| `build/library.ts` | Where the default library's release comes from, its build, where its samples are, and the checks of its manifest (`@microquant/pyodide-host/library`) |
+| `build/library.ts` | The default library's release: its build and the checks of its manifest, and every name of its parts in `build/library/` (`@microquant/pyodide-host/library`) |
+| `build/library/sources.ts` | Where the release comes from: this commit's tree or the pinned releases, and the paths of the pins and caches |
+| `build/library/fetch.ts` | Fetches the pinned releases' source archives into the cache |
+| `build/library/zip.ts` | Reads a source archive's zip |
+| `build/library/unpack.ts` | Unpacks the pinned releases' archives from the cache |
+| `build/library/released.ts` | What the release holds without building it: its libraries' folders, its Python and R libraries, and where its samples are |
 | `build/library-releases.ts` | The copy of the default library's releases that the app ships |
 | `build/release-api.ts` | The API check of the default library's releases, which `userlibs/release/release.py` runs to choose the next semver release |
 | `build/inputs.ts` | What the assets are built from, and the hash each build records |
