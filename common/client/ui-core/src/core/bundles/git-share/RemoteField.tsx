@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Stack, Text, TextInput } from '@mantine/core';
 import { withoutCredentials } from '@microquant/contracts/bundles';
 import { t } from '@microquant/model/core/i18n/locale';
@@ -15,7 +15,7 @@ const EXAMPLE_REMOTE = 'https://github.com/you/dagboards';
  * repo's on GitHub or GitLab says why under the field and saves nothing, and an empty one saves
  * none.
  */
-export function RemoteField({ remote }: { remote: string }) {
+export function RemoteField({ remote, label = t('Repo URL') }: { remote: string; label?: ReactNode }) {
   const { setGitRemote } = useUserSettingsMutations();
   const [url, setUrl] = useState(remote);
   // The URL last saved, so that leaving the field after Enter doesn't save it again
@@ -39,7 +39,7 @@ export function RemoteField({ remote }: { remote: string }) {
   return (
     <Stack gap={4}>
       <TextInput
-        label={t('Repo URL')}
+        label={label}
         description={t(
           'Create an empty repo with no README at {github} or {gitlab}, then paste its URL.',
           { github: 'github.com/new', gitlab: 'gitlab.com/projects/new' }

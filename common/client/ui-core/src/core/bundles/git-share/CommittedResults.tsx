@@ -1,6 +1,7 @@
 import { Checkbox, Stack, Table, Text } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
 
+import { MoreText } from '../../common/MoreText.tsx';
 import { useUserSettings } from '../../user-settings/hooks/useUserSettings.ts';
 import { useUserSettingsMutations } from '../../user-settings/hooks/useUserSettingsSaver.ts';
 import { useDagboardIds } from './useDagboardIds.ts';
@@ -15,12 +16,12 @@ export function CommittedResults() {
 
   return (
     <Stack gap={4}>
-      <Text size="xs" c="dimmed">
+      <MoreText line={t('Latest results stay out of git unless you commit them.')}>
         {t(
-          'Latest results stay out of git unless you commit them. They hold every value the widgets and Logic Bricks last showed, which can include the data the bricks read or fetched. Anyone who can read the repo sees them, in {file}.',
+          'They hold every value the widgets and Logic Bricks last showed, which can include the data the bricks read or fetched. Anyone who can read the repo sees them, in {file}.',
           { file: 'dagboards/<title>.results.json' }
         )}
-      </Text>
+      </MoreText>
       {ids.length === 0 ? (
         <Text size="sm">{t('No dagboards yet.')}</Text>
       ) : (

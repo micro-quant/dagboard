@@ -74,7 +74,6 @@ function Pusher({ repo }: { repo: HostedRepo }) {
       />
       <Group>
         <Button
-          size="xs"
           loading={busy}
           disabled={
             (!status.set && token.trim() === '') || message.trim() === ''

@@ -28,6 +28,7 @@ import { t } from '@microquant/model/core/i18n/locale';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useBackend } from '../backend/BackendProvider.tsx';
+import { MoreText } from '../common/MoreText.tsx';
 import { rejectionMessage } from '../backend/errors.ts';
 import { useBusyFocus } from '../hooks/useBusyFocus.ts';
 import { useShellSlotsIfAny } from '../layouts/main-layout/ShellSlots.tsx';
@@ -362,12 +363,18 @@ export function HostTokenField({
           </Button>
         )}
       </Group>
-      <Text size="xs" c="dimmed">
-        {t(
-          "The token stays in this browser and goes only to {host}, with each {use, select, read {read of the repo} sync {sync} other {push}}. Any script on this page, browser extensions included, can read it. With Remember on, it stays unencrypted until you remove it or clear the site's data. With it off, it goes when you close the tab.",
+      {/* Where the token goes, in sight; who else can read it and how long it stays, a click away */}
+      <MoreText
+        testId="host-token-kept"
+        line={t(
+          'The token stays in this browser and goes only to {host}, with each {use, select, read {read of the repo} sync {sync} other {push}}.',
           { host, use: reads ? 'read' : syncs ? 'sync' : 'push' }
         )}
-      </Text>
+      >
+        {t(
+          "Any script on this page, browser extensions included, can read it. With Remember on, it stays unencrypted until you remove it or clear the site's data. With it off, it goes when you close the tab."
+        )}
+      </MoreText>
     </Stack>
   );
 }

@@ -313,6 +313,27 @@ describe('Share via git', () => {
     );
   });
 
+  it('takes its steps in order, numbered, each with a line at most, and keeps the longer notes behind Learn more', async () => {
+    await render();
+    await openShare();
+    // The steps to take, numbered, and the results, which are optional, after them
+    const steps = [...modal()!.querySelectorAll('[data-step-number]')].map((number) => number.parentElement?.textContent);
+    expect(steps).toEqual(['1Repo URL', '2How to publish', "3Each dagboard's link"]);
+
+    await type(remoteField(), 'https://github.com/ada/dagboards');
+    await enter(remoteField());
+
+    // Where the token goes, in sight, and who else can read it, a click away
+    const kept = byTestId('host-token-kept')!;
+    const more = [...kept.querySelectorAll('button')].find((b) => b.textContent === 'Learn more')!;
+    expect(kept.textContent).toContain('The token stays in this browser and goes only to github.com, with each push.');
+    expect(more.getAttribute('aria-expanded')).toBe('false');
+    await click(more);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(more.textContent).toBe('Show less');
+    expect(kept.textContent).toContain('Any script on this page, browser extensions included, can read it.');
+  });
+
   it('saves a URL with a token in it without the token, which the workspace\'s files would share', async () => {
     await render();
     await openShare();

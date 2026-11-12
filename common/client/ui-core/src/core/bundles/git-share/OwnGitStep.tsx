@@ -6,6 +6,7 @@ import { t } from '@microquant/model/core/i18n/locale';
 import { KeptIn } from '../../workspace-storage/StorageRows.tsx';
 import { gitCommands } from '../share-repo.ts';
 import { CopyText } from '../../common/CopyText.tsx';
+import { MoreText } from '../../common/MoreText.tsx';
 
 /**
  * Publishing with the user's own git: where the browser can keep a folder, "Kept in" to choose
@@ -29,9 +30,7 @@ export function OwnGitStep({
       {keepsFolder ? (
         <>
           <Text size="xs" c="dimmed">
-            {t(
-              'Keep the workspace in a folder on this device, synced as you work. Choose an empty folder or a clone of the repo.'
-            )}
+            {t('Keep the workspace in an empty folder on this device, or in a clone of the repo.')}
           </Text>
           <KeptIn />
         </>
@@ -59,18 +58,14 @@ export function OwnGitStep({
             <Group gap="sm" wrap="nowrap" align="flex-start">
               <Button
                 size="xs"
-                variant="default"
-                fw={400}
                 style={{ flexShrink: 0 }}
                 onClick={copy}
               >
                 {copied ? t('Copied') : t('Copy the commands')}
               </Button>
-              <Text size="xs" c="dimmed">
-                {t(
-                  'In a clone of the repo, skip git init and git remote add. The folder syncs as you work. Commit and push again to share changes.'
-                )}
-              </Text>
+              <MoreText line={t('Commit and push again to share changes.')}>
+                {t('The folder syncs as you work. In a clone of the repo, skip git init and git remote add.')}
+              </MoreText>
             </Group>
             {feedback}
           </>
