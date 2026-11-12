@@ -8,6 +8,7 @@
 // workspace's bundle carries and the AI key never reaches.
 import { click, closeApp, connect, eventually, find, newWorkspace, openApp, openSettingsFromSidebar, store, typeInto, type OpenApp } from './app.tsx';
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
+import { READ_FORMAT } from '@microquant/monoserver/bundles';
 import { toAppearance } from '@microquant/model/core/utils/converters/appearance-converter';
 import { defaultValuesOf } from '@microquant/ui-core/core/appearance/default-values.ts';
 import useOverlayStore from '@microquant/ui-core/core/hooks/useOverlayStore.ts';
@@ -216,17 +217,18 @@ describe("a bundle with the workspace's own dagboard", () => {
 
 describe('a bundle of a newer format', () => {
   it('names its format and edition, and offers no import', async () => {
-    // A workspace in the repo layout, whose lock names a newer format
+    // A workspace in the repo layout, whose lock names the format after the newest the app reads
+    const format = READ_FORMAT + 1;
     const newer = zipSync({
       'pyproject.toml': strToU8('[tool.bricks]\nname = "workspace"\n'),
-      '.dagboard/lock.json': strToU8(JSON.stringify({ format: 4, edition: 'single-user' })),
+      '.dagboard/lock.json': strToU8(JSON.stringify({ format, edition: 'single-user' })),
     });
     const { text } = await openApp('/dagboards');
     await restore();
     await pickFile('next.zip', newer);
 
     await eventually(() => expect(text()).toContain('This backup is newer than this app'));
-    expect(text()).toContain('next.zip has backup format 4, from single-user, which is newer');
+    expect(text()).toContain(`next.zip has backup format ${format}, from single-user, which is newer`);
     expect(texts('.mantine-Modal-content button')).not.toContain('Import');
     expect(await store.list('mq.dagboard.Dagboard')).toEqual([]);
   });
