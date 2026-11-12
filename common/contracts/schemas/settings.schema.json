@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A workspace's settings.json, workspace format 4",
+  "description": "The workspace's own settings, at the root of the folder or repo that keeps it. Every key but format is optional, and an app keeps the keys it doesn't know when it rewrites the file. Settings that belong to one browser, such as the theme, the language, the home page, the sidebar and the tips, aren't kept here.",
+  "type": "object",
+  "required": ["format"],
+  "properties": {
+    "format": {
+      "description": "The version of the workspace's layout, 4. An app that reads an older format refuses a newer one.",
+      "const": 4
+    },
+    "name": {
+      "description": "The workspace's name, as people see it.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "description": {
+      "description": "What the workspace holds, in a sentence or two.",
+      "type": "string",
+      "maxLength": 1000
+    },
+    "version": {
+      "description": "A library repo's release version, such as 1.5.0. A user's workspace has none.",
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$"
+    },
+    "library": {
+      "description": "The names of the workspace's brick libraries, one per language, which dagboards name their bricks by: <library>.<module.path>. Each library's code is in logicbricks/<language>/<library>/.",
+      "type": "object",
+      "properties": {
+        "python": {
+          "description": "The Python library's name, its import package's: a Python identifier. Default: workspace.",
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "r": {
+          "description": "The R library's name, its R package's: letters and digits. Default: the Python library's name, when that's letters and digits alone.",
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+        }
+      }
+    },
+    "appearance": {
+      "description": "The app's look for this workspace: an mq.settings.Appearance message in protobuf's JSON form.",
+      "type": "object"
+    },
+    "favourites": {
+      "description": "The workspace's favourite dagboards, each dagboard:<title>.",
+      "type": "array",
+      "items": { "type": "string", "pattern": "^dagboard:" }
+    },
+    "keepResults": {
+      "description": "The titles of the dagboards whose last results are kept with them, in dagboards/<title>.results.json.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "remote": {
+      "description": "The URL of the GitHub or GitLab repo the workspace is pushed to.",
+      "type": "string"
+    }
+  }
+}

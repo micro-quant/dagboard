@@ -1,0 +1,232 @@
+// Which format a folder's or repo's files are in, from their listing, and where a workspace in
+// format 3 or 4 keeps each of its parts, in format 4's terms, so a reader of either format
+// finds its settings, its declarations and its libraries' code the same way.
+//
+// Format 3 kept the Python library's package at the root, `<library>/`, named by
+// `pyproject.toml`'s `[tool.bricks]`, which also declared what it needs, the settings in
+// `.dagboard/settings/user.json` and `appearance.json`, and R libraries, which it only compared,
+// in `r/` as one R package or in `r/<name>/`. Format 4 keeps them as format.ts lays out. Format 2 has
+// format 3's layout, with stored ids in its files, so it reads as format 3 here.
+
+import { DAGBOARDS_FOLDER, DGB_EXTENSION } from './paths.ts';
+import {
+  APP_FOLDER, DATABRICKS_FOLDER, LOCK_FILE, LOGICBRICKS_FOLDER, PYENV_FILE, PYTHON_BRICKS_FOLDER, pythonLibraryFolder, R_BRICKS_FOLDER, RENV_FILE,
+  rLibraryFolder, SETTINGS_FILE, WIDGETS_FOLDER, WORKSPACE_FOLDERS, WORKSPACE_FORMAT,
+} from './format.ts';
+import { hasBricksTable, PYPROJECT } from './pyproject.ts';
+
+/** The files whose text detectFormat reads, where a listing has them: the lock and `pyproject.toml`. */
+export const DETECTION_FILES: readonly string[] = [LOCK_FILE, PYPROJECT];
+
+/** Format 3's settings files, which settings.json replaces. */
+export const FORMAT3_SETTINGS_FILES: readonly string[] = [`${APP_FOLDER}/settings/user.json`, `${APP_FOLDER}/settings/appearance.json`];
+/** Format 3's folder of R libraries: one R package, or one in each of its folders. */
+export const FORMAT3_R_FOLDER = 'r';
+const DESCRIPTION = 'DESCRIPTION';
+/** An earlier bundle format's manifest, which a workspace's layout never has at its root. */
+const BUNDLE_MANIFEST = 'manifest.json';
+/** The oldest lock format, format 2, which has format 3's layout. */
+const FIRST_LOCK_FORMAT = 2;
+
+/** What told the format: the lock's `format`, a file only format 4 has, a `[tool.bricks]` table, a workspace's files, or nothing but files a repo of any kind has. */
+export type FormatEvidence = 'lock' | 'format 4 files' | 'bricks table' | 'workspace files' | 'empty';
+
+/**
+ * A listing's format: 3 or 4, with what told it; `newer`, for a lock of a format above 4, which
+ * a newer app wrote; or `none`, for files that aren't a workspace's: an earlier bundle, with a
+ * `manifest.json` at its root, or other files with none of a workspace's.
+ */
+export type DetectedFormat =
+  | { format: 3 | 4; by: FormatEvidence }
+  | { format: 'newer'; lockFormat: number }
+  | { format: 'none'; by: 'bundle' | 'other files' };
+
+/**
+ * The format a folder's or repo's files are in, from their paths, relative to its root, and the
+ * texts of the DETECTION_FILES it has, in this order:
+ * 1. the lock's `format`, where the lock's text is given and has one: 2 and 3 are format 3, and above 4 is `newer`;
+ * 2. else settings.json, pyenv.json, renv.json or anything in `logicbricks/` is format 4;
+ * 3. else a `manifest.json` at the root is an earlier bundle, `none`;
+ * 4. else a `pyproject.toml` with a `[tool.bricks]` table is format 3;
+ * 5. else a lock, a `.dgb` in `dagboards/` or a widget's `widget.json` is format 4, a workspace whose every file is optional;
+ * 6. else a listing of nothing, or of only files any repo may have, such as hidden ones, a README or a licence, is format 4, an empty workspace;
+ * 7. else it's `none`: the files are another kind of project's.
+ *
+ * So a tree with both format 3's and format 4's files is format 4, and its `pyproject.toml` is
+ * just a file. A `pyproject.toml` listed without its text counts as one without the table, and a
+ * lock without its text, or with no `format` it reads, as a workspace's file of either format.
+ * Never throws: the readers of the files say what's wrong with them.
+ */
+export function detectFormat(paths: Iterable<string>, texts: { lock?: string; pyproject?: string } = {}): DetectedFormat {
+  const listed = [...paths];
+  const lockFormat = texts.lock === undefined ? undefined : formatOfLock(texts.lock);
+  if (lockFormat !== undefined && lockFormat > WORKSPACE_FORMAT) return { format: 'newer', lockFormat };
+  if (lockFormat !== undefined) return { format: lockFormat === WORKSPACE_FORMAT ? 4 : 3, by: 'lock' };
+  if (listed.some((path) => [SETTINGS_FILE, PYENV_FILE, RENV_FILE].includes(path) || path.startsWith(`${LOGICBRICKS_FOLDER}/`))) {
+    return { format: 4, by: 'format 4 files' };
+  }
+  if (listed.includes(BUNDLE_MANIFEST)) return { format: 'none', by: 'bundle' };
+  if (listed.includes(PYPROJECT) && texts.pyproject !== undefined && hasBricksTable(texts.pyproject)) return { format: 3, by: 'bricks table' };
+  if (listed.some((path) => path === LOCK_FILE || isDagboardFile(path) || isWidgetManifest(path))) return { format: 4, by: 'workspace files' };
+  if (listed.every(anyRepoFile)) return { format: 4, by: 'empty' };
+  return { format: 'none', by: 'other files' };
+}
+
+// The lock's format, when its text is JSON with a whole number from 2 there
+function formatOfLock(text: string): number | undefined {
+  try {
+    const json: unknown = JSON.parse(text);
+    const format = typeof json === 'object' && json !== null ? (json as Record<string, unknown>).format : undefined;
+    return typeof format === 'number' && Number.isSafeInteger(format) && format >= FIRST_LOCK_FORMAT ? format : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// A dagboard's file, directly in dagboards/
+const isDagboardFile = (path: string): boolean =>
+  path.startsWith(`${DAGBOARDS_FOLDER}/`) && path.endsWith(DGB_EXTENSION) && !path.slice(DAGBOARDS_FOLDER.length + 1).includes('/');
+
+// A widget's manifest, in widgets/<type>/
+const isWidgetManifest = (path: string): boolean => {
+  const [folder, type, file, ...rest] = path.split('/');
+  return folder === WIDGETS_FOLDER && type !== undefined && type !== '' && file === 'widget.json' && rest.length === 0;
+};
+
+// A file any repo may have, which leaves a workspace empty: a hidden one, or one in a hidden
+// folder, a system file, an archiver's folder, or a README, licence or the like at the root
+function anyRepoFile(path: string): boolean {
+  const parts = path.split('/');
+  if (parts.some((part) => part.startsWith('.') || part.startsWith('~$') || /^(thumbs\.db|desktop\.ini)$/iu.test(part)) || parts[0] === '__MACOSX') {
+    return true;
+  }
+  return parts.length === 1 && /^(readme|licen[cs]e|copying|notice|authors|contributing|changelog|code_of_conduct|security)([.-].*)?$/iu.test(path);
+}
+
+/** A file of a workspace's library, with the path format 4 keeps it at. */
+export interface LayoutFile {
+  /** Its path in the listing. */
+  path: string;
+  /** Its path in format 4, or undefined for a format-3 R library whose name the caller didn't give. */
+  format4?: string;
+}
+
+/** One of a workspace's R libraries, an R package. */
+export interface RLibraryLayout {
+  /** Its name, when the layout gives it: format 4's settings, format 3's folder, or the caller's for format 3's `r/`. */
+  name?: string;
+  /** Its folder in the listing, with its `/`. */
+  folder: string;
+  /** Its DESCRIPTION's path, where the listing has it. */
+  description?: string;
+  /** Its files, each with its path in format 4. */
+  files: LayoutFile[];
+}
+
+/** Where a workspace keeps each of its parts, in format 4's terms, whichever format it's in. */
+export interface WorkspaceLayout {
+  format: 3 | 4;
+  /** The files that hold its settings, those the listing has: settings.json, or format 3's `.dagboard/settings/` files. */
+  settings: string[];
+  /** The file that declares what its Python library needs: pyenv.json, or format 3's `pyproject.toml`, where the listing has it. */
+  pythonEnvironment?: string;
+  /** The file that declares what its R library needs, renv.json, where the listing has it. Format 3's R libraries declare it in their DESCRIPTIONs. */
+  rEnvironment?: string;
+  /** The Python library's name and folder, with its `/`, and its files, each with its path in format 4. */
+  python: { name: string; folder: string; files: LayoutFile[] };
+  /** Its R libraries: format 4's one, in `logicbricks/r/<library>/`, or format 3's, `r/` as one package, or each `r/<name>/`. */
+  r: RLibraryLayout[];
+  /** The files of the folders both formats keep alike: `dagboards/`, `widgets/`, `data/` and `.dagboard/`, but format 3's settings. */
+  workspace: string[];
+  /** The files in `databricks/`, which the format reserves: kept, and otherwise ignored. */
+  reserved: string[];
+  /** Format 4's folders in `logicbricks/python/` and `logicbricks/r/` that aren't its libraries': kept, and otherwise ignored. */
+  otherLibraries: string[];
+  /** Every other file, which the format keeps and ignores, such as a README.md. */
+  other: string[];
+}
+
+/**
+ * Where a workspace in `format` keeps each of its parts, from its files' paths and its
+ * libraries' names, in format 4's terms. Format 4 takes the names from settings.json
+ * (libraryNames). Format 3 takes the Python library's from `pyproject.toml`, and an R library's
+ * from its folder, `r/<name>/`, or for `r/` as one package, from `libraries.r`, its DESCRIPTION's
+ * `Package`: without it, that library's files have no format-4 path.
+ */
+export function workspaceLayout(paths: Iterable<string>, format: 3 | 4, libraries: { python: string; r?: string }): WorkspaceLayout {
+  const listed = [...paths].sort(order);
+  const layout: WorkspaceLayout = {
+    format, settings: [], python: { name: libraries.python, folder: '', files: [] }, r: [], workspace: [], reserved: [], otherLibraries: [], other: [],
+  };
+  const rLibraries = new Map<string, RLibraryLayout>();
+  // Adds a file of the R library in `folder`, which format 4 keeps in `format4Folder`
+  const addR = (path: string, folder: string, name: string | undefined, format4Folder: string | undefined) => {
+    let library = rLibraries.get(folder);
+    if (library === undefined) {
+      library = { ...(name !== undefined && { name }), folder, files: [] };
+      rLibraries.set(folder, library);
+    }
+    library.files.push({ path, ...(format4Folder !== undefined && { format4: `${format4Folder}${path.slice(folder.length)}` }) });
+    if (path === `${folder}${DESCRIPTION}`) library.description = path;
+  };
+  const otherLibraries = new Set<string>();
+
+  if (format === 4) {
+    layout.python.folder = pythonLibraryFolder(libraries.python);
+    const rFolder = libraries.r === undefined ? undefined : rLibraryFolder(libraries.r);
+    for (const path of listed) {
+      if (path === SETTINGS_FILE) layout.settings.push(path);
+      else if (path === PYENV_FILE) layout.pythonEnvironment = path;
+      else if (path === RENV_FILE) layout.rEnvironment = path;
+      else if (path.startsWith(layout.python.folder)) layout.python.files.push({ path, format4: path });
+      else if (rFolder !== undefined && path.startsWith(rFolder)) addR(path, rFolder, libraries.r, rFolder);
+      else if (inLibraryFolder(path, PYTHON_BRICKS_FOLDER) ?? inLibraryFolder(path, R_BRICKS_FOLDER)) {
+        otherLibraries.add(inLibraryFolder(path, PYTHON_BRICKS_FOLDER) ?? inLibraryFolder(path, R_BRICKS_FOLDER)!);
+      } else classifyShared(layout, path);
+    }
+  } else {
+    layout.python.folder = `${libraries.python}/`;
+    const single = listed.includes(`${FORMAT3_R_FOLDER}/${DESCRIPTION}`);
+    for (const path of listed) {
+      if (FORMAT3_SETTINGS_FILES.includes(path)) layout.settings.push(path);
+      else if (path === PYPROJECT) layout.pythonEnvironment = path;
+      else if (path.startsWith(layout.python.folder)) {
+        layout.python.files.push({ path, format4: `${pythonLibraryFolder(libraries.python)}${path.slice(layout.python.folder.length)}` });
+      } else if (single && path.startsWith(`${FORMAT3_R_FOLDER}/`)) {
+        addR(path, `${FORMAT3_R_FOLDER}/`, libraries.r, libraries.r === undefined ? undefined : rLibraryFolder(libraries.r));
+      } else if (format3RLibrary(path, listed) !== undefined) {
+        const name = format3RLibrary(path, listed)!;
+        addR(path, `${FORMAT3_R_FOLDER}/${name}/`, name, rLibraryFolder(name));
+      } else classifyShared(layout, path);
+    }
+  }
+  layout.r = [...rLibraries.values()];
+  layout.otherLibraries = [...otherLibraries];
+  return layout;
+}
+
+// The folder in a format-4 libraries' folder that a path is in, with its `/`, or undefined
+// for a path that isn't in one
+function inLibraryFolder(path: string, folder: string): string | undefined {
+  if (!path.startsWith(`${folder}/`)) return undefined;
+  const [name, ...rest] = path.slice(folder.length + 1).split('/');
+  return rest.length > 0 && name !== '' ? `${folder}/${name}/` : undefined;
+}
+
+// The name of format 3's R library `r/<name>/` that a path is in, where that folder has a DESCRIPTION
+function format3RLibrary(path: string, listed: readonly string[]): string | undefined {
+  const [folder, name, ...rest] = path.split('/');
+  return folder === FORMAT3_R_FOLDER && name !== undefined && name !== '' && !name.startsWith('.') && rest.length > 0
+    && listed.includes(`${FORMAT3_R_FOLDER}/${name}/${DESCRIPTION}`) ? name : undefined;
+}
+
+// A file that isn't a library's or a declaration: the workspace's folders', the reserved
+// folder's, or another's
+function classifyShared(layout: WorkspaceLayout, path: string): void {
+  if (WORKSPACE_FOLDERS.some((folder) => path.startsWith(`${folder}/`))) layout.workspace.push(path);
+  else if (path.startsWith(`${DATABRICKS_FOLDER}/`)) layout.reserved.push(path);
+  else layout.other.push(path);
+}
+
+/** Code-unit order, so a layout's lists don't depend on the listing's. */
+const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);

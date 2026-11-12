@@ -8,17 +8,29 @@
 // one commit of each library that the dagboards' files name by the library alone, and the
 // release of the managed Python environment the workspace runs on.
 
+//
+// Workspace format 4 keeps the workspace's settings in `settings.json`, what its libraries need of
+// the environment in `pyenv.json` and `renv.json`, and their code in `logicbricks/python/<library>/`
+// and `logicbricks/r/<library>/`, in place of format 3's `pyproject.toml`, `.dagboard/settings/`
+// and `<library>/` at the root. Its names and readers are here, with the detection of a listing's
+// format and the layout that finds each part of a workspace in either format; the JSON Schemas of
+// its three files are in this package's `schemas/` folder.
+
 // The declarations are in repo-layout/, one module per area, and re-exported here: the
-// dagboards' and bricks' files, their names and paths, in paths.ts; RepoLayoutError in errors.ts;
-// the lock's pinned commits in lock.ts; the `pyproject.toml` and the library it names in
-// pyproject.ts; the managed Python environment's releases in environment.ts; and the little TOML
-// that pyproject.ts reads in toml.ts, which nothing outside the folder uses.
+// dagboards' and bricks' files, their names and paths, in paths.ts; RepoLayoutError and
+// NewerFormatError in errors.ts; the lock's pinned commits in lock.ts; the `pyproject.toml` and the
+// library it names in pyproject.ts; the managed Python environment's releases in environment.ts;
+// format 4's names and the reader its JSON files share in format.ts; settings.json in settings.ts;
+// pyenv.json, and the same declaration from a `pyproject.toml`, in pyenv.ts; renv.json, and the
+// same from a DESCRIPTION, in renv.ts; the detection of a listing's format and a workspace's layout
+// in layout.ts; and the little TOML that pyproject.ts reads in toml.ts, which nothing outside the
+// folder uses.
 
 export {
   brickOfPath, brickPath, DAGBOARDS_FOLDER, DGB_EXTENSION, dgbPath, fileName, modulePath, RESULTS_EXTENSION, resultsPath, SAMPLES_INDEX,
   titleOfDgbName,
 } from './repo-layout/paths.ts';
-export { RepoLayoutError } from './repo-layout/errors.ts';
+export { NewerFormatError, RepoLayoutError } from './repo-layout/errors.ts';
 export {
   packedPin, pinnedCommitsJson, readPinnedCommits, withLibraries, type PackedCommit, type PinnedCommit,
 } from './repo-layout/lock.ts';
@@ -26,3 +38,16 @@ export {
   hasBricksTable, PYPROJECT, pyprojectText, readPyproject, withLibraryName, type PyprojectLibrary,
 } from './repo-layout/pyproject.ts';
 export { compareEnvironmentReleases, isEnvironmentRelease, newestEnvironmentRelease } from './repo-layout/environment.ts';
+export {
+  APP_FOLDER, DATA_FOLDER, DATABRICKS_FOLDER, LOCK_FILE, LOGICBRICKS_FOLDER, PYENV_FILE, PYTHON_BRICKS_FOLDER, pythonBrickPath, pythonLibraryFolder,
+  R_BRICKS_FOLDER, readFormatFile, RENV_FILE, rLibraryFolder, SETTINGS_FILE, WIDGETS_FOLDER, WORKSPACE_FOLDERS, WORKSPACE_FORMAT,
+} from './repo-layout/format.ts';
+export { DEFAULT_PYTHON_LIBRARY, libraryNames, readSettings, settingsSchema, type WorkspaceSettings } from './repo-layout/settings.ts';
+export {
+  dependencyFloors, normalizedPackageName, pyenvSchema, pyprojectEnvironment, readPyenv, type PyprojectEnvironment, type PythonEnvironment,
+} from './repo-layout/pyenv.ts';
+export { R_BASE_PACKAGES, readRenv, renvOfRequirements, renvSchema, type DescriptionRequirement, type REnvironment } from './repo-layout/renv.ts';
+export {
+  detectFormat, DETECTION_FILES, FORMAT3_R_FOLDER, FORMAT3_SETTINGS_FILES, workspaceLayout, type DetectedFormat, type FormatEvidence, type LayoutFile,
+  type RLibraryLayout, type WorkspaceLayout,
+} from './repo-layout/layout.ts';

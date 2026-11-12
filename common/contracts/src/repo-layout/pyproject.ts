@@ -47,9 +47,14 @@ export const hasBricksTable = (text: string): boolean => text.split(/\r?\n/).som
  * the rest. Throws a RepoLayoutError for one without a name, with a list that isn't one, or with a
  * release that isn't one's name.
  */
-export function readPyproject(text: string): PyprojectLibrary {
+export const readPyproject = (text: string): PyprojectLibrary => bricksTableLibrary(text, tomlTable(text, 'tool.bricks').get('name'));
+
+/**
+ * The library a `pyproject.toml`'s `[tool.bricks]` declares, as readPyproject reads it, but named
+ * `name`, which the caller picks. Throws as readPyproject does, and for a name that isn't a string.
+ */
+export function bricksTableLibrary(text: string, name: string | string[] | undefined): PyprojectLibrary {
   const bricks = tomlTable(text, 'tool.bricks');
-  const name = bricks.get('name');
   if (typeof name !== 'string' || name === '') {
     throw new RepoLayoutError(`${PYPROJECT} has no [tool.bricks] name`);
   }
