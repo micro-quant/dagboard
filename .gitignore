@@ -6,6 +6,9 @@ gha-creds-*.json
 # the libraries' releases that the app's default-sources.json pins, fetched and unpacked
 # (singleuser/workers/pyodide-host/build/library.ts)
 /.cache/
+# the paid side, which is closed source, and which a build that has it puts here
+# (singleuser/client/app/vite/paid.ts): it never goes into this repo
+/pro/
 # Without a trailing slash, so that a node_modules symlink, which a sandbox can link to another
 # checkout's, is ignored too, not only a folder
 /node_modules

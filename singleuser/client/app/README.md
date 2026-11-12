@@ -262,8 +262,12 @@ microQuant's Terms of Service, Privacy Policy, Cookie Policy and Disclaimer, kep
 The paid tiers' tables are closed source, so the app reads them through one import, `#paid`, and never names where they live.
 - **The free build's,** `src/paid.ts`, which the app's `package.json` maps `#paid` to: every paid tier starts by invitation, no marketplace sells one, no plan offers a model for AI credits, a plan is named by its id, no invite can be asked for, and nothing can be bought.
   The open-source tree and the app's own tests have only this one.
-- **The paid side's,** in a tree that has it: `vite/paid.ts` makes `#paid` that side's module, so the monorepo's builds and releases read its tables.
+- **The paid side's,** in a tree that has it, in a `pro/` folder at the repo's root: `vite/paid.ts` makes `#paid` that side's module, `pro/app/src/paid.ts`, so a build of that tree reads its tables.
   `appConfig({ paid })` names another module, or `null` for the free build's.
+- **The paid side's contracts package,** `@microquant/pro-contracts`, which that module imports, is in `pro/contracts`, which this repo's npm workspace doesn't list.
+  So where the tree has it, `vite/paid.ts` resolves the package's name and each subpath of its `exports` to that folder.
+  `appConfig({ paidContracts })` names another folder, or `null` for none.
+- **With no `pro/` folder,** a build is the free one, as the open-source tree's is.
 - `src/paid-slots.ts` types what both modules export, `PAID`, and holds the readers the pages use, `offerOf()` and `listedMarketplaces()`.
 - `PAID.interest`, the contract of invite requests, gives Request an invite the account service's route, the form's choices and limits, and the readers that check a request and the service's answers.
 - `PAID.billing`, billing's calls, makes the account service's billing calls for subscribing, the plan and the credit packs, and reads a refusal's status.
