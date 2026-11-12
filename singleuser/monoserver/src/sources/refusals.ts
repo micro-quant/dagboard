@@ -39,9 +39,9 @@ export const builtIn = (namespace: string): RpcError => new RpcError(
   [errorInfo(BUILT_IN_SOURCE, { source: namespace })],
 );
 
-/** FAILED_PRECONDITION, with BUILT_IN_SOURCE: a change or removal of one of the app's default sources, called `title`. */
+/** FAILED_PRECONDITION, with BUILT_IN_SOURCE: a change of the name, title or access of one of the app's default sources, called `title`. */
 export const defaultSource = (namespace: string, title: string): RpcError => new RpcError(
-  Code.FAILED_PRECONDITION, `${title} is one of the app's default sources, which the app's releases update: it can't be removed or changed`,
+  Code.FAILED_PRECONDITION, `${title} is one of the app's default sources, whose name, title and access stay as they are: remove it if you don't use it`,
   [errorInfo(BUILT_IN_SOURCE, { source: namespace })],
 );
 

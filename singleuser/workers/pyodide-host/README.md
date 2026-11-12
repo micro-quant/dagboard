@@ -25,7 +25,7 @@ npm run test:pyodide --workspace @microquant/pyodide-host
   4. it checks that Python is in UTC, and imports the host's Python module.
 
   A failure is `INTERNAL` "could not start Pyodide: …". A second Start is `FAILED_PRECONDITION`, and so is a method called before Start.
-- **Start's packages** are the files of brick libraries the worker imports from them rather than from the assets' lock: the default libraries' packages, which the monoserver gives from its default sources' archives, and a git library's files at a commit, with its `pyproject.toml` at the top.
+- **Start's packages** are the files of brick libraries the worker imports from them rather than from the assets' lock: the default libraries' packages, which the monoserver gives from the commits the workspace reads its default sources at, and a git library's files at a commit, with its `pyproject.toml` at the top.
   The module writes them to `/mq/packages`, first on `sys.path`, before Start answers.
   It then loads no package of the lock for a top-level module they hold, so a default library imports from its files and its wheel in the assets never loads, while the packages its modules import still load as below.
   A default library's declaration is the environment's, and a git library's is its `pyproject.toml`'s.
@@ -152,9 +152,10 @@ It has two kinds, and `LIBRARY_RELEASE` is the tree's:
 - **`tree`: this commit's libraries.** The build runs `userlibs/release/release.py build` with the first library's venv, and checks that the manifest holds every Python library in `userlibs/`, `brickutils` in `userlibs/py/brickutils` and `examples` in `userlibs/examples/py`, at the version its `pyproject.toml` carries, with the wheels it names ([userlibs/release](../../../userlibs/release/README.md)).
   The samples are the files in `userlibs/`, which the release copies as they are.
   A build of the app isn't a release, so it asks for the bricks changed since `HEAD` (`--since HEAD`): that works in CI's shallow clones, and whether or not the version moved.
-- **`release`: the published releases that the app's `default-sources.json` pins** (`pinnedRelease()`), each by its tag, `ref`, and the SHA-256 of its `source.zip`, the repo's libraries and samples in the repo's own layout, which the repo's release script publishes.
+- **`release`: the published releases that the app's `default-sources.json` names** (`pinnedRelease()`), each by its tag, `ref`, and the SHA-256 of its `source.zip`, `sha256`, the repo's libraries and samples in the repo's own layout, which the repo's release script publishes.
+  The app itself reads the repos at those tags as git sources; these tools read the releases' archives for the builds and tests that need the libraries' files.
   - `fetchDefaultSources()` fetches each archive from the release's public download URL, `https://github.com/<owner>/<repo>/releases/download/<tag>/source.zip`, with no token, checks it against the pin, and keeps it in `.cache/default-sources/<sha256>.zip` at the repo's root, which `npm ci` leaves alone.
-    It makes no request for an entry built from the tree or an archive already kept, and tries a download again when the network or the server fails.
+    It makes no request for an entry that names no `sha256` or an archive already kept, and tries a download again when the network or the server fails.
   - `npm run fetch:libraries`, from the repo's root, runs it (`build/fetch-libraries.ts`), and so do both hosts' `build:assets`, the app's Vite config and release build, and, as their global setup, the Vitest configs of the packages whose tests read the libraries.
   - Whatever reads the release unpacks the archives the first time, synchronously, into `.cache/libraries/<pins>/`, in the layout `libraryFolders()` reads: an archive with a library at its top, as brickutils', to `py/<name>/`, and one with `py/` and `r/`, as the samples', to `<name>/`, with its `dagboards/` and `answers/`, which are then the samples.
     An archive that isn't fetched fails with "run npm run fetch:libraries".

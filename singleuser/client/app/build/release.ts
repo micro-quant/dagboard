@@ -36,17 +36,18 @@
 // workspace runs that release, and the budgets leave them out. The webR host's assets are part of
 // the same release, which their webr.json names: the build keeps each release's webr/<h>/
 // too, which webr/releases.json names, and refuses webR assets of another release than the Pyodide
-// host's. With APP_DEFAULT_SOURCES=on, the default sources' archives, in default-sources/, hold
-// their hashes in their names, and are no install files: release.json lists them as background
-// files, or as lazy ones where default-sources.json fetches them on first use. The libraries those
-// sources hold then run from the archives, so their wheels and their files in the assets'
-// libraries/ are lazy, out of the install set and the background (fromArchives). The app's
-// samples/ and the site's gallery then hold the samples' default source's samples.
+// host's. With the default sources, which are on unless APP_DEFAULT_SOURCES=off, the libraries
+// they hold run from the commits a workspace reads of their repos, so their wheels and their files
+// in the assets' libraries/ are lazy, out of the install set and the background
+// (fromDefaultSources): the monoserver reads a
+// library's file only to describe its bricks at the release the app names. The release holds
+// nothing else of them. The app's samples/ and the site's gallery then hold the samples' default
+// source's samples.
 //
 // Its parts are in release/ beside it: app.ts, the app's folder, the default build name and the
 // commands the build runs; folders.ts, the runtimes' folders pyodide/<h>/ and webr/<h>/ and the
 // earlier environment releases' folders a release keeps; files.ts, which runtime files a window
-// installs, fetches lazily or takes from the default sources' archives; sizes.ts, the sizes and
+// installs, fetches lazily or takes from the default sources; sizes.ts, the sizes and
 // budgets; and report.ts, what the build prints and the source maps' upload. buildRelease(), here,
 // puts them together, and every name they export is exported here too.
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -65,7 +66,7 @@ import { siteConfig } from '../../../site/vite.config.ts';
 import { isSitePath } from '../../../site/vite/pages.ts';
 import { appConfig } from '../vite.config.ts';
 import { failOnHits, nameCount, scanFolder, scanTerms, variableCount } from '../vite/artifact-scan.ts';
-import { defaultSamples, defaultSourcesLibraries, defaultSourcesOn, fetchDefaultSources, readDefaultSources } from '../vite/default-sources.ts';
+import { defaultSamples, defaultSourcesLibraries, defaultSourcesOn, fetchDefaultSources } from '../vite/default-sources.ts';
 import { PYODIDE_ASSETS, PYODIDE_PATH } from '../vite/pyodide-assets.ts';
 import { WEBR_ASSETS } from '../vite/webr-assets.ts';
 import { MANIFEST as WEBR_MANIFEST } from '@microquant/webr-host/plan';
@@ -75,12 +76,12 @@ import { accountSettings, type AccountSettings } from '../vite/account.ts';
 import { sourceMapsDir } from '../vite/source-maps.ts';
 import { APP, defaultBuild, run } from './release/app.ts';
 import { earlierReleases, earlierWebRReleases, environmentReleaseOf, pyodidePath, RELEASES_FILE, webrPath, webrReleaseOf, WEBR_RELEASES_FILE } from './release/folders.ts';
-import { fromArchives, isWebR, pyodideInstall, pyodideLazy } from './release/files.ts';
+import { fromDefaultSources, isWebR, pyodideInstall, pyodideLazy } from './release/files.ts';
 import { report } from './release/report.ts';
 
 export { APP, defaultBuild } from './release/app.ts';
 export { earlierReleases, earlierWebRReleases, pyodidePath, RELEASES_FILE, webrPath, WEBR_RELEASES_FILE } from './release/folders.ts';
-export { fromArchives, isWebR, lockFiles, PYODIDE_START, pyodideInstall, pyodideLazy, WEBR_WORKER_SCRIPT } from './release/files.ts';
+export { fromDefaultSources, isWebR, lockFiles, PYODIDE_START, pyodideInstall, pyodideLazy, WEBR_WORKER_SCRIPT } from './release/files.ts';
 export { BUDGETS, budgetSizes, FIRST_LOAD_JAVASCRIPT, firstLoadJavaScript, initialFiles, sizes, WORKER_SCRIPT } from './release/sizes.ts';
 export { SENTRY_CLI, sourceMapsUpload } from './release/report.ts';
 
@@ -126,7 +127,7 @@ export interface ReleaseBuildOptions {
   previous?: string;
   /** Says that a release's name was built again, in another folder. Default: console.warn. */
   warn?: (message: string) => void;
-  /** Whether every workspace has the default sources default-sources.json pins. Default: APP_DEFAULT_SOURCES's, or none. */
+  /** Whether a new workspace starts with the default sources default-sources.json lists. Default: APP_DEFAULT_SOURCES's, or yes. */
   defaultSources?: boolean;
 }
 
@@ -186,11 +187,11 @@ export async function buildRelease({
     const served = made ?? assets;
     const pinned = pyodide === undefined ? undefined : pinnedFiles(pyodide, external);
     const path = await pyodidePath(served);
-    // The releases default-sources.json pins, whose archives the libraries, the libraries' list
-    // and the config read: nothing is fetched for an entry built from the tree
+    // The releases default-sources.json pins, whose archives the samples' picture may come from:
+    // nothing is fetched for an entry that names no archive
     await fetchDefaultSources();
-    // The files of the libraries the default sources hold, which their archives stand in for
-    const archived = fromArchives(served, defaultSources ? defaultSourcesLibraries() : []);
+    // The files of the libraries the default sources hold, which their repos stand in for
+    const archived = fromDefaultSources(served, defaultSources ? defaultSourcesLibraries() : []);
     const pyodideInstallFile = pyodideInstall(served);
     const install = (file: string) => pyodideInstallFile(file) && !archived(file);
     const pyodideLazyFile = pyodideLazy(served);
@@ -209,9 +210,6 @@ export async function buildRelease({
     const rReleases = { ...rEarlier, ...(webrRelease !== undefined && rPath !== undefined && { [webrRelease]: rPath }) };
     const earlierFolders = [...Object.values(earlier), ...Object.values(rEarlier)];
     const isEarlier = (file: string) => earlierFolders.some((folder) => file.startsWith(folder));
-    // The default sources' archives, which a build with them has
-    const { archives } = readDefaultSources();
-    const isDefaultSource = (file: string) => file.startsWith(archives.url);
     const config: InlineConfig = { root, configFile: false, logLevel: 'warn', build: { outDir: out, emptyOutDir: true } };
     const app = appConfig({
       assets: served, creditedAssets: assets, webr,
@@ -244,11 +242,10 @@ export async function buildRelease({
       build,
       schema: SCHEMA_VERSION,
       // Vite's assets/, pyodide/<h>/ and webr/<h>/ hold their hashes in their names
-      immutable: (file) => file.startsWith('assets/') || file.startsWith(path) || isEarlier(file) || (rPath !== undefined && file.startsWith(rPath)) || isDefaultSource(file),
-      install: (file) => (!file.startsWith(PYODIDE_PATH) && !isWebR(file) && !isDefaultSource(file)) || (file.startsWith(path) && install(file.slice(path.length))),
-      // An earlier release's files only once a workspace runs it, and the default sources' on first use where they're fetched then
-      lazy: (file) => isWebR(file) || isEarlier(file) || (file.startsWith(path) && lazy(file.slice(path.length)))
-        || (isDefaultSource(file) && archives.fetch === 'first-use'),
+      immutable: (file) => file.startsWith('assets/') || file.startsWith(path) || isEarlier(file) || (rPath !== undefined && file.startsWith(rPath)),
+      install: (file) => (!file.startsWith(PYODIDE_PATH) && !isWebR(file)) || (file.startsWith(path) && install(file.slice(path.length))),
+      // An earlier release's files only once a workspace runs it
+      lazy: (file) => isWebR(file) || isEarlier(file) || (file.startsWith(path) && lazy(file.slice(path.length))),
       // The browser fetches it itself, and checks it for updates, and the host serves the site's pages and files. The
       // releases' names are for the next release build.
       include: (file) => file !== SERVICE_WORKER_FILE && file !== RELEASES_FILE && file !== WEBR_RELEASES_FILE && !isSitePath(`/${file}`),

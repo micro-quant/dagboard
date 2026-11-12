@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { pyprojectText } from '@microquant/contracts/repo-layout';
 import { unzipSync } from 'fflate';
-import { computed, expect, openSample, test } from './fixtures.ts';
+import { computed, defaultSourceCount, expect, openSample, test } from './fixtures.ts';
 import { chooseSourcePlace, downloadData, openSourceRow } from './helpers.ts';
 
 const FOLDER = 'Rates';
@@ -108,8 +108,9 @@ test("a folder of dagboards is added from Settings' Sources, and its dagboard is
   expect(doubled).toContain(`workspace/${BRICK}`);
   await writeToFolder(other, [...files, BRICK_FILE, [`dagboards/${DOUBLED}.dgb`, Array.from(new TextEncoder().encode(doubled))]]);
 
+  // The workspace's own source, and the default sources where the release has them
   let sources = await showSection(other, 'Sources');
-  await expect(sources.getByTestId('workspace-source')).toHaveCount(1);
+  await expect(sources.getByTestId('workspace-source')).toHaveCount(1 + defaultSourceCount());
   await sources.getByTestId('add-workspace-source').click();
   const dialog = other.getByRole('dialog', { name: 'Add a source' });
   await chooseSourcePlace(other, 'Folder on this device');
@@ -127,7 +128,9 @@ test("a folder of dagboards is added from Settings' Sources, and its dagboard is
   await openSourceRow(row);
   await expect(row.getByTestId('source-where')).toHaveText('Folder · read-write');
   await expect(row.getByTestId('source-access')).toHaveAttribute('aria-label', 'Read-write');
-  await expect(other.getByRole('navigation', { name: 'Settings sections' })).toContainText('1 source');
+  // The status counts every source but the workspace's own
+  const listed = 1 + defaultSourceCount();
+  await expect(other.getByRole('navigation', { name: 'Settings sections' })).toContainText(listed === 1 ? '1 source' : `${listed} sources`);
   await other.keyboard.press('Escape');
 
   // Its dagboard is listed, and opens in its source's bucket, from its title, as its tags' chips filter the list
@@ -168,7 +171,7 @@ test("a folder of dagboards is added from Settings' Sources, and its dagboard is
   await removing.getByTestId('remove-source-confirm').click();
   await expect(removing).toHaveCount(0);
   sources = other.getByTestId('settings-section');
-  await expect(sources.getByTestId('workspace-source')).toHaveCount(1);
+  await expect(sources.getByTestId('workspace-source')).toHaveCount(1 + defaultSourceCount());
   await other.keyboard.press('Escape');
   await other.goto('/dagboards');
   await expect(other.locator('.dashboard-card', { hasText: TITLE })).toHaveCount(0);

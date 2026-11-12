@@ -29,18 +29,19 @@ export interface WorkerPoolOptions {
   packages?: readonly PackageFile[];
   /**
    * The packages of the brick libraries that each worker gets with Start before `packages`, such as
-   * the default sources' libraries' from their archives, which the runtime imports in place of its
-   * own packages of them. Each worker's Start waits for them. Where they reject, as no archive gives
-   * them, the workers get `packages` alone. Default: none.
+   * the default sources' libraries' at the commits the workspace reads them at, which the runtime
+   * imports in place of its own packages of them. Each worker's Start waits for them, and a function
+   * gives the ones a new worker gets then, which may change (WorkerPool.restart). Where they reject,
+   * the workers get `packages` alone. Default: none.
    */
-  libraries?: Promise<readonly PackageFile[]>;
+  libraries?: Promise<readonly PackageFile[]> | (() => Promise<readonly PackageFile[]>);
   /**
    * The R brick libraries that each worker attaches with Start, such as the default sources' R
-   * libraries from their archives, in place of the runtime's own of the same names. Each worker's
-   * Start waits for them. Where they reject, as no archive gives them, the workers get none.
+   * libraries, in place of the runtime's own of the same names. Each worker's Start waits for them,
+   * and a function gives the ones a new worker gets then. Where they reject, the workers get none.
    * Default: none.
    */
-  rLibraries?: Promise<readonly RLibrary[]>;
+  rLibraries?: Promise<readonly RLibrary[]> | (() => Promise<readonly RLibrary[]>);
   /**
    * Fetches ahead the packages a library declares, the runtime's library by its name or those
    * given (@microquant/pyodide-host/environment). Default: none, so nothing is fetched ahead.

@@ -13,7 +13,7 @@
 // named as the host's own pages. With --previous, the release keeps the earlier environment
 // releases' folders beside its own, lazy and out of the budgets, and names each release's folder,
 // for webR's assets too, which are part of the same release. With the default sources, the release
-// holds their archives, and the wheels and libraries' files of the libraries they hold are lazy.
+// holds nothing of them, and the wheels and libraries' files of the libraries they hold are lazy.
 // The real build is test/pyodide/release.test.ts's.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -24,7 +24,7 @@ import { brotliDecompressSync } from 'node:zlib';
 import { readBundle } from '@microquant/monoserver/bundles';
 import { SCHEMA_VERSION } from '@microquant/monoserver/store';
 import { HOST_PACKAGE } from '@microquant/pyodide-host';
-import { LIBRARY_RELEASE, releasedLibraries } from '@microquant/pyodide-host/library';
+import { releasedLibraries } from '@microquant/pyodide-host/library';
 import { parseRelease } from '@microquant/release';
 import { SAMPLES } from '@microquant/samples';
 import { libraryBricks } from '@microquant/samples/bricks';
@@ -40,7 +40,7 @@ import {
   sourceMapsUpload, WEBR_RELEASES_FILE, type ReleaseBuildOptions,
 } from '../build/release.ts';
 import { appConfig } from '../vite.config.ts';
-import { defaultSourcesLibraries, readDefaultSources, treeLibraries } from '../vite/default-sources.ts';
+import { defaultSourcesLibraries } from '../vite/default-sources.ts';
 import { webManifest } from '../vite/web-manifest.ts';
 
 const BUILD = '0.1.0+0123456789ab';
@@ -64,19 +64,14 @@ const LOCK = {
   },
 };
 // The libraries' files, which describe the library bricks the samples name, as the app's build
-// checks, and every library a default source holds, at the libraries' version, as a build with
-// APP_DEFAULT_SOURCES=on copies them into the default sources' archives
+// checks, and every library a default source holds, at the libraries' version
 const LIBRARIES: Record<string, { name: string; version: string; bricks: { path: string; info: object }[] }> = {};
 const libraryOf = (name: string) => (LIBRARIES[name] ??= { name, version: releasedLibraries()[0]!.version, bricks: [] });
 for (const brick of SAMPLES.flatMap((sample) => libraryBricks(readDagboard(sample)))) {
   const [, name, path] = /^_root\.lib\/([^/]+)\/(.+)$/.exec(brick)!;
   libraryOf(name!).bricks.push({ path: path!, info: {} });
 }
-for (const entry of readDefaultSources().sources) {
-  if ('tree' in entry) {
-    treeLibraries(LIBRARY_RELEASE.root, entry.tree).libraries.forEach(libraryOf);
-  }
-}
+defaultSourcesLibraries().forEach(libraryOf);
 const LIBRARY_FILES = ['libraries/index.json', ...Object.keys(LIBRARIES).map((name) => `libraries/${name}.json`)];
 // A wheel, with the METADATA that licenses.txt reads, and `files` in place of its own
 const wheel = (name: string, files: Record<string, Uint8Array> = {}) =>
@@ -205,12 +200,11 @@ describe('the release build', () => {
     }
   });
 
-  it("with the default sources, holds their archives, which aren't installed, and leaves their libraries' wheels and files lazy", async () => {
+  it("with the default sources, holds nothing of them, and leaves their libraries' wheels and files lazy", async () => {
     const built = await release({ defaultSources: true });
     const p = built.pyodidePath;
     const files = new Map(built.release.files.map((file) => [file.path, file]));
-    const archives = [...files.keys()].filter((path) => path.startsWith(readDefaultSources().archives.url));
-    expect(archives.map((path) => path.replace(/-[0-9a-f]{12}\.zip$/, ''))).toEqual(readDefaultSources().sources.map(({ name }) => `default-sources/${name}`));
+    expect([...files.keys()].filter((path) => path.startsWith('default-sources/'))).toEqual([]);
     const held = defaultSourcesLibraries();
     expect(held).toEqual(expect.arrayContaining(['brickutils', 'examples']));
     const archived = [
@@ -218,7 +212,7 @@ describe('the release build', () => {
       ...held.map((name) => `${p}libraries/${name}.json`),
     ].sort();
     expect([...files.values()].filter((file) => !file.install).map((file) => file.path).sort()).toEqual([
-      ...archives, ...archived, `${p}${LOCK.packages.scipy.file_name}`, `${p}${LOCK.packages.statsmodels.file_name}`,
+      ...archived, `${p}${LOCK.packages.scipy.file_name}`, `${p}${LOCK.packages.statsmodels.file_name}`,
     ].sort());
     expect([...files.values()].filter((file) => file.lazy).map((file) => file.path).sort()).toEqual([
       ...archived, `${p}${LOCK.packages.scipy.file_name}`, `${p}${LOCK.packages.statsmodels.file_name}`,

@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "A workspace's renv.json, workspace format 4",
+  "description": "What the workspace's R library needs of the managed environment it runs on. The library's DESCRIPTION stays, for R's own tools, and its Depends and Imports agree with this file. Every key but format is optional, and an app keeps the keys it doesn't know when it rewrites the file.",
+  "type": "object",
+  "required": ["format"],
+  "properties": {
+    "format": {
+      "description": "The version of the workspace's layout, 4. An app that reads an older format refuses a newer one.",
+      "const": 4
+    },
+    "release": {
+      "description": "The oldest release of the managed environment that the library's bricks run on, such as py-2026.10: one release covers both the Python and the R runtimes.",
+      "type": "string",
+      "pattern": "^py-\\d{4}\\.(0[1-9]|1[0-2])(\\.[1-9]\\d{0,5})?$"
+    },
+    "r": {
+      "description": "The oldest R the bricks run on, such as >=4.4.",
+      "type": "string",
+      "pattern": "^>=\\d+\\.\\d+(\\.\\d+)?$"
+    },
+    "packages": {
+      "description": "The R packages that the bricks load, beyond R's base packages, each with the oldest version they need, such as >=3.5-8, or * for any.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9.]*[A-Za-z0-9]$" },
+      "additionalProperties": { "type": "string", "pattern": "^(\\*|>=[0-9][0-9.-]*)$" }
+    }
+  }
+}

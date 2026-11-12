@@ -27,6 +27,7 @@ Code that literals hand to exec, eval or compile, even through base64 or zlib, i
 too, with its findings on the call's line.
 
 With --environment, the command checks a brick library, as CI does: a folder with its pyproject.toml,
+or a format-4 workspace, with its pyenv.json and its package in logicbricks/python/<library>/,
 whose code, but its tests and the modules its browser-exclude lists, may import only the standard
 library, the environment's base and the allow-listed packages it declares, by --lock's imports. It
 fails for a declared package off the allow-list, and exits with 1 when an import isn't one of those.
@@ -59,6 +60,7 @@ import tomllib
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+from bridge_core import workspace
 from bridge_core.analysis import module
 from bridge_core.scan.checks import MAX_NESTED, Code
 from bridge_core.scan.decoding import (
@@ -282,7 +284,7 @@ def command_parser() -> argparse.ArgumentParser:
     parser.add_argument("--lock", help="a Pyodide lock, pyodide-lock.json, whose packages' imports the code may import")
     parser.add_argument(
         "--environment",
-        help="the assets' environment.json: checks the library in the one folder given, with its pyproject.toml, against its base and declared packages, by --lock's imports",
+        help="the assets' environment.json: checks the library in the one folder given, with its pyproject.toml or, in format 4, its pyenv.json, against its base and declared packages, by --lock's imports",
     )
     return parser
 
@@ -306,7 +308,7 @@ def read_inputs(args: argparse.Namespace) -> tuple[dict[str, bytes], list[str] |
             files, modules, why = library_inputs(args, files, lock)
     except OSError as err:
         sys.exit(f"bridge_core.scan: can't read {err.filename}: {err.strerror}")
-    except (ValueError, tomllib.TOMLDecodeError) as err:
+    except (ValueError, tomllib.TOMLDecodeError, workspace.NewerFormatError) as err:
         sys.exit(f"bridge_core.scan: {err}")
     return files, modules, why
 
@@ -314,11 +316,21 @@ def read_inputs(args: argparse.Namespace) -> tuple[dict[str, bytes], list[str] |
 def library_inputs(args: argparse.Namespace, files: dict[str, bytes], lock: Mapping[str, Any]) -> tuple[dict[str, bytes], list[str], str]:
     """What --environment scans of the library: its files, but for its tests and those its
     pyproject.toml leaves out of the browser, the modules its environment's base and declared
-    packages give, by the lock's imports, and UNDECLARED as the reason an import of another gives."""
+    packages give, by the lock's imports, and UNDECLARED as the reason an import of another gives.
+    In a format-4 workspace, its files are its package's, logicbricks/python/<library>/, by their
+    paths from logicbricks/python, as format 3's are from its folder, and pyenv.json declares its
+    packages and browserExclude."""
     with open(args.environment, "rb") as f:
         environment = json.load(f)
-    with open(os.path.join(args.paths[0], "pyproject.toml"), encoding="utf-8") as f:
-        declared, excluded = library_settings(f.read())
-    modules, why = environment_modules(lock, environment, declared), UNDECLARED
+    folder = args.paths[0]
+    if workspace.is_format4(folder):
+        library = workspace.python_library(folder)
+        declared, excluded = list(library.packages), library.browser_exclude
+        files = {f"{library.package}/{path}": data for path, data in read_files([library.folder]).items()}
+        modules = environment_modules(lock, environment, declared, f"{workspace.PYENV_FILE}'s packages")
+    else:
+        with open(os.path.join(folder, "pyproject.toml"), encoding="utf-8") as f:
+            declared, excluded = library_settings(f.read())
+        modules = environment_modules(lock, environment, declared)
     files = {path: data for path, data in files.items() if not is_test(path) and not browser_excluded(path, excluded)}
-    return files, modules, why
+    return files, modules, UNDECLARED

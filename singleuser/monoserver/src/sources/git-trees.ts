@@ -3,7 +3,7 @@
 // the SHA-1s git would name them by, with the trees above them, as a local commit needs.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import { FILE_MODE, gitOrder, SUBMODULE_MODE, TREE_MODE, treeSha, type GitTreeEntry } from './git-format.ts';
+import { FILE_MODE, gitOrder, LINK_MODE, SUBMODULE_MODE, TREE_MODE, treeSha, type GitTreeEntry } from './git-format.ts';
 import type { GitStore } from './git-store.ts';
 
 /**
@@ -80,12 +80,15 @@ export async function fileEntries(workspace: GitStore, sha: string, prefix = '',
   return paths;
 }
 
-/** The blobs a tree kept in the workspace reaches, by path. */
+/**
+ * The files' blobs a tree kept in the workspace reaches, by path: not its symbolic links, whose
+ * blobs hold the paths they point to, which a source never reads as its files.
+ */
 export async function blobsOf(workspace: GitStore, sha: string, prefix = '', paths = new Map<string, string>()): Promise<Map<string, string>> {
   for (const { mode, name, sha: entry } of (await workspace.tree(sha)) ?? []) {
     if (mode === TREE_MODE) {
       await blobsOf(workspace, entry, `${prefix}${name}/`, paths);
-    } else if (mode !== SUBMODULE_MODE) {
+    } else if (mode !== SUBMODULE_MODE && mode !== LINK_MODE) {
       paths.set(`${prefix}${name}`, entry);
     }
   }

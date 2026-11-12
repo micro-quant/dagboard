@@ -12,9 +12,10 @@
 // repo at a commit, is checked for updates. A source's Dagboards lists its dagboards, each to open in
 // it, or to Use, a copy in the workspace. A source the user added can be removed, which leaves its
 // files as they are, once Remove has named the dagboards that use it. The app's own libraries are
-// read-only, at their release, and can't be removed. So are its default sources, where the app
-// has them, which list after the sources the user added, at the release the app pins, each with the
-// sample dagboards it holds to open or Use. Add source, Check for updates and Use take the
+// read-only, at their release, and can't be removed. Where the app has default sources instead,
+// they list after the sources the user added, read-only, each with the sample dagboards it holds to
+// open or Use: a new workspace starts with them, and the user may remove them, which a button below
+// the list adds back, at the release the app names. Add source, Check for updates and Use take the
 // dialog's place until they close.
 // Its rows, their parts and their actions are in settings/, beside it.
 import { Box, Group, ScrollArea, Text } from '@mantine/core';
@@ -30,7 +31,8 @@ import { BuiltInRow } from './settings/BuiltInRow.tsx';
 import { ListFailure, useRetryFocus } from './settings/ListFailure.tsx';
 import { useKeptFailure } from '../hooks/useKeptFailure.ts';
 import { SourceRow } from './settings/SourceRow.tsx';
-import { useWorkspaceSources } from './workspace-sources.ts';
+import { useSourceChange } from './settings/useSourceChange.ts';
+import { useSourceChanges, useWorkspaceSources } from './workspace-sources.ts';
 
 /** How many sources the user added, for Sources' line in the dialog's list, or undefined before they're listed. */
 export function useAddedSources(): number | undefined {
@@ -100,7 +102,33 @@ export function TrustedSources() {
             ))}
           </Box>
         </ScrollArea.Autosize>
+        {(data?.missingDefaults?.length ?? 0) > 0 && <AddDefaultsBack />}
       </Box>
     </SettingsGroup>
+  );
+}
+
+/** Add the default libraries back, under the list, while the workspace lacks one, with why it failed. */
+function AddDefaultsBack() {
+  const { sources, refresh } = useSourceChanges();
+  const { failed, busy, change } = useSourceChange(refresh);
+  if (sources?.addDefaults === undefined) {
+    return null;
+  }
+  return (
+    <Group justify="flex-end" gap="xs" mt="xs" wrap="wrap">
+      {failed && (
+        <Text size="xs" c="red" role="alert" data-testid="add-defaults-failed">
+          {failed}
+        </Text>
+      )}
+      <CardButton
+        disabled={busy}
+        onClick={() => void change(() => sources.addDefaults!())}
+        data-testid="add-default-sources"
+      >
+        {t('Add the default libraries back')}
+      </CardButton>
+    </Group>
   );
 }

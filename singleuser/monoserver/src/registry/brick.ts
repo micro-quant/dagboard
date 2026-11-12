@@ -21,6 +21,18 @@ export interface LibraryBrick {
   version?: string;
 }
 
+/** Bricks of the app's libraries whose list changes, as the default sources' do as the workspace moves them: bricks() gives them now. */
+export interface LiveLibraryBricks {
+  bricks(): readonly LibraryBrick[];
+}
+
+/** The bricks of the app's libraries: a list, or one that changes. */
+export type LibraryBricks = readonly LibraryBrick[] | LiveLibraryBricks;
+
+/** The bricks `library` has now. */
+export const libraryBricksOf = (library: LibraryBricks | undefined): readonly LibraryBrick[] =>
+  library === undefined ? [] : Array.isArray(library) ? library : (library as LiveLibraryBricks).bricks();
+
 /** The data files a brick reads, from its source's store. */
 export interface DataFiles {
   dataPaths(): Promise<string[]>;

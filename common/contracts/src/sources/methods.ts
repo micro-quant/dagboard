@@ -16,9 +16,14 @@ export const SOURCES_PREVIEW = `${SERVICE}/Preview`;
 export const SOURCES_UPDATE = `${SERVICE}/Update`;
 /**
  * RemoveSourceRequest → {}: the app forgets the source, and leaves its files as they are. A built-in
- * source is refused, with BUILT_IN_SOURCE.
+ * source is refused, with BUILT_IN_SOURCE. A default source may be removed, and added back.
  */
 export const SOURCES_REMOVE = `${SERVICE}/Remove`;
+/**
+ * {} → ListSourcesResponse: adds back the app's default sources that the workspace doesn't have, as
+ * List's missingDefaults names them, each at the release the app names, and answers the list.
+ */
+export const SOURCES_ADD_DEFAULTS = `${SERVICE}/AddDefaults`;
 /** SourceUsageRequest → SourceUsage: the workspace's dagboards that removing a source would break, and its own, which leave with it. */
 export const SOURCES_USAGE = `${SERVICE}/Usage`;
 /** CopyDagboardRequest → CopyDagboardResponse: copies or moves a dagboard to another source, pinning its git source's bricks it uses. */

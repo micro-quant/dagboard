@@ -5,7 +5,7 @@
 // - `tree`: this commit's libraries and samples, in userlibs/, which the library's own script,
 //   userlibs/release/release.py, builds;
 // - `release`: the published releases of the libraries' repos that the app's default-sources.json
-//   pins, each by its tag and the SHA-256 of its source archive, source.zip, the repo's libraries
+//   names, each by its tag and the SHA-256 of its source archive, source.zip, the repo's libraries
 //   and samples in the repo's own layout. fetchDefaultSources() (npm run fetch:libraries) fetches
 //   each archive from the release's public download URL, checks it against the pin and keeps it
 //   in a cache at the repo's root, by its SHA-256, so npm ci keeps it and a build fetches it once.
@@ -95,14 +95,14 @@ export const readPins = (file = DEFAULT_SOURCES_FILE): DefaultSourceEntry[] => p
 /**
  * The release that `file`'s pins give, whose archives are kept in `cache` and unpacked into a
  * folder of `unpacked` named by the pins, so pins that move unpack afresh. Reads no archive.
- * Throws when an entry is built from the tree rather than pinned to a release.
+ * Throws when an entry names no SHA-256 of its release's archive, which npm run pin sets.
  */
 export function pinnedRelease(file = DEFAULT_SOURCES_FILE, { cache = DEFAULT_SOURCES_CACHE, unpacked = LIBRARIES_CACHE } = {}): ReleaseSource {
   const archives = readPins(file).map((entry): PinnedArchive => {
-    if ('tree' in entry) {
-      throw new Error(`The default source ${entry.name} is built from the tree, not pinned to a release: pin one with npm run pin -- ${entry.name} <tag>`);
-    }
     const { name, repo, ref, sha256 } = entry;
+    if (sha256 === undefined) {
+      throw new Error(`The default source ${name} names no SHA-256 of its release's ${SOURCE_ARCHIVE}: pin it with npm run pin -- ${name} ${ref}`);
+    }
     return { name, repo, ref, sha256 };
   });
   const key = createHash('sha256').update(archives.map(({ name, sha256 }) => `${name} ${sha256}\n`).join('')).digest('hex').slice(0, 16);
@@ -180,21 +180,21 @@ export interface FetchDefaultSourcesOptions extends FetchOptions {
 }
 
 /**
- * Fetches the source archive of each default source of `file` that pins a published release,
- * from the release's public download URL, and keeps it in `cache`, by its SHA-256, once it's
- * checked against the pin. It makes no request for an entry built from the tree, or for an
+ * Fetches the source archive of each default source of `file` that names its release's archive's
+ * SHA-256, from the release's public download URL, and keeps it in `cache`, by its SHA-256, once
+ * it's checked against the pin. It makes no request for an entry that names none, or for an
  * archive already kept with the pinned bytes. Rejects when an archive can't be fetched or isn't
  * the one pinned.
  */
 export async function fetchDefaultSources({ file = DEFAULT_SOURCES_FILE, cache = DEFAULT_SOURCES_CACHE, ...options }: FetchDefaultSourcesOptions = {}): Promise<void> {
-  for (const entry of readPins(file)) {
-    if ('tree' in entry) continue;
-    const path = cachedArchive(entry, cache);
-    if (existsSync(path) && sha256Of(readFileSync(path)) === entry.sha256) continue;
+  for (const { sha256, ...entry } of readPins(file)) {
+    if (sha256 === undefined) continue;
+    const path = cachedArchive({ sha256 }, cache);
+    if (existsSync(path) && sha256Of(readFileSync(path)) === sha256) continue;
     const bytes = await downloadArchive(entry, options);
     const digest = sha256Of(bytes);
-    if (digest !== entry.sha256) {
-      throw new Error(`The ${SOURCE_ARCHIVE} of ${entry.repo}'s release ${entry.ref}, the default source ${entry.name}, isn't the one ${basename(file)} pins: its SHA-256 is ${digest}, not ${entry.sha256}`);
+    if (digest !== sha256) {
+      throw new Error(`The ${SOURCE_ARCHIVE} of ${entry.repo}'s release ${entry.ref}, the default source ${entry.name}, isn't the one ${basename(file)} pins: its SHA-256 is ${digest}, not ${sha256}`);
     }
     keepArchive(bytes, path);
   }

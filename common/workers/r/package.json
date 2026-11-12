@@ -10,7 +10,8 @@
     "./library-files": "./src/library-files.ts",
     "./node": "./src/node.ts",
     "./packages": "./src/packages.ts",
-    "./read-library": "./src/read-library.ts"
+    "./read-library": "./src/read-library.ts",
+    "./workspace": "./src/workspace.ts"
   },
   "scripts": {
     "fetch": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/fetch.ts",

@@ -7,7 +7,7 @@
 
 import type { GitHost, WorkspaceSources } from '@microquant/api-core';
 import {
-  SOURCES_ADD, SOURCES_APPLY_ENVIRONMENT, SOURCES_APPLY_LIBRARY_UPDATE, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT, SOURCES_CHECK_LIBRARY_UPDATE, SOURCES_ENVIRONMENT, SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD, SOURCES_GIT_VERSIONS, SOURCES_LIBRARY_NOTE, SOURCES_LIST,
+  SOURCES_ADD, SOURCES_ADD_DEFAULTS, SOURCES_APPLY_ENVIRONMENT, SOURCES_APPLY_LIBRARY_UPDATE, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT, SOURCES_CHECK_LIBRARY_UPDATE, SOURCES_ENVIRONMENT, SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD, SOURCES_GIT_VERSIONS, SOURCES_LIBRARY_NOTE, SOURCES_LIST,
   SOURCES_NEEDED_LIBRARIES, SOURCES_PINNED_COMMIT, SOURCES_PREVIEW, SOURCES_PUBLISH_GIT_BRANCH, SOURCES_REMOVE, SOURCES_REVIEW_GIT_VERSION, SOURCES_REVIEW_UPDATE, SOURCES_TRUST_GIT_VERSION,
   SOURCES_UPDATE, SOURCES_USAGE, type CommitGitBrickResponse, type CopyDagboardResponse, type GitVersionReview, type GitVersions, type GitVersionsRequest,
   type LibraryNote, type LibraryNoteRequest, type LibraryUpdateCheck, type LibraryUpdateResult, type ListSourcesRequest, type NeededLibraries, type ListSourcesResponse, type PinnedCommit, type PublishGitBranchResponse, type SourcePreview,
@@ -29,6 +29,7 @@ export function windowWorkspaceSources(
   return {
     list: () => gateway.call<ListSourcesResponse>(SOURCES_LIST, {} satisfies ListSourcesRequest),
     add: (request) => gateway.call<Source>(SOURCES_ADD, request),
+    addDefaults: () => gateway.call<ListSourcesResponse>(SOURCES_ADD_DEFAULTS, {}),
     preview: (request) => gateway.call<SourcePreview>(SOURCES_PREVIEW, request),
     update: (request) => gateway.call<Source>(SOURCES_UPDATE, request),
     remove: async (namespace, { removePinned } = {}) => {

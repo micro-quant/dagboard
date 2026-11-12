@@ -26,26 +26,18 @@ const source = (overrides: Partial<Source> = {}): Source => ({
 });
 
 describe("a source's row", () => {
-  it('has actions for the sources the user added, and none for the browser or a default source', () => {
+  it('has actions for the sources the user added and the default sources, and none for the browser', () => {
     expect(isAdded(source())).toBe(true);
     expect(isAdded(source({ kind: 'folder' }))).toBe(true);
     expect(isAdded(source({ kind: 'cloud' }))).toBe(true);
+    expect(isAdded(source({ kind: 'git', default: true }))).toBe(true);
     expect(isAdded(source({ kind: 'browser' }))).toBe(false);
-    expect(isAdded(source({ kind: 'default' }))).toBe(false);
   });
 
-  it("shows a commit's short form, a default source's ref as it is, and no version where it has none", () => {
+  it("shows a commit's short form, and no version where it has none", () => {
     expect(
       versionAt(source({ status: { writable: false, version: COMMIT } }))
     ).toBe('commit 0123456');
-    expect(
-      versionAt(
-        source({
-          kind: 'default',
-          status: { writable: false, version: 'v1.2.0' },
-        })
-      )
-    ).toBe('v1.2.0');
     expect(
       versionAt(source({ status: { writable: false, version: 'v1.2.0' } }))
     ).toBeUndefined();

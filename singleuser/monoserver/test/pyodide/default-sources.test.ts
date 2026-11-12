@@ -1,62 +1,66 @@
-// A default source's sample on Pyodide, as the app runs it with default sources: the samples'
-// folder as an archive of the libraries' layout, with its libraries' files as the assets' build
-// writes them, which the monoserver reads at its pin, and a Python sample of it, opened in its
-// source, whose library bricks, listed from the archive, compute from the archive's package,
-// with its widgets' default values, with no node failing, and with the assets' wheel of the
-// library never loaded.
+// The default sources on Pyodide, as the app runs them: brickutils' and the samples' repos, at
+// the release tag default-sources.json names, on a fake GitHub that serves the libraries' frozen
+// copy in this tree laid out as their repos are, which a new workspace starts with. Every brick of
+// both Python libraries is described by the assets' files of them, which the assets' build wrote
+// from the same copy, so the ids and metadata are the release's; and a Python sample, opened in its
+// source, computes from the commit's packages, with its widgets' default values, with no node
+// failing, and with the assets' wheel of the library never loaded.
 
-import { createHash } from 'node:crypto';
+import 'fake-indexeddb/auto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { create } from '@bufbuild/protobuf';
 import { join } from 'node:path';
 import { IDBFactory } from 'fake-indexeddb';
 import type { JsonObject } from '@bufbuild/protobuf';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
-import type { DefaultSourcePin, ListSourcesResponse } from '@microquant/contracts/sources';
+import type { ListSourcesResponse } from '@microquant/contracts/sources';
 import { ComputeTmpFnRequestSchema } from '@microquant/contracts/shared/faasd';
-import { releasedLibraries, releasedSamples, rLibraryFolder } from '@microquant/pyodide-host/library';
+import { readPins, releasedLibraries, releasedSamples, rLibraryFolder } from '@microquant/pyodide-host/library';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { zip } from '../../src/bundles/files.ts';
 import { ASSETS, pyodideMonoserver, type PyodideMonoserver } from '../../src/node/pyodide-monoserver.ts';
 import { ObjectStore } from '../../src/store/index.ts';
+import { commitOf, fakeGitHub } from '../sources/fake-github.ts';
 
-// The default library's samples, and the folder of its Python library examples
+// The default library's samples, and the folders of its Python libraries
 const SAMPLES = releasedSamples();
-const EXAMPLES = releasedLibraries().find(({ name }) => name === 'examples')!.source;
+const folderOf = (name: string) => releasedLibraries().find((library) => library.name === name)!.source;
 // A sample whose bricks need no network: its prices are a random walk of the symbol and the day
 const SAMPLE = 'Prices and indicators';
 
 // The files under a folder, by their paths from it, under `to`, without tools' files
 function filesOf(folder: string, to: string): [string, Uint8Array][] {
-  return readdirSync(folder).sort().filter((name) => !name.startsWith('.') && name !== '__pycache__').flatMap((name) => {
+  return readdirSync(folder).sort().filter((name) => !name.startsWith('.') && name !== '__pycache__' && !name.endsWith('.egg-info')).flatMap((name) => {
     const path = join(folder, name);
-    return statSync(path).isDirectory() ? filesOf(path, `${to}/${name}`) : [[`${to}/${name}`, readFileSync(path)] as [string, Uint8Array]];
+    const at = to === '' ? name : `${to}/${name}`;
+    return statSync(path).isDirectory() ? filesOf(path, at) : [[at, readFileSync(path)] as [string, Uint8Array]];
   });
 }
 
-// The samples' dagboards, the examples library's pyproject.toml and package and the R library
-// rexamples' folder, at their paths in the libraries' folders, and the libraries' files, from the
-// assets, which the test builds first
-const ARCHIVE = zip(new Map([
-  ...readdirSync(join(SAMPLES, 'dagboards')).map((name) => [`dagboards/${name}`, readFileSync(join(SAMPLES, 'dagboards', name))] as const),
-  ['examples/py/pyproject.toml', readFileSync(join(EXAMPLES, 'pyproject.toml'))],
-  ...filesOf(join(EXAMPLES, 'examples'), 'examples/py/examples'),
-  ...filesOf(rLibraryFolder('rexamples'), 'examples/r'),
-  ...['examples', 'rexamples'].map((name) => [`.dagboard/libraries/${name}.json`, readFileSync(`${ASSETS}libraries/${name}.json`)] as const),
-]));
-const PIN: DefaultSourcePin = {
-  name: 'examples', title: 'Samples', repo: 'github.com/micro-quant/samples', ref: 'library/v1.0.0', sha256: createHash('sha256').update(ARCHIVE).digest('hex'),
-  url: 'https://app.example/default-sources/examples.zip', libraries: ['examples', 'rexamples'],
-};
+// The default sources as default-sources.json names them, and their repos at those tags
+const PINS = readPins().map(({ name, title, repo, ref, libraries }) => ({ name, title, repo, ref, libraries }));
+const tagOf = (name: string) => PINS.find((pin) => pin.name === name)!.ref;
+const BRICKUTILS = commitOf('brickutils');
+const SAMPLES_COMMIT = commitOf('samples');
+const github = fakeGitHub({
+  'micro-quant/brickutils': { commits: { [BRICKUTILS]: { files: new Map(filesOf(folderOf('brickutils'), '')) } }, tags: { [tagOf('brickutils')]: BRICKUTILS } },
+  'micro-quant/samples': {
+    commits: {
+      [SAMPLES_COMMIT]: {
+        files: new Map([
+          ...filesOf(folderOf('examples'), 'py'), ...filesOf(rLibraryFolder('rexamples'), 'r'), ...filesOf(join(SAMPLES, 'dagboards'), 'dagboards'),
+        ]),
+      },
+    },
+    tags: { [tagOf('examples')]: SAMPLES_COMMIT },
+  },
+});
 
 let monoserver: PyodideMonoserver;
 let store: ObjectStore;
 
 beforeAll(async () => {
   store = new ObjectStore({ indexedDB: new IDBFactory(), persist: async () => true });
-  monoserver = await pyodideMonoserver({
-    store, defaultSources: [PIN], defaultSourcesFetch: async (url) => (url === PIN.url ? new Response(ARCHIVE as Uint8Array<ArrayBuffer>) : new Response(null, { status: 404 })),
-  });
+  monoserver = await pyodideMonoserver({ store, defaultSources: PINS, git: github.git });
 });
 
 afterAll(() => {
@@ -64,8 +68,21 @@ afterAll(() => {
   store?.close();
 });
 
-describe("a default source's sample on Pyodide", () => {
-  it("lists in its source, opens there, and computes with no node failing, from the archive's package rather than the assets' wheel", async () => {
+describe('the default sources on Pyodide', () => {
+  it("list every brick of their libraries, with the metadata the assets' files give, and no source says it can't describe one", async () => {
+    const { sources } = (await monoserver.client.unary('singleuser.Sources/List', {})) as ListSourcesResponse;
+    expect(sources.filter((source) => source.default === true).map(({ namespace, status }) => [namespace, status.version, status.error]))
+      .toEqual([['brickutils', BRICKUTILS, undefined], ['examples', SAMPLES_COMMIT, undefined]]);
+    const { items } = (await monoserver.client.unary('mq.faasd.FunctionService/ListFunctions', { query: '.*', queryIsRegex: true })) as { items: object };
+    const ids = Object.keys(items);
+    for (const name of ['brickutils', 'examples']) {
+      const described = (JSON.parse(readFileSync(`${ASSETS}libraries/${name}.json`, 'utf8')) as { bricks: { path: string }[] }).bricks.map(({ path }) => `${name}/${path}`);
+      expect(ids.filter((id) => id.startsWith(`${name}/`)).sort(), name).toEqual(described.sort());
+    }
+    expect(ids.some((id) => id.startsWith('rexamples/'))).toBe(true);
+  }, 180_000);
+
+  it("list in their source, open there, and compute with no node failing, from the commit's package rather than the assets' wheel", async () => {
     const { sources } = (await monoserver.client.unary('singleuser.Sources/List', {})) as ListSourcesResponse;
     expect(sources.find(({ namespace }) => namespace === 'examples')?.samples?.map(({ id }) => id)).toContain(SAMPLE);
     const { object } = (await monoserver.client.unary('mq.object_store.SimpleObjectStore/GetObject', {

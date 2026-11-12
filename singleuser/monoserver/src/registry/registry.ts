@@ -29,14 +29,26 @@ import { messageOf } from '../errors.ts';
 import type { RuntimeHosts } from '../hosts/host.ts';
 import type { ObjectStore, SaveRequest } from '../store/object-store.ts';
 import { PRIVATE_BUCKET } from '../store/service.ts';
-import type { Brick, LibraryBrick, MetadataExtractor, SourceBricks } from './brick.ts';
+import { libraryBricksOf, type Brick, type LibraryBrick, type LibraryBricks, type MetadataExtractor, type SourceBricks } from './brick.ts';
 import { brickId, browserId, checkBrickName, temporaryName } from './brick-id.ts';
 import { FUNCTION_INFO, functionInfo, functionInfoObject, storedInfo, withoutFixtures } from './function-info.ts';
 import type { BrickImports } from './imports.ts';
 
-export type { Brick, DataFiles, LibraryBrick, MetadataExtractor, SourceBricks } from './brick.ts';
+export { libraryBricksOf } from './brick.ts';
+export type { Brick, DataFiles, LibraryBrick, LibraryBricks, LiveLibraryBricks, MetadataExtractor, SourceBricks } from './brick.ts';
 export { brickId, type BrickId } from './brick-id.ts';
 export { FUNCTION_INFO } from './function-info.ts';
+
+// The library bricks by their stored ids
+type LibraryMap = Map<string, { name: string; package: string; path: string; info: FunctionInfo }>;
+
+// The library bricks as read from a list: by id, each library's runtime and version, and the list
+interface LibraryState {
+  from: readonly LibraryBrick[];
+  library: LibraryMap;
+  runtimes: Map<string, RuntimeEnvironmentId>;
+  versions: Map<string, string>;
+}
 
 /** The org and bucket of library bricks' ids: `_root.lib/<library>/<module.path>`. */
 export const LIBRARY = LIBRARY_PREFIX;
@@ -45,8 +57,8 @@ export interface FunctionRegistryOptions {
   /** Where temporary bricks are kept. */
   store: ObjectStore;
   extractor: MetadataExtractor;
-  /** The library bricks. Default: none. */
-  library?: readonly LibraryBrick[];
+  /** The library bricks, or a list of them that changes, which the registry reads again as it does. Default: none. */
+  library?: LibraryBricks;
   /** The sources the user added, whose bricks are `<namespace>/<module.path>`. Default: none. */
   sources?: SourceBricks;
   /**
@@ -66,10 +78,10 @@ export class FunctionRegistry {
   private readonly store: ObjectStore;
   private readonly extractor: MetadataExtractor;
   private readonly sources?: SourceBricks;
-  private readonly library = new Map<string, { name: string; package: string; path: string; info: FunctionInfo }>();
-  // Each library's runtime, which all its bricks run in, and its version
-  private readonly runtimes = new Map<string, RuntimeEnvironmentId>();
-  private readonly versions = new Map<string, string>();
+  private readonly librarySource?: LibraryBricks;
+  // The library bricks as last read, by id, each library's runtime, which all its bricks run in, and
+  // its version, and the list they were read from
+  private read?: LibraryState;
   // The libraries whose bricks the app names `<library>/<module.path>`
   private readonly shortLibraries: ReadonlySet<string>;
   // A library brick's ids, `_root.lib/<library>/<module.path>` and `<library>/<module.path>`, for
@@ -86,25 +98,53 @@ export class FunctionRegistry {
     this.missingBrickHint = options.missingBrickHint;
     this.shortLibraries = new Set(options.shortLibraries);
     this.appForms = libraryBrickForms(this.shortLibraries);
-    for (const brick of options.library ?? []) {
+    this.librarySource = options.library;
+    this.libraryState();
+  }
+
+  // The library bricks as the list has them now, read again once it's another list. Throws on a
+  // brick with no runtime, one there twice, or a library whose bricks run in two runtimes
+  private libraryState(): LibraryState {
+    const from = libraryBricksOf(this.librarySource);
+    if (this.read?.from === from) {
+      return this.read;
+    }
+    const library: LibraryMap = new Map();
+    const runtimes = new Map<string, RuntimeEnvironmentId>();
+    const versions = new Map<string, string>();
+    for (const brick of from) {
       const id = storedLibraryBrickId(brick);
       const runtime = brick.info.metadata?.runtimeEnvId;
       if (runtime === undefined) {
         throw new Error(`library brick ${id} has no runtime id`);
       }
-      if (this.library.has(id)) {
+      if (library.has(id)) {
         throw new Error(`library brick ${id} is there twice`);
       }
-      const libraryRuntime = this.runtimes.get(brick.library) ?? runtime;
+      const libraryRuntime = runtimes.get(brick.library) ?? runtime;
       if (!equals(RuntimeEnvironmentIdSchema, libraryRuntime, runtime)) {
         throw new Error(`library brick ${id} has another runtime than the rest of ${brick.library}`);
       }
-      this.runtimes.set(brick.library, libraryRuntime);
+      runtimes.set(brick.library, libraryRuntime);
       if (brick.version !== undefined) {
-        this.versions.set(brick.library, brick.version);
+        versions.set(brick.library, brick.version);
       }
-      this.library.set(id, { name: `${brick.library}.${brick.path}`, package: brick.package, path: brick.path, info: brick.info });
+      library.set(id, { name: `${brick.library}.${brick.path}`, package: brick.package, path: brick.path, info: brick.info });
     }
+    this.read = { from, library, runtimes, versions };
+    return this.read;
+  }
+
+  private get library(): LibraryMap {
+    return this.libraryState().library;
+  }
+
+  private get runtimes(): Map<string, RuntimeEnvironmentId> {
+    return this.libraryState().runtimes;
+  }
+
+  private get versions(): Map<string, string> {
+    return this.libraryState().versions;
   }
 
   /** The app's libraries, by name, with their versions where their files give them. */

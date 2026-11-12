@@ -1,53 +1,74 @@
-// The library code the app runs with its default sources (default.ts): the bricks it lists and the
-// packages and R libraries its workers get, read from the sources' archives.
+// The library code the app runs with its default sources (default.ts): the bricks the registry lists,
+// and the packages and R libraries every worker gets with Start. It follows the workspace's default
+// sources, which the user may remove, add back or move to another release, so it changes while the
+// app runs: the registry reads the bricks again (LiveLibraryBricks), and each pool has new workers
+// take the new packages (WorkerPool.restart).
 
-import type { RuntimeEnvironmentId } from '@microquant/contracts/shared/runtime';
-import type { DefaultSourcePin } from '@microquant/contracts/sources';
-import type { Fetch } from '../../registry/library.ts';
-import type { LibraryBrick } from '../../registry/registry.ts';
-import { DefaultSources, type DefaultLibraryCode } from './default-sources.ts';
+import type { PackageFile, RLibrary } from '@microquant/contracts/runtime-worker';
+import type { LibraryBrick, LiveLibraryBricks } from '../../registry/registry.ts';
 
-/** How the app reads its default sources' libraries: `fetch` reads each archive. */
-export interface DefaultSourcesCodeOptions {
-  fetch: Fetch;
-  runtime: RuntimeEnvironmentId;
-  languages?: Record<string, RuntimeEnvironmentId>;
-  /** Says why a source's archive can't give its libraries. Default: nothing. */
-  onError?: (source: DefaultSourcePin, err: unknown) => void;
+/** The default sources' libraries as the app runs them: their bricks, the Python ones' packages, which every Python worker imports, and the R ones, which every R worker attaches. */
+export interface DefaultLibraryCode {
+  bricks: LibraryBrick[];
+  packages: PackageFile[];
+  rLibraries: RLibrary[];
 }
 
 /**
- * The library code the app runs with default sources: the bricks it lists, `assets`', the
- * runtime's, with the bricks of each library a default source holds read from that source's
- * archive instead, the packages of the Python ones, which every Python worker gets with Start,
- * and the R ones, which every R worker gets with Start (DefaultSources.libraryCode), each archive
- * read with `fetch` once, while the assets' are read. The libraries of a source whose archive the
- * app can't read, or which lacks one's file or code, have neither bricks nor code, and `onError`
- * says why. A library no default source holds keeps the assets' bricks.
+ * The app's library code: the bricks of the libraries no default source holds, `assets`', the
+ * runtime's, and the code of the default sources the workspace has now, which set() replaces.
+ * Until the first set() or settle(), a worker's packages wait, so the first worker gets them.
  */
-export async function defaultSourcesCode(
-  assets: readonly LibraryBrick[] | Promise<readonly LibraryBrick[]>, pins: readonly DefaultSourcePin[],
-  { fetch, runtime, languages = {}, onError = () => {} }: DefaultSourcesCodeOptions,
-): Promise<DefaultLibraryCode> {
-  const defaults = new DefaultSources({ pins, fetch });
-  try {
-    const own = Promise.all(pins.map((pin) => defaults.libraryCode(pin.name, runtime, languages).catch((err: unknown): DefaultLibraryCode => {
-      onError(pin, err);
-      return { bricks: [], packages: [], rLibraries: [] };
-    })));
-    const [listed, read] = await Promise.all([assets, own]);
-    const held = new Set(defaults.libraries());
-    return {
-      bricks: [...listed.filter(({ library }) => !held.has(library)), ...read.flatMap(({ bricks }) => bricks)],
-      packages: read.flatMap(({ packages }) => packages),
-      rLibraries: read.flatMap(({ rLibraries }) => rLibraries),
-    };
-  } finally {
-    defaults.close();
+export class LibraryCode implements LiveLibraryBricks {
+  private readonly assets: readonly LibraryBrick[];
+  private current: DefaultLibraryCode = { bricks: [], packages: [], rLibraries: [] };
+  private listed: readonly LibraryBrick[];
+  private readonly listeners = new Set<() => void>();
+  private settled!: () => void;
+  /** Settles once the workspace's default sources were first read, or couldn't be. */
+  readonly ready: Promise<void>;
+
+  /** @param assets the bricks of the libraries no default source holds */
+  constructor(assets: readonly LibraryBrick[] = []) {
+    this.assets = assets;
+    this.listed = assets;
+    this.ready = new Promise((resolve) => {
+      this.settled = resolve;
+    });
+  }
+
+  bricks(): readonly LibraryBrick[] {
+    return this.listed;
+  }
+
+  /** The default sources' Python packages, once they were first read. */
+  async packages(): Promise<readonly PackageFile[]> {
+    await this.ready;
+    return this.current.packages;
+  }
+
+  /** The default sources' R libraries, once they were first read. */
+  async rLibraries(): Promise<readonly RLibrary[]> {
+    await this.ready;
+    return this.current.rLibraries;
+  }
+
+  /** The default sources' code now, which replaces what it had, and is the first read's. */
+  set(code: DefaultLibraryCode): void {
+    this.current = code;
+    this.listed = [...this.assets, ...code.bricks];
+    this.settled();
+    this.listeners.forEach((listener) => listener());
+  }
+
+  /** Says the first read is over, without code, as when no default source could be read. */
+  settle(): void {
+    this.settled();
+  }
+
+  /** Calls `listener` after each set(). Returns the unsubscribe. */
+  onChange(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
   }
 }
-
-/** The library bricks the app lists with default sources, as defaultSourcesCode gives them. */
-export const defaultSourcesLibrary = async (
-  assets: readonly LibraryBrick[] | Promise<readonly LibraryBrick[]>, pins: readonly DefaultSourcePin[], options: DefaultSourcesCodeOptions,
-): Promise<LibraryBrick[]> => (await defaultSourcesCode(assets, pins, options)).bricks;

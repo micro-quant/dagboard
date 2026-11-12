@@ -46,10 +46,10 @@ export function SourceFacts({
           {privateText()}
         </Text>
       )}
-      {source.kind === 'default' && (
+      {source.default && (
         <Text size="xs" c="dimmed" data-testid="source-default">
           {t(
-            "One of the app's default sources, at the release the app pins: the app's releases update it, and it can't be removed."
+            "One of the app's default libraries, which a new workspace starts with. Check for updates takes a newer release, and if you remove it, Add the default libraries back puts it back."
           )}
         </Text>
       )}

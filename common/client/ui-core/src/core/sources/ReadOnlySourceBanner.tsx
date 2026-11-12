@@ -49,7 +49,7 @@ function fileText({ path, state }: CopiedFile): string {
 
 /** Why the app may not write to a source, as the banner's message selects it. */
 function whyReadOnly(source: Source): string {
-  return source.kind === 'default'
+  return source.default === true
     ? 'default'
     : source.kind === 'git'
     ? 'repo'

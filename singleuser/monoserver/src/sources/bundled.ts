@@ -20,7 +20,7 @@ import { WorkspaceBundles } from '../bundles/workspace.ts';
 import { sameBytes } from '../bytes.ts';
 import { BrickExecutor } from '../hosts/executor.ts';
 import type { RuntimeHosts } from '../hosts/host.ts';
-import { FunctionRegistry, type LibraryBrick } from '../registry/registry.ts';
+import { FunctionRegistry, libraryBricksOf, type LibraryBricks } from '../registry/registry.ts';
 import { toGatewayJson } from '../protojson.ts';
 import { RuntimeCatalogue } from '../runtimes.ts';
 import { ObjectStore } from '../store/object-store.ts';
@@ -36,7 +36,7 @@ export interface BundledSourceOptions {
    */
   hosts: (packages?: readonly PackageFile[]) => { hosts: RuntimeHosts; close(): void };
   /** The app's libraries' bricks, which a source's dagboards may use. Default: none. */
-  library?: readonly LibraryBrick[];
+  library?: LibraryBricks;
   /** The runtime catalogue. Default: Pyodide's Python. */
   runtimes?: RuntimeCatalogue;
 }
@@ -154,7 +154,7 @@ export function requiresOf(files: Map<string, Uint8Array>): SourceConnection['re
 const text = (bytes: Uint8Array | undefined): string | undefined => (bytes === undefined ? undefined : new TextDecoder().decode(bytes));
 
 /** The names of the app's libraries, whose bricks a source's dagboards name `<library>/<module.path>` in its files. */
-export const appLibraries = ({ library = [] }: BundledSourceOptions): string[] => [...new Set(library.map(({ library: name }) => name))];
+export const appLibraries = ({ library }: BundledSourceOptions): string[] => [...new Set(libraryBricksOf(library).map(({ library: name }) => name))];
 
 /**
  * The dagboards of `after` whose function nodes it puts out of sync with the bundle's own bricks

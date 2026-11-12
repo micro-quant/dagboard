@@ -30,7 +30,7 @@
 // every Python pool of an app with default sources gives each worker their libraries' packages, which
 // the worker imports in place of its assets' wheels of them, and every R pool their R libraries,
 // which the worker attaches in place of its assets' copies of them. A worker's Start waits for
-// them, which the default sources' archives give.
+// them, which the default sources give, and restart() has new workers take them again once they change.
 //
 // Outside RuntimeHost, since only Python has an analyser, the pool also reads code to import with
 // the worker's AnalyzeCode and ReadCode, a project's zip with its AnalyzeProject,
@@ -108,6 +108,22 @@ export class WorkerPool implements RuntimeHost {
     this.assets = assets;
     const reason = new RpcError(Code.CANCELLED, 'the runtime moved to other assets');
     this.slots.filter((slot) => !slot.busy && slot.assets !== assets).forEach((slot) => this.stop(slot, reason));
+  }
+
+  /**
+   * Has new workers start with the libraries the pool's `libraries` and `rLibraries` give now, as
+   * after a default source moved to another commit, and terminates the workers that started with
+   * others: the idle ones now, and each busy one once its call ends.
+   */
+  restart(): void {
+    const reason = new RpcError(Code.CANCELLED, "the runtime's libraries changed");
+    for (const slot of [...this.slots]) {
+      if (slot.busy) {
+        slot.retired = true;
+      } else {
+        this.stop(slot, reason);
+      }
+    }
   }
 
   /**
@@ -398,6 +414,10 @@ export class WorkerPool implements RuntimeHost {
     }
     if (slot.stopped === undefined && slot.assets !== this.assets) {
       this.stop(slot, new RpcError(Code.CANCELLED, 'the runtime moved to other assets'));
+      return;
+    }
+    if (slot.stopped === undefined && slot.retired === true) {
+      this.stop(slot, new RpcError(Code.CANCELLED, "the runtime's libraries changed"));
       return;
     }
     if (slot.stopped === undefined) {

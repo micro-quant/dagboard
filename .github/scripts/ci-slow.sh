@@ -3,7 +3,7 @@
 #   plan    prints, for $GITHUB_OUTPUT, whether this run tests anything (run), the commit it
 #           compares with (base), the browsers of the app's tests (browsers, a JSON array), whether
 #           it runs the app's tests tagged @daily (daily), the app's jobs (matrix, a browser and
-#           shard each, for the job's strategy, and with Chromium, the default sources' run's
+#           shard each, for the job's strategy, and with Chromium, the built-in libraries' run's
 #           shards) and ci-areas.sh's areas. On the hourly schedule, it
 #           compares with the last green run, so a suite that failed runs again until it passes, and
 #           it tests nothing when aimain hasn't moved since the last run that tested something. The
@@ -13,7 +13,7 @@
 #   report  opens an issue labelled ci:slow-failure for each job of this run that failed, or
 #           comments on the one already open for that job, naming the failing tests, the run and the
 #           commits since the last green run, and closes the issue of each job that passed. A
-#           browser's shards, and the default sources' run's, count as one job, which failed when
+#           browser's shards, and the built-in libraries' run's, count as one job, which failed when
 #           one of them did, so its issue doesn't change with the shards.
 # A run tested something when its gate job, ci-slow, ran, and is green when that job passed.
 # Inputs (env): GH_TOKEN, GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SERVER_URL,
@@ -35,14 +35,14 @@ shards_of() {  # browser
   esac
 }
 
-# The default sources' run: the specs that open the default libraries' samples and bricks, in
-# Chromium, on a release built with APP_DEFAULT_SOURCES=on, whose cases a release built without the
-# switch skips or runs on the built-in libraries. It runs wherever Chromium's tests do, as jobs of
-# its own, so that a failure names it, and always without the tests tagged @daily. Their tests take
-# about 25 minutes in Chromium, most of them samples.e2e.ts's, so two shards keep each job near
-# the others.
-DEFAULT_SOURCES_SPECS='e2e/default-sources.e2e.ts e2e/samples.e2e.ts e2e/r-samples.e2e.ts e2e/library-note.e2e.ts'
-DEFAULT_SOURCES_SHARDS=2
+# The built-in libraries' run: the specs that open the default libraries' samples and bricks, in
+# Chromium, on a release built with APP_DEFAULT_SOURCES=off, which has no default sources and runs
+# their cases on the built-in libraries, while every other run tests the release with them. It
+# runs wherever Chromium's tests do, as jobs of its own, so that a failure names it, and always
+# without the tests tagged @daily. Their tests take about 25 minutes in Chromium, most of them
+# samples.e2e.ts's, so two shards keep each job near the others.
+BUILT_IN_SPECS='e2e/default-sources.e2e.ts e2e/samples.e2e.ts e2e/r-samples.e2e.ts e2e/library-note.e2e.ts'
+BUILT_IN_SHARDS=2
 
 repo() { echo "repos/$GITHUB_REPOSITORY"; }
 
@@ -89,8 +89,8 @@ plan() {
   done
   case " $browsers " in
     *" chromium "*)
-      matrix=$(jq -c --arg specs "$DEFAULT_SOURCES_SPECS" --argjson shards "$DEFAULT_SOURCES_SHARDS" \
-        '. + [range(1; $shards + 1) | {browser: "chromium", sources: "on", specs: $specs, shard: tostring, shards: ($shards | tostring)}]' <<< "$matrix")
+      matrix=$(jq -c --arg specs "$BUILT_IN_SPECS" --argjson shards "$BUILT_IN_SHARDS" \
+        '. + [range(1; $shards + 1) | {browser: "chromium", sources: "off", specs: $specs, shard: tostring, shards: ($shards | tostring)}]' <<< "$matrix")
       ;;
   esac
   echo "matrix={\"include\":$matrix}"

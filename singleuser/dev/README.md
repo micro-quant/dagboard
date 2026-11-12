@@ -28,6 +28,10 @@ npm run su -- release --dry-run  # print the steps instead
 
 A server runs until Ctrl-C, which stops every server the mode started. A step that fails stops the rest, and `npm run su` exits with its code.
 
+The app's builds and its dev server read their settings from the environment, as [the app's README](../client/app/README.md#samples) says.
+A new workspace starts with the default sources, brickutils and the samples, which the browser reads from their git repos; while a repo is private, it asks for a token for its host, and the app runs without its bricks until it has one.
+`APP_DEFAULT_SOURCES=off npm run su -- [mode]` gives the app its built-in libraries instead, from the Pyodide host's assets, and the browser tests of `test --e2e` run on a release built the same way.
+
 ## What runs first
 
 - **Node:** `npm run su` checks first that it's 22.13 or later, and stops with what to do when it isn't (`src/node-check.mjs`, in plain JavaScript, since an older Node stops at `--experimental-strip-types` before it reads `main.ts`).

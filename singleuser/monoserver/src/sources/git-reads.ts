@@ -6,7 +6,7 @@
 
 import type { JsonObject } from '@bufbuild/protobuf';
 import { base64Encode } from '@bufbuild/protobuf/wire';
-import type { HostedRepo, SourceRead } from '@microquant/contracts/bundles';
+import { SOURCE_LIMIT_BYTES, SOURCE_LIMIT_FILES, type HostedRepo, type SourceRead } from '@microquant/contracts/bundles';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { isCommit, publishedNamespace } from '@microquant/contracts/sources';
 import { compare, zip } from '../bundles/files.ts';
@@ -93,7 +93,8 @@ export async function keptFiles(
 // Reads what the app reads of the tree's commit, from the blobs kept here where it can and the
 // host otherwise, checks each against its SHA-1, and keeps the commit, its trees and those blobs
 async function keepListing(workspace: GitStore, namespace: string, tree: GitTree, repo: string): Promise<{ files: Map<string, Uint8Array>; skipped: string[] }> {
-  const byPath = new Map(tree.files.map((file) => [file.path, file]));
+  // Its symbolic links read as missing, as the workspace's kept commit leaves them out (blobsOf)
+  const byPath = new Map(tree.files.filter(({ link }) => link !== true).map((file) => [file.path, file]));
   const { files, skipped } = await readSourceFiles({
     name: `${repo} at ${tree.ref}`,
     list: async () => tree.files,
@@ -137,6 +138,141 @@ async function keepListing(workspace: GitStore, namespace: string, tree: GitTree
  * OTHER_FILE_LIMIT are left out.
  */
 export async function otherFiles(tree: Pick<GitTree, 'files' | 'read'>, pick: PickFiles): Promise<Map<string, Uint8Array>> {
-  const found = await Promise.all(pick(tree.files.map(({ path }) => path)).map(async (path) => [path, await tree.read(path, OTHER_FILE_LIMIT)] as const));
+  const found = await Promise.all(pick(tree.files.flatMap(({ path, link }) => (link === true ? [] : [path]))).map(async (path) => [path, await tree.read(path, OTHER_FILE_LIMIT)] as const));
   return new Map(found.filter((entry): entry is readonly [string, Uint8Array] => entry[1] !== undefined && entry[1].length <= OTHER_FILE_LIMIT));
+}
+
+/**
+ * Picks the paths of a commit's files to read and keep, of `paths`, all its files' paths: it may
+ * first read a few, with `read`, such as a library's pyproject.toml, to tell which folders hold what.
+ */
+export type PickRead = (paths: readonly string[], read: (path: string) => Promise<Uint8Array | undefined>) => Promise<string[]>;
+
+/** The commit read, and the files picked, by path. */
+export interface PickedRead {
+  /** The ref asked for, or the default branch's name, and the commit it resolved to. */
+  ref: string;
+  commit: string;
+  files: Map<string, Uint8Array>;
+}
+
+/**
+ * The files of a repo's commit at `ref` that `pick` picks, from the workspace where it keeps them
+ * from an earlier read with a pick, and else from its host, checked against the SHA-1s the listing
+ * gives them, and kept, with the commit and its trees, and the paths picked, so that the next read
+ * of that commit needs no host (GitObjects.fetchPicked). Rejects as readTree() does,
+ * RESOURCE_EXHAUSTED for more files or bytes than the app reads from a source, and UNAVAILABLE when
+ * the host answers other files than its listing names.
+ */
+export async function fetchPicked(
+  workspace: GitStore, git: GitHostsOptions, repo: HostedRepo, ref: string, pick: PickRead, token?: string,
+): Promise<PickedRead> {
+  if (isCommit(ref)) {
+    const kept = await keptPicked(workspace, ref);
+    if (kept !== undefined) {
+      return { ref, commit: ref, files: kept };
+    }
+  }
+  const name = `${repo.host}/${repo.path}`;
+  const tree = await readTree(repo, ref, git, token);
+  const kept = await keptPicked(workspace, tree.commit);
+  if (kept !== undefined) {
+    return { ref: tree.ref, commit: tree.commit, files: kept };
+  }
+  const byPath = new Map(tree.files.filter(({ link }) => link !== true).map((file) => [file.path, file]));
+  const read = async (path: string): Promise<Uint8Array | undefined> => {
+    const file = byPath.get(path);
+    if (file === undefined) {
+      return undefined;
+    }
+    return (file.sha === undefined ? undefined : await workspace.blob(file.sha)) ?? (await tree.read(path, SOURCE_LIMIT_BYTES));
+  };
+  const read1 = new Map<string, Promise<Uint8Array | undefined>>();
+  const once = (path: string) => {
+    let bytes = read1.get(path);
+    if (bytes === undefined) {
+      bytes = read(path);
+      read1.set(path, bytes);
+    }
+    return bytes;
+  };
+  const picked = [...new Set(await pick([...byPath.keys()], once))].filter((path) => byPath.has(path)).sort(compare);
+  if (picked.length > SOURCE_LIMIT_FILES) {
+    throw new RpcError(Code.RESOURCE_EXHAUSTED, `${name} at ${tree.ref} has ${picked.length} files the app would read, more than the ${SOURCE_LIMIT_FILES} it reads from a source`);
+  }
+  const size = picked.reduce((sum, path) => sum + (byPath.get(path)!.size ?? 0), 0);
+  if (size > SOURCE_LIMIT_BYTES) {
+    throw new RpcError(Code.RESOURCE_EXHAUSTED, `${name} at ${tree.ref} has more than the ${SOURCE_LIMIT_BYTES / 1024 / 1024} MB the app reads from a source`);
+  }
+  const files = new Map<string, Uint8Array>();
+  let next = 0;
+  const reader = async () => {
+    while (next < picked.length) {
+      const path = picked[next++]!;
+      const bytes = await once(path);
+      if (bytes === undefined) {
+        throw new RpcError(Code.RESOURCE_EXHAUSTED, `${name}'s ${path} at ${tree.ref} is larger than the app reads from a source`);
+      }
+      files.set(path, bytes);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(PICKED_READERS, picked.length) }, reader));
+  const blobs = new Map<string, Uint8Array>();
+  const shas = new Map<string, string>();
+  for (const path of picked) {
+    const bytes = files.get(path)!;
+    const sha = await blobSha(bytes);
+    const listed = byPath.get(path)?.sha;
+    if (listed !== undefined && listed !== sha) {
+      throw new RpcError(Code.UNAVAILABLE, `${name} answered a file for ${path} at ${tree.commit} that isn't the one its tree lists`);
+    }
+    blobs.set(sha, bytes);
+    shas.set(path, sha);
+  }
+  const { root, objects } = await treesOf(name, tree, shas);
+  const was = await workspace.object(GIT_TYPE, `${COMMIT}${tree.commit}`);
+  const save: SaveRequest[] = [
+    ...[...blobs].map(([sha, bytes]) => ({ type: BLOB_TYPE, id: sha, object: { '@type': BLOB_TYPE, value: base64Encode(bytes) } })),
+    ...[...objects].map(([sha, entries]) => ({ type: GIT_TYPE, id: `${TREE}${sha}`, object: { '@type': GIT_TYPE, entries: entries.map((e) => ({ ...e })) } })),
+    {
+      type: GIT_TYPE, id: `${COMMIT}${tree.commit}`,
+      object: {
+        '@type': GIT_TYPE, repo: publishedNamespace(repo), tree: root, read: workspace.now().toISOString(),
+        skipped: Array.isArray(was?.skipped) ? was.skipped : [], [PICKED]: picked,
+      } satisfies JsonObject,
+    },
+  ];
+  // All at once, so a collect() never finds the commit without its objects
+  await workspace.store.write({ save });
+  return { ref: tree.ref, commit: tree.commit, files };
+}
+
+// How many files a picked read reads at once
+const PICKED_READERS = 8;
+
+// The field of a kept commit that lists the paths a picked read kept
+const PICKED = 'picked';
+
+/**
+ * The files a picked read kept of a commit, by path, or undefined when the workspace doesn't keep
+ * the commit from such a read, or lacks a blob of it.
+ */
+export async function keptPicked(workspace: GitStore, sha: string): Promise<Map<string, Uint8Array> | undefined> {
+  const object = await workspace.object(GIT_TYPE, `${COMMIT}${sha}`);
+  const picked = object?.[PICKED];
+  const commit = Array.isArray(picked) ? await workspace.commit(sha) : undefined;
+  if (commit === undefined || commit.packed === true) {
+    return undefined;
+  }
+  const paths = await blobsOf(workspace, commit.tree);
+  const files = new Map<string, Uint8Array>();
+  for (const path of (picked as unknown[]).filter((value): value is string => typeof value === 'string')) {
+    const blob = paths.get(path);
+    const bytes = blob === undefined ? undefined : await workspace.blob(blob);
+    if (bytes === undefined) {
+      return undefined;
+    }
+    files.set(path, bytes);
+  }
+  return files;
 }

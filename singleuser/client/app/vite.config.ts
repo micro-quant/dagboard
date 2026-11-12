@@ -33,9 +33,9 @@
 // lazy sign-in module whose code may hold Firebase's. APP_GITHUB_CLIENT_ID, APP_GITHUB_APP and
 // APP_GITLAB_CLIENT_ID name the git hosts' one-click sign-ins (vite/git-sign-in.ts), and with
 // them the build has their sign-in page, git-sign-in.html, the drives' page under a second name.
-// APP_DEFAULT_SOURCES=on gives every workspace the default sources that default-sources.json
-// pins, whose archives the build makes from the libraries' folders, into default-sources/
-// (vite/default-sources.ts); unset, the app's libraries are its built-in sources.
+// A new workspace starts with the default sources that default-sources.json lists, git sources at
+// the release tags it names, which the browser reads from their hosts (vite/default-sources.ts);
+// APP_DEFAULT_SOURCES=off leaves them out, and the app's libraries are then its built-in sources.
 import { readFileSync } from 'node:fs';
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import type { PinnedFiles } from '@microquant/pyodide-host/relay';
@@ -45,7 +45,7 @@ import { accountSettings, accountSignInPage, type AccountSettings } from './vite
 import { ALIASES } from './vite/aliases.ts';
 import { artifactScan } from './vite/artifact-scan.ts';
 import { brandSplash } from './vite/brand-splash.ts';
-import { buildDefaultSources, defaultSamples, defaultSources, defaultSourcesOn, fetchDefaultSources } from './vite/default-sources.ts';
+import { defaultSamples, defaultSourcePins, defaultSourcesOn, fetchDefaultSources } from './vite/default-sources.ts';
 import { docs } from './vite/docs.ts';
 import { driveMode, driveSignInPage, type DriveMode } from './vite/drives.ts';
 import { entryChunks } from './vite/entry-chunks.ts';
@@ -125,7 +125,7 @@ interface AppOptions {
    * tests' release has one, their fake Sigstore's. Default: none, so Sigstore's public-good instance's.
    */
   trustedRoot?: TrustedRoot;
-  /** Whether every workspace has the default sources default-sources.json pins. Default: APP_DEFAULT_SOURCES's, or none. */
+  /** Whether a new workspace starts with the default sources default-sources.json lists. Default: APP_DEFAULT_SOURCES's, or yes. */
   defaultSources?: boolean;
   /**
    * The module that `#paid` takes, the paid side's (vite/paid.ts), or null for the free build's.
@@ -145,8 +145,6 @@ export function appConfig({
   const samplesSource = withDefaultSources ? defaultSamples() : undefined;
   // The workers' bundles add their packages to the app's licenses.txt, and webR's assets theirs
   const thirdParty = licenses({ assets: creditedAssets, ...(webr !== undefined && { webr }), ...(samplesSource && { samples: samplesSource.samples }) });
-  // Their archives hold the libraries' files of the Pyodide host's assets the build serves
-  const builtSources = withDefaultSources ? buildDefaultSources({ assets: assets ?? PYODIDE_ASSETS }) : undefined;
   return {
     // Where the app is served from: dagboard.ai/, the domain's root. The router's basepath,
     // the Service Worker's scope and the manifest follow it, so serving it from a folder, such as
@@ -177,7 +175,7 @@ export function appConfig({
       // In src/monoserver.worker.ts
       __PROVENANCE_TRUSTED_ROOT__: JSON.stringify(trustedRoot ?? null),
       // In src/default-sources.ts, for the monoserver's worker
-      __DEFAULT_SOURCES__: JSON.stringify(builtSources?.sources.map(({ define }) => define) ?? null),
+      __DEFAULT_SOURCES__: JSON.stringify(withDefaultSources ? defaultSourcePins() : null),
     },
     plugins: [
       headers(reports, release?.pyodideCdn, account),
@@ -195,7 +193,6 @@ export function appConfig({
       webrAssets(webr, { path: webrPath }),
       thirdParty.app,
       samples({ build: release?.build ?? version, assets: assets ?? PYODIDE_ASSETS, ...(samplesSource && { source: samplesSource }) }),
-      ...(builtSources ? [defaultSources(builtSources)] : []),
       widgetFrame(),
       pyodideFrame(),
       mcpApp(),
@@ -228,9 +225,8 @@ export function appConfig({
   };
 }
 
-// The releases default-sources.json pins are fetched first, whose archives the libraries and the
-// default sources come from: nothing is fetched for an entry built from the tree, or for an
-// archive already fetched
+// The releases default-sources.json pins are fetched first, whose archives the samples' picture may
+// come from: nothing is fetched for an entry that names no archive, or for an archive already fetched
 export default defineConfig(async () => {
   await fetchDefaultSources();
   return appConfig();

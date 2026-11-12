@@ -13,9 +13,9 @@ import type { CodeScanner } from '../code-review/index.ts';
 import type { FunctionExecutor } from '../engine/index.ts';
 import type { EnvironmentReleases } from '../environments/workspace.ts';
 import type { RuntimeHosts } from '../hosts/index.ts';
-import type { LibraryBrick } from '../registry/index.ts';
+import type { LibraryBricks } from '../registry/index.ts';
 import type { RuntimeCatalogue } from '../runtimes.ts';
-import type { SourceDriver } from '../sources/index.ts';
+import type { DefaultSourcesDescriptions, LibraryCode, SourceDriver } from '../sources/index.ts';
 import type { FolderDriverOptions, ObjectStore } from '../store/index.ts';
 
 export interface RouterOptions {
@@ -50,7 +50,7 @@ export interface RouterOptions {
    */
   folder?: FolderDriverOptions;
   /** The libraries' bricks, from the files the app's build writes (loadLibrary). Default: none. The worker entry reads them from the Pyodide host's assets (worker.ts). */
-  library?: LibraryBrick[];
+  library?: LibraryBricks;
   /** What the message of a library brick that isn't there ends with: how to get a newer library. Default: nothing. */
   missingBrickHint?: string;
   /** Makes the assistant's engine for each call that carries a key. Default: vendorEngines(), each vendor's API on the global fetch. */
@@ -78,12 +78,17 @@ export interface RouterOptions {
    */
   sourceDrivers?: readonly SourceDriver[];
   /**
-   * The app's default sources, as it pins them, which every workspace has, read from their
-   * archives with `defaultSourcesFetch`. Default: none, so the app's libraries are its built-in sources.
+   * The app's default sources, which a new workspace starts with, as git sources at the release tags
+   * they name, read through the `git` driver of `sourceDrivers`. Default: none, so the app's
+   * libraries are its built-in sources.
    */
   defaultSources?: readonly DefaultSourcePin[];
-  /** Reads the default sources' archives. Default: the global fetch. */
-  defaultSourcesFetch?: (url: string) => Promise<Response>;
+  /**
+   * The library code the workspace's router keeps up to date with its default sources, which
+   * `library` lists, and how it describes their bricks: the worker entry's. Default: none, so the
+   * default sources' libraries have no bricks.
+   */
+  defaultLibraries?: { code: LibraryCode; describe: DefaultSourcesDescriptions };
   /**
    * The runtime hosts of a new sandbox, which a bundle from outside opens in, or of a cloud
    * source someone else made, and how to close them, as the sandbox or source closes. The worker entry gives each sandbox a pool of Pyodide hosts

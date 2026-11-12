@@ -2602,8 +2602,7 @@
   "This repo isn't a dagboard workspace.": "Ce dépôt n’est pas un espace de travail de dagboards.",
   "This folder isn't a dagboard workspace.": "Ce dossier n’est pas un espace de travail de dagboards.",
   "A source holds a workspace already: a .dagboard/lock.json, a pyproject.toml with [tool.bricks], or dagboards in dagboards/. Convert plain Python code into a dagboard instead.": "Une source contient déjà un espace de travail : un .dagboard/lock.json, un pyproject.toml avec [tool.bricks], ou des dagboards dans dagboards/. Convertissez plutôt du code Python ordinaire en dagboard.",
-  "Default": "Par défaut",
-  "One of the app's default sources, at the release the app pins: the app's releases update it, and it can't be removed.": "Une des sources par défaut de l’app, à la version que l’app épingle : les versions de l’app la mettent à jour, et elle ne peut pas être supprimée.",
+  "One of the app's default libraries, which a new workspace starts with. Check for updates takes a newer release, and if you remove it, Add the default libraries back puts it back.": "Une des bibliothèques par défaut de l’app, avec lesquelles commence un nouvel espace de travail. Rechercher des mises à jour prend une version plus récente, et si vous la supprimez, Rajouter les bibliothèques par défaut la rajoute.",
   "“{value}” isn’t yes or no: turn the switch on or off.": "« {value} » n’est ni oui ni non : activez ou désactivez l’interrupteur.",
   "{name}: open {open}, high {high}, low {low}, close {close}": "{name} : ouverture {open}, plus haut {high}, plus bas {low}, clôture {close}",
   "No problems in the code.": "Aucun problème dans le code.",
@@ -2633,5 +2632,6 @@
   "Each was checked at {version}, its Logic Bricks and then its results, and now uses it.": "Chacun a été vérifié à {version}, ses Logic Bricks puis ses résultats, et l’utilise désormais.",
   "Each was checked at {version}, its Logic Bricks and then its results. Those that passed use it now; the others stay as they were until you choose.": "Chacun a été vérifié à {version}, ses Logic Bricks puis ses résultats. Ceux qui ont réussi l’utilisent désormais ; les autres restent tels quels jusqu’à votre choix.",
   "Didn't load": "Pas chargé",
-  "The bricks didn't load, so they aren't listed.": "Les bricks ne se sont pas chargés, ils ne sont donc pas listés."
+  "The bricks didn't load, so they aren't listed.": "Les bricks ne se sont pas chargés, ils ne sont donc pas listés.",
+  "Add the default libraries back": "Rajouter les bibliothèques par défaut"
 }

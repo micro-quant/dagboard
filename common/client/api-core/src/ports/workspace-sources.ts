@@ -25,6 +25,11 @@ export interface WorkspaceSources {
   list(): Promise<ListSourcesResponse>;
   add(request: AddSourceRequest): Promise<Source>;
   /**
+   * Adds back the app's default sources the workspace doesn't have, which list() names in
+   * `missingDefaults`, each at the release the app names, and answers the sources then.
+   */
+  addDefaults?(): Promise<ListSourcesResponse>;
+  /**
    * The source a request to add one names, as add() would add it, with where the environment it was
    * made in differs from the workspace's and the update the app proposes, adding nothing. Rejects as
    * add() does, but for those differences, and with NOT_A_WORKSPACE for a place that isn't a

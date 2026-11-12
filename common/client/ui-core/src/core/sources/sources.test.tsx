@@ -185,7 +185,7 @@ describe("a bucket's source", () => {
 
   it("is a default source's for each of its libraries, whose bricks are `<library>/<module.path>`, and gives the app's libraries", () => {
     const samples: Source = {
-      ...RATES, namespace: 'examples', kind: 'default', title: 'Samples', access: 'read-only', library: 'examples', libraries: ['examples', 'rexamples'],
+      ...RATES, namespace: 'examples', kind: 'git', default: true, title: 'Samples', access: 'read-only', library: 'examples', libraries: ['examples', 'rexamples'],
     };
     expect(sourceOfBucket('examples', [...SOURCES, samples])).toBe(samples);
     expect(sourceOfBucket('rexamples', [...SOURCES, samples])).toBe(samples);
@@ -313,11 +313,22 @@ type FakeSources = {
 function fakeSources(
   listed: Source[] = [WORKSPACE],
   kinds: ListSourcesResponse['kinds'] = ['folder'],
-  builtIn?: BuiltInSource[]
+  builtIn?: BuiltInSource[],
+  defaults: Source[] = []
 ): FakeSources {
   let sources = listed;
+  // The default sources the workspace lacks, which addDefaults adds back
+  const missing = () => defaults.filter((d) => !sources.some((s) => s.namespace === d.namespace));
+  const response = (): ListSourcesResponse => ({
+    sources, kinds, ...(builtIn && { builtIn }),
+    ...(missing().length > 0 && { missingDefaults: missing().map(({ namespace, title, libraries = [] }) => ({ name: namespace, title, repo: 'github.com/micro-quant/samples', ref: 'v1.4.11', libraries })) }),
+  });
   return {
-    list: vi.fn(async () => ({ sources, kinds, ...(builtIn && { builtIn }) })),
+    list: vi.fn(async () => response()),
+    addDefaults: vi.fn(async () => {
+      sources = [...sources, ...missing()];
+      return response();
+    }),
     add: vi.fn(async (request) => {
       const added: Source = {
         ...RATES,
@@ -1513,7 +1524,7 @@ describe("Settings' Trusted sources' dagboards", () => {
     expect(useOverlayStore.getState().activeOverlay).toBeNull();
   });
 
-  it("lists a default source after the others, at its release, with no Remove, and its samples to open or Use, trusted", async () => {
+  it("lists a default source after the others, at its commit, with Check for updates, Remove and its samples to open or Use, trusted", async () => {
     const sources = fakeSources([WORKSPACE, RATES, SAMPLES_SOURCE]);
     sources.copyDagboard.mockResolvedValue({ id: 'Roots', pinned: [], data: [] });
     await render(sources, undefined, listed());
@@ -1521,19 +1532,22 @@ describe("Settings' Trusted sources' dagboards", () => {
 
     expect(rows().map((r) => r.dataset.source)).toEqual(['workspace', 'rates', 'examples']);
     const line = row('examples').querySelector('[data-testid="source-line"]')?.textContent;
-    expect(line).toBe('Samples · Default · library/v1.4.3');
+    expect(line).toBe('Samples · Git repo · commit bbbbbbb');
     await openRow('examples');
     expect(row('examples').querySelector('[data-testid="source-default"]')?.textContent).toBe(
-      "One of the app's default sources, at the release the app pins: the app's releases update it, and it can't be removed."
+      "One of the app's default libraries, which a new workspace starts with. Check for updates takes a newer release, and if you remove it, Add the default libraries back puts it back."
     );
     expect(row('examples').querySelector('[data-testid="source-where"]')?.textContent).toBe(
-      'Default · https://github.com/micro-quant/samples at library/v1.4.3 · read-only'
+      'Git repo · https://github.com/micro-quant/samples at v1.4.11 · read-only'
     );
-    for (const action of ['source-remove', 'source-check-updates', 'source-untrusted']) {
-      expect(row('examples').querySelector(`[data-testid="${action}"]`), action).toBeNull();
+    expect(row('examples').querySelector('[data-testid="source-untrusted"]')).toBeNull();
+    for (const action of ['source-remove', 'source-check-updates']) {
+      expect(row('examples').querySelector(`[data-testid="${action}"]`), action).not.toBeNull();
     }
     // Its samples, from its index, rather than the dagboards the workspace lists
-    await click(row('examples').querySelector('[data-testid="source-dagboards-toggle"]'));
+    const toggle = row('examples').querySelector('[data-testid="source-dagboards-toggle"]');
+    expect(toggle?.textContent).toBe('Samples');
+    await click(toggle);
     expect(dagboards()).toEqual(['Roots', 'Means']);
     expect(row('examples').textContent).toContain('Square roots.');
 
@@ -1550,6 +1564,33 @@ describe("Settings' Trusted sources' dagboards", () => {
     }
     await click(document.querySelector('[data-dagboard="Roots"] [data-testid="source-dagboard-open"]'));
     expect(useOverlayStore.getState().activeOverlay).toBeNull();
+  });
+
+  it('offers to add the default libraries back once one is removed, which puts it back in the list', async () => {
+    // The workspace whose user removed the samples
+    const sources = fakeSources([WORKSPACE], ['git'], undefined, [SAMPLES_SOURCE]);
+    await render(sources, undefined, listed());
+    await openSources();
+    expect(rows().map((r) => r.dataset.source)).toEqual(['workspace']);
+    expect(byTestId('add-default-sources')?.textContent).toBe('Add the default libraries back');
+    await click(byTestId('add-default-sources'));
+    for (let i = 0; i < 20 && rows().length < 2; i++) {
+      await settle();
+    }
+    expect(sources.addDefaults).toHaveBeenCalledTimes(1);
+    expect(rows().map((r) => r.dataset.source)).toEqual(['workspace', 'examples']);
+    expect(byTestId('add-default-sources')).toBeNull();
+  });
+
+  it("asks for the host's token where a default source's repo is private, as any git source's", async () => {
+    const hidden: Source = {
+      ...SAMPLES_SOURCE, samples: [],
+      status: { writable: false, error: "github.com/micro-quant/samples isn't public, or isn't there: if it's private, give your github.com token to read it", askToken: { host: 'github.com', to: 'read' } },
+    };
+    await render(fakeSources([WORKSPACE, hidden]), undefined, listed());
+    await openSources();
+    await openRow('examples');
+    expect(row('examples').querySelector('[data-testid="source-error"]')?.textContent).toContain('give your github.com token to read it');
   });
 });
 
@@ -2819,16 +2860,19 @@ const FX: Source = {
   status: { writable: false, version: 'a'.repeat(40) },
 };
 
-/** One of the app's default sources, which holds the samples. */
+/** One of the app's default sources, which holds the samples: a git source a new workspace starts with. */
 const SAMPLES_SOURCE: Source = {
   namespace: 'examples',
-  kind: 'default',
+  kind: 'git',
   title: 'Samples',
   access: 'read-only',
   library: 'examples',
+  libraries: ['examples', 'rexamples'],
+  default: true,
   published: false,
-  location: 'https://github.com/micro-quant/samples at library/v1.4.3',
-  status: { writable: false, version: 'library/v1.4.3' },
+  location: 'https://github.com/micro-quant/samples at v1.4.11',
+  added: '2026-01-01T00:00:00Z',
+  status: { writable: false, version: 'b'.repeat(40) },
   samples: [{ id: 'Roots', line: 'Square roots.' }, { id: 'Means' }],
 };
 
