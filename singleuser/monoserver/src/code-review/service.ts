@@ -25,6 +25,12 @@ export interface CodeScanner {
 export interface CodeReviewServiceOptions {
   /** Scans the files: the pool of Pyodide hosts. Default: none, so Scan fails with UNAVAILABLE. */
   scanner?: CodeScanner;
+  /**
+   * The top-level modules of the app's Python libraries, such as `brickutils`, which a file may
+   * import as it may import the runtime's packages: the default sources' packages, which no lock of
+   * the runtime's holds. Default: none.
+   */
+  libraries?: () => readonly string[];
   /** Makes each review's engine. Default: vendorEngines() on the global fetch. */
   engines?: EngineFactory;
 }
@@ -34,10 +40,12 @@ type Route = (body: unknown, context: CallContext) => Promise<unknown>;
 export class CodeReviewService {
   private readonly scanner?: CodeScanner;
   private readonly engines: EngineFactory;
+  private readonly libraries: () => readonly string[];
 
-  constructor({ scanner, engines = vendorEngines() }: CodeReviewServiceOptions = {}) {
+  constructor({ scanner, engines = vendorEngines(), libraries = () => [] }: CodeReviewServiceOptions = {}) {
     this.scanner = scanner;
     this.engines = engines;
+    this.libraries = libraries;
   }
 
   /** The methods served, from a request and the call's context to its answer. */
@@ -49,12 +57,16 @@ export class CodeReviewService {
   }
 
   /**
-   * ScanFilesRequest → CodeScan: the Python files' findings from the scanner, and the widget files'
-   * from the widget SDK's scan, which needs no runtime, sorted by path. A request that isn't one is
-   * INVALID_ARGUMENT, and one with Python files when there's no scanner UNAVAILABLE.
+   * ScanFilesRequest → CodeScan: the Python files' findings from the scanner, with the app's
+   * libraries' modules beside the request's, and the widget files' from the widget SDK's scan,
+   * which needs no runtime, sorted by path. A request that isn't one is INVALID_ARGUMENT, and one
+   * with Python files when there's no scanner UNAVAILABLE.
    */
   async scan(body: unknown, { signal }: CallContext): Promise<CodeScan> {
-    const { files, modules } = scanRequestOf(body);
+    const request = scanRequestOf(body);
+    const { files } = request;
+    const known = [...new Set([...(request.modules ?? []), ...this.libraries()])];
+    const modules = request.modules === undefined && known.length === 0 ? undefined : known;
     const widgets = files.filter(({ path }) => isWidgetCode(path));
     const python = files.filter(({ path }) => !isWidgetCode(path));
     let scanned: CodeScan = { schemaVersion: CODE_SCAN_VERSION, files: [], hosts: [] };

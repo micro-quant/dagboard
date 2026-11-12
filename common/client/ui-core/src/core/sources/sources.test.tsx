@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The sources side by side: Settings' Sources, for a backend with
 // them, which lists the browser workspace and the sources added, with a clone's branch and files to commit, and a git
-// source's commit, and the app's built-in libraries, turns one read-only, allows a folder again and
+// source's commit, and no built-in source, turns one read-only, allows a folder again and
 // removes one, once Remove names the dagboards it would break, and the versions they keep or lose;
 // Add a source, whose
 // folder tab picks a folder, then adds it with its title, name and access, or read-only once the

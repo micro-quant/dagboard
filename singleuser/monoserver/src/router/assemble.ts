@@ -16,8 +16,8 @@ import { DagService } from '../engine/index.ts';
 import { WorkspaceEnvironment } from '../environments/workspace.ts';
 import { BrickExecutor } from '../hosts/index.ts';
 import { fromGatewayJson, toGatewayJson } from '../protojson.ts';
-import { FunctionRegistry, FunctionRegistryService } from '../registry/index.ts';
-import { RuntimeCatalogue } from '../runtimes.ts';
+import { FunctionRegistry, FunctionRegistryService, libraryBricksOf, type LibraryBricks } from '../registry/index.ts';
+import { RuntimeCatalogue, WEBR_R } from '../runtimes.ts';
 import { Sandboxes, type Sandbox } from '../sandboxes.ts';
 import {
   cloudSources, DefaultSources, driveSourceOf, folderSourceOf, folderSources, GitSources, forgetSyncedSource, keepSyncedChoice, LibraryUpdates, openSyncedSource, readRecords, Sources, SourcesService, syncedChoice,
@@ -236,10 +236,16 @@ export function assemble(
     operations: new OperationService(gateway, analyser, (files) => store.write({ data: files }), () => sources.refNamespaces()),
     // Each conversion works in a draft of this store, with these hosts, library and runtimes
     codeImport: new CodeImportService({ draft: () => createDraft(store, { ...options, runtimes, threads: undefined }), engines, analyser, gitHosts: git }),
-    codeReview: new CodeReviewService({ scanner, engines }),
+    // A file from outside may import the app's Python libraries, which no runtime's lock holds
+    codeReview: new CodeReviewService({ scanner, engines, libraries: () => pythonPackagesOf(library) }),
     sources: new SourcesService(sources, workspace, sandboxes ? libraryUpdates() : undefined),
     ...(sandboxes && { sandboxes: new Sandboxes((bundle) => openSandbox(bundle, { ...options, runtimes })) }),
     ...(workspace !== undefined && { ready: workspace.start() }),
   });
   return { router, bundles, sources };
+}
+
+// The packages of `library`'s Python bricks, those that run in no other language's runtime, by name
+function pythonPackagesOf(library: LibraryBricks | undefined): string[] {
+  return [...new Set(libraryBricksOf(library).filter(({ info }) => info.metadata?.runtimeEnvId?.name !== WEBR_R.id!.name).map(({ package: pkg }) => pkg))].sort();
 }
