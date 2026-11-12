@@ -15,6 +15,7 @@ import { workspace } from './packages.mjs';
 /**
  * @typedef {import('./packages.mjs').Package} Package
  * @typedef {{ location: string, code: number | null, output: string, seconds: number }} Result
+ * @typedef {{ file: string, args: string[], cwd: string }} Command
  */
 
 /**
@@ -60,7 +61,22 @@ export function packagesWith(root, script) {
  * @param {{ script: string, args: string[], jobs: number, done: (result: Result) => void }} options
  * @returns {Promise<Result[]>}
  */
-export async function runAll(root, packages, { script, args, jobs, done }) {
+export function runAll(root, packages, { script, args, jobs, done }) {
+  const npmArgs = ['run', '--silent', script, ...(args.length ? ['--', ...args] : [])];
+  return runEach(packages, {
+    command: (p) => ({ file: 'npm', args: npmArgs, cwd: join(root, p.location) }),
+    jobs,
+    done,
+  });
+}
+
+/**
+ * Runs a command for each package, jobs at a time, and calls done as each one finishes.
+ * @param {Package[]} packages
+ * @param {{ command: (p: Package) => Command, jobs: number, done: (result: Result) => void }} options
+ * @returns {Promise<Result[]>}
+ */
+export async function runEach(packages, { command, jobs, done }) {
   /** @type {Result[]} */
   const results = [];
   const queue = [...packages];
@@ -68,8 +84,8 @@ export async function runAll(root, packages, { script, args, jobs, done }) {
   const run = (p) =>
     new Promise((resolve) => {
       const started = performance.now();
-      const npmArgs = ['run', '--silent', script, ...(args.length ? ['--', ...args] : [])];
-      const child = spawn('npm', npmArgs, { cwd: join(root, p.location), env: process.env });
+      const { file, args, cwd } = command(p);
+      const child = spawn(file, args, { cwd, env: process.env });
       /** @type {Buffer[]} */
       const chunks = [];
       child.stdout.on('data', (chunk) => chunks.push(chunk));

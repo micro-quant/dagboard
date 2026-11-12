@@ -54,6 +54,9 @@ Give it `lint`, `test` and `typecheck` scripts (`eslint .`, `vitest run`, `node 
   Only the app's (`singleuser/client/app/package.json`) declares Firebase's packages.
 - **A repo's own rules:** a repo that keeps closed-source code next to `common/` and `singleuser/` adds its own boundary rules to `dependency-cruiser.mjs`'s, by importing it and extending its `forbidden` list, and runs its own manifest check beside this one.
   Its rules then stay its own, whatever these files become.
+- **Exhaustive switches** (`eslint.switches.mjs`, `npm run check:switches`): in every package, a `switch` over a union has a `case` for each member, or a `default` that takes the rest on purpose, so a member added to a union, such as a new oneof case in the contracts, shows each switch that must handle it.
+  The rule reads types, so it runs apart from the packages' lint and without ESLint's cache, which would miss a switch whose union changed in another file.
+  `check-switches.mjs` runs it in one ESLint process per package, several at a time, the packages with the most TypeScript files first.
 - **Languages**:
   - `npm run check:i18n` runs model's catalog check (`common/client/model/src/core/i18n/check-catalogs.ts`): every message the app's code passes to `t()` is valid ICU, and every catalog has each one, with the same placeholders.
   - The ESLint rule `i18n/no-literal-text` (`eslint-i18n.mjs`) fails on JSX text and user-facing props that aren't wrapped in `t()`, in the folders `EXTRACTED` lists. Each PR that extracts a folder's text adds it there.
