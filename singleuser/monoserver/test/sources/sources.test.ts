@@ -276,6 +276,14 @@ describe('the sources', () => {
     // The workspace's own packages, as the app's runtime has them
     const same = PYODIDE_PYTHON.dependencies.map(({ name, version }) => ({ name, version }));
     w.folders.place('Same', { library: 'same', locked: { release: 'py-2026.10', runtimes: python(same) } });
+    // Made on an earlier release that built the default libraries into its assets, which the app's runtimes hold no more
+    w.folders.place('Built', {
+      library: 'built', locked: {
+        release: 'py-2026.10',
+        runtimes: [...python([...same, { name: 'microquant-brickutils', version: '1.4.11' }, { name: 'microquant-examples', version: '1.4.11' }]),
+          { language: 'r', packages: [{ name: 'rexamples', version: '1.4.11' }] }],
+      },
+    });
     // Made on the app's newer release, with a newer pandas and a package the app lacks
     w.folders.place('Newer', {
       library: 'newer', locked: { release: 'py-2026.11', runtimes: python([{ name: 'pandas', version: '9.0.0' }, { name: 'polars', version: '1.0.0' }]) },
@@ -287,6 +295,8 @@ describe('the sources', () => {
     const preview = (name: string) => client.unary(SOURCES_PREVIEW, { kind: 'folder', folder: handle(name) }) as Promise<SourcePreview>;
 
     expect(await preview('Same')).toEqual({ title: 'Same', library: 'same', location: 'Same', access: 'read-write', workspace: 'py-2026.10', differences: [], blocked: false });
+    // The libraries it lists as packages are no difference
+    expect(await preview('Built')).toMatchObject({ differences: [], blocked: false });
     expect(await preview('Newer')).toEqual({
       title: 'Newer', library: 'newer', location: 'Newer', access: 'read-write', workspace: 'py-2026.10', update: 'py-2026.11', blocked: false,
       differences: [
@@ -382,26 +392,16 @@ describe('the sources', () => {
     expect(await errorOf(w.client.unary(SOURCES_REMOVE, { namespace: 'workspace' }))).toMatchObject({ code: Code.FAILED_PRECONDITION });
   });
 
-  it("list the app's own libraries as built-in sources, at their release's tag, which can't be removed or changed", async () => {
-    const versioned = (library: string, path: string, version: string) => ({ ...libraryBrick(library, path, BRICK), version });
-    const { client } = world({ library: [versioned('examples', 'math.sqrt', '1.0.0'), versioned('brickutils', 'txt.upper', '1.0.0')] });
-    expect(await client.unary(SOURCES_LIST, {})).toEqual({
-      sources: [expect.objectContaining({ namespace: 'workspace' })], kinds: ['folder', 'git'],
-      builtIn: [{ library: 'brickutils', version: '1.0.0', tag: 'library/v1.0.0' }, { library: 'examples', version: '1.0.0', tag: 'library/v1.0.0' }],
-    });
+  it("list no built-in source, and refuse a change or removal of one of the app's libraries alone", async () => {
+    const { client } = world({ library: [libraryBrick('examples', 'math.sqrt', BRICK), libraryBrick('brickutils', 'txt.upper', BRICK)] });
+    expect(await client.unary(SOURCES_LIST, {})).toEqual({ sources: [expect.objectContaining({ namespace: 'workspace' })], kinds: ['folder', 'git'] });
     for (const [method, body] of [[SOURCES_REMOVE, { namespace: 'brickutils' }], [SOURCES_UPDATE, { namespace: 'examples', title: 'Mine' }], [SOURCES_USAGE, { namespace: 'examples' }]] as const) {
       const refused = await errorOf(client.unary(method, body));
       expect(refused, method).toMatchObject({
-        code: Code.FAILED_PRECONDITION, message: `${body.namespace} is built into the app, which updates it with its releases: it can't be removed or changed`,
+        code: Code.FAILED_PRECONDITION, message: `${body.namespace} is one of the app's libraries, which its default sources hold: it can't be removed or changed on its own`,
       });
       expect(infoOf(refused)).toMatchObject({ reason: BUILT_IN_SOURCE, domain: SOURCES_ERROR_DOMAIN, metadata: { source: body.namespace } });
     }
-
-    // A calendar version's tag has no v, and a version that isn't the library's has no tag
-    const older = world({ library: [versioned('examples', 'math.sqrt', '2026.10.1'), versioned('brickutils', 'txt.upper', '0.1.0')] });
-    expect(((await older.client.unary(SOURCES_LIST, {})) as ListSourcesResponse).builtIn).toEqual([
-      { library: 'brickutils', version: '0.1.0' }, { library: 'examples', version: '2026.10.1', tag: 'library/2026.10.1' },
-    ]);
   });
 
   it("name a source's own dagboards, which leave with it, before it's removed, and none elsewhere uses a plain-file source's bricks", async () => {

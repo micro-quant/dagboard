@@ -2,11 +2,12 @@
 // whose brickutils and samples repos are laid out as the libraries' repos are: a new workspace starts
 // with both as git sources at the release tag the app names, read from the host and kept in its
 // git objects, so they open again with no host; their libraries' bricks keep the ids
-// `<library>/<module.path>`, described from the app's own files of the libraries at that release,
-// from the repo's, or from an R library's roxygen tags, and those the app can't describe are left out
-// with why; the user removes one, which takes its bricks away and isn't given back, adds it back,
+// `<library>/<module.path>`, described from the repo's own file of each Python library at that
+// release, or from an R library's roxygen tags, and those the file doesn't list are left out with
+// why, as are all of a library whose repo keeps no file of it; the user removes one, which takes its bricks away and isn't given back, adds it back,
 // and takes a newer release after its review; a private repo with no token says what to give, and
-// nothing else breaks; a workspace from before them gets them once; and an app with none is as it was.
+// nothing else breaks; a workspace from before them gets them once; and an app with none lists no
+// library of theirs, and keeps their records.
 
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
@@ -48,8 +49,21 @@ const ROOTS = writeDgb({
 const pyproject = (distribution: string, library: string, version: string) =>
   encode(`[project]\nname = "${distribution}"\nversion = "${version}"\n\n[tool.bricks]\nname = "${library}"\n`);
 
-// brickutils' repo, its library at the top, and samples', its Python library in py/ and its R one in r/
-const brickutilsFiles = (version: string, extra: [string, string][] = []) => new Map<string, Uint8Array>([
+// A library's description, as its release script commits it, with each brick's code
+const libraryFile = (name: string, version: string, bricks: Record<string, string>): LibraryFile => ({
+  name, package: name, distribution: `microquant-${name}`, version,
+  bricks: Object.entries(bricks).map(([path, code]) => ({ path, info: toJson(FunctionInfoSchema, libraryBrick(name, path, BRICK, undefined, code).info) })),
+});
+// The descriptions the repos keep of their Python libraries at v1.4.11
+const DESCRIPTIONS: Record<string, LibraryFile> = {
+  brickutils: libraryFile('brickutils', '1.4.11', { 'txt.upper': UPPER }),
+  examples: libraryFile('examples', '1.4.11', { 'math.sqrt': SQRT }),
+};
+
+// brickutils' repo, its library at the top, and samples', its Python library in py/ and its R one in
+// r/, each with its Python library's description
+const brickutilsFiles = (version: string, extra: [string, string][] = [], description: LibraryFile | null = DESCRIPTIONS.brickutils) => new Map<string, Uint8Array>([
+  ...(description === null ? [] : [['.dagboard/libraries/brickutils.json', encode(JSON.stringify(description))] as [string, Uint8Array]]),
   ['README.md', encode('# brickutils\n')], ['pyproject.toml', pyproject('microquant-brickutils', 'brickutils', version)], ['pyproject_test.py', encode('')],
   ['brickutils/__init__.py', encode('')], ['brickutils/txt/__init__.py', encode('')], ['brickutils/txt/upper.py', encode(UPPER)], ['brickutils/tests/test_upper.py', encode('def test_upper():\n    pass\n')],
   ...extra.map(([path, text]) => [path, encode(text)] as [string, Uint8Array]),
@@ -60,7 +74,7 @@ const SAMPLES_FILES = new Map<string, Uint8Array>([
   ['r/DESCRIPTION', encode('Package: rexamples\nVersion: 1.4.11\nImports: stats\n')], ['r/NAMESPACE', encode('')],
   ['r/R/stats.R', encode('middle <- function(x) stats::median(x)\n')], ['r/inst/bricks/stats/median.R', encode(MEDIAN)], ['r/tests/testthat/test-median.R', encode('')],
   ['dagboards/index.json', encode(JSON.stringify({ samples: [{ id: 'Roots', line: 'Square roots.', tags: ['sample'] }, { id: 'Gone' }] }))],
-  ['dagboards/Roots.dgb', encode(ROOTS)], ['answers/roots.json', encode('{}')],
+  ['dagboards/Roots.dgb', encode(ROOTS)], ['answers/roots.json', encode('{}')], ['.dagboard/libraries/examples.json', encode(JSON.stringify(DESCRIPTIONS.examples))],
 ]);
 
 const BRICKUTILS_AT = commitOf('brickutils v1.4.11');
@@ -71,17 +85,6 @@ const PINS: DefaultSourcePin[] = [
   { name: 'brickutils', title: 'brickutils', repo: 'github.com/micro-quant/brickutils', ref: 'v1.4.11', libraries: ['brickutils'] },
   { name: 'examples', title: 'Samples', repo: 'github.com/micro-quant/samples', ref: 'v1.4.11', libraries: ['examples', 'rexamples'] },
 ];
-
-// A library's file, as the app's build writes it, with each brick's code
-const libraryFile = (name: string, version: string, bricks: Record<string, string>): LibraryFile => ({
-  name, package: name, distribution: `microquant-${name}`, version,
-  bricks: Object.entries(bricks).map(([path, code]) => ({ path, info: toJson(FunctionInfoSchema, libraryBrick(name, path, BRICK, undefined, code).info) })),
-});
-// The app's files of its default sources' Python libraries, at v1.4.11
-const APP_LIBRARIES: Record<string, LibraryFile> = {
-  brickutils: libraryFile('brickutils', '1.4.11', { 'txt.upper': UPPER }),
-  examples: libraryFile('examples', '1.4.11', { 'math.sqrt': SQRT }),
-};
 
 const repos = (): Record<string, FakeRepo> => ({
   'micro-quant/brickutils': {
@@ -119,14 +122,13 @@ async function world(
   const github = fakeGitHub(given);
   const four = () => ({ union: { case: 'outputs', value: vm({ '': v.float(4) }) } }) as const;
   const host = new FakeHost({ metadata: () => BRICK, library: { 'examples.math.sqrt': four } });
-  // A library no default source holds stays the assets'
-  const code = new LibraryCode([libraryBrick('mine', 'stats.mode', BRICK)]);
+  const code = new LibraryCode();
   const router = createRouter({
     store, hosts: new Map([['_root.lib/pyodide', host], ['_root.lib/r', host]]), library: code,
     sourceDrivers: [new GitSources({ hosts: () => ({ hosts: new Map(), close: () => {} }), library: code, git: github.git, tokens: () => token?.value })],
     defaultSources: pins,
     defaultLibraries: {
-      code, describe: { appLibrary: async (name) => APP_LIBRARIES[name], runtime: PYODIDE_PYTHON.id!, languages: { r: WEBR_R.id! } },
+      code, describe: { runtime: PYODIDE_PYTHON.id!, languages: { r: WEBR_R.id! } },
     },
     ...options,
   });
@@ -162,12 +164,13 @@ const settled = (code: LibraryCode) => new Promise<void>((resolve) => {
   });
 });
 
-const ALL_BRICKS = ['_root.lib/mine/stats.mode', 'brickutils/txt.upper', 'examples/math.sqrt', 'rexamples/stats.median'];
+const ALL_BRICKS = ['brickutils/txt.upper', 'examples/math.sqrt', 'rexamples/stats.median'];
 
 describe('a new workspace', () => {
   it('starts with the default sources as git sources at their tag, read-only and trusted, with their libraries and samples', async () => {
     const { client, store } = await world();
-    const { sources, builtIn, missingDefaults } = await listed(client);
+    const answer = await listed(client);
+    const { sources, missingDefaults } = answer;
     expect(sources.map(({ namespace, kind }) => [namespace, kind])).toEqual([['workspace', 'browser'], ['brickutils', 'git'], ['examples', 'git']]);
     expect(sources[2]).toEqual({
       namespace: 'examples', kind: 'git', title: 'Samples', access: 'read-only', library: 'examples', libraries: ['examples', 'rexamples'], default: true,
@@ -178,7 +181,7 @@ describe('a new workspace', () => {
     });
     expect(sources[1]).toMatchObject({ library: 'brickutils', libraries: ['brickutils'], default: true, status: { version: BRICKUTILS_AT } });
     expect(sources[1]).not.toHaveProperty('untrusted');
-    expect(builtIn).toEqual([{ library: 'mine' }]);
+    expect(answer).not.toHaveProperty('builtIn');
     expect(missingDefaults).toBeUndefined();
     // Their records keep the commit the tag was read at
     expect((await readRecords(store)).map(({ namespace, details }) => [namespace, details])).toEqual([
@@ -193,8 +196,8 @@ describe('a new workspace', () => {
     await listed(first.client);
     const read = first.github.asked.map(({ url }) => url).filter((url) => url.startsWith('https://raw.github.test/')).map((url) => url.split('/').slice(6).join('/')).sort();
     expect(read).toEqual([
-      'brickutils/__init__.py', 'brickutils/txt/__init__.py', 'brickutils/txt/upper.py', 'pyproject.toml',
-      'dagboards/Roots.dgb', 'dagboards/index.json', 'py/examples/__init__.py', 'py/examples/data/rates.csv', 'py/examples/math/__init__.py', 'py/examples/math/sqrt.py', 'py/pyproject.toml',
+      '.dagboard/libraries/brickutils.json', 'brickutils/__init__.py', 'brickutils/txt/__init__.py', 'brickutils/txt/upper.py', 'pyproject.toml',
+      '.dagboard/libraries/examples.json', 'dagboards/Roots.dgb', 'dagboards/index.json', 'py/examples/__init__.py', 'py/examples/data/rates.csv', 'py/examples/math/__init__.py', 'py/examples/math/sqrt.py', 'py/pyproject.toml',
       'r/DESCRIPTION', 'r/NAMESPACE', 'r/R/stats.R', 'r/inst/bricks/stats/median.R',
     ].sort());
 
@@ -251,7 +254,7 @@ describe('a default source', () => {
     const indexedDB = new IDBFactory();
     const w = await world({ indexedDB });
     await put(w.client, '_private', 'Upper', dagboardUsing('brickutils/txt.upper'));
-    await put(w.client, '_private', 'Plain', dagboardUsing('_root.lib/mine/stats.mode'));
+    await put(w.client, '_private', 'Plain', dagboardUsing('examples/math.sqrt'));
     expect(await w.client.unary(SOURCES_USAGE, { namespace: 'brickutils' }) as SourceUsage)
       .toEqual({ namespace: 'brickutils', using: [{ source: 'workspace', id: 'Upper' }], own: [] });
 
@@ -261,7 +264,7 @@ describe('a default source', () => {
     const { sources, missingDefaults } = await listed(w.client);
     expect(sources.map(({ namespace }) => namespace)).toEqual(['workspace', 'examples']);
     expect(missingDefaults).toEqual([{ name: 'brickutils', title: 'brickutils', repo: 'github.com/micro-quant/brickutils', ref: 'v1.4.11', libraries: ['brickutils'] }]);
-    expect(await listFunctions(w.client)).toEqual(['_root.lib/mine/stats.mode', 'examples/math.sqrt', 'rexamples/stats.median']);
+    expect(await listFunctions(w.client)).toEqual(['examples/math.sqrt', 'rexamples/stats.median']);
     // Its name stays the app's
     expect(await errorOf(w.client.unary(SOURCES_UPDATE, { namespace: 'examples', title: 'Mine' }))).toMatchObject({ code: Code.FAILED_PRECONDITION });
 
@@ -297,7 +300,7 @@ describe('a default source', () => {
     const review = await w.client.unary(SOURCES_REVIEW_UPDATE, { namespace: 'brickutils' }) as SourceUpdateReview;
     expect(review).toMatchObject({ namespace: 'brickutils', from: BRICKUTILS_AT, to: BRICKUTILS_NEXT, commits: ['Release 1.4.12'] });
     expect(review.files.map(({ path, change }) => [path, change])).toEqual([
-      ['.dagboard/libraries/brickutils.json', 'added'], ['brickutils/txt/lower.py', 'added'], ['pyproject.toml', 'changed'],
+      ['.dagboard/libraries/brickutils.json', 'changed'], ['brickutils/txt/lower.py', 'added'], ['pyproject.toml', 'changed'],
     ]);
     // Nothing newer for the samples: a library's own tag is another library's
     expect(await w.client.unary(SOURCES_REVIEW_UPDATE, { namespace: 'examples' })).toMatchObject({ from: SAMPLES_AT, to: SAMPLES_AT, files: [] });
@@ -309,22 +312,23 @@ describe('a default source', () => {
     expect((await readRecords(w.store)).find(({ namespace }) => namespace === 'brickutils')?.details).toMatchObject({ ref: 'v1.4.12', commit: BRICKUTILS_NEXT });
   });
 
-  it("leaves out the bricks the app can't describe at its commit, and says which", async () => {
+  it("leaves out the bricks its repo's description doesn't list, and says which", async () => {
     const given = repos();
     const brickutils = given['micro-quant/brickutils']!;
-    // A commit that adds txt.lower, with no metadata of its own: the app describes txt.upper alone
+    // A commit that adds txt.lower, whose description lists txt.upper alone
     brickutils.commits[BRICKUTILS_AT] = { files: brickutilsFiles('1.4.11', [['brickutils/txt/lower.py', LOWER]]) };
     const w = await world({ given });
     expect(await listFunctions(w.client)).toEqual(ALL_BRICKS);
     expect((await defaultsOf(w.client))[0]!.status.error)
-      .toBe(`The app can't describe the Logic Brick brickutils.txt.lower at commit ${BRICKUTILS_AT.slice(0, 7)}, so it isn't listed`);
+      .toBe(`The repo's description of its library doesn't describe the Logic Brick brickutils.txt.lower at commit ${BRICKUTILS_AT.slice(0, 7)}, so it isn't listed`);
+  });
 
-    // One whose every brick changed has none the app describes
-    brickutils.commits[BRICKUTILS_AT] = { files: brickutilsFiles('1.4.11', [['brickutils/txt/upper.py', LOWER]]) };
-    closing.splice(0).forEach((close) => close());
-    const changed = await world({ given });
-    expect(await listFunctions(changed.client)).toEqual(['_root.lib/mine/stats.mode', 'examples/math.sqrt', 'rexamples/stats.median']);
-    expect((await defaultsOf(changed.client))[0]!.status.error).toMatch(/whose Logic Bricks differ from those at commit/);
+  it('lists none of the bricks of a library whose repo keeps no description of it, and says why', async () => {
+    const given = repos();
+    given['micro-quant/brickutils']!.commits[BRICKUTILS_AT] = { files: brickutilsFiles('1.4.11', [], null) };
+    const w = await world({ given });
+    expect(await listFunctions(w.client)).toEqual(['examples/math.sqrt', 'rexamples/stats.median']);
+    expect((await defaultsOf(w.client))[0]!.status.error).toMatch(/The repo keeps no description of the library brickutils at commit [0-9a-f]{7}, \.dagboard\/libraries\/brickutils\.json/);
   });
 });
 
@@ -339,10 +343,10 @@ describe('a private default source', () => {
     for (const source of [brickutils, samples]) {
       expect(source!.status).toMatchObject({ writable: false, askToken: { host: 'github.com', to: 'read' }, error: expect.stringContaining('give your github.com token') as string });
     }
-    expect(await listFunctions(w.client)).toEqual(['_root.lib/mine/stats.mode']);
+    expect(await listFunctions(w.client)).toEqual([]);
     // The workspace still saves and lists
-    await put(w.client, '_private', 'Mine', dagboardUsing('_root.lib/mine/stats.mode'));
-    expect(functionIds((await get(w.client, '_private', 'Mine')).object)).toEqual(['_root.lib/mine/stats.mode']);
+    await put(w.client, '_private', 'Mine', dagboardUsing('_private/mine'));
+    expect(functionIds((await get(w.client, '_private', 'Mine')).object)).toEqual(['_private/mine']);
     // No token went to the hosts
     expect(w.github.asked.every(({ token: sent }) => sent === undefined)).toBe(true);
 
@@ -390,7 +394,7 @@ describe('a workspace from before the default sources', () => {
 });
 
 describe('an app with no default sources', () => {
-  it('lists its libraries as built in, and keeps the records of default sources an app with them made, unlisted', async () => {
+  it('lists no built-in source, refuses a change to its libraries alone, and keeps the records of default sources an app with them made, unlisted', async () => {
     const indexedDB = new IDBFactory();
     const on = await world({ indexedDB });
     await listed(on.client);
@@ -405,7 +409,7 @@ describe('an app with no default sources', () => {
     serve(port2, router);
     const client = new Client(port1);
     expect(await listed(client)).toEqual({
-      sources: [expect.objectContaining({ namespace: 'workspace' })], kinds: ['git'], builtIn: [{ library: 'brickutils' }, { library: 'examples' }],
+      sources: [expect.objectContaining({ namespace: 'workspace' })], kinds: ['git'],
     });
     expect(await listFunctions(client)).toEqual(['_root.lib/brickutils/txt.upper', '_root.lib/examples/math.sqrt']);
     expect(await errorOf(client.unary(SOURCES_ADD_DEFAULTS, {}))).toMatchObject({ code: Code.FAILED_PRECONDITION });
@@ -422,9 +426,11 @@ describe("what a default source reads of its repo", () => {
     pickDefaultFiles([...files.keys()], async (path) => files.get(path), libraries);
 
   it('finds a Python library at the top or in a folder, by the pyproject.toml that names it, and an R one by its DESCRIPTION', async () => {
-    expect(await pick(brickutilsFiles('1.4.11'), ['brickutils'])).toEqual(['brickutils/__init__.py', 'brickutils/txt/__init__.py', 'brickutils/txt/upper.py', 'pyproject.toml']);
+    expect(await pick(brickutilsFiles('1.4.11'), ['brickutils'])).toEqual([
+      '.dagboard/libraries/brickutils.json', 'brickutils/__init__.py', 'brickutils/txt/__init__.py', 'brickutils/txt/upper.py', 'pyproject.toml',
+    ]);
     expect(await pick(SAMPLES_FILES, ['examples', 'rexamples'])).toEqual([
-      'dagboards/Roots.dgb', 'dagboards/index.json', 'py/examples/__init__.py', 'py/examples/data/rates.csv', 'py/examples/math/__init__.py',
+      '.dagboard/libraries/examples.json', 'dagboards/Roots.dgb', 'dagboards/index.json', 'py/examples/__init__.py', 'py/examples/data/rates.csv', 'py/examples/math/__init__.py',
       'py/examples/math/sqrt.py', 'py/pyproject.toml',
       'r/DESCRIPTION', 'r/NAMESPACE', 'r/R/stats.R', 'r/inst/bricks/stats/median.R',
     ]);
@@ -451,7 +457,7 @@ describe("what a default source reads of its repo", () => {
     const files = new Map<string, Uint8Array>([
       ['settings.json', encode(JSON.stringify({ format: 4, library: { python: 'brickutils' } }))],
       ['logicbricks/python/brickutils/__init__.py', empty], ['logicbricks/python/brickutils/txt/__init__.py', empty],
-      ['logicbricks/python/brickutils/txt/upper.py', encode(UPPER)],
+      ['logicbricks/python/brickutils/txt/upper.py', encode(UPPER)], ['.dagboard/libraries/brickutils.json', encode(JSON.stringify(DESCRIPTIONS.brickutils))],
     ]);
     const given = repos();
     given['micro-quant/brickutils']!.commits[BRICKUTILS_AT] = { files };

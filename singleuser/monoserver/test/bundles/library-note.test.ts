@@ -14,7 +14,7 @@ import { DagboardSchema } from '@microquant/contracts/shared/dagboard';
 import { RuntimeDescriptorSchema, type RuntimeDescriptor } from '@microquant/contracts/shared/runtime';
 import { SOURCES_LIBRARY_NOTE } from '@microquant/contracts/sources';
 import { afterEach, describe, expect, it } from 'vitest';
-import { LIBRARY_RELEASES, libraryNote, libraryVersion, writeBundle, type LibraryReleases } from '../../src/bundles/index.ts';
+import { LIBRARY_RELEASES, libraryNote, libraryVersion, pinnedLibraryVersion, writeBundle, type LibraryReleases } from '../../src/bundles/index.ts';
 import { createRouter } from '../../src/router.ts';
 import { PYODIDE_PYTHON, RuntimeCatalogue } from '../../src/runtimes.ts';
 import { ObjectStore } from '../../src/store/index.ts';
@@ -125,8 +125,15 @@ describe('the library version a runtime lock names', () => {
     expect(libraryVersion([], RELEASES)).toBeUndefined();
   });
 
-  it("names the app's own, as its runtime lists it, which the releases the app ships end with", () => {
-    expect(libraryVersion([PYODIDE_PYTHON])).toBe(LIBRARY_RELEASES.releases.at(-1)!.version);
+  it("names none of the app's own runtime, which holds no library: the app's is its default sources' release tag", () => {
+    expect(libraryVersion([PYODIDE_PYTHON])).toBeUndefined();
+    expect(pinnedLibraryVersion([{ ref: 'v1.4.12' }, { ref: 'v1.4.11' }])).toBe('1.4.11');
+    expect(pinnedLibraryVersion([{ ref: 'main' }])).toBeUndefined();
+    expect(pinnedLibraryVersion([])).toBeUndefined();
+  });
+
+  it("ships the releases' record up to 1.4.11, the last release the app's runtime held", () => {
+    expect(LIBRARY_RELEASES.releases.at(-1)!.version).toBe('1.4.11');
   });
 });
 
@@ -154,6 +161,13 @@ describe('the note from the releases', () => {
     expect(libraryNote('2026.3.1', used, '2026.6.1', RELEASES)).toBeNull();
     expect(libraryNote('0.1.0', used, '2026.10.1', RELEASES)).toBeNull();
     expect(libraryNote('2026.3.1', used, '2026.10.1', { ...RELEASES, notes: undefined })).not.toHaveProperty('notes');
+  });
+
+  it("reads the releases to their end for an app newer than all of them, and says it can't tell every change", () => {
+    expect(libraryNote('2026.5.1', used, '2026.12.1', RELEASES)).toEqual({
+      built: '2026.5.1', app: '2026.12.1', changed: ['_root.lib/brickutils/txt.upper'], removed: [], complete: false, notes: 'https://example.test/releases/2026.12.1',
+    });
+    expect(libraryNote('2026.10.1', used, '2026.12.1', RELEASES)).toBeNull();
   });
 
   describe('once the library is semver', () => {
