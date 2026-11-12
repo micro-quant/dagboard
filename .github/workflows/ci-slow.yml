@@ -20,11 +20,12 @@ name: ci-slow
 # sharing one build as an artifact would save a minute or two per job, but would store about 400 MB
 # per run. A browser's last shard runs browser:pyodide's checks.
 #
-# Wherever Chromium's tests run, the default sources' run does too, in two shards of its own: the
-# specs that open the default libraries' samples and bricks, default-sources.e2e.ts among them, in
-# Chromium, without the tests tagged @daily, on a release built with APP_DEFAULT_SOURCES=on
-# (DEFAULT_SOURCES_SPECS in ci-slow.sh). The cases that need the switch, which every other run
-# skips, run there, and a failure there names that run, in its jobs' names and in its issue.
+# Every run tests a release with the default sources, as the app is built unless
+# APP_DEFAULT_SOURCES=off. Wherever Chromium's tests run, the built-in libraries' run does too, in
+# two shards of its own: the specs that open the default libraries' samples and bricks,
+# default-sources.e2e.ts among them, in Chromium, without the tests tagged @daily, on a release
+# built with APP_DEFAULT_SOURCES=off (BUILT_IN_SPECS in ci-slow.sh). The cases of the app without
+# default sources run there, and a failure there names that run, in its jobs' names and in its issue.
 on:
   schedule:
     # Chromium, without the tests tagged @daily, when aimain has moved. Not in the daily run's hour,
@@ -101,7 +102,7 @@ jobs:
   # build/release.ts builds them. Playwright's report and results are kept when the tests fail. A
   # stalled browser fails the job at 45 minutes.
   app-e2e:
-    name: app-e2e (${{ matrix.browser }}${{ matrix.sources == 'on' && ', default sources' || '' }}, shard ${{ matrix.shard }}/${{ matrix.shards }})
+    name: app-e2e (${{ matrix.browser }}${{ matrix.sources == 'off' && ', built-in libraries' || '' }}, shard ${{ matrix.shard }}/${{ matrix.shards }})
     needs: plan
     if: needs.plan.outputs.appe2e == 'true'
     runs-on: ubuntu-latest
@@ -165,31 +166,32 @@ jobs:
       - run: npm run fetch --workspace @microquant/bridge-core-pyodide
       - run: npm run build:assets --workspace @microquant/pyodide-host
       # The hourly runs and ci:full pull requests leave the tests tagged @daily, those that take
-      # minutes, to the daily run, and the default sources' run always does. global-setup.ts builds
-      # the release with the step's environment, so with the default sources' APP_DEFAULT_SOURCES=on.
+      # minutes, to the daily run, and the built-in libraries' run always does. global-setup.ts
+      # builds the release with the step's environment, so with the default sources but in the
+      # built-in libraries' run, whose APP_DEFAULT_SOURCES is off.
       - name: The app's browser tests
         env:
           BROWSER: ${{ matrix.browser }}
-          DAILY: ${{ matrix.sources != 'on' && needs.plan.outputs.daily || 'false' }}
+          DAILY: ${{ matrix.sources != 'off' && needs.plan.outputs.daily || 'false' }}
           SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
           SPECS: ${{ matrix.specs }}
-          APP_DEFAULT_SOURCES: ${{ matrix.sources || 'off' }}
+          APP_DEFAULT_SOURCES: ${{ matrix.sources || 'on' }}
         run: |
           args=(--project "$BROWSER" --shard "$SHARD")
           [ "$DAILY" = true ] || args+=(--grep-invert @daily)
           # shellcheck disable=SC2206  # one spec per word
           [ -z "$SPECS" ] || args+=($SPECS)
           npm run e2e --workspace @microquant/app -- "${args[@]}"
-      # Once per browser, in its last shard, and not in the default sources' run
+      # Once per browser, in its last shard, and not in the built-in libraries' run
       - name: browser:pyodide's checks
-        if: (success() || failure()) && matrix.shard == matrix.shards && matrix.sources != 'on'
+        if: (success() || failure()) && matrix.shard == matrix.shards && matrix.sources != 'off'
         env:
           BROWSER: ${{ matrix.browser }}
         run: npm run browser:pyodide --workspace @microquant/app -- --browser "$BROWSER" --runs 1 --mbps 0
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: app-e2e-${{ matrix.browser }}${{ matrix.sources == 'on' && '-default-sources' || '' }}-${{ matrix.shard }}
+          name: app-e2e-${{ matrix.browser }}${{ matrix.sources == 'off' && '-built-in-libraries' || '' }}-${{ matrix.shard }}
           path: |
             singleuser/client/app/playwright-report/
             singleuser/client/app/test-results/
