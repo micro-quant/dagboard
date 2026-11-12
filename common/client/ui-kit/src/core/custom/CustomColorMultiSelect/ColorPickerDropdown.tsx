@@ -1,6 +1,15 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { useEffect, useRef, useState } from 'react';
-import { ActionIcon, ColorPicker, Group, Stack, Tooltip } from '@mantine/core';
+import { useEffect, useId, useRef, useState } from 'react';
+import {
+  ActionIcon,
+  Button,
+  ColorPicker,
+  Divider,
+  Group,
+  Stack,
+  Text,
+  Tooltip,
+} from '@mantine/core';
 import { throttle } from 'lodash-es';
 
 import CustomIcon from '../CustomIcon.tsx';
@@ -8,9 +17,12 @@ import CustomTextInput from '../CustomTextInput.tsx';
 import { generateRandomRGBA, isValidColor } from './colors.ts';
 
 /**
- * The popover's content: the picker and a text field for the colour, and the
- * buttons that pick a random colour, move the edited colour left or right,
- * delete it and save it.
+ * The popover's content. It says which colour it's on, the list's or a new one. Then come the
+ * picker and a text field for the colour, and the controls, each with its words in sight rather
+ * than in a tooltip. Random color picks one, and, for a colour in the list, Move's arrows move it
+ * left or right. Then Delete deletes it, and the action that keeps the colour comes last: Apply
+ * for one in the list, Add color for a new one. Neither looks like saving, since the form's own
+ * Save is what saves the appearance.
  */
 export const ColorPickerDropdown = ({
   pickerColor,
@@ -28,7 +40,8 @@ export const ColorPickerDropdown = ({
   pickerColor: string;
   setPickerColor: (color: string) => void;
   handleAddColor: (color: string) => void;
-  handleRemoveColor: (color: string) => void;
+  /** Deletes the colour the picker is on, at its place in the list. */
+  handleRemoveColor: () => void;
   handleEditColor: (color: string) => void;
   handleMoveColor: (from: number, to: number) => void;
   setColorToEditIdx: (idx: number) => void;
@@ -42,6 +55,14 @@ export const ColorPickerDropdown = ({
   const throttledSetPickerColor = useRef(
     throttle((color: string) => setPickerColor(color), 150)
   );
+  const moveLabel = useId();
+
+  // ** local vars ** //
+  // The colour in the list that the picker is on, by its place, or none for a new one
+  const editing =
+    editOrNew === 'edit' && colorToEditIdx !== undefined
+      ? colorToEditIdx
+      : undefined;
 
   // ** handlers ** //
   const validateTextInput = () => {
@@ -50,6 +71,11 @@ export const ColorPickerDropdown = ({
     } else {
       setColorTextInput(pickerColor);
     }
+  };
+
+  const move = (from: number, to: number) => {
+    handleMoveColor(from, to);
+    setColorToEditIdx(to);
   };
 
   // ** effects ** //
@@ -64,7 +90,16 @@ export const ColorPickerDropdown = ({
   }, []);
 
   return (
-    <Stack align="center">
+    <Stack gap="sm">
+      <Text size="sm" fw={500} data-picker-caption>
+        {editing === undefined
+          ? t('New color')
+          : t('Color {position} of {count}', {
+              position: editing + 1,
+              count: valuesLength,
+            })}
+      </Text>
+
       <ColorPicker
         onChange={(color) => throttledSetPickerColor.current(color)}
         value={pickerColor}
@@ -78,95 +113,85 @@ export const ColorPickerDropdown = ({
         onBlur={validateTextInput}
       />
 
-      <Group wrap="nowrap" justify="space-between" w="100%">
-        <Group>
-          <Tooltip label={t('Random Color')}>
-            <ActionIcon
-              onClick={() => setPickerColor(generateRandomRGBA())}
-              aria-label={t('Random Color')}
-            >
-              <CustomIcon icon="tabler:arrows-random" />
-            </ActionIcon>
-          </Tooltip>
+      <Group gap="xs" justify="space-between">
+        <Button
+          size="xs"
+          variant="default"
+          leftSection={<CustomIcon icon="tabler:arrows-random" size="sm" />}
+          onClick={() => setPickerColor(generateRandomRGBA())}
+        >
+          {t('Random color')}
+        </Button>
 
-          {colorToEditIdx !== undefined && (
-            <Tooltip label={t('Move Color Left')}>
+        {editing !== undefined && (
+          // Its arrows' caption, in sight, names the group for a screen reader too
+          <Group gap={4} wrap="nowrap" role="group" aria-labelledby={moveLabel}>
+            <Text id={moveLabel} size="xs" c="dimmed" mr={2}>
+              {t('Move')}
+            </Text>
+            <Tooltip label={t('Move color left')}>
               <ActionIcon
-                disabled={colorToEditIdx === 0}
-                onClick={() => {
-                  if (colorToEditIdx !== undefined) {
-                    handleMoveColor(colorToEditIdx, colorToEditIdx - 1);
-                    setColorToEditIdx(colorToEditIdx - 1);
-                  }
-                }}
-                aria-label={t('Move Color Left')}
+                variant="default"
+                disabled={editing === 0}
+                onClick={() => move(editing, editing - 1)}
+                aria-label={t('Move color left')}
               >
-                <CustomIcon icon="tabler:arrow-left" />
+                <CustomIcon icon="tabler:arrow-left" size="sm" />
               </ActionIcon>
             </Tooltip>
-          )}
+            <Tooltip label={t('Move color right')}>
+              <ActionIcon
+                variant="default"
+                disabled={editing === valuesLength - 1}
+                onClick={() => move(editing, editing + 1)}
+                aria-label={t('Move color right')}
+              >
+                <CustomIcon icon="tabler:arrow-right" size="sm" />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+        )}
+      </Group>
 
-          {colorToEditIdx !== undefined && (
-            <Tooltip label={t('Move Color Right')}>
-              <ActionIcon
-                disabled={colorToEditIdx === valuesLength - 1}
-                onClick={() => {
-                  if (colorToEditIdx !== undefined) {
-                    handleMoveColor(colorToEditIdx, colorToEditIdx + 1);
-                    setColorToEditIdx(colorToEditIdx + 1);
-                  }
-                }}
-                aria-label={t('Move Color Right')}
-              >
-                <CustomIcon icon="tabler:arrow-right" />
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </Group>
-        <Group>
-          {canRemoveColor && (
-            <Tooltip label={t('Delete Color')}>
-              <ActionIcon
-                onClick={() => {
-                  if (pickerColor && canRemoveColor) {
-                    handleRemoveColor(pickerColor);
-                  }
-                }}
-                aria-label={t('Delete Color')}
-              >
-                <CustomIcon icon="tabler:trash" />
-              </ActionIcon>
-            </Tooltip>
-          )}
+      <Divider />
 
-          {editOrNew === 'new' ? (
-            <Tooltip label={t('Add Color')}>
-              <ActionIcon
-                onClick={() => {
-                  if (pickerColor) {
-                    handleAddColor(pickerColor);
-                  }
-                }}
-                aria-label={t('Add Color')}
-              >
-                <CustomIcon icon="tabler:device-floppy" />
-              </ActionIcon>
-            </Tooltip>
-          ) : (
-            <Tooltip label={t('Edit Color')}>
-              <ActionIcon
-                onClick={() => {
-                  if (pickerColor) {
-                    handleEditColor(pickerColor);
-                  }
-                }}
-                aria-label={t('Edit Color')}
-              >
-                <CustomIcon icon="tabler:device-floppy" />
-              </ActionIcon>
-            </Tooltip>
-          )}
-        </Group>
+      <Group gap="xs" justify="space-between" wrap="nowrap">
+        {editing !== undefined && canRemoveColor ? (
+          <Button
+            size="xs"
+            variant="subtle"
+            color="red"
+            leftSection={<CustomIcon icon="tabler:trash" size="sm" />}
+            onClick={handleRemoveColor}
+            aria-label={t('Delete color')}
+          >
+            {t('Delete')}
+          </Button>
+        ) : (
+          <span />
+        )}
+
+        {editing === undefined ? (
+          <Button
+            size="xs"
+            leftSection={<CustomIcon icon="tabler:plus" size="sm" />}
+            onClick={() => {
+              if (pickerColor) handleAddColor(pickerColor);
+            }}
+          >
+            {t('Add color')}
+          </Button>
+        ) : (
+          <Button
+            size="xs"
+            leftSection={<CustomIcon icon="tabler:check" size="sm" />}
+            onClick={() => {
+              if (pickerColor) handleEditColor(pickerColor);
+            }}
+          >
+            {t('Apply')}
+          </Button>
+        )}
       </Group>
     </Stack>
   );

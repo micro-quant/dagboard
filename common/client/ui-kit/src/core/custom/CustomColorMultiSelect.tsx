@@ -75,9 +75,6 @@ export function CustomColorMultiSelect(
   const canAddNewColor = !max || values.length < max;
   const canRemoveColor = !min || values.length > min;
 
-  const colorToEdit =
-    colorToEditIdx !== undefined ? values[colorToEditIdx] : '';
-
   // ** handlers ** //
   const handleMoveColor = (from: number, to: number) => {
     if (readOnly) return;
@@ -122,10 +119,12 @@ export function CustomColorMultiSelect(
     );
   };
 
-  const handleRemoveColor = (color: string) => {
-    if (readOnly) return;
+  // By its place, not its value: the picker may show another colour by now, and the list may have
+  // the same colour twice
+  const handleRemoveColor = () => {
+    if (readOnly || colorToEditIdx === undefined) return;
 
-    const newColors = values.filter((c) => c !== color);
+    const newColors = values.filter((_, i) => i !== colorToEditIdx);
 
     if (
       (max !== undefined && newColors.length > max) ||
@@ -237,7 +236,7 @@ export function CustomColorMultiSelect(
                     key={color + i}
                     color={color}
                     index={i}
-                    colorToEdit={colorToEdit}
+                    editing={popoverOpen && i === colorToEditIdx}
                     setPickerColor={setPickerColor}
                     setPopoverOpen={setPopoverOpen}
                     setEditOrNew={setEditOrNew}

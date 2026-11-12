@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // A list of colours shows each as a swatch; the picker adds, moves, deletes and edits them,
-// within the list's min and max, and a read-only list offers none of it. The keyboard reaches the
-// swatches, Escape closes the picker, and the focus goes back to the list as it closes.
+// within the list's min and max, and a read-only list offers none of it. The picker says which
+// colour it's on, whose swatch is marked, and its controls say what they do in words. The keyboard
+// reaches the swatches, Escape closes the picker, and the focus goes back to the list as it closes.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MantineProvider, Modal } from '@mantine/core';
@@ -70,10 +71,23 @@ async function open(el: HTMLElement): Promise<void> {
   await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
 }
 
-/** The button labelled `label`, in the input or in the open picker. */
-function button(label: string): HTMLElement | null {
-  return document.querySelector<HTMLElement>(`[aria-label="${label}"]`);
+/** The button named `name`, by its aria-label or else its words, in the input or in the open picker. */
+function button(name: string): HTMLElement | null {
+  return (
+    document.querySelector<HTMLElement>(`[aria-label="${name}"]`) ??
+    [...document.querySelectorAll<HTMLElement>('button:not([aria-label])')].find(
+      (el) => el.textContent?.trim() === name
+    ) ??
+    null
+  );
 }
+
+/** What the open picker says it's on. */
+const caption = () => document.querySelector('[data-picker-caption]')?.textContent;
+
+/** The swatches marked as the one the picker is on, by their place. */
+const marked = (swatches: HTMLElement[]) =>
+  swatches.flatMap((swatch, i) => (swatch.getAttribute('aria-current') === 'true' ? [i] : []));
 
 describe('CustomColorMultiSelect', () => {
   it('shows one swatch per colour', () => {
@@ -84,36 +98,74 @@ describe('CustomColorMultiSelect', () => {
   it('adds the default colour from the plus button', async () => {
     const { onChange } = render([RED]);
     await open(button('Add new color')!);
-    act(() => button('Add Color')!.click());
+    act(() => button('Add color')!.click());
     expect(onChange).toHaveBeenCalledWith([RED, DEFAULT_PICKER_COLOR]);
   });
 
   it('moves a clicked colour right, and never left of the first', async () => {
     const { swatches, onChange } = render([RED, BLUE]);
     await open(swatches[0]!);
-    expect(button('Move Color Left')).toHaveProperty('disabled', true);
-    act(() => button('Move Color Right')!.click());
+    expect(button('Move color left')).toHaveProperty('disabled', true);
+    act(() => button('Move color right')!.click());
     expect(onChange).toHaveBeenLastCalledWith([BLUE, RED]);
   });
 
   it('deletes a clicked colour, but not below min', async () => {
     const { swatches, onChange } = render([RED, BLUE]);
     await open(swatches[1]!);
-    act(() => button('Delete Color')!.click());
+    act(() => button('Delete color')!.click());
     expect(onChange).toHaveBeenCalledWith([RED]);
 
     act(() => root?.unmount());
     const withMin = render([RED, BLUE], { min: 2 });
     await open(withMin.swatches[1]!);
-    expect(button('Delete Color')).toBeNull();
+    expect(button('Delete color')).toBeNull();
   });
 
-  it('saves an edited colour in its place', async () => {
+  it('deletes the colour at its place, the one of two the same that was clicked', async () => {
+    const { swatches, onChange } = render([RED, BLUE, RED]);
+    await open(swatches[2]!);
+    act(() => button('Delete color')!.click());
+    expect(onChange).toHaveBeenCalledWith([RED, BLUE]);
+  });
+
+  it('applies an edited colour in its place', async () => {
     const { swatches, onChange } = render([RED, BLUE]);
     await open(swatches[0]!);
-    expect(button('Add Color')).toBeNull();
-    act(() => button('Edit Color')!.click());
+    expect(button('Add color')).toBeNull();
+    act(() => button('Apply')!.click());
     expect(onChange).toHaveBeenCalledWith([RED, BLUE]);
+  });
+
+  it("says which colour it's on, and marks that swatch only, of two the same", async () => {
+    const { swatches } = render([RED, BLUE, RED]);
+    expect(marked(swatches)).toEqual([]);
+    await open(swatches[2]!);
+    expect(caption()).toBe('Color 3 of 3');
+    expect(marked(swatches)).toEqual([2]);
+    expect(swatches[2]!.hasAttribute('data-editing')).toBe(true);
+  });
+
+  it('says a new colour is new, with Add color and no Apply, Delete or Move', async () => {
+    const { swatches } = render([RED, BLUE]);
+    await open(button('Add new color')!);
+    expect(caption()).toBe('New color');
+    expect(marked(swatches)).toEqual([]);
+    expect(button('Add color')).not.toBeNull();
+    expect(button('Apply')).toBeNull();
+    expect(button('Delete color')).toBeNull();
+    expect(document.querySelector('[role="group"]')).toBeNull();
+  });
+
+  it('names its controls in words in sight, not only in tooltips', async () => {
+    const { swatches } = render([RED, BLUE]);
+    await open(swatches[0]!);
+    expect(button('Random color')!.textContent).toBe('Random color');
+    expect(button('Delete color')!.textContent).toBe('Delete');
+    // Move's arrows are a group that its caption names
+    const move = document.querySelector<HTMLElement>('[role="group"]')!;
+    expect(document.getElementById(move.getAttribute('aria-labelledby')!)?.textContent).toBe('Move');
+    expect(move.contains(button('Move color right'))).toBe(true);
   });
 
   it('offers no plus button at max, nor when read-only', async () => {
@@ -124,7 +176,7 @@ describe('CustomColorMultiSelect', () => {
     const readOnly = render([RED], { readOnly: true });
     expect(button('Add new color')).toBeNull();
     await open(readOnly.swatches[0]!);
-    expect(button('Edit Color')).toBeNull();
+    expect(button('Apply')).toBeNull();
   });
 });
 
@@ -182,7 +234,7 @@ describe('CustomColorMultiSelect by keyboard', () => {
 
     await open(swatches[1]!);
     focusPicker();
-    act(() => button('Delete Color')!.click());
+    act(() => button('Delete color')!.click());
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
     expect(onChange).toHaveBeenCalledWith([RED]);
     // The list's owner hasn't taken the change, so the swatch is still there

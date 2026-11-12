@@ -5,11 +5,13 @@ import { cv } from '../../utils/constants.ts';
 
 /**
  * One colour in the input, as a swatch. In a list that can change, it's a button named after its
- * colour, so the keyboard reaches it too, and pressing it opens the picker on it.
+ * colour, so the keyboard reaches it too, and pressing it opens the picker on it. While the picker
+ * is on it, it's marked, by an outline in sight and as the list's current item for a screen reader,
+ * by its place, so that only one of two swatches of the same colour is.
  */
 export const ColorBadge = ({
   color,
-  colorToEdit,
+  editing,
   index,
   readOnly,
   setPickerColor,
@@ -18,7 +20,8 @@ export const ColorBadge = ({
   setColorToEditIdx,
 }: {
   color: string;
-  colorToEdit: string | undefined;
+  /** Whether the picker is on this swatch. */
+  editing: boolean;
   index: number;
   readOnly: boolean;
   setPickerColor: (color: string) => void;
@@ -38,6 +41,7 @@ export const ColorBadge = ({
             className: 'mantine-focus-auto',
           })}
       data-color-swatch
+      {...(editing ? { 'aria-current': true, 'data-editing': true } : {})}
       onClick={() => {
         if (readOnly) return;
 
@@ -48,7 +52,7 @@ export const ColorBadge = ({
       }}
       sx={(theme, u) => {
         return {
-          outline: color === colorToEdit ? `2px solid ${cv.primary}` : 'none',
+          outline: editing ? `2px solid ${cv.primary}` : 'none',
           outlineOffset: '2px',
           display: 'flex',
           justifyContent: 'center',
