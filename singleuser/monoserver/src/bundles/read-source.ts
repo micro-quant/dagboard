@@ -83,7 +83,8 @@ export class SourceReader {
     switch (request.kind) {
       case 'git': {
         const tree = await readTree(request.repo, request.ref, this.git);
-        const files = new Set(tree.files.map(({ path }) => path));
+        // A symbolic link reads as missing, as readSourceFiles leaves it out of the rest
+        const files = new Set(tree.files.flatMap(({ path, link }) => (link === true ? [] : [path])));
         const origin: BundleOrigin = { kind: 'git', repo: request.repo, ref: tree.ref, commit: tree.commit };
         const read = await readFiles(origin, {
           name: `${originName(origin)} at ${tree.ref}`,
@@ -164,7 +165,8 @@ export async function readSourceFiles(tree: SourceTree): Promise<{ files: Map<st
     throw err instanceof RpcError && !hasBricksTable(text) ? new RpcError(err.code, err.message, [...err.details, notAWorkspaceInfo(tree.name)]) : err;
   }
   // A symbolic link is left out: its blob is the path it points to, which may be outside the repo,
-  // and a host gives that path, not the file there
+  // and a host gives that path, not the file there. A tree's read() reads one as missing, so a
+  // pyproject.toml that's a link is none.
   const listed = (await tree.list(library))
     .filter(({ path, link }) => path !== PYPROJECT && link !== true && sourcePart(path, library) !== undefined)
     .sort((a, b) => compare(a.path, b.path));

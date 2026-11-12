@@ -147,9 +147,9 @@ function github(files: Map<string, Uint8Array>, { sizes = true, truncated = fals
 }
 
 // GitLab's API for team/finance/dagboards, which lists the tree `perPage` files a page, without sizes
-function gitlab(files: Map<string, Uint8Array>, perPage = 100): FakeHost {
+function gitlab(files: Map<string, Uint8Array>, perPage = 100, links = new Set<string>()): FakeHost {
   const api = 'https://gitlab.com/api/v4/projects/team%2Ffinance%2Fdagboards';
-  const tree = [...files.keys()].map((path) => ({ path, type: 'blob' }));
+  const tree = [...files.keys()].map((path) => ({ path, type: 'blob', ...(links.has(path) && { mode: '120000' }) }));
   return fakeHost((url) => {
     if (url === api) {
       return json({ default_branch: 'main', path_with_namespace: 'team/finance/dagboards' });
@@ -196,6 +196,21 @@ describe('a source from outside', () => {
     const read = await reader(host).read({ kind: 'git', repo: ADA_REPO });
     expect(paths(read)).toEqual(READ);
     expect(host.asked.some((url) => url.endsWith('/shared.py') || url.endsWith('/rates.csv'))).toBe(false);
+  });
+
+  it('on GitLab, leaves out its symbolic links too', async () => {
+    const files = new Map([...ADA, ['ada/shared.py', encode('../shared/convert.py')], ['data/rates.csv', encode('/home/ada/rates.csv')]]);
+    const host = gitlab(files, 100, new Set(['ada/shared.py', 'data/rates.csv']));
+    const read = await reader(host).read({ kind: 'git', repo: TEAM_REPO });
+    expect(paths(read)).toEqual(READ);
+    expect(host.asked.some((url) => url.includes('shared.py') || url.includes('rates.csv'))).toBe(false);
+  });
+
+  it('has no pyproject.toml where it is a symbolic link, and never reads the path it points to', async () => {
+    const files = new Map([...ADA, ['pyproject.toml', encode('../shared/pyproject.toml')]]);
+    const host = github(files, { links: new Set(['pyproject.toml']) });
+    expect(await rejection(reader(host).read({ kind: 'git', repo: ADA_REPO }))).toMatchObject({ code: Code.FAILED_PRECONDITION });
+    expect(host.asked.some((url) => url.endsWith('/pyproject.toml'))).toBe(false);
   });
 
   it('on GitHub, at its default branch, takes three API requests, and reads only what the app reads, from the raw files', async () => {
