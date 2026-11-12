@@ -12,6 +12,8 @@
     "typecheck": "node ../../common/workspace/typecheck.mjs"
   },
   "devDependencies": {
+    "@fontsource-variable/geist": "5.3.0",
+    "@fontsource-variable/geist-mono": "5.3.0",
     "@microquant/app": "*",
     "@microquant/contracts": "*",
     "@microquant/samples": "*",

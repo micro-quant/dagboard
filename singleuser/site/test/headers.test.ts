@@ -41,7 +41,7 @@ describe('the headers', () => {
       for (const response of [page, ...(await Promise.all(files.map((file) => fetch(new URL(file, url)))))]) {
         expect(response.status, response.url).toBe(200);
         expect(response.headers.get('content-security-policy'), response.url).toBe(
-          "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; " +
+          "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; " +
             "frame-src https://app.termly.io; script-src 'self'",
         );
         expect(response.headers.get('x-content-type-options'), response.url).toBe('nosniff');
@@ -66,7 +66,7 @@ describe('the headers', () => {
       expect(nonce).toBeDefined();
       const host = new URL(url).host;
       expect(policy).toBe(
-        `default-src 'none'; style-src 'self' 'nonce-${nonce}'; img-src 'self'; base-uri 'none'; form-action 'none'; ` +
+        `default-src 'none'; style-src 'self' 'nonce-${nonce}'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; ` +
           `frame-ancestors 'none'; frame-src https://app.termly.io; script-src 'self' 'nonce-${nonce}'; ` +
           `connect-src 'self' ws://${host} wss://${host}`,
       );
@@ -84,7 +84,7 @@ describe('the headers', () => {
 
   it('add only Plausible when the build counts page views', async () => {
     const policy =
-      "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; " +
+      "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; " +
       "frame-src https://app.termly.io; script-src 'self'; connect-src https://plausible.io";
     expect(siteHeaders(true)).toEqual({ 'Content-Security-Policy': policy, 'X-Content-Type-Options': 'nosniff' });
     expect(siteHeaders(false)).toEqual(HEADERS);
