@@ -137,6 +137,6 @@ async function keepListing(workspace: GitStore, namespace: string, tree: GitTree
  * OTHER_FILE_LIMIT are left out.
  */
 export async function otherFiles(tree: Pick<GitTree, 'files' | 'read'>, pick: PickFiles): Promise<Map<string, Uint8Array>> {
-  const found = await Promise.all(pick(tree.files.map(({ path }) => path)).map(async (path) => [path, await tree.read(path, OTHER_FILE_LIMIT)] as const));
+  const found = await Promise.all(pick(tree.files.flatMap(({ path, link }) => (link === true ? [] : [path]))).map(async (path) => [path, await tree.read(path, OTHER_FILE_LIMIT)] as const));
   return new Map(found.filter((entry): entry is readonly [string, Uint8Array] => entry[1] !== undefined && entry[1].length <= OTHER_FILE_LIMIT));
 }

@@ -163,8 +163,10 @@ export async function readSourceFiles(tree: SourceTree): Promise<{ files: Map<st
     // A plain Python project's pyproject.toml has no [tool.bricks] table, which a workspace's has
     throw err instanceof RpcError && !hasBricksTable(text) ? new RpcError(err.code, err.message, [...err.details, notAWorkspaceInfo(tree.name)]) : err;
   }
+  // A symbolic link is left out: its blob is the path it points to, which may be outside the repo,
+  // and a host gives that path, not the file there
   const listed = (await tree.list(library))
-    .filter(({ path }) => path !== PYPROJECT && sourcePart(path, library) !== undefined)
+    .filter(({ path, link }) => path !== PYPROJECT && link !== true && sourcePart(path, library) !== undefined)
     .sort((a, b) => compare(a.path, b.path));
   if (listed.length + 1 > SOURCE_LIMIT_FILES) {
     throw new RpcError(Code.RESOURCE_EXHAUSTED, `${tree.name} has ${listed.length + 1} files the app would read, more than the ${SOURCE_LIMIT_FILES} it reads from a source`);

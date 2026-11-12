@@ -113,6 +113,22 @@ describe('a repo on a git server as a git source', () => {
     expect(server.requests).toEqual([]);
   });
 
+  it('leaves out its symbolic links, which hold only the paths they point to, and opens its commit without them on the next start', async () => {
+    const repo = server.repo('ada/rates.git', FILES);
+    const w = world();
+    await add(w.client, urlOf(repo));
+    const linked = server.commit(repo, 'Link', { 'rates/fx.py': CONVERT_2 }, { 'rates/shared.py': '../../shared/convert.py', 'data/rates.csv': '/home/ada/rates.csv' });
+
+    const review = await w.client.unary(SOURCES_REVIEW_UPDATE, { namespace: 'rates' }) as SourceUpdateReview;
+    expect(review.files.map(({ path, change }) => [path, change])).toEqual([['rates/fx.py', 'changed']]);
+    await w.client.unary(SOURCES_APPLY_UPDATE, { namespace: 'rates', version: linked });
+    expect(await code(w.client, 'rates/fx')).toBe(CONVERT_2);
+
+    server.requests.length = 0;
+    expect(await code(w.again(), 'rates/fx')).toBe(CONVERT_2);
+    expect(server.requests).toEqual([]);
+  });
+
   it('says so when the server refuses the token, or a repo or a URL that it can\'t be', async () => {
     const repo = server.repo('ada/rates.git', FILES);
     const w = world();

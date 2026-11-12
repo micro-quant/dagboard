@@ -12,10 +12,11 @@ import { objectSha, type PackObject } from './git-pack.ts';
 export const LOCAL_AUTHOR = { name: 'dagboard.ai', email: 'noreply@dagboard.ai' };
 const AUTHOR = `${LOCAL_AUTHOR.name} <${LOCAL_AUTHOR.email}>`;
 
-// A tree's mode, and a submodule's, as git writes them in a tree
+// A tree's mode, a submodule's, a file's and a symbolic link's, as git writes them in a tree
 export const TREE_MODE = '40000';
 export const SUBMODULE_MODE = '160000';
 export const FILE_MODE = '100644';
+export const LINK_MODE = '120000';
 
 /** An entry of a tree, as git keeps it. */
 export interface GitTreeEntry {
