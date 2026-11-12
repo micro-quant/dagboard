@@ -1,11 +1,15 @@
-// The exhaustive-switch check, which the root's check:switches script runs over every workspace
-// package. A switch over a union lists every member, or has a default that takes the rest on
-// purpose, so that a member added to the union, such as a new oneof case in the contracts, shows
-// every switch that must handle it.
+// The exhaustive-switch check, which the root's check:switches script runs over the packages it
+// names. A switch over a union lists every member, or has a default that takes the rest on purpose,
+// so that a member added to the union, such as a new oneof case in the contracts, shows every switch
+// that must handle it.
 //
 // The rule reads types, so it runs on its own, without ESLint's cache: the workspace's lint caches
 // each file's result by that file's contents alone, and would miss a switch whose union changed in
-// another file.
+// another file. It runs as one process, where the packages' TypeScript programs share the files
+// they have in common, with a 4 GB heap. The script leaves out ui-core, the app shell and the app,
+// whose programs hold most of the workspace and would more than double the check's time in the
+// workspace checks job; they pass it all the same, and this config is ready for them:
+//   npx eslint --no-warn-ignored -c common/workspace/eslint.switches.mjs common/client/ui-core
 import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 import i18n from './eslint-i18n.mjs';
