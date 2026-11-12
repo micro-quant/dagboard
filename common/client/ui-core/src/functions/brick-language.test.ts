@@ -70,12 +70,19 @@ describe("a new brick's runtime, which it saves as its runtime_env_id", () => {
 });
 
 describe("a new brick's template", () => {
-  it('in R has roxygen tags for an input and an output, and returns a data.frame', () => {
+  it("in R has roxygen tags for an input and its output's columns, says what they do, stops with a message, and returns a data.frame", () => {
     expect(R_TEMPLATE).toMatch(/^#' @param n integer /m);
-    expect(R_TEMPLATE).toMatch(/^#' @return data\.frame$/m);
+    expect(R_TEMPLATE).toMatch(/^#' @return data\.frame\(integer, numeric\)$/m);
     expect(R_TEMPLATE).toMatch(/^handle <- function\(n = 5L\) \{$/m);
     expect(R_TEMPLATE).toContain('data.frame(');
+    // What the tags do, in plain comments a blank line above them, which the brick's description leaves out
+    expect(R_TEMPLATE).toMatch(/^# A brick is a function named handle/);
+    expect(R_TEMPLATE).toMatch(/^# .*\n\n#' Hello world$/m);
+    // An error the app shows as it's written
+    expect(R_TEMPLATE).toMatch(/stop\("n must be 1 or more", call\. = FALSE\)/);
     expect(R_LINK_BRICK_TEMPLATE).toMatch(/^brick_kind <- "link"$/m);
+    expect(R_LINK_BRICK_TEMPLATE).toContain('tryCatch(read.csv(url), error = function(e) {');
+    expect(R_LINK_BRICK_TEMPLATE).toContain('(CORS)');
   });
 
   it('in Python is its twin: a typed input and output, and a docstring with its Args and Returns', () => {

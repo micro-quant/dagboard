@@ -98,8 +98,9 @@ export function editorLanguage(language: string | undefined): 'python' | 'r' {
 }
 
 /**
- * A new Logic Brick's code in Python, the twin of R's: a function with a typed input and output, and
- * a docstring in the format the library's bricks use, which the app shows as the brick's description.
+ * A new Logic Brick's code in Python, which R's computes too: a function with a typed input and
+ * output, and a docstring in the format the library's bricks use, which the app shows as the brick's
+ * description.
  */
 export const PYTHON_TEMPLATE = `import pandas as pd
 
@@ -119,13 +120,25 @@ def handle(n: int = 5) -> pd.DataFrame:
     return pd.DataFrame({'number': numbers, 'square': numbers ** 2})
 `;
 
-/** A new Logic Brick's code in R: a function with roxygen tags for its input and its output (common/workers/r). */
-export const R_TEMPLATE = `#' Hello world
+/**
+ * A new Logic Brick's code in R, Python's table: a function with roxygen tags for its input and its
+ * output's columns (common/workers/r), and an error that says what's wrong. Plain comments above
+ * the tags say what they do, which roxygen's #' lines can't, since the app shows those as the brick's
+ * description, and R's own docs don't say how a brick reads them.
+ */
+export const R_TEMPLATE = `# A brick is a function named handle: its arguments are its inputs, and what it returns is its
+# output. The #' lines above it describe it: a title, the line the app shows, an @param for each
+# input with its type, and @return with the type of each of the result's columns. An argument's
+# default is its input's first value.
+
+#' Hello world
 #'
 #' A table of the first n numbers and their squares.
-#' @param n integer How many rows
-#' @return data.frame
+#' @param n integer How many rows, 1 or more
+#' @return data.frame(integer, numeric)
 handle <- function(n = 5L) {
+  # stop() ends the run with its message, which the app shows on the brick
+  if (n < 1) stop("n must be 1 or more", call. = FALSE)
   x <- seq_len(n)
   data.frame(number = x, square = x^2)
 }
@@ -139,7 +152,13 @@ export const R_LINK_BRICK_TEMPLATE = `#' A CSV file on the web
 #' @param url character The file's URL
 #' @return data.frame
 handle <- function(url = "https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/master/csv/datasets/mtcars.csv") {
-  read.csv(url)
+  # A file that can't be read stops the run with what went wrong, which the app shows on the brick
+  tryCatch(read.csv(url), error = function(e) {
+    stop(sprintf(
+      "The file couldn't be read: %s. In the browser, its host must also let other sites read it (CORS).",
+      conditionMessage(e)
+    ), call. = FALSE)
+  })
 }
 
 brick_kind <- "link"
