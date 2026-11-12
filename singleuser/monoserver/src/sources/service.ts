@@ -7,7 +7,7 @@
 import { HOST_TOKEN_METADATA, hostedRepo } from '@microquant/contracts/bundles';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import {
-  SOURCE_KINDS, SOURCES_ADD, SOURCES_APPLY_ENVIRONMENT, SOURCES_APPLY_LIBRARY_UPDATE, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT,
+  SOURCE_KINDS, SOURCES_ADD, SOURCES_ADD_DEFAULTS, SOURCES_APPLY_ENVIRONMENT, SOURCES_APPLY_LIBRARY_UPDATE, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT,
   SOURCES_CHECK_LIBRARY_UPDATE, SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD,
   SOURCES_ENVIRONMENT, SOURCES_GIT_VERSIONS, SOURCES_LIBRARY_NOTE, SOURCES_LIST, SOURCES_NEEDED_LIBRARIES, SOURCES_PINNED_COMMIT, SOURCES_PUBLISH_GIT_BRANCH,
   SOURCES_PREVIEW, SOURCES_REMOVE, SOURCES_REVIEW_GIT_VERSION, SOURCES_REVIEW_UPDATE, SOURCES_TRUST_GIT_VERSION, SOURCES_UPDATE, SOURCES_USAGE, type AddSourceRequest,
@@ -34,9 +34,18 @@ export class SourcesService {
     this.libraries = libraries;
   }
 
+  private async list(): Promise<ListSourcesResponse> {
+    const missing = await this.sources.missingDefaults();
+    return { sources: await this.sources.list(), kinds: this.sources.kinds(), builtIn: this.sources.builtIn(), ...(missing.length > 0 && { missingDefaults: missing }) };
+  }
+
   methods(): PortMethods {
     return {
-      [SOURCES_LIST]: async (): Promise<ListSourcesResponse> => ({ sources: await this.sources.list(), kinds: this.sources.kinds(), builtIn: this.sources.builtIn() }),
+      [SOURCES_LIST]: () => this.list(),
+      [SOURCES_ADD_DEFAULTS]: async () => {
+        await this.sources.addDefaults();
+        return this.list();
+      },
       [SOURCES_ADD]: (body) => this.sources.add(addRequest(body)),
       [SOURCES_PREVIEW]: (body) => this.sources.preview(addRequest(body)),
       [SOURCES_UPDATE]: (body) => {
@@ -150,8 +159,8 @@ export class SourcesService {
 // An AddSourceRequest, checked for its fields' types: the driver checks what they hold
 function addRequest(body: unknown): AddSourceRequest {
   const { kind, folder, drive, repo, ref, name, title, access, acceptDifferences } = fields(body, 'AddSourceRequest');
-  if (typeof kind !== 'string' || !SOURCE_KINDS.includes(kind as AddSourceRequest['kind']) || kind === 'browser' || kind === 'default') {
-    throw invalid(`kind must be one of ${SOURCE_KINDS.filter((k) => k !== 'browser' && k !== 'default').join(', ')}`);
+  if (typeof kind !== 'string' || !SOURCE_KINDS.includes(kind as AddSourceRequest['kind']) || kind === 'browser') {
+    throw invalid(`kind must be one of ${SOURCE_KINDS.filter((k) => k !== 'browser').join(', ')}`);
   }
   if (folder !== undefined && (typeof folder !== 'object' || folder === null || (folder as { kind?: unknown }).kind !== 'directory')) {
     throw invalid("folder must be the handle of the folder the user chose");

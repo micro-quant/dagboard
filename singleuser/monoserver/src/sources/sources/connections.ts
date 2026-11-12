@@ -17,6 +17,8 @@ interface SourceConnectionsOptions {
   workspace: ObjectStore;
   /** The drivers of the kinds the user may add, by kind. */
   drivers: ReadonlyMap<AddedKind, SourceDriver>;
+  /** The driver that opens a record, where it's another than its kind's, as the app's default sources'. Default: its kind's. */
+  driverOf?: (record: SourceRecord) => SourceDriver | undefined;
   /** Tells a change that a kept connection's store heard. */
   tell: (change: SourcesChange) => void;
   /** Keeps where a source is now, as its connection says, while that connection is heard. */
@@ -31,13 +33,13 @@ export class SourceConnections {
   // What each source's connection tells
   private readonly heard = new Map<string, SourceEvents>();
   private readonly workspace: ObjectStore;
-  private readonly drivers: ReadonlyMap<AddedKind, SourceDriver>;
+  private readonly driverOf: (record: SourceRecord) => SourceDriver | undefined;
   private readonly tell: (change: SourcesChange) => void;
   private readonly moved: (namespace: string, details: JsonObject) => void;
 
-  constructor({ workspace, drivers, tell, moved }: SourceConnectionsOptions) {
+  constructor({ workspace, drivers, driverOf = (record) => drivers.get(record.kind), tell, moved }: SourceConnectionsOptions) {
     this.workspace = workspace;
-    this.drivers = drivers;
+    this.driverOf = driverOf;
     this.tell = tell;
     this.moved = moved;
   }
@@ -65,7 +67,7 @@ export class SourceConnections {
   }
 
   untrusted(record: SourceRecord): boolean {
-    const untrusted = this.drivers.get(record.kind)?.untrusted;
+    const untrusted = this.driverOf(record)?.untrusted;
     return typeof untrusted === 'function' ? untrusted(record) : untrusted === true;
   }
 
@@ -73,7 +75,7 @@ export class SourceConnections {
   connect(record: SourceRecord): Promise<SourceConnection> {
     let connection = this.byNamespace.get(record.namespace);
     if (connection === undefined) {
-      const driver = this.drivers.get(record.kind);
+      const driver = this.driverOf(record);
       const events = this.events(record.namespace);
       this.hear(record.namespace, events);
       connection = driver === undefined

@@ -2602,8 +2602,7 @@
   "This repo isn't a dagboard workspace.": "Este repositório não é um espaço de trabalho de dagboards.",
   "This folder isn't a dagboard workspace.": "Esta pasta não é um espaço de trabalho de dagboards.",
   "A source holds a workspace already: a .dagboard/lock.json, a pyproject.toml with [tool.bricks], or dagboards in dagboards/. Convert plain Python code into a dagboard instead.": "Uma origem já contém um espaço de trabalho: um .dagboard/lock.json, um pyproject.toml com [tool.bricks] ou dagboards em dagboards/. Em vez disso, converta código Python simples em um dagboard.",
-  "Default": "Padrão",
-  "One of the app's default sources, at the release the app pins: the app's releases update it, and it can't be removed.": "Uma das fontes padrão do app, na versão que o app fixa: as versões do app a atualizam, e ela não pode ser removida.",
+  "One of the app's default libraries, which a new workspace starts with. Check for updates takes a newer release, and if you remove it, Add the default libraries back puts it back.": "Uma das bibliotecas predefinidas da app, com que um novo espaço de trabalho começa. Procurar atualizações aplica uma versão mais recente e, se a remover, Adicionar de novo as bibliotecas predefinidas volta a adicioná-la.",
   "“{value}” isn’t yes or no: turn the switch on or off.": "“{value}” não é sim nem não: ligue ou desligue o interruptor.",
   "{name}: open {open}, high {high}, low {low}, close {close}": "{name}: abertura {open}, máxima {high}, mínima {low}, fechamento {close}",
   "No problems in the code.": "Nenhum problema no código.",
@@ -2633,5 +2632,6 @@
   "Each was checked at {version}, its Logic Bricks and then its results, and now uses it.": "Cada um foi verificado em {version}, seus Logic Bricks e depois seus resultados, e agora a usa.",
   "Each was checked at {version}, its Logic Bricks and then its results. Those that passed use it now; the others stay as they were until you choose.": "Cada um foi verificado em {version}, seus Logic Bricks e depois seus resultados. Os aprovados agora a usam; os outros ficam como estavam até você escolher.",
   "Didn't load": "Não carregou",
-  "The bricks didn't load, so they aren't listed.": "Os bricks não carregaram, por isso não aparecem."
+  "The bricks didn't load, so they aren't listed.": "Os bricks não carregaram, por isso não aparecem.",
+  "Add the default libraries back": "Adicionar de novo as bibliotecas predefinidas"
 }

@@ -60,8 +60,7 @@ export function sourceOfBucket(
   return (
     sources?.find((source) => source.namespace === namespace) ??
     sources?.find(
-      (source) =>
-        source.kind === 'default' && source.libraries?.includes(namespace)
+      (source) => source.default === true && source.libraries?.includes(namespace)
     )
   );
 }
@@ -74,7 +73,7 @@ export function appLibraries(listed: ListSourcesResponse): string[] {
   return [
     ...(listed.builtIn ?? []).map(({ library }) => library),
     ...listed.sources
-      .filter((source) => source.kind === 'default')
+      .filter((source) => source.default === true)
       .flatMap((source) => source.libraries ?? [source.library]),
   ];
 }
@@ -137,7 +136,6 @@ const KINDS: Record<SourceKind, () => string> = {
   folder: () => t('Folder'),
   cloud: () => t('Cloud folder'),
   git: () => t('Git repo'),
-  default: () => t('Default'),
 };
 
 /** What a source's kind is called. */

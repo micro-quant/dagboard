@@ -246,8 +246,8 @@ describe('a sandbox', () => {
 
   it("names the default sources' libraries' bricks as the workspace does, by their short ids", async () => {
     const sqrt = libraryBrick('examples', 'math.sqrt', brickMeta({ x: t.float }, { '': t.float }));
-    const pin = { name: 'examples', title: 'Samples', repo: 'github.com/example/samples', ref: 'library/v1.0.0', sha256: '0'.repeat(64), url: 'https://app.example/samples.zip', libraries: ['examples'] };
-    const { client } = await mine({ library: [sqrt], defaultSources: [pin], defaultSourcesFetch: async () => new Response(null, { status: 404 }) });
+    const pin = { name: 'examples', title: 'Samples', repo: 'github.com/example/samples', ref: 'v1.0.0', libraries: ['examples'] };
+    const { client } = await mine({ library: [sqrt], defaultSources: [pin] });
     const dagboard = fromJson(DagboardSchema, { dag: { nodes: { 1: fn('_root.lib/examples/math.sqrt', { x: t.float }, { '': t.float }) } }, tabs: [{ name: 'Main' }] } as never);
     const inside = await open(client, writeBundle({ build: 'test', runtimes: [], dagboards: [{ id: 'Roots', dagboard, searchMetadata: null }], functions: [], data: [] }));
     const { object } = (await client.unary('mq.object_store.SimpleObjectStore/GetObject', { objectRef: { bucket: DAGBOARDS, ref: { objectId: 'Roots' } } }, { metadata: inside })) as { object: JsonObject };

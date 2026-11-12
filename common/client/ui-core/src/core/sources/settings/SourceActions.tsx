@@ -1,5 +1,4 @@
-// A source's actions, in its row once opened: those of a source the user added, and a default
-// source's Samples.
+// A source's actions, in its row once opened: those of a source the user added or a default source.
 import { Group } from '@mantine/core';
 import type { WorkspaceSources } from '@microquant/api-core';
 import type { Source } from '@microquant/contracts/sources';
@@ -13,7 +12,8 @@ import { CardButton } from '../../user-settings/SettingsParts.tsx';
  * write to; Allow access, for a read-only folder the browser asks again for before the app may read
  * it, as after a reload; Sign in, for a cloud folder the app reads only once the user signs in to its drive
  * again, as after the drive's sign-in expired; Check for updates, for one read at a version;
- * Dagboards, which lists its dagboards; and Remove. Each but Dagboards waits while a change runs.
+ * Dagboards, which lists its dagboards, or a default source's Samples; and Remove. Each but
+ * Dagboards waits while a change runs.
  */
 export function SourceActions({
   source,
@@ -113,7 +113,7 @@ export function SourceActions({
         aria-expanded={listing}
         data-testid="source-dagboards-toggle"
       >
-        {t('Dagboards')}
+        {source.default && (source.samples?.length ?? 0) > 0 ? t('Samples') : t('Dagboards')}
       </CardButton>
       <CardButton
         disabled={busy}
@@ -121,27 +121,6 @@ export function SourceActions({
         data-testid="source-remove"
       >
         {t('Remove')}
-      </CardButton>
-    </Group>
-  );
-}
-
-/** A default source's Samples, which lists the sample dagboards it holds. */
-export function SamplesButton({
-  listing,
-  onListing,
-}: {
-  listing: boolean;
-  onListing: () => void;
-}) {
-  return (
-    <Group gap="xs">
-      <CardButton
-        onClick={onListing}
-        aria-expanded={listing}
-        data-testid="source-dagboards-toggle"
-      >
-        {t('Samples')}
       </CardButton>
     </Group>
   );

@@ -31,6 +31,7 @@ import { serveRelease, type ReleaseServer } from '../browser/serve.ts';
 import { workerStates } from '../browser/worker-states.ts';
 import { TERMLY } from '../src/legal.ts';
 import { FakeAccount } from './account.ts';
+import { defaultReposAnswer } from './default-repos.ts';
 import { FakeDrives } from './drives.ts';
 import { LocalGitServer } from './git-server.ts';
 
@@ -42,14 +43,12 @@ export const RELEASE = 'E2E_RELEASE';
 export const SIGSTORE = 'E2E_SIGSTORE';
 
 /**
- * Whether the release has default sources, whose archives it holds in default-sources/: it was built
- * with APP_DEFAULT_SOURCES=on, so the libraries they hold are named as a source's, such as
+ * Whether the release has default sources: it was built with APP_DEFAULT_SOURCES=on, as the tests
+ * run with it, so a new workspace starts with them, read from the fake GitHub's copy of their repos
+ * (default-repos.ts), and the libraries they hold are named as a source's, such as
  * /brickutils/bricks/txt.uppercase.
  */
-export const withDefaultSources = (): boolean => {
-  const release = process.env[RELEASE];
-  return release !== undefined && existsSync(join(release, 'default-sources'));
-};
+export const withDefaultSources = (): boolean => process.env.APP_DEFAULT_SOURCES?.trim() === 'on';
 
 /** The page that frames outside widgets, in the app's folder and in the release (widget-frame.e2e.ts). */
 export const FRAMES_PAGE = 'e2e/widget-frames.html';
@@ -318,7 +317,11 @@ export const test = base.extend<TestFixtures, { server: ReleaseServer }>({
   graphShown: [false, { option: true }],
   sampleHosts: [false, { option: true }],
   context: async ({ ownBrowser, baseURL, graphShown, sampleHosts, fakeHosts }, provide) => {
-    const context = await ownBrowser.newContext(sampleHosts && SAMPLE_HOSTS.length > 0 ? await fakeHosts(SAMPLE_HOSTS, sampleAnswer) : {});
+    // With default sources, a new workspace reads their repos from the fake GitHub
+    const samples = sampleHosts && SAMPLE_HOSTS.length > 0;
+    const hosts = [...(samples ? SAMPLE_HOSTS : []), ...(withDefaultSources() ? GIT_HOSTS : [])];
+    const answer: FakeHostAnswer = (url, request, body) => defaultReposAnswer(url, request) ?? sampleAnswer(url, request, body);
+    const context = await ownBrowser.newContext(hosts.length > 0 ? await fakeHosts(hosts, answer) : {});
     await keepGraphShown(context, new URL(baseURL!).origin, graphShown);
     await provide(context);
     await context.close();

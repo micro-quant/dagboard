@@ -1,15 +1,17 @@
 // The sources (sources.ts) the user adds: the kinds they may add, the list of the sources, the
 // app's default sources last, adding one, changing its name, title or access, reading it at a
-// newer version, and removing it, with what removing it takes with it.
+// newer version, and removing it, with what removing it takes with it, and adding the default
+// sources back.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import {
-  BROWSER_NAMESPACE, isPublishedNamespace, localNameFor, localNameProblem, SOURCE_KINDS, type AddSourceRequest, type ApplyUpdateRequest, type Source,
+  BROWSER_NAMESPACE, isPublishedNamespace, LIBRARY_PREFIX, type MissingDefaultSource, localNameFor, localNameProblem, SOURCE_KINDS, type AddSourceRequest, type ApplyUpdateRequest, type Source,
   type SourceAccess, type SourceDagboard, type SourceSample, type SourceUpdateReview, type SourceUsage, type UpdateSourceRequest,
 } from '@microquant/contracts/sources';
 import { messageOf } from '../../errors.ts';
 import type { AddedKind, LocatedSource, SourceConnection, SourceDriver, SourceEvents, SourceRecord } from '../driver.ts';
-import { usesSource } from '../dagboard-bricks.ts';
+import { everyBrickIdOf, usesSource } from '../dagboard-bricks.ts';
+import { isDefaultRecord } from '../default.ts';
 import { compareEnvironment, refuseBlocked } from '../environment-differences.ts';
 import { closeConnection } from '../pinned-commits.ts';
 import { localCommits } from '../pinned.ts';
@@ -36,13 +38,51 @@ export class AddedSources {
   }
 
   kinds(): AddedKind[] {
-    return SOURCE_KINDS.filter((kind): kind is AddedKind => kind !== 'browser' && kind !== 'default' && this.ctx.drivers.has(kind));
+    return SOURCE_KINDS.filter((kind): kind is AddedKind => kind !== 'browser' && this.ctx.drivers.has(kind));
   }
 
   async list(): Promise<Source[]> {
+    const order = this.ctx.defaults?.names() ?? [];
+    const defaults = (await this.ctx.defaultRecords()).sort((a, b) => order.indexOf(a.namespace) - order.indexOf(b.namespace));
     return [
-      await this.browserSource(), ...(await Promise.all((await this.ctx.added()).map((record) => this.source(record)))), ...((await this.ctx.defaults?.list()) ?? []),
+      await this.browserSource(), ...(await Promise.all([...(await this.ctx.added()), ...defaults].map((record) => this.source(record)))),
     ];
+  }
+
+  /** The app's default sources the workspace doesn't have. */
+  async missingDefaults(): Promise<MissingDefaultSource[]> {
+    return this.ctx.defaults?.missing(await this.ctx.defaultRecords()) ?? [];
+  }
+
+  /** Adds back the app's default sources the workspace doesn't have, at the release the app names. */
+  addDefaults(): Promise<void> {
+    return this.ctx.serially(async () => {
+      const { defaults } = this.ctx;
+      if (defaults === undefined) {
+        throw new RpcError(Code.FAILED_PRECONDITION, 'This app has no default sources');
+      }
+      const records = await this.ctx.defaultRecords();
+      const missing = defaults.missing(records);
+      if (missing.length > 0) {
+        const pins = new Map(missing.map((pin) => [pin.name, pin]));
+        await this.ctx.saveDefaults([...records, ...defaults.names().flatMap((name) => {
+          const pin = pins.get(name);
+          return pin === undefined ? [] : [defaults.recordOf(pin)];
+        })]);
+      }
+    });
+  }
+
+  // A record by its namespace: a default source's, or one the user added, as indexOf() finds it
+  private async recordOf(namespace: string): Promise<{ record: SourceRecord; records: SourceRecord[]; index: number; isDefault: boolean }> {
+    if (this.ctx.defaults?.has(namespace) === true) {
+      const record = await this.ctx.defaultRecord(namespace);
+      const records = await this.ctx.defaultRecords();
+      return { record, records, index: records.indexOf(record), isDefault: true };
+    }
+    const records = await this.ctx.added();
+    const index = this.ctx.indexOf(records, namespace);
+    return { record: records[index], records, index, isDefault: false };
   }
 
   add(request: AddSourceRequest): Promise<Source> {
@@ -139,9 +179,9 @@ export class AddedSources {
 
   remove(namespace: string, { removePinned = false }: { removePinned?: boolean } = {}): Promise<void> {
     return this.ctx.serially(async () => {
-      const records = await this.ctx.added();
-      const index = this.ctx.indexOf(records, namespace);
-      await this.ctx.save(records.filter((_, i) => i !== index));
+      const { records, index, isDefault } = await this.recordOf(namespace);
+      const kept = records.filter((_, i) => i !== index);
+      await (isDefault ? this.ctx.saveDefaults(kept) : this.ctx.save(kept));
       const closed = this.ctx.connections.letGo(namespace);
       // What the browser keeps of it goes once it's closed, as an open in flight would make it again
       void Promise.resolve(closed).then(() => this.ctx.drivers.get(records[index].kind)?.forget?.(records[index])).catch(() => {});
@@ -153,21 +193,24 @@ export class AddedSources {
   }
 
   async usage(namespace: string): Promise<SourceUsage> {
-    const records = await this.ctx.added();
-    const record = records[this.ctx.indexOf(records, namespace)];
+    const { record, isDefault } = await this.recordOf(namespace);
     const own = await this.ctx.opened(record).then(({ store }) => store.list(DAGBOARD), () => []);
     const local = new Set(await localCommits(this.ctx.browser.store, namespace));
+    // A default source's dagboards use it by its libraries' bricks, in either form of their ids
+    const libraries = isDefault ? this.ctx.defaults!.librariesOf(namespace) : [];
+    const uses = (object: Parameters<typeof usesSource>[0]) => (isDefault
+      ? everyBrickIdOf(object).some((id) => libraries.some((library) => id.startsWith(`${library}/`) || id.startsWith(`${LIBRARY_PREFIX}/${library}/`)))
+      : usesSource(object, namespace, local));
     const using: SourceDagboard[] = [];
     for (const source of [this.ctx.browser, ...(await this.ctx.readable()).filter((other) => other.namespace !== namespace)]) {
-      const ids = (await source.store.list(DAGBOARD)).filter(({ object }) => usesSource(object, namespace, local)).map(({ id }) => id);
+      const ids = (await source.store.list(DAGBOARD)).filter(({ object }) => uses(object)).map(({ id }) => id);
       using.push(...ids.sort().map((id) => ({ source: source.namespace, id })));
     }
     return { namespace, using, own: own.map(({ id }) => id).sort() };
   }
 
   async reviewUpdate(namespace: string): Promise<SourceUpdateReview> {
-    const records = await this.ctx.added();
-    const record = records[this.ctx.indexOf(records, namespace)];
+    const { record } = await this.recordOf(namespace);
     const connection = await this.ctx.connections.readableConnection(record);
     if (connection.review === undefined) {
       throw unversioned(record);
@@ -177,10 +220,8 @@ export class AddedSources {
 
   applyUpdate({ namespace, version }: ApplyUpdateRequest): Promise<Source> {
     return this.ctx.serially(async () => {
-      const records = await this.ctx.added();
-      const index = this.ctx.indexOf(records, namespace);
-      const record = records[index];
-      const driver = this.ctx.drivers.get(record.kind);
+      const { records, index, record, isDefault } = await this.recordOf(namespace);
+      const driver = isDefault ? this.ctx.defaults : this.ctx.drivers.get(record.kind);
       const details = driver?.pin?.(record, version);
       if (driver === undefined || details === undefined) {
         throw unversioned(record);
@@ -194,7 +235,8 @@ export class AddedSources {
       // The release its library requires there, which the workspace's environment names as a need
       const updated = withRequires(pinned, connection.requires);
       try {
-        await this.ctx.save(records.map((r, i) => (i === index ? updated : r)));
+        const kept = records.map((r, i) => (i === index ? updated : r));
+        await (isDefault ? this.ctx.saveDefaults(kept) : this.ctx.save(kept));
       } catch (err) {
         this.ctx.connections.unheard.add(events);
         connection.close();
@@ -249,9 +291,12 @@ export class AddedSources {
       // Kept once the queue gets to it, since this read may be one of the queue's own calls
       void this.ctx.serially(() => this.ctx.keepAccess(record.namespace, access)).catch(() => {});
     }
+    const isDefault = isDefaultRecord(record) && this.ctx.defaults?.has(record.namespace) === true;
     return {
       namespace: record.namespace, kind: record.kind, title: record.title, access, library: record.library,
+      ...(isDefault && { default: true as const, libraries: this.ctx.defaults!.librariesOf(record.namespace) }),
       published: isPublishedNamespace(record.namespace), ...(record.location !== undefined && { location: record.location }), added: record.added,
+      ...(isDefault && { location: defaultLocation(record) }),
       ...(handle !== undefined && { handle }), ...(this.ctx.connections.untrusted(record) && { untrusted: true }),
       ...(record.details?.private === true && { private: true }),
       status: { ...status, writable: access === 'read-write' && status.writable }, ...(samples.length > 0 && { samples }),
@@ -269,6 +314,14 @@ export class AddedSources {
       throw new RpcError(Code.INVALID_ARGUMENT, problem);
     }
   }
+}
+
+// Where a default source is, for the user: its repo, at the tag it was read at
+function defaultLocation(record: SourceRecord): string {
+  const { repo, ref } = record.details ?? {};
+  const path = typeof repo === 'object' && repo !== null && !Array.isArray(repo) ? (repo as { host?: unknown; path?: unknown }) : {};
+  const at = `https://${String(path.host)}/${String(path.path)}`;
+  return typeof ref === 'string' ? `${at} at ${ref}` : at;
 }
 
 // A source's record with the release its library requires as `requires`, what its connection

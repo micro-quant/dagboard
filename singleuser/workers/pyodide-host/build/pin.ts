@@ -2,8 +2,8 @@
 //   npm run pin -- <name> <tag>
 // such as `npm run pin -- brickutils v1.4.12`. It fetches the release's source.zip from its public
 // download URL and keeps it in the cache (build/library.ts), then sets, from the archive:
-// - the source's entry in the app's default-sources.json: its tag, `ref`, and the archive's
-//   SHA-256, in place of a tree it named;
+// - the source's entry in the app's default-sources.json: its tag, `ref`, which a new workspace
+//   reads it at, and the archive's SHA-256, which the builds and tests that read the release check;
 // - the versions of the libraries it holds: the Python libraries' in this package's
 //   src/packages.json, which the assets' build writes too, and the R libraries' in the webR
 //   host's src/libraries.json;
@@ -56,7 +56,7 @@ export interface PinOptions extends FetchOptions {
 
 /** What a pin set: the source's new entry, and the libraries its archive holds, Python's by distribution and R's by package. */
 export interface Pinned {
-  entry: Extract<DefaultSourceEntry, { ref: string }>;
+  entry: DefaultSourceEntry;
   python: { distribution: string; version: string }[];
   r: { name: string; version: string }[];
   samples: boolean;
@@ -76,10 +76,10 @@ function inline(value: unknown): string {
   return JSON.stringify(value);
 }
 
-/** default-sources.json's text, in its layout: its archives on one line, and each source on a line of its own. */
-export function formatPins(file: { format: string; archives: unknown; sources: unknown[] }): string {
+/** default-sources.json's text, in its layout: each source on a line of its own. */
+export function formatPins(file: { format: string; sources: unknown[] }): string {
   const sources = file.sources.map((source) => `    ${inline(source)}`).join(',\n');
-  return `{\n  "format": ${JSON.stringify(file.format)},\n  "archives": ${inline(file.archives)},\n  "sources": [\n${sources}\n  ]\n}\n`;
+  return `{\n  "format": ${JSON.stringify(file.format)},\n  "sources": [\n${sources}\n  ]\n}\n`;
 }
 
 /**
@@ -89,13 +89,13 @@ export function formatPins(file: { format: string; archives: unknown; sources: u
  * version, and a Python library that the Pyodide host's packages.json doesn't list.
  */
 export async function pinRelease(name: string, ref: string, { files = PIN_FILES, cache = DEFAULT_SOURCES_CACHE, ...options }: PinOptions = {}): Promise<Pinned> {
-  const raw = JSON.parse(readFileSync(files.pins, 'utf8')) as { format: string; archives: unknown; sources: Record<string, unknown>[] };
+  const raw = JSON.parse(readFileSync(files.pins, 'utf8')) as { format: string; sources: Record<string, unknown>[] };
   const listed = readPins(files.pins);
   const index = listed.findIndex((entry) => entry.name === name);
   if (index < 0) {
     throw new Error(`${files.pins} has no default source ${name}, but ${listed.map((entry) => entry.name).join(', ')}`);
   }
-  const { title, repo } = listed[index]!;
+  const { title, repo, libraries } = listed[index]!;
   const archive = { name, repo, ref };
   sourceArchiveUrl(archive);
   const bytes = await downloadArchive(archive, options);
@@ -123,8 +123,9 @@ export async function pinRelease(name: string, ref: string, { files = PIN_FILES,
     throw new Error(`${files.packages} lists no ${missing.map(({ distribution }) => distribution).join(', ')}: build the Pyodide host's assets`);
   }
   keepArchive(bytes, cachedArchive({ sha256 }, cache));
-  const entry = { name, title, repo, ref, sha256 };
-  const sources = raw.sources.map((source, i) => (i === index ? entry : source));
+  const entry = { name, title, repo, ref, libraries, sha256 };
+  // The entry's other keys stay, in their order
+  const sources = raw.sources.map((source, i) => (i === index ? { ...source, ref, sha256 } : source));
   writeFileSync(files.pins, formatPins({ ...raw, sources }));
   writeJson(files.packages, packages.map((pkg) => ({ ...pkg, version: python.find(({ distribution }) => distribution === pkg.name)?.version ?? pkg.version })));
   if (r.length > 0) {

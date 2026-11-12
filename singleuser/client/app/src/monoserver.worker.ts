@@ -12,8 +12,8 @@
 // release gets them with a newer release, which the app offers to reload to (release.tsx), and a
 // local build or `vite dev` by building the assets again. A workspace whose lock pins an earlier
 // environment release runs it from the folders the release build keeps it in, Python's and
-// R's. A build with default sources gives the monoserver their pins, whose archives are under
-// the app's base.
+// R's. A build with default sources gives the monoserver their repos and release tags, which a
+// new workspace starts with as git sources.
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import { startMonoserver } from '@microquant/monoserver/worker';
 import { accountServiceOf } from './account/service-origin.ts';
@@ -31,8 +31,8 @@ declare const __RELEASE__: { build: string; schema: number } | null;
 /** Subscribers' accounts, or null where the build offers no sign-in, which Vite defines (vite/account.ts). */
 declare const __ACCOUNT__: { service: string; fake?: true } | null;
 
+const pins = defaultSourcePins();
 // From the app's base, not the worker's location, which is a blob: URL in an AI client's frame
-const pins = defaultSourcePins(appBaseUrl());
 const drives = __ACCOUNT__ === null ? driveRoots(appBaseUrl()) : { ...driveRoots(appBaseUrl()), account: accountServiceOf(__ACCOUNT__) };
 startMonoserver(self, {
   assets: pyodideAssets(appBaseUrl()),

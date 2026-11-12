@@ -10,21 +10,13 @@ import { versionText } from '../workspace-sources.ts';
 export const lapsedText = () =>
   t('The browser asks for access again before it can be written to.');
 
-/** Whether the user added the source, so that it has actions and can be removed. */
-export const isAdded = (source: Source): boolean =>
-  source.kind !== 'browser' && source.kind !== 'default';
+/** Whether the source is the workspace's to change, one the user added or a default source, so that it has actions and can be removed. */
+export const isAdded = (source: Source): boolean => source.kind !== 'browser';
 
-/**
- * The version a source's line shows, or undefined for one read at no version: a default source's
- * is its release's ref, such as a tag, as it is.
- */
+/** The version a source's line shows, such as a git source's `commit 1a2b3c4`, or undefined for one read at no version. */
 export function versionAt(source: Source): string | undefined {
   const { version } = source.status;
-  return version === undefined
-    ? undefined
-    : source.kind === 'default'
-      ? version
-      : versionText(version);
+  return version === undefined ? undefined : versionText(version);
 }
 
 /** Why a git source asks for the user's token for its host, and what to do. */

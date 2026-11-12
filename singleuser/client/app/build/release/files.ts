@@ -65,15 +65,15 @@ export function pyodideLazy(assets: string, names = lazyPackages()): (path: stri
 }
 
 /**
- * Whether a file under pyodide/<h>/ is one that the default sources' archives stand in for, in a
- * build with them: the wheel of each of `libraries`, the libraries they hold, as `built` names it in
- * the lock, and its file in libraries/. The monoserver lists those libraries' bricks from the
- * archives' library files, and the workers import their code from the archives' packages and attach
- * their R code from the archives' folders, so a window that runs the app's release fetches none of
- * these. They stay in the assets, lazy, for what may still ask for one: a workspace's own code that
- * imports a library by hand where its archive couldn't be read.
+ * Whether a file under pyodide/<h>/ is one that the default sources stand in for, in a build with
+ * them: the wheel of each of `libraries`, the libraries they hold, as `built` names it in the lock,
+ * and its file in libraries/. The workers import those libraries' code from the commits the
+ * workspace reads of their repos, and attach their R code from there too, so a window that runs the
+ * app's release fetches none of their wheels. They stay in the assets, lazy, for what may still ask
+ * for one: the monoserver reads a library's file to describe its bricks at the release the app
+ * names, and a workspace's own code may import a library by hand where its repo couldn't be read.
  */
-export function fromArchives(assets: string, libraries: readonly string[], built = wheels()): (path: string) => boolean {
+export function fromDefaultSources(assets: string, libraries: readonly string[], built = wheels()): (path: string) => boolean {
   const lock = JSON.parse(readFileSync(join(assets, 'pyodide-lock.json'), 'utf8')) as Parameters<typeof lockFiles>[0];
   const held = new Set(libraries);
   const files = new Set([

@@ -38,9 +38,10 @@
 // user accepts that.
 //
 // The app's own libraries are built-in sources, listed by name and version, which the
-// user can't change or remove. Where the app pins the releases of its default sources instead,
-// they're listed after the sources the user added, read from their archives (default.ts):
-// read-only, trusted, never removed, and in every workspace, with the sample dagboards they hold. Removing a source the user added keeps the commits of it that the
+// user can't change or remove. Where the app has default sources instead, a new workspace starts
+// with them, as git sources at the release tags the app names (default.ts): listed after the
+// sources the user added, read-only and trusted, with the sample dagboards they hold, and the
+// user's to remove, add back, or move to a newer release. Removing a source the user added keeps the commits of it that the
 // workspace's dagboards pin, so they keep working, unless the user removes those too, which leaves
 // their bricks missing; usage() names those dagboards first.
 //
@@ -54,7 +55,7 @@ import type { ShareCheck } from '@microquant/contracts/storage';
 import type {
   AddSourceRequest, ApplyUpdateRequest, BuiltInSource, CommitGitBrickRequest, CommitGitBrickResponse, CopyDagboardRequest, CopyDagboardResponse,
   GitVersionReview, GitVersions, LibraryNote, LibraryNoteRequest, NeededLibraries, PinnedCommit, PinnedCommitRequest, PublishGitBranchRequest,
-  PublishGitBranchResponse, ReviewGitVersionRequest, Source, SourcePreview, SourceUpdateReview, SourceUsage, TrustGitVersionRequest, UpdateSourceRequest,
+  MissingDefaultSource, PublishGitBranchResponse, ReviewGitVersionRequest, Source, SourcePreview, SourceUpdateReview, SourceUsage, TrustGitVersionRequest, UpdateSourceRequest,
 } from '@microquant/contracts/sources';
 import type { BrickImports } from '../registry/imports.ts';
 import type { AddedKind } from './driver.ts';
@@ -171,9 +172,22 @@ export class Sources {
   }
 
   // Adding and removing sources (sources/added.ts)
-  /** The sources: the browser workspace first, then those the user added, in the order they were added. */
+  /** The sources: the browser workspace first, then those the user added, in the order they were added, and the default sources the workspace has. */
   list(): Promise<Source[]> {
     return this.added.list();
+  }
+
+  /** The app's default sources the workspace doesn't have, as the user removed them. */
+  missingDefaults(): Promise<MissingDefaultSource[]> {
+    return this.added.missingDefaults();
+  }
+
+  /**
+   * Adds back the app's default sources the workspace doesn't have, each at the release tag the app
+   * names. FAILED_PRECONDITION for an app with none.
+   */
+  addDefaults(): Promise<void> {
+    return this.added.addDefaults();
   }
 
   /** The kinds the user may add, those the drivers are of, in SOURCE_KINDS' order. */

@@ -11,7 +11,7 @@ import {
 } from '@microquant/contracts/sources';
 import { R_ALLOWED, R_BASE } from '@microquant/webr-host/environment';
 import { LIBRARY_RELEASES, type LibraryReleases } from '../../bundles/library-note.ts';
-import type { DefaultSources } from '../default.ts';
+import { isDefaultRecord, type DefaultSources } from '../default.ts';
 import type { AddedKind, ConnectionStatus, SourceDriver, SourceRecord } from '../driver.ts';
 import type { AppEnvironments } from '../environment-differences.ts';
 import { PinnedCommits } from '../pinned-commits.ts';
@@ -43,6 +43,7 @@ export class SourcesContext {
   readonly environments: AppEnvironments;
   readonly connections: SourceConnections;
   readonly pinnedCommits: PinnedCommits;
+  // Every record the workspace keeps, the default sources' among them
   private records?: Promise<SourceRecord[]>;
   // The records as this tab last read or wrote them, to tell what another tab changed
   private known: SourceRecord[] = [];
@@ -73,14 +74,20 @@ export class SourcesContext {
     this.environments = { environment, workspaceRelease, runtimes, rEnvironment };
     this.connections = new SourceConnections({
       workspace: browser, drivers: this.drivers, tell: (change) => this.tell(change),
+      driverOf: (record) => (defaults !== undefined && isDefaultRecord(record) ? defaults : this.drivers.get(record.kind)),
       moved: (namespace, details) => void this.serially(() => this.keepDetails(namespace, details)).catch(() => {}),
     });
     this.pinnedCommits = new PinnedCommits(browser, () => this.drivers.get('git'));
-    // Another tab's add or remove is read again at the next call
+    defaults?.attach((namespace, details) => void this.serially(() => this.keepDetails(namespace, details)).catch(() => {}));
+    // Another tab's add or remove is read again at the next call, and at once where the default
+    // sources' library code follows them
     this.unwatch = browser.onChange(({ type, id }) => {
       if (type === SOURCE_RECORDS.type && id === SOURCE_RECORDS.id) {
         this.records = undefined;
         this.tell({ sources: true });
+        if (defaults !== undefined) {
+          void this.all().catch(() => {});
+        }
       }
     });
   }
@@ -107,10 +114,19 @@ export class SourcesContext {
       return this.browser;
     }
     if (this.defaults?.has(namespace) === true) {
-      return this.defaults.open(namespace);
+      return this.opened(await this.defaultRecord(namespace));
     }
     const records = await this.added();
     return this.opened(records[this.indexOf(records, namespace)]);
+  }
+
+  /** The workspace's record of the default source `namespace`, or NOT_FOUND where it was removed. */
+  async defaultRecord(namespace: string): Promise<SourceRecord> {
+    const record = (await this.defaultRecords()).find((found) => found.namespace === namespace);
+    if (record === undefined) {
+      throw new RpcError(Code.NOT_FOUND, `${this.defaults?.title(namespace) ?? namespace} was removed from this workspace: add the default libraries back to read it`);
+    }
+    return record;
   }
 
   /** The source an object store request's bucket names, as Sources.ofBucket() says. */
@@ -119,7 +135,7 @@ export class SourcesContext {
       return this.browser;
     }
     if (this.defaults?.has(bucket) === true) {
-      return this.defaults.open(bucket);
+      return this.open(bucket);
     }
     if ((await this.namespaces()).includes(bucket)) {
       return this.open(bucket);
@@ -218,14 +234,14 @@ export class SourcesContext {
    * pushed as is the user's own code, so the workspace keeps it trusted.
    */
   private async keepDetails(namespace: string, details: JsonObject): Promise<void> {
-    const records = await this.added();
+    const records = await this.all();
     const index = records.findIndex((record) => record.namespace === namespace);
     if (index < 0 || JSON.stringify(records[index].details) === JSON.stringify(details)) {
       return;
     }
-    await this.save(records.map((record, i) => (i === index ? { ...record, details } : record)));
+    await this.saveAll(records.map((record, i) => (i === index ? { ...record, details } : record)));
     const { commit } = details;
-    if (records[index].kind === 'git' && typeof commit === 'string' && details.base === undefined && (await readPinOf(this.browser.store, namespace, commit)) === undefined) {
+    if (records[index].kind === 'git' && !isDefaultRecord(records[index]) && typeof commit === 'string' && details.base === undefined && (await readPinOf(this.browser.store, namespace, commit)) === undefined) {
       const now = this.now().toISOString();
       await savePin(this.browser.store, { repo: namespace, commit, kept: now, trusted: now });
     }
@@ -233,12 +249,38 @@ export class SourcesContext {
 
   // Has the kind's driver drop what it keeps in the workspace that no source needs now, if it can
   async collect(kind: AddedKind): Promise<void> {
-    const records = (await this.added()).filter((record) => record.kind === kind);
+    // The default sources' records keep their commits too
+    const records = (await this.all()).filter((record) => record.kind === kind);
     await this.drivers.get(kind)?.collect?.(records, this.browser.store).catch(() => {});
   }
 
-  added(): Promise<SourceRecord[]> {
-    this.records ??= readRecords(this.browser.store).then((records) => {
+  /** The sources the user added, but for the app's default sources. */
+  async added(): Promise<SourceRecord[]> {
+    return (await this.all()).filter((record) => !isDefaultRecord(record));
+  }
+
+  /** The workspace's records of the app's default sources, or none where the app has none. */
+  async defaultRecords(): Promise<SourceRecord[]> {
+    return this.defaults === undefined ? [] : (await this.all()).filter((record) => isDefaultRecord(record) && this.defaults!.has(record.namespace));
+  }
+
+  // Every record, with the default sources the workspace was never given added, once, and the
+  // default sources' library code made from them
+  private all(): Promise<SourceRecord[]> {
+    this.records ??= readRecords(this.browser.store).then(async (read) => {
+      let records = read;
+      const defaults = this.defaults;
+      if (defaults !== undefined) {
+        const given = await defaults.toGive(records.filter(isDefaultRecord));
+        if (given !== undefined) {
+          if (given.length > 0) {
+            records = [...records, ...given];
+            await writeRecords(this.browser.store, records);
+          }
+          await defaults.markGiven();
+        }
+        void defaults.refresh(records.filter((record) => isDefaultRecord(record) && defaults.has(record.namespace)));
+      }
       this.forgetChanged(records);
       return records;
     }, (err: unknown) => {
@@ -248,10 +290,21 @@ export class SourcesContext {
     return this.records;
   }
 
+  /** Keeps the sources the user added, `records`, and the default sources' as they are. */
   async save(records: SourceRecord[]): Promise<void> {
+    await this.saveAll([...records.filter((record) => !isDefaultRecord(record)), ...(await this.all()).filter(isDefaultRecord)]);
+  }
+
+  /** Keeps the default sources' records, `records`, and the sources the user added as they are. */
+  async saveDefaults(records: SourceRecord[]): Promise<void> {
+    await this.saveAll([...(await this.added()), ...records]);
+  }
+
+  private async saveAll(records: SourceRecord[]): Promise<void> {
     await writeRecords(this.browser.store, records);
     this.records = Promise.resolve(records);
     this.known = records;
+    void this.defaults?.refresh(records.filter((record) => isDefaultRecord(record) && this.defaults!.has(record.namespace)));
   }
 
   // Lets go of the connections of the sources that another tab removed, or now reads elsewhere,

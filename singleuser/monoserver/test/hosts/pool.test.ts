@@ -278,6 +278,33 @@ describe('WorkerPool', () => {
     expect(starts).toEqual([{ assets: ASSETS, packages: own }, { assets: ASSETS }]);
   });
 
+  it("gives each new worker the libraries a function gives then, and after restart() ends the workers that started with others", async () => {
+    const starts: string[][] = [];
+    let ended = 0;
+    const spawn = (): RuntimeWorker => {
+      const { port1, port2 } = new MessageChannel();
+      const stop = serve(port2, {
+        unary: async (method, body) => (method === START_RUNTIME_WORKER ? (starts.push(((body as StartRuntimeWorker).packages ?? []).map(({ path }) => path)), {}) : new Uint8Array()),
+        stream: () => expect.unreachable(),
+      });
+      cleanups.push(() => (stop(), port1.close(), port2.close()));
+      return { port: port1, terminate: () => (ended++, port1.close()), exited: new Promise(() => {}) };
+    };
+    const data = new Uint8Array([1]);
+    let now = [{ path: 'brickutils/txt/upper.py', data }];
+    const pool = new WorkerPool({ spawn, assets: ASSETS, workerLimit: 1, interrupts: false, libraries: async () => now });
+    pools.push(pool);
+    await pool.compute(brick('fake.ok'), NEVER);
+    // The idle worker keeps what it has until the libraries change
+    now = [{ path: 'brickutils/txt/lower.py', data }];
+    await pool.compute(brick('fake.ok'), NEVER);
+    expect(starts).toEqual([['brickutils/txt/upper.py']]);
+    pool.restart();
+    expect(ended).toBe(1);
+    await pool.compute(brick('fake.ok'), NEVER);
+    expect(starts).toEqual([['brickutils/txt/upper.py'], ['brickutils/txt/lower.py']]);
+  });
+
   it("gives each worker the R libraries with Start, once they're read, and none where they can't be", async () => {
     const starts: StartRuntimeWorker[] = [];
     const spawn = (): RuntimeWorker => {

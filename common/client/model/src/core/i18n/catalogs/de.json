@@ -2602,8 +2602,7 @@
   "This repo isn't a dagboard workspace.": "Dieses Repository ist kein Dagboard-Arbeitsbereich.",
   "This folder isn't a dagboard workspace.": "Dieser Ordner ist kein Dagboard-Arbeitsbereich.",
   "A source holds a workspace already: a .dagboard/lock.json, a pyproject.toml with [tool.bricks], or dagboards in dagboards/. Convert plain Python code into a dagboard instead.": "Eine Quelle enthält bereits einen Arbeitsbereich: eine .dagboard/lock.json, eine pyproject.toml mit [tool.bricks] oder Dagboards in dagboards/. Wandeln Sie reinen Python-Code stattdessen in ein Dagboard um.",
-  "Default": "Standard",
-  "One of the app's default sources, at the release the app pins: the app's releases update it, and it can't be removed.": "Eine der Standardquellen der App, im Release, das die App festlegt: Die Releases der App aktualisieren sie, und sie kann nicht entfernt werden.",
+  "One of the app's default libraries, which a new workspace starts with. Check for updates takes a newer release, and if you remove it, Add the default libraries back puts it back.": "Eine der Standardbibliotheken der App, mit denen ein neuer Arbeitsbereich beginnt. Nach Updates suchen übernimmt eine neuere Version, und wenn Sie sie entfernen, fügt „Standardbibliotheken wieder hinzufügen“ sie wieder hinzu.",
   "“{value}” isn’t yes or no: turn the switch on or off.": "„{value}“ ist weder Ja noch Nein: Schalten Sie den Schalter ein oder aus.",
   "{name}: open {open}, high {high}, low {low}, close {close}": "{name}: Eröffnung {open}, Hoch {high}, Tief {low}, Schluss {close}",
   "No problems in the code.": "Keine Probleme im Code.",
@@ -2633,5 +2632,6 @@
   "Each was checked at {version}, its Logic Bricks and then its results, and now uses it.": "Jedes wurde auf {version} geprüft, zuerst seine Logic Bricks, dann seine Ergebnisse, und verwendet sie jetzt.",
   "Each was checked at {version}, its Logic Bricks and then its results. Those that passed use it now; the others stay as they were until you choose.": "Jedes wurde auf {version} geprüft, zuerst seine Logic Bricks, dann seine Ergebnisse. Die erfolgreich geprüften verwenden sie jetzt; die anderen bleiben, wie sie waren, bis Sie entscheiden.",
   "Didn't load": "Nicht geladen",
-  "The bricks didn't load, so they aren't listed.": "Die Bricks wurden nicht geladen und werden daher nicht aufgeführt."
+  "The bricks didn't load, so they aren't listed.": "Die Bricks wurden nicht geladen und werden daher nicht aufgeführt.",
+  "Add the default libraries back": "Standardbibliotheken wieder hinzufügen"
 }

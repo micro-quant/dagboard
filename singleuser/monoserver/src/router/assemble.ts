@@ -20,7 +20,7 @@ import { FunctionRegistry, FunctionRegistryService } from '../registry/index.ts'
 import { RuntimeCatalogue } from '../runtimes.ts';
 import { Sandboxes, type Sandbox } from '../sandboxes.ts';
 import {
-  cloudSources, DefaultSources, driveSourceOf, folderSourceOf, folderSources, forgetSyncedSource, keepSyncedChoice, LibraryUpdates, openSyncedSource, readRecords, Sources, SourcesService, syncedChoice,
+  cloudSources, DefaultSources, driveSourceOf, folderSourceOf, folderSources, GitSources, forgetSyncedSource, keepSyncedChoice, LibraryUpdates, openSyncedSource, readRecords, Sources, SourcesService, syncedChoice,
   type SyncedSourceOptions,
 } from '../sources/index.ts';
 import {
@@ -77,7 +77,7 @@ async function openSandbox(bundle: Uint8Array, options: RouterOptions): Promise<
   // The sandbox names the default sources' libraries' bricks as the workspace does, without the default sources
   const { router, bundles, sources } = assemble(
     { hosts, executor, parallelization, optimistic, runtimes, library, missingBrickHint, store },
-    { sandboxes: false, shortLibraries: defaultLibraries(options.defaultSources) },
+    { sandboxes: false, shortLibraries: shortLibrariesOf(options.defaultSources) },
   );
   const sandbox: Sandbox = {
     router,
@@ -97,19 +97,19 @@ async function openSandbox(bundle: Uint8Array, options: RouterOptions): Promise<
 }
 
 // The libraries the default sources hold, whose bricks the app names `<library>/<module.path>`
-const defaultLibraries = (pins: readonly DefaultSourcePin[] = []): string[] => [...new Set(pins.flatMap(({ libraries }) => libraries))].sort();
+const shortLibrariesOf = (pins: readonly DefaultSourcePin[] = []): string[] => [...new Set(pins.flatMap(({ libraries }) => libraries))].sort();
 
 // The router over the services, the workspace's bundles, which a draft exports, and its sources,
 // which a draft and a sandbox close with it. A draft's router and a sandbox's open no sandbox.
 // The app names the bricks of `shortLibraries`, by default the default sources' libraries,
 // `<library>/<module.path>`, in the catalogue, the dagboards it reads and the AI's refs.
 export function assemble(
-  options: RouterOptions, { sandboxes = true, shortLibraries = defaultLibraries(options.defaultSources) }: { sandboxes?: boolean; shortLibraries?: string[] } = {},
+  options: RouterOptions, { sandboxes = true, shortLibraries = shortLibrariesOf(options.defaultSources) }: { sandboxes?: boolean; shortLibraries?: string[] } = {},
 ): { router: Router; bundles: WorkspaceBundles; sources: Sources } {
   const {
     hosts = new Map(), executor, parallelization, optimistic, runtimes = new RuntimeCatalogue(), store: given, folder: folderOptions, library,
     missingBrickHint, engines, threads, analyser, scanner, git, packageFetch, packageTrustedRoot, sourceDrivers, sandboxHosts, libraryReleases = LIBRARY_RELEASES,
-    environment, environments, defaultSources, defaultSourcesFetch,
+    environment, environments, defaultSources, defaultLibraries,
   } = options;
   // The folder's lock, bricks' metadata and pinned commits' git objects are the bundles', which it
   // asks for once it syncs, as a source's folder does. The workspace's folder's lock moves its
@@ -138,11 +138,19 @@ export function assemble(
   // The sources beside the workspace, whose bricks the registry reads, and whose dagboards the object store's methods do
   const { drives, indexedDB, registry: types, author, now, timers, onError } = folderOptions ?? {};
   const synced: SyncedSourceOptions = { repo, indexedDB, registry: types, author, now, timers, onError };
+  // The default sources are read as git sources are, and only the workspace's own router keeps the
+  // library code up to date with them, not a draft's
+  const gitSources = sourceDrivers?.find((driver): driver is GitSources => driver instanceof GitSources);
+  const code = sandboxes ? defaultLibraries : undefined;
+  const defaults = defaultSources !== undefined && defaultSources.length > 0 && gitSources !== undefined
+    ? new DefaultSources({
+      pins: defaultSources, git: gitSources, store, library, ...(code !== undefined && { code }),
+      onError: (pin, err) => console.error(`The app has no Logic Bricks of ${pin.libraries.join(', ')}: ${err instanceof Error ? err.message : String(err)}`),
+    })
+    : undefined;
   const sources: Sources = new Sources({
     browser: store, libraries: () => bundles.appLibraries(), browserLibrary: () => bundles.library(), shortLibraries,
-    ...(defaultSources !== undefined && defaultSources.length > 0 && {
-      defaults: new DefaultSources({ pins: defaultSources, library, ...(defaultSourcesFetch !== undefined && { fetch: defaultSourcesFetch }) }),
-    }),
+    ...(defaults !== undefined && { defaults }),
     libraryVersion: (name) => registry.libraries().find((library) => library.name === name)?.version,
     appLibrary: () => libraryVersion(runtimes.list(create(RuntimeEnvironmentIdSchema, { org: '*', bucket: '*', name: '*' })), libraryReleases), libraryReleases,
     ...(environment !== undefined && { environment }),
@@ -167,6 +175,15 @@ export function assemble(
         : []),
     ],
   });
+  // The default sources' library code is first made as the workspace's records are first read, which
+  // the code's ready waits for, as the worker's router does
+  if (code !== undefined) {
+    if (defaults === undefined) {
+      code.code.settle();
+    } else {
+      void sources.namespaces().catch(() => code.code.settle());
+    }
+  }
   // The registry has the executor read temporary bricks, and the executor reads bricks from the registry
   const registry: FunctionRegistry = new FunctionRegistry({
     store, library, missingBrickHint, sources, shortLibraries, extractor: { extractMetadata: (runtime, req) => bricks.extractMetadata(runtime, req) },

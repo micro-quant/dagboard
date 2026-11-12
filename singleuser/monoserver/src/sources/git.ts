@@ -44,7 +44,8 @@ import {
   parseVersionTag, publishedNamespace, type AddSourceRequest, type GitVersionReview, type GitVersions, type SourceTokenAsk,
 } from '@microquant/contracts/sources';
 import { unzip, zip } from '../bundles/files.ts';
-import { readVersions, type GitHostsOptions } from '../bundles/git-hosts.ts';
+import { readTree, readVersions, type GitHostsOptions } from '../bundles/git-hosts.ts';
+import type { RepoVersions } from '../bundles/git-hosts/trees.ts';
 import { decode, PYPROJECT, readPyproject } from '../bundles/repo.ts';
 import { ObjectStore } from '../store/object-store.ts';
 import { EmptyDriver, OverlayDriver } from '../store/overlay.ts';
@@ -52,7 +53,7 @@ import { changes, openBundle, requiresOf, type BundledSourceOptions } from './bu
 import type { LocatedSource, SourceConnection, SourceDriver, SourceEvents, SourceRecord, SourceReview } from './driver.ts';
 import { commitBrickEdit, publishBrickEdits, type BrickEdit } from './git-brick-edits.ts';
 import { gitTarget, hostedLocated } from './git-locate.ts';
-import { GitObjects } from './git-objects.ts';
+import { GitObjects, type PickedRead, type PickRead } from './git-objects.ts';
 import { gitOrigin, hostedDetails, pinDetails, repoOf } from './git-records.ts';
 import { brickVersion, localBase, reviewOf } from './git-reviews.ts';
 import { detailsOf, GitSaves, PushRights, rebaseSaves } from './git-saves.ts';
@@ -335,6 +336,33 @@ export class GitSources implements SourceDriver {
     pin: Pin, target: { to: HostedRepo; token?: string }, workspace?: ObjectStore,
   ): Promise<{ base: string; branch?: string; messages: string[]; pushed?: string }> {
     return publishBrickEdits(this.objectsOf(workspace), this.git, pin, target);
+  }
+
+  /**
+   * The files of a repo's commit at `ref` that `pick` picks, as the app's default sources read
+   * theirs (default/), from the workspace's git objects where a picked read kept them, and else from
+   * the host, with the user's token where the token rule says (readWithToken), and whether the token
+   * read it. Rejects as reading the repo does.
+   */
+  async readPicked(repo: HostedRepo, ref: string, hidden: boolean | undefined, pick: PickRead, workspace?: ObjectStore): Promise<PickedRead & { private: boolean }> {
+    const objects = this.objectsOf(workspace);
+    const { value, token } = await this.readable(repo, hidden, (given) => objects.fetchPicked(repo, ref, pick, given));
+    return { ...value, private: token !== undefined };
+  }
+
+  /** Whether the window gave a token for the repo, its own or its host's. */
+  hasToken(repo: HostedRepo): boolean {
+    return this.tokens(repo) !== undefined;
+  }
+
+  /** A repo's version tags and default branch's head, as its host lists them now, read as readPicked() reads. */
+  async repoVersions(repo: HostedRepo, hidden: boolean | undefined): Promise<RepoVersions> {
+    return (await this.readable(repo, hidden, (token) => readVersions(repo, this.git, token))).value;
+  }
+
+  /** The messages of a repo's commits after `from` up to `to`, oldest first, as its host compares them, read as readPicked() reads. */
+  async commitsBetween(repo: HostedRepo, from: string, to: string, hidden: boolean | undefined): Promise<string[]> {
+    return (await this.readable(repo, hidden, async (token) => (await readTree(repo, to, this.git, token)).commitsSince(from))).value;
   }
 
   // The ref's newest commit, kept until the user applies it, and what it changes from what the

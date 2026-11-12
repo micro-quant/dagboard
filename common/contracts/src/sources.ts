@@ -23,10 +23,10 @@
 //
 // The app's own libraries, `brickutils` (the core bricks) and `examples` (example bricks and the
 // sample dagboards), are built-in sources: listed with the others, trusted, there from
-// the start at the app release's tag, and never removed. Where the app reads them from the archives
-// of the releases it pins instead (default-sources.ts), they're default sources, of their own
-// kind: listed with the others too, read-only, trusted and never removed, with their sample
-// dagboards to open and copy as a source's are. Removing any other source first lists the
+// the start at the app release's tag, and never removed. Where the app has default sources instead
+// (default-sources.ts), they're git sources that a new workspace starts with, at the release tag the
+// app names: read-only, trusted, and the workspace's own from then on, so the user may remove them,
+// add them back, or take a newer release once they've reviewed it. Removing a source first lists the
 // workspace's dagboards that use it, which keep the commits they pin unless the user removes those too.
 //
 // The app's backend-worker calls the methods and the monoserver serves them, over the postMessage
@@ -39,7 +39,7 @@
 // The declarations are in sources/, one module per area, and re-exported here.
 
 export {
-  SOURCES_ADD, SOURCES_APPLY_ENVIRONMENT, SOURCES_APPLY_LIBRARY_UPDATE, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT, SOURCES_CHECK_LIBRARY_UPDATE,
+  SOURCES_ADD, SOURCES_ADD_DEFAULTS, SOURCES_APPLY_ENVIRONMENT, SOURCES_APPLY_LIBRARY_UPDATE, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT, SOURCES_CHECK_LIBRARY_UPDATE,
   SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD, SOURCES_ENVIRONMENT, SOURCES_GIT_VERSIONS, SOURCES_LIBRARY_NOTE, SOURCES_LIST,
   SOURCES_NEEDED_LIBRARIES, SOURCES_PINNED_COMMIT, SOURCES_PREVIEW, SOURCES_PUBLISH_GIT_BRANCH, SOURCES_REMOVE, SOURCES_REVIEW_GIT_VERSION,
   SOURCES_REVIEW_UPDATE, SOURCES_TRUST_GIT_VERSION, SOURCES_UPDATE, SOURCES_USAGE,
@@ -49,11 +49,10 @@ export {
 } from './sources/errors.ts';
 export {
   BROWSER_BUCKET, BROWSER_NAMESPACE, SOURCE_KINDS, type AddableSourceKind, type BuiltInSource, type ListSourcesRequest, type ListSourcesResponse,
-  type Source, type SourceAccess, type SourceKind, type SourceSample, type SourceStatus, type SourceTokenAsk,
+  type MissingDefaultSource, type Source, type SourceAccess, type SourceKind, type SourceSample, type SourceStatus, type SourceTokenAsk,
 } from './sources/source.ts';
 export {
-  archiveName, DEFAULT_SOURCES_FETCHES, DEFAULT_SOURCES_FORMAT, parseDefaultSources, type DefaultSourceArchives, type DefaultSourceEntry,
-  type DefaultSourcePin, type DefaultSourcesFetch, type DefaultSourcesFile,
+  DEFAULT_SOURCES_FORMAT, defaultSourcesLibraries, parseDefaultSources, type DefaultSourceEntry, type DefaultSourcePin, type DefaultSourcesFile,
 } from './sources/default-sources.ts';
 export type {
   AddSourceRequest, RemoveSourceRequest, SourceDagboard, SourcePreview, SourceUsage, SourceUsageRequest, UpdateSourceRequest,

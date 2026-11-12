@@ -46,11 +46,11 @@ import type { ObjectStore } from '../store/object-store.ts';
 import { packCommits, unpackCommits, type PinnedPackCommit } from './git-bundle-pack.ts';
 import { collect } from './git-collect.ts';
 import { commitFiles, keepPushed, localCommits, type ChangedCommit } from './git-local-commits.ts';
-import { fetchSource, keptFiles, keptPaths, readListing, type PickFiles } from './git-reads.ts';
+import { fetchPicked, fetchSource, keptFiles, keptPaths, readListing, type PickedRead, type PickFiles, type PickRead } from './git-reads.ts';
 import { GitStore, type KeptCommit, type LocalBranch } from './git-store.ts';
 
 export { BLOB_TYPE, GIT_TYPE } from './git-store.ts';
-export { otherFiles, type PickFiles } from './git-reads.ts';
+export { otherFiles, type PickedRead, type PickFiles, type PickRead } from './git-reads.ts';
 
 interface GitObjectsOptions {
   /** The git hosts' fetch and API roots. Default: the global fetch, and the hosts' own APIs. */
@@ -84,6 +84,15 @@ export class GitObjects {
     repo: HostedRepo, ref?: string, since?: string, token?: string, options: { packed?: boolean; also?: PickFiles } = {},
   ): Promise<SourceRead & { also?: Map<string, Uint8Array> }> {
     return fetchSource(this.workspace, this.git, repo, ref, since, token, options);
+  }
+
+  /**
+   * The files of a repo's commit at `ref` that `pick` picks, from here where a picked read kept
+   * them, and else from its host, with `token` for a private repo, kept here with the commit and
+   * its trees (fetchPicked). Rejects as fetch() does.
+   */
+  fetchPicked(repo: HostedRepo, ref: string, pick: PickRead, token?: string): Promise<PickedRead> {
+    return fetchPicked(this.workspace, this.git, repo, ref, pick, token);
   }
 
   /** The paths of the files in a commit kept here, or undefined when it isn't kept. */

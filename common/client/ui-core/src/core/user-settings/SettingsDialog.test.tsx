@@ -780,7 +780,7 @@ describe("Storage's library name", () => {
           sources: [
             { namespace: 'workspace', kind: 'browser', title: 'workspace', access: 'read-write', library: 'workspace', published: false, status: { writable: true } },
             {
-              namespace: 'examples', kind: 'default', title: 'Samples', access: 'read-only', library: 'examples',
+              namespace: 'examples', kind: 'git', title: 'Samples', access: 'read-only', library: 'examples', default: true,
               libraries: ['examples', 'rexamples'], published: false, status: { writable: false },
             },
           ],

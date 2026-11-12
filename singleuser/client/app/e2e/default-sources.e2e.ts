@@ -1,9 +1,11 @@
 // The default sources, on a release built with APP_DEFAULT_SOURCES=on, which `APP_DEFAULT_SOURCES=on
-// npm run e2e` builds; on any other release, the tests of the sources themselves are skipped. A new
-// workspace lists brickutils and the samples as default sources in Settings' Sources, at the release
-// the app pins, read-only, with no Remove, and no built-in library beside them. A Python sample of
-// the samples' source opens in it, read-only, from its row, and computes with no brick failing, and,
-// once the release is installed, again after an offline reload. A library's brick opens at
+// npm run e2e` builds and runs; on any other release, the tests of the sources themselves are
+// skipped. A new workspace lists brickutils and the samples in Settings' Sources as git sources at
+// the commit of the release tag the app names, which the context's fake GitHub serves from the
+// libraries' copy in this tree (default-repos.ts), read-only, which the user may remove, and no
+// built-in library beside them. A Python sample of the samples' source opens in it, read-only, from
+// its row, and computes with no brick failing, and, once the release is installed, again after an
+// offline reload, from the workspace's copy of the repos. A library's brick opens at
 // /<library>/bricks/<module.path>, read-only, where its earlier /microquant/<library>/bricks/<module.path>
 // redirects, and the sidebar lists it there.
 //
@@ -12,9 +14,9 @@
 // brings in, and an earlier release's backup, in format 1's layout in the folder the workspace is
 // then kept in; and by the references files hold, <library>/<module.path>, a folder's .dgb, added
 // as a source, and a repo's, opened from its link. Each opens and computes with no brick failing.
-// With the default sources, no window asks the release for a default library's wheel, its file in
-// the Pyodide host's libraries/, or webR's libraries.json, since the libraries' code and bricks come
-// from the sources' archives, while without them it asks for those it runs. The folder cases need
+// With the default sources, no window asks the release for a default library's wheel, or webR's
+// libraries.json, since the libraries' code comes from the sources' repos, while without them it
+// asks for those it runs. The folder cases need
 // Chromium's folder picker, which the tests give a folder of the origin's private file system.
 // The fixtures check that no request leaves the origin.
 import { readFileSync } from 'node:fs';
@@ -35,10 +37,9 @@ const FILE_BRICK = 'examples/feeds.mock.pseudorandom_hloc';
 /** An R sample, whose bricks are rexamples'. */
 const R_SAMPLE = 'forecast-with-arima';
 
-/** The release's files that the default sources' archives stand in for, as the release's paths: the default libraries' wheels and their files in the Pyodide host's libraries/, and webR's libraries.json. */
+/** The release's files that the default sources stand in for, as the release's paths: the default libraries' wheels, and webR's libraries.json. */
 const LIBRARY_FILES = {
   wheel: /^\/pyodide\/[0-9a-f]{16}\/microquant_(brickutils|examples)-[^/]+\.whl$/,
-  libraryFile: /^\/pyodide\/[0-9a-f]{16}\/libraries\/(brickutils|examples|rexamples)\.json$/,
   rLibraries: /^\/webr\/[0-9a-f]{16}\/libraries\.json$/,
 };
 
@@ -55,7 +56,6 @@ function checkLibraryFiles(server: ReleaseServer, { python = true, r = false }: 
   const of = (pattern: RegExp) => paths.filter((path) => pattern.test(path));
   if (withDefaultSources()) {
     expect(of(LIBRARY_FILES.wheel), "the default libraries' wheels the release was asked for").toEqual([]);
-    expect(of(LIBRARY_FILES.libraryFile), "the default libraries' files in the assets' libraries/ the release was asked for").toEqual([]);
     expect(of(LIBRARY_FILES.rLibraries), "webR's libraries.json, if the release was asked for it").toEqual([]);
   } else {
     if (python) {
@@ -151,14 +151,14 @@ test("a new workspace has the default sources, and a Python sample opens from th
   await page.goto('/');
   const sources = await showSources(page);
   const row = (namespace: string) => sources.locator(`[data-testid="workspace-source"][data-source="${namespace}"]`);
-  await expect(row('brickutils').getByTestId('source-line')).toHaveText(/^brickutils · Default · library\/v\d+\.\d+\.\d+$/);
-  await expect(row('examples').getByTestId('source-line')).toHaveText(/^Samples · Default · library\/v\d+\.\d+\.\d+$/);
+  await expect(row('brickutils').getByTestId('source-line')).toHaveText(/^brickutils · Git repo · commit [0-9a-f]{7}$/);
+  await expect(row('examples').getByTestId('source-line')).toHaveText(/^Samples · Git repo · commit [0-9a-f]{7}$/);
   await expect(row('examples').getByTestId('source-attention')).toHaveCount(0);
   await expect(sources.getByTestId('built-in-source')).toHaveCount(0);
 
   await openSourceRow(row('examples'));
   await expect(row('examples').getByTestId('source-default')).toBeVisible();
-  await expect(row('examples').getByTestId('source-remove')).toHaveCount(0);
+  await expect(row('examples').getByTestId('source-remove')).toBeVisible();
   await row('examples').getByTestId('source-dagboards-toggle').click();
   await row('examples').locator(`[data-dagboard="${TITLE}"]`).getByTestId('source-dagboard-open').click();
 

@@ -10,7 +10,7 @@ import {
   useSourceChanges,
 } from '../workspace-sources.ts';
 import { AccessIcon } from './AccessIcon.tsx';
-import { SamplesButton, SourceActions } from './SourceActions.tsx';
+import { SourceActions } from './SourceActions.tsx';
 import { SourceDagboards, SourceSamples } from './SourceDagboards.tsx';
 import { SourceFacts } from './SourceFacts.tsx';
 import { SourceToken } from './SourceToken.tsx';
@@ -20,7 +20,7 @@ import { useSourceChange } from './useSourceChange.ts';
 
 /**
  * A source's row: its line, and once clicked, what it says of the source, its actions, and its
- * dagboards, or a default source's samples, once listed.
+ * dagboards, or a default source's samples, as its index lists them, once listed.
  */
 export function SourceRow({ source }: { source: Source }) {
   const { sources, refresh } = useSourceChanges();
@@ -101,14 +101,8 @@ export function SourceRow({ source }: { source: Source }) {
             }
           />
         )}
-        {source.kind === 'default' && (source.samples?.length ?? 0) > 0 && (
-          <SamplesButton
-            listing={listing}
-            onListing={() => setListing(!listing)}
-          />
-        )}
         {listing &&
-          (source.kind === 'default' ? (
+          (source.default === true && (source.samples?.length ?? 0) > 0 ? (
             <SourceSamples source={source} />
           ) : (
             <SourceDagboards source={source} />

@@ -124,7 +124,7 @@ const SourceRows = lazyPart(() => import('./source-samples.tsx').then(({ SourceR
 export function SourceSamples() {
   const sources = useWorkspaceSources();
   // The default sources' samples are the app's own, which the row above shows
-  const withSamples = (sources.data?.sources ?? []).filter((source) => source.kind !== 'browser' && source.kind !== 'default' && (source.samples?.length ?? 0) > 0);
+  const withSamples = (sources.data?.sources ?? []).filter((source) => source.kind !== 'browser' && source.default !== true && (source.samples?.length ?? 0) > 0);
   return withSamples.length === 0 ? null : (
     <Suspense fallback={null}>
       <SourceRows sources={withSamples} />

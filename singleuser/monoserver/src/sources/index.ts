@@ -1,7 +1,7 @@
 export { cloudSources, driveSourceOf, EDIT_RIGHT_FOR, type CloudSourcesOptions } from './cloud.ts';
 export {
-  DefaultSources, defaultSourcesCode, defaultSourcesLibrary, LIBRARIES_FOLDER, libraryFilePath, readArchive, type DefaultLibraryCode,
-  type DefaultSourcesCodeOptions, type DefaultSourcesOptions,
+  DefaultSources, GIVEN_DEFAULTS, isDefaultRecord, LIBRARIES_FOLDER, LibraryCode, libraryFilePath, pickDefaultFiles, type DefaultLibraryCode,
+  type DefaultSourcesDescriptions, type DefaultSourcesOptions,
 } from './default.ts';
 export type { AddedKind, ConnectionStatus, LocatedSource, SourceConnection, SourceDriver, SourceRecord, SourceReview } from './driver.ts';
 export { GitSources, type GitSourcesOptions } from './git.ts';

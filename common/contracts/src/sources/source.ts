@@ -1,21 +1,19 @@
 // A source of bricks and dagboards, as List answers it, with its kind and access, the browser
 // workspace's namespace, and the app's own libraries, which are built-in sources, or, where the
-// app reads them from the archives of the releases it pins, default sources.
+// app has default sources, git sources a new workspace starts with (default-sources.ts).
 
 import type { RepoHost, StorageDrive, StorageFolderHandle } from '../storage.ts';
 
 /**
  * Where a source is: `browser`, the workspace in this browser, which is today's workspace;
  * `folder`, a local or network folder, which may be a local git clone; `cloud`, a drive's folder;
- * `git`, a GitHub or GitLab repo at a commit; `default`, one of the app's default sources, read
- * from the archive of the release the app pins (default-sources.ts): read-only, trusted, in every
- * workspace and never removed.
+ * `git`, a GitHub or GitLab repo at a commit, which the app's default sources are too.
  */
-export const SOURCE_KINDS = ['browser', 'folder', 'cloud', 'git', 'default'] as const;
+export const SOURCE_KINDS = ['browser', 'folder', 'cloud', 'git'] as const;
 export type SourceKind = (typeof SOURCE_KINDS)[number];
 
-/** The kinds the user may add: every one but the browser workspace's and the app's default sources, which are always there. */
-export type AddableSourceKind = Exclude<SourceKind, 'browser' | 'default'>;
+/** The kinds the user may add: every one but the browser workspace's, which is always there. */
+export type AddableSourceKind = Exclude<SourceKind, 'browser'>;
 
 /** What the app may do with a source's bricks and dagboards. */
 export type SourceAccess = 'read-only' | 'read-write';
@@ -41,6 +39,12 @@ export interface Source {
    * app names `<library>/<module.path>`, as a source's. Only a default source has them.
    */
   libraries?: string[];
+  /**
+   * Whether it's one of the app's default sources, a git source that a new workspace starts with
+   * (default-sources.ts): trusted, since the app names its repo, and its libraries' bricks keep their
+   * ids at whichever release it's read. The user may remove it, and add it back. Default: false.
+   */
+  default?: true;
   /** Whether its namespace is a published source's URI, which the same source has in every workspace. */
   published: boolean;
   /** Where it is, for the user: a folder's name, or a repo's URL and ref. The browser's has none, unless the workspace is kept in a folder too. */
@@ -136,6 +140,23 @@ export interface ListSourcesResponse {
   kinds: AddableSourceKind[];
   /** The app's own libraries, by name, but for those its default sources hold, which `sources` lists. Default: none. */
   builtIn?: BuiltInSource[];
+  /**
+   * The app's default sources that the workspace doesn't have, as the user removed them, which
+   * AddDefaults adds back at the release the app names. Default: none.
+   */
+  missingDefaults?: MissingDefaultSource[];
+}
+
+/** One of the app's default sources that the workspace doesn't have. */
+export interface MissingDefaultSource {
+  /** Its namespace, once it's added. */
+  name: string;
+  title: string;
+  /** Its repo, `<host>/<owner>/<repo>`, and the release tag it's added at. */
+  repo: string;
+  ref: string;
+  /** The libraries it holds, by name. */
+  libraries: string[];
 }
 
 /**

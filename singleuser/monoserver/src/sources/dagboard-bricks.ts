@@ -45,6 +45,18 @@ export function brickIdsOf(object: JsonObject | null): string[] {
   return ids;
 }
 
+/** Every brick id of a dagboard, node by node, the app's libraries' among them. */
+export function everyBrickIdOf(object: JsonObject | null): string[] {
+  const ids: string[] = [];
+  if (object !== null) {
+    mapEveryBrick(object, (id) => {
+      ids.push(id);
+      return id;
+    });
+  }
+  return ids;
+}
+
 /** The git libraries' commits a dagboard pins, each `<repo>@<commit>`, the repo's namespace in lower case. */
 export function pinsOf(object: JsonObject | null): Set<string> {
   const pins = new Set<string>();

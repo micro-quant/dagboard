@@ -13,6 +13,8 @@ export interface Slot {
   worker: RuntimeWorker;
   // The assets it started from
   assets: string;
+  // Whether it stops once its call ends, as after the libraries Start gave it changed
+  retired?: true;
   client: Client;
   // Its interrupt buffer, or the Interrupt call's
   interrupt?: Uint8Array | 'call';
@@ -76,9 +78,11 @@ export function startFiles({ packages, libraries, rLibraries }: Pick<WorkerPoolO
   if (libraries === undefined && rLibraries === undefined) {
     return undefined;
   }
+  const python = typeof libraries === 'function' ? libraries() : libraries;
+  const r = typeof rLibraries === 'function' ? rLibraries() : rLibraries;
   return Promise.all([
-    libraries === undefined ? packages : libraries.then((own) => [...own, ...(packages ?? [])], () => packages),
-    rLibraries?.catch(() => undefined),
+    python === undefined ? packages : python.then((own) => [...own, ...(packages ?? [])], () => packages),
+    r?.catch(() => undefined),
   ]);
 }
 

@@ -70,14 +70,14 @@ const SAMPLES = (version = '1.4.3', rVersion = version) => zipOf({
 }, ['py/gendevenv.sh']);
 
 const ENTRY = {
-  brickutils: { name: 'brickutils', title: 'brickutils', repo: 'github.com/example/brickutils' },
-  examples: { name: 'examples', title: 'Samples', repo: 'github.com/example/samples' },
+  brickutils: { name: 'brickutils', title: 'brickutils', repo: 'github.com/example/brickutils', libraries: ['brickutils'] },
+  examples: { name: 'examples', title: 'Samples', repo: 'github.com/example/samples', libraries: ['examples', 'rexamples'] },
 };
 
 /** default-sources.json with `sources`, in the release's root. */
 function pinsFile(sources: unknown[]): string {
   const file = join(root, 'default-sources.json');
-  writeFileSync(file, formatPins({ format: 'default-sources/1', archives: { url: 'default-sources/', fetch: 'precache' }, sources }));
+  writeFileSync(file, formatPins({ format: 'default-sources/2', sources }));
   return file;
 }
 
@@ -121,9 +121,9 @@ describe('the pins', () => {
     expect(pinnedRelease(moved).root.startsWith(LIBRARIES_CACHE)).toBe(true);
   });
 
-  it('refuse an entry built from the tree', () => {
-    const file = pinsFile([{ ...ENTRY.brickutils, tree: ['py/brickutils'] }]);
-    expect(() => pinnedRelease(file)).toThrow('The default source brickutils is built from the tree, not pinned to a release: pin one with npm run pin -- brickutils <tag>');
+  it("refuse an entry that names no SHA-256 of its release's archive", () => {
+    const file = pinsFile([{ ...ENTRY.brickutils, ref: 'v1.4.3' }]);
+    expect(() => pinnedRelease(file)).toThrow("The default source brickutils names no SHA-256 of its release's source.zip: pin it with npm run pin -- brickutils v1.4.3");
   });
 
   it("keep default-sources.json's layout when they're written", () => {
@@ -136,7 +136,7 @@ describe('the pins', () => {
 describe("a pinned release's archive", () => {
   it("is fetched from the release's public download URL, with no token, checked, and kept, so it isn't fetched again", async () => {
     const archive = BRICKUTILS();
-    const file = pinsFile([{ ...ENTRY.brickutils, ref: 'v1.4.3', sha256: sha256(archive) }, { ...ENTRY.examples, tree: ['examples'] }]);
+    const file = pinsFile([{ ...ENTRY.brickutils, ref: 'v1.4.3', sha256: sha256(archive) }, { ...ENTRY.examples, ref: 'v1.4.3' }]);
     const cache = join(root, 'cache');
     const { fetch, asked } = server({ [BRICKUTILS_URL]: [() => new Response(archive as Uint8Array<ArrayBuffer>)] });
     await fetchDefaultSources({ file, cache, fetch, ...quiet });
@@ -288,7 +288,7 @@ describe('a pin', () => {
   /** The files a pin sets, here, as they are before it. */
   function pinFiles(): PinFiles {
     const files = {
-      pins: pinsFile([{ ...ENTRY.brickutils, tree: ['py/brickutils'] }, { ...ENTRY.examples, tree: ['examples', 'dagboards', 'answers'] }]),
+      pins: pinsFile([{ ...ENTRY.brickutils, ref: 'v1.4.2' }, { ...ENTRY.examples, ref: 'v1.4.2' }]),
       packages: join(root, 'packages.json'), rLibraries: join(root, 'libraries.json'), samplesIndex: join(root, 'index.json'),
     };
     writeFileSync(files.packages, `${JSON.stringify([{ name: 'microquant-brickutils', version: '1.4.2' }, { name: 'microquant-examples', version: '1.4.2' }, { name: 'numpy', version: '2.4.6' }], null, 2)}\n`);
@@ -308,8 +308,7 @@ describe('a pin', () => {
       python: [{ distribution: 'microquant-examples', version: '1.4.3' }], r: [{ name: 'rexamples', version: '1.4.3' }], samples: true,
     });
     expect(readFileSync(files.pins, 'utf8')).toBe(formatPins({
-      format: 'default-sources/1', archives: { url: 'default-sources/', fetch: 'precache' },
-      sources: [{ ...ENTRY.brickutils, tree: ['py/brickutils'] }, { ...ENTRY.examples, ref: 'v1.4.3', sha256: sha256(archive) }],
+      format: 'default-sources/2', sources: [{ ...ENTRY.brickutils, ref: 'v1.4.2' }, { ...ENTRY.examples, ref: 'v1.4.3', sha256: sha256(archive) }],
     }));
     expect(JSON.parse(readFileSync(files.packages, 'utf8'))).toEqual([
       { name: 'microquant-brickutils', version: '1.4.2' }, { name: 'microquant-examples', version: '1.4.3' }, { name: 'numpy', version: '2.4.6' },
