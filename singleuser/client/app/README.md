@@ -707,6 +707,7 @@ Until its required variables are set, a run deploys nothing, and says which are 
 - **`deploy-test.yml`: the test deployment,** on Cloud Run behind IAP, on each push to `aimain` that changes what the release holds or how it's deployed, and by hand from `aimain`.
   It builds the release, then runs `singleuser/dev/deploy/cloud-run.sh`, which uploads it to the bucket the static server mounts ([its README](../release/static-server/README.md)), deploys a revision with no traffic, runs the smoke run on that revision's tag URL through IAP, and only then moves the traffic.
   When a step fails, traffic goes back to the tag that served before, and the workflow opens an issue labelled `ci:test-env-failure`, which the next deploy that passes closes.
+  `cloud-run.sh`'s `SMOKE_SKIP` names smoke checks to skip, such as `compute`, and the smoke run skips its compute check, rather than failing it, while the default libraries' repos can't be read without a token ([In a browser](#in-a-browser)).
   One deploy runs at a time.
 - **`release.yml`: production,** on Firebase Hosting, on each push to `main` and when a person runs it from `main`, in the GitHub environment `prod`, which should allow only `main` and may have required reviewers.
   Merging `aimain` into `main` is the release gate: production gets nothing until a person merges into `main`.
@@ -888,12 +889,17 @@ They need the Pyodide host's assets and Playwright's browsers (`npx playwright i
 
 `npm run browser:mcp-app --workspace @microquant/app [-- --headed] [--dist <a build>] [--step 180]` runs the app in an AI client's frame in Chromium, outside `npm test` and CI, with the Pyodide host's assets. It builds the app and serves it with its headers on one site, `app.localhost`, as `dagboard.ai` would. A fake client's page is on a second, `host.localhost`, and its sandbox on a third, `sandbox.localhost`, which sends Claude's frame policy for the app's files and puts the UI resource's page in a frame of its own origin, as Claude does, with a new frame for each call. It checks that a `compute_dag` of a sample's dagboard runs its bricks in the Pyodide hosts' `blob:` frame and hands the model the results, with the line that starts its next turn, in the client's dark theme and with no assistant of the app's; that a `save_dagboard` runs once the user confirms it, and a later frame's `list_dagboards` and `tools/call` find it; that a declined `create_function` runs nothing and tells the model so; that a call shown again runs nothing; and that nothing breaks the frame's policy. A step the frame doesn't take in `--step` seconds fails it, with a screenshot.
 
-`npm run smoke:remote --workspace @microquant/app -- --url <url> [--header-file <file>] [--out <file.json>]` is the smoke run of a deployed release, in Chromium, outside `npm test` and CI.
+`npm run smoke:remote --workspace @microquant/app -- --url <url> [--header-file <file>] [--out <file.json>] [--skip <checks>]` is the smoke run of a deployed release, in Chromium, outside `npm test` and CI.
 The header file holds one `Name: value` line, such as IAP's `Authorization: Bearer <JWT>`, which only the requests to the URL's origin carry, and which is never printed.
 It checks that the page has cross-origin isolation's headers and the page's CSP and is cross-origin isolated, and that the sample Prices and indicators opens and Python recomputes it for another symbol.
 It checks the site's pages that the host serves itself too: the gallery, `/samples/`, with its cards, and the docs, `/docs/`, each answer 200 with the site's page, not the app's, and `/samples` redirects to `/samples/`.
 Service Workers are blocked, so that the header reaches every request.
 It prints the results as JSON, and fails if a check does.
+Its checks are `page`, `isolation`, `compute`, `gallery`, `docs` and `gallery redirect` (`browser/smoke-checks.ts`).
+`--skip`, or `SMOKE_SKIP` when it's not given, names checks to skip, comma-separated: each is reported with `"ok": true, "skipped": true`, and a name that's no check's stops the run before it starts.
+The compute check is skipped too, rather than failed, when it fails after the run saw that the default sources' repos can't be read without a token, as when they're private and its browser has none: the app's message that a repo "isn't public, or isn't there", or GitHub's 404 for a pinned commit.
+Once it sees that, each step of compute waits at most a minute more, rather than five.
+Any other failure of compute fails the run.
 
 `npm run browser:release --workspace @microquant/app [-- --quality 11] [--out <file>]` checks the release build in Chromium, outside `npm test` and CI, with the Pyodide host's assets. It builds two releases with `browser/check.html` as a page, the first with Brotli at `--quality`, and serves the first with `serveRelease`. Then:
 
