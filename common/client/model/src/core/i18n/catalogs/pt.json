@@ -883,6 +883,8 @@
   "Install": "Instalar",
   "Install a widget": "Instalar um widget",
   "Widget docs": "Documentação de widgets",
+  "From a prompt": "A partir de um prompt",
+  "Opens docs": "Abre a documentação",
   "Install from npm": "Instalar do npm",
   "Install {name} {version}": "Instalar {name} {version}",
   "Installed": "Instalados",

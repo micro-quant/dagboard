@@ -35,12 +35,19 @@ export interface MakeChoice {
   icon: CustomIconProps['icon'];
   /** The prompt's placeholder, for a choice that the assistant makes from a prompt: an Input or Viz Brick's only where it makes widgets. */
   readonly placeholder?: string;
+  /**
+   * Whether Start blank makes one. A choice that can't start blank, an Input or a Viz Brick, is
+   * made only from a prompt, where the assistant makes widgets, and otherwise opens the docs, which
+   * its card says before it's picked.
+   */
+  blank: boolean;
 }
 
 /** The choices, in their row's order, the first the default. */
 export const MAKE_CHOICES: readonly MakeChoice[] = [
   {
     kind: 'dagboard',
+    blank: true,
     get title() {
       return t('Dagboard');
     },
@@ -54,6 +61,7 @@ export const MAKE_CHOICES: readonly MakeChoice[] = [
   },
   {
     kind: 'logic',
+    blank: true,
     get title() {
       return t('Logic Brick');
     },
@@ -67,6 +75,7 @@ export const MAKE_CHOICES: readonly MakeChoice[] = [
   },
   {
     kind: 'link',
+    blank: true,
     get title() {
       return t('Link Brick');
     },
@@ -80,6 +89,7 @@ export const MAKE_CHOICES: readonly MakeChoice[] = [
   },
   {
     kind: 'input',
+    blank: false,
     get title() {
       return t('Input Brick');
     },
@@ -93,6 +103,7 @@ export const MAKE_CHOICES: readonly MakeChoice[] = [
   },
   {
     kind: 'viz',
+    blank: false,
     get title() {
       return t('Viz Brick');
     },

@@ -6,14 +6,15 @@
 // widget in its panel, where the edition's assistant makes widgets, as a dagboard's
 // picker does; with no prompt, or where it doesn't, they open the docs on widget packages, in a
 // tab of their own where they're the host's pages, and Settings → Widgets where the edition shows
-// it, which is why Go says Install a widget there and Widget docs elsewhere. With no AI linked, the
-// prompt is disabled with Set up AI beside it, which comes back here once set up, and Go is Start
-// blank. Under the prompt are the shell's other things to make, such as the conversion of a notebook
+// it, which is why Go says Install a widget there and Widget docs elsewhere. A card that can't
+// start blank says so before it's picked: From a prompt where the assistant can make it now, and
+// otherwise what Go opens. With no AI linked, the prompt is disabled with Set up AI beside it, which
+// comes back here once set up, and Go is Start blank, with a plus. Under the prompt are the shell's other things to make, such as the conversion of a notebook
 // or code. Enter goes, Esc closes, and ←/→ move between the choices. On a phone it fills the screen,
 // with the choices one under another. In an AI client's frame, where the client is the assistant,
 // it has no prompt.
 import { useRef, useState, type KeyboardEvent } from 'react';
-import { Button, Group, Modal, Paper, rem, SimpleGrid, Stack, Text, Textarea, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
+import { Badge, Button, Group, Modal, Paper, rem, SimpleGrid, Stack, Text, Textarea, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
 import { createStyles } from '@mantine/emotion';
 import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
 import { useAskAssistant, useHasAssistant } from '@microquant/ui-core/core/ai-assistant/hooks/useAskAssistant.ts';
@@ -67,6 +68,8 @@ const useStyles = createStyles((_theme, _params, u) => ({
   },
   cardTitle: { fontSize: rem(14.5), fontWeight: 650, lineHeight: 1.3 },
   cardHint: { fontSize: rem(12.5), lineHeight: 1.4, color: 'var(--mantine-color-dimmed)' },
+  // At the card's foot, so the marks line up whatever their lines' lengths
+  cardMark: { marginTop: 'auto', alignSelf: 'flex-start', fontWeight: 600, textTransform: 'none' },
 }));
 
 /** The dialog, while it's open: the sidebar's layout draws it, so it's on every page with the sidebar. */
@@ -132,10 +135,19 @@ function MakeForm() {
   const assistantMakes = hasAssistant && choice.placeholder !== undefined && (!widget || makesWidgets);
   const canPrompt = assistantMakes && linked?.linked === true;
   const question = canPrompt ? text.trim() : '';
-  // Without a prompt, an Input or a Viz Brick opens the docs on widget packages, and Settings →
-  // Widgets where there's one, so Go says which, with the docs' book where they're all it opens
-  const docsOnly = question === '' && widget && !installs;
-  const goLabel = question !== '' ? t('Go') : widget ? (installs ? t('Install a widget') : t('Widget docs')) : t('Start blank');
+  // Without a prompt, a choice that can't start blank, an Input or a Viz Brick, opens the docs on
+  // widget packages, and Settings → Widgets where there's one, so Go says which, with the docs' book
+  // where they're all it opens, and Start blank has a plus
+  const docsOnly = question === '' && !choice.blank && !installs;
+  const goLabel = question !== '' ? t('Go') : !choice.blank ? (installs ? t('Install a widget') : t('Widget docs')) : t('Start blank');
+  const goIcon = docsOnly ? 'tabler:book' : question === '' && choice.blank ? 'tabler:plus' : undefined;
+  // What a card that can't start blank makes or opens, which it says before it's picked: made from
+  // a prompt where the assistant can make it now, or else what Go opens without one
+  const markOf = (each: MakeChoice): string | undefined => {
+    if (each.blank) return undefined;
+    if (hasAssistant && makesWidgets && linked?.linked === true) return t('From a prompt');
+    return installs ? t('Install a widget') : t('Opens docs');
+  };
 
   // The next choice or the one before, round the row, focused when the keys moved between the cards
   const move = (step: number, focus: boolean) => {
@@ -220,7 +232,7 @@ function MakeForm() {
   };
 
   const goButton = (
-    <Button radius={10} onClick={go} leftSection={docsOnly ? <CustomIconWrapper icon="tabler:book" size="sm" /> : undefined} data-testid="make-go">
+    <Button radius={10} onClick={go} leftSection={goIcon && <CustomIconWrapper icon={goIcon} size="sm" />} data-testid="make-go">
       {goLabel}
     </Button>
   );
@@ -235,6 +247,7 @@ function MakeForm() {
               cards.current[i] = card;
             }}
             choice={each}
+            mark={markOf(each)}
             checked={each === choice}
             // The focus starts here when there's no prompt to type in
             autoFocus={each === choice && !canPrompt}
@@ -295,6 +308,8 @@ function MakeForm() {
 
 interface ChoiceCardProps {
   choice: MakeChoice;
+  /** What it makes or opens, for a choice that can't start blank. */
+  mark: string | undefined;
   checked: boolean;
   autoFocus: boolean;
   onClick: () => void;
@@ -303,7 +318,7 @@ interface ChoiceCardProps {
 }
 
 /** A choice, as a radio of the row: only the picked one is in the tab order, and the arrows reach the others. */
-function ChoiceCard({ choice, checked, autoFocus, onClick, classes, cardRef }: ChoiceCardProps) {
+function ChoiceCard({ choice, mark, checked, autoFocus, onClick, classes, cardRef }: ChoiceCardProps) {
   return (
     <UnstyledButton
       ref={cardRef}
@@ -318,13 +333,18 @@ function ChoiceCard({ choice, checked, autoFocus, onClick, classes, cardRef }: C
       <ThemeIcon size={36} radius={10} variant={checked ? 'filled' : 'light'} aria-hidden style={{ flexShrink: 0 }}>
         <CustomIconWrapper icon={choice.icon} size="sm" />
       </ThemeIcon>
-      <Stack gap={2}>
+      <Stack gap={2} style={{ flex: 1, alignSelf: 'stretch' }}>
         <Text component="span" className={classes.cardTitle}>
           {choice.title}
         </Text>
         <Text component="span" className={classes.cardHint}>
           {choice.hint}
         </Text>
+        {mark !== undefined && (
+          <Badge component="span" size="sm" radius="sm" variant="light" color="gray" className={classes.cardMark} data-make-mark>
+            {mark}
+          </Badge>
+        )}
       </Stack>
     </UnstyledButton>
   );

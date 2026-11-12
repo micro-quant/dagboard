@@ -88,6 +88,8 @@ const closed = () => eventually(() => expect(dialog()).toBeUndefined());
 const cards = () => [...(dialog()?.querySelectorAll<HTMLElement>('[role="radio"]') ?? [])];
 const checked = () => cards().find((card) => card.getAttribute('aria-checked') === 'true')?.getAttribute('data-make');
 const card = (kind: string) => cards().find((it) => it.getAttribute('data-make') === kind)!;
+// What a card that can't start blank says it makes or opens
+const mark = (kind: string) => card(kind).querySelector('[data-make-mark]')?.textContent;
 const prompt = () => dialog()!.querySelector<HTMLTextAreaElement>('textarea')!;
 const go = () => dialog()!.querySelector<HTMLButtonElement>('[data-testid="make-go"]')!;
 const buttonIn = (element: HTMLElement, text: string) => [...element.querySelectorAll('button')].find((it) => it.textContent === text);
@@ -302,10 +304,12 @@ describe('Make', () => {
 });
 
 describe('with no AI set up', () => {
-  it('disables the prompt, with Set up AI beside it, and Go is Start blank, or Widget docs for Input and Viz Bricks', async () => {
+  it('disables the prompt, with Set up AI beside it, and Go is Start blank, or Widget docs for Input and Viz Bricks, which their cards say', async () => {
     await openApp('/');
     const made = await openMake();
     await eventually(() => expect(buttonIn(made, 'Set up AI')).toBeDefined());
+    // Before one is picked, the cards that can't start blank say that they open the docs
+    expect(['dagboard', 'logic', 'link', 'input', 'viz'].map(mark)).toEqual([undefined, undefined, undefined, 'Opens docs', 'Opens docs']);
     expect(prompt().disabled).toBe(true);
     expect(prompt().placeholder).toBe('A dagboard of…');
     expect(go().textContent).toBe('Start blank');
@@ -326,8 +330,12 @@ describe('with no AI set up', () => {
       expect(go().textContent).toBe('Widget docs');
       expect(go().querySelector('svg')).not.toBeNull();
     }
+    const book = go().querySelector('svg')!.outerHTML;
     await click(card('dagboard'));
-    expect(go().querySelector('svg')).toBeNull();
+    // Start blank has its plus, not the docs' book
+    expect(go().textContent).toBe('Start blank');
+    expect(go().querySelector('svg')).not.toBeNull();
+    expect(go().querySelector('svg')!.outerHTML).not.toBe(book);
   });
 
   it('opens Set up AI in place of the dialog, and comes back to it', async () => {
@@ -416,6 +424,7 @@ describe('with no AI set up', () => {
       act(() => useOverlayStore.setState({ activeOverlay: null }));
       await openMake();
       await click(card(kind));
+      expect(mark(kind)).toBe('Install a widget');
       expect(go().textContent).toBe('Install a widget');
       expect(go().querySelector('svg')).toBeNull();
       await click(go());
@@ -585,6 +594,9 @@ describe('with an AI linked', () => {
       await click(card(kind));
       await eventually(() => expect(prompt().disabled).toBe(false));
       expect(buttonIn(made, 'Set up AI')).toBeUndefined();
+      // With an AI, the assistant makes them from a prompt, which their cards say
+      expect(mark(kind)).toBe('From a prompt');
+      expect(mark('dagboard')).toBeUndefined();
       expect(go().textContent).toBe('Widget docs');
       await typeInto(prompt(), 'a slider of the year');
       expect(go().textContent).toBe('Go');
