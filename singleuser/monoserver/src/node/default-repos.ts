@@ -6,7 +6,9 @@
 // the default sources' repos, without the network.
 
 import type { DefaultSourcePin } from '@microquant/contracts/sources';
-import { defaultSourceRepos, readPins } from '@microquant/pyodide-host/library';
+import { defaultSourceRepos, descriptionPath, readPins, releasedRLibraries } from '@microquant/pyodide-host/library';
+import { libraryFile } from '@microquant/r-bridge/library';
+import type { LibraryFile } from '../registry/library.ts';
 import type { Fetch, GitHostsOptions, HostRoots } from '../bundles/git-hosts.ts';
 import { commitOf, fakeGitHub, GITHUB_ROOTS, type FakeRepo } from './fake-github.ts';
 
@@ -15,6 +17,8 @@ export interface DefaultRepos {
   pins: DefaultSourcePin[];
   /** The repos' files at their tags, by `owner/name`, as the fake serves them. */
   repos: Record<string, FakeRepo>;
+  /** The files the app lists their libraries' bricks from: each Python library's description, which its repo keeps, and each R library's, read from its bricks' roxygen tags. */
+  libraries: LibraryFile[];
 }
 
 let read: DefaultRepos | undefined;
@@ -33,7 +37,13 @@ export function defaultRepos(): DefaultRepos {
       const commit = commitOf(`${pin.repo}@${pin.ref}`);
       repos[path.join('/')] = { commits: { [commit]: { files: files.get(pin.name)! } }, tags: { [pin.ref]: commit } };
     }
-    read = { pins, repos };
+    const decoder = new TextDecoder();
+    const python = pins.flatMap((pin) => pin.libraries.flatMap((name) => {
+      const description = files.get(pin.name)?.get(descriptionPath(name));
+      return description === undefined ? [] : [JSON.parse(decoder.decode(description)) as LibraryFile];
+    }));
+    const r = releasedRLibraries().filter(({ name }) => pins.some(({ libraries }) => libraries.includes(name))).map((library) => libraryFile(library) as unknown as LibraryFile);
+    read = { pins, repos, libraries: [...python, ...r] };
   }
   return read;
 }

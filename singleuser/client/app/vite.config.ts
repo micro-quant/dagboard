@@ -34,8 +34,8 @@
 // APP_GITLAB_CLIENT_ID name the git hosts' one-click sign-ins (vite/git-sign-in.ts), and with
 // them the build has their sign-in page, git-sign-in.html, the drives' page under a second name.
 // A new workspace starts with the default sources that default-sources.json lists, git sources at
-// the release tags it names, which the browser reads from their hosts (vite/default-sources.ts);
-// APP_DEFAULT_SOURCES=off leaves them out, and the app's libraries are then its built-in sources.
+// the release tags it names, which the browser reads from their hosts (vite/default-sources.ts):
+// they hold the app's libraries.
 import { readFileSync } from 'node:fs';
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import type { PinnedFiles } from '@microquant/pyodide-host/relay';
@@ -45,7 +45,7 @@ import { accountSettings, accountSignInPage, type AccountSettings } from './vite
 import { ALIASES } from './vite/aliases.ts';
 import { artifactScan } from './vite/artifact-scan.ts';
 import { brandSplash } from './vite/brand-splash.ts';
-import { defaultSamples, defaultSourcePins, defaultSourcesOn, fetchDefaultSources } from './vite/default-sources.ts';
+import { defaultSamples, defaultSourcePins, fetchDefaultSources } from './vite/default-sources.ts';
 import { docs } from './vite/docs.ts';
 import { driveMode, driveSignInPage, type DriveMode } from './vite/drives.ts';
 import { entryChunks } from './vite/entry-chunks.ts';
@@ -125,8 +125,6 @@ interface AppOptions {
    * tests' release has one, their fake Sigstore's. Default: none, so Sigstore's public-good instance's.
    */
   trustedRoot?: TrustedRoot;
-  /** Whether a new workspace starts with the default sources default-sources.json lists. Default: APP_DEFAULT_SOURCES's, or yes. */
-  defaultSources?: boolean;
   /**
    * The module that `#paid` takes, the paid side's (vite/paid.ts), or null for the free build's.
    * Default: the paid side's where the tree has it.
@@ -137,14 +135,14 @@ interface AppOptions {
 /** The app's config, which `vite build` and `vite dev` take with no options. */
 export function appConfig({
   assets, creditedAssets = assets, webr, release, reports = reportSettings(), site = process.env.APP_SITE_URL || DEFAULT_SITE_URL, drives = driveMode(), account = accountSettings(),
-  git = gitSignInSettings(process.env, account), trustedRoot, defaultSources: withDefaultSources = defaultSourcesOn(), paid = paidModule(),
+  git = gitSignInSettings(process.env, account), trustedRoot, paid = paidModule(),
 }: AppOptions = {}): UserConfig {
   const pyodidePath = release?.pyodidePath ?? PYODIDE_PATH;
   const webrPath = release?.webrPath ?? WEBR_PATH;
-  // The samples the pages show, with the default sources the samples' default source's
-  const samplesSource = withDefaultSources ? defaultSamples() : undefined;
+  // The samples the pages show: the samples' default source's
+  const samplesSource = defaultSamples();
   // The workers' bundles add their packages to the app's licenses.txt, and webR's assets theirs
-  const thirdParty = licenses({ assets: creditedAssets, ...(webr !== undefined && { webr }), ...(samplesSource && { samples: samplesSource.samples }) });
+  const thirdParty = licenses({ assets: creditedAssets, ...(webr !== undefined && { webr }), samples: samplesSource.samples });
   return {
     // Where the app is served from: dagboard.ai/, the domain's root. The router's basepath,
     // the Service Worker's scope and the manifest follow it, so serving it from a folder, such as
@@ -175,7 +173,7 @@ export function appConfig({
       // In src/monoserver.worker.ts
       __PROVENANCE_TRUSTED_ROOT__: JSON.stringify(trustedRoot ?? null),
       // In src/default-sources.ts, for the monoserver's worker
-      __DEFAULT_SOURCES__: JSON.stringify(withDefaultSources ? defaultSourcePins() : null),
+      __DEFAULT_SOURCES__: JSON.stringify(defaultSourcePins()),
     },
     plugins: [
       headers(reports, release?.pyodideCdn, account),
@@ -192,7 +190,7 @@ export function appConfig({
       pyodideAssets(assets, { path: pyodidePath }),
       webrAssets(webr, { path: webrPath }),
       thirdParty.app,
-      samples({ build: release?.build ?? version, assets: assets ?? PYODIDE_ASSETS, ...(samplesSource && { source: samplesSource }) }),
+      samples({ build: release?.build ?? version, source: samplesSource }),
       widgetFrame(),
       pyodideFrame(),
       mcpApp(),

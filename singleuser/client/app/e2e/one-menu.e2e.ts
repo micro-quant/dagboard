@@ -5,7 +5,7 @@
 // ⌘ + K opens Search; and on a phone the drawer is the only menu. Each page's look at both widths
 // is attached to the test.
 import type { Page, TestInfo } from '@playwright/test';
-import { computed, expect, libraryBrickSave, openSample, test } from './fixtures.ts';
+import { computed, expect, openSample, test } from './fixtures.ts';
 
 const PRICES = 'prices-and-indicators';
 const WIDE = { width: 1440, height: 900 };
@@ -88,7 +88,7 @@ test('the sidebar is the one menu at 1440 px: on the home, a dagboard and a bric
   // A brick: its top bar ends with the assistant
   await page.goto('/microquant/brickutils/bricks/txt.uppercase');
   await expect(page.getByTestId('brick-bar')).toContainText('Your bricks/txt.uppercase');
-  expect(await buttonLabels(page, '[data-testid="brick-bar"]')).toEqual(['Your bricks', 'Add to favorites', 'Run', ...libraryBrickSave(), 'Share', 'More', 'Open AI assistant']);
+  expect(await buttonLabels(page, '[data-testid="brick-bar"]')).toEqual(['Your bricks', 'Add to favorites', 'Run', 'Share', 'More', 'Open AI assistant']);
   await expect(page.getByRole('button', { name: 'Open main menu' })).toHaveCount(0);
   await attach(page, testInfo, 'brick-1440');
 });
@@ -130,7 +130,7 @@ test("on a 390 px phone, the sidebar's sheet is the only menu, from the header's
   // A brick: its top bar has its own buttons, and not the assistant, which is the header's
   await page.goto('/microquant/brickutils/bricks/txt.uppercase');
   await expect(page.getByTestId('brick-bar')).toContainText('Your bricks/txt.uppercase');
-  expect(await buttonLabels(page, '[data-testid="brick-bar"]')).toEqual(['Your bricks', 'Add to favorites', 'Run', ...libraryBrickSave(), 'Share', 'More']);
+  expect(await buttonLabels(page, '[data-testid="brick-bar"]')).toEqual(['Your bricks', 'Add to favorites', 'Run', 'Share', 'More']);
   await expect(page.getByRole('button', { name: 'Open main menu' })).toHaveCount(0);
   await attach(page, testInfo, 'brick-390');
 });

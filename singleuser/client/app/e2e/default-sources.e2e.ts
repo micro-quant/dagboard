@@ -1,22 +1,19 @@
-// The default sources, on a release that has them, which `npm run e2e` builds and runs unless
-// APP_DEFAULT_SOURCES=off; on a release built with it off, the tests of the sources themselves are
-// skipped, and the dagboards' tests run on the built-in libraries. A new workspace lists brickutils and the samples in Settings' Sources as git sources at
-// the commit of the release tag the app names, which the context's fake GitHub serves from the
-// libraries' copy in this tree (default-repos.ts), read-only, which the user may remove, and no
-// built-in library beside them. A Python sample of the samples' source opens in it, read-only, from
+// The default sources, which hold the app's libraries. A new workspace lists brickutils and the
+// samples in Settings' Sources as git sources at the commit of the release tag the app names, which
+// the context's fake GitHub serves from the libraries' copy in this tree (default-repos.ts),
+// read-only, which the user may remove, and no built-in library beside them. A Python sample of the samples' source opens in it, read-only, from
 // its row, and computes with no brick failing, and, once the release is installed, again after an
 // offline reload, from the workspace's copy of the repos. A library's brick opens at
 // /<library>/bricks/<module.path>, read-only, where its earlier /microquant/<library>/bricks/<module.path>
 // redirects, and the sidebar lists it there.
 //
-// The dagboards that name the libraries' bricks, on both releases: by their stored ids,
+// The dagboards that name the libraries' bricks: by their stored ids,
 // _root.lib/<library>/<module.path>, a dagboard the browser keeps, which a sample's format 1 bundle
 // brings in, and an earlier release's backup, in format 1's layout in the folder the workspace is
 // then kept in; and by the references files hold, <library>/<module.path>, a folder's .dgb, added
 // as a source, and a repo's, opened from its link. Each opens and computes with no brick failing.
-// With the default sources, no window asks the release for a default library's wheel, or webR's
-// libraries.json, since the libraries' code comes from the sources' repos, while without them it
-// asks for those it runs. The folder cases need
+// No window asks the release for a default library's wheel, or webR's libraries.json, which earlier
+// releases held, since the libraries' code comes from the sources' repos. The folder cases need
 // Chromium's folder picker, which the tests give a folder of the origin's private file system.
 // The fixtures check that no request leaves the origin.
 import { readFileSync } from 'node:fs';
@@ -25,7 +22,7 @@ import { join } from 'node:path';
 import { openLink } from '@microquant/contracts/bundles';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
-import { computed, expect, GIT_HOSTS, openSample, releaseFolder, test, waitForCached, withDefaultSources, type FakeAnswer } from './fixtures.ts';
+import { computed, expect, GIT_HOSTS, openSample, releaseFolder, test, waitForCached, type FakeAnswer } from './fixtures.ts';
 import type { ReleaseServer } from '../browser/serve.ts';
 import { chooseSourcePlace, chooseStorage, continueFirstSync, goToOpenLink, inIndexedDb, openSettings, openSourceRow, PRICES, sharedRepo } from './helpers.ts';
 
@@ -37,7 +34,7 @@ const FILE_BRICK = 'examples/feeds.mock.pseudorandom_hloc';
 /** An R sample, whose bricks are rexamples'. */
 const R_SAMPLE = 'forecast-with-arima';
 
-/** The release's files that the default sources stand in for, as the release's paths: the default libraries' wheels, and webR's libraries.json. */
+/** The files of the default libraries that earlier releases held, as the release's paths: their wheels, and webR's libraries.json. */
 const LIBRARY_FILES = {
   wheel: /^\/pyodide\/[0-9a-f]{16}\/microquant_(brickutils|examples)-[^/]+\.whl$/,
   rLibraries: /^\/webr\/[0-9a-f]{16}\/libraries\.json$/,
@@ -46,25 +43,12 @@ const LIBRARY_FILES = {
 /** The paths the release was asked for since the test began, which the server records for every page, worker and the Service Worker alike. */
 const asked = (server: ReleaseServer): string[] => server.sent().map(({ path }) => new URL(path, 'http://release').pathname);
 
-/**
- * Checks the default libraries' files the release was asked for: with the default sources, none;
- * without them, the wheel of the Python libraries a run used, where `python`, and webR's
- * libraries.json, where `r`, which shows the check reads the requests.
- */
-function checkLibraryFiles(server: ReleaseServer, { python = true, r = false }: { python?: boolean; r?: boolean } = {}): void {
+/** Checks that the release was asked for none of the default libraries' files, whose code comes from the default sources' repos. */
+function checkLibraryFiles(server: ReleaseServer): void {
   const paths = asked(server);
   const of = (pattern: RegExp) => paths.filter((path) => pattern.test(path));
-  if (withDefaultSources()) {
-    expect(of(LIBRARY_FILES.wheel), "the default libraries' wheels the release was asked for").toEqual([]);
-    expect(of(LIBRARY_FILES.rLibraries), "webR's libraries.json, if the release was asked for it").toEqual([]);
-  } else {
-    if (python) {
-      expect(of(LIBRARY_FILES.wheel).some((path) => path.includes('/microquant_examples-')), "the examples library's wheel, without default sources").toBe(true);
-    }
-    if (r) {
-      expect(of(LIBRARY_FILES.rLibraries).length, "webR's libraries.json, without default sources").toBeGreaterThan(0);
-    }
-  }
+  expect(of(LIBRARY_FILES.wheel), "the default libraries' wheels the release was asked for").toEqual([]);
+  expect(of(LIBRARY_FILES.rLibraries), "webR's libraries.json, if the release was asked for it").toEqual([]);
 }
 
 /** Shows Settings' Sources, from the sidebar's gear. */
@@ -143,10 +127,7 @@ function readOnlyGitHub(files: ReadonlyMap<string, Uint8Array>): (url: URL, requ
   };
 }
 
-const onlyWithDefaultSources = () => test.skip(!withDefaultSources(), 'the release was built with APP_DEFAULT_SOURCES=off');
-
 test("a new workspace has the default sources, and a Python sample opens from the samples' source, computes, and opens again offline", async ({ page, server }) => {
-  onlyWithDefaultSources();
   server.sent(true);
   await page.goto('/');
   const sources = await showSources(page);
@@ -177,7 +158,6 @@ test("a new workspace has the default sources, and a Python sample opens from th
 });
 
 test("a default source's library's brick opens at its library's page, read-only, and its built-in page redirects there", async ({ page }) => {
-  onlyWithDefaultSources();
   await page.goto('/microquant/brickutils/bricks/txt.uppercase');
   await expect(page).toHaveURL(/\/brickutils\/bricks\/txt\.uppercase$/);
   await expect(page.getByTestId('read-only-source-banner')).toContainText("the app's default sources are never written to");
@@ -216,7 +196,7 @@ test.describe("dagboards that name the default libraries' bricks", () => {
     test.setTimeout(300_000);
     await openSample(page, R_SAMPLE);
     await computedWithoutFailing(page, 240_000);
-    checkLibraryFiles(server, { python: false, r: true });
+    checkLibraryFiles(server);
   });
 
   test("an earlier release's backup, in format 1's layout with stored ids, upgrades in the folder the workspace is kept in, and its dagboard computes", async ({ context, page, server, browserName }) => {

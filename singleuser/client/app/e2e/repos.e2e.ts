@@ -27,7 +27,7 @@ import type { IncomingMessage } from 'node:http';
 import type { BrowserContext, BrowserContextOptions, Page, TestInfo } from '@playwright/test';
 import { FakeGitHub } from '@microquant/monoserver/repo-fakes';
 import { unzipSync } from 'fflate';
-import { computed, expect, GIT_HOSTS, openSample, test, widgets, withDefaultSources, type FakeAnswer, type FakeHosts } from './fixtures.ts';
+import { computed, expect, GIT_HOSTS, openSample, test, widgets, type FakeAnswer, type FakeHosts } from './fixtures.ts';
 import { WIDGETS_SETTINGS_KEY } from '../src/flags.ts';
 import { chooseSourcePlace, device, downloadData, encoded, goToOpenLink, inIndexedDb, keepInRepo, opened, openSettings, openShareViaGit, openSourceRow, PANEL, PRICES, REPO_LOCK, repoAnswer, restoreFromRepo, sharedRepo, showView } from './helpers.ts';
 
@@ -433,25 +433,15 @@ test("a repo added from Settings' Sources, beside the app's own libraries, is re
   const other = await context.newPage();
   await addRepo(other);
 
-  // The app's own libraries are listed beside it: where the release has default sources, as the
-  // app's git sources, from the fake GitHub, with none built in; without them, built in, at the app
-  // release's tag, with no Remove
+  // The app's own libraries are listed beside it, as the app's git sources, from the fake GitHub,
+  // with none built in
   await openSettings(other, 'sidebar');
   await other.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: /^Sources/ }).click();
-  const builtIn = other.getByTestId('built-in-source');
-  if (withDefaultSources()) {
-    const brickutils = other.locator('[data-testid="workspace-source"][data-source="brickutils"]');
-    await expect(brickutils.getByTestId('source-line')).toHaveText(/^brickutils · Git repo · commit [0-9a-f]{7}$/);
-    await openSourceRow(brickutils);
-    await expect(brickutils.getByTestId('source-default')).toBeVisible();
-    await expect(builtIn).toHaveCount(0);
-  } else {
-    const brickutils = builtIn.filter({ hasText: 'brickutils' });
-    await openSourceRow(brickutils);
-    await expect(brickutils.getByTestId('source-details')).toHaveText('The core Logic Bricks.');
-    await expect(builtIn.filter({ hasText: 'examples' }).first().getByTestId('source-version')).toHaveText(/^library\/v\d+\.\d+\.\d+$/);
-    await expect(builtIn.getByTestId('source-remove')).toHaveCount(0);
-  }
+  const brickutils = other.locator('[data-testid="workspace-source"][data-source="brickutils"]');
+  await expect(brickutils.getByTestId('source-line')).toHaveText(/^brickutils · Git repo · commit [0-9a-f]{7}$/);
+  await openSourceRow(brickutils);
+  await expect(brickutils.getByTestId('source-default')).toBeVisible();
+  await expect(other.getByTestId('built-in-source')).toHaveCount(0);
 
   // Use copies its dagboard into the workspace, pinning the repo's brick to its commit, and it computes
   const source = other.locator('[data-testid="workspace-source"][data-source="github.com/ada/dagboards"]');

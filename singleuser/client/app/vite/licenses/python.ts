@@ -9,11 +9,8 @@ import { entryFor, READ_BY_HAND, refusal } from '../allowed-licenses.ts';
 import { DATA, dataSection } from './data.ts';
 import { grouped, LICENSE_FILE, RULE, text, type Section } from './text.ts';
 
-/**
- * The names of the Python packages this repo builds: bridge-core and the host's module, and the
- * brick libraries' distributions, `libraries`.
- */
-function ownPythonPackages(root: string, libraries: readonly string[]): Set<string> {
+/** The names of the Python packages this repo builds: bridge-core and the host's module. */
+function ownPythonPackages(root: string): Set<string> {
   const folders = [join(root, 'common', 'workers', 'py'), join(root, 'singleuser', 'workers', 'pyodide-host', 'py')];
   return new Set(
     [
@@ -21,7 +18,6 @@ function ownPythonPackages(root: string, libraries: readonly string[]): Set<stri
         .filter((folder) => existsSync(join(folder, 'pyproject.toml')))
         .map((folder) => /^name\s*=\s*"([^"]+)"/m.exec(readFileSync(join(folder, 'pyproject.toml'), 'utf8'))?.[1])
         .filter((name): name is string => name !== undefined),
-      ...libraries,
     ].map(normalizePython),
   );
 }
@@ -75,16 +71,15 @@ interface Lock {
 
 /**
  * The Python and Data sections, for the Pyodide assets in `assets`, with what the check refuses,
- * or undefined when there are none. `libraries` gives the brick libraries' distributions, which are
- * this repo's own packages too, read only when there are assets.
+ * or undefined when there are none.
  */
-export function pythonSections(assets: string, root: string, libraries: () => readonly string[]): { python: string; data?: string; refused: string[] } | undefined {
+export function pythonSections(assets: string, root: string): { python: string; data?: string; refused: string[] } | undefined {
   const lockFile = join(assets, 'pyodide-lock.json');
   if (!existsSync(lockFile)) return undefined;
   const lock = JSON.parse(readFileSync(lockFile, 'utf8')) as Lock;
   const pyodide = (JSON.parse(readFileSync(createRequire(import.meta.url).resolve('pyodide/package.json'), 'utf8')) as { version: string }).version;
   const python = lock.info.python;
-  const own = ownPythonPackages(root, libraries());
+  const own = ownPythonPackages(root);
   const runtime = [
     RULE,
     `Pyodide ${pyodide}, with CPython ${python} and its standard library`,

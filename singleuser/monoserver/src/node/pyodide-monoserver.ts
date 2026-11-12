@@ -29,6 +29,7 @@ import { R_ASSETS, webrWorker } from './webr-runtime.ts';
 import { defaultRepos, withDefaultRepos } from './default-repos.ts';
 
 export { answerKey, readAnswers, RECORDING_ORIGIN, type RecordedAnswer, type RecordedHttp } from './recorded-http.ts';
+export { defaultRepos, withDefaultRepos, type DefaultRepos } from './default-repos.ts';
 
 /** The Pyodide host's assets, as build/assets.ts writes them: a folder, which the host's Node loader reads as one. */
 export const ASSETS = `${dirname(dirname(createRequire(import.meta.url).resolve('@microquant/pyodide-host/packages.json')))}/dist/`;

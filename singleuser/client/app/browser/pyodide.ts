@@ -2,10 +2,10 @@
 //   npm run browser:pyodide --workspace @microquant/app [-- --browser chromium|firefox|webkit]
 //     [--runs 3] [--mbps 50 --rtt 40] [--out results.json]
 // It needs the Pyodide host's assets (npm run build:assets --workspace @microquant/pyodide-host),
-// and Playwright's browser. It builds the app with check.html, a page that starts the app's
-// workers as main.tsx does and lets this script call the monoserver, into a temporary folder,
-// without default sources, as APP_DEFAULT_SOURCES=off builds it, since its bricks import the
-// built-in examples library and no fake git host serves the default sources' repos here.
+// and Playwright's browser, and openssl. It builds the app with check.html, a page that starts the
+// app's workers as main.tsx does and lets this script call the monoserver, into a temporary folder.
+// Its bricks import the examples library, which the default sources hold, so every context reaches
+// the fake GitHub's copy of their repos (default-repos.ts), which a new workspace reads.
 // It serves that folder with the app's headers (serve.ts), cross-origin isolated and under its CSP,
 // and starts the browser in TZ=America/New_York. Then it checks that:
 // - a brick's datetime.now() is UTC, while the page's Date isn't;
@@ -31,11 +31,17 @@ import { build, mergeConfig } from 'vite';
 import { appConfig } from '../vite.config.ts';
 import { PYODIDE_ASSETS } from '../vite/pyodide-assets.ts';
 import type { Answer } from './check.ts';
+import { serveDefaultRepos } from './default-repos.ts';
+import type { ServedHosts } from './fake-hosts.ts';
 import { serveApp, serveCors, type Server } from './serve.ts';
 import { workerStates } from './worker-states.ts';
 
 const APP = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const ZONE = 'America/New_York';
+
+// The fake GitHub's copy of the default sources' repos, which every context reaches
+let repos: ServedHosts | undefined;
+const newContext = (browser: Browser): Promise<BrowserContext> => browser.newContext({ timezoneId: ZONE, ...repos?.options });
 const PYODIDE = { org: '_root', bucket: 'lib', name: 'pyodide' };
 
 const { values: args } = parseArgs({
@@ -157,7 +163,7 @@ async function visit(context: BrowserContext, server: Server) {
 }
 
 async function checks(browser: Browser, server: Server, bare: Server, cors: Server) {
-  const context = await browser.newContext({ timezoneId: ZONE });
+  const context = await newContext(browser);
   const page = await open(context, server);
   const isolated = await page.evaluate(() => crossOriginIsolated);
 
@@ -179,7 +185,7 @@ def handle() -> str:
   await context.close();
 
   // Without the isolation headers, the pool can't interrupt
-  const bareContext = await browser.newContext({ timezoneId: ZONE });
+  const bareContext = await newContext(browser);
   const barePage = await open(bareContext, bare);
   const withoutHeaders = { crossOriginIsolated: await barePage.evaluate(() => crossOriginIsolated), cancel: await cancelLoop(barePage) };
   await bareContext.close();
@@ -213,12 +219,12 @@ async function measure(browser: Browser, local: Server, remote: Server | undefin
   const repeatVisits = [];
   let context: BrowserContext | undefined;
   // One visit so the server has compressed every file once, which no measurement pays for
-  context = await browser.newContext({ timezoneId: ZONE });
+  context = await newContext(browser);
   await visit(context, local);
   await context.close();
   for (let i = 0; i < runs; i++) {
     await context?.close();
-    context = await browser.newContext({ timezoneId: ZONE });
+    context = await newContext(browser);
     firstVisits.push(await visit(context, local));
   }
   for (let i = 0; i < runs; i++) {
@@ -228,12 +234,12 @@ async function measure(browser: Browser, local: Server, remote: Server | undefin
 
   let network;
   if (remote !== undefined) {
-    context = await browser.newContext({ timezoneId: ZONE });
+    context = await newContext(browser);
     network = { mbps: Number(args.mbps), rttMs: Number(args.rtt), first: await visit(context, remote), repeat: await visit(context, remote) };
     await context.close();
   }
 
-  context = await browser.newContext({ timezoneId: ZONE });
+  context = await newContext(browser);
   const page = await open(context, local);
   const pss = { page: pssMiB(), ready: 0, examples: 0 };
   await ready(page);
@@ -256,13 +262,14 @@ let browser: Browser | undefined;
 try {
   console.error(`Building the app with browser/check.html into ${out}`);
   await build({
-    ...mergeConfig(appConfig({ defaultSources: false }), {
+    ...mergeConfig(appConfig(), {
       root: APP,
       logLevel: 'error',
       build: { outDir: out, emptyOutDir: true, rolldownOptions: { input: { index: join(APP, 'index.html'), check: join(APP, 'browser', 'check.html') } } },
     }),
     configFile: false,
   });
+  repos = await serveDefaultRepos();
   const local = await serveApp(out);
   const bare = await serveApp(out, { headers: 'frames' });
   const remote = Number(args.mbps) > 0 ? await serveApp(out, { mbps: Number(args.mbps), rttMs: Number(args.rtt) }) : undefined;
@@ -288,7 +295,7 @@ try {
   });
   rmSync(out, { recursive: true, force: true });
   if (closed) {
-    await Promise.all(servers.map((server) => server.close()));
+    await Promise.all([...servers.map((server) => server.close()), repos?.close()]);
   } else {
     // Its connections keep the servers open, and its process this one
     process.exit(1);
