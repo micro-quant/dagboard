@@ -64,6 +64,31 @@ def test_a_running_test_that_imports_an_excluded_module_fails(library):
     result.stdout.fnmatch_lines(["*ImportError: lib.feeds.web is left out of the browser: browser-exclude lists feeds.web"])
 
 
+@pytest.fixture
+def workspace4(pytester):
+    """The same library in a format-4 workspace: its package in logicbricks/python/lib/, named by
+    settings.json, and its browserExclude in pyenv.json."""
+    pytester.path.joinpath("settings.json").write_text('{"format": 4, "version": "1.0.0", "library": {"python": "lib"}}\n')
+    pytester.path.joinpath("pyenv.json").write_text('{"format": 4, "browserExclude": ["feeds.web"]}\n')
+    for path, text in LIBRARY.items():
+        if path.startswith("lib/"):
+            (pytester.path / "logicbricks" / "python" / path).parent.mkdir(parents=True, exist_ok=True)
+            (pytester.path / "logicbricks" / "python" / path).write_text(text)
+    return pytester
+
+
+def test_a_format4_workspace_skips_what_its_pyenv_json_leaves_out(workspace4):
+    result = workspace4.runpytest_inprocess("-p", "no:cacheprovider", "-rs", plugins=[library_plugin])
+    result.assert_outcomes(passed=1, failed=1, skipped=3)
+    reason = "lib.feeds.web is left out of the browser: browser-exclude lists feeds.web"
+    result.stdout.fnmatch_lines([
+        "browser-exclude: test files that import lib.feeds.web skip, and tests fail",
+        f"SKIPPED [[]1[]] logicbricks/python/lib/feeds/web/client_test.py: {reason}",
+        f"SKIPPED [[]1[]] logicbricks/python/lib/tests/test_helper.py:3: {reason}",
+        f"SKIPPED [[]1[]] logicbricks/python/lib/tests/test_web.py:2: {reason}",
+    ])
+
+
 def test_the_finder_goes_with_the_run(library):
     finders = list(sys.meta_path)
     library.runpytest_inprocess("-p", "no:cacheprovider", "lib/tests/test_kept.py", plugins=[library_plugin])

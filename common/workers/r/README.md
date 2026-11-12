@@ -30,7 +30,8 @@ The host that runs it in the browser, beside the Pyodide host, is the webR host 
 | `src/library.ts` (`@microquant/r-bridge/library`) | `RLibrary`, an R library of bricks, and `libraryFile()`, the library file the app lists its bricks from |
 | `src/description.ts` (`@microquant/r-bridge/description`) | Reads a package's DESCRIPTION without R or Node: its fields, and the packages its Depends and Imports require, with their versions, compared as R compares them |
 | `src/library-files.ts` (`@microquant/r-bridge/library-files`) | `rLibraryOfFiles()`: an R library from its folder's files, by their paths, without R or Node, as a browser worker reads one from an archive |
-| `src/read-library.ts` (`@microquant/r-bridge/read-library`) | Reads an R library from its folder, in Node, through `rLibraryOfFiles()` |
+| `src/read-library.ts` (`@microquant/r-bridge/read-library`) | Reads an R library from its folder, in Node, through `rLibraryOfFiles()`, and a format-4 workspace's, through `rLibraryOfWorkspace()` |
+| `src/workspace.ts` (`@microquant/r-bridge/workspace`) | `rLibraryOfWorkspace()`: a format-4 workspace's R library from the workspace's files, checked against its `settings.json` and `renv.json` |
 | `src/packages.ts` (`@microquant/r-bridge/packages`) | The R packages the bridge uses, pinned: bit64 and nanotime, with the ones R loads with them |
 | `src/node.ts` | webR in Node, with the bridge loaded and its packages mounted, for the tests |
 | `src/fetch.ts` | Puts webR and the bridge's packages in `.webr/` for them |
@@ -110,8 +111,18 @@ An R library of bricks is an R package, such as `rexamples`, in `userlibs/exampl
 - its `R/` files are its package code, which R collates as the `Collate` field says, or else in the C locale's order;
 - each brick is a file under `inst/bricks/`, whose path with dots is its module path: `inst/bricks/ts/stl.R` is `ts.stl`.
 
+A workspace keeps its R library:
+- in format 3, in `r/` as one package, or in `r/<name>/`;
+- in format 4, in `logicbricks/r/<library>/`, named by `settings.json`'s `library.r`, or else by its `library.python` when that's letters and digits alone.
+
 `rLibraryOfFiles(files, where)` reads a library from its folder's files, by their paths from it, such as `DESCRIPTION` and `R/series.R`, as text or as UTF-8 bytes, and `readRLibrary(folder)` reads a folder on disk through it, so a folder and its files give the same `RLibrary`.
 `RLibrary` is `@microquant/contracts/runtime-worker`'s, the shape a webR worker gets its libraries in with Start.
+
+`rLibraryOfWorkspace(files, where)` reads a format-4 workspace's R library from the workspace's files, by their paths from its root, and `readWorkspaceRLibrary(folder)` reads a workspace on disk through it:
+- the library's folder is read as `rLibraryOfFiles` reads one, so it's the same library, with the same bricks, as the same package in a format-3 workspace's `r/`;
+- its DESCRIPTION's `Package` must be the library's name, since the app's ids name its bricks by it;
+- where the workspace has a `renv.json`, the library's packages are its `packages`, which is what the app reads for the library's declaration;
+- the DESCRIPTION stays, for R's own tools: where its `Depends` and `Imports` don't agree with `renv.json`, or its `Version` with `settings.json`'s `version`, the library still reads, and its `mismatches` say where.
 
 The app lists a library's bricks without loading webR: `libraryFile()` writes the library's file when the app is built, with each brick's metadata from `describeBrick()`.
 That reader reads less R than `describe()`, and throws `UnreadableBrick` on what it can't read:

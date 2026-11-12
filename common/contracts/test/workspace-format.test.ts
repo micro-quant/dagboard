@@ -11,6 +11,7 @@ import {
   WIDGETS_FOLDER, workspaceLayout,
 } from '../src/repo-layout.ts';
 import { REPO_WIDGETS } from '../src/widget-packages.ts';
+import shared from './fixtures/workspace-format.json' with { type: 'json' };
 
 const schemas: [string, JsonSchema][] = [['settings', settingsSchema], ['pyenv', pyenvSchema], ['renv', renvSchema]];
 
@@ -293,5 +294,33 @@ describe("a workspace's layout in format 4's terms", () => {
 
   it("names the widgets' folder as the widget packages do", () => {
     expect(`${WIDGETS_FOLDER}/`).toBe(REPO_WIDGETS);
+  });
+});
+
+// The cases bridge-core's reader runs too (common/workers/py/tests/test_workspace.py), so the two
+// read a workspace alike
+describe("the cases the format's readers share with bridge-core", () => {
+  interface FileCase { file: string; content?: unknown; text?: string; library?: Record<string, string>; error?: 'newer' | 'invalid' }
+  const readers: Record<string, (content: string) => Record<string, unknown>> = {
+    'settings.json': (content) => readSettings(content) as unknown as Record<string, unknown>,
+    'pyenv.json': (content) => readPyenv(content) as unknown as Record<string, unknown>,
+    'renv.json': (content) => readRenv(content) as unknown as Record<string, unknown>,
+  };
+
+  it.each((shared.files as FileCase[]).map((c) => [`${c.file} ${c.text ?? JSON.stringify(c.content)}`, c] as const))('%s', (_, c) => {
+    const text = c.text ?? JSON.stringify(c.content);
+    if (c.error !== undefined) {
+      const err = thrown(() => readers[c.file]!(text));
+      expect(err).toBeInstanceOf(c.error === 'newer' ? NewerFormatError : RepoLayoutError);
+      return;
+    }
+    const read = readers[c.file]!(text);
+    expect(read).toEqual(JSON.parse(text));
+    if (c.library !== undefined) expect(libraryNames(read)).toEqual(c.library);
+  });
+
+  it.each(shared.listings.map((c) => [JSON.stringify(c.paths), c] as const))('%s', (_, c) => {
+    const texts = { ...('lock' in c && { lock: c.lock }), ...('pyproject' in c && { pyproject: c.pyproject }) };
+    expect(detectFormat(c.paths, texts)).toEqual(c.format);
   });
 });
