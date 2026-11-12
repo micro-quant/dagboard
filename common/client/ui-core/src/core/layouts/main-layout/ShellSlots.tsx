@@ -51,6 +51,7 @@ export type {
   KeyboardShortcut,
   MenuItem,
   SharedMenuGroup,
+  ShortcutPlace,
   SidebarFootItem,
   SidebarItem,
 } from './shell-slots/menu.ts';

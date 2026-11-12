@@ -107,6 +107,7 @@ const APP_SHORTCUTS: KeyboardShortcut[] = [
     get pages() {
       return t('All');
     },
+    places: ['everywhere'],
     shortcut: '⌘ + K',
     get action() {
       return t('Search');
@@ -119,6 +120,7 @@ const APP_SHORTCUTS: KeyboardShortcut[] = [
     get pages() {
       return t('All');
     },
+    places: ['everywhere'],
     shortcut: 'N',
     get action() {
       return t('Make');
@@ -148,19 +150,33 @@ const SPOTLIGHT_ACTIONS: ButtonMenuItem[] = [
   },
 ];
 
-/** With the assistant's: its sidebar opens and closes with ⌘ + I. */
+/** With the assistant's: its sidebar opens and closes with ⌘ + I, and Enter sends what you ask it. */
 const ASSISTANT_SHORTCUTS: KeyboardShortcut[] = [
   ...APP_SHORTCUTS,
   {
     get pages() {
       return t('All');
     },
+    places: ['assistant'],
     shortcut: '⌘ + I',
     get action() {
       return t('Assistant');
     },
     get description() {
       return t("Opens or closes the assistant's sidebar, beside the page. Not while you type in a field.");
+    },
+  },
+  {
+    get pages() {
+      return t('Assistant');
+    },
+    places: ['assistant'],
+    shortcut: 'Enter',
+    get action() {
+      return t('Send');
+    },
+    get description() {
+      return t('Sends what you typed in the assistant to it.');
     },
   },
   ...PAGE_SHORTCUTS,

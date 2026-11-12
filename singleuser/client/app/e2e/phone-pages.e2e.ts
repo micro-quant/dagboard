@@ -1,6 +1,6 @@
 // Pages that lay out side by side on a wide screen, at a phone's 390 px: a Logic Brick's page
 // stacks its code above its inputs and outputs, each the screen's width, and the Keyboard
-// shortcuts page lists its keys, rather than a table of four columns that German's longer words
+// shortcuts page lists its keys in each group, rather than in tables that German's longer words
 // push past the screen's edge. A dagboard is only viewed there: nothing turns its edit mode on,
 // and a new one opens to view too.
 // Share's PDF tab shows its paper and both orientations in full.
@@ -66,7 +66,9 @@ test('at 390 px in German the Keyboard shortcuts page lists each key with its ac
   const keys = page.getByRole('article').getByRole('listitem');
   await expect(keys.first()).toBeVisible();
   await expect(page.getByRole('article').getByRole('table')).toHaveCount(0);
-  await expect(keys.filter({ hasText: '⌘ + S' })).toContainText('Speichern');
+  // Save is in two groups, the dagboards' and the brick editor's, with this computer's keys: ⌘
+  // where the browser says it runs on a Mac, and Ctrl elsewhere
+  await expect(keys.filter({ hasText: /(⌘|Ctrl) \+ S/ }).first()).toContainText('Speichern');
 
   for (const right of await keys.evaluateAll((shown) => shown.map((key) => key.getBoundingClientRect().right))) {
     expect(right).toBeLessThanOrEqual(PHONE.width);

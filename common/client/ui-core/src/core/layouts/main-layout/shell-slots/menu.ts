@@ -43,11 +43,22 @@ export type SidebarFootItem = SidebarItem & {
   status?: string;
 };
 
+/**
+ * Where a keyboard shortcut works, which the Keyboard shortcuts page groups them by, in this order:
+ * on every page, in a dagboard, in the brick editor, and in the assistant.
+ */
+export type ShortcutPlace = 'everywhere' | 'dagboards' | 'editor' | 'assistant';
+
 /** A keyboard shortcut, as the shortcuts dialog lists it. */
 export interface KeyboardShortcut {
-  /** Where it works, such as All. */
+  /** Where it works, such as All, which the page shows as its group where it names no `places`. */
   pages: string;
-  /** Its keys, as the dialog shows them, such as ⌘ + K. */
+  /** Where it works, each a group of the page it's listed in. */
+  places?: ShortcutPlace[];
+  /**
+   * Its keys, as the dialog shows them, such as ⌘ + K: each key, joined by " + ", with ⌘ for the key
+   * that is Command on a Mac and Ctrl elsewhere, and Alt for the one that is Option on a Mac.
+   */
   shortcut: string;
   action: string;
   description: string;

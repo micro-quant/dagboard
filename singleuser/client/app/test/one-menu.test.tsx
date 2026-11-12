@@ -392,27 +392,59 @@ describe('the shortcuts', () => {
     expect(await makeChoices()).toEqual(MAKE);
   });
 
-  it('are listed on the Keyboard shortcuts page', async () => {
+  it('are listed on the Keyboard shortcuts page, by where they work, with the keys of this computer', async () => {
     await openApp('/');
     await click(await find('[data-testid="sidebar"] button', 'Learn more'));
     await click(await menuItem('Keyboard shortcuts'));
-    const rows = await eventually(() => {
-      const found = [...document.querySelectorAll('[aria-labelledby="shortcuts-title"] tbody tr')].map((row) =>
-        [...row.querySelectorAll('td')].slice(1, 3).map((cell) => cell.textContent),
-      );
+    const groups = await eventually(() => {
+      const found = [...document.querySelectorAll('[aria-labelledby="shortcuts-title"] section')].map((section) => [
+        section.querySelector('h2')?.textContent,
+        [...section.querySelectorAll('tbody tr')].map((row) => [
+          row.querySelector('[data-shortcut-keys]')?.textContent,
+          row.querySelector('[data-shortcut-action]')?.textContent,
+        ]),
+      ]);
       expect(found.length).toBeGreaterThan(0);
       return found;
     });
-    // Every key the app has, as nothing else shows them
-    expect(rows).toEqual([
-      ['⌘ + K', 'Search'],
-      ['N', 'Make'],
-      ['⌘ + I', 'Assistant'],
-      ['⌘ + S', 'Save'],
-      ['⌘ + R', 'Run'],
-      ['Ctrl + M', 'Tab leaves the code editor'],
-      ['Alt + F1', 'Code editor keys'],
-      ['Tab', 'Next tab'],
+    // Every key the app has, as nothing else shows them, as on Windows and Linux, which jsdom's
+    // browser says it runs on: ⌘ is Ctrl there
+    expect(groups.slice(0, 4)).toEqual([
+      ['Everywhere', [['Ctrl + K', 'Search'], ['N', 'Make']]],
+      ['Dagboards', [['Ctrl + S', 'Save'], ['Tab', 'Next tab']]],
+      ['Brick editor', [['Ctrl + S', 'Save'], ['Ctrl + R', 'Run']]],
+      ['Assistant', [['Ctrl + I', 'Assistant'], ['Enter', 'Send']]],
     ]);
+    // Last, the code editor's own keys, which its Alt + F1 list names too
+    const [title, rows] = groups.at(-1) as [string, string[][]];
+    expect(title).toBe('Code editor');
+    expect(rows.map(([keys]) => keys)).toEqual(['Ctrl + M', 'F8', 'Shift + F8', 'Ctrl + F', 'Ctrl + Space', 'Ctrl + G', 'Alt + Z', 'F1', 'Escape', 'Alt + F1']);
+    expect(groups).toHaveLength(5);
+  });
+
+  it('are found on the Keyboard shortcuts page by the words of what they do, or their keys', async () => {
+    await openApp('/shortcuts');
+    const filter = await find<HTMLInputElement>('[data-testid="shortcuts-filter"]');
+    const shown = () =>
+      [...document.querySelectorAll('[aria-labelledby="shortcuts-title"] section')].map((section) => [
+        section.querySelector('h2')?.textContent,
+        [...section.querySelectorAll('[data-shortcut-action]')].map((action) => action.textContent),
+      ]);
+    await typeInto(filter, 'tab');
+    await eventually(() =>
+      expect(shown()).toEqual([
+        ['Dagboards', ['Next tab']],
+        ['Code editor', ['Makes Tab move the focus out of the code editor, rather than indent, until you press it again.']],
+      ]),
+    );
+    await typeInto(filter, 'run');
+    await eventually(() => expect(shown()).toEqual([['Brick editor', ['Run']]]));
+    await typeInto(filter, 'f8');
+    await eventually(() =>
+      expect(shown()).toEqual([['Code editor', ['Go to the next problem in the code', 'Go to the previous problem in the code']]]),
+    );
+    await typeInto(filter, 'nothing like this');
+    await eventually(() => expect(shown()).toEqual([]));
+    expect(document.querySelector('[aria-labelledby="shortcuts-title"] [role="status"]')?.textContent).toBe('No shortcut matches "nothing like this".');
   });
 });
