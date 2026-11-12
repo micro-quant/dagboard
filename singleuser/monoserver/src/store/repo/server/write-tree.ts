@@ -4,7 +4,9 @@
 import { FILE_MODE, gitOrder, treeBytes, TREE_MODE, type GitTreeEntry } from '../../../sources/git-format.ts';
 import { objectSha, type PackObject } from '../../../sources/git-pack.ts';
 import type { RepoChanges } from '../api.ts';
-import { FILE_MODES } from './snapshot.ts';
+
+// An executable file's mode, which a written file keeps
+const EXECUTABLE_MODE = '100755';
 
 /** What a commit builds: the trees and blobs the branch has, by SHA-1, and the objects to push. */
 export interface Building {
@@ -34,8 +36,10 @@ export async function writeTree(tree: string | undefined, changes: RepoChanges, 
         building.blobs.set(sha, bytes);
         building.objects.push(object);
       }
-      const mode = entries.get(path)?.mode;
-      entries.set(path, { mode: mode !== undefined && FILE_MODES.has(mode) ? mode : FILE_MODE, name: path, sha });
+      // A written file is a regular one, or stays executable: a symbolic link or a submodule at its
+      // path is replaced, since the bytes are the file's, not a path to point to
+      const mode = entries.get(path)?.mode === EXECUTABLE_MODE ? EXECUTABLE_MODE : FILE_MODE;
+      entries.set(path, { mode, name: path, sha });
     }
   }
   for (const [folder, inside] of below) {

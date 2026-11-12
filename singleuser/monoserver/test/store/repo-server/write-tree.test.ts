@@ -56,6 +56,20 @@ describe('writeTree', () => {
     ]);
   });
 
+  it('writes a file over a symbolic link or a submodule as a regular file', async () => {
+    const trees = new Map<string, GitTreeEntry[]>([['r'.repeat(40), [
+      { mode: '120000', name: 'link', sha: HELLO },
+      { mode: '160000', name: 'module', sha: 'c'.repeat(40) },
+    ]]]);
+    const built: Building = { trees, blobs: new Map(), objects: [] };
+    const tree = await writeTree('r'.repeat(40), new Map([['link', encode('x\n')], ['module', encode('x\n')]]), built);
+
+    expect(built.trees.get(tree!)).toEqual([
+      { mode: '100644', name: 'link', sha: '587be6b4c3f93f93c489c0111bba5596147a26cb' },
+      { mode: '100644', name: 'module', sha: '587be6b4c3f93f93c489c0111bba5596147a26cb' },
+    ]);
+  });
+
   it('answers undefined once the changes leave nothing in the tree', async () => {
     const built = building();
     await writeTree(undefined, new Map([['a', encode('hello\n')]]), built);
