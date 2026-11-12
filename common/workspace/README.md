@@ -26,7 +26,8 @@ TypeScript 7 is the root's `typescript7` dev dependency, and only `typecheck.mjs
 ESLint and the editors keep TypeScript 5.9, the root's `typescript`, until typescript-eslint supports TypeScript 7, so an editor may miss an error that `npm run typecheck` reports.
 Both packages have a `tsc` command, so `npx tsc` may run either: use `npm run typecheck`.
 `npm run test:fast` and `npm run test:slow`, the packages a change reaches and CI's test jobs are the monorepo's own tooling, outside this package.
-`vitest-sequencer.mjs` splits a package's test files into Vitest's shards by their times in `test-times.json`, so that the shards take about as long as each other; the monorepo's CI tooling records those times.
+`vitest-sequencer.mjs` splits a package's test files into Vitest's shards by their times in `test-times.json`, so that the shards take about as long as each other.
+Each time is the median, over recent CI runs, of the file's time as Vitest's reporter prints it in the logs of CI's test jobs; refresh them when a package's shards drift apart.
 
 ## Adding a package
 
