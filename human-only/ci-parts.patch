@@ -1,0 +1,32 @@
+diff --git a/.github/scripts/ci-parts.mjs b/.github/scripts/ci-parts.mjs
+index 44b658c..d3c268d 100644
+--- a/.github/scripts/ci-parts.mjs
++++ b/.github/scripts/ci-parts.mjs
+@@ -13,16 +13,20 @@ import { parseArgs } from 'node:util';
+ 
+ // Vitest's Duration on CI, in seconds
+ export const SECONDS = {
+-  'common/client/ui-core': 251,
+-  'singleuser/client/app': 243,
+-  'common/client/widgets': 51,
+-  'common/workspace': 37,
+-  'singleuser/monoserver': 33,
++  'common/client/ui-core': 465,
++  'singleuser/client/app': 394,
++  'common/client/widgets': 92,
++  'singleuser/monoserver': 77,
++  'common/client/ui-kit': 43,
++  'common/workspace': 22,
+   'common/contracts': 7,
+-  'common/conformance': 6,
++  'common/client/app-shell': 6,
++  'singleuser/client/backend-worker': 6,
++  'singleuser/samples': 6,
++  'common/conformance': 3,
+   // The library's checks without Pyodide or webR: about 2 s, so they share a job rather than
+   // taking a runner of their own
+-  'singleuser/library-checks': 2,
++  'userlibs/checks': 2,
+ };
+ // A package that SECONDS leaves out, and what each package adds for npm and Vitest to start
+ export const OTHER = 4;
