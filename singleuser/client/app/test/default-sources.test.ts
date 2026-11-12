@@ -1,6 +1,6 @@
-// The app's default sources, on unless APP_DEFAULT_SOURCES is off: the switch, which gives the
-// monoserver's worker default-sources.json's list, the git sources a new workspace starts with,
-// with nothing fetched and nothing served for them, and the samples' picture the app's pages show,
+// The app's default sources, which hold its libraries: the app's config gives the monoserver's
+// worker default-sources.json's list, the git sources a new workspace starts with, with nothing
+// fetched and nothing served for them, and the samples' picture the app's pages show,
 // read from the frozen copy of the libraries in this tree, or from the samples' release, where the
 // build takes it from there.
 import { createHash } from 'node:crypto';
@@ -11,10 +11,10 @@ import { LIBRARY_RELEASE } from '@microquant/pyodide-host/library';
 import { SAMPLES } from '@microquant/samples';
 import { zipSync } from 'fflate';
 import { build, resolveConfig } from 'vite';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defaultSourcePins as workerPins } from '../src/default-sources.ts';
 import {
-  defaultSamples, defaultSourcePins, defaultSourcesLibraries, defaultSourcesOn, readDefaultSources, SAMPLES_PICTURE,
+  defaultSamples, defaultSourcePins, defaultSourcesLibraries, readDefaultSources, SAMPLES_PICTURE,
 } from '../vite/default-sources.ts';
 
 const APP = new URL('..', import.meta.url).pathname;
@@ -28,7 +28,6 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });
-  vi.unstubAllEnvs();
 });
 
 /** Writes `files` under the root, by their paths from it. */
@@ -45,36 +44,17 @@ const pinsFile = (sources: unknown[]) => {
   return join(root, 'default-sources.json');
 };
 
-describe('the switch', () => {
-  it('is on unless APP_DEFAULT_SOURCES is off, and refuses anything else', () => {
-    expect(defaultSourcesOn({})).toBe(true);
-    expect(defaultSourcesOn({ APP_DEFAULT_SOURCES: ' ' })).toBe(true);
-    expect(defaultSourcesOn({ APP_DEFAULT_SOURCES: 'on' })).toBe(true);
-    expect(defaultSourcesOn({ APP_DEFAULT_SOURCES: 'off' })).toBe(false);
-    expect(defaultSourcesOn({ APP_DEFAULT_SOURCES: ' off ' })).toBe(false);
-    expect(() => defaultSourcesOn({ APP_DEFAULT_SOURCES: 'yes' })).toThrow(/APP_DEFAULT_SOURCES must be on, off or unset: yes/);
+describe("the app's config", () => {
+  it('gives the default sources, each a repo at its release tag, and no plugin serves anything for them', async () => {
+    const config = await resolveConfig({ configFile: join(APP, 'vite.config.ts'), logLevel: 'silent' }, 'build');
+    const pins = readDefaultSources().sources.map(({ name, title, repo, ref, libraries }) => ({ name, title, repo, ref, libraries }));
+    expect(pins.map(({ name }) => name)).toEqual(['brickutils', 'examples']);
+    expect(JSON.parse(config.define!.__DEFAULT_SOURCES__ as string)).toEqual(pins);
+    expect(config.plugins.map(({ name }) => name)).not.toContain('default-sources');
   });
 
-  it("gives the app's config the default sources unless it's off, each a repo at its release tag, and no plugin serves anything for them", async () => {
-    const config = (value: string) => {
-      vi.stubEnv('APP_DEFAULT_SOURCES', value);
-      return resolveConfig({ configFile: join(APP, 'vite.config.ts'), logLevel: 'silent' }, 'build');
-    };
-    const off = await config('off');
-    expect(off.define?.__DEFAULT_SOURCES__).toBe('null');
-    const pins = [
-      { name: 'brickutils', title: 'brickutils', repo: 'github.com/micro-quant/brickutils', ref: 'v1.4.11', libraries: ['brickutils'] },
-      { name: 'examples', title: 'Samples', repo: 'github.com/micro-quant/samples', ref: 'v1.4.11', libraries: ['examples', 'rexamples'] },
-    ];
-    const on = await config('on');
-    expect(JSON.parse(on.define!.__DEFAULT_SOURCES__ as string)).toEqual(pins);
-    const unset = await config('');
-    expect(JSON.parse(unset.define!.__DEFAULT_SOURCES__ as string)).toEqual(pins);
-    expect([...off.plugins, ...on.plugins].map(({ name }) => name)).not.toContain('default-sources');
-  });
-
-  it("gives the monoserver's worker no default sources where the build has none, as the tests' has", () => {
-    expect(workerPins()).toBeUndefined();
+  it("gives the unit tests' worker no default sources, since their pages run on a monoserver of their own", () => {
+    expect(workerPins()).toEqual([]);
   });
 });
 

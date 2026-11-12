@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readBundle } from '@microquant/monoserver/bundles';
 import { SAMPLES } from '@microquant/samples';
-import { libraryBricks } from '@microquant/samples/bricks';
+
 import { bundleName, dagboardFile, packIndex, previewName, readDagboard, samplePreview } from '@microquant/samples/pack';
 import { build, createServer } from 'vite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -26,20 +26,6 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 function write(path: string, contents: string) {
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), contents);
-}
-
-// An assets folder whose libraries describe the bricks the samples name, but those `without` filters out
-function writeAssets(without: (brick: string) => boolean = () => false): string {
-  const bricks: Record<string, { path: string }[]> = {};
-  for (const brick of SAMPLES.flatMap((sample) => libraryBricks(readDagboard(sample))).filter((brick) => !without(brick))) {
-    const [, library, path] = /^_root\.lib\/([^/]+)\/(.+)$/.exec(brick)!;
-    (bricks[library!] ??= []).push({ path: path! });
-  }
-  write('assets/libraries/index.json', JSON.stringify(Object.keys(bricks)));
-  for (const [name, paths] of Object.entries(bricks)) {
-    write(`assets/libraries/${name}.json`, JSON.stringify({ name, bricks: paths }));
-  }
-  return join(root, 'assets');
 }
 
 // The bundle's dagboard ids and build
@@ -83,18 +69,6 @@ describe('the samples plugin', () => {
       expect(readFileSync(join(outDir, 'samples', previewName(sample)), 'utf8')).toBe(samplePreview(sample)!.svg);
     }
   });
-
-  it("fails the build when a sample names a library brick that the assets' libraries don't describe", async () => {
-    const options = (assets: string) => ({
-      root: join(root, 'app'), configFile: false as const, logLevel: 'silent' as const, plugins: [samples({ build: '1.2.3', assets })],
-      build: { outDir: join(root, 'dist') },
-    });
-    await expect(build(options(writeAssets()))).resolves.toBeDefined();
-    const assets = writeAssets((brick) => brick === '_root.lib/examples/db.sqlite.query');
-    await expect(build(options(assets))).rejects.toThrow(
-      `"SQL on sample data" names _root.lib/examples/db.sqlite.query, which the libraries in ${join(assets, 'libraries')} don't describe`,
-    );
-  });
 });
 
 describe("the samples plugin, with another copy of the library's samples", () => {
@@ -108,11 +82,11 @@ describe("the samples plugin, with another copy of the library's samples", () =>
     return { samples: listed, folder: join(root, 'copy'), libraries: ['brickutils', 'examples', 'rexamples'] };
   }
 
-  it("packs that copy's samples into the build, and checks their bricks, and builds @microquant/samples' index as the copy's", async () => {
+  it("packs that copy's samples into the build, and builds @microquant/samples' index as the copy's", async () => {
     const source = copy();
     const outDir = join(root, 'dist');
     write('app/main.js', `import { SAMPLES } from ${JSON.stringify(new URL('../../../samples/src/index.ts', import.meta.url).pathname)};\nconsole.log(SAMPLES.map(({ id }) => id).join('|'));`);
-    await build({ root: join(root, 'app'), configFile: false, logLevel: 'silent', plugins: [samples({ build: '1.2.3', assets: writeAssets(), source })], build: { outDir } });
+    await build({ root: join(root, 'app'), configFile: false, logLevel: 'silent', plugins: [samples({ build: '1.2.3', source })], build: { outDir } });
     expect(new Uint8Array(readFileSync(join(outDir, 'samples/index.json')))).toEqual(packIndex(source.samples));
     for (const sample of source.samples) {
       expect(contents(new Uint8Array(readFileSync(join(outDir, 'samples', bundleName(sample)))))).toEqual({ build: '1.2.3', dagboards: [{ id: sample.id, snapshot: true }] });
