@@ -3,8 +3,7 @@
 #   plan    prints, for $GITHUB_OUTPUT, whether this run tests anything (run), the commit it
 #           compares with (base), the browsers of the app's tests (browsers, a JSON array), whether
 #           it runs the app's tests tagged @daily (daily), the app's jobs (matrix, a browser and
-#           shard each, for the job's strategy, and with Chromium, the built-in libraries' run's
-#           shards) and ci-areas.sh's areas. On the hourly schedule, it
+#           shard each, for the job's strategy) and ci-areas.sh's areas. On the hourly schedule, it
 #           compares with the last green run, so a suite that failed runs again until it passes, and
 #           it tests nothing when aimain hasn't moved since the last run that tested something. The
 #           daily run and a manual run test everything. The hourly runs, and a pull request labelled
@@ -13,8 +12,8 @@
 #   report  opens an issue labelled ci:slow-failure for each job of this run that failed, or
 #           comments on the one already open for that job, naming the failing tests, the run and the
 #           commits since the last green run, and closes the issue of each job that passed. A
-#           browser's shards, and the built-in libraries' run's, count as one job, which failed when
-#           one of them did, so its issue doesn't change with the shards.
+#           browser's shards count as one job, which failed when one of them did, so its issue
+#           doesn't change with the shards.
 # A run tested something when its gate job, ci-slow, ran, and is green when that job passed.
 # Inputs (env): GH_TOKEN, GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SERVER_URL,
 # HEAD_SHA, and per step EVENT, SCHEDULE, DAILY, PR_BASE_SHA, BROWSERS (plan); BASE (report).
@@ -26,23 +25,17 @@ LABEL=ci:slow-failure
 ALL_BROWSERS='chromium firefox webkit'
 
 # The shards of a browser's tests, a job each, so that each stays well inside the job's 45 minutes.
-# Playwright shards them by count, in order, and WebKit runs the slow flows slowest, so it has one
-# more.
+# The app's e2e/shards.ts deals the tests out to them in turn, and the tests tagged @daily in a turn
+# of their own, so the first shard always has the first of those, Edit mode's on every sample,
+# which takes about 14 minutes in WebKit. WebKit runs the slow flows slowest, so it has two more:
+# with five, its first shard also had a second @daily test and ran over 45 minutes; with six, each
+# shard has one @daily test, and the first about 32 minutes of tests.
 shards_of() {  # browser
   case $1 in
-    webkit) echo 5 ;;
+    webkit) echo 6 ;;
     *) echo 4 ;;
   esac
 }
-
-# The built-in libraries' run: the specs that open the default libraries' samples and bricks, in
-# Chromium, on a release built with APP_DEFAULT_SOURCES=off, which has no default sources and runs
-# their cases on the built-in libraries, while every other run tests the release with them. It
-# runs wherever Chromium's tests do, as jobs of its own, so that a failure names it, and always
-# without the tests tagged @daily. Their tests take about 25 minutes in Chromium, most of them
-# samples.e2e.ts's, so two shards keep each job near the others.
-BUILT_IN_SPECS='e2e/default-sources.e2e.ts e2e/samples.e2e.ts e2e/r-samples.e2e.ts e2e/library-note.e2e.ts'
-BUILT_IN_SHARDS=2
 
 repo() { echo "repos/$GITHUB_REPOSITORY"; }
 
@@ -87,12 +80,6 @@ plan() {
     matrix=$(jq -c --arg browser "$browser" --argjson shards "$(shards_of "$browser")" \
       '. + [range(1; $shards + 1) | {browser: $browser, shard: tostring, shards: ($shards | tostring)}]' <<< "$matrix")
   done
-  case " $browsers " in
-    *" chromium "*)
-      matrix=$(jq -c --arg specs "$BUILT_IN_SPECS" --argjson shards "$BUILT_IN_SHARDS" \
-        '. + [range(1; $shards + 1) | {browser: "chromium", sources: "off", specs: $specs, shard: tostring, shards: ($shards | tostring)}]' <<< "$matrix")
-      ;;
-  esac
   echo "matrix={\"include\":$matrix}"
   if [ "$run" = true ]; then
     BASE_SHA=$base HEAD_SHA=$HEAD_SHA .github/scripts/ci-areas.sh

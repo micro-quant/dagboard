@@ -736,6 +736,7 @@ Until its required variables are set, a run deploys nothing, and says which are 
 | `TEST_PYODIDE` | `mounted`, the default, serves Pyodide's files from the bucket; `baked` puts them in the image |
 | `TEST_SMOKE_TARGET` | `tag`, the default, runs the smoke run before traffic moves; `live`, after, moving it back on a failure, for a project whose IAP doesn't cover tag URLs |
 | `TEST_SMOKE_LOG` | A Cloud Logging log that a failed smoke run is written to, for an alert; none by default |
+| `SMOKE_SKIP` | The smoke run's checks to skip, comma-separated, such as `compute`, each reported as skipped; none by default. A name that's no check's stops the deploy before anything changes |
 
 Its one secret, optional, is `ARTIFACT_SCAN_TERMS`, the terms [the artifact scan](#the-artifact-scan) looks for.
 
