@@ -4,6 +4,9 @@
 // org, the appearance it saves is the one it reads back, and its branding is always dagboard.ai's,
 // whatever an appearance stores.
 import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, store } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 import { ROOT_ORG } from '@microquant/contracts/names';
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
 import settingsAndLayouts from '@microquant/model/dashboards/utils/converters/dashboard-converter/mocks/lossless/settings-and-layouts.json';

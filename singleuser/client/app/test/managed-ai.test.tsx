@@ -22,6 +22,9 @@ import { useAssistantCreditsStore } from '@microquant/ui-core/core/ai-assistant/
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { click, closeApp, eventually, find, giveAccount, openApp, openSettingsFromSidebar, typeInto, type OpenApp } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 import type { AccountAuth } from '../src/account/types.ts';
 
 const ACCOUNT = vi.hoisted(() => ({ apiKey: 'AIzaSyA-fake-key-0123456789', projectId: 'dagboard-test', service: 'https://api.dagboard.ai' }));

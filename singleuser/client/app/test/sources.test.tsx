@@ -5,6 +5,9 @@
 // source shows the samples its index lists on the home, under the app's own, in a row with its
 // name, which open as its dagboards do.
 import { click, closeApp, eventually, find, giveSourceDrivers, newWorkspace, openApp, typeInto } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 import { openLink } from '@microquant/contracts/bundles';
 import type { ListSourcesResponse } from '@microquant/contracts/sources';
 import { GitSources } from '@microquant/monoserver/sources';

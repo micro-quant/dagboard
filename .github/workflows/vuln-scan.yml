@@ -32,8 +32,8 @@ jobs:
   # declare, the requirements files pin, and Pyodide's packages for the browser. Those are what the
   # Pyodide host's assets ship of other projects' Python, as its build plan lists them
   # (thirdPartyPackages): the release's packages it keeps, the ones it upgrades from PyPI, and the
-  # libraries' sdists, written as a requirements file. It leaves out what the assets drop. The plan
-  # reads the brick libraries that default-sources.json pins, so their releases are fetched first.
+  # allow-list's sdists, written as a requirements file. It leaves out what the assets drop. The
+  # assets hold no brick library, so the plan reads none.
   osv:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -54,9 +54,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/out"
           node --experimental-strip-types --no-warnings --input-type=module -e "
-            import { fetchDefaultSources } from './singleuser/workers/pyodide-host/build/library.ts';
             import { thirdPartyPackages } from './singleuser/workers/pyodide-host/build/plan.ts';
-            await fetchDefaultSources();
             console.log(thirdPartyPackages().map((p) => p.name + '==' + p.version).join('\n'));" \
             > "$RUNNER_TEMP/out/pyodide-requirements.txt"
           cat "$RUNNER_TEMP/out/pyodide-requirements.txt"

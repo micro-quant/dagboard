@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The editors' Monaco: the app's own monaco-editor, with Python and CSS as its only
 // languages, and Vite's workers from the app's origin.
+// In the slow suite: loading monaco-editor's modules takes more than 5 s on CI's runners.
 import type { languages as Languages } from 'monaco-editor';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { APP_SHELL_SLOTS } from '../src/shell-slots.ts';

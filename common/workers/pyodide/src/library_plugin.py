@@ -4,10 +4,11 @@
   offline. The tests mock the hosts the feeds read, and whether a browser may read those hosts
   is a question for the app, not for this run.
 - compare_metadata() compares the brick metadata Pyodide writes with CPython's.
-- As a pytest plugin, it leaves out what pyproject.toml's [tool.bricks] browser-exclude leaves out
-  of the app (bridge_core.library): a test file whose imports reach a module under one of its
-  prefixes is skipped, naming that module, and a running test that imports one fails. The
-  library's tests don't change for it, and CPython runs don't load it.
+- As a pytest plugin, it leaves out what pyproject.toml's [tool.bricks] browser-exclude, or a
+  format-4 workspace's pyenv.json's browserExclude, leaves out of the app (bridge_core.library):
+  a test file whose imports reach a module under one of its prefixes is skipped, naming that
+  module, and a running test that imports one fails. The library's tests don't change for it, and
+  CPython runs don't load it.
 """
 import difflib
 import http.client
@@ -18,7 +19,7 @@ import sys
 
 import pytest
 
-from bridge_core import importer, library
+from bridge_core import importer, library, workspace
 
 OFFLINE = "The Pyodide run is offline"
 
@@ -77,7 +78,11 @@ def compare_metadata(expected, actual, rel_tol=1e-12):
 
 
 def excluded_modules(folder):
-    """The library's package and its browser-exclude prefixes, as module names in the package."""
+    """The library's package and its browser-exclude prefixes, as module names in the package: in
+    a format-4 workspace, the package named by settings.json and pyenv.json's browserExclude."""
+    if workspace.is_format4(folder):
+        found = workspace.python_library(folder)
+        return found.package, [f"{found.package}.{prefix}" for prefix in found.browser_exclude]
     _, bricks = library.read_pyproject(folder)
     files = importer.list_files_with_pattern(folder, importer.ENTRYPOINT_PATTERN)
     packages = sorted({importer.module_name_from_path(f, folder).split(".")[0] for f in files})

@@ -65,6 +65,9 @@
 #                   none for a bucket with a hierarchical namespace, whose folders the mount sees,
 #                   implicit-dirs for one without, and by default whichever the bucket needs
 #   SMOKE           1 runs the smoke run; 0 skips it
+#   SMOKE_SKIP      the smoke run's checks to skip, comma-separated, such as compute: each is
+#                   reported as passed and skipped. None by default. A name that's no check's, of
+#                   SMOKE_CHECKS below, stops it before anything changes
 #   SMOKE_TARGET    tag: the smoke run opens the revision's tag URL before traffic moves. live: it
 #                   opens the service's URL once traffic has moved, and moves it back if it fails,
 #                   for a project whose IAP doesn't cover tag URLs
@@ -116,6 +119,7 @@ DIST=${DIST:-}
 PYODIDE=${PYODIDE:-mounted}
 MOUNT_OPTIONS=${MOUNT_OPTIONS-auto}
 SMOKE=${SMOKE:-1}
+SMOKE_SKIP=${SMOKE_SKIP:-}
 SMOKE_TARGET=${SMOKE_TARGET:-tag}
 SMOKE_LOG=${SMOKE_LOG:-}
 IAP_WAIT=${IAP_WAIT:-10}
@@ -159,6 +163,24 @@ DIST=${DIST:-$ROOT/singleuser/client/app/dist}
 
 revision() { printf '%s-t-%s' "$SERVICE" "$1"; }
 
+# The smoke run's checks, by name, as its results give them (singleuser/client/app/browser/smoke-checks.ts)
+SMOKE_CHECKS='page,isolation,compute,gallery,docs,gallery redirect'
+
+# smoke_skip checks that SMOKE_SKIP names only the smoke run's checks, and writes it again without
+# the spaces around each name.
+smoke_skip() {
+  local given=() name kept=()
+  IFS=, read -r -a given <<< "$SMOKE_SKIP"
+  for name in ${given[@]+"${given[@]}"}; do
+    name=${name#"${name%%[![:space:]]*}"}
+    name=${name%"${name##*[![:space:]]}"}
+    [ -n "$name" ] || continue
+    [[ ",$SMOKE_CHECKS," == *",$name,"* ]] || die "SMOKE_SKIP: no check \"$name\": the checks are ${SMOKE_CHECKS//,/, }"
+    kept+=("$name")
+  done
+  SMOKE_SKIP=$(IFS=,; printf '%s' "${kept[*]-}")
+}
+
 preflight() {
   say "Checking the tools and settings"
   local tool tools=(gcloud jq)
@@ -169,6 +191,7 @@ preflight() {
   [[ $IAP_WAIT =~ ^[0-9]+$ ]] || die "IAP_WAIT: minutes"
   case $PYODIDE in mounted | baked) ;; *) die "PYODIDE: mounted or baked" ;; esac
   case $SMOKE_TARGET in tag | live) ;; *) die "SMOKE_TARGET: tag or live" ;; esac
+  smoke_skip
   { [[ $KEEP =~ ^[0-9]+$ ]] && [ "$KEEP" -ge 1 ]; } || die "KEEP: 1 or more"
   local build=
   if [ "$MODE" = deploy ]; then
@@ -199,7 +222,7 @@ EOF
   [ "$MODE" = cleanup ] || note "Release    t-$TAG: revision $(revision "$TAG"), tag t-$TAG"
   if [ "$MODE" = deploy ]; then
     note "Build      $build, from $DIST"
-    note "Smoke run  $([ "$SMOKE" = 1 ] && echo "on the $SMOKE_TARGET URL, as $SMOKE_EMAIL" || echo skipped)"
+    note "Smoke run  $([ "$SMOKE" = 1 ] && echo "on the $SMOKE_TARGET URL, as $SMOKE_EMAIL${SMOKE_SKIP:+, skipping $SMOKE_SKIP}" || echo skipped)"
   fi
   if [ "$DRY_RUN" != 1 ] && [ "$ASSUME_YES" != 1 ]; then
     local answer
@@ -434,16 +457,18 @@ iap_wait() {
   done
 }
 
-# smoke URL runs the smoke run on URL, through IAP with sign's header.
+# smoke URL runs the smoke run on URL, through IAP with sign's header, skipping SMOKE_SKIP's checks.
 smoke() {
   say "The smoke run, on $1"
+  local skip=()
+  [ -z "$SMOKE_SKIP" ] || skip=(--skip "$SMOKE_SKIP")
   if [ "$DRY_RUN" = 1 ]; then
-    printf '   would run: npm run smoke:remote --workspace @microquant/app -- --url %s --header-file <the JWT> --out %s\n' \
-      "$1" "$WORK/smoke.json" >&2
+    printf '   would run: npm run smoke:remote --workspace @microquant/app -- --url %s --header-file <the JWT> --out %s%s\n' \
+      "$1" "$WORK/smoke.json" "${SMOKE_SKIP:+ --skip $SMOKE_SKIP}" >&2
     return 0
   fi
   (cd "$ROOT" && command npm run --silent smoke:remote --workspace @microquant/app -- --url "$1" \
-    --header-file "$SECRET/header" --out "$WORK/smoke.json")
+    --header-file "$SECRET/header" --out "$WORK/smoke.json" ${skip[@]+"${skip[@]}"})
 }
 
 # move REVISION moves all traffic to it, and tags its image LIVE_TAG_PREFIX-APP, so that a

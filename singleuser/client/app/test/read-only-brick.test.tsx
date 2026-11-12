@@ -15,6 +15,9 @@ import { createHash } from 'node:crypto';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { click, closeApp, eventually, find, giveHosts, giveSourceDrivers, newWorkspace, openApp } from './app.tsx';
+// The brick's page loads with the file's imports, rather than in the test that opens it, whose
+// time would then hold the page's load too
+import '@microquant/app-shell/routes/BrickRoute.tsx';
 
 // jsdom's page has its own Uint8Array, while TextEncoder, structured clones and MessageChannel give
 // Node's, and fflate, which zips bundles, tells a file's bytes from a folder by instanceof

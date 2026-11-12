@@ -1,11 +1,14 @@
 // Runs a brick library's tests and its brick metadata under Pyodide in Node, with the
-// library's wheel installed by micropip as the single-user app installs it, and the
-// ANALYTICS_PACKAGES its files import loaded, as the app loads them when a brick imports them:
+// library installed as the single-user app installs it, and the ANALYTICS_PACKAGES its files
+// import loaded, as the app loads them when a brick imports them:
 //   npm run test:pyodide:library --workspace @microquant/bridge-core-pyodide -- <folder> --python <exe> [<pytest options>]
-// <folder> holds the library's pyproject.toml. <exe> is a CPython with the library's requirements
-// and protobuf, such as a venv of the library's requirements.txt: it builds the wheels, and describes the bricks
-// for the comparison. Relative paths are from the folder npm was run in. It exits with pytest's
-// exit code, or 1 when the brick metadata differs from CPython's.
+// <folder> holds the library: in format 3, its pyproject.toml and its package, whose wheel
+// micropip installs; in a format-4 workspace, its settings.json and pyenv.json, with its package
+// in logicbricks/python/<library>/, which goes on sys.path, as the app gives a worker a library's
+// package, and pyenv.json's packages, which micropip installs. <exe> is a CPython with the
+// library's requirements and protobuf, such as a venv of the library's requirements.txt: it builds
+// the wheels, and describes the bricks for the comparison. Relative paths are from the folder npm
+// was run in. It exits with pytest's exit code, or 1 when the brick metadata differs from CPython's.
 
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,6 +22,7 @@ import {
   withDependencies,
 } from './packages.ts';
 import { pyodideDependencies } from './pyproject.ts';
+import { libraryLayout, pyenvRequirements, type LibraryLayout } from './workspace.ts';
 
 const USAGE = 'Usage: npm run test:pyodide:library --workspace @microquant/bridge-core-pyodide -- <folder> --python <exe> [<pytest options>]';
 
@@ -50,6 +54,15 @@ export function sdistsFor(pyproject: string, sdists: Sdist[] = SDISTS): Sdist[] 
   return sdists.filter((sdist) => names.has(sdist.name));
 }
 
+/** The SDISTS that a library's layout names: format 3's pyproject.toml's dependencies, or format 4's pyenv.json's packages. */
+export function sdistsOf(layout: LibraryLayout, sdists: Sdist[] = SDISTS): Sdist[] {
+  if (layout.format === 3) {
+    return sdistsFor(layout.pyproject, sdists);
+  }
+  const names = new Set(Object.keys(layout.pyenv.packages ?? {}));
+  return sdists.filter((sdist) => names.has(sdist.name));
+}
+
 /** Makes Node's fetch fail at once, naming its URL. Pyodide's packages are loaded from files by then. */
 export function blockFetch(): void {
   globalThis.fetch = async (input: string | URL | Request) => {
@@ -65,13 +78,19 @@ function run(command: string, args: string[], env?: NodeJS.ProcessEnv): void {
   }
 }
 
-/** Builds the library's wheel and the wheels of `sdists` into `dir` with `python`'s pip. */
-function buildWheels(python: string, folder: string, sdists: Sdist[], dir: string): { library: string; sdists: string[] } {
+/**
+ * Builds the wheels of `sdists` into `dir` with `python`'s pip, and the library's wheel too when
+ * `folder` is given: a format-4 workspace has no pyproject.toml to build one from.
+ */
+function buildWheels(python: string, folder: string | undefined, sdists: Sdist[], dir: string): { library?: string; sdists: string[] } {
   const pip = [python, '-m', 'pip', 'wheel', '--no-deps', '--quiet', '--disable-pip-version-check'];
-  run(pip[0], [...pip.slice(1), '-w', join(dir, 'library'), folder]);
-  const wheels = readdirSync(join(dir, 'library'));
-  if (wheels.length !== 1) {
-    throw new Error(`pip wheel ${folder} made ${wheels.join(', ') || 'no wheel'}`);
+  let wheels: string[] = [];
+  if (folder !== undefined) {
+    run(pip[0], [...pip.slice(1), '-w', join(dir, 'library'), folder]);
+    wheels = readdirSync(join(dir, 'library'));
+    if (wheels.length !== 1) {
+      throw new Error(`pip wheel ${folder} made ${wheels.join(', ') || 'no wheel'}`);
+    }
   }
   const built: string[] = [];
   if (sdists.length > 0) {
@@ -82,7 +101,7 @@ function buildWheels(python: string, folder: string, sdists: Sdist[], dir: strin
     ]);
     built.push(...readdirSync(join(dir, 'sdists')).filter((f) => f.endsWith('.whl')).map((f) => join(dir, 'sdists', f)));
   }
-  return { library: join(dir, 'library', wheels[0]), sdists: built };
+  return { ...(folder !== undefined && { library: join(dir, 'library', wheels[0]!) }), sdists: built };
 }
 
 /** The library's brick metadata from `python -m bridge_core.library <folder> --browser`, in CPython. */
@@ -125,8 +144,11 @@ async function loadAnalytics(py: PyodideAPI, files: string[]): Promise<string[]>
   return names;
 }
 
-/** Installs `wheels` in order with micropip, from Pyodide's lock and these wheels only. */
-async function install(py: PyodideAPI, wheels: string[]): Promise<string> {
+/**
+ * Installs `wheels` in order with micropip, then `requirements`, such as `numpy>=2.1.2`, from
+ * Pyodide's lock and these wheels only.
+ */
+async function install(py: PyodideAPI, wheels: string[], requirements: string[] = []): Promise<string> {
   py.FS.mkdirTree('/tmp/wheels');
   const paths = wheels.map((wheel) => {
     const path = `/tmp/wheels/${wheel.split('/').pop()}`;
@@ -139,6 +161,8 @@ import micropip
 before = set(micropip.list())
 for path in ${JSON.stringify(paths)}:
     await micropip.install("emfs:" + path, index_urls=[])
+if ${JSON.stringify(requirements)}:
+    await micropip.install(${JSON.stringify(requirements)}, index_urls=[])
 after = micropip.list()
 ", ".join(f"{name} {after[name].version}" for name in sorted(set(after) - before))
 `)) as string;
@@ -154,14 +178,15 @@ async function runLibrary({ folder, python, pytest }: LibraryArgs): Promise<numb
   if (missing.length > 0) {
     throw new Error(`${PACKAGE_DIR} lacks Pyodide's ${missing.join(', ')}: run npm run fetch --workspace @microquant/bridge-core-pyodide`);
   }
-  const pyproject = readFileSync(join(folder, 'pyproject.toml'), 'utf8');
+  const layout = libraryLayout(folder);
   const tmp = mkdtempSync(join(tmpdir(), 'pyodide-library-'));
   try {
     let start = Date.now();
     const seconds = () => `${((Date.now() - start) / 1000).toFixed(1)} s`;
-    const wheels = buildWheels(python, folder, sdistsFor(pyproject), tmp);
+    const wheels = buildWheels(python, layout.format === 3 ? folder : undefined, sdistsOf(layout), tmp);
+    const built = [...wheels.sdists, ...(wheels.library === undefined ? [] : [wheels.library])];
     const expected = describeInCPython(python, folder, tmp);
-    console.log(`Built ${[...wheels.sdists, wheels.library].map((w) => w.split('/').pop()).join(', ')}, and described the bricks in CPython, in ${seconds()}`);
+    console.log(`Built ${built.map((w) => w.split('/').pop()).join(', ') || 'no wheel'}, and described the bricks in CPython, in ${seconds()}`);
 
     start = Date.now();
     const py = await loadBridgeCore({ packages: [...TEST_PACKAGES, 'micropip'] });
@@ -172,9 +197,13 @@ async function runLibrary({ folder, python, pytest }: LibraryArgs): Promise<numb
       py.FS.mkdirTree(folder);
       py.mountNodeFS(folder, folder);
     }
-    const installed = await install(py, [...wheels.sdists, wheels.library]);
+    const installed = await install(py, built, layout.format === 4 ? pyenvRequirements(layout.pyenv) : []);
+    if (layout.format === 4) {
+      // The library's package, as a worker gets it from the app: its folder on sys.path
+      py.runPython(`import sys\nsys.path.insert(0, ${JSON.stringify(layout.root)})`);
+    }
     const analytics = await loadAnalytics(py, pythonFiles(folder));
-    console.log(`Pyodide ${py.version}: ${versions(py)}. micropip installed ${installed}${analytics.length > 0 ? `, and Pyodide loaded ${analytics.join(', ')}` : ''}, in ${seconds()}`);
+    console.log(`Pyodide ${py.version}: ${versions(py)}. micropip installed ${installed || 'nothing'}${analytics.length > 0 ? `, and Pyodide loaded ${analytics.join(', ')}` : ''}, in ${seconds()}`);
 
     blockFetch();
     py.runPython(`

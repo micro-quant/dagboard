@@ -408,12 +408,39 @@ async function openDialogsTransition(reduce: boolean) {
       defaults: DEFAULTS,
     });
     unmount = rendered.unmount;
-    await act(async () =>
-      rendered.container.querySelector('button')!.click()
-    );
+    // No animation frame runs until the dialog has been looked for after the click: jsdom runs
+    // the frames on a 16 ms timer, which a busy machine's click and render can outlast, and the
+    // transition's first frame would then mount the dialog as if it opened at once. The frames
+    // held run once it has been looked for.
+    const held = new Map<number, FrameRequestCallback>();
+    const requestFrame = window.requestAnimationFrame;
+    const cancelFrame = window.cancelAnimationFrame;
+    let lastFrame = 0;
+    window.requestAnimationFrame = (callback) => {
+      lastFrame += 1;
+      held.set(lastFrame, callback);
+      return lastFrame;
+    };
+    window.cancelAnimationFrame = (frame) => {
+      held.delete(frame);
+    };
     const content = () =>
       document.querySelector<HTMLElement>('.mantine-Modal-content');
-    const atOnce = content() !== null;
+    let atOnce: boolean;
+    try {
+      await act(async () =>
+        rendered.container.querySelector('button')!.click()
+      );
+      atOnce = content() !== null;
+    } finally {
+      window.requestAnimationFrame = requestFrame;
+      window.cancelAnimationFrame = cancelFrame;
+    }
+    await act(async () => {
+      const frames = [...held.values()];
+      held.clear();
+      frames.forEach((frame) => frame(performance.now()));
+    });
     // A transition starts on the next frame
     await vi.waitFor(async () => {
       await act(() => new Promise((resolve) => setTimeout(resolve, 0)));

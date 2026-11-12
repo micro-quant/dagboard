@@ -50,6 +50,9 @@ import { GitSources, LibraryCode } from './sources/index.ts';
 /** The Web Lock a tab holds while it fetches ahead its libraries' packages, so tabs take turns. */
 export const PREFETCH_LOCK = 'mq-runtime-prefetch';
 
+/** How long a runtime worker asked for before the window connects waits for it, in milliseconds. */
+const WINDOW_WAIT_MS = 30_000;
+
 export interface MonoserverOptions {
   /** The URL of the Pyodide host's assets, ending in `/`: the workers start Pyodide from it. */
   assets: string;
@@ -112,7 +115,12 @@ export function startMonoserver(
     assets, rAssets, fetch = globalThis.fetch, interrupts, trustedRoot, drives, missingBrickHint, releases = {}, rReleases = {}, defaultSources, git,
   }: MonoserverOptions,
 ): void {
-  const spawner = new RuntimeSpawner();
+  // The window that started the worker connects it at once, but the worker can take its CONNECT
+  // after the first calls have started: the sync of the workspace's folder as the worker opens may
+  // already describe a brick that changed in the folder, which needs a Pyodide host. So a host
+  // asked for before the window connects waits for it, rather than failing that call, which would
+  // leave the brick out of the sync until the next one.
+  const spawner = new RuntimeSpawner({ waitForWindowMs: WINDOW_WAIT_MS });
   const runtime = PYODIDE_PYTHON.id!;
   // Each release's managed Python environment, by its assets: a computation fetches ahead
   // the packages its bricks' libraries declare from the release its pool runs

@@ -5,10 +5,21 @@
 //
 // The rule reads types, so it runs on its own, without ESLint's cache: the workspace's lint caches
 // each file's result by that file's contents alone, and would miss a switch whose union changed in
-// another file. A package joins the list once its findings are fixed and the check still fits the
-// workspace checks' time.
+// another file. It runs as one process, where the packages' TypeScript programs share the files
+// they have in common, with a 4 GB heap. The script leaves out ui-core, the app shell and the app,
+// whose programs hold most of the workspace and would more than double the check's time in the
+// workspace checks job; they pass it all the same, and this config is ready for them:
+//   npx eslint --no-warn-ignored -c common/workspace/eslint.switches.mjs common/client/ui-core
 import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
+import i18n from './eslint-i18n.mjs';
+
+// ESLint fails on a disable comment that names a rule it doesn't know, even with the rule off. The
+// packages' disable comments name the workspace's i18n rule and the app's React hooks rules, so
+// this check loads the i18n plugin and stands in for the hooks plugin, which is the app's own
+// dependency, with rules that do nothing.
+const ignored = { create: () => ({}) };
+const reactHooks = { rules: { 'exhaustive-deps': ignored, 'rules-of-hooks': ignored } };
 
 export default defineConfig(
   // Config files sit outside some packages' tsconfig, and contracts' shared/ is generated
@@ -20,5 +31,14 @@ export default defineConfig(
     // The packages' own lint checks their disable comments, for the rules this check leaves out
     linterOptions: { reportUnusedDisableDirectives: 'off' },
     rules: { '@typescript-eslint/switch-exhaustiveness-check': ['error', { considerDefaultExhaustiveForUnions: true }] },
+  },
+  { plugins: { i18n, 'react-hooks': reactHooks } },
+  {
+    // The app's worker entries run with the worker's globals, so its tsconfig.json leaves them to
+    // tsconfig.worker.json, which the project service doesn't look for
+    files: ['singleuser/client/app/src/*.worker.ts'],
+    languageOptions: {
+      parserOptions: { projectService: false, project: 'singleuser/client/app/tsconfig.worker.json' },
+    },
   },
 );

@@ -5,7 +5,7 @@
 // a test change a repo between its requests, as another device's push would.
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { GitServer, StorageRepo } from '@microquant/contracts/storage';
@@ -54,8 +54,11 @@ export class FakeGitServer {
     return repo;
   }
 
-  /** Commits these files, or removes those that are null, on the repo's branch, as another device's push does. */
-  commit(repo: StorageRepo, message: string, files: Record<string, string | null>): string {
+  /**
+   * Commits these files, or removes those that are null, and these symbolic links, each to the
+   * path it points to, on the repo's branch, as another device's push does.
+   */
+  commit(repo: StorageRepo, message: string, files: Record<string, string | null>, links: Record<string, string> = {}): string {
     const work = mkdtempSync(join(tmpdir(), 'git-work-'));
     try {
       git(['clone', '--quiet', this.dir(repo.path), work]);
@@ -68,6 +71,10 @@ export class FakeGitServer {
           mkdirSync(dirname(join(work, path)), { recursive: true });
           writeFileSync(join(work, path), text);
         }
+      }
+      for (const [path, target] of Object.entries(links)) {
+        mkdirSync(dirname(join(work, path)), { recursive: true });
+        symlinkSync(target, join(work, path));
       }
       git(['-C', work, 'add', '--all']);
       const date = `@${Math.floor(this.clock() / 1000)} +0000`;

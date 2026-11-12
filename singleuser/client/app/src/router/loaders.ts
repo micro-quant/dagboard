@@ -6,7 +6,7 @@ import { PageError } from '@microquant/ui-core/core/types/PageError.ts';
 import { ensureAll } from '@microquant/ui-core/core/utils/ensureAll.ts';
 import { rpcCodeFromResponse } from '@microquant/ui-core/core/utils/rpc-utils.ts';
 import { allDashboardSearchMetadataQueryOptions } from '@microquant/ui-core/dashboards/hooks/useAllDashboardSearchMetadata.ts';
-import { dashboardQueryOptions } from '@microquant/ui-core/dashboards/hooks/useDashboard.ts';
+import { dashboardQueryOptions, retryDagboardRead } from '@microquant/ui-core/dashboards/hooks/useDashboard.ts';
 import { functionInfoQueryOptions } from '@microquant/ui-core/functions/hooks/useFunctionInfo.ts';
 import { runtimesQueryOptions } from '@microquant/ui-core/functions/hooks/useRuntimes.ts';
 import { NEW_PAGE_ID } from '@microquant/ui-kit/core/utils/constants.ts';
@@ -27,9 +27,13 @@ export async function loadDagboard(context: RouterContext, ref: Ref | undefined)
   if (ref?.kind !== 'dagboard' || ref.org !== APP_SCOPE.org) {
     throw notFound();
   }
-  // A dagboard the repository can't read has no page either
+  // A dagboard the repository can't read has no page either. One that isn't there isn't read again,
+  // as the page's own query doesn't, so the page says so at once rather than after the retries' 7 s.
   const dashboard = await context.queryClient
-    .ensureQueryData(dashboardQueryOptions(context.backend.dagboardRepository, ref.org, ref.bucket, ref.name))
+    .ensureQueryData({
+      ...dashboardQueryOptions(context.backend.dagboardRepository, ref.org, ref.bucket, ref.name),
+      retry: retryDagboardRead,
+    })
     .catch(() => undefined);
   if (!dashboard) {
     throw notFound();

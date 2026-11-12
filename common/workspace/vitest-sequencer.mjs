@@ -1,9 +1,9 @@
 // The Vitest sequencer of the workspace packages: it splits a package's test files into
 // --shard's parts by how long each file takes, where Vitest's own splits them by count, which made
 // one of the app's two shards half as long again as the other. The times are in test-times.json,
-// by path from the repo root (CI's ci-shards.mjs --record writes it), which are its tests' own; each
-// file also takes about FILE seconds to load and set up. A file the times lack counts as the
-// median of those they have.
+// by path from the repo root: each is the median, over recent CI runs, of the file's time that
+// Vitest's reporter prints in CI's logs, which is its tests' own; each file also takes about FILE
+// seconds to load and set up. A file the times lack counts as the median of those they have.
 // Every shard makes the same split, the longest file first into the part with the least time, so
 // each file runs in one shard only. The order within a shard is Vitest's.
 import { readFileSync } from 'node:fs';

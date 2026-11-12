@@ -93,7 +93,8 @@ export async function keptFiles(
 // Reads what the app reads of the tree's commit, from the blobs kept here where it can and the
 // host otherwise, checks each against its SHA-1, and keeps the commit, its trees and those blobs
 async function keepListing(workspace: GitStore, namespace: string, tree: GitTree, repo: string): Promise<{ files: Map<string, Uint8Array>; skipped: string[] }> {
-  const byPath = new Map(tree.files.map((file) => [file.path, file]));
+  // Its symbolic links read as missing, as the workspace's kept commit leaves them out (blobsOf)
+  const byPath = new Map(tree.files.filter(({ link }) => link !== true).map((file) => [file.path, file]));
   const { files, skipped } = await readSourceFiles({
     name: `${repo} at ${tree.ref}`,
     list: async () => tree.files,
@@ -137,7 +138,7 @@ async function keepListing(workspace: GitStore, namespace: string, tree: GitTree
  * OTHER_FILE_LIMIT are left out.
  */
 export async function otherFiles(tree: Pick<GitTree, 'files' | 'read'>, pick: PickFiles): Promise<Map<string, Uint8Array>> {
-  const found = await Promise.all(pick(tree.files.map(({ path }) => path)).map(async (path) => [path, await tree.read(path, OTHER_FILE_LIMIT)] as const));
+  const found = await Promise.all(pick(tree.files.flatMap(({ path, link }) => (link === true ? [] : [path]))).map(async (path) => [path, await tree.read(path, OTHER_FILE_LIMIT)] as const));
   return new Map(found.filter((entry): entry is readonly [string, Uint8Array] => entry[1] !== undefined && entry[1].length <= OTHER_FILE_LIMIT));
 }
 

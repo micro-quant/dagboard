@@ -26,7 +26,8 @@ TypeScript 7 is the root's `typescript7` dev dependency, and only `typecheck.mjs
 ESLint and the editors keep TypeScript 5.9, the root's `typescript`, until typescript-eslint supports TypeScript 7, so an editor may miss an error that `npm run typecheck` reports.
 Both packages have a `tsc` command, so `npx tsc` may run either: use `npm run typecheck`.
 `npm run test:fast` and `npm run test:slow`, the packages a change reaches and CI's test jobs are the monorepo's own tooling, outside this package.
-`vitest-sequencer.mjs` splits a package's test files into Vitest's shards by their times in `test-times.json`, so that the shards take about as long as each other; the monorepo's CI tooling records those times.
+`vitest-sequencer.mjs` splits a package's test files into Vitest's shards by their times in `test-times.json`, so that the shards take about as long as each other.
+Each time is the median, over recent CI runs, of the file's time as Vitest's reporter prints it in the logs of CI's test jobs; refresh them when a package's shards drift apart.
 
 ## Adding a package
 
@@ -54,6 +55,10 @@ Give it `lint`, `test` and `typecheck` scripts (`eslint .`, `vitest run`, `node 
   Only the app's (`singleuser/client/app/package.json`) declares Firebase's packages.
 - **A repo's own rules:** a repo that keeps closed-source code next to `common/` and `singleuser/` adds its own boundary rules to `dependency-cruiser.mjs`'s, by importing it and extending its `forbidden` list, and runs its own manifest check beside this one.
   Its rules then stay its own, whatever these files become.
+- **Exhaustive switches** (`eslint.switches.mjs`, `npm run check:switches`): in the packages the script names, a `switch` over a union has a `case` for each member, or a `default` that takes the rest on purpose, so a member added to a union, such as a new oneof case in the contracts, shows each switch that must handle it.
+  The rule reads types, so it runs apart from the packages' lint and without ESLint's cache, which would miss a switch whose union changed in another file.
+  It runs as one ESLint process, where the packages' TypeScript programs share the files they have in common, with a 4 GB heap.
+  It leaves out ui-core, the app shell and the app, whose programs hold most of the workspace and would more than double its time in CI's workspace checks job; they pass it when it runs on them.
 - **Languages**:
   - `npm run check:i18n` runs model's catalog check (`common/client/model/src/core/i18n/check-catalogs.ts`): every message the app's code passes to `t()` is valid ICU, and every catalog has each one, with the same placeholders.
   - The ESLint rule `i18n/no-literal-text` (`eslint-i18n.mjs`) fails on JSX text and user-facing props that aren't wrapped in `t()`, in the folders `EXTRACTED` lists. Each PR that extracts a folder's text adds it there.

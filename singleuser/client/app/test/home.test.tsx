@@ -18,6 +18,9 @@ import { PRERENDERED_HOME_ID, PRERENDERED_HOME_KEY } from '../src/prerendered-ho
 import type { Sample } from '../src/samples.ts';
 import { HOME_CHIPS, SAMPLES as BUILT_SAMPLES } from '@microquant/samples';
 import { click, closeApp, connect, eventually, find, newWorkspace, openApp, openSettingsFromSidebar, type OpenApp } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 
 const DAGBOARD = settingsAndLayouts as unknown as DagboardJson;
 const QUESTION = 'What do you want to dagboard?';

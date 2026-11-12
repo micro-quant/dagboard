@@ -4,7 +4,10 @@
 // worker's port and may name the runtime's assets it starts from, such as a pinned release of the
 // managed Python environment's, and a terminate, and the window answers an exit for a
 // worker that stopped by itself. The window passes each worker its port with CONNECT (rpc.ts), as connectWorker does the
-// monoserver's.
+// monoserver's. A spawn with no window connected exits at once, unless the spawner waits for the
+// first window, as the monoserver's worker does: the window that starts it sends its CONNECT at
+// once, but the worker can take that message after its own first calls have started, and one of
+// them, such as a folder's sync as it opens, may already need a worker.
 
 import { CONNECT, type Endpoint } from '../rpc.ts';
 
@@ -90,11 +93,30 @@ export function startRuntimeWorkers(port: Endpoint, runtimes: Readonly<Record<st
   };
 }
 
+/** Why a spawn exits when no window is connected. */
+const NO_WINDOW = 'no window is connected to start runtime workers in';
+
+/** How a RuntimeSpawner treats the spawns asked for before any window connected. */
+export interface RuntimeSpawnerOptions {
+  /**
+   * How long such a spawn waits for the first window to connect, in milliseconds, before it exits
+   * as one with no window does. Default: 0, so it exits at once.
+   */
+  waitForWindowMs?: number;
+}
+
 /** The monoserver's end: starts runtime workers in the window that connected last. */
 export class RuntimeSpawner {
   private port?: TransferEndpoint;
   private readonly exits = new Map<number, (message: string) => void>();
   private nextId = 1;
+  private readonly waitForWindowMs: number;
+  // The spawns waiting for the first window, each sent to it once it connects
+  private readonly waiting = new Set<(window: TransferEndpoint) => void>();
+
+  constructor({ waitForWindowMs = 0 }: RuntimeSpawnerOptions = {}) {
+    this.waitForWindowMs = waitForWindowMs;
+  }
 
   private readonly listener = (event: Event): void => {
     const data = (event as Event & { data: SpawnerExit | undefined }).data;
@@ -115,27 +137,53 @@ export class RuntimeSpawner {
     this.port = port;
     port.addEventListener('message', this.listener);
     port.start?.();
+    const waiting = [...this.waiting];
+    this.waiting.clear();
+    waiting.forEach((send) => send(port));
   }
 
-  /** A new worker for `runtime`, from the assets `options` names, if any. With no window connected, it exits at once. */
+  /**
+   * A new worker for `runtime`, from the assets `options` names, if any. With no window connected,
+   * it exits at once, or, before the first window connects, once the spawner's wait for it is over.
+   */
   spawn(runtime: string, { assets }: SpawnOptions = {}): RuntimeWorker {
     const id = this.nextId++;
     const { port1, port2 } = new MessageChannel();
-    const window = this.port;
+    let window: TransferEndpoint | undefined;
     let exit!: (message: string) => void;
     const exited = new Promise<string>((resolve) => {
       exit = resolve;
     });
-    if (window === undefined) {
-      exit('no window is connected to start runtime workers in');
-    } else {
+    const send = (to: TransferEndpoint): void => {
+      window = to;
       this.exits.set(id, exit);
-      window.postMessage({ kind: 'spawn', id, runtime, ...(assets !== undefined && { assets }) } satisfies SpawnerMessage, [port2]);
+      to.postMessage({ kind: 'spawn', id, runtime, ...(assets !== undefined && { assets }) } satisfies SpawnerMessage, [port2]);
+    };
+    let stopWaiting = (): void => {};
+    if (this.port !== undefined) {
+      send(this.port);
+    } else if (this.waitForWindowMs > 0) {
+      const sendOnConnect = (to: TransferEndpoint): void => {
+        clearTimeout(timer);
+        send(to);
+      };
+      const timer = setTimeout(() => {
+        this.waiting.delete(sendOnConnect);
+        exit(NO_WINDOW);
+      }, this.waitForWindowMs);
+      this.waiting.add(sendOnConnect);
+      stopWaiting = () => {
+        clearTimeout(timer);
+        this.waiting.delete(sendOnConnect);
+      };
+    } else {
+      exit(NO_WINDOW);
     }
     return {
       port: port1,
       exited,
       terminate: () => {
+        stopWaiting();
         this.exits.delete(id);
         window?.postMessage({ kind: 'terminate', id } satisfies SpawnerMessage);
         port1.close();

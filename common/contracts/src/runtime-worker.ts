@@ -29,6 +29,6 @@ export {
 export { SCAN_CODE, type ScanFiles } from './runtime-worker/scan.ts';
 export { PUT_DATA_FILES, type DataFileBytes, type DataFiles } from './runtime-worker/data-files.ts';
 export {
-  RuntimeSpawner, startRuntimeWorkers, type RuntimeWorker, type SpawnerExit, type SpawnerMessage, type SpawnOptions, type TransferEndpoint,
+  RuntimeSpawner, startRuntimeWorkers, type RuntimeSpawnerOptions, type RuntimeWorker, type SpawnerExit, type SpawnerMessage, type SpawnOptions, type TransferEndpoint,
   type WindowWorker,
 } from './runtime-worker/spawner.ts';

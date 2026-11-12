@@ -10,6 +10,9 @@ import { useAssistantPageStore } from '@microquant/ui-core/core/ai-assistant/sto
 import { drawerShown, useRightDrawer } from '@microquant/ui-core/core/layouts/main-layout/drawers/drawer-store.ts';
 import { describe, expect, it } from 'vitest';
 import { click, closeApp, eventually, find, openApp } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 
 const DAGBOARD = settingsAndLayouts as unknown as DagboardJson;
 const PRICES = { org: '_root', bucket: '_private', id: 'prices' };

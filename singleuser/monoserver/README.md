@@ -182,6 +182,7 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
 - `src/sources/`: the sources of bricks and dagboards the user has side by side, [below](#sources).
   - `sources.ts`: `Sources`, the browser workspace and the sources the user added, each a workspace's store: their namespaces, the source a bucket or a brick's id names, the refusals of a dagboard that uses another plain-file source's bricks and of a write to a read-only source, a git source's bricks pinned to its commit (`pinnedReference`), and the dagboards' copies and moves between sources.
   - `sources/`: the parts `Sources` delegates to, one area each, over one `SourcesContext`:
+    `source-set.ts`, `SourceSet`, which `Sources` extends: the browser workspace, the lookups of a source, and the methods over the sources the user adds and their environments;
     `context.ts`, what they share: the options, the records of the sources the user added, their connections and what those tell, and the lookups of a source by namespace, bucket or brick;
     `added.ts`, adding, changing, updating and removing a source, and the list;
     `environments.ts`, a source's preview, and the libraries that require a release;

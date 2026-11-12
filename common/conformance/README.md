@@ -273,7 +273,7 @@ npm run test:slow --workspace @microquant/conformance   # fetches webR once, the
 
 - **How:** `src/encoder/r-bridge-target.ts` starts webR with `@microquant/r-bridge` on its first call, and answers `SaveTmpFunction` and `Compute` as the `bridge-core` target does, with the R bridge's `ExtractTmpFnMetadata` and `ComputeTmpFn`.
 - **It runs in Vitest,** in `test/r-bridge-target.slow.test.ts`, and not from the command line, since Node alone can't import the contracts' generated code that the bridge uses.
-- **Its checker bricks** are `src/encoder/checker.R` with a `handle()` whose roxygen tags declare the vector's type (`rType()` in `src/encoder/r-checker.ts`). R holds several kinds of value the same way, such as a list and a series with a range index, both a vector, so the decode brick tells `describe()` the declared kind, and the scalar type that tells an int held as a double from a float.
+- **Its checker bricks** are `src/encoder/checker.R`, then its parts in `src/encoder/checker/`, `describe.R`, `describe-containers.R`, `json.R` and `build.R`, in that order, with a `handle()` whose roxygen tags declare the vector's type (`rType()` in `src/encoder/r-checker.ts`). R holds several kinds of value the same way, such as a list and a series with a range index, both a vector, so the decode brick tells `describe()` the declared kind, and the scalar type that tells an int held as a double from a float.
 - **Known failures:** `known/r.json`. They're what R can't hold, with bit64 and nanotime too: int64's smallest, which is integer64's `NA`, and an int outside int64 for a brick to return.
 
 R's values for each description:

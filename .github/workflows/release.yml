@@ -196,8 +196,8 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: singleuser/workers/pyodide-host/.build
-          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
-          restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
+          key: pyodide-host-build-${{ steps.python.outputs.python-version }}-${{ hashFiles('common/workers/py/pyproject.toml') }}
+          restore-keys: pyodide-host-build-${{ steps.python.outputs.python-version }}-
       - if: steps.settings.outputs.ready == 'true'
         run: npm ci
 

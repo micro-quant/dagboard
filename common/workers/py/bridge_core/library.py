@@ -1,9 +1,17 @@
 """Describes a library's bricks when an app is built, so the app lists them without importing them: python -m bridge_core.library <folder> [--browser] [-o <file>]
 
-The folder holds the library's pyproject.toml and its one import package. Its [tool.bricks] table
-names the library for the app (`name`) and lists the modules a browser can't run
-(`browser-exclude`): module paths in the package, each with what's under it. --browser leaves them
-out before importing anything, and fails when a module it keeps imports one of them.
+The folder holds a workspace, in format 3 or 4 (bridge_core.workspace):
+- format 3: the library's pyproject.toml and its one import package. Its [tool.bricks] table names
+  the library for the app (`name`) and lists the modules a browser can't run (`browser-exclude`),
+  and its [project] table gives the distribution and version;
+- format 4: settings.json, whose library.python names the library and its import package, in
+  logicbricks/python/<library>/, and whose version is the library's, and pyenv.json, whose
+  browserExclude lists the modules a browser can't run. The distribution is the library's name, as
+  an R library's is, since format 4 names none.
+
+The modules a browser can't run are module paths in the package, each with what's under it.
+--browser leaves them out before importing anything, and fails when a module it keeps imports one
+of them. A library's bricks get the same module paths in both formats.
 
 The command writes one JSON file: the library's name, import package, distribution and version,
 and each brick's module path and FunctionInfo, its metadata with fixtures and its code, in
@@ -33,7 +41,7 @@ if __name__ == "__main__":
 import faasd_pb2 as faasdpb
 from google.protobuf import json_format
 
-from bridge_core import importer
+from bridge_core import importer, workspace
 
 PYPROJECT = "pyproject.toml"
 
@@ -46,19 +54,45 @@ def describe(folder: str, browser: bool = False) -> dict[str, Any]:
     """The library in `folder`, as the command writes it. With `browser`, without the modules
     that browser-exclude lists, which it doesn't import."""
     folder = os.path.abspath(folder)
+    try:
+        if workspace.is_format4(folder):
+            return describe_workspace(folder, browser)
+    except (workspace.WorkspaceError, workspace.NewerFormatError) as err:
+        raise LibraryError(str(err)) from None
     project, bricks = read_pyproject(folder)
     files = sorted(importer.list_files_with_pattern(folder, importer.ENTRYPOINT_PATTERN))
     modules = {importer.module_name_from_path(f, folder): f for f in files}
     packages = sorted({name.split(".")[0] for name in modules})
     if len(packages) != 1:
         raise LibraryError(f"{folder} should hold the bricks of one package, and holds {packages or 'none'}")
-    package = packages[0]
-
     excluded = bricks.get("browser-exclude", []) if browser else []
+    return _describe(folder, packages[0], modules, excluded, "browser-exclude", {
+        "name": bricks["name"], "distribution": project["name"], "version": project["version"],
+    })
+
+
+def describe_workspace(folder: str, browser: bool = False) -> dict[str, Any]:
+    """The Python library of the format-4 workspace in `folder`, as describe gives it. Raises
+    LibraryError for a workspace without a library or a version, and
+    bridge_core.workspace's errors for a settings.json or pyenv.json it can't read."""
+    library = workspace.python_library(folder)
+    if library.version is None:
+        raise LibraryError(f"{workspace.SETTINGS_FILE} in {folder} has no version")
+    files = sorted(importer.list_files_with_pattern(library.folder, importer.ENTRYPOINT_PATTERN))
+    modules = {importer.module_name_from_path(f, library.root): f for f in files}
+    excluded = library.browser_exclude if browser else []
+    return _describe(library.root, library.package, modules, excluded, f"{workspace.PYENV_FILE}'s browserExclude", {
+        "name": library.name, "distribution": library.name, "version": library.version,
+    })
+
+
+def _describe(root: str, package: str, modules: dict[str, str], excluded: list[str], exclude_key: str, names: dict[str, str]) -> dict[str, Any]:
+    # The bricks of `package`, whose folder is in `root`, from their files by module name, without
+    # the `excluded` module paths, with the library's `names`: its name, distribution and version
     for prefix in excluded:
-        path = os.path.join(folder, package, *prefix.split("."))
+        path = os.path.join(root, package, *prefix.split("."))
         if not (os.path.isfile(path + ".py") or os.path.isfile(os.path.join(path, "__init__.py"))):
-            raise LibraryError(f"browser-exclude names {prefix}, which isn't a module of {package}")
+            raise LibraryError(f"{exclude_key} names {prefix}, which isn't a module of {package}")
 
     def is_excluded(module: str) -> bool:
         path = module[len(package) + 1 :]
@@ -69,16 +103,16 @@ def describe(folder: str, browser: bool = False) -> dict[str, Any]:
     for name, path in kept.items():
         imports += [f"{name} imports {dep}" for dep in importer.find_module_deps(name, path) if is_excluded(dep)]
     if imports:
-        raise LibraryError("browser-exclude leaves out modules that bricks import: " + "; ".join(sorted(imports)))
+        raise LibraryError(f"{exclude_key} leaves out modules that bricks import: " + "; ".join(sorted(imports)))
 
     # What a brick prints at import isn't the command's output
     with contextlib.redirect_stdout(sys.stderr):
-        imported = importer.import_modules_from_files(list(kept.values()), exclude_prefix=folder, include_code=True)
+        imported = importer.import_modules_from_files(list(kept.values()), exclude_prefix=root, include_code=True)
     return {
-        "name": bricks["name"],
+        "name": names["name"],
         "package": package,
-        "distribution": project["name"],
-        "version": project["version"],
+        "distribution": names["distribution"],
+        "version": names["version"],
         "bricks": [
             {"path": name[len(package) + 1 :], "info": json_format.MessageToDict(faasdpb.FunctionInfo(metadata=meta, code=code))}
             for name, (_, meta, code) in sorted(imported.items())
@@ -111,8 +145,8 @@ def to_json(library: dict[str, Any]) -> str:
 def main(argv: Sequence[str] | None = None) -> None:
     """Runs the command on argv, or on the command line's arguments."""
     parser = argparse.ArgumentParser(prog="python -m bridge_core.library", description=__doc__.split("\n\n")[0])
-    parser.add_argument("folder", help="the library's folder, with its pyproject.toml")
-    parser.add_argument("--browser", action="store_true", help="leave out the modules browser-exclude lists")
+    parser.add_argument("folder", help="the workspace's folder: in format 3, with its pyproject.toml; in format 4, with its settings.json")
+    parser.add_argument("--browser", action="store_true", help="leave out the modules browser-exclude, or pyenv.json's browserExclude, lists")
     parser.add_argument("-o", "--output", help="the file to write, instead of stdout")
     args = parser.parse_args(argv)
     try:

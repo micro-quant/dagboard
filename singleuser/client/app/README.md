@@ -708,6 +708,7 @@ Until its required variables are set, a run deploys nothing, and says which are 
 - **`deploy-test.yml`: the test deployment,** on Cloud Run behind IAP, on each push to `aimain` that changes what the release holds or how it's deployed, and by hand from `aimain`.
   It builds the release, then runs `singleuser/dev/deploy/cloud-run.sh`, which uploads it to the bucket the static server mounts ([its README](../release/static-server/README.md)), deploys a revision with no traffic, runs the smoke run on that revision's tag URL through IAP, and only then moves the traffic.
   When a step fails, traffic goes back to the tag that served before, and the workflow opens an issue labelled `ci:test-env-failure`, which the next deploy that passes closes.
+  `cloud-run.sh`'s `SMOKE_SKIP` names smoke checks to skip, such as `compute`, and the smoke run skips its compute check, rather than failing it, while the default libraries' repos can't be read without a token ([In a browser](#in-a-browser)).
   One deploy runs at a time.
 - **`release.yml`: production,** on Firebase Hosting, on each push to `main` and when a person runs it from `main`, in the GitHub environment `prod`, which should allow only `main` and may have required reviewers.
   Merging `aimain` into `main` is the release gate: production gets nothing until a person merges into `main`.
@@ -736,6 +737,7 @@ Until its required variables are set, a run deploys nothing, and says which are 
 | `TEST_PYODIDE` | `mounted`, the default, serves Pyodide's files from the bucket; `baked` puts them in the image |
 | `TEST_SMOKE_TARGET` | `tag`, the default, runs the smoke run before traffic moves; `live`, after, moving it back on a failure, for a project whose IAP doesn't cover tag URLs |
 | `TEST_SMOKE_LOG` | A Cloud Logging log that a failed smoke run is written to, for an alert; none by default |
+| `SMOKE_SKIP` | The smoke run's checks to skip, comma-separated, such as `compute`, each reported as skipped; none by default. A name that's no check's stops the deploy before anything changes |
 
 Its one secret, optional, is `ARTIFACT_SCAN_TERMS`, the terms [the artifact scan](#the-artifact-scan) looks for.
 
@@ -786,7 +788,7 @@ Its one secret, optional, is `ARTIFACT_SCAN_TERMS`, the terms [the artifact scan
 - `test/requests.slow.test.tsx`, in jsdom on the app's harness: each route, the brick editor, a widget's CSS editor and the icon picker ask no other origin for anything, by fetch, XHR, WebSocket, EventSource, a worker, a beacon or an element, and keep nothing of Iconify's in the browser's storage. The editors are stand-ins around the real loader, since jsdom can't run Monaco's;
 - `test/icons.test.tsx`, in jsdom: ui-kit's `CustomIcon` draws the subset as `tabler:name` and `tabler-name`, the fallback for a name the app lacks, and a Tabler icon outside the subset once Tabler has loaded; the picker's search ranks and limits what it finds;
 - `test/icon-subset.test.ts`: the subset is up to date with the code, and the script takes the right names and fails on a missing set, a missing icon and a licence it doesn't allow;
-- `test/monaco.test.ts`, in jsdom: Monaco has Python and CSS and none of its other languages, and starts its workers from the app's origin;
+- `test/monaco.slow.test.ts`, in jsdom: Monaco has Python and CSS and none of its other languages, and starts its workers from the app's origin;
 - `test/aliases.test.ts`: the build resolves `@iconify/react` to the app's module, and `@iconify/react/offline` to Iconify's;
 - `test/licenses.test.ts`: the licences plugin on a fixture app, which lists the packages whose code its bundle and its worker's hold, with their licence files and sources, and not a package the bundle drops; the Python section on fixture assets, from the wheels' metadata and files, without this repo's own packages; the check, which fails the build on an npm package whose licence it doesn't allow or can't read, a commercial one among them, refuses such a wheel unless it's read by hand at its version, credits the datasets in this repo's wheels, and refuses a data file that `DATA` doesn't list; credits the samples' data that isn't made up; and the plugin in the app's build;
 - `test/allowed-licenses.test.ts`: the SPDX expressions the list allows, with `OR`, `AND` and `WITH`, the text it can't read, and the entries by name and version;
@@ -802,7 +804,7 @@ Its one secret, optional, is `ARTIFACT_SCAN_TERMS`, the terms [the artifact scan
 - `test/prerender-home.test.ts`, `test/prerendered-home.test.ts` and `test/first-load-budget.slow.test.ts`: the first visit's copy of the home ([above](#the-home)), its page's script, the takeover, and the app's real build with the first load's budget;
 - `test/source-maps.test.ts`: the source maps plugin on a fixture app with a lazy chunk and a worker: hidden maps beside the build and none in it, which the artifact scan passes, with a copy of each of the page's scripts; their debug IDs, in the first and last lines and in the map, whose mappings move down a line and are otherwise Vite's own; and the same IDs from the same code, with no maps left from an earlier build.
 
-`npm run test:slow --workspace @microquant/app` runs the files named `*.slow.test.ts(x)`, whose tests take more than 5 s with their setup, and which `npm test` leaves out: `test/bundles.slow.test.tsx`, `test/first-load-budget.slow.test.ts`, `test/release-build.slow.test.ts` and `test/requests.slow.test.tsx` above. PR CI leaves them to the slow suite on aimain.
+`npm run test:slow --workspace @microquant/app` runs the files named `*.slow.test.ts(x)`, whose tests take more than 5 s with their setup, and which `npm test` leaves out: `test/bundles.slow.test.tsx`, `test/first-load-budget.slow.test.ts`, `test/monaco.slow.test.ts`, `test/release-build.slow.test.ts` and `test/requests.slow.test.tsx` above. PR CI leaves them to the slow suite on aimain.
 
 `npm run test:pyodide --workspace @microquant/app` builds the release with the Pyodide host's real assets (`test/pyodide/release.test.ts`), which the root's `npm run test:pyodide` builds first: `pyodide/<h>/`, with no library, the install files with ta's wheel and without scipy or the analytics libraries, the analytics libraries and what only they need lazy, the build in About, Pyodide's folder in the monoserver's worker and in the page's entry, which prestarts, every licence allowed, with the wheels read by hand at the lock's versions, nothing the artifact scan looks for, and the [budgets](#size): the initial JavaScript, a first visit to Python ready and the install set's cap.
 
@@ -888,12 +890,24 @@ They need the Pyodide host's assets and Playwright's browsers (`npx playwright i
 
 `npm run browser:mcp-app --workspace @microquant/app [-- --headed] [--dist <a build>] [--step 180]` runs the app in an AI client's frame in Chromium, outside `npm test` and CI, with the Pyodide host's assets. It builds the app and serves it with its headers on one site, `app.localhost`, as `dagboard.ai` would. A fake client's page is on a second, `host.localhost`, and its sandbox on a third, `sandbox.localhost`, which sends Claude's frame policy for the app's files and puts the UI resource's page in a frame of its own origin, as Claude does, with a new frame for each call. It checks that a `compute_dag` of a sample's dagboard runs its bricks in the Pyodide hosts' `blob:` frame and hands the model the results, with the line that starts its next turn, in the client's dark theme and with no assistant of the app's; that a `save_dagboard` runs once the user confirms it, and a later frame's `list_dagboards` and `tools/call` find it; that a declined `create_function` runs nothing and tells the model so; that a call shown again runs nothing; and that nothing breaks the frame's policy. A step the frame doesn't take in `--step` seconds fails it, with a screenshot.
 
-`npm run smoke:remote --workspace @microquant/app -- --url <url> [--header-file <file>] [--out <file.json>]` is the smoke run of a deployed release, in Chromium, outside `npm test` and CI.
+`browser/mcp-app.ts` builds and serves the app and the fake client, and runs the checks.
+Its parts are in `browser/mcp-app/`:
+- `client.ts`: the fake client's page, its sandbox's page and frame policies, and the servers that serve them;
+- `checks.ts`: the checks, each on a page of the fake client;
+- `fixtures.ts`: the sample's dagboard, the files an import picks, and the bricks and Viz Brick the checks hand the frame;
+- `options.ts`: the command line's options.
+
+`npm run smoke:remote --workspace @microquant/app -- --url <url> [--header-file <file>] [--out <file.json>] [--skip <checks>]` is the smoke run of a deployed release, in Chromium, outside `npm test` and CI.
 The header file holds one `Name: value` line, such as IAP's `Authorization: Bearer <JWT>`, which only the requests to the URL's origin carry, and which is never printed.
 It checks that the page has cross-origin isolation's headers and the page's CSP and is cross-origin isolated, and that the sample Prices and indicators opens and Python recomputes it for another symbol.
 It checks the site's pages that the host serves itself too: the gallery, `/samples/`, with its cards, and the docs, `/docs/`, each answer 200 with the site's page, not the app's, and `/samples` redirects to `/samples/`.
 Service Workers are blocked, so that the header reaches every request.
 It prints the results as JSON, and fails if a check does.
+Its checks are `page`, `isolation`, `compute`, `gallery`, `docs` and `gallery redirect` (`browser/smoke-checks.ts`).
+`--skip`, or `SMOKE_SKIP` when it's not given, names checks to skip, comma-separated: each is reported with `"ok": true, "skipped": true`, and a name that's no check's stops the run before it starts.
+The compute check is skipped too, rather than failed, when it fails after the run saw that the default sources' repos can't be read without a token, as when they're private and its browser has none: the app's message that a repo "isn't public, or isn't there", or GitHub's 404 for a pinned commit.
+Once it sees that, each step of compute waits at most a minute more, rather than five.
+Any other failure of compute fails the run.
 
 `npm run browser:release --workspace @microquant/app [-- --quality 11] [--out <file>]` checks the release build in Chromium, outside `npm test` and CI, with the Pyodide host's assets. It builds two releases with `browser/check.html` as a page, the first with Brotli at `--quality`, and serves the first with `serveRelease`. Then:
 

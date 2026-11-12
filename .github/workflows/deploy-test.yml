@@ -106,6 +106,8 @@ jobs:
       PYODIDE: ${{ vars.TEST_PYODIDE }}
       SMOKE_TARGET: ${{ vars.TEST_SMOKE_TARGET }}
       SMOKE_LOG: ${{ vars.TEST_SMOKE_LOG }}
+      # The smoke run's checks to skip, comma-separated, such as compute; none when unset
+      SMOKE_SKIP: ${{ vars.SMOKE_SKIP }}
       ASSUME_YES: '1'
     steps:
       # cloud-run.sh's OUT_DIR: the release's nginx files and smoke results, in APP/releases/t-<tag>
@@ -130,8 +132,8 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: singleuser/workers/pyodide-host/.build
-          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
-          restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
+          key: pyodide-host-build-${{ steps.python.outputs.python-version }}-${{ hashFiles('common/workers/py/pyproject.toml') }}
+          restore-keys: pyodide-host-build-${{ steps.python.outputs.python-version }}-
       # apt can fail or stall on the runner, so Playwright's install tries three times, each within
       # 5 minutes
       - id: install

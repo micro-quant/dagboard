@@ -35,6 +35,9 @@ import { appLearnMore } from '../src/learn-more.ts';
 import { useLeftDrawer } from '@microquant/ui-core/core/layouts/main-layout/drawers/drawer-store.ts';
 import { MQ_ICONS } from '@microquant/ui-kit/core/icons/brick-icons.ts';
 import { click, closeApp, eventually, find, giveSourceDrivers, openApp, store, typeInto, type OpenApp } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 
 const DAGBOARD = settingsAndLayouts as unknown as DagboardJson;
 const KEY = 'sk-ant-api03-sidebar-test-key-0123456789';
@@ -100,41 +103,54 @@ async function saveBrick(name: string, kind = '') {
 }
 
 describe('where it shows', () => {
-  it("takes the header's place on every page: open on the home, the list and About, and the rail on a dagboard's and a brick's", async () => {
-    const app = await openApp('/');
-    await find('[data-testid="sidebar"]');
-    expect(header()).toBeNull();
-    expect(useLayoutStore.getState()).toMatchObject({ header: false, navbarWidth: SIDEBAR_WIDTH, navbarRailWidth: RAIL_WIDTH });
-    expect(navbarWidth()).toBe(SIDEBAR_WIDTH);
-    await saveDagboards(app, ['prices']);
-    await saveBrick('times21');
+  // One test for each page, each on a workspace of its own, so that no test opens them all
+  describe("takes the header's place on every page", () => {
+    it('open on the home', async () => {
+      await openApp('/');
+      await find('[data-testid="sidebar"]');
+      expect(header()).toBeNull();
+      expect(useLayoutStore.getState()).toMatchObject({ header: false, navbarWidth: SIDEBAR_WIDTH, navbarRailWidth: RAIL_WIDTH });
+      expect(navbarWidth()).toBe(SIDEBAR_WIDTH);
+    });
 
-    await openApp('/dagboards');
-    await find('.dashboard-card');
-    expect(sidebar()).not.toBeNull();
-    expect(header()).toBeNull();
-    // The list's filter, which the header has, is on the page
-    await find('[aria-label="Open data processing controls"]');
+    it("open on the list, with the list's filter, which the header has, on the page", async () => {
+      await saveDagboards(await openApp('/'), ['prices']);
 
-    await openApp('/about');
-    await find('[data-testid="sidebar"]');
-    expect(header()).toBeNull();
+      await openApp('/dagboards');
+      await find('.dashboard-card');
+      expect(sidebar()).not.toBeNull();
+      expect(header()).toBeNull();
+      await find('[aria-label="Open data processing controls"]');
+    });
 
-    // A dagboard keeps its width, and its toolbar ends with the header's assistant, and no main menu
-    await openApp('/dagboards/prices');
-    await find('[data-testid="sidebar-rail"]');
-    expect(sidebar()).toBeNull();
-    expect(header()).toBeNull();
-    expect(navbarWidth()).toBe(RAIL_WIDTH);
-    const toolbar = await find("[data-tour='dagboard-toolbar']");
-    expect([...toolbar.querySelectorAll('button')].at(-1)!.getAttribute('aria-label')).toBe('Open AI assistant');
-    expect(toolbar.querySelector('[aria-label="Open main menu"]')).toBeNull();
-    expect(toolbar.querySelector('[aria-label="Open the menu"]')).toBeNull();
+    it('open on About', async () => {
+      await openApp('/about');
+      await find('[data-testid="sidebar"]');
+      expect(header()).toBeNull();
+    });
 
-    // A brick's page too; its top bar, with its name, is ui-core's (MainLayout.test.tsx)
-    await openApp('/bricks/times21');
-    await find('[data-testid="sidebar-rail"]');
-    expect(header()).toBeNull();
+    it("as the rail on a dagboard's, which keeps its width, and whose toolbar ends with the header's assistant, and no main menu", async () => {
+      await saveDagboards(await openApp('/'), ['prices']);
+
+      await openApp('/dagboards/prices');
+      await find('[data-testid="sidebar-rail"]');
+      expect(sidebar()).toBeNull();
+      expect(header()).toBeNull();
+      expect(navbarWidth()).toBe(RAIL_WIDTH);
+      const toolbar = await find("[data-tour='dagboard-toolbar']");
+      expect([...toolbar.querySelectorAll('button')].at(-1)!.getAttribute('aria-label')).toBe('Open AI assistant');
+      expect(toolbar.querySelector('[aria-label="Open main menu"]')).toBeNull();
+      expect(toolbar.querySelector('[aria-label="Open the menu"]')).toBeNull();
+    });
+
+    // Its top bar, with its name, is ui-core's (MainLayout.test.tsx)
+    it("as the rail on a brick's", async () => {
+      await saveBrick('times21');
+
+      await openApp('/bricks/times21');
+      await find('[data-testid="sidebar-rail"]');
+      expect(header()).toBeNull();
+    });
   });
 
   it("is hidden by the dagboard's full view", async () => {

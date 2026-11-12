@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -127,6 +127,28 @@ describe.skipIf(!hasTools)('cloud-run.sh --dry-run', () => {
       `gcloud artifacts docker tags add ${image} ${SETTINGS.REGISTRY}/static-server:live-su --quiet`,
     ]);
     expect(existsSync(calls)).toBe(false);
+  });
+
+  it("passes SMOKE_SKIP's checks on to the smoke run, without the spaces around each name", () => {
+    const { status, commands, stderr, stdout } = dryRun([], { SMOKE_SKIP: ' compute , docs' });
+    expect(status, stderr).toBe(0);
+    expect(stdout).toContain('skipping compute,docs');
+    expect(commands).toContain(
+      'npm run smoke:remote --workspace @microquant/app -- --url https://t-abc1234---example-app.dry-run.invalid --header-file <the JWT> --out <work>/smoke.json --skip compute,docs',
+    );
+  });
+
+  it('stops before anything changes when SMOKE_SKIP names no check of the smoke run', () => {
+    const { status, commands, stderr } = dryRun([], { SMOKE_SKIP: 'compute,comput' });
+    expect(status).toBe(1);
+    expect(commands).toEqual([]);
+    expect(existsSync(calls)).toBe(false);
+    // It names the checks as the smoke run's results do
+    const listed = /SMOKE_SKIP: no check "comput": the checks are (.*)$/m.exec(stderr)?.[1];
+    const source = readFileSync(join(ROOT, 'singleuser/client/app/browser/smoke-checks.ts'), 'utf8');
+    const names = /export const CHECK_NAMES = \[(.*)\] as const;/.exec(source)?.[1];
+    expect(names, 'CHECK_NAMES in smoke-checks.ts').toBeDefined();
+    expect(listed).toBe([...names!.matchAll(/'([^']+)'/g)].map((match) => match[1]).join(', '));
   });
 
   it('moves traffic back to a tag, with nothing built or uploaded', () => {

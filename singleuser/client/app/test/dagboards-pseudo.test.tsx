@@ -10,6 +10,9 @@ import { act } from 'react';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { startLocale } from '../src/locale.ts';
 import { click, closeApp, find, openApp } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 import { plainEnglish } from './pseudo.ts';
 
 const DAGBOARD = settingsAndLayouts as unknown as DagboardJson;
