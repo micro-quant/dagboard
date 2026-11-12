@@ -143,10 +143,10 @@ export function sampleData(sample: Pick<Sample, 'tags'>): string | undefined {
 /**
  * One card per sample, mixed across the categories as the app's home row shows them, as the
  * home's dagboard cards draw theirs: the whole card is one link that opens the sample, with
- * its picture on a tile, its title and its line, then what helps pick one, each named on hover: its
- * category, its bricks' language and where its data comes from. The credit and licence, which the
- * data's terms ask for, end it, smaller, as text, since the site links nowhere out. Its title is an
- * <h2>, under the page's <h1>.
+ * its picture on a tile, its title and its line, then what helps pick one, which ends it, each named
+ * on hover: its category, its bricks' language and where its data comes from. The data's credit and
+ * licence, which its terms ask for, are where the data shows: in the sample's own description, and
+ * in the app's licences. Its title is an <h2>, under the page's <h1>.
  */
 export function gallery(samples: Sample[]): string {
   const cards = mixedSamples(samples).map((sample) => {
@@ -163,7 +163,6 @@ export function gallery(samples: Sample[]): string {
     <h2 id="${id}">${escape(sample.id)}</h2>
     <p class="card-line" id="${id}-line">${escape(sample.line)}</p>
     <ul class="facts">${facts}</ul>
-    <p class="credit">${escape(sample.credit)} Licence: ${escape(sample.licence)}</p>
   </a>
 </li>`;
   });
@@ -294,7 +293,7 @@ export function brokenLinks(bundle: Record<string, string>, own: (path: string) 
     for (const [, attribute, value] of html.matchAll(ATTRIBUTE)) {
       const urls = attribute === 'srcset' ? value!.split(',').map((candidate) => candidate.trim().split(/\s+/)[0]!) : [value!];
       for (const url of urls) {
-        // Links out, to the app and the credits' sources, are the tests' to check
+        // Links out, such as to the app, are the tests' to check
         if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(url)) continue;
         const target = new URL(url, `https://site.invalid/${page}`);
         const path = decodeURIComponent(target.pathname).slice(1);

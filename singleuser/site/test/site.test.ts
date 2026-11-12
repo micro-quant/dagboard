@@ -172,7 +172,9 @@ describe('the site', () => {
       expect(text(card!)).toContain(sample.line);
       expect([...card!.matchAll(/<li title="([^"]+)">([^<]*)<\/li>/g)].map(([, label, value]) => [label, value]))
         .toEqual([['Category', sample.category], ['Language', sampleLanguage(sample)], ...(sampleData(sample) === undefined ? [] : [['Data', sampleData(sample)]])]);
-      expect(text(card!)).toContain(`${sample.credit} Licence: ${sample.licence}`);
+      // The facts end it: the credit and licence are in the sample's description and the app's licences
+      expect(card!.trim()).toMatch(/<\/ul>\s*<\/a>$/);
+      expect(text(card!)).not.toContain(sample.licence);
     });
   });
 
@@ -201,7 +203,7 @@ describe('the site', () => {
     }
   });
 
-  it('links out only to the community\'s Discord, from each legal page, to its Termly document, and from Your data, to its email, and the app on its origin: the gallery\'s credits are text', () => {
+  it('links out only to the community\'s Discord, from each legal page, to its Termly document, and from Your data, to its email, and the app on its origin', () => {
     for (const [path, html] of pages()) {
       expect(html, path).not.toContain(APP);
       const links = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(([, href]) => href!).filter((href) => /^[a-z]+:/.test(href));

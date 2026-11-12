@@ -68,7 +68,7 @@ async function buildPages(input: string[], mode = 'production', privacy?: string
 }
 
 describe('the gallery', () => {
-  it("escapes the sample's text, makes the whole card one link to its file in the app, on the page's origin, with its picture, line, facts, and its credit as text", () => {
+  it("escapes the sample's text, makes the whole card one link to its file in the app, on the page's origin, with its picture, line and facts, which end it", () => {
     const html = gallery([SAMPLE]);
     expect(html).toBe(`<ul class="gallery">
 <li class="card" data-sample="rates &amp; spreads">
@@ -77,7 +77,6 @@ describe('the gallery', () => {
     <h2 id="sample-rates---spreads">Rates &lt;&amp;&gt; &quot;spreads&quot;</h2>
     <p class="card-line" id="sample-rates---spreads-line">A sample&#39;s line.</p>
     <ul class="facts"><li title="Category">Finance</li><li title="Language">Python</li></ul>
-    <p class="credit">Data: the Bank (bank.example.org/data/), via feeds.bank.rates, under bank.example.org/terms. Licence: Reuse with the source.</p>
   </a>
 </li>
 </ul>`);

@@ -180,12 +180,13 @@ h3 {
   color: var(--muted);
 }
 
-/* Its category, language and data, in the monospace font of the home's card lines */
+/* Its category, language and data, in the monospace font of the home's card lines, at the card's
+   foot, so they line up across a row */
 .facts {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 0.5rem;
-  margin: 0;
+  margin: auto 0 0;
   padding: 0 0.25rem 0.5rem;
   list-style: none;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -198,15 +199,6 @@ h3 {
   content: '·';
   content: '·' / '';
   margin-left: 0.5rem;
-}
-
-.credit {
-  margin: auto 0 0;
-  padding: 0.5rem 0.25rem 0.25rem;
-  border-top: 1px solid var(--border);
-  font-size: 0.72rem;
-  line-height: 1.45;
-  color: var(--muted);
 }
 
 .prose {
