@@ -50,8 +50,9 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { APP_OPERATIONS, appResourceHtml } from '@microquant/contracts/mcp-app';
 import { chromium, type Browser, type Page } from 'playwright';
-import { build, runnerImport } from 'vite';
+import { build, mergeConfig, runnerImport } from 'vite';
 import { PROBLEMS } from '../src/mcp-app/support.ts';
+import { appConfig } from '../vite.config.ts';
 import { PYODIDE_ASSETS } from '../vite/pyodide-assets.ts';
 import { serveApp, type Server } from './serve.ts';
 
@@ -592,7 +593,9 @@ let browser: Browser | undefined;
 try {
   if (args.dist === undefined) {
     console.error(`Building the app into ${out}`);
-    await build({ root: APP, configFile: join(APP, 'vite.config.ts'), logLevel: 'error', build: { outDir: out, emptyOutDir: true } });
+    // Without default sources, as APP_DEFAULT_SOURCES=off builds it: the sample's bricks are the
+    // built-in libraries', and no fake git host serves the default sources' repos here
+    await build({ ...mergeConfig(appConfig({ defaultSources: false }), { root: APP, logLevel: 'error', build: { outDir: out, emptyOutDir: true } }), configFile: false });
   }
   const app = await serveApp(out);
   servers.push(app);

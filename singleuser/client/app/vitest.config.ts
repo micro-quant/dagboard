@@ -27,7 +27,9 @@ export default mergeConfig(
       // or one-click sign-in to the git hosts
       __GIT_SIGN_IN__: 'null',
       __PROVENANCE_TRUSTED_ROOT__: 'null',
-      // and has no default sources
+      // and has no default sources, as a build with APP_DEFAULT_SOURCES=off, since the app's pages
+      // run on a monoserver of the tests' own that has none (test/app.tsx); the tests of the
+      // default sources give them where they need them (default-sources.test.ts, scope.test.ts)
       __DEFAULT_SOURCES__: 'null',
     },
     // The docs' pages, which the app's routes load

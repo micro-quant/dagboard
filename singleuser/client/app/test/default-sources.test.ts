@@ -1,4 +1,4 @@
-// The app's default sources, which APP_DEFAULT_SOURCES turns on: the switch, which gives the
+// The app's default sources, on unless APP_DEFAULT_SOURCES is off: the switch, which gives the
 // monoserver's worker default-sources.json's list, the git sources a new workspace starts with,
 // with nothing fetched and nothing served for them, and the samples' picture the app's pages show,
 // read from the frozen copy of the libraries in this tree, or from the samples' release, where the
@@ -46,26 +46,30 @@ const pinsFile = (sources: unknown[]) => {
 };
 
 describe('the switch', () => {
-  it('is off unless APP_DEFAULT_SOURCES is on, and refuses anything else', () => {
-    expect(defaultSourcesOn({})).toBe(false);
-    expect(defaultSourcesOn({ APP_DEFAULT_SOURCES: ' ' })).toBe(false);
-    expect(defaultSourcesOn({ APP_DEFAULT_SOURCES: 'off' })).toBe(false);
+  it('is on unless APP_DEFAULT_SOURCES is off, and refuses anything else', () => {
+    expect(defaultSourcesOn({})).toBe(true);
+    expect(defaultSourcesOn({ APP_DEFAULT_SOURCES: ' ' })).toBe(true);
     expect(defaultSourcesOn({ APP_DEFAULT_SOURCES: 'on' })).toBe(true);
+    expect(defaultSourcesOn({ APP_DEFAULT_SOURCES: 'off' })).toBe(false);
+    expect(defaultSourcesOn({ APP_DEFAULT_SOURCES: ' off ' })).toBe(false);
     expect(() => defaultSourcesOn({ APP_DEFAULT_SOURCES: 'yes' })).toThrow(/APP_DEFAULT_SOURCES must be on, off or unset: yes/);
   });
 
-  it("gives the app's config the default sources only when it's on, each a repo at its release tag, and no plugin serves anything for them", async () => {
+  it("gives the app's config the default sources unless it's off, each a repo at its release tag, and no plugin serves anything for them", async () => {
     const config = (value: string) => {
       vi.stubEnv('APP_DEFAULT_SOURCES', value);
       return resolveConfig({ configFile: join(APP, 'vite.config.ts'), logLevel: 'silent' }, 'build');
     };
-    const off = await config('');
+    const off = await config('off');
     expect(off.define?.__DEFAULT_SOURCES__).toBe('null');
-    const on = await config('on');
-    expect(JSON.parse(on.define!.__DEFAULT_SOURCES__ as string)).toEqual([
+    const pins = [
       { name: 'brickutils', title: 'brickutils', repo: 'github.com/micro-quant/brickutils', ref: 'v1.4.11', libraries: ['brickutils'] },
       { name: 'examples', title: 'Samples', repo: 'github.com/micro-quant/samples', ref: 'v1.4.11', libraries: ['examples', 'rexamples'] },
-    ]);
+    ];
+    const on = await config('on');
+    expect(JSON.parse(on.define!.__DEFAULT_SOURCES__ as string)).toEqual(pins);
+    const unset = await config('');
+    expect(JSON.parse(unset.define!.__DEFAULT_SOURCES__ as string)).toEqual(pins);
     expect([...off.plugins, ...on.plugins].map(({ name }) => name)).not.toContain('default-sources');
   });
 

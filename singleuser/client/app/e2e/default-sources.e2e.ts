@@ -1,6 +1,6 @@
-// The default sources, on a release built with APP_DEFAULT_SOURCES=on, which `APP_DEFAULT_SOURCES=on
-// npm run e2e` builds and runs; on any other release, the tests of the sources themselves are
-// skipped. A new workspace lists brickutils and the samples in Settings' Sources as git sources at
+// The default sources, on a release that has them, which `npm run e2e` builds and runs unless
+// APP_DEFAULT_SOURCES=off; on a release built with it off, the tests of the sources themselves are
+// skipped, and the dagboards' tests run on the built-in libraries. A new workspace lists brickutils and the samples in Settings' Sources as git sources at
 // the commit of the release tag the app names, which the context's fake GitHub serves from the
 // libraries' copy in this tree (default-repos.ts), read-only, which the user may remove, and no
 // built-in library beside them. A Python sample of the samples' source opens in it, read-only, from
@@ -143,7 +143,7 @@ function readOnlyGitHub(files: ReadonlyMap<string, Uint8Array>): (url: URL, requ
   };
 }
 
-const onlyWithDefaultSources = () => test.skip(!withDefaultSources(), 'the release was built without APP_DEFAULT_SOURCES=on');
+const onlyWithDefaultSources = () => test.skip(!withDefaultSources(), 'the release was built with APP_DEFAULT_SOURCES=off');
 
 test("a new workspace has the default sources, and a Python sample opens from the samples' source, computes, and opens again offline", async ({ page, server }) => {
   onlyWithDefaultSources();

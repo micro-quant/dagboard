@@ -3,7 +3,9 @@
 //     [--runs 3] [--mbps 50 --rtt 40] [--out results.json]
 // It needs the Pyodide host's assets (npm run build:assets --workspace @microquant/pyodide-host),
 // and Playwright's browser. It builds the app with check.html, a page that starts the app's
-// workers as main.tsx does and lets this script call the monoserver, into a temporary folder.
+// workers as main.tsx does and lets this script call the monoserver, into a temporary folder,
+// without default sources, as APP_DEFAULT_SOURCES=off builds it, since its bricks import the
+// built-in examples library and no fake git host serves the default sources' repos here.
 // It serves that folder with the app's headers (serve.ts), cross-origin isolated and under its CSP,
 // and starts the browser in TZ=America/New_York. Then it checks that:
 // - a brick's datetime.now() is UTC, while the page's Date isn't;
@@ -25,7 +27,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium, firefox, webkit, type Browser, type BrowserContext, type Page } from 'playwright';
-import { build } from 'vite';
+import { build, mergeConfig } from 'vite';
+import { appConfig } from '../vite.config.ts';
 import { PYODIDE_ASSETS } from '../vite/pyodide-assets.ts';
 import type { Answer } from './check.ts';
 import { serveApp, serveCors, type Server } from './serve.ts';
@@ -253,10 +256,12 @@ let browser: Browser | undefined;
 try {
   console.error(`Building the app with browser/check.html into ${out}`);
   await build({
-    root: APP,
-    configFile: join(APP, 'vite.config.ts'),
-    logLevel: 'error',
-    build: { outDir: out, emptyOutDir: true, rolldownOptions: { input: { index: join(APP, 'index.html'), check: join(APP, 'browser', 'check.html') } } },
+    ...mergeConfig(appConfig({ defaultSources: false }), {
+      root: APP,
+      logLevel: 'error',
+      build: { outDir: out, emptyOutDir: true, rolldownOptions: { input: { index: join(APP, 'index.html'), check: join(APP, 'browser', 'check.html') } } },
+    }),
+    configFile: false,
   });
   const local = await serveApp(out);
   const bare = await serveApp(out, { headers: 'frames' });

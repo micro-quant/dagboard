@@ -1,4 +1,4 @@
-// The default sources' repos on a fake GitHub, for a release built with APP_DEFAULT_SOURCES=on: the
+// The default sources' repos on a fake GitHub, for a release that has default sources: the
 // libraries' frozen copy in this tree, laid out as their repos are, brickutils' library at its top
 // and the samples' Python library in py/, its R library in r/ and its dagboards in dagboards/,
 // each at one commit, which the release tag default-sources.json names, answered as GitHub's REST

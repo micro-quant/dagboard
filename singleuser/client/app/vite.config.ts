@@ -33,9 +33,9 @@
 // lazy sign-in module whose code may hold Firebase's. APP_GITHUB_CLIENT_ID, APP_GITHUB_APP and
 // APP_GITLAB_CLIENT_ID name the git hosts' one-click sign-ins (vite/git-sign-in.ts), and with
 // them the build has their sign-in page, git-sign-in.html, the drives' page under a second name.
-// APP_DEFAULT_SOURCES=on has a new workspace start with the default sources that
-// default-sources.json lists, git sources at the release tags it names, which the browser reads
-// from their hosts (vite/default-sources.ts); unset, the app's libraries are its built-in sources.
+// A new workspace starts with the default sources that default-sources.json lists, git sources at
+// the release tags it names, which the browser reads from their hosts (vite/default-sources.ts);
+// APP_DEFAULT_SOURCES=off leaves them out, and the app's libraries are then its built-in sources.
 import { readFileSync } from 'node:fs';
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import type { PinnedFiles } from '@microquant/pyodide-host/relay';
@@ -125,7 +125,7 @@ interface AppOptions {
    * tests' release has one, their fake Sigstore's. Default: none, so Sigstore's public-good instance's.
    */
   trustedRoot?: TrustedRoot;
-  /** Whether a new workspace starts with the default sources default-sources.json lists. Default: APP_DEFAULT_SOURCES's, or none. */
+  /** Whether a new workspace starts with the default sources default-sources.json lists. Default: APP_DEFAULT_SOURCES's, or yes. */
   defaultSources?: boolean;
   /**
    * The module that `#paid` takes, the paid side's (vite/paid.ts), or null for the free build's.

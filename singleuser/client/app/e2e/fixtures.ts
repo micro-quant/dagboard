@@ -30,6 +30,7 @@ import { test as base, expect, type Browser, type BrowserContext, type BrowserCo
 import { serveRelease, type ReleaseServer } from '../browser/serve.ts';
 import { workerStates } from '../browser/worker-states.ts';
 import { TERMLY } from '../src/legal.ts';
+import { defaultSourcesOn, readDefaultSources } from '../vite/default-sources.ts';
 import { FakeAccount } from './account.ts';
 import { defaultReposAnswer } from './default-repos.ts';
 import { FakeDrives } from './drives.ts';
@@ -43,12 +44,21 @@ export const RELEASE = 'E2E_RELEASE';
 export const SIGSTORE = 'E2E_SIGSTORE';
 
 /**
- * Whether the release has default sources: it was built with APP_DEFAULT_SOURCES=on, as the tests
- * run with it, so a new workspace starts with them, read from the fake GitHub's copy of their repos
- * (default-repos.ts), and the libraries they hold are named as a source's, such as
- * /brickutils/bricks/txt.uppercase.
+ * Whether the release has default sources: it was built without APP_DEFAULT_SOURCES=off, as the
+ * tests run, so a new workspace starts with them, read from the fake GitHub's copy of their repos
+ * (default-repos.ts), which every context of the test reaches, and the libraries they hold are
+ * named as a source's, such as /brickutils/bricks/txt.uppercase.
  */
-export const withDefaultSources = (): boolean => process.env.APP_DEFAULT_SOURCES?.trim() === 'on';
+export const withDefaultSources = (): boolean => defaultSourcesOn();
+
+/** How many default sources a new workspace starts with, beside its own: none where the release has none. */
+export const defaultSourceCount = (): number => (withDefaultSources() ? readDefaultSources().sources.length : 0);
+
+/**
+ * Save, on the bar of a library's brick, such as /microquant/brickutils/bricks/txt.uppercase: none
+ * where the release has default sources, whose bricks are a read-only source's, and Save without them.
+ */
+export const libraryBrickSave = (): string[] => (withDefaultSources() ? [] : ['Save']);
 
 /** The page that frames outside widgets, in the app's folder and in the release (widget-frame.e2e.ts). */
 export const FRAMES_PAGE = 'e2e/widget-frames.html';
@@ -174,6 +184,23 @@ const sampleAnswer: FakeHostAnswer = (url, request) => {
   return { status: answer.status, headers, body: answer.base64 ? Buffer.from(answer.body, 'base64') : answer.body };
 };
 
+// What a fake host answers that no test fakes: GitHub's answer to a repo it doesn't show
+const NOT_FAKED: FakeAnswer = { status: 404, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: '{"message":"Not Found"}' };
+
+// The hosts a context fakes, `origins` with `answer`, and with default sources the fake GitHub's
+// copy of their repos too, which answers their requests first, so every context's new workspace
+// reads them as the release's would, whichever hosts its test fakes
+function withDefaultRepos(origins: readonly string[], answer: FakeHostAnswer): [readonly string[], FakeHostAnswer] {
+  if (!withDefaultSources()) {
+    return [origins, answer];
+  }
+  const faked = new Set(origins);
+  return [
+    [...new Set([...origins, ...GIT_HOSTS])],
+    (url, request, body) => defaultReposAnswer(url, request) ?? (faked.has(url.origin) ? answer(url, request, body) : NOT_FAKED),
+  ];
+}
+
 /** Fake HTTPS hosts, as fakeHosts serves them: the options of a context whose requests reach them, and what stops them. */
 interface ServedHosts {
   options: BrowserContextOptions;
@@ -232,7 +259,9 @@ interface TestFixtures {
   requests: (context: BrowserContext) => void;
   /**
    * Fakes HTTPS `origins`, such as NPM_REGISTRY, with `answer`, until the test ends, for a new
-   * context made with the options it gives: its pages' requests and their workers' alike.
+   * context made with the options it gives: its pages' requests and their workers' alike. With
+   * default sources, the context reaches their repos on the fake GitHub too (default-repos.ts).
+   * A context made with no proxy of its own gets the fake GitHub alone, from newContext.
    * Playwright's WebKit routes no worker's requests (wkWorkers.js), so `context.route` can't fake
    * what the monoserver's worker asks for there.
    */
@@ -292,6 +321,13 @@ async function keepGraphShown(context: BrowserContext, origin: string, graphShow
 /** The fakeHosts fixture, for a helper that fakes a host for its test. */
 export type FakeHosts = TestFixtures['fakeHosts'];
 
+/**
+ * The options of a context that fakes no host of its test's: with default sources, the fake
+ * GitHub's copy of their repos, which a new workspace reads; without them, none.
+ */
+export const defaultRepos = async (fakeHosts: FakeHosts): Promise<BrowserContextOptions> =>
+  withDefaultSources() ? fakeHosts([], () => NOT_FAKED) : {};
+
 export const test = base.extend<TestFixtures, { server: ReleaseServer }>({
   server: [
     // eslint-disable-next-line no-empty-pattern
@@ -317,11 +353,9 @@ export const test = base.extend<TestFixtures, { server: ReleaseServer }>({
   graphShown: [false, { option: true }],
   sampleHosts: [false, { option: true }],
   context: async ({ ownBrowser, baseURL, graphShown, sampleHosts, fakeHosts }, provide) => {
-    // With default sources, a new workspace reads their repos from the fake GitHub
+    // With default sources, a new workspace reads their repos from the fake GitHub, which fakeHosts adds
     const samples = sampleHosts && SAMPLE_HOSTS.length > 0;
-    const hosts = [...(samples ? SAMPLE_HOSTS : []), ...(withDefaultSources() ? GIT_HOSTS : [])];
-    const answer: FakeHostAnswer = (url, request, body) => defaultReposAnswer(url, request) ?? sampleAnswer(url, request, body);
-    const context = await ownBrowser.newContext(hosts.length > 0 ? await fakeHosts(hosts, answer) : {});
+    const context = await ownBrowser.newContext(samples ? await fakeHosts(SAMPLE_HOSTS, sampleAnswer) : await defaultRepos(fakeHosts));
     await keepGraphShown(context, new URL(baseURL!).origin, graphShown);
     await provide(context);
     await context.close();
@@ -366,10 +400,12 @@ export const test = base.extend<TestFixtures, { server: ReleaseServer }>({
     },
     { auto: true },
   ],
-  newContext: async ({ ownBrowser, baseURL, requests, graphShown }, provide, testInfo) => {
+  newContext: async ({ ownBrowser, baseURL, requests, graphShown, fakeHosts }, provide, testInfo) => {
     const contexts: BrowserContext[] = [];
     await provide(async (options) => {
-      const context = await ownBrowser.newContext({ baseURL, timezoneId: 'America/New_York', ...options });
+      // A context whose hosts fakeHosts fakes reaches the default sources' repos already
+      const hosts = options?.proxy === undefined ? await defaultRepos(fakeHosts) : {};
+      const context = await ownBrowser.newContext({ baseURL, timezoneId: 'America/New_York', ...hosts, ...options });
       await keepGraphShown(context, new URL(baseURL!).origin, graphShown);
       requests(context);
       contexts.push(context);
@@ -385,7 +421,7 @@ export const test = base.extend<TestFixtures, { server: ReleaseServer }>({
   fakeHosts: async ({}, provide) => {
     const served: ServedHosts[] = [];
     await provide(async (origins, answer) => {
-      const fake = await serveFakeHosts(origins, answer);
+      const fake = await serveFakeHosts(...withDefaultRepos(origins, answer));
       served.push(fake);
       return fake.options;
     });

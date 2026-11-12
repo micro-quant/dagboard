@@ -36,9 +36,10 @@
 // workspace runs that release, and the budgets leave them out. The webR host's assets are part of
 // the same release, which their webr.json names: the build keeps each release's webr/<h>/
 // too, which webr/releases.json names, and refuses webR assets of another release than the Pyodide
-// host's. With APP_DEFAULT_SOURCES=on, the libraries the default sources hold run from the commits
-// a workspace reads of their repos, so their wheels and their files in the assets' libraries/ are
-// lazy, out of the install set and the background (fromDefaultSources): the monoserver reads a
+// host's. With the default sources, which are on unless APP_DEFAULT_SOURCES=off, the libraries
+// they hold run from the commits a workspace reads of their repos, so their wheels and their files
+// in the assets' libraries/ are lazy, out of the install set and the background
+// (fromDefaultSources): the monoserver reads a
 // library's file only to describe its bricks at the release the app names. The release holds
 // nothing else of them. The app's samples/ and the site's gallery then hold the samples' default
 // source's samples.
@@ -126,7 +127,7 @@ export interface ReleaseBuildOptions {
   previous?: string;
   /** Says that a release's name was built again, in another folder. Default: console.warn. */
   warn?: (message: string) => void;
-  /** Whether a new workspace starts with the default sources default-sources.json lists. Default: APP_DEFAULT_SOURCES's, or none. */
+  /** Whether a new workspace starts with the default sources default-sources.json lists. Default: APP_DEFAULT_SOURCES's, or yes. */
   defaultSources?: boolean;
 }
 

@@ -1,9 +1,9 @@
 // The app's default sources, behind APP_DEFAULT_SOURCES, which a build reads as it reads
-// APP_DRIVES: unset or `off`, the app has none, and its libraries are its built-in sources; `on`,
-// a new workspace starts with the sources default-sources.json lists, each a git repo at the
-// release tag it names (@microquant/contracts/sources, default-sources.ts). The browser reads
-// them from their hosts as it reads any git source, and keeps them in the workspace, so the build
-// fetches nothing for them: the monoserver's worker gets the list, __DEFAULT_SOURCES__, and
+// APP_DRIVES: unset or `on`, a new workspace starts with the sources default-sources.json lists,
+// each a git repo at the release tag it names (@microquant/contracts/sources, default-sources.ts);
+// `off`, the app has none, and its libraries are its built-in sources. The browser reads them from
+// their hosts as it reads any git source, and keeps them in the workspace, so the build fetches
+// nothing for them: the monoserver's worker gets the list, __DEFAULT_SOURCES__, and
 // describes their Python libraries' bricks from the Pyodide host's assets' files of them, which the
 // assets' build writes from the libraries at that release.
 //
@@ -43,9 +43,9 @@ export interface SamplesPicture {
   from: 'tree' | 'release';
 }
 
-/** Whether `env`'s APP_DEFAULT_SOURCES turns the default sources on: unset, empty or `off` is no. It throws on any other value. */
+/** Whether `env`'s APP_DEFAULT_SOURCES leaves the default sources on: unset, empty or `on` is yes, and `off` no. It throws on any other value. */
 export function defaultSourcesOn(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  const value = env.APP_DEFAULT_SOURCES?.trim() || 'off';
+  const value = env.APP_DEFAULT_SOURCES?.trim() || 'on';
   if (value !== 'on' && value !== 'off') {
     throw new Error(`APP_DEFAULT_SOURCES must be on, off or unset: ${value}`);
   }

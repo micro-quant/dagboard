@@ -2,7 +2,7 @@
 //   npm run browser:csp --workspace @microquant/app [-- --out results.json] [--shots <dir>]
 // It needs the Pyodide host's assets (npm run build:assets --workspace @microquant/pyodide-host),
 // and Playwright's Chromium. It builds the app with check.html (browser/pyodide.ts) into a temporary
-// folder, and serves it with the app's headers (vite/headers.ts), with the browser reporting the
+// folder, without default sources, whose repos would be another host, and serves it with the app's headers (vite/headers.ts), with the browser reporting the
 // CSP's violations to the server (serve.ts). Then:
 // - check.html saves a brick for each kind of value the widgets draw, and a dagboard with every
 //   widget, each visualization fed by a brick or a fixture;
@@ -18,7 +18,8 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser, type Page } from 'playwright';
-import { build } from 'vite';
+import { build, mergeConfig } from 'vite';
+import { appConfig } from '../vite.config.ts';
 import { PYODIDE_ASSETS } from '../vite/pyodide-assets.ts';
 import type { Answer } from './check.ts';
 import { INPUTS, RECORD, SELECTIONS, VISUALIZATIONS, type DataType } from './csp-widgets.ts';
@@ -304,10 +305,12 @@ let browser: Browser | undefined;
 try {
   console.error(`Building the app with browser/check.html into ${out}`);
   await build({
-    root: APP,
-    configFile: join(APP, 'vite.config.ts'),
-    logLevel: 'error',
-    build: { outDir: out, emptyOutDir: true, rolldownOptions: { input: { index: join(APP, 'index.html'), check: join(APP, 'browser', 'check.html') } } },
+    ...mergeConfig(appConfig({ defaultSources: false }), {
+      root: APP,
+      logLevel: 'error',
+      build: { outDir: out, emptyOutDir: true, rolldownOptions: { input: { index: join(APP, 'index.html'), check: join(APP, 'browser', 'check.html') } } },
+    }),
+    configFile: false,
   });
   server = await serveApp(out, { violations });
   browser = await chromium.launch({ headless: true });

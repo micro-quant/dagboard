@@ -81,7 +81,8 @@ The app reads them (`src/samples.ts`), from the app's own files only:
 - **Pictures:** an import that writes a sample's dagboard keeps the sample's picture as the dagboard's, until a save after a compute draws its own ([the home](#the-home)). A picture that doesn't load is left out.
 - **Caches:** after an import, the app refreshes what ui-core's import modal refreshes, with ui-core's `refreshImported`.
 
-**Default sources.** `APP_DEFAULT_SOURCES=on` has a new workspace start with the default sources `default-sources.json` lists, brickutils and the samples, in place of the built-in libraries (`vite/default-sources.ts`).
+**Default sources.** A new workspace starts with the default sources `default-sources.json` lists, brickutils and the samples, in place of the built-in libraries (`vite/default-sources.ts`).
+`APP_DEFAULT_SOURCES` turns them off: unset or `on`, the build has them, and `off` leaves them out, in a build, `vite dev` and `npm run su` alike.
 Each entry names a git repo, `github.com/micro-quant/brickutils` and `github.com/micro-quant/samples`, the release tag a new workspace reads it at, such as `v1.4.11`, and the libraries it holds, whose bricks keep the ids `brickutils/…`, `examples/…` and `rexamples/…`.
 The build fetches nothing for them and the release holds nothing of them: the monoserver's worker gets the list (`__DEFAULT_SOURCES__`), and the browser reads each repo from its host, as it reads any git source, and keeps it in the workspace's git objects, so later loads work offline ([the monoserver](../../monoserver/README.md#sources)).
 From then on they're the workspace's own git sources: Settings' Sources lists them, read-only, with Check for updates, which offers the repo's newest release tag after its review, and Remove, and **Add the default libraries back** below the list once one is removed, at the tag `default-sources.json` names.
@@ -93,7 +94,8 @@ The samples' default source is also where the pages' samples come from (`default
 `SAMPLES_PICTURE`, in `vite/default-sources.ts`, says where the build reads them: `tree`, the frozen copy of the libraries in this repo, which needs no network, or `release`, the samples' repo at its tag, from its release's `source.zip`, whose `dagboards/` are written beside the archive in the cache.
 Moving it to `release` once the samples' repo is public is that one line, after `npm run pin` has named the archive's SHA-256.
 A sample with no snapshot fails the build, and the home's source rows leave the default source out.
-Unset or `off`, a workspace has no default sources, and the app's libraries are its built-in sources.
+With `APP_DEFAULT_SOURCES=off`, a workspace has no default sources, and the app's libraries are its built-in sources, whose wheels and files the release holds and installs.
+The app's unit tests run as that build does (`vitest.config.ts`), on a monoserver of their own, and `browser:pyodide`, `browser:csp` and `browser:mcp-app` build the app that way too, since their bricks use the built-in libraries and no fake git host serves the default sources' repos there.
 
 ## Routes and links
 
@@ -460,6 +462,7 @@ A signed-in subscriber asks the assistant on their managed AI credits, with no k
 ## Requests
 
 The app sets no cookie and loads its own files only, Pyodide and its packages, the icons and Monaco included, and bricks make their own requests, to the hosts their code names, under the browser's CORS rules. The exceptions are the assistant's calls to the AI vendor, with the user's key, a conversion's included, or else to the account service, on a subscriber's credits, and, in a build that names them, the scrubbed error reports to Sentry and the cookieless page counts to Plausible ([below](#error-reports-and-analytics)), and a subscriber's sign-in, to Firebase Auth and the account service ([above](#subscribers-accounts)). With neither named, as in `vite dev`, the tests, CI and the browser tests, the app collects nothing.
+A new workspace reads the default sources' repos from GitHub's API and raw files, `api.github.com` and `raw.githubusercontent.com`, as it reads any git source the user adds, unless the build has `APP_DEFAULT_SOURCES=off` ([samples](#samples)).
 
 The bundle still names `cdn.jsdelivr.net` and `api.iconify.design`, in ui-core's defaults for when a shell gives no `loadMonaco` or `searchIcons`, which the app always gives. The CSP blocks both in any case ([below](#headers)).
 
@@ -813,6 +816,9 @@ They need the Pyodide host's assets and Playwright's browsers (`npx playwright i
 - **Pyodide from jsDelivr.** `e2e/pyodide-cdn.e2e.ts` builds a second release, with `PYODIDE_SOURCE=cdn`, and serves Pyodide's pinned files from a fake jsDelivr, through the `fakeHosts` fixture, so it needs no network.
 - **The fake cloud drives.** The release offers the fake drives (`APP_DRIVES=fake`), which the `fakeDrives` fixture serves from the release's server, on its origin (`e2e/drives.ts`).
   A test that signs in to one makes its context with `FAKE_DRIVES_CONTEXT`, which has no Service Worker, since the Service Worker answers a navigation to the fakes' sign-in with the app's page.
+- **The default sources.** The release has them unless `APP_DEFAULT_SOURCES=off`, which `npm run e2e` passes on to its build.
+  Every context a test makes, through the fixtures or with `fakeHosts`, reaches their repos on a fake GitHub, which serves the libraries' frozen copy in this repo at the tag `default-sources.json` names (`e2e/default-repos.ts`), beside the hosts the test fakes, and a request to GitHub that neither answers gets a 404.
+  A test whose page differs without them asks `withDefaultSources()`, and `default-sources.e2e.ts` skips the tests of the sources themselves on a release built with them off.
 - **The fake account.** The release has the fake account too (`APP_ACCOUNT=fake`), which the `fakeAccount` fixture serves from the release's server, on its origin, for a context it offers it to (`e2e/account.ts`).
 - **One at a time.** One worker runs the tests in order, since each starts Pyodide and the timings need the machine to themselves.
 - **Shards.** Each test is a group of its own (`fullyParallel`), and `e2e/shards.ts`, a reporter, deals a browser's tests out to `--shard`'s shards in turn, a serial suite's together, so each shard gets about its share of every file, where Playwright's own shards would take runs of consecutive tests. Each shard builds its own release.
