@@ -14,3 +14,6 @@ export function tabFocusKey(
  * elsewhere. It is here, beside the other, for the Keyboard shortcuts page.
  */
 export const KEYS_HELP_KEY = 'Alt + F1';
+
+/** The key that turns a code editor's word wrap on or off, VS Code's, here beside the others. */
+export const WRAP_KEY = 'Alt + Z';

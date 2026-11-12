@@ -2627,6 +2627,7 @@
   "List all the editor's commands": "Alle Befehle des Editors auflisten",
   "Close the suggestions, the find bar or a problem's details": "Die Vorschläge, die Suchleiste oder die Details eines Problems schließen",
   "List these keys": "Diese Tasten auflisten",
+  "Turn word wrap on or off": "Zeilenumbruch ein- oder ausschalten",
   "Lists the code editor's keys, such as F8, which goes to the next problem in the code.": "Listet die Tasten des Code-Editors auf, etwa F8, das zum nächsten Problem im Code geht.",
   "Replace token": "Token ersetzen",
   "Give your {host} token to push the saves made here.": "Geben Sie Ihr {host}-Token an, um die hier gespeicherten Änderungen zu pushen.",

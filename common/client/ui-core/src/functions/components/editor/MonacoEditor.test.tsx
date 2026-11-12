@@ -95,6 +95,7 @@ vi.mock('@monaco-editor/react', () => ({
               editorView.markerListeners.forEach((listener) => listener([changed.uri]));
             },
             getModelMarkers: () => editorView.markers,
+            EditorOption: { wordWrap: 141 },
             onDidChangeMarkers: (listener: (resources: unknown[]) => void) => {
               editorView.markerListeners.push(listener);
               return {
@@ -106,7 +107,7 @@ vi.mock('@monaco-editor/react', () => ({
           },
           MarkerSeverity: { Warning: 4, Error: 8 },
           KeyMod: { Alt: 512 },
-          KeyCode: { F1: 59 },
+          KeyCode: { F1: 59, KeyZ: 56 },
           Range: class {},
         }
       );
@@ -401,8 +402,9 @@ describe('MonacoEditor', () => {
     editorView.keys = {};
     renderEditor(backend, 'a = 1');
 
-    // The snippets' actions, and not the one that lists the editor's keys, which is offered on all code
-    const snippetActions = editorView.descriptors.filter(({ id }) => id !== 'list-editor-keys');
+    // The snippets' actions, and not the ones that list the editor's keys and wrap its lines, which
+    // are offered on all code
+    const snippetActions = editorView.descriptors.filter(({ id }) => id !== 'list-editor-keys' && id !== 'toggle-word-wrap');
     const preconditions = new Set(snippetActions.map(({ precondition }) => precondition));
     expect(preconditions.size).toBe(1);
     const [key] = Object.keys(editorView.keys);
@@ -434,6 +436,33 @@ describe('MonacoEditor', () => {
     const rows = [...dialog.querySelectorAll('tbody tr')].map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent));
     expect(rows).toContainEqual(['F8', 'Go to the next problem in the code']);
     expect(rows).toContainEqual(['Alt + F1', 'List these keys']);
+    expect(rows).toContainEqual(['Alt + Z', 'Turn word wrap on or off']);
+  });
+
+  it('turns word wrap on and off on Alt + Z, starting off, and leaves the code as it is', () => {
+    editorView.descriptors = [];
+    editorView.setValues = [];
+    renderEditor(fakeBackend({ functionCatalog: { validateSyntax: async () => undefined } }), 'a = 1');
+    const action = editorView.descriptors.find(({ id }) => id === 'toggle-word-wrap')!;
+    expect(action.label).toBe('Turn word wrap on or off');
+    // Monaco's KeyMod.Alt | KeyCode.KeyZ
+    expect(action.keybindings).toEqual([512 | 56]);
+
+    // The editor whose key was pressed, with Monaco's default, no wrapping
+    let wordWrap = 'off';
+    const target = {
+      getOption: (option: number) => (option === 141 ? wordWrap : undefined),
+      updateOptions: (options: { wordWrap: string }) => {
+        wordWrap = options.wordWrap;
+      },
+    };
+    action.run(target);
+    expect(wordWrap).toBe('on');
+    action.run(target);
+    expect(wordWrap).toBe('off');
+    // Wrapping changes only how the code shows, not the code
+    expect(editorView.setValues).toEqual([]);
+    expect(editorView.value).toBe('a = 1');
   });
 
   it('says in a polite status how many problems the code has each time that changes, once its markers settle', async () => {

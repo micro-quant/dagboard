@@ -2627,6 +2627,7 @@
   "List all the editor's commands": "Ver todos los comandos del editor",
   "Close the suggestions, the find bar or a problem's details": "Cerrar las sugerencias, la barra de búsqueda o los detalles de un problema",
   "List these keys": "Ver estas teclas",
+  "Turn word wrap on or off": "Activar o desactivar el ajuste de línea",
   "Lists the code editor's keys, such as F8, which goes to the next problem in the code.": "Muestra las teclas del editor de código, como F8, que va al siguiente problema del código.",
   "Replace token": "Reemplazar el token",
   "Give your {host} token to push the saves made here.": "Indica tu token de {host} para enviar lo guardado aquí.",

@@ -13,7 +13,7 @@ import { remStringToPxNumber } from '@microquant/ui-kit/core/utils/common-theme-
 
 import { KEYS_HELP_KEY, tabFocusKey } from './tabFocusKey.ts';
 import { MonacoLoadFailed } from './MonacoLoadFailed.tsx';
-import { useEditorKeys } from './EditorKeys.tsx';
+import { addWrapAction, useEditorKeys } from './EditorKeys.tsx';
 import { useProblemsStatus } from './ProblemsStatus.tsx';
 import { useMonacoLoader } from './useMonacoLoader.ts';
 import { registerHandleCompletion } from './MonacoEditor/completion.ts';
@@ -139,10 +139,13 @@ const MonacoEditor = forwardRef<MonacoEditorRef, Props>(
         // Monaco keeps each action's command in its registry until the action is disposed, and
         // that holds the editor, with the page it was on, after the editor itself is gone
         const snippetActions = addSnippets(editor);
+        // Alt + Z wraps long lines, as in VS Code, on code of any language
+        const wrapAction = addWrapAction(editor, monaco);
 
         cleanupRef.current = () => {
           completionItemProvider.dispose();
           snippetActions.forEach((action) => action.dispose());
+          wrapAction.dispose();
           clearTimeout(validationTimeoutRef.current);
         };
       }

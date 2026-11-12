@@ -4,7 +4,7 @@ import type { Monaco } from '@monaco-editor/react';
 import type { editor as EditorNs, IDisposable } from 'monaco-editor';
 import { t } from '@microquant/model/core/i18n/locale';
 
-import { KEYS_HELP_KEY, tabFocusKey } from './tabFocusKey.ts';
+import { KEYS_HELP_KEY, tabFocusKey, WRAP_KEY } from './tabFocusKey.ts';
 
 /** Each of a code editor's keys that its list names, with what it does, in the user's language. */
 export function editorKeys(
@@ -21,6 +21,7 @@ export function editorKeys(
     { key: mac ? '⌘ + F' : 'Ctrl + F', action: t('Find in the code') },
     { key: 'Ctrl + Space', action: t('Show suggestions') },
     { key: 'Ctrl + G', action: t('Go to a line') },
+    { key: WRAP_KEY, action: t('Turn word wrap on or off') },
     { key: 'F1', action: t("List all the editor's commands") },
     { key: 'Escape', action: t("Close the suggestions, the find bar or a problem's details") },
     { key: KEYS_HELP_KEY, action: t('List these keys') },
@@ -87,6 +88,27 @@ export function addKeysAction(
     label: t('Code editor keys'),
     keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.F1],
     run: open,
+  });
+}
+
+/**
+ * Adds the action that turns word wrap on or off, on `Alt + Z` as in VS Code, which also shows in
+ * the editor's command list, F1. Long lines then wrap at the editor's width, so they read without
+ * scrolling sideways, and the code keeps its own line breaks: wrapping only changes how it shows.
+ * It starts off, as VS Code's does. Monaco keeps the action until it's disposed.
+ */
+export function addWrapAction(
+  editor: Pick<EditorNs.IStandaloneCodeEditor, 'addAction'>,
+  monaco: Pick<Monaco, 'KeyMod' | 'KeyCode'> & { editor: Pick<Monaco['editor'], 'EditorOption'> }
+): IDisposable {
+  return editor.addAction({
+    id: 'toggle-word-wrap',
+    label: t('Turn word wrap on or off'),
+    keybindings: [monaco.KeyMod.Alt | monaco.KeyCode.KeyZ],
+    run: (target) => {
+      const wrapped = target.getOption(monaco.editor.EditorOption.wordWrap) !== 'off';
+      target.updateOptions({ wordWrap: wrapped ? 'off' : 'on' });
+    },
   });
 }
 
