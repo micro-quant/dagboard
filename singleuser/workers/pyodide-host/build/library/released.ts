@@ -1,13 +1,11 @@
-// Reading what a source's release holds without building it: its libraries' folders, its Python
-// and R libraries, and its samples. A release's repo in workspace format 4 is one folder, whose
-// settings.json names its libraries, in logicbricks/python/<library>/ and logicbricks/r/<library>/,
-// and gives their version, which describing a library needs.
+// Reading what a source's release holds: its libraries' folders, its Python and R libraries, and
+// its samples. A release's repo in workspace format 4 is one folder, whose settings.json names its
+// libraries, in logicbricks/python/<library>/ and logicbricks/r/<library>/, and gives their version,
+// which describing a library needs.
 
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
-import {
-  detectFormat, libraryNames, PYENV_FILE, pythonLibraryFolder, readPyenv, readSettings, rLibraryFolder as format4RFolder, SETTINGS_FILE, type PythonEnvironment,
-} from '@microquant/contracts/repo-layout';
+import { detectFormat, libraryNames, pythonLibraryFolder, readSettings, rLibraryFolder as format4RFolder, SETTINGS_FILE } from '@microquant/contracts/repo-layout';
 import type { RLibrary } from '@microquant/r-bridge/library';
 import { readDescription, readRLibrary } from '@microquant/r-bridge/read-library';
 import { LANGUAGES, LIBRARY_RELEASE, type LibrarySource, type ReleaseSource } from './sources.ts';
@@ -20,7 +18,7 @@ function libraryRoot(source: LibrarySource): string {
 }
 
 /**
- * The folders of the libraries of `language` in `root`, as release.py finds them: in the
+ * The folders of the libraries of `language` in `root`, as the release scripts find them: in the
  * language's folder, py/<name> or r/<name>, or in a folder of their own beside them that holds a
  * library in both languages, <name>/py and <name>/r, as userlibs/examples does with examples and
  * rexamples. By name.
@@ -46,17 +44,16 @@ export function libraryFolders(root: string, language: keyof typeof LANGUAGES): 
   return found.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, folder]) => folder);
 }
 
-/** A workspace in format 4 in a folder of the release: its libraries' names, its version, and what its Python library declares. */
+/** A workspace in format 4 in a folder of the release: its libraries' names, and its version. */
 interface Format4Workspace {
   python: string;
   r?: string;
   version?: string;
-  pyenv: PythonEnvironment;
 }
 
 /**
  * The format-4 workspace in `folder`, by the files only format 4 has at its top, or undefined for
- * a folder that isn't one. Throws for a settings.json or pyenv.json the format refuses.
+ * a folder that isn't one. Throws for a settings.json the format refuses.
  */
 export function format4Workspace(folder: string): Format4Workspace | undefined {
   if (!existsSync(folder) || !statSync(folder).isDirectory()) return undefined;
@@ -66,8 +63,7 @@ export function format4Workspace(folder: string): Format4Workspace | undefined {
   const read = (file: string) => (existsSync(join(folder, file)) ? readFileSync(join(folder, file), 'utf8') : undefined);
   const settingsText = read(SETTINGS_FILE);
   const settings = settingsText === undefined ? undefined : readSettings(settingsText);
-  const pyenvText = read(PYENV_FILE);
-  return { ...libraryNames(settings), ...(settings?.version !== undefined && { version: settings.version }), pyenv: pyenvText === undefined ? { format: 4 } : readPyenv(pyenvText) };
+  return { ...libraryNames(settings), ...(settings?.version !== undefined && { version: settings.version }) };
 }
 
 /** A library the release holds, as its pyproject.toml names it, or its settings.json in format 4, and the folder of its sources. */
@@ -77,10 +73,8 @@ export interface ReleasedLibrary {
   /** Its distribution's name, such as microquant-examples: in format 4, which names none, its name */
   distribution: string;
   version: string;
-  /** Its pyproject.toml, requirements.txt and modules, which its venv and its file are made from: in format 4, the workspace's folder */
+  /** Its pyproject.toml, requirements.txt and modules, which its venv and its description are made from: in format 4, the workspace's folder */
   source: string;
-  /** In format 4, what its pyenv.json declares, which format 3 declares in its pyproject.toml. */
-  pyenv?: PythonEnvironment;
 }
 
 /** A string in pyproject.toml's [project] table, such as its name or version. */
@@ -99,10 +93,10 @@ function tableValue(text: string, name: string, key: string): string {
 }
 
 /**
- * The libraries the release holds, without building it: each folder with a pyproject.toml in the
- * tree, or in the unpacked archives, as release.py finds them (libraryFolders()), and then each
- * format-4 workspace's Python library, named by its settings.json, by folder. Throws for a
- * format-4 workspace whose settings.json gives no version, or that has no package of its library.
+ * The libraries the release holds: each folder with a pyproject.toml in the tree, or in the
+ * unpacked archives (libraryFolders()), and then each format-4 workspace's Python library, named
+ * by its settings.json, by folder. Throws for a format-4 workspace whose settings.json gives no
+ * version.
  */
 export function releasedLibraries(source: LibrarySource = LIBRARY_RELEASE): ReleasedLibrary[] {
   const root = libraryRoot(source);
@@ -118,17 +112,16 @@ export function releasedLibraries(source: LibrarySource = LIBRARY_RELEASE): Rele
     if (workspace.version === undefined) {
       throw new Error(`${join(folder, SETTINGS_FILE)} gives no version, which its library ${workspace.python}'s release needs`);
     }
-    return [{ name: workspace.python, distribution: workspace.python, version: workspace.version, source: folder, pyenv: workspace.pyenv }];
+    return [{ name: workspace.python, distribution: workspace.python, version: workspace.version, source: folder }];
   });
   return [...format3, ...format4];
 }
 
 /**
- * The R libraries, each with its package's code and its bricks, by name, without building
- * the release, as the Node harness and the samples read them: each folder with a DESCRIPTION, in
- * the tree or in the unpacked archives. A repo's release script versions its R library with its
- * Python library, so it refuses an R library whose DESCRIPTION carries another version: in the
- * tree, than the libraries' one version, which userlibs/release/release.py gives them all; in a
+ * The R libraries, each with its package's code and its bricks, by name, as the tests and the
+ * samples read them: each folder with a DESCRIPTION, in the tree or in the unpacked archives. A
+ * repo's release script versions its R library with its Python library, so it refuses an R library
+ * whose DESCRIPTION carries another version: in the tree, than the libraries' one version; in a
  * release, than the Python library of its own archive, since each repo has its own version.
  */
 export function releasedRLibraries(source: LibrarySource = LIBRARY_RELEASE): RLibrary[] {
@@ -142,7 +135,7 @@ export function releasedRLibraries(source: LibrarySource = LIBRARY_RELEASE): RLi
   const other = libraries.filter(({ version }) => !versions.has(version));
   if (versions.size === 1 && other.length > 0) {
     const listed = other.map(({ name, version }) => `${name} ${version}`).join(', ');
-    throw new Error(`The library's release is ${[...versions][0]}, but its R libraries carry ${listed}: run userlibs/release/release.py bump`);
+    throw new Error(`The library's release is ${[...versions][0]}, but its R libraries carry ${listed}`);
   }
   return libraries;
 }
@@ -162,10 +155,9 @@ function checkArchiveVersions(source: ReleaseSource): void {
 }
 
 /**
- * The folder of the release's samples, without building it: dagboards/, each a .dgb file, with
- * their index.json, and answers/, which release.py copies into the release as they are. In the
- * tree, the folder it copies them from; in a release, the unpacked folder of the one archive that
- * holds dagboards/index.json.
+ * The folder of the release's samples: dagboards/, each a .dgb file, with their index.json, and
+ * answers/. In the tree, the folder that holds them; in a release, the unpacked folder of the one
+ * archive that holds dagboards/index.json.
  */
 export function releasedSamples(source: LibrarySource = LIBRARY_RELEASE): string {
   if (source.kind === 'tree') {
@@ -189,8 +181,8 @@ export function plannedRLibraries(source: LibrarySource = LIBRARY_RELEASE): { na
 }
 
 /**
- * The folder of the release's R library `name`, its DESCRIPTION's Package, without building the
- * release, for what reads its files as they are, such as a test that packs them in an archive.
+ * The folder of the release's R library `name`, its DESCRIPTION's Package, for what reads its
+ * files as they are, such as a test that serves them as a repo's.
  */
 export function rLibraryFolder(name: string, source: LibrarySource = LIBRARY_RELEASE): string {
   const folder = libraryFolders(libraryRoot(source), 'r')

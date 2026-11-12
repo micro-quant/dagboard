@@ -3,8 +3,9 @@
 // and raw files serves, opened from a link at /open into its sandbox, trusted, and kept
 // with its origin, and the same repo read from Import from a repo or folder, at a tag. A repo added as a
 // source shows the samples its index lists on the home, under the app's own, in a row with its
-// name, which open as its dagboards do.
-import { click, closeApp, eventually, find, giveSourceDrivers, newWorkspace, openApp, typeInto } from './app.tsx';
+// name, which open as its dagboards do. sources.slow.test.tsx has the long journey of a link opened
+// in its sandbox and trusted, on the same fixtures (sources-fixtures.ts).
+import { click, closeApp, eventually, find, giveSourceDrivers, openApp, typeInto } from './app.tsx';
 // The dagboard's page loads with the file's imports, rather than in the first test that opens a
 // dagboard, whose time would then hold the page's load too
 import '@microquant/app-shell/routes/DagboardRoute.tsx';
@@ -14,13 +15,10 @@ import { GitSources } from '@microquant/monoserver/sources';
 import useOverlayStore from '@microquant/ui-core/core/hooks/useOverlayStore.ts';
 import { WORKSPACE_SOURCES_KEY } from '@microquant/ui-core/core/sources/workspace-sources.ts';
 import { queryClient } from '@microquant/ui-core/core/utils/queryClient.tsx';
-import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
-import settingsAndLayouts from '@microquant/model/dashboards/utils/converters/dashboard-converter/mocks/lossless/settings-and-layouts.json';
-import { unzipSync } from 'fflate';
-import { createHash } from 'node:crypto';
 import { HOME_CHIPS } from '@microquant/samples';
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { ADA, authorsRepo, MAIN, serveGithub, TAGGED } from './sources-fixtures.ts';
 
 // jsdom's page has its own Uint8Array, while TextEncoder, structured clones and MessageChannel give
 // Node's, and fflate, which zips bundles, tells a file's bytes from a folder by instanceof. A
@@ -29,74 +27,7 @@ vi.hoisted(() => {
   globalThis.Uint8Array = Object.getPrototypeOf(new TextEncoder().encode('')).constructor;
 });
 
-const DAGBOARD = settingsAndLayouts as unknown as DagboardJson;
-const blobSha = (bytes: Uint8Array) => createHash('sha1').update(`blob ${bytes.length}\0`).update(bytes).digest('hex');
-const ADA = { host: 'github.com', path: 'ada/dagboards' } as const;
-const MAIN = 'c'.repeat(40);
-const TAGGED = 'd'.repeat(40);
-
-/** The workspace's repo, as Share via git writes it, with its one dagboard, prices. */
-async function authorsRepo(ids = ['prices']): Promise<Map<string, Uint8Array>> {
-  const { backend } = await openApp('/');
-  for (const id of ids) {
-    await backend.dagboardRepository.put({ org: '_root', bucket: '_private', id }, DAGBOARD, { singleValue: { description: 'Prices' } });
-  }
-  const files = unzipSync(await backend.bundles.exportRepo());
-  closeApp();
-  newWorkspace();
-  return new Map(Object.entries(files).map(([path, bytes]) => [path.slice(path.indexOf('/') + 1), bytes]));
-}
-
-/** GitHub, for ada/dagboards, whose main branch and v1 tag hold these files: the URLs the monoserver asks for, in order. */
-function serveGithub(files: Map<string, Uint8Array>): string[] {
-  const asked: string[] = [];
-  const api = 'https://api.github.com/repos/ada/dagboards';
-  const commits: Record<string, string> = { main: MAIN, v1: TAGGED };
-  vi.stubGlobal('fetch', async (url: string) => {
-    asked.push(url);
-    const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { 'Content-Type': 'application/json' } });
-    if (url === api) {
-      return json({ default_branch: 'main' });
-    }
-    if (url.startsWith(`${api}/commits/`)) {
-      // A branch or tag, or a commit, as a source pinned to it asks
-      const ref = url.slice(`${api}/commits/`.length);
-      const commit = commits[ref] ?? (Object.values(commits).includes(ref) ? ref : undefined);
-      return commit ? new Response(commit) : new Response('{}', { status: 422 });
-    }
-    if (url.startsWith(`${api}/git/trees/`)) {
-      // Each file with its blob's SHA-1, which the workspace keeps a source's commit by
-      return json({ truncated: false, tree: [...files].map(([path, bytes]) => ({ path, type: 'blob', size: bytes.length, sha: blobSha(bytes) })) });
-    }
-    const raw = /^https:\/\/raw\.githubusercontent\.com\/ada\/dagboards\/[0-9a-f]{40}\/(.+)$/.exec(url);
-    const bytes = raw ? files.get(decodeURIComponent(raw[1]!)) : undefined;
-    return bytes ? new Response(bytes as Uint8Array<ArrayBuffer>) : new Response('404: Not Found', { status: 404 });
-  });
-  return asked;
-}
-
 describe('a repo on GitHub', () => {
-  it('opens from a link in its sandbox, writing nothing to the workspace, and once trusted keeps its origin, the commit read', async () => {
-    const asked = serveGithub(await authorsRepo());
-    const link = openLink({ source: { kind: 'git', repo: ADA }, dagboard: 'prices' });
-    const { router, backend, text } = await openApp(link.slice(link.indexOf('/open')));
-
-    await eventually(() => expect(router.state.location.pathname).toBe('/preview/prices'));
-    const banner = await find('[data-testid="sandbox-banner"]');
-    expect(banner.textContent).toContain(`prices is from the repo github.com/ada/dagboards at main, commit ${MAIN.slice(0, 7)}.`);
-    expect(asked.filter((url) => url.startsWith('https://api.github.com/'))).toHaveLength(3);
-    await expect(backend.dagboardRepository.listSummaries('_root')).resolves.toEqual([]);
-
-    await click([...banner.querySelectorAll('button')].find((b) => b.textContent === 'Save a copy…')!);
-    await find('.mantine-Modal-title', 'Review and trust github.com/ada/dagboards');
-    await click(await find('button', 'Trust and keep'));
-    await eventually(() => expect(router.state.location.pathname).toBe('/dagboards/prices'));
-    await eventually(() => expect(text()).not.toContain('Reading'));
-    await expect(backend.bundles!.source('prices')).resolves.toMatchObject({
-      file: 'github.com/ada/dagboards', origin: { kind: 'git', repo: ADA, ref: 'main', commit: MAIN }, changed: [],
-    });
-  });
-
   it('is read from Import from a repo or folder at the tag its URL names', async () => {
     serveGithub(await authorsRepo());
     const { router } = await openApp('/');

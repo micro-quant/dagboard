@@ -7,7 +7,7 @@ import { messageOf } from '../../errors.ts';
 import type { ObjectStore } from '../../store/object-store.ts';
 import type { AddedKind, ConnectionStatus, SourceConnection, SourceDriver, SourceEvents, SourceRecord } from '../driver.ts';
 import { closeConnection } from '../pinned-commits.ts';
-import { TokenNeeded } from '../git-tokens.ts';
+import { TokenCantSee, TokenNeeded } from '../git-tokens.ts';
 import { AccessNeeded, SignInNeeded } from '../synced.ts';
 import { unreadable } from '../refusals.ts';
 import type { SourcesChange } from './options.ts';
@@ -52,6 +52,8 @@ export class SourceConnections {
       return {
         writable: false, error: messageOf(err), ...(err instanceof SignInNeeded && { signIn: err.drive }),
         ...(err instanceof TokenNeeded && { askToken: { host: err.host, to: 'read' as const, ...(err.refused && { refused: true as const }) } }),
+        // The host shows the token no such repo, so the window offers to replace it
+        ...(err instanceof TokenCantSee && { askToken: { host: err.host, to: 'read' as const, unseen: true as const } }),
         ...(err instanceof AccessNeeded && { asksAccess: true, handle: err.handle }),
       };
     }

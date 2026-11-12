@@ -151,11 +151,8 @@ describe('apiProblems', () => {
 });
 
 describe('describedBricks', () => {
-  it("gives the metadata of each brick a host's assets describe, by the app's id", () => {
-    const folder = library({
-      'libraries/index.json': '["alpha"]\n',
-      'libraries/alpha.json': JSON.stringify({ name: 'alpha', bricks: [{ path: 'stats.mean', info: { metadata: { doc: 'The mean' } } }] }),
-    });
-    expect(describedBricks(join(folder, 'libraries'))).toEqual(new Map([['_root.lib/alpha/stats.mean', { doc: 'The mean' }]]));
+  it("gives the metadata of each brick the libraries' files describe, by the app's id", () => {
+    const files = [{ name: 'alpha', bricks: [{ path: 'stats.mean', info: { metadata: { doc: 'The mean' } } }] }];
+    expect(describedBricks(files)).toEqual(new Map([['_root.lib/alpha/stats.mean', { doc: 'The mean' }]]));
   });
 });

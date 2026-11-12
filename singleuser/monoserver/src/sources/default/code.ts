@@ -15,30 +15,24 @@ export interface DefaultLibraryCode {
 }
 
 /**
- * The app's library code: the bricks of the libraries no default source holds, `assets`', the
- * runtime's, and the code of the default sources the workspace has now, which set() replaces.
- * Until the first set() or settle(), a worker's packages wait, so the first worker gets them.
+ * The app's library code: the code of the default sources the workspace has now, which set()
+ * replaces. Until the first set() or settle(), a worker's packages wait, so the first worker gets them.
  */
 export class LibraryCode implements LiveLibraryBricks {
-  private readonly assets: readonly LibraryBrick[];
   private current: DefaultLibraryCode = { bricks: [], packages: [], rLibraries: [] };
-  private listed: readonly LibraryBrick[];
   private readonly listeners = new Set<() => void>();
   private settled!: () => void;
   /** Settles once the workspace's default sources were first read, or couldn't be. */
   readonly ready: Promise<void>;
 
-  /** @param assets the bricks of the libraries no default source holds */
-  constructor(assets: readonly LibraryBrick[] = []) {
-    this.assets = assets;
-    this.listed = assets;
+  constructor() {
     this.ready = new Promise((resolve) => {
       this.settled = resolve;
     });
   }
 
   bricks(): readonly LibraryBrick[] {
-    return this.listed;
+    return this.current.bricks;
   }
 
   /** The default sources' Python packages, once they were first read. */
@@ -56,7 +50,6 @@ export class LibraryCode implements LiveLibraryBricks {
   /** The default sources' code now, which replaces what it had, and is the first read's. */
   set(code: DefaultLibraryCode): void {
     this.current = code;
-    this.listed = [...this.assets, ...code.bricks];
     this.settled();
     this.listeners.forEach((listener) => listener());
   }

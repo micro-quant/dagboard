@@ -1,10 +1,10 @@
-// A library's bricks, from the file the app's build writes for it:
+// A library's bricks, from the file bridge-core writes for it:
 //   python -m bridge_core.library <folder> --browser -o <file>
 // bridge-core describes the bricks in CPython, without the modules a browser can't run, so no
 // runtime imports a library to list it. The file has no runtime: the one given here runs the
-// bricks, such as Pyodide's. The Pyodide host's assets hold these files, with a list of them,
-// which the monoserver's worker reads. A default source's archive holds the files of the libraries
-// it holds too, as the same build writes them, which the worker reads instead (sources/default.ts).
+// bricks, such as Pyodide's. A default source's repo keeps the file of each Python library it
+// holds at each release tag, as `.dagboard/libraries/<name>.json`, which the libraries' release
+// script writes, and the monoserver reads it (sources/default.ts).
 
 import { clone, fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { FunctionInfoSchema } from '@microquant/contracts/shared/faasd';
@@ -68,83 +68,6 @@ export function loadLibrary(file: unknown, runtime: RuntimeEnvironmentId): Libra
 
 /** Reads a URL, as the global fetch does. */
 export type Fetch = (url: string) => Promise<Response>;
-
-/**
- * How long fetchLibraries waits before each new try of a file whose request failed, as on a dropped
- * connection, or that its server couldn't answer (5xx): the libraries are read once per page, so one
- * failed request would otherwise leave the page with none.
- */
-const LIBRARY_RETRY_MILLISECONDS = [1_000, 4_000];
-
-// A file that isn't there, or whose body isn't JSON, which another try wouldn't change
-class Final extends Error {}
-
-/**
- * `fetch`, tried again after each of `retries` when its request fails, as on a dropped connection,
- * or its server answers 5xx: what fetchLibraries does for each file, for a file read once per page.
- * The last answer, or the last failure, is the caller's.
- */
-export function retryingFetch(fetch: Fetch, retries: readonly number[] = LIBRARY_RETRY_MILLISECONDS): Fetch {
-  return async (url) => {
-    for (let attempt = 0; ; attempt++) {
-      const answer = await fetch(url).then((response) => ({ response }), (error: unknown) => ({ error }));
-      const last = attempt >= retries.length;
-      if ('response' in answer && (answer.response.status < 500 || last)) {
-        return answer.response;
-      }
-      if ('error' in answer && last) {
-        throw answer.error;
-      }
-      await new Promise((resolve) => setTimeout(resolve, retries[attempt]));
-    }
-  };
-}
-
-/**
- * The bricks of every library in `folder`, a URL ending in `/` with `index.json`, the list of the
- * libraries' names, and each library's file, `<name>.json`, as the Pyodide host's assets have them
- * in `libraries/`. Each brick gets `runtime` as its runtime id, or, where its file names a language,
- * that language's runtime in `languages`, such as WEBR_R for `r`. A file whose request fails, or
- * whose server answers 5xx, is tried again after each of `retries`. The libraries `skipped` names
- * are left out, and their files aren't read, as where the app reads them elsewhere. Throws on a
- * file it can't read, or whose language has no runtime.
- */
-export async function fetchLibraries(
-  folder: string, runtime: RuntimeEnvironmentId, fetch: Fetch = globalThis.fetch, languages: Record<string, RuntimeEnvironmentId> = {},
-  retries: readonly number[] = LIBRARY_RETRY_MILLISECONDS, skipped: ReadonlySet<string> = new Set(),
-): Promise<LibraryBrick[]> {
-  const readOnce = async (file: string): Promise<unknown> => {
-    const response = await fetch(`${folder}${file}`);
-    if (!response.ok) {
-      const message = `could not read ${folder}${file}: ${response.status} ${response.statusText}`;
-      throw response.status >= 500 ? new Error(message) : new Final(message);
-    }
-    const text = await response.text();
-    try {
-      return JSON.parse(text) as unknown;
-    } catch (err) {
-      throw new Final(`${folder}${file} isn't JSON: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  };
-  const read = async (file: string): Promise<unknown> => {
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await readOnce(file);
-      } catch (err) {
-        if (err instanceof Final || attempt >= retries.length) {
-          throw err;
-        }
-        await new Promise((resolve) => setTimeout(resolve, retries[attempt]));
-      }
-    }
-  };
-  const names = await read('index.json');
-  if (!Array.isArray(names) || !names.every((name) => typeof name === 'string')) {
-    throw new Error(`${folder}index.json isn't a list of library names`);
-  }
-  const files = await Promise.all(names.filter((name) => !skipped.has(name)).map((name) => read(`${name}.json`)));
-  return files.flatMap((file) => loadLibraryFile(file, runtime, languages));
-}
 
 /**
  * The bricks of a library file, as loadLibrary reads them, each with `runtime` as its runtime id,

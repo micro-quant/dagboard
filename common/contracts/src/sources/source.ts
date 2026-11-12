@@ -123,12 +123,19 @@ export interface SourceStatus {
 
 /**
  * The token a git source waits for: its host's, to push its saves, or to read its private repo, and
- * whether the host refused the one the window gave, as a wrong or expired one, which a new one replaces.
+ * whether the host refused the one the window gave, as a wrong or expired one, or showed it no such
+ * repo, either of which a new one replaces.
  */
 export interface SourceTokenAsk {
   host: RepoHost;
   to: 'push' | 'read';
   refused?: true;
+  /**
+   * The host took the token the window gave, but showed it no such repo: the token may not see the
+   * repo yet, as one for an organization that waits on the organization's approval, or one without
+   * access to the repo.
+   */
+  unseen?: true;
 }
 
 /** No fields yet. */
@@ -138,7 +145,10 @@ export interface ListSourcesResponse {
   sources: Source[];
   /** The kinds of source the app can add here, in SOURCE_KINDS' order. */
   kinds: AddableSourceKind[];
-  /** The app's own libraries, by name, but for those its default sources hold, which `sources` lists. Default: none. */
+  /**
+   * Libraries built into the app's runtimes, outside its sources. Default: none.
+   * @deprecated The single-user edition lists none: its libraries are its default sources, which `sources` lists.
+   */
   builtIn?: BuiltInSource[];
   /**
    * The app's default sources that the workspace doesn't have, as the user removed them, which
@@ -160,10 +170,11 @@ export interface MissingDefaultSource {
 }
 
 /**
- * One of the app's own libraries, such as `brickutils`, built into its runtime's assets: trusted,
- * there from the start, at the app release's tag, and never removed. Its updates come with the
- * app's releases. Its bricks are `_root.lib/<library>/<module.path>`, which a file names
- * `<library>/<module.path>`, and its name is no other source's (localNameProblem).
+ * A library built into an app's runtime's assets, such as `brickutils`: trusted, there from the
+ * start, at the app release's tag, and never removed. Its updates come with the app's releases. Its
+ * bricks are `_root.lib/<library>/<module.path>`, which a file names `<library>/<module.path>`, and
+ * its name is no other source's (localNameProblem).
+ * @deprecated The single-user edition builds no library into its runtimes: its libraries are its default sources.
  */
 export interface BuiltInSource {
   library: string;

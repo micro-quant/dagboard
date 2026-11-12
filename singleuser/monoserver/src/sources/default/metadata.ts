@@ -2,15 +2,12 @@
 // bricks the app lists, without importing them. A browser can't describe hundreds of Python
 // bricks before their first list, so a Python library's metadata comes, in this order, from:
 // - what the workspace kept of it at that commit, from an earlier read;
-// - the repo, where it keeps the library's file, `.dagboard/libraries/<name>.json`, as the app's
-//   build writes it (registry/library.ts);
-// - the app's own description of the library, which its build wrote from the release the app
-//   starts new workspaces at: each brick whose code at the commit is the code it describes keeps its
-//   metadata, so a commit with the same bricks reads as the release did.
-// The workspace keeps what the last two gave, so it reads the same after the app moves to another
-// release. A brick none of them describes isn't listed, and the source says which. An R library's
-// metadata is read from its bricks' roxygen tags at the commit, as the app's build reads them
-// (@microquant/r-bridge's libraryFile).
+// - the repo, which keeps the library's file at each release tag, `.dagboard/libraries/<name>.json`,
+//   as the library's release script writes it with bridge-core's describer (registry/library.ts).
+// The workspace keeps the repo's, so it reads the same offline, and after the app moves to another
+// release. A brick the file doesn't describe isn't listed, and the source says which. An R
+// library's metadata is read from its bricks' roxygen tags at the commit (@microquant/r-bridge's
+// libraryFile).
 
 import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
 import type { PackageFile, RLibrary } from '@microquant/contracts/runtime-worker';
@@ -71,59 +68,39 @@ export function packageBricks(packages: readonly PackageFile[], pkg: string): Ma
   return bricks;
 }
 
-/**
- * `described`, the app's file of a library, cut down to the bricks of `bricks` whose code is its
- * own, and the other bricks of `bricks`.
- */
-export function matchDescription(described: LibraryFile, bricks: ReadonlyMap<string, string>): Described {
-  const kept = described.bricks.filter(({ path, info }) => {
-    const code = (info as { code?: unknown } | null)?.code;
-    return typeof code === 'string' && bricks.get(path) === code.replace(/\r\n?/gu, '\n');
-  });
-  const held = new Set(kept.map(({ path }) => path));
-  return { file: { ...described, bricks: kept }, undescribed: [...bricks.keys()].filter((path) => !held.has(path)).sort() };
-}
-
-/** Where a Python library's metadata may come from, beside what the workspace keeps. */
-export interface PythonSources {
-  /** The repo's own file of the library, at the commit, if it keeps one. */
-  repo?: Uint8Array;
-  /** The app's own file of the library, as its build wrote it, or undefined where it has none. */
-  app: () => Promise<unknown>;
+/** The bricks of `bricks` that `described`, a library's file, doesn't list, by module path, sorted. */
+export function undescribedBricks(described: LibraryFile, bricks: ReadonlyMap<string, string>): string[] {
+  const held = new Set(described.bricks.map(({ path }) => path));
+  return [...bricks.keys()].filter((path) => !held.has(path)).sort();
 }
 
 /**
  * A Python library's metadata at `commit`, whose package's files are `packages`: what `store`
- * keeps of it, or the repo's, or the app's, cut down to the bricks whose code it describes. It
- * keeps the repo's or the app's in `store` when they describe every brick. Rejects with
- * FAILED_PRECONDITION when none of them describes any brick of it.
+ * keeps of it, or the repo's own file of it, `repo`, which it keeps in `store` when the file
+ * lists every brick of the package. Rejects with FAILED_PRECONDITION when the workspace keeps none
+ * and the repo has no file of it.
  */
 export async function describePython(
-  store: ObjectStore, library: string, pkg: string, commit: string, packages: readonly PackageFile[], { repo, app }: PythonSources,
+  store: ObjectStore, library: string, pkg: string, commit: string, packages: readonly PackageFile[], repo: Uint8Array | undefined,
 ): Promise<Described> {
   const kept = await store.get(KEPT_TYPE, keptId(library, commit)).then(({ object }) => asLibraryFile(object?.file, library), () => undefined);
   if (kept !== undefined) {
     return { file: kept, undescribed: [] };
   }
-  const bricks = packageBricks(packages, pkg);
-  const own = repo === undefined ? undefined : asLibraryFile(parse(repo), library);
-  const given = own ?? asLibraryFile(await app().catch(() => undefined), library);
-  if (given === undefined) {
-    throw new RpcError(Code.FAILED_PRECONDITION, `The app has no description of the library ${library} at commit ${commit.slice(0, 7)}, so it can't list its Logic Bricks`);
-  }
-  const described = own !== undefined ? { file: own, undescribed: [] } : matchDescription(given, bricks);
-  if (described.file.bricks.length === 0 && bricks.size > 0) {
+  const file = repo === undefined ? undefined : asLibraryFile(parse(repo), library);
+  if (file === undefined) {
     throw new RpcError(
       Code.FAILED_PRECONDITION,
-      `The app's description of the library ${library} is of version ${given.version}, whose Logic Bricks differ from those at commit ${commit.slice(0, 7)}, so it can't list them`,
+      `The repo keeps no description of the library ${library} at commit ${commit.slice(0, 7)}, .dagboard/libraries/${library}.json, so the app can't list its Logic Bricks`,
     );
   }
-  if (described.undescribed.length === 0) {
+  const undescribed = undescribedBricks(file, packageBricks(packages, pkg));
+  if (undescribed.length === 0) {
     await store.save({
-      type: KEPT_TYPE, id: keptId(library, commit), object: { '@type': KEPT_TYPE, file: described.file as unknown as JsonValue } satisfies JsonObject,
+      type: KEPT_TYPE, id: keptId(library, commit), object: { '@type': KEPT_TYPE, file: file as unknown as JsonValue } satisfies JsonObject,
     }).catch(() => {});
   }
-  return described;
+  return { file, undescribed };
 }
 
 /** An R library's metadata, from its bricks' roxygen tags. */

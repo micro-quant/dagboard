@@ -1,10 +1,11 @@
 // The Pyodide host started from its assets (build/assets.ts, which npm run test:pyodide runs
-// first) in a worker thread (node-assets.ts), with the process in America/New_York: the lock lists
-// what src/packages.json lists, a worker starts with bridge-core and the host's module only, all
-// of it precompiled, a library and what its modules import load when a brick first imports them,
-// without the modules a browser can't run, and so do the analytics libraries and the file readers, the keyless API bricks send what a
-// browser sends across origins without asking first, and every brick of every library runs with
-// its fixtures.
+// first) in a worker thread (node-assets.ts), with the process in America/New_York, and the
+// libraries' packages in Start's (libraries.ts): the lock lists what src/packages.json lists, and
+// no library, a worker starts with bridge-core and the host's module only, all of it precompiled,
+// what a library's modules import loads when a brick first imports it, and so do ta, which the
+// assets build from its sdist, the analytics libraries and the file readers, and the keyless API
+// bricks send what a browser sends across origins without asking first. start-packages.test.ts
+// runs every brick of every library.
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -12,22 +13,15 @@ import type { ValueJson } from '@microquant/contracts/shared/wire_types';
 import type { Lockfile } from 'pyodide';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { outputOf, TestHost } from './calls.ts';
+import { libraryFile, PACKAGES as START_PACKAGES, WHEELS } from './libraries.ts';
 
 const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
 const PACKAGES = JSON.parse(readFileSync(new URL('../../src/packages.json', import.meta.url), 'utf8')) as { name: string; version: string }[];
 
-// A library file, as bridge_core.library writes it, with each input's fixture, or an R library's
-interface LibraryFile {
-  package: string;
-  language?: 'r';
-  bricks: { path: string; info: { metadata: { inputs?: { name: string; spec?: { fixture?: ValueJson } }[] } } }[];
-}
-const libraryFile = (name: string) => JSON.parse(readFileSync(`${DIST}libraries/${name}.json`, 'utf8')) as LibraryFile;
-
 let host: TestHost;
 
 beforeAll(async () => {
-  host = await TestHost.start(new URL('./node-assets.ts', import.meta.url), { assets: DIST });
+  host = await TestHost.start(new URL('./node-assets.ts', import.meta.url), { assets: DIST, packages: START_PACKAGES });
 });
 
 afterAll(() => host.close());
@@ -60,18 +54,14 @@ const withFixtures = (library: string, path: string, values: Record<string, Valu
   return host.library(`${file.package}.${path}`, { ...Object.fromEntries(fixtures.map((input) => [input.name, input.spec!.fixture!])), ...values });
 };
 
-// Why a brick may fail with its fixtures here: requests can't reach the network from Pyodide in
-// Node without JSPI, where a browser's synchronous XMLHttpRequest can, and two examples raise on
-// purpose
-const EXPECTED_FAILURES = [/urllib3 only works in Node\.js/, /^Exception: Basic Exception /];
-
 const START = ['bridge-core', 'numpy', 'pandas', 'protobuf', 'pyodide-host', 'python-dateutil', 'pytz', 'six'];
 
 describe('the Pyodide host, started from its assets', () => {
-  it('lists in its lock the packages that the runtime catalogue pins, with a library depending on numpy and pandas only', () => {
+  it('lists in its lock the packages that the runtime catalogue pins, with no library, and ta depending on numpy and pandas only', () => {
     const lock = JSON.parse(readFileSync(`${DIST}pyodide-lock.json`, 'utf8')) as Lockfile;
     expect(Object.values(lock.packages).map(({ name, version }) => ({ name, version }))).toEqual(PACKAGES);
-    expect(lock.packages['microquant-examples']).toMatchObject({ depends: ['numpy', 'pandas'], imports: ['examples'] });
+    expect(Object.keys(lock.packages).filter((name) => WHEELS.includes(name))).toEqual([]);
+    expect(lock.packages.ta).toMatchObject({ depends: ['numpy', 'pandas'], imports: ['ta'] });
     expect(lock.packages['networkx']?.depends).toEqual([]);
     expect(Object.keys(lock.packages)).not.toContain('matplotlib');
   });
@@ -92,11 +82,11 @@ def handle() -> str:
     expect(files).toBe('/lib/python314.zip/json/__init__.pyc /lib/python3.14/site-packages/numpy/__init__.pyc True');
   });
 
-  it("loads a library on its first brick, tzdata on the first that imports pandas, and what its modules import when a brick first imports them", async () => {
+  it("runs a library's brick from Start's packages, loads tzdata on the first that imports pandas, and what a library's modules import when a brick first imports them", async () => {
     expect(outputOf(await withFixtures('brickutils', 'array.merge_str_arrays'))).toEqual({
       series: { values: { strings: { items: ['AAPL', 'MSFT', 'IBM'] } } },
     });
-    expect(await installed()).toEqual([...START, 'microquant-brickutils'].sort());
+    expect(await installed()).toEqual(START);
 
     // tzdata loads for a brick that imports pandas, which reads a time zone it names through
     // zoneinfo, as for one that imports zoneinfo
@@ -108,26 +98,14 @@ def handle() -> str:
     return str(ts.tz_convert('America/New_York').index[0])
 `;
     expect(text(await host.temporary(zone))).toBe('2024-01-02 07:00:00-05:00');
-    expect(await installed()).toEqual([...START, 'microquant-brickutils', 'tzdata'].sort());
+    expect(await installed()).toEqual([...START, 'tzdata'].sort());
 
     // fx_ts names neither requests nor cachetools: its client module, which it imports, does
     const feed = 'import examples.feeds.frankfurter.fx_ts as fx_ts\n\n\ndef handle() -> str:\n    return fx_ts.__name__\n';
     expect(text(await host.temporary(feed))).toBe('examples.feeds.frankfurter.fx_ts');
-    expect(await installed()).toEqual(expect.arrayContaining(['microquant-examples', 'requests', 'urllib3', 'cachetools']));
+    expect(await installed()).toEqual(expect.arrayContaining(['requests', 'urllib3', 'cachetools']));
     expect(await installed()).not.toContain('scipy');
-  });
-
-  it("leaves out of a library's wheel the modules that its browser-exclude lists, which a browser can't run", async () => {
-    const found = `import importlib.util
-
-import examples
-
-
-def handle() -> str:
-    paths = ['feeds.frankfurter', 'feeds.yfinance', 'db.sqlite', 'db.duckdb', 'apis.openmeteo', 'apis.fred']
-    return " ".join(path for path in paths if importlib.util.find_spec(f"examples.{path}") is not None)
-`;
-    expect(text(await host.temporary(found))).toBe('feeds.frankfurter db.sqlite apis.openmeteo');
+    expect((await installed()).filter((name) => WHEELS.includes(name))).toEqual([]);
   });
 
   it('loads ta, scipy and networkx only for the bricks that import them', async () => {
@@ -267,26 +245,5 @@ def handle() -> str:
       expect(Object.keys(request.headers).filter((name) => !['accept-encoding', 'connection'].includes(name)), brick).toEqual(['accept']);
       expect(request.headers.accept, brick).toMatch(/^(application\/(json|vnd\.github\+json)|text\/(csv|plain))$/);
     }
-  });
-
-  it('runs every brick of every library with its fixtures', async () => {
-    // R's libraries run in webR, which the library's checks run them in
-    const libraries = (JSON.parse(readFileSync(`${DIST}libraries/index.json`, 'utf8')) as string[]).filter((name) => libraryFile(name).language === undefined);
-    expect(libraries).toEqual(['brickutils', 'examples']);
-    const ran: string[] = [];
-    const failed: string[] = [];
-    for (const library of libraries) {
-      for (const { path } of libraryFile(library).bricks) {
-        const { union } = await withFixtures(library, path);
-        if (union.case === 'outputs') {
-          ran.push(path);
-        } else if (union.case !== 'error' || !EXPECTED_FAILURES.some((reason) => reason.test(union.value.message))) {
-          failed.push(`${library} ${path}: ${JSON.stringify(union.value)}`);
-        }
-      }
-    }
-    expect(failed).toEqual([]);
-    // brickutils has 28 bricks and examples 92, of which 26 need the network or raise
-    expect(ran.length).toBeGreaterThan(90);
   });
 });

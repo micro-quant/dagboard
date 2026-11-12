@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The sources side by side: Settings' Sources, for a backend with
 // them, which lists the browser workspace and the sources added, with a clone's branch and files to commit, and a git
-// source's commit, and the app's built-in libraries, turns one read-only, allows a folder again and
+// source's commit, and no built-in source, turns one read-only, allows a folder again and
 // removes one, once Remove names the dagboards it would break, and the versions they keep or lose;
 // Add a source, whose
 // folder tab picks a folder, then adds it with its title, name and access, or read-only once the
@@ -1014,6 +1014,58 @@ describe("Settings' Trusted sources", () => {
     expect(document.activeElement).toBe(repo.querySelector('[data-testid="source-toggle"]'));
   });
 
+  it("offers Replace token and Remove token for a token the host showed no such repo, saying it may not see the repo yet, and never shows the token", async () => {
+    const unseen: Source = {
+      ...REPO,
+      default: true,
+      status: {
+        writable: false,
+        error: 'github.com/acme/rates has no branch, tag or commit "v1.4.12", or isn\'t a repo your token can see',
+        askToken: { host: 'github.com', to: 'read', unseen: true },
+      },
+    };
+    const sources = fakeSources([WORKSPACE, unseen]);
+    const hostTokens = {
+      status: vi.fn(async () => ({ set: true, remember: true })),
+      set: vi.fn(async () => ({ set: true, remember: true })),
+      clear: vi.fn(async () => {}),
+    };
+    await render(sources, undefined, { hostTokens });
+    await openSources();
+    const repo = row(REPO.namespace);
+    // The line says the read's error
+    expect(repo.querySelector('[data-testid="source-attention"]')?.getAttribute('aria-label')).toBe(unseen.status.error);
+    await openRow(REPO.namespace);
+
+    const alert = repo.querySelector('[data-testid="source-token-refused"]')!;
+    expect(alert.getAttribute('role')).toBe('alert');
+    expect(alert.textContent).toBe(
+      "Your GitHub token may not see this repo yet: a token for an organization may wait on the organization's approval, or the token may have no access to this repo. Paste a new one, then choose Replace token, or choose Remove token."
+    );
+    const field = repo.querySelector<HTMLInputElement>('[data-testid="host-token"]')!;
+    expect(field.type).toBe('password');
+    expect(field.value).toBe('');
+    expect(field.placeholder).toBe('A token is set. Paste another to replace it.');
+    const replace = repo.querySelector<HTMLButtonElement>('[data-testid="source-token-use"]')!;
+    expect(replace.textContent).toBe('Replace token');
+
+    // Replace token keeps the new one and lists the sources again
+    await type(field, 'github-token-approved');
+    const listed = sources.list.mock.calls.length;
+    await click(replace);
+    await settle();
+    expect(hostTokens.set).toHaveBeenCalledWith('github.com', { token: 'github-token-approved' });
+    expect(sources.list.mock.calls.length).toBeGreaterThan(listed);
+
+    // Remove token forgets it, and lists the sources again, which read the repo without it
+    const remove = [...repo.querySelectorAll('button')].find((button) => button.textContent === 'Remove token')!;
+    const before = sources.list.mock.calls.length;
+    await click(remove);
+    await settle();
+    expect(hostTokens.clear).toHaveBeenCalledWith('github.com');
+    expect(sources.list.mock.calls.length).toBeGreaterThan(before);
+  });
+
   it("offers no token field for a git source that doesn't wait for one", async () => {
     await render(fakeSources([WORKSPACE, REPO]), undefined, {
       hostTokens: {
@@ -1127,68 +1179,16 @@ describe("Settings' Trusted sources", () => {
     );
   });
 
-  it("lists the app's own libraries after the sources, one line each, built in, at their release's tag, with no Remove", async () => {
+  it('lists the sources alone, and no built-in source, even where the list answers some', async () => {
     await render(
-      fakeSources(
-        [WORKSPACE, RATES],
-        ['folder'],
-        [
-          { library: 'brickutils', version: '1.0.0', tag: 'library/v1.0.0' },
-          { library: 'examples', version: '1.0.0', tag: 'library/v1.0.0' },
-          { library: 'rexamples', version: '0.1.0' },
-        ]
-      )
+      fakeSources([WORKSPACE, RATES], ['folder'], [{ library: 'brickutils', version: '1.0.0', tag: 'library/v1.0.0' }])
     );
     await openSources();
 
-    const builtIn = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[data-testid="built-in-source"]'
-      ),
-    ];
-    expect(builtIn.map((r) => r.dataset.source)).toEqual([
-      'brickutils',
-      'examples',
-      'rexamples',
-    ]);
     expect(rows().map((r) => r.dataset.source)).toEqual(['workspace', 'rates']);
     expect(
-      builtIn.map(
-        (r) => r.querySelector('[data-testid="source-line"]')?.textContent
-      )
-    ).toEqual([
-      'brickutils · Built in · library/v1.0.0',
-      'examples · Built in · library/v1.0.0',
-      'rexamples · Built in',
-    ]);
-    // What each holds, once its line is clicked
-    await click(builtIn[0]!.querySelector('[data-testid="source-toggle"]'));
-    expect(
-      builtIn[0]!.querySelector<HTMLElement>('[data-testid="source-details"]')
-        ?.style.display
-    ).toBe('');
-    expect(builtIn[0]!.textContent).toContain('The core Logic Bricks.');
-    expect(builtIn[1]!.textContent).toContain(
-      'Example Logic Bricks, and the sample dagboards.'
-    );
-    expect(
-      builtIn[1]!.querySelector('[data-testid="source-version"]')?.textContent
-    ).toBe('library/v1.0.0');
-    expect(builtIn[2]!.textContent).toContain(
-      'Example Logic Bricks in R, for the R samples.'
-    );
-    expect(
-      builtIn[2]!.querySelector('[data-testid="source-version"]')
-    ).toBeNull();
-    for (const r of builtIn) {
-      expect(r.textContent).not.toContain('Built into the app and trusted.');
-      expect(
-        r
-          .querySelector('[data-testid="source-access"]')
-          ?.getAttribute('aria-label')
-      ).toBe('Read-only');
-      expect(r.querySelector('[data-testid="source-remove"]')).toBeNull();
-    }
+      document.querySelectorAll('[data-testid="built-in-source"]')
+    ).toHaveLength(0);
   });
 
   it('names the dagboards that removing a source would break, keeps their versions by default, or removes those too, saying how many break', async () => {

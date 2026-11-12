@@ -12,8 +12,8 @@
 // folders, the gallery's in samples/ beside the samples' files, out of release.json's files and
 // named as the host's own pages. With --previous, the release keeps the earlier environment
 // releases' folders beside its own, lazy and out of the budgets, and names each release's folder,
-// for webR's assets too, which are part of the same release. With the default sources, the release
-// holds nothing of them, and the wheels and libraries' files of the libraries they hold are lazy.
+// for webR's assets too, which are part of the same release. The release holds nothing of the
+// default sources, and the assets hold no library of theirs.
 // The real build is test/pyodide/release.test.ts's.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -24,11 +24,9 @@ import { brotliDecompressSync } from 'node:zlib';
 import { readBundle } from '@microquant/monoserver/bundles';
 import { SCHEMA_VERSION } from '@microquant/monoserver/store';
 import { HOST_PACKAGE } from '@microquant/pyodide-host';
-import { releasedLibraries } from '@microquant/pyodide-host/library';
 import { parseRelease } from '@microquant/release';
 import { SAMPLES } from '@microquant/samples';
-import { libraryBricks } from '@microquant/samples/bricks';
-import { bundleName, previewName, readDagboard } from '@microquant/samples/pack';
+import { bundleName, previewName } from '@microquant/samples/pack';
 import { hashFolder, listFiles, releaseId, serviceWorkerScript } from '@microquant/release/build';
 import { PACKAGES_FOLDER, packageLicenseFile, R_PACKAGE_FILES } from '@microquant/webr-host/plan';
 import { strToU8, zipSync } from 'fflate';
@@ -40,7 +38,6 @@ import {
   sourceMapsUpload, WEBR_RELEASES_FILE, type ReleaseBuildOptions,
 } from '../build/release.ts';
 import { appConfig } from '../vite.config.ts';
-import { defaultSourcesLibraries } from '../vite/default-sources.ts';
 import { webManifest } from '../vite/web-manifest.ts';
 
 const BUILD = '0.1.0+0123456789ab';
@@ -54,25 +51,13 @@ const LOCK = {
     'pyodide-host': { name: 'pyodide-host', version: '0.1.0', file_name: 'pyodide_host-0.1.0-py3-none-any.whl', depends: ['bridge-core'] },
     'bridge-core': { name: 'bridge-core', version: '0.1.0', file_name: 'bridge_core-0.1.0-py3-none-any.whl', depends: ['numpy'] },
     numpy: { name: 'numpy', version: '2.4.6', file_name: 'numpy-2.4.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl', depends: [] },
-    // The libraries' wheels and their sdists', which the build makes
-    'microquant-brickutils': { name: 'microquant-brickutils', version: '0.1.0', file_name: 'microquant_brickutils-0.1.0-py3-none-any.whl', depends: ['numpy'] },
-    'microquant-examples': { name: 'microquant-examples', version: '0.1.0', file_name: 'microquant_examples-0.1.0-py3-none-any.whl', depends: ['numpy'] },
+    // An sdist's wheel, which the build makes
     ta: { name: 'ta', version: '0.11.0', file_name: 'ta-0.11.0-py3-none-any.whl', depends: ['numpy'] },
     // The allow-list's packages, left to a brick's first import
     statsmodels: { name: 'statsmodels', version: '0.14.6', file_name: 'statsmodels-0.14.6-cp314-cp314-pyemscripten_2026_0_wasm32.whl', depends: ['scipy'] },
     scipy: { name: 'scipy', version: '1.18.0', file_name: 'scipy-1.18.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl', depends: ['numpy'] },
   },
 };
-// The libraries' files, which describe the library bricks the samples name, as the app's build
-// checks, and every library a default source holds, at the libraries' version
-const LIBRARIES: Record<string, { name: string; version: string; bricks: { path: string; info: object }[] }> = {};
-const libraryOf = (name: string) => (LIBRARIES[name] ??= { name, version: releasedLibraries()[0]!.version, bricks: [] });
-for (const brick of SAMPLES.flatMap((sample) => libraryBricks(readDagboard(sample)))) {
-  const [, name, path] = /^_root\.lib\/([^/]+)\/(.+)$/.exec(brick)!;
-  libraryOf(name!).bricks.push({ path: path!, info: {} });
-}
-defaultSourcesLibraries().forEach(libraryOf);
-const LIBRARY_FILES = ['libraries/index.json', ...Object.keys(LIBRARIES).map((name) => `libraries/${name}.json`)];
 // A wheel, with the METADATA that licenses.txt reads, and `files` in place of its own
 const wheel = (name: string, files: Record<string, Uint8Array> = {}) =>
   zipSync({ [`${name}-1.0.dist-info/METADATA`]: strToU8(`Name: ${name}\nLicense-Expression: MIT\n`), [`${name}/__init__.py`]: strToU8(body(name)), ...files });
@@ -94,10 +79,6 @@ beforeEach(() => {
   write('app/public/favicon.ico', body('icon'));
   for (const file of ['pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip']) {
     write(`assets/${file}`, body(file));
-  }
-  write('assets/libraries/index.json', JSON.stringify(Object.keys(LIBRARIES)));
-  for (const library of Object.values(LIBRARIES)) {
-    write(`assets/libraries/${library.name}.json`, JSON.stringify(library));
   }
   for (const { name, file_name } of Object.values(LOCK.packages)) {
     write(`assets/${file_name}`, wheel(name));
@@ -176,12 +157,12 @@ describe('the release build', () => {
     expect(scripts()).toContain(BUILD);
     expect(scripts()).toContain(`schema:${SCHEMA_VERSION}`);
 
-    write('assets/libraries/examples.json', 'changed');
+    write('assets/environment.json', 'changed');
     expect(await pyodidePath(assets)).not.toBe(built.pyodidePath);
   });
 
   it("writes release.json: hashed names immutable, and the app's files and what a worker starts with installed", async () => {
-    const built = await release({ defaultSources: false });
+    const built = await release();
     const listed = parseRelease(JSON.parse(read('release.json')));
     expect(listed).toEqual(built.release);
     expect(listed).toMatchObject({ build: BUILD, schema: SCHEMA_VERSION });
@@ -189,7 +170,7 @@ describe('the release build', () => {
     const p = built.pyodidePath;
     expect([...files.keys()].filter((path) => !path.startsWith('assets/')).sort()).toEqual([
       'favicon.ico', 'index.html', 'licenses.txt', 'handoff.html', 'manifest.webmanifest', 'pyodide-frame.html', 'widget-frame.html', ...SAMPLE_FILES,
-      ...[...Object.values(LOCK.packages).map((pkg) => pkg.file_name), ...LIBRARY_FILES, 'pyodide-lock.json', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip'].map((file) => `${p}${file}`),
+      ...[...Object.values(LOCK.packages).map((pkg) => pkg.file_name), 'pyodide-lock.json', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip'].map((file) => `${p}${file}`),
     ].sort());
     expect([...files.values()].filter((file) => file.immutable).map((file) => file.path)).toEqual([...files.keys()].filter((path) => path.startsWith('assets/') || path.startsWith(p)));
     expect([...files.values()].filter((file) => !file.install).map((file) => file.path)).toEqual([`${p}${LOCK.packages.scipy.file_name}`, `${p}${LOCK.packages.statsmodels.file_name}`]);
@@ -200,27 +181,9 @@ describe('the release build', () => {
     }
   });
 
-  it("with the default sources, holds nothing of them, and leaves their libraries' wheels and files lazy", async () => {
-    const built = await release({ defaultSources: true });
-    const p = built.pyodidePath;
-    const files = new Map(built.release.files.map((file) => [file.path, file]));
-    expect([...files.keys()].filter((path) => path.startsWith('default-sources/'))).toEqual([]);
-    const held = defaultSourcesLibraries();
-    expect(held).toEqual(expect.arrayContaining(['brickutils', 'examples']));
-    const archived = [
-      `${p}${LOCK.packages['microquant-brickutils'].file_name}`, `${p}${LOCK.packages['microquant-examples'].file_name}`,
-      ...held.map((name) => `${p}libraries/${name}.json`),
-    ].sort();
-    expect([...files.values()].filter((file) => !file.install).map((file) => file.path).sort()).toEqual([
-      ...archived, `${p}${LOCK.packages.scipy.file_name}`, `${p}${LOCK.packages.statsmodels.file_name}`,
-    ].sort());
-    expect([...files.values()].filter((file) => file.lazy).map((file) => file.path).sort()).toEqual([
-      ...archived, `${p}${LOCK.packages.scipy.file_name}`, `${p}${LOCK.packages.statsmodels.file_name}`,
-    ].sort());
-    // What a worker still starts with, and the libraries no default source holds
-    for (const file of [LOCK.packages.ta.file_name, LOCK.packages['bridge-core'].file_name, 'libraries/index.json', ...Object.keys(LIBRARIES).filter((name) => !held.includes(name)).map((name) => `libraries/${name}.json`)]) {
-      expect(files.get(`${p}${file}`)?.install, file).toBe(true);
-    }
+  it('holds nothing of the default sources', async () => {
+    const built = await release();
+    expect(built.release.files.map(({ path }) => path).filter((path) => path.startsWith('default-sources/') || path.includes('/libraries/'))).toEqual([]);
   });
 
   it('adds sw.js, which release.json leaves out, the web manifest and the .br files', async () => {
@@ -439,8 +402,8 @@ describe('the release build', () => {
     // The app's folder holds the rest, with a lock that names Pyodide's packages by their URLs
     const served = built.release.files.filter((file) => file.path.startsWith(p)).map((file) => file.path.slice(p.length));
     expect(served.sort()).toEqual([
-      ...['pyodide-host', 'bridge-core', 'microquant-brickutils', 'microquant-examples', 'ta'].map((name) => LOCK.packages[name as keyof typeof LOCK.packages].file_name),
-      ...LIBRARY_FILES, 'pyodide-lock.json',
+      ...['pyodide-host', 'bridge-core', 'ta'].map((name) => LOCK.packages[name as keyof typeof LOCK.packages].file_name),
+      'pyodide-lock.json',
     ].sort());
     const servedLock = JSON.parse(read(`${p}pyodide-lock.json`)) as typeof LOCK;
     expect(servedLock.packages.numpy).toEqual({ ...LOCK.packages.numpy, file_name: `${cdn}${LOCK.packages.numpy.file_name}`, sha256: sha256("release's numpy") });
@@ -498,7 +461,7 @@ describe('the release build', () => {
   });
 
   it("is not the app's own build, which has no Service Worker, manifest or release", async () => {
-    await build(mergeConfig(appConfig({ assets, webr: join(root, 'no-webr'), defaultSources: false }), { root: app, configFile: false, logLevel: 'silent', build: { outDir: out } }));
+    await build(mergeConfig(appConfig({ assets, webr: join(root, 'no-webr') }), { root: app, configFile: false, logLevel: 'silent', build: { outDir: out } }));
     expect((await listFiles(out)).filter((path) => !path.startsWith('assets/') && !path.startsWith('pyodide/'))).toEqual(['favicon.ico', 'handoff.html', 'index.html', 'licenses.txt', 'pyodide-frame.html', 'widget-frame.html', ...SAMPLE_FILES].sort());
     expect(existsSync(join(out, 'pyodide', 'pyodide-lock.json'))).toBe(true);
     expect(read('index.html')).not.toContain('manifest');

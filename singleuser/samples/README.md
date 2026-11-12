@@ -12,7 +12,7 @@ npm run test:pyodide                              # records every snapshot again
 npm run record --workspace @microquant/samples    # writes the snapshots
 ```
 
-`test:pyodide` and `record` run on Pyodide in Node, on the monoserver's harness (`@microquant/monoserver/node`), and need the Pyodide host's assets ([the host](../workers/pyodide-host/README.md#the-assets)): the root's `npm run test:pyodide` builds them first, and runs this package's last. Both run in `TZ=America/New_York`, and the bricks in UTC.
+`test:pyodide` and `record` run on Pyodide in Node, on the monoserver's harness (`@microquant/monoserver/node`), whose workspace reads the libraries from the default sources' repos, as the app's does, on a fake GitHub that serves the library's release with each Python library's description, and need the Pyodide host's assets ([the host](../workers/pyodide-host/README.md#the-assets)): the root's `npm run test:pyodide` builds them first, and runs this package's last. Both run in `TZ=America/New_York`, and the bricks in UTC.
 A sample's R bricks run on webR in Node beside Pyodide, which both fetch first (`npm run fetch --workspace @microquant/r-bridge`).
 A sample whose bricks call a web API gets the answers recorded with its snapshot, in the library's `answers/`, since Pyodide in Node can't reach the network and the API's data changes.
 `record` sends each request that has no answer, so it needs those hosts, and keeps the answers each sample was given: delete a sample's answers to record them again.
@@ -31,7 +31,7 @@ This package reads them from the release, through the Pyodide host's `build/libr
 - `src/pack.ts` (`@microquant/samples/pack`): packing, with no Python. `packSample()` writes a sample's bundle in format v1 from its dagboard and snapshot, with the monoserver's `writeBundle` and its runtime lock: the dagboard, described by its line and credit and tagged with its tags, and its snapshot. `packIndex()` writes `index.json`, the index with each sample's bundle name, and its picture's name and chart, and `packFolder()` gives the app's whole `samples/` folder, with each sample's picture, `<file>.svg`.
 - `src/files.ts` (`@microquant/samples/files`): where each sample's files are: its dagboard and answers in the library's release, and its snapshot here. Node loads it as it is, for the site's build and the app's browser tests.
 - `src/dagboards.ts` (`@microquant/samples/dagboards`): `readDagboard()`, a sample's dagboard with the app's brick ids, `_root.lib/<library>/<module.path>`, for the library's relative references, and `dagboardText()`, its file's text.
-- `src/bricks.ts` (`@microquant/samples/bricks`): `libraryBricks()`, the library bricks a dagboard names, and `missingBricks()`, those the samples name that an assets' `libraries/` doesn't describe.
+- `src/bricks.ts` (`@microquant/samples/bricks`): `libraryBricks()`, the library bricks a dagboard names, and `missingBricks()`, those the samples name that the libraries' files don't describe.
 - The pictures are drawn by `dagboardPreview()`, in `@microquant/app-shell`'s `src/preview.ts` with its tests, since the app draws each dagboard's with it too.
 - `test/samples.test.ts` (`npm test`): the index matches the files; every snapshot node is in its DAG and has results; each bundle is at most 512 KiB and reads back with its snapshot; it imports into a workspace on a fake IndexedDB with its snapshot; and each sample has a picture of at most 8 KiB, with no text, image or script.
 - `test/pyodide/snapshots.test.ts` (`npm run test:pyodide`, and `npm run record`, with `RECORD=1`, which writes each `.dgb` file again too): each sample recorded again, which must match its committed snapshot byte for byte.
@@ -45,7 +45,7 @@ A new sample needs its entry in the library's `index.json`, its `.dgb` file ther
 ## In the app
 
 The app's Vite plugin (`singleuser/client/app/vite/samples.ts`) serves `samples/index.json`, `samples/<file>.zip` and `samples/<file>.svg` under the app's base in dev, and writes them to `samples/` in the build, with the app's version as each bundle's build.
-With the app's default sources on, it packs the samples of the samples' default source instead: its index and dagboards, which `packFolder()` takes with the folder that holds them and the libraries their bricks are of, with the snapshots here, and it fails on a sample that has none.
+It packs the samples of the samples' default source: its index and dagboards, which `packFolder()` takes with the folder that holds them and the libraries their bricks are of, with the snapshots here, and it fails on a sample that has none.
 `parseSampleIndex()` checks such an index.
-A build with the Pyodide host's assets fails when a sample names a library brick that their libraries don't describe, so no release ships a sample that can't compute.
+`test:pyodide` fails when a sample names a library brick that the libraries' descriptions don't list, before its snapshot does.
 The app's gallery and home show the index's cards, with the pictures, and `/samples/<file>` imports a sample's bundle and opens it ([the app](../client/app/README.md#samples)).

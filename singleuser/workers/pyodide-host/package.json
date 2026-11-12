@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./assets": "./src/assets.ts",
     "./cdn": "./build/cdn.ts",
+    "./describe-libraries": "./build/describe-libraries.ts",
     "./environment": "./src/environment.ts",
     "./fetch-libraries": "./build/fetch-libraries.ts",
     "./frame": "./src/frame.ts",
@@ -16,8 +17,7 @@
     "./plan": "./build/plan.ts",
     "./relay": "./src/relay.ts",
     "./worker": "./src/worker.ts",
-    "./packages.json": "./src/packages.json",
-    "./library-releases.json": "./src/library-releases.json"
+    "./packages.json": "./src/packages.json"
   },
   "scripts": {
     "build:assets": "node --experimental-strip-types --disable-warning=ExperimentalWarning build/assets.ts",

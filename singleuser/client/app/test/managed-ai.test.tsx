@@ -13,25 +13,24 @@
 //   choice the managed AI's call names, and keeps each source's model and the saved key
 //   when the credits are saved after another provider was only looked at, and shows the source in
 //   use rather than the one chosen once the chosen one can't answer, as after signing out.
+// managed-ai.slow.test.tsx has the long journey of a pack bought through Checkout, on the same
+// fixtures (managed-ai-fixtures.ts).
 import { CREDITS_EXHAUSTED } from '@microquant/contracts/managed-ai';
-import { FAKE_RATE_CARD, FakeManagedAi } from '@microquant/contracts/managed-ai-testing';
-import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
-import settingsAndLayouts from '@microquant/model/dashboards/utils/converters/dashboard-converter/mocks/lossless/settings-and-layouts.json';
+import { FAKE_RATE_CARD } from '@microquant/contracts/managed-ai-testing';
 import { formatCredits, planModels } from '@microquant/ui-core/core/ai-assistant/credits/credits.ts';
-import { useAssistantCreditsStore } from '@microquant/ui-core/core/ai-assistant/credits/useAssistantCredits.ts';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { click, closeApp, eventually, find, giveAccount, openApp, openSettingsFromSidebar, typeInto, type OpenApp } from './app.tsx';
+import { describe, expect, it, vi } from 'vitest';
+import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto } from './app.tsx';
 // The dagboard's page loads with the file's imports, rather than in the first test that opens a
 // dagboard, whose time would then hold the page's load too
 import '@microquant/app-shell/routes/DagboardRoute.tsx';
-import type { AccountAuth } from '../src/account/types.ts';
+import { SIGNED_IN_KEY } from '../src/account/config.ts';
+import { fake } from './managed-ai-account.ts';
+import { answerPlan, ask, billing, KEY, openAssistant, panelInput, panelShows, service, signedIn, TOKEN, vendorKeys } from './managed-ai-fixtures.ts';
 
-const ACCOUNT = vi.hoisted(() => ({ apiKey: 'AIzaSyA-fake-key-0123456789', projectId: 'dagboard-test', service: 'https://api.dagboard.ai' }));
-const TOKEN = 'token-for-ada@example.com';
-const KEY = 'sk-ant-api03-managed-app-test-key';
-
-vi.mock('../src/account/config.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), ACCOUNT }));
+// A build that offers sign-in, with the fake of Firebase Auth
+vi.mock('../src/account/config.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), ACCOUNT: (await import('./managed-ai-account.ts')).ACCOUNT }));
+vi.mock('../src/account/firebase.ts', async () => ({ accountAuth: (await import('./managed-ai-account.ts')).accountAuth }));
 // A build with the paid side, whose rate card, plans' titles and billing calls are the tests' own
 vi.mock('../src/paid.ts', async () => {
   const { FAKE_PLAN_TITLES, FAKE_RATE_CARD } = await import('@microquant/contracts/managed-ai-testing');
@@ -41,120 +40,9 @@ vi.mock('../src/paid.ts', async () => {
 // A build that offers subscribing, so the offer at zero has the packs and a bigger plan
 vi.mock('../src/account/subscribe.ts', async (importOriginal) => {
   const { LEGAL } = await import('../src/legal.ts');
+  const { ACCOUNT } = await import('./managed-ai-account.ts');
   return { ...(await importOriginal<object>()), BILLING: { config: ACCOUNT, documents: LEGAL.filter(({ path }) => path === 'terms') } };
 });
-
-/** Who is signed in, and how many times the lazy sign-in module started. */
-const fake = vi.hoisted(() => ({ current: undefined as string | undefined, started: 0 }));
-
-vi.mock('../src/account/firebase.ts', () => {
-  const auth: AccountAuth = {
-    current: async () => (fake.current === undefined ? null : { email: fake.current, verified: true, idToken: async () => `token-for-${fake.current}` }),
-    signInWithEmail: async () => expect.unreachable('no sign-in here'),
-    createAccount: async () => expect.unreachable('no sign-in here'),
-    sendVerification: async () => undefined,
-    sendPasswordReset: async () => undefined,
-    deleteAccount: async () => undefined,
-    signOut: async () => {
-      fake.current = undefined;
-    },
-  };
-  return { accountAuth: () => ((fake.started += 1), auth) };
-});
-
-const { SIGNED_IN_KEY } = await import('../src/account/config.ts');
-const { subscriberAccess } = await import('../src/account/access.ts');
-const { CHECKOUT_KEY, stripeNavigation } = await import('../src/account/subscribe.ts');
-
-const PACK = { price: 'price_pack_500', credits: 500, amount: 700, currency: 'eur', taxInclusive: true, expiryMonths: 12 };
-const CHECKOUT_PAGE = 'https://checkout.stripe.com/c/pay/cs_pack_1';
-const MICRO = 1_000_000;
-
-let service: FakeManagedAi;
-/** The keys the vendor's API was called with. */
-let vendorKeys: string[];
-/** The requests to the account service's billing routes, by method, path and body. */
-let billing: { method: string; path: string; body?: unknown }[];
-let assign: ReturnType<typeof vi.spyOn>;
-/** The plan the billing routes answer: Pro, bought through Stripe, unless the test changes it. */
-let billingPlan: object;
-
-/** The account service's billing routes, for the subscriber's plan, with one credit pack on sale. */
-function billingRoute(path: string, init?: RequestInit): Response {
-  billing.push({ method: init?.method ?? 'GET', path, ...(typeof init?.body === 'string' && { body: JSON.parse(init.body) as unknown }) });
-  switch (path) {
-    case '/v1/billing/plan':
-      return Response.json(billingPlan);
-    case '/v1/billing/prices':
-      return Response.json({ prices: [], packs: [PACK] });
-    case '/v1/billing/checkout':
-      return Response.json({ url: CHECKOUT_PAGE });
-  }
-  return Response.json({ error: 'Not found' }, { status: 404 });
-}
-
-/** What Stripe's webhook does once the pack is paid: the account service adds its credits to the banked balance. */
-function packPaid() {
-  const added = PACK.credits * MICRO;
-  service.credits = {
-    ...service.credits,
-    topUpMicrocredits: service.credits.topUpMicrocredits + added,
-    balanceMicrocredits: service.credits.balanceMicrocredits + added,
-    available: true,
-  };
-}
-
-beforeEach(() => {
-  giveAccount(subscriberAccess());
-  fake.current = undefined;
-  fake.started = 0;
-  service = new FakeManagedAi({ origin: ACCOUNT.service, token: TOKEN });
-  vendorKeys = [];
-  billing = [];
-  billingPlan = { plan: 'pro', source: 'STRIPE', state: 'ACTIVE', periodEnd: '2026-11-23T00:00:00Z' };
-  assign = vi.spyOn(stripeNavigation, 'assign').mockImplementation(() => undefined);
-  const real = globalThis.fetch;
-  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
-    const url = input instanceof Request ? input.url : String(input);
-    if (url.startsWith(`${ACCOUNT.service}/v1/billing/`)) return billingRoute(new URL(url).pathname, init);
-    if (url.startsWith(ACCOUNT.service)) return service.fetch(input, init);
-    if (url.startsWith('https://api.anthropic.com/')) {
-      vendorKeys.push(String(new Headers(init?.headers).get('x-api-key')));
-      return Response.json({ id: 'msg_1', type: 'message', role: 'assistant', content: [{ type: 'text', text: 'With your key.' }], stop_reason: 'end_turn' });
-    }
-    if (url.startsWith('http')) throw new Error(`no request to ${url} in this test`);
-    return real(input, init);
-  });
-});
-
-afterEach(() => {
-  closeApp();
-  useAssistantCreditsStore.setState({ model: undefined, costs: {}, ranOutIn: undefined });
-  localStorage.clear();
-  sessionStorage.clear();
-  vi.restoreAllMocks();
-});
-
-/** A subscriber signed in in this browser, as the sign-in leaves them. */
-function signedIn() {
-  fake.current = 'ada@example.com';
-  localStorage.setItem(SIGNED_IN_KEY, '1');
-}
-
-/** Opens the assistant's panel beside a dagboard, from its toolbar. */
-async function openAssistant(): Promise<OpenApp> {
-  const app = await openApp('/');
-  await app.backend.dagboardRepository.put(
-    { org: '_root', bucket: '_private', id: 'prices' }, settingsAndLayouts as unknown as DagboardJson, { singleValue: { description: 'Prices' } },
-  );
-  await openApp('/dagboards/prices');
-  await click(await find('[aria-label="Open AI assistant"]'));
-  return app;
-}
-
-const panelInput = () => find<HTMLInputElement>('input[aria-label="Ask the assistant"]');
-/** Waits until the panel shows `text`. */
-const panelShows = (text: string) => eventually(() => expect(document.querySelector('aside')?.textContent).toContain(text));
 
 /** Settings → AI's part with the sources and the model. */
 const PART = '#settings-part-dagboard-to-ai';
@@ -202,14 +90,6 @@ async function pickModel(title: string) {
 async function save() {
   await click(await find(`${PART} button`, 'Save'));
   await find(`${PART} [role="status"]`, 'Saved.');
-}
-
-async function ask(question: string) {
-  const input = await panelInput();
-  await typeInto(input, question);
-  await act(async () => {
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  });
 }
 
 describe("a subscriber's managed AI", () => {
@@ -277,40 +157,10 @@ describe("a subscriber's managed AI", () => {
     expect(billing.filter(({ path }) => path === '/v1/billing/checkout')).toEqual([]);
   });
 
-  it('buys a pack from the panel, and back from Checkout, the banked credits rise and questions are taken again', async () => {
-    signedIn();
-    service.credits = { ...service.credits, usedMicrocredits: 1000 * MICRO, topUpMicrocredits: 0, balanceMicrocredits: 0, available: false };
-    service.answer([{ type: 'text', text: 'On your new credits.' }]);
-    await openAssistant();
-    await find('[data-testid="assistant-credits"]');
-    await ask('Explain this dagboard');
-    await click(await find('[data-testid="assistant-credits-ran-out"] button', 'Buy 500 credits, €7.00 incl. VAT'));
-    await eventually(() => expect(assign).toHaveBeenCalledWith(CHECKOUT_PAGE));
-    expect(billing.find(({ path }) => path === '/v1/billing/checkout')).toEqual({ method: 'POST', path: '/v1/billing/checkout', body: { price: PACK.price, currency: 'eur' } });
-    expect(JSON.parse(sessionStorage.getItem(CHECKOUT_KEY)!)).toEqual({ kind: 'pack', banked: 0 });
-
-    // Stripe comes back to Pro & Enterprise; the webhook lands while the page waits
-    closeApp();
-    useAssistantCreditsStore.setState({ ranOutIn: undefined });
-    await openApp('/pro?checkout=done');
-    const tier = await find('[data-tier="individual"]');
-    await find('[data-testid="billing-packs-waiting"]', 'Adding your credits…');
-    packPaid();
-    await eventually(() => expect(tier.querySelector('[data-testid="billing-wallet-pack"]')?.textContent).toBe('Packs: 500 left'));
-    expect(sessionStorage.getItem(CHECKOUT_KEY)).toBeNull();
-
-    // The assistant reads them again, in its panel, open as it was
-    await openApp('/dagboards/prices');
-    await eventually(async () => expect((await find('[data-testid="assistant-credits"]')).textContent).toBe('500 credits left'));
-    expect((await find('[data-testid="assistant-credits-detail"]')).textContent).toBe('0 monthly · 500 banked');
-    await ask('Explain this dagboard');
-    await panelShows('On your new credits.');
-  });
-
   it('offers no pack once the credits run out without a plan in use, as with a suspended one', async () => {
     signedIn();
     // Its payment failed, so the plan is suspended, while the credits are still the plan's
-    billingPlan = { plan: 'pro', source: 'STRIPE', state: 'SUSPENDED', periodEnd: '2026-11-23T00:00:00Z' };
+    answerPlan({ plan: 'pro', source: 'STRIPE', state: 'SUSPENDED', periodEnd: '2026-11-23T00:00:00Z' });
     service.credits = { ...service.credits, balanceMicrocredits: 1, available: true };
     service.answer(() => Response.json({ error: 'Your AI credits have run out', reason: CREDITS_EXHAUSTED, credits: service.credits }, { status: 402 }));
     await openAssistant();

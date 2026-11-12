@@ -27,9 +27,14 @@ export function tokenText(ask: SourceTokenAsk): string {
         '{host} refused your token: it may be wrong or expired. Paste a new one, then choose Replace token.',
         { host }
       )
-    : ask.to === 'push'
-      ? t('Give your {host} token to push the saves made here.', { host })
-      : t('Give your {host} token to read this private repo.', { host });
+    : ask.unseen
+      ? t(
+          "Your {host} token may not see this repo yet: a token for an organization may wait on the organization's approval, or the token may have no access to this repo. Paste a new one, then choose Replace token, or choose Remove token.",
+          { host }
+        )
+      : ask.to === 'push'
+        ? t('Give your {host} token to push the saves made here.', { host })
+        : t('Give your {host} token to read this private repo.', { host });
 }
 
 /**

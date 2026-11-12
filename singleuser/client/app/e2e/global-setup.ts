@@ -8,7 +8,8 @@
 // packages' provenance against a fake Sigstore's trusted root, which E2E_SIGSTORE names with
 // its keys, in a folder of its own, so the release never serves them. The host's previous release,
 // which the build takes the earlier environment releases from, holds a fake one, the app's assets
-// under EARLIER_RELEASE's name.
+// under EARLIER_RELEASE's name. The default sources' repos, which the tests' fake GitHub serves
+// (browser/default-repos.ts), are read here first, so their libraries are described once.
 import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +17,9 @@ import { join } from 'node:path';
 import { fakeSigstore } from '@microquant/contracts/provenance-testing';
 import { ENVIRONMENT_FILE } from '@microquant/pyodide-host/environment';
 import { ENVIRONMENT_FILE as R_ENVIRONMENT_FILE } from '@microquant/webr-host/environment';
-import { LIBRARIES, MANIFEST } from '@microquant/webr-host/plan';
+import { ENVIRONMENT_RELEASE } from '@microquant/pyodide-host/plan';
+import { MANIFEST } from '@microquant/webr-host/plan';
+import { readDefaultRepos } from '../browser/default-repos.ts';
 import { PYODIDE_ASSETS } from '../vite/pyodide-assets.ts';
 import { WEBR_ASSETS } from '../vite/webr-assets.ts';
 import { APP, EARLIER_FOLDER, EARLIER_RELEASE, FRAMES_PAGE, RELEASE, SIGSTORE, siteUrl } from './fixtures.ts';
@@ -29,13 +32,17 @@ export default async function globalSetup(): Promise<(() => void) | undefined> {
     throw new Error(`No Pyodide assets in ${PYODIDE_ASSETS}: run npm run build:assets --workspace @microquant/pyodide-host first`);
   }
   // From webR's release on GitHub, which ci-slow.yml doesn't build first, and again where they
-  // predate R's libraries or the managed R environment
-  if ([MANIFEST, LIBRARIES, R_ENVIRONMENT_FILE].some((file) => !existsSync(join(WEBR_ASSETS, file)))) {
+  // predate the managed R environment, or are another environment release's than the Pyodide host's
+  const webrRelease = () => (JSON.parse(readFileSync(join(WEBR_ASSETS, MANIFEST), 'utf8')) as { release?: string }).release;
+  if ([MANIFEST, R_ENVIRONMENT_FILE].some((file) => !existsSync(join(WEBR_ASSETS, file))) || webrRelease() !== ENVIRONMENT_RELEASE) {
     const webr = spawnSync('npm', ['run', 'build:assets', '--workspace', '@microquant/webr-host'], { cwd: APP, stdio: 'inherit' });
     if (webr.status !== 0) {
       throw new Error(`The webR host's build:assets failed with ${webr.status ?? webr.signal}`);
     }
   }
+  // The default sources' repos, which every test's fake GitHub serves, with their libraries
+  // described once here rather than in each test's process
+  readDefaultRepos();
   const out = mkdtempSync(join(tmpdir(), 'app-e2e-'));
   const sigstore = mkdtempSync(join(tmpdir(), 'app-e2e-sigstore-'));
   const remove = () => [out, sigstore].forEach((folder) => rmSync(folder, { recursive: true, force: true }));

@@ -163,7 +163,7 @@ export class SourceSet {
    * such as its folder's working copy, and leaves its files as they are. The workspace keeps the
    * commits of it that dagboards pin, unless `removePinned`, which drops them, but for the user's
    * own, so those dagboards' bricks are missing. NOT_FOUND for none, and FAILED_PRECONDITION
-   * for the browser workspace and, with BUILT_IN_SOURCE, a built-in one.
+   * for the browser workspace.
    */
   remove(namespace: string, options: { removePinned?: boolean } = {}): Promise<void> {
     return this.added.remove(namespace, options);

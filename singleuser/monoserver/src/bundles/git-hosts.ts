@@ -50,10 +50,19 @@ export function readTree(
  * Whether the host has a public repo `repo`, asked with no token: false for one that isn't there or
  * is private. Rejects as readTree() does for anything else.
  */
-export async function isPublicRepo(
-  repo: HostedRepo, { fetch = (url, init) => globalThis.fetch(url, init), roots = HOST_ROOTS }: GitHostsOptions = {},
+export function isPublicRepo(repo: HostedRepo, options: GitHostsOptions = {}): Promise<boolean> {
+  return seesRepo(repo, options);
+}
+
+/**
+ * Whether the host shows the repo `repo` to `token`, the user's token for it, or with no token, to
+ * anyone: false for one that isn't there, or that the token can't see. Rejects as readTree() does
+ * for anything else.
+ */
+export async function seesRepo(
+  repo: HostedRepo, { fetch = (url, init) => globalThis.fetch(url, init), roots = HOST_ROOTS }: GitHostsOptions = {}, token?: string,
 ): Promise<boolean> {
-  const host = new Host(repo, fetch);
+  const host = new Host(repo, fetch, token);
   const api = repo.host === 'github.com' ? githubRepoApi(host, roots) : gitlabProjectApi(host, roots);
   try {
     await host.json(api, host.missingRepo);

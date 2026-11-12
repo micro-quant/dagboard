@@ -36,18 +36,15 @@
 // workspace runs that release, and the budgets leave them out. The webR host's assets are part of
 // the same release, which their webr.json names: the build keeps each release's webr/<h>/
 // too, which webr/releases.json names, and refuses webR assets of another release than the Pyodide
-// host's. With the default sources, which are on unless APP_DEFAULT_SOURCES=off, the libraries
-// they hold run from the commits a workspace reads of their repos, so their wheels and their files
-// in the assets' libraries/ are lazy, out of the install set and the background
-// (fromDefaultSources): the monoserver reads a
-// library's file only to describe its bricks at the release the app names. The release holds
-// nothing else of them. The app's samples/ and the site's gallery then hold the samples' default
-// source's samples.
+// host's. The app's libraries are its default sources, which run from the commits a workspace
+// reads of their repos, so the release holds nothing of them: the runtimes' assets hold no library.
+// The app's samples/ and the site's gallery hold the samples' default source's samples, from the
+// build's picture of them (vite/default-sources.ts).
 //
 // Its parts are in release/ beside it: app.ts, the app's folder, the default build name and the
 // commands the build runs; folders.ts, the runtimes' folders pyodide/<h>/ and webr/<h>/ and the
 // earlier environment releases' folders a release keeps; files.ts, which runtime files a window
-// installs, fetches lazily or takes from the default sources; sizes.ts, the sizes and
+// installs or fetches lazily; sizes.ts, the sizes and
 // budgets; and report.ts, what the build prints and the source maps' upload. buildRelease(), here,
 // puts them together, and every name they export is exported here too.
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -66,7 +63,7 @@ import { siteConfig } from '../../../site/vite.config.ts';
 import { isSitePath } from '../../../site/vite/pages.ts';
 import { appConfig } from '../vite.config.ts';
 import { failOnHits, nameCount, scanFolder, scanTerms, variableCount } from '../vite/artifact-scan.ts';
-import { defaultSamples, defaultSourcesLibraries, defaultSourcesOn, fetchDefaultSources } from '../vite/default-sources.ts';
+import { defaultSamples, fetchDefaultSources } from '../vite/default-sources.ts';
 import { PYODIDE_ASSETS, PYODIDE_PATH } from '../vite/pyodide-assets.ts';
 import { WEBR_ASSETS } from '../vite/webr-assets.ts';
 import { MANIFEST as WEBR_MANIFEST } from '@microquant/webr-host/plan';
@@ -76,12 +73,12 @@ import { accountSettings, type AccountSettings } from '../vite/account.ts';
 import { sourceMapsDir } from '../vite/source-maps.ts';
 import { APP, defaultBuild, run } from './release/app.ts';
 import { earlierReleases, earlierWebRReleases, environmentReleaseOf, pyodidePath, RELEASES_FILE, webrPath, webrReleaseOf, WEBR_RELEASES_FILE } from './release/folders.ts';
-import { fromDefaultSources, isWebR, pyodideInstall, pyodideLazy } from './release/files.ts';
+import { isWebR, pyodideInstall, pyodideLazy } from './release/files.ts';
 import { report } from './release/report.ts';
 
 export { APP, defaultBuild } from './release/app.ts';
 export { earlierReleases, earlierWebRReleases, pyodidePath, RELEASES_FILE, webrPath, WEBR_RELEASES_FILE } from './release/folders.ts';
-export { fromDefaultSources, isWebR, lockFiles, PYODIDE_START, pyodideInstall, pyodideLazy, WEBR_WORKER_SCRIPT } from './release/files.ts';
+export { isWebR, lockFiles, PYODIDE_START, pyodideInstall, pyodideLazy, WEBR_WORKER_SCRIPT } from './release/files.ts';
 export { BUDGETS, budgetSizes, FIRST_LOAD_JAVASCRIPT, firstLoadJavaScript, initialFiles, sizes, WORKER_SCRIPT } from './release/sizes.ts';
 export { SENTRY_CLI, sourceMapsUpload } from './release/report.ts';
 
@@ -127,8 +124,6 @@ export interface ReleaseBuildOptions {
   previous?: string;
   /** Says that a release's name was built again, in another folder. Default: console.warn. */
   warn?: (message: string) => void;
-  /** Whether a new workspace starts with the default sources default-sources.json lists. Default: APP_DEFAULT_SOURCES's, or yes. */
-  defaultSources?: boolean;
 }
 
 /** The site's pages in the release at `out`, by their folders, which the host serves itself. */
@@ -175,7 +170,7 @@ const pinnedFiles = (cdn: PyodideCdn, files: readonly ExternalFile[]): PinnedFil
 /** Builds the release into `out`. */
 export async function buildRelease({
   assets, webr = WEBR_ASSETS, out, build, quality = 11, root = APP, vite = {}, reports = reportSettings(), account = accountSettings(), trustedRoot, pyodide = pyodideCdn(), pinsFrom = {},
-  site = true, previous, warn = console.warn, defaultSources = defaultSourcesOn(),
+  site = true, previous, warn = console.warn,
 }: ReleaseBuildOptions): Promise<ReleaseBuild> {
   if (!existsSync(join(assets, 'pyodide-lock.json'))) {
     throw new Error(`${assets} has no Pyodide assets: build them with npm run build:assets --workspace @microquant/pyodide-host`);
@@ -190,12 +185,8 @@ export async function buildRelease({
     // The releases default-sources.json pins, whose archives the samples' picture may come from:
     // nothing is fetched for an entry that names no archive
     await fetchDefaultSources();
-    // The files of the libraries the default sources hold, which their repos stand in for
-    const archived = fromDefaultSources(served, defaultSources ? defaultSourcesLibraries() : []);
-    const pyodideInstallFile = pyodideInstall(served);
-    const install = (file: string) => pyodideInstallFile(file) && !archived(file);
-    const pyodideLazyFile = pyodideLazy(served);
-    const lazy = (file: string) => pyodideLazyFile(file) || archived(file);
+    const install = pyodideInstall(served);
+    const lazy = pyodideLazy(served);
     const rPath = existsSync(join(webr, WEBR_MANIFEST)) ? await webrPath(webr) : undefined;
     // Each environment release's folder, the earlier ones the host keeps and this build's
     const environmentRelease = environmentReleaseOf(served);
@@ -220,12 +211,11 @@ export async function buildRelease({
       reports,
       ...(account && { account }),
       ...(trustedRoot && { trustedRoot }),
-      defaultSources,
     });
     await viteBuild(mergeConfig(mergeConfig(app, config), vite));
     if (site) {
-      // Its gallery shows the samples the app's pages show: with the default sources, the samples' default source's
-      await viteBuild({ ...siteConfig({ outDir: out, ...(defaultSources && { samples: defaultSamples().samples }) }), configFile: false, logLevel: 'warn' });
+      // Its gallery shows the samples the app's pages show, the samples' default source's
+      await viteBuild({ ...siteConfig({ outDir: out, samples: defaultSamples().samples }), configFile: false, logLevel: 'warn' });
     }
     writeFileSync(join(out, SERVICE_WORKER_FILE), serviceWorkerScript());
     // The earlier releases' folders as they were, but their .br files, which the release writes again

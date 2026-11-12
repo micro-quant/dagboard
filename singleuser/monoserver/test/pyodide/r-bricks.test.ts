@@ -5,7 +5,7 @@
 // runs. Then an R library of a default source, as the app runs it with default sources: its
 // folder in the source's repo, on a fake GitHub, whose bricks the app describes from their roxygen
 // tags, list by `<library>/<module.path>` and run in the webR host from the repo's copy of the
-// library, which Start gives in place of the one the host loads itself.
+// library, which Start gives: the webR host's assets hold none.
 
 import 'fake-indexeddb/auto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -142,7 +142,7 @@ describe("an R default source's bricks", () => {
       functionId: 'rexamples/datasets.table', inputs: { items: [{ name: 'name', value: v.str('sleep') }] },
     }) as { outputs?: { items?: { value?: { dataframe?: unknown } }[] } };
     expect(computed.outputs?.items?.[0]?.value?.dataframe).toBeDefined();
-    // The worker attached the repo's copy, whose brick and package code the tree's copy doesn't have
+    // The worker attached the repo's copy, whose brick and package code no other copy has
     const request = create(ComputeWorkerRequestSchema, { request: { functionId: 'rexamples.archive.marker' } });
     const response = toJson(FunctionResponseSchema, await defaults.rPool.compute(request, new AbortController().signal));
     expect(response).toMatchObject({ outputs: { items: [{ value: { scalar: { string: 'from the archive' } } }] } });

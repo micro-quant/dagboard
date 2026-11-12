@@ -6,7 +6,7 @@
 // editing, the dagboard's name is a field; at 390 px both bars are icons only and keep Share, the
 // toolbar has no Edit, since a phone only views a dagboard, and its ⋯ has Full screen. Each bar's look is attached.
 import type { Locator, Page, TestInfo } from '@playwright/test';
-import { expect, libraryBrickSave, openSample, test } from './fixtures.ts';
+import { expect, openSample, test } from './fixtures.ts';
 
 const PRICES = 'prices-and-indicators';
 const PRICES_NAME = 'Prices and indicators';
@@ -64,7 +64,7 @@ test("the dagboard's toolbar and a brick's bar at 1440 px: Edit and Graph with t
   await page.goto(BRICK);
   const bar = page.getByTestId('brick-bar');
   await expect(bar).toContainText('Your bricks/txt.uppercase');
-  await iconsInOrder(page, bar, ['Run', ...libraryBrickSave(), 'Share', 'More', 'Open AI assistant']);
+  await iconsInOrder(page, bar, ['Run', 'Share', 'More', 'Open AI assistant']);
   await bar.getByRole('button', { name: 'Run', exact: true }).hover();
   await expect(page.getByRole('tooltip', { name: 'Run', exact: true })).toBeVisible();
   await attach(page, testInfo, 'brick-1440');
@@ -89,7 +89,7 @@ test("on a 390 px phone, both bars are icons only and keep Share, inside the scr
   await page.goto(BRICK);
   const bar = page.getByTestId('brick-bar');
   await expect(bar).toContainText('Your bricks/txt.uppercase');
-  await iconsInOrder(page, bar, ['Run', ...libraryBrickSave(), 'Share', 'More']);
+  await iconsInOrder(page, bar, ['Run', 'Share', 'More']);
   const more2 = (await bar.getByRole('button', { name: 'More', exact: true }).boundingBox())!;
   expect(more2.x + more2.width).toBeLessThanOrEqual(PHONE.width);
   await attach(page, testInfo, 'brick-390');

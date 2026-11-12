@@ -37,13 +37,13 @@ describe('plan', () => {
     ]);
   });
 
-  it('builds the assets again when the libraries changed since they were built', () => {
+  it("builds the assets again when the host's code changed since they were built", () => {
     const stale = { ...READY, assetsStale: true };
     expect(lines('dev', {}, stale)).toEqual([FETCH, ASSETS, 'npm run dev --workspace @microquant/app']);
-    expect(plan('dev', {}, stale)[1]).toMatchObject({ label: "The libraries changed: building the Pyodide host's assets again" });
+    expect(plan('dev', {}, stale)[1]).toMatchObject({ label: "The Pyodide host's code changed: building its assets again" });
     expect(lines('release', {}, stale).slice(0, 2)).toEqual([FETCH, ASSETS]);
     expect(lines('dev', { noPython: true }, stale)).toEqual(['npm run dev --workspace @microquant/app']);
-    expect(() => plan('dev', {}, { ...stale, python: '3.12' })).toThrow(/^The libraries changed since the Pyodide host's assets were built, and they build with CPython 3\.14/);
+    expect(() => plan('dev', {}, { ...stale, python: '3.12' })).toThrow(/^The Pyodide host's code changed since its assets were built, and they build with CPython 3\.14/);
   });
 
   it('runs without the assets with --no-python', () => {

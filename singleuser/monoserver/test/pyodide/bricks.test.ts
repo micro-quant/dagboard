@@ -2,7 +2,8 @@
 // library brick and a temporary one, a looping brick that its node's timeout interrupts, after
 // which the same worker runs the next brick, the workspace's data files the bricks name,
 // code that isn't saved, and call_function through the assistant's scripted engine. One Pyodide host runs every brick,
-// in order. It also scans code from outside the workspace, against the lock of the host's assets.
+// in order. It also scans code from outside the workspace, against the lock of the host's assets
+// and the app's libraries.
 
 import { IDBFactory } from 'fake-indexeddb';
 import { SCAN_FILES, type CodeScan } from '@microquant/contracts/code-review';
@@ -121,7 +122,7 @@ describe('bricks on Pyodide', () => {
     expect(JSON.parse(result.output)).toMatchObject({ functionId: 'microquant/examples/math.square', outputs: { items: [{ value: { scalar: { float: 144 } } }] } });
   });
 
-  it("scans code from outside against the assets' lock, which lists the libraries, and the files' own modules", async () => {
+  it("scans code from outside against the assets' lock, the app's libraries, which the default sources hold, and the files' own modules", async () => {
     const code = 'import pandas as pd\nimport yfinance\nfrom examples import math\nfrom brickutils import casts\nfrom prices import clean\n\n\ndef handle(x: float) -> float:\n    return x\n';
     const scan = (await monoserver.client.unary(SCAN_FILES, {
       files: [{ path: 'prices/load.py', text: code }, { path: 'prices/clean.py', text: 'def handle(x):\n    return x\n' }],

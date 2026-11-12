@@ -1,11 +1,9 @@
-// The app's default sources, behind APP_DEFAULT_SOURCES, which a build reads as it reads
-// APP_DRIVES: unset or `on`, a new workspace starts with the sources default-sources.json lists,
-// each a git repo at the release tag it names (@microquant/contracts/sources, default-sources.ts);
-// `off`, the app has none, and its libraries are its built-in sources. The browser reads them from
+// The app's default sources: a new workspace starts with the sources default-sources.json lists,
+// each a git repo at the release tag it names (@microquant/contracts/sources, default-sources.ts),
+// and they hold the app's libraries, which its runtimes' assets don't. The browser reads them from
 // their hosts as it reads any git source, and keeps them in the workspace, so the build fetches
-// nothing for them: the monoserver's worker gets the list, __DEFAULT_SOURCES__, and
-// describes their Python libraries' bricks from the Pyodide host's assets' files of them, which the
-// assets' build writes from the libraries at that release.
+// nothing for them: the monoserver's worker gets the list, __DEFAULT_SOURCES__, and describes their
+// Python libraries' bricks from the files of them that each repo keeps at its release tags.
 //
 // The app's pages take the samples from the samples' default source: the welcome's row, the
 // home's chips, the site's gallery and /samples/<file> (vite/samples.ts, defaultSamples). They
@@ -43,15 +41,6 @@ export interface SamplesPicture {
   from: 'tree' | 'release';
 }
 
-/** Whether `env`'s APP_DEFAULT_SOURCES leaves the default sources on: unset, empty or `on` is yes, and `off` no. It throws on any other value. */
-export function defaultSourcesOn(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  const value = env.APP_DEFAULT_SOURCES?.trim() || 'on';
-  if (value !== 'on' && value !== 'off') {
-    throw new Error(`APP_DEFAULT_SOURCES must be on, off or unset: ${value}`);
-  }
-  return value === 'on';
-}
-
 /** default-sources.json, checked. */
 export const readDefaultSources = (file = DEFAULT_SOURCES_FILE): DefaultSourcesFile => parseDefaultSources(JSON.parse(readFileSync(file, 'utf8')));
 
@@ -59,13 +48,13 @@ export const readDefaultSources = (file = DEFAULT_SOURCES_FILE): DefaultSourcesF
 export const defaultSourcePins = (file = DEFAULT_SOURCES_FILE): DefaultSourcePin[] =>
   readDefaultSources(file).sources.map(({ name, title, repo, ref, libraries }) => ({ name, title, repo, ref, libraries: [...libraries] }));
 
-/** The libraries the default sources of `file` hold, by name, sorted, whose bricks the app takes from them and not from the Pyodide host's assets. */
+/** The libraries the default sources of `file` hold, by name, sorted: the app's libraries. */
 export const defaultSourcesLibraries = (file = DEFAULT_SOURCES_FILE): string[] => librariesOf(readDefaultSources(file).sources);
 
 // The fetch and its cache are the Pyodide host's, whose builds fetch the pinned releases too
 export { DEFAULT_SOURCES_CACHE, fetchDefaultSources, SOURCE_ARCHIVE } from '@microquant/pyodide-host/library';
 
-/** The samples of the samples' default source, which the app's pages show with the default sources on. */
+/** The samples of the samples' default source, which the app's pages show. */
 export interface DefaultSamples {
   /** The source's name. */
   name: string;

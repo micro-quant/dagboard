@@ -4,14 +4,14 @@ library declares in its pyproject.toml's [tool.bricks] packages, with what they 
 
 The environment comes in the host's wheel (ENVIRONMENT_FILE), and the worker gives the lock it
 started from with use_lock(). A library brick is checked against its library's declaration, which
-the environment lists for the release's libraries, and a git library's that Start's packages
-bring in its pyproject.toml (use_start_library). A temporary brick's code, the workspace's own,
-may import any allow-listed package.
+Start's packages bring in its pyproject.toml (use_start_library): the assets hold no library, so
+the environment's own list of libraries' declarations is empty. A temporary brick's code, the
+workspace's own, may import any allow-listed package.
 
 The worker loads no package of the lock for a module that Start's packages hold
 (use_start_packages), such as a default library whose package the app gives from its source's
-archive: the module imports from those files, and the lock's wheel of the same library stays
-unloaded.
+repo: the module imports from those files, and a lock that holds a wheel of the same library, as
+an earlier release's did, leaves it unloaded.
 
 The rules in use are this module's `environment`, None until both the environment and the lock
 are given, when nothing bounds what a brick imports."""

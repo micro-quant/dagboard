@@ -10,9 +10,9 @@ import { compareEnvironmentReleases, PYENV_FILE, PYPROJECT } from '@microquant/c
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { RuntimeDescriptor } from '@microquant/contracts/shared/runtime';
 import type { EnvironmentDifference } from '@microquant/contracts/sources';
-import { undeclarable, type PythonEnvironment } from '@microquant/pyodide-host/environment';
+import { FORMER_LIBRARY_PACKAGES, undeclarable, type PythonEnvironment } from '@microquant/pyodide-host/environment';
 import { meetsRVersion, rVersionText } from '@microquant/r-bridge/description';
-import { undeclarable as rUndeclarable, type REnvironment } from '@microquant/webr-host/environment';
+import { FORMER_R_LIBRARIES, undeclarable as rUndeclarable, type REnvironment } from '@microquant/webr-host/environment';
 import { refuseRDeclarations } from '../environment.ts';
 import type { LocatedSource } from './driver.ts';
 import type { LockedEnvironment } from './workspace-files.ts';
@@ -89,13 +89,22 @@ function releaseDifferences(requires: string | undefined, made: string | undefin
   return differences;
 }
 
+/**
+ * The packages of each language's runtime that earlier releases of the environment held and later
+ * ones don't, since they were the default libraries, which come with Start as sources' code: a lock
+ * made on an earlier release lists them, and the comparison leaves them out.
+ */
+const FORMER_LIBRARIES: Record<string, readonly string[]> = { python: FORMER_LIBRARY_PACKAGES, r: FORMER_R_LIBRARIES };
+
 // The packages a source's lock lists of each runtime that the app's runtime of that language
-// lacks, or has at another version, by language and then package
+// lacks, or has at another version, by language and then package, but the default libraries that
+// earlier releases built in
 function lockedPackageDifferences(locked: LockedEnvironment['runtimes'], runtimes: readonly RuntimeDescriptor[]): EnvironmentDifference[] {
   const differences: EnvironmentDifference[] = [];
   for (const { language, packages } of [...locked].sort((a, b) => compareText(a.language, b.language))) {
     const has = new Map(runtimes.find((runtime) => runtime.language === language)?.dependencies.map(({ name, version }) => [name, version]));
-    for (const { name, version } of [...packages].sort((a, b) => compareText(a.name, b.name))) {
+    const former = FORMER_LIBRARIES[language] ?? [];
+    for (const { name, version } of [...packages].sort((a, b) => compareText(a.name, b.name)).filter(({ name }) => !former.includes(name))) {
       const other = has.get(name);
       if (other === undefined) {
         differences.push({ kind: 'missing', runtime: language, package: name, version });

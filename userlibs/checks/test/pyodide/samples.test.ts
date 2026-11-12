@@ -1,16 +1,16 @@
-// The library's samples on Pyodide in Node: each one fits its bricks' API, as the Pyodide
-// host's assets describe the bricks, and computes on the monoserver's Pyodide harness
+// The library's samples on Pyodide in Node: each one fits its bricks' API, as the libraries' files
+// that the default sources' repos keep describe the bricks, and computes on the monoserver's Pyodide harness
 // (@microquant/monoserver/node) with no node failing, as the app's first run computes it. The
 // bricks that call web APIs get the answers recorded in answers/. No result is compared with a
 // snapshot: the app's own test:pyodide does that (singleuser/samples).
 
 import { join } from 'node:path';
 import { IDBFactory } from 'fake-indexeddb';
-import { ASSETS, pyodideMonoserver, type PyodideMonoserver } from '@microquant/monoserver/node';
+import { defaultRepos, pyodideMonoserver, type PyodideMonoserver } from '@microquant/monoserver/node';
 import { ObjectStore } from '@microquant/monoserver/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { computeProblems } from '../../src/compute.ts';
-import { ANSWERS_FOLDER, apiProblems, describedBricks, LIBRARY_ROOT, libraryNames, readSamples, sampleBrickIds } from '../../src/samples.ts';
+import { ANSWERS_FOLDER, apiProblems, describedBricks, LIBRARY_ROOT, libraryNames, type LibraryFileJson, readSamples, sampleBrickIds } from '../../src/samples.ts';
 
 const { samples } = readSamples();
 const ids = sampleBrickIds(libraryNames());
@@ -30,7 +30,7 @@ afterAll(() => {
 
 describe("the library's samples", () => {
   it("fit their bricks' API", () => {
-    const bricks = describedBricks(`${ASSETS}libraries/`);
+    const bricks = describedBricks(defaultRepos().libraries as unknown as LibraryFileJson[]);
     expect(samples.flatMap((sample) => apiProblems(sample, bricks, ids))).toEqual([]);
   });
 

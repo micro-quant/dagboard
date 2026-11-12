@@ -14,7 +14,7 @@ export const READ_ONLY_SOURCE = 'READ_ONLY_SOURCE';
  * user trusts what it carries, which a dry run shows first. Its metadata has `source`.
  */
 export const UNTRUSTED_SOURCE = 'UNTRUSTED_SOURCE';
-/** FAILED_PRECONDITION: a change to a built-in source (BuiltInSource), such as removing it. Its metadata has `source`, its library. */
+/** FAILED_PRECONDITION: a change the app's own sources refuse, such as renaming a default source or removing one of its libraries alone. Its metadata has `source`. */
 export const BUILT_IN_SOURCE = 'BUILT_IN_SOURCE';
 /**
  * FAILED_PRECONDITION: a source to add, or a repo to read, that isn't a dagboard workspace: it has

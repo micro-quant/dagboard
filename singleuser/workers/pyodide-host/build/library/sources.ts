@@ -42,9 +42,7 @@ export interface PinnedArchive {
 
 /**
  * Where the release comes from:
- * - `tree`: the libraries in `root`, Python's and R's, and the samples in `samples`, which
- *   `script` releases. The hosts' builds take the R libraries from the release's source packages
- *   of them, as they take the wheels;
+ * - `tree`: the libraries in `root`, Python's and R's, and the samples in `samples`;
  * - `release`: the archives of the pinned releases, kept in `cache`, unpacked into `root`, in the
  *   layout libraryFolders() reads, the first time it's read (unpackRelease()). The samples are
  *   the folder of the archive that holds dagboards/index.json.
@@ -53,7 +51,6 @@ export type LibrarySource = TreeSource | ReleaseSource;
 
 export interface TreeSource {
   kind: 'tree';
-  script: string;
   /** The libraries' root, in either layout of libraryFolders() */
   root: string;
   /** The folder of the samples: dagboards/, each a .dgb file, with their index.json, and answers/ */
@@ -69,8 +66,8 @@ export interface ReleaseSource {
   archives: PinnedArchive[];
 }
 
-/** The libraries in `root` and the samples beside them, as this commit has them, which userlibs/release/release.py releases. */
-export const treeSource = (root: string): TreeSource => ({ kind: 'tree', script: join(ROOT, 'userlibs', 'release', 'release.py'), root, samples: root });
+/** The libraries in `root` and the samples beside them, as this commit has them. */
+export const treeSource = (root: string): TreeSource => ({ kind: 'tree', root, samples: root });
 
 /** default-sources.json's entries, checked. */
 export const readPins = (file = DEFAULT_SOURCES_FILE): DefaultSourceEntry[] => parseDefaultSources(JSON.parse(readFileSync(file, 'utf8'))).sources;
@@ -92,7 +89,7 @@ export function pinnedRelease(file = DEFAULT_SOURCES_FILE, { cache = DEFAULT_SOU
   return { kind: 'release', root: join(unpacked, key), cache, archives };
 }
 
-/** The default library's release, which the assets, the app and the tests read: this commit's tree. */
+/** The default library's release, which the app's samples' picture and the tests read: this commit's tree. */
 export const LIBRARY_RELEASE: LibrarySource = treeSource(join(ROOT, 'userlibs'));
 
 /** Where `archive` is kept in `cache` once it's fetched. */
