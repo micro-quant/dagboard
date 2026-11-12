@@ -28,30 +28,26 @@ npm run test:slow --workspace @microquant/webr-host  # the host on webR in Node
 - The R bridge's own packages there too, which `@microquant/r-bridge/packages` pins: bit64 and nanotime, for int64s outside R's integers and times with nanoseconds, with bit, Rcpp, RcppCCTZ and zoo, which R loads with them.
 - The licence texts of webR, R and the packages, which the app's `licenses.txt` shows with links to their source.
 - The R bridge's files, in `bridge/`.
-- `libraries.json`: R's brick libraries, from the default library's `userlibs/`, such as `rexamples` in `userlibs/examples/r`, each with its package code and its bricks' code, as `@microquant/r-bridge`'s `RLibrary`.
-  The build reads them from their source packages, which `userlibs/release/release.py r-packages` writes with `python3`, or the Python that `PYTHON` names, as the library's release holds them.
-  The app lists their bricks from the Pyodide host's `libraries/` instead, so listing them loads no webR file ([the Pyodide host](../pyodide-host/README.md#the-assets)).
-  An app with default sources gives its workers the default sources' copies with Start instead, which they attach in place of these.
-- `environment.json`: the managed R environment (`src/environment.ts`), kept as the Pyodide host keeps Python's: its base, R's base packages and the bridge's, its allow-list, R's recommended packages, and what each library declares off the base.
-  The build refuses a library that declares a package off both, and names it.
-  The monoserver reads the file (`singleuser/monoserver/src/environment.ts`) to refuse a source whose R library does.
+- `environment.json`: the managed R environment (`src/environment.ts`), kept as the Pyodide host keeps Python's: its base, R's base packages and the bridge's, and its allow-list, R's recommended packages.
+  The monoserver reads the file (`singleuser/monoserver/src/environment.ts`) to refuse a source whose R library declares a package off both.
+
+The assets hold no brick library: R's libraries, the default sources' `rexamples` among them, come with Start, from the sources that hold them, as `@microquant/r-bridge`'s `RLibrary`, with what each declares in its `DESCRIPTION`.
+The app lists their bricks from their roxygen tags, so listing them loads no webR file.
 - `webr.json`: the environment release it's part of, the Pyodide host's `ENVIRONMENT_RELEASE`, webR's version, R's, R's packages and each file's SHA-256.
-  A change to webR, R, R's packages, the R bridge or R's libraries needs a new release name, as a change to Pyodide does, so a workspace pinned to the earlier one keeps its webR folder until it takes the update.
+  A change to webR, R, R's packages or the R bridge needs a new release name, as a change to Pyodide does, so a workspace pinned to the earlier one keeps its webR folder until it takes the update.
 
 Each file from outside is checked against the SHA-256 that `build/plan.ts` pins, and the downloads are kept in `.build/`.
 webR is never fetched from a CDN.
 
 `src/runtime.ts` names webR's version, R's and R's packages, which the monoserver's runtime catalogue lists for `_root.lib/r`, so a bundle's runtime lock pins them.
 The slow tests check them against the R that runs.
-The lock pins R's brick libraries too, at their versions, as Python's pins the Python libraries: `src/libraries.json`, which `userlibs/release/release.py bump --app` sets, and the tests check against `userlibs/r`.
+It lists no brick library: earlier releases built `rexamples` into their assets, and a comparison of a lock made on one with this release's packages leaves it out (`FORMER_R_LIBRARIES` in `src/environment.ts`).
 
 ## The worker
 
 - **Its port.** The window passes the worker the port the monoserver calls it on, with `CONNECT` (`serveConnections`).
   The worker serves `singleuser.RuntimeWorker/Start`, then a temporary brick's three `mq.faasd.WorkerService/` methods, `ComputeTmpFn`, `ExtractTmpFnMetadata` and `ValidateSyntax`, in binary protobuf, and `singleuser.RuntimeWorker/PutDataFiles` (`webrHost`).
-- **Start** starts webR from the assets that it names, sets R's zone to UTC, as on the servers, loads the bridge, and attaches each of R's libraries, once per worker.
-  Its `rLibraries`, such as the app's default R libraries from their archives, take the place of the assets' libraries of the same names, and the assets' others stay.
-  Where they replace every library the assets hold (`R_LIBRARIES`), the browser's worker doesn't fetch the assets' `libraries.json` at all (`needsAssetsLibraries`); otherwise it fetches it at Start.
+- **Start** starts webR from the assets that it names, sets R's zone to UTC, as on the servers, loads the bridge, and attaches each of its `rLibraries`, such as the app's default R libraries from their repos, once per worker, in name order.
   `rLibraries` that aren't a list of R libraries are `INVALID_ARGUMENT`, before webR starts.
   A failure is `UNAVAILABLE` "webR failed while starting: …".
 - **Compute** runs a library brick, `<library>.<module.path>` such as `rexamples.ts.stl`, as a temporary brick, with the libraries attached.

@@ -16,7 +16,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  BRIDGE_CORE_PACKAGES, BRIDGE_CORE_PATH, lockFile, parseRequirement, projectDependencies, type Sdist, SDISTS, withDependencies,
+  BRIDGE_CORE_PACKAGES, BRIDGE_CORE_PATH, lockFile, parseRequirement, type Sdist, SDISTS, withDependencies,
 } from '@microquant/bridge-core-pyodide';
 import type { Lockfile, LockfilePackage } from 'pyodide';
 import type { PythonEnvironment } from '../src/environment.ts';

@@ -17,14 +17,13 @@
 // their workers are doing (worker-states.ts), since CI's traces may be out of reach.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import type { OutgoingHttpHeaders } from 'node:http';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { restoreSigstore, type FakeSigstore, type SavedSigstore } from '@microquant/contracts/provenance-testing';
 import { answerKey, readAnswers, RECORDING_ORIGIN } from '@microquant/monoserver/recorded-http';
 import { answersFolder } from '@microquant/samples/files';
 import { test as base, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 import { defaultReposAnswer } from '../browser/default-repos.ts';
-import { NOT_FAKED, serveFakeHosts, type FakeAnswer, type FakeHostAnswer, type ServedHosts } from '../browser/fake-hosts.ts';
+import { NOT_FAKED, serveFakeHosts, type FakeHostAnswer, type ServedHosts } from '../browser/fake-hosts.ts';
 import { serveRelease, type ReleaseServer } from '../browser/serve.ts';
 import { workerStates } from '../browser/worker-states.ts';
 import { TERMLY } from '../src/legal.ts';

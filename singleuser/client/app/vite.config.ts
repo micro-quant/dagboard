@@ -57,7 +57,7 @@ import { licenses } from './vite/licenses.ts';
 import { mcpApp } from './vite/mcp-app.ts';
 import { noEnterpriseModules, REPO_ROOT } from './vite/no-enterprise-modules.ts';
 import { paidAlias, paidModule } from './vite/paid.ts';
-import { PYODIDE_ASSETS, PYODIDE_PATH, pyodideAssets } from './vite/pyodide-assets.ts';
+import { PYODIDE_PATH, pyodideAssets } from './vite/pyodide-assets.ts';
 import { pyodideFrame } from './vite/pyodide-frame.ts';
 import { prerenderHome } from './vite/prerender-home.ts';
 import { reportSettings, type ReportSettings } from './vite/reports.ts';

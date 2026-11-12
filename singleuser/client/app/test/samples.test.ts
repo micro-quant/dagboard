@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { readBundle } from '@microquant/monoserver/bundles';
 import { SAMPLES } from '@microquant/samples';
 
-import { bundleName, dagboardFile, packIndex, previewName, readDagboard, samplePreview } from '@microquant/samples/pack';
+import { bundleName, dagboardFile, packIndex, previewName, samplePreview } from '@microquant/samples/pack';
 import { build, createServer } from 'vite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { samples, type SamplesSource } from '../vite/samples.ts';

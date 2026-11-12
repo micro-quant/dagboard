@@ -15,7 +15,6 @@
 // so a page that isn't cross-origin isolated, such as an AI client's, runs no R brick.
 
 import { R_FILES } from '@microquant/r-bridge';
-import type { RLibrary } from '@microquant/r-bridge/library';
 import { importScript, type Relayed, type ScriptURLs } from '@microquant/pyodide-host/relay';
 import type { LoadedWebR, WebRSession } from './host.ts';
 import { SHIM_RELAY, WORKER_SHIM, type FromShim, type PassedFile, type ShimRelay } from './shim.ts';
