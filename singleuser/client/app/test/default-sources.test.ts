@@ -63,8 +63,8 @@ describe('the switch', () => {
     const off = await config('off');
     expect(off.define?.__DEFAULT_SOURCES__).toBe('null');
     const pins = [
-      { name: 'brickutils', title: 'brickutils', repo: 'github.com/micro-quant/brickutils', ref: 'v1.4.11', libraries: ['brickutils'] },
-      { name: 'examples', title: 'Samples', repo: 'github.com/micro-quant/samples', ref: 'v1.4.11', libraries: ['examples', 'rexamples'] },
+      { name: 'brickutils', title: 'brickutils', repo: 'github.com/micro-quant/brickutils', ref: 'v1.4.12', libraries: ['brickutils'] },
+      { name: 'examples', title: 'Samples', repo: 'github.com/micro-quant/samples', ref: 'v1.4.12', libraries: ['examples', 'rexamples'] },
     ];
     const on = await config('on');
     expect(JSON.parse(on.define!.__DEFAULT_SOURCES__ as string)).toEqual(pins);
