@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 // The Keyboard shortcuts page lists the key that lets Tab leave the code editor, which is
-// Monaco's own and named nowhere else.
+// Monaco's own and named nowhere else, in the code editor's group.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
+import { emotionTransform, MantineEmotionProvider } from '@mantine/emotion';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import { tabFocusKey } from '../../functions/components/editor/tabFocusKey.ts';
@@ -38,19 +39,22 @@ describe('Keyboard shortcuts', () => {
     root = createRoot(container);
     act(() =>
       root!.render(
-        <MantineProvider>
-          <KeyboardShortcutsModal />
+        <MantineProvider stylesTransform={emotionTransform}>
+          <MantineEmotionProvider>
+            <KeyboardShortcutsModal />
+          </MantineEmotionProvider>
         </MantineProvider>
       )
     );
 
-    const rows = [...container.querySelectorAll('tbody tr')].map((row) =>
-      [...row.querySelectorAll('td')].map((cell) => cell.textContent)
-    );
+    const editor = container.querySelector('[data-shortcut-group="code-editor"]')!;
+    expect(editor.querySelector('h2')?.textContent).toBe('Code editor');
+    const rows = [...editor.querySelectorAll('tbody tr')].map((row) => [
+      row.querySelector('[data-shortcut-keys]')?.textContent,
+      row.querySelector('[data-shortcut-action]')?.textContent,
+    ]);
     expect(rows).toContainEqual([
-      'Bricks',
       'Ctrl + M',
-      'Tab leaves the code editor',
       'Makes Tab move the focus out of the code editor, rather than indent, until you press it again.',
     ]);
   });

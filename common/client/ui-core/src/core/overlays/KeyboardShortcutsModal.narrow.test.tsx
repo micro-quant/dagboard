@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
-// On a phone the Keyboard shortcuts page lists each key, with its action, description and pages
-// below it, since a table of four columns is wider than the screen in some languages.
+// On a phone the Keyboard shortcuts page lists each group's keys, each with its action and
+// description below it, since a table is wider than the screen in some languages; on a wider
+// screen each group is a table.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
+import { emotionTransform, MantineEmotionProvider } from '@mantine/emotion';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import KeyboardShortcutsModal from './KeyboardShortcutsModal.tsx';
@@ -39,8 +41,10 @@ function render(): HTMLElement {
   root = createRoot(container);
   act(() =>
     root!.render(
-      <MantineProvider>
-        <KeyboardShortcutsModal />
+      <MantineProvider stylesTransform={emotionTransform}>
+        <MantineEmotionProvider>
+          <KeyboardShortcutsModal />
+        </MantineEmotionProvider>
       </MantineProvider>
     )
   );
@@ -48,29 +52,37 @@ function render(): HTMLElement {
 }
 
 describe('Keyboard shortcuts', () => {
-  it('lists each key on a phone, with its action, description and pages', () => {
+  it("lists each group's keys on a phone, each with its action and description", () => {
     screenOf(390);
     const container = render();
 
     expect(container.querySelector('table')).toBeNull();
-    const save = [...container.querySelectorAll('li')].find((item) => item.textContent?.startsWith('⌘ + S'));
+    const dagboards = container.querySelector('[data-shortcut-group="dagboards"]')!;
+    const save = [...dagboards.querySelectorAll('li')].find(
+      (item) => item.querySelector('[data-shortcut-keys]')?.textContent === 'Ctrl + S'
+    );
     expect([...save!.querySelectorAll('p')].map((line) => line.textContent)).toEqual([
-      '⌘ + S · Save',
+      'Save',
       "Saves a dagboard's changes while Edit is on, or the brick open in the editor.",
-      'Pages: Dagboards, bricks',
     ]);
   });
 
-  it('is a table on a wider screen', () => {
+  it('is a table for each group, under its heading, on a wider screen', () => {
     screenOf(1024);
     const container = render();
 
     expect(container.querySelector('ul')).toBeNull();
-    expect([...container.querySelectorAll('th')].map((cell) => cell.textContent)).toEqual([
-      'Page(s)',
-      'Shortcut',
-      'Action',
-      'Description',
+    const groups = [...container.querySelectorAll('section')];
+    expect(groups.map((group) => group.querySelector('h2')?.textContent)).toEqual([
+      'Everywhere',
+      'Dagboards',
+      'Brick editor',
+      'Assistant',
+      'Code editor',
     ]);
+    for (const group of groups) {
+      const table = group.querySelector('table')!;
+      expect(table.getAttribute('aria-labelledby')).toBe(group.querySelector('h2')!.id);
+    }
   });
 });

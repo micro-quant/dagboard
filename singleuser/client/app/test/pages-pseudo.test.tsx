@@ -19,9 +19,13 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-// Names that stay as they are: the tiers', the legal documents', which are in English, the keys'
-// and the community's Discord
-const NAMES = new Set(['Pro & Enterprise', 'Individual', 'Pro', 'Enterprise', 'Terms of Service', 'Privacy Policy', 'Cookie Policy', 'Disclaimer', 'Tab', 'Ctrl + M', 'Ctrl + Shift + M', 'Alt + F1', 'Discord']);
+// Names that stay as they are: the tiers', the legal documents', which are in English, the keys',
+// which the Keyboard shortcuts page draws as key caps, and the community's Discord
+const NAMES = new Set([
+  'Pro & Enterprise', 'Individual', 'Pro', 'Enterprise', 'Terms of Service', 'Privacy Policy', 'Cookie Policy', 'Disclaimer',
+  'Tab', 'Ctrl', 'Shift', 'Alt', 'Option', 'Enter', 'Space', 'Escape',
+  'Discord',
+]);
 
 /** The plain English in `root`, but for the samples' own text, on their tiles, and the dagboards' names. */
 function appText(root: Element): string[] {

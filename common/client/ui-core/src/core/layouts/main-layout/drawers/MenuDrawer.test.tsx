@@ -206,21 +206,30 @@ describe('the keyboard shortcuts', () => {
     const { title, children } = opened.mock.calls[0]![0];
     expect(title).toBe('Keyboard shortcuts');
 
-    act(() => root.render(<MantineProvider>{children}</MantineProvider>));
-    const rows = [...container.querySelectorAll('tbody tr')].map((row) =>
-      [...row.querySelectorAll('td')]
-        .slice(1, 3)
-        .map((cell) => cell.textContent)
+    act(() =>
+      root.render(
+        <MantineProvider stylesTransform={emotionTransform}>
+          <MantineEmotionProvider>{children}</MantineEmotionProvider>
+        </MantineProvider>
+      )
     );
-    expect(rows).toEqual([
-      ['⌘ + K', 'Open Spotlight'],
-      ['⌘ + I', 'Open the assistant'],
-      ['⌘ + S', 'Save'],
-      ['⌘ + R', 'Run'],
-      ['Ctrl + M', 'Tab leaves the code editor'],
-      ['Alt + F1', 'Code editor keys'],
-      ['Tab', 'Next tab'],
+    const groups = [...container.querySelectorAll('section')].map((group) => [
+      group.querySelector('h2')?.textContent,
+      [...group.querySelectorAll('tbody tr')].map((row) => [
+        row.querySelector('[data-shortcut-keys]')?.textContent,
+        row.querySelector('[data-shortcut-action]')?.textContent,
+      ]),
     ]);
+    // Studio's own, then the pages', by where they work, with the keys of jsdom's browser, which
+    // isn't a Mac's
+    expect(groups.slice(0, 4)).toEqual([
+      ['Everywhere', [['Ctrl + K', 'Open Spotlight']]],
+      ['Dagboards', [['Ctrl + S', 'Save'], ['Tab', 'Next tab']]],
+      ['Brick editor', [['Ctrl + S', 'Save'], ['Ctrl + R', 'Run']]],
+      ['Assistant', [['Ctrl + I', 'Open the assistant']]],
+    ]);
+    // Last, the code editor's own keys
+    expect(groups.at(-1)![0]).toBe('Code editor');
   });
 });
 
