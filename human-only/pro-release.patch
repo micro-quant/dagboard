@@ -1,0 +1,128 @@
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 3401dba..5bb744c 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -13,8 +13,16 @@ name: release
+ #   by hand must ask for with first.
+ # - Its settings: the job runs in the GitHub environment prod, which should allow only main and have
+ #   required reviewers, and which holds the variables and secrets the deploy and the build read. A
+-#   reviewer approves each run before it starts. Until FIREBASE_PROJECT, GCP_WIF_PROVIDER and
+-#   GCP_DEPLOY_SA are set there, a run deploys nothing and says which are missing.
++#   reviewer approves each run before it starts. Until FIREBASE_PROJECT, GCP_WIF_PROVIDER,
++#   GCP_DEPLOY_SA and PRO_REF are set there, a run deploys nothing and says which are missing.
++# - The paid side: the release has the paid tiers' tables, which are closed source, from the pro/
++#   folder of the private repository the checkout below names, at the ref in the prod environment's
++#   variable PRO_REF, such as a tag. The job checks out pro/ alone, with a token it makes for that
++#   repository only, with Contents read, from the merge manager's GitHub App (vars.MERGE_APP_ID,
++#   secrets.MERGE_APP_PRIVATE_KEY), and puts it at the checkout's root, which .gitignore leaves out.
++#   It runs pro/app's typecheck and tests against this commit, and the build then takes the paid
++#   side from pro/ (singleuser/client/app/vite/paid.ts). PRO_REF none releases the free build, with
++#   no paid side, and says so.
+ # - Subscribers' sign-in: APP_FIREBASE_API_KEY, APP_FIREBASE_PROJECT_ID and APP_ACCOUNT_SERVICE go
+ #   into the build only when the run asks (accounts), since sign-in calls the account service.
+ #   APP_GITHUB_CLIENT_ID and APP_GITHUB_APP go with them, since the build refuses GitHub's sign-in
+@@ -85,6 +93,8 @@ jobs:
+       EVENT: ${{ github.event_name }}
+       FIREBASE_PROJECT: ${{ vars.FIREBASE_PROJECT }}
+       FIREBASE_SITE: ${{ vars.FIREBASE_SITE || vars.FIREBASE_PROJECT }}
++      # The paid side's ref, or none for the free build
++      PRO_REF: ${{ vars.PRO_REF }}
+       # Node's default heap on the runner, about 2 GB, is too small for the app's builds with the
+       # host's assets
+       NODE_OPTIONS: --max-old-space-size=4096
+@@ -114,7 +124,7 @@ jobs:
+           GCP_DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+         run: |
+           missing=()
+-          for v in FIREBASE_PROJECT GCP_WIF_PROVIDER GCP_DEPLOY_SA; do
++          for v in FIREBASE_PROJECT GCP_WIF_PROVIDER GCP_DEPLOY_SA PRO_REF; do
+             [ -n "${!v}" ] || missing+=("$v")
+           done
+           if [ ${#missing[@]} -gt 0 ]; then
+@@ -128,6 +138,18 @@ jobs:
+             echo "::error::channel is live or a preview channel's name, of lowercase letters, digits and -: $CHANNEL"
+             exit 1
+           fi
++          if ! [[ "$PRO_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
++            echo "::error::PRO_REF is a branch, tag or commit of letters, digits and ._/-, or none: $PRO_REF"
++            exit 1
++          fi
++          if [ "$PRO_REF" = none ]; then
++            message="PRO_REF is none, so this release is the free build, with no paid side"
++            echo "::warning::$message"
++            echo "$message." >> "$GITHUB_STEP_SUMMARY"
++            echo "paid=false" >> "$GITHUB_OUTPUT"
++          else
++            echo "paid=true" >> "$GITHUB_OUTPUT"
++          fi
+           echo "ready=true" >> "$GITHUB_OUTPUT"
+ 
+       # The whole history, so that the commit can be checked against main, and the build names it
+@@ -201,6 +223,46 @@ jobs:
+       - if: steps.settings.outputs.ready == 'true'
+         run: npm ci
+ 
++      # The paid side, pro/ alone, read with a token for its repository only, with Contents read,
++      # which expires within the hour and which the action revokes when the job ends
++      - id: pro-token
++        if: steps.settings.outputs.ready == 'true' && steps.settings.outputs.paid == 'true'
++        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
++        with:
++          app-id: ${{ vars.MERGE_APP_ID }}
++          private-key: ${{ secrets.MERGE_APP_PRIVATE_KEY }}
++          owner: ${{ github.repository_owner }}
++          repositories: microquant
++          permission-contents: read
++      - if: steps.settings.outputs.ready == 'true' && steps.settings.outputs.paid == 'true'
++        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
++        with:
++          repository: micro-quant/microquant
++          ref: ${{ vars.PRO_REF }}
++          token: ${{ steps.pro-token.outputs.token }}
++          path: .pro-checkout
++          sparse-checkout: /pro/
++          sparse-checkout-cone-mode: false
++          persist-credentials: false
++      # pro/app's typecheck and tests against this commit's app. This repo's npm workspace doesn't
++      # list pro/, so its contracts package is linked into node_modules for them, and unlinked
++      # before the build, which resolves it from pro/ itself (vite/paid.ts).
++      - name: Check the paid side
++        if: steps.settings.outputs.ready == 'true' && steps.settings.outputs.paid == 'true'
++        run: |
++          sha=$(git -C .pro-checkout rev-parse HEAD)
++          mv .pro-checkout/pro pro
++          rm -rf .pro-checkout
++          if [ ! -f pro/app/src/paid.ts ] || [ ! -f pro/contracts/package.json ]; then
++            echo "::error::PRO_REF $PRO_REF has no pro/app/src/paid.ts or pro/contracts/package.json"
++            exit 1
++          fi
++          mkdir -p node_modules/@microquant
++          ln -s ../../pro/contracts node_modules/@microquant/pro-contracts
++          (cd pro/app && npm run typecheck && npm test -- --reporter=dot)
++          rm node_modules/@microquant/pro-contracts
++          echo "The paid side: PRO_REF $PRO_REF, at $sha." >> "$GITHUB_STEP_SUMMARY"
++
+       - id: build
+         if: steps.settings.outputs.ready == 'true'
+         name: Build the release
+diff --git a/singleuser/client/app/README.md b/singleuser/client/app/README.md
+index db88764..e6cb856 100644
+--- a/singleuser/client/app/README.md
++++ b/singleuser/client/app/README.md
+@@ -715,6 +715,7 @@ Until its required variables are set, a run deploys nothing, and says which are
+   Merging `aimain` into `main` is the release gate: production gets nothing until a person merges into `main`.
+   A push's run deploys to the live channel, with subscribers' sign-in only when the `prod` environment's variable `RELEASE_ACCOUNTS` is `on`.
+   It releases a commit in `main`, builds it with `--previous` from the newest `app/` GitHub release, deploys it with the previous release's `assets/` kept, checks that the site serves the new build, and publishes the folder it built as the next `app/` release.
++  Before it builds, it checks out [the paid side](#the-paid-side) into `pro/`, at the `prod` environment's `PRO_REF`, with a read-only token from the merge manager's GitHub App for that repository alone, and runs `pro/app`'s typecheck and tests against the commit it releases.
+   Its first run, with no `app/` release to keep, needs `first` when run by hand; a push's run with no `app/` release is the first.
+   Channel `live` deploys to the live site; any other name, to that preview channel for 7 days, publishing nothing.
+   When the repo has no `firebase.json` or `.firebaserc`, it writes them: the `app` target from `npm run firebase:config`, mapped to the Hosting site.
+@@ -749,6 +750,8 @@ Its one secret, optional, is `ARTIFACT_SCAN_TERMS`, the terms [the artifact scan
+ | `FIREBASE_PROJECT` | The Firebase project's ID. Required |
+ | `GCP_WIF_PROVIDER` | The Workload Identity provider, which should accept only the `prod` environment of this repo. Required |
+ | `GCP_DEPLOY_SA` | The service account the workflow deploys as, by its email. Required |
++| `PRO_REF` | The branch, tag or commit of the paid side that the release builds with, or `none` for the free build. Required |
++| `MERGE_APP_ID`, `MERGE_APP_PRIVATE_KEY` | The merge manager's GitHub App's ID, a variable, and its private key, a secret, as the repository has them: the release reads the paid side with a token from it |
+ | `FIREBASE_SITE` | The Hosting site, by default the project's own, whose ID is the project's |
+ | `SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` | [Error reports](#error-reports-and-analytics), and where the source maps go |
+ | `SENTRY_AUTH_TOKEN` | A secret: the token that uploads the source maps |
