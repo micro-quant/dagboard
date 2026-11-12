@@ -40,6 +40,10 @@
 // A step that the frame doesn't take in 3 minutes (--step) fails it, naming the step. --dist serves a
 // build of the app's rather than building one. The page's and its
 // workers' warnings and errors are printed as they come.
+// The sample's bricks are the default sources' libraries', which a new workspace reads from their
+// repos on GitHub: the frame's policy lets it reach the app's files alone, so where the client's
+// policy doesn't name GitHub's hosts, the frame's workspace can't read them, and the steps that
+// compute the sample fail on its missing bricks.
 import { readdirSync, rmSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -65,9 +69,7 @@ let browser: Browser | undefined;
 try {
   if (args.dist === undefined) {
     console.error(`Building the app into ${out}`);
-    // Without default sources, as APP_DEFAULT_SOURCES=off builds it: the sample's bricks are the
-    // built-in libraries', and no fake git host serves the default sources' repos here
-    await build({ ...mergeConfig(appConfig({ defaultSources: false }), { root: APP, logLevel: 'error', build: { outDir: out, emptyOutDir: true } }), configFile: false });
+    await build({ ...mergeConfig(appConfig(), { root: APP, logLevel: 'error', build: { outDir: out, emptyOutDir: true } }), configFile: false });
   }
   const app = await serveApp(out);
   servers.push(app);

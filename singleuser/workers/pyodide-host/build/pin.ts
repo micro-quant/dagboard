@@ -4,17 +4,14 @@
 // download URL and keeps it in the cache (build/library.ts), then sets, from the archive:
 // - the source's entry in the app's default-sources.json: its tag, `ref`, which a new workspace
 //   reads it at, and the archive's SHA-256, which the builds and tests that read the release check;
-// - the versions of the libraries it holds: the Python libraries' in this package's
-//   src/packages.json, which the assets' build writes too, and the R libraries' in the webR
-//   host's src/libraries.json;
 // - where it holds the samples, the copy of their index that @microquant/samples keeps,
 //   singleuser/samples/src/index.json, which the app's pages read without the archive.
-// A release whose libraries don't carry its tag's version is refused, as the app's build refuses
-// it. When the samples changed, their snapshots are recorded again after the pin, with
+// A release whose libraries don't carry its tag's version is refused. The runtimes' assets hold no
+// library, so a pin changes nothing of them. When the samples changed, their snapshots are recorded again after the pin, with
 // npm run record --workspace @microquant/samples.
 
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { libraryTagVersion, type DefaultSourceEntry } from '@microquant/contracts/sources';
@@ -32,18 +29,12 @@ const USAGE = 'Usage: npm run pin -- <name> <tag>, such as npm run pin -- bricku
 export interface PinFiles {
   /** The app's default-sources.json */
   pins: string;
-  /** The Pyodide host's src/packages.json */
-  packages: string;
-  /** The webR host's src/libraries.json */
-  rLibraries: string;
   /** The samples' copy of their index, which @microquant/samples reads */
   samplesIndex: string;
 }
 
 export const PIN_FILES: PinFiles = {
   pins: DEFAULT_SOURCES_FILE,
-  packages: join(ROOT, 'singleuser', 'workers', 'pyodide-host', 'src', 'packages.json'),
-  rLibraries: join(ROOT, 'singleuser', 'workers', 'webr-host', 'src', 'libraries.json'),
   samplesIndex: join(ROOT, 'singleuser', 'samples', 'src', 'index.json'),
 };
 
@@ -65,8 +56,6 @@ export interface Pinned {
 // A distribution's name as a lock names it: lower case, with - for runs of -, _ and .
 const normalize = (name: string): string => name.toLowerCase().replace(/[-_.]+/g, '-');
 
-const writeJson = (path: string, value: unknown): void => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
-
 /** A value on one line, as default-sources.json writes each entry: JSON with a space after each `:` and `,`. */
 function inline(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(inline).join(', ')}]`;
@@ -85,8 +74,8 @@ export function formatPins(file: { format: string; sources: unknown[] }): string
 /**
  * Pins the default source `name` to its repo's release `ref`: fetches its archive, keeps it in
  * the cache, and sets `files` from it. Rejects a name default-sources.json doesn't list, a release
- * that can't be fetched or holds no Python library, one whose libraries don't carry its tag's
- * version, and a Python library that the Pyodide host's packages.json doesn't list.
+ * that can't be fetched or holds no Python library, and one whose libraries don't carry its tag's
+ * version.
  */
 export async function pinRelease(name: string, ref: string, { files = PIN_FILES, cache = DEFAULT_SOURCES_CACHE, ...options }: PinOptions = {}): Promise<Pinned> {
   const raw = JSON.parse(readFileSync(files.pins, 'utf8')) as { format: string; sources: Record<string, unknown>[] };
@@ -116,23 +105,11 @@ export async function pinRelease(name: string, ref: string, { files = PIN_FILES,
   if (other.length > 0) {
     throw new Error(`${repo}'s release ${ref} holds ${other.map((library) => `${library.name || 'a package with no name'} ${library.version}`).join(', ')}: a release's libraries carry its tag's version`);
   }
-
-  const packages = JSON.parse(readFileSync(files.packages, 'utf8')) as { name: string; version: string }[];
-  const missing = python.filter(({ distribution }) => !packages.some((pkg) => pkg.name === distribution));
-  if (missing.length > 0) {
-    throw new Error(`${files.packages} lists no ${missing.map(({ distribution }) => distribution).join(', ')}: build the Pyodide host's assets`);
-  }
   keepArchive(bytes, cachedArchive({ sha256 }, cache));
   const entry = { name, title, repo, ref, libraries, sha256 };
   // The entry's other keys stay, in their order
   const sources = raw.sources.map((source, i) => (i === index ? { ...source, ref, sha256 } : source));
   writeFileSync(files.pins, formatPins({ ...raw, sources }));
-  writeJson(files.packages, packages.map((pkg) => ({ ...pkg, version: python.find(({ distribution }) => distribution === pkg.name)?.version ?? pkg.version })));
-  if (r.length > 0) {
-    const rLibraries = existsSync(files.rLibraries) ? JSON.parse(readFileSync(files.rLibraries, 'utf8')) as { name: string; version: string }[] : [];
-    const kept = rLibraries.filter((library) => !r.some(({ name: held }) => held === library.name));
-    writeJson(files.rLibraries, [...kept, ...r].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)));
-  }
   const samples = paths.has('dagboards/index.json');
   if (samples) {
     writeFileSync(files.samplesIndex, zip.find((file) => file.path === 'dagboards/index.json')!.bytes);

@@ -10,6 +10,7 @@ import { builtInLine } from './source-row.ts';
 /**
  * One of the app's own libraries, read-only at its release, which the app's releases update: a
  * click shows what it holds, for those the app knows.
+ * @deprecated Settings lists no built-in source: the app's libraries are its default sources, which SourceRow shows.
  */
 export function BuiltInRow({ source }: { source: BuiltInSource }) {
   const [opened, setOpened] = useState(false);

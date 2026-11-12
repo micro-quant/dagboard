@@ -1,12 +1,11 @@
-// The worker entry, startMonoserver, with the window's end in the test: the router
-// with the libraries' bricks from the assets, a library brick run in a worker the window starts
-// for Pyodide's runtime, which gets Start with the assets first, a router with no library bricks
-// when their files can't be read, its bundles, in the repo layout, what it says of its
-// pool, and R bricks on the webR assets of the environment release the workspace runs. With
-// default sources, on a fake GitHub, the bricks of the libraries they hold are those at the commit
-// the workspace reads, every Python worker gets their packages with Start, on whatever release the
-// workspace runs, and R's workers none, and every R worker gets their R libraries with Start, on
-// whatever release, and Python's workers none; and none of their bricks where a repo can't be read.
+// The worker entry, startMonoserver, with the window's end in the test: with no default sources,
+// no library brick, and nothing read of the assets but their environment; its bundles, in the repo
+// layout, and what it says of its pool. With default sources, on a fake GitHub, the bricks of the
+// libraries they hold are those at the commit the workspace reads, described by the repo's file of
+// them, every Python worker the window starts gets their packages with Start, on whatever release
+// the workspace runs, and R's workers none, and every R worker gets their R libraries with Start,
+// on the webR assets of whatever release the workspace runs, and Python's workers none; and none of
+// their bricks where a repo can't be read.
 
 import 'fake-indexeddb/auto';
 import { readFileSync } from 'node:fs';
@@ -30,7 +29,6 @@ import { commitOf, fakeGitHub } from './sources/fake-github.ts';
 
 const ASSETS = 'https://app.test/pyodide/';
 const shapes = JSON.parse(readFileSync(new URL('./registry/shapes.json', import.meta.url), 'utf8')) as LibraryFile;
-const LIBRARIES = { [`${ASSETS}libraries/index.json`]: ['shapes'], [`${ASSETS}libraries/shapes.json`]: shapes };
 const SHAPES = commitOf('shapes v9.9.9');
 const encode = (text: string) => new TextEncoder().encode(text);
 
@@ -85,7 +83,7 @@ function connect(
   options: Partial<Parameters<typeof startMonoserver>[1]> = {},
 ): Client {
   const scope = new EventTarget();
-  startMonoserver(scope as Scope, { assets: ASSETS, fetch, ...options });
+  startMonoserver(scope as Scope, { assets: ASSETS, fetch, defaultSources: [], ...options });
   const rpc = new MessageChannel();
   const spawner = new MessageChannel();
   scope.dispatchEvent(new MessageEvent('message', { data: CONNECT, ports: [rpc.port2, spawner.port2] }));
@@ -102,62 +100,13 @@ function connect(
 const LIST = 'mq.faasd.FunctionService/ListFunctions';
 
 describe('startMonoserver', () => {
-  it("serves the libraries' bricks from the assets, which run in Pyodide's workers that the window starts", async () => {
+  it('lists no library brick without default sources, and reads nothing of the assets but their environment, whose release a new workspace pins', async () => {
     const asked: string[] = [];
-    const ran: unknown[] = [];
-    const client = connect(fakeFetch(LIBRARIES, asked), { '_root.lib/pyodide': () => fakeRuntime(ran) });
-    const listed = await client.unary(LIST, { query: '^shapes\\.', queryIsRegex: true }) as { items: Record<string, { runtimeEnvId: unknown }> };
-    // And the environment's, whose release a new workspace pins
-    expect(asked.filter((url) => url.includes('/libraries/'))).toEqual([`${ASSETS}libraries/index.json`, `${ASSETS}libraries/shapes.json`]);
-    expect(asked).toContain(`${ASSETS}environment.json`);
-    expect(Object.keys(listed.items).sort()).toEqual(['_root.lib/shapes/flat.area', '_root.lib/shapes/volume']);
-    expect(listed.items['_root.lib/shapes/volume'].runtimeEnvId).toEqual({ org: '_root', bucket: 'lib', name: 'pyodide' });
-
-    const computed = await client.unary('mq.faasd.FunctionService/Compute', {
-      functionId: '_root.lib/shapes/volume', inputs: vmJson({ w: v.float(1), h: v.float(2), d: v.float(3) }),
-    });
-    expect(computed).toMatchObject({ functionId: '_root.lib/shapes/volume', outputs: vmJson({ '': v.float(6) }) });
-    expect(ran).toEqual([[START_RUNTIME_WORKER, ASSETS], [WORKER_COMPUTE, 'geo.volume']]);
-  });
-
-  it("runs R bricks on the webR assets of the environment release the workspace runs, and moves them with its pin", async () => {
-    const [OLD, R_OLD, R_NOW] = ['https://app.test/pyodide/old/', 'https://app.test/webr/old/', 'https://app.test/webr/now/'];
-    const environment = (release: string) => ({ release, base: [], packages: [], libraries: {}, never: [] });
-    const files = {
-      [`${ASSETS}libraries/index.json`]: ['rshapes'], [`${ASSETS}libraries/rshapes.json`]: { ...shapes, name: 'rshapes', language: 'r' },
-      [`${ASSETS}environment.json`]: environment('py-2026.11'), [`${OLD}environment.json`]: environment('py-2026.10'),
-    };
-    const spawned: (string | undefined)[] = [];
-    const ran: unknown[] = [];
-    const client = connect(fakeFetch(files), {
-      '_root.lib/r': (options) => {
-        spawned.push(options?.assets);
-        return fakeRuntime(ran);
-      },
-    }, {
-      releases: { 'py-2026.10': OLD, 'py-2026.11': ASSETS }, rAssets: R_NOW, rReleases: { 'py-2026.10': R_OLD, 'py-2026.11': R_NOW },
-    });
-    const compute = () => client.unary('mq.faasd.FunctionService/Compute', {
-      functionId: '_root.lib/rshapes/volume', inputs: vmJson({ w: v.float(1), h: v.float(2), d: v.float(3) }),
-    });
-    await expect(compute()).resolves.toMatchObject({ outputs: vmJson({ '': v.float(6) }) });
-    expect(spawned).toEqual([R_NOW]);
-    expect(ran[0]).toEqual([START_RUNTIME_WORKER, R_NOW]);
-
-    // The workspace pins the earlier release: its R bricks run on that release's webR assets
-    await expect(client.unary(SOURCES_APPLY_ENVIRONMENT, { release: 'py-2026.10' })).resolves.toMatchObject({ pinned: 'py-2026.10', running: 'py-2026.10' });
-    ran.length = 0;
-    await expect(compute()).resolves.toMatchObject({ outputs: vmJson({ '': v.float(6) }) });
-    expect(spawned).toEqual([R_NOW, R_OLD]);
-    expect(ran).toEqual([[START_RUNTIME_WORKER, R_OLD], [WORKER_COMPUTE, 'geo.volume']]);
-  });
-
-  it("serves no library bricks when their files can't be read, and says why in the console", async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const client = connect(fakeFetch({}));
+    const client = connect(fakeFetch({}, asked));
     await expect(client.unary(LIST, { query: '', queryIsRegex: false })).resolves.toEqual({ items: {} });
-    expect(error).toHaveBeenCalledWith(`The monoserver has no library bricks: could not read ${ASSETS}libraries/index.json: 404 Not Found`);
     await expect(client.unary('mq.dag.DagService/Validate', { nodes: {}, arcs: [] })).resolves.toEqual({ items: {} });
+    expect(asked).toContain(`${ASSETS}environment.json`);
+    expect(asked.filter((url) => url.includes('/libraries/'))).toEqual([]);
   });
 
   it("lists the bricks of the libraries the default sources hold at the commit the workspace reads, and gives every Python worker their packages with Start, on the release the workspace runs", async () => {
@@ -180,7 +129,7 @@ describe('startMonoserver', () => {
     const OLD = 'https://app.test/pyodide/old/';
     const environment = (release: string) => ({ release, base: [], packages: [], libraries: {}, never: [] });
     const asked: string[] = [];
-    const fetch = fakeFetch({ ...LIBRARIES, [`${ASSETS}environment.json`]: environment('py-2026.11'), [`${OLD}environment.json`]: environment('py-2026.10') }, asked);
+    const fetch = fakeFetch({ [`${ASSETS}environment.json`]: environment('py-2026.11'), [`${OLD}environment.json`]: environment('py-2026.10') }, asked);
     const ran: unknown[] = [];
     const rStarts: unknown[] = [];
     const client = connect(fetch, { '_root.lib/pyodide': () => fakeRuntime(ran), '_root.lib/r': () => fakeRuntime(rStarts) }, {
@@ -188,15 +137,15 @@ describe('startMonoserver', () => {
     });
     const listed = await client.unary(LIST, { query: '^shapes\\.', queryIsRegex: true }) as { items: Record<string, unknown> };
     expect(Object.keys(listed.items)).toEqual(['shapes/volume']);
-    // The repo's file of it, and not the assets'
+    // The repo's file of it: the assets hold none
     expect(github.asked.map(({ url }) => url)).toContain(`https://raw.github.test/example/shapes/${SHAPES}/.dagboard/libraries/shapes.json`);
-    expect(asked).not.toContain(`${ASSETS}libraries/shapes.json`);
+    expect(asked.filter((url) => url.includes('/libraries/'))).toEqual([]);
     const compute = () => client.unary('mq.faasd.FunctionService/Compute', {
       functionId: 'shapes/volume', inputs: vmJson({ w: v.float(1), h: v.float(2), d: v.float(3) }),
     });
     await expect(client.unary(SOURCES_APPLY_ENVIRONMENT, { release: 'py-2026.11' })).resolves.toMatchObject({ running: 'py-2026.11' });
     await expect(compute()).resolves.toMatchObject({ outputs: vmJson({ '': v.float(6) }) });
-    // Its package, without its tests, which the worker imports in place of the assets' wheel
+    // Its package, without its tests, which the worker imports
     const PACKAGE = ['shapes/__init__.py', 'shapes/volume.py'];
     expect(ran).toEqual([[START_RUNTIME_WORKER, ASSETS, PACKAGE], [WORKER_COMPUTE, 'shapes.volume']]);
 
@@ -208,7 +157,7 @@ describe('startMonoserver', () => {
     expect(rStarts).toEqual([]);
   });
 
-  it("gives every R worker the R libraries the default sources hold with Start, read at their commit, on the release the workspace runs", async () => {
+  it("gives every R worker the R libraries the default sources hold with Start, read at their commit, on the webR assets of the release the workspace runs", async () => {
     const [OLD, R_OLD, R_NOW] = ['https://app.test/pyodide/old/', 'https://app.test/webr/old/', 'https://app.test/webr/now/'];
     const VOLUME = "#' A box's volume\n#'\n#' Its width times its height times its depth.\n#' @param w numeric The width\n#' @param h numeric The height\n#' @param d numeric The depth\n#' @return numeric\nhandle <- function(w, h, d) cube(w, h, d)\n";
     const github = fakeGitHub({
@@ -226,7 +175,7 @@ describe('startMonoserver', () => {
     });
     const pin: DefaultSourcePin = { name: 'rshapes', title: 'R shapes', repo: 'github.com/example/rshapes', ref: 'v9.9.9', libraries: ['rshapes'] };
     const environment = (release: string) => ({ release, base: [], packages: [], libraries: {}, never: [] });
-    const fetch = fakeFetch({ ...LIBRARIES, [`${ASSETS}environment.json`]: environment('py-2026.11'), [`${OLD}environment.json`]: environment('py-2026.10') });
+    const fetch = fakeFetch({ [`${ASSETS}environment.json`]: environment('py-2026.11'), [`${OLD}environment.json`]: environment('py-2026.10') });
     const ran: unknown[] = [];
     const rRan: unknown[] = [];
     const client = connect(fetch, { '_root.lib/pyodide': () => fakeRuntime(ran), '_root.lib/r': () => fakeRuntime(rRan) }, {
@@ -238,9 +187,8 @@ describe('startMonoserver', () => {
     await expect(client.unary(SOURCES_APPLY_ENVIRONMENT, { release: 'py-2026.11' })).resolves.toMatchObject({ running: 'py-2026.11' });
     await expect(compute('rshapes/volume')).resolves.toMatchObject({ outputs: vmJson({ '': v.float(6) }) });
     expect(rRan).toEqual([[START_RUNTIME_WORKER, R_NOW, ['rshapes 9.9.9']], [WORKER_COMPUTE, 'rshapes.volume']]);
-    // A Python worker gets no R library
-    await expect(compute('_root.lib/shapes/volume')).resolves.toMatchObject({ outputs: vmJson({ '': v.float(6) }) });
-    expect(ran).toEqual([[START_RUNTIME_WORKER, ASSETS], [WORKER_COMPUTE, 'geo.volume']]);
+    // No Python worker started for an R brick
+    expect(ran).toEqual([]);
 
     // The workspace pins an earlier release: its R workers attach the commit's library still
     await expect(client.unary(SOURCES_APPLY_ENVIRONMENT, { release: 'py-2026.10' })).resolves.toMatchObject({ running: 'py-2026.10' });
@@ -252,19 +200,19 @@ describe('startMonoserver', () => {
   it("lists no brick of the libraries a default source holds when its repo can't be read, and says why in the console", async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const pin: DefaultSourcePin = { name: 'shapes', title: 'Shapes', repo: 'github.com/example/shapes', ref: 'v9.9.9', libraries: ['shapes'] };
-    const client = connect(fakeFetch(LIBRARIES), {}, { defaultSources: [pin], git: fakeGitHub({}).git });
+    const client = connect(fakeFetch({}), {}, { defaultSources: [pin], git: fakeGitHub({}).git });
     await expect(client.unary(LIST, { query: '^shapes\\.', queryIsRegex: true })).resolves.toEqual({ items: {} });
     expect(error).toHaveBeenCalledWith(expect.stringMatching(/^The app has no Logic Bricks of shapes: github\.com\/example\/shapes isn't public, or isn't there/));
   });
 
   it("writes its bundles in the single-user edition's repo layout, which names no build, so a folder's files don't change with each release", async () => {
-    const exported = await connect(fakeFetch(LIBRARIES)).unary(EXPORT_BUNDLE, {}) as Uint8Array;
+    const exported = await connect(fakeFetch({})).unary(EXPORT_BUNDLE, {}) as Uint8Array;
     expect(peekRepo(unzip(exported))).toEqual({ formatVersion: 3, edition: 'single-user', build: '', backup: true });
   });
 
   it("describes its pool with the scope's mqState(), for a test to say where a brick stalled, and whether the window has connected", () => {
     const scope = new EventTarget() as unknown as Scope & { mqState?: () => string };
-    startMonoserver(scope, { assets: ASSETS, fetch: fakeFetch(LIBRARIES) });
+    startMonoserver(scope, { assets: ASSETS, fetch: fakeFetch({}), defaultSources: [] });
     expect(scope.mqState?.()).toMatch(/^no window is connected; the pool: 0 of \d+ workers; no call waiting$/);
     const { port1, port2 } = new MessageChannel();
     const spawner = new MessageChannel();

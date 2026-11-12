@@ -85,7 +85,7 @@ describe('licenses.txt', () => {
       'index.js': "export const dropped = 'dropped';",
       LICENSE: 'Dropped',
     });
-    const plugins = licenses({ assets: join(root, 'assets'), iconSets: () => [ICON_SET], root, libraries: [] });
+    const plugins = licenses({ assets: join(root, 'assets'), iconSets: () => [ICON_SET], root });
 
     await build({
       root: join(root, 'app'),
@@ -119,7 +119,7 @@ describe('licenses.txt', () => {
     npmPackage('bare-b', { version: '3.0.0', license: 'MIT' }, {});
     const folders = ['@ui/hooks', 'other', '@ui/core', 'bare-a', 'bare-b'].map((name) => join(root, 'app', 'node_modules', name));
 
-    const file = licensesFile(folders, { assets: join(root, 'assets'), iconSets: () => [], root, libraries: [] });
+    const file = licensesFile(folders, { assets: join(root, 'assets'), iconSets: () => [], root });
 
     const rule = '-'.repeat(80);
     expect(file).toContain(
@@ -141,7 +141,7 @@ describe('licenses.txt', () => {
       'files/f.woff2': 'wOF2'.padEnd(8192, '.'),
       LICENSE: 'Font licence',
     });
-    const plugins = licenses({ assets: join(root, 'assets'), iconSets: () => [], root, libraries: [] });
+    const plugins = licenses({ assets: join(root, 'assets'), iconSets: () => [], root });
 
     await build({ root: join(root, 'app'), configFile: false, logLevel: 'silent', build: { outDir: join(root, 'dist') }, plugins: [plugins.app] });
 
@@ -169,7 +169,7 @@ describe('licenses.txt', () => {
       wheel('pytz', { METADATA: 'Name: pytz\nLicense: The MIT License\n        Copyright (c) pytz\nClassifier: License :: OSI Approved :: MIT License\n' }),
     );
 
-    const file = licensesFile([], { assets: join(root, 'assets'), iconSets: () => [], root, libraries: [] });
+    const file = licensesFile([], { assets: join(root, 'assets'), iconSets: () => [], root });
 
     const python = file.slice(file.indexOf('Python\n'));
     expect(python).toContain('Pyodide 314.0.7, with CPython 3.14.2 and its standard library');
@@ -193,7 +193,7 @@ describe('licenses.txt', () => {
       b: { version: '1.0', file_name: 'b-1.0-py3-none-any.whl', files: files('b') },
     });
 
-    const file = licensesFile([], { assets: join(root, 'assets'), iconSets: () => [], root, libraries: [] });
+    const file = licensesFile([], { assets: join(root, 'assets'), iconSets: () => [], root });
 
     const rule = '-'.repeat(80);
     expect(file).toContain(
@@ -208,7 +208,7 @@ describe('licenses.txt', () => {
     write('webr/R-COPYING', 'GNU GENERAL PUBLIC LICENSE');
     for (const pkg of R_PACKAGE_FILES) write(`webr/${packageLicenseFile(pkg)}`, 'GNU GENERAL PUBLIC LICENSE\n');
 
-    const file = licensesFile([], { assets: join(root, 'assets'), webr: join(root, 'webr'), iconSets: () => [], root, libraries: [] });
+    const file = licensesFile([], { assets: join(root, 'assets'), webr: join(root, 'webr'), iconSets: () => [], root });
 
     const r = file.slice(file.indexOf('\nR\n'));
     expect(r.split('GNU GENERAL PUBLIC LICENSE')).toHaveLength(2);
@@ -236,7 +236,7 @@ function assets(python: string, wheels: Record<string, { version: string; file_n
 }
 
 describe('the licence check', () => {
-  const app = () => ({ assets: join(root, 'assets'), iconSets: () => [], root, libraries: [] });
+  const app = () => ({ assets: join(root, 'assets'), iconSets: () => [], root });
 
   it("fails the build on an npm package whose licence it doesn't allow, or can't read, a commercial one among them", async () => {
     write('app/index.html', '<!doctype html><script type="module" src="./main.js"></script>');
@@ -279,43 +279,27 @@ describe('the licence check', () => {
     expect(file).not.toContain('\nData\n');
   });
 
-  it("credits the public datasets in this repo's wheels, and refuses a data file that DATA doesn't list", () => {
-    const data = (file: string) => [`examples/data/${file}`, 'a,b\n1,2\n'];
+  it("refuses a data file in this repo's wheels that DATA doesn't list, credits no made-up one, and lists the repo's own packages in no section", () => {
+    write('singleuser/workers/pyodide-host/py/pyproject.toml', '[project]\nname = "pyodide-host"\nversion = "0.1.0"\n');
     assets('3.14.2', {
-      'microquant-examples': {
+      'pyodide-host': {
         version: '0.1.0',
-        file_name: 'microquant_examples-0.1.0-py3-none-any.whl',
-        files: Object.fromEntries([
-          ['examples/__init__.py', ''],
-          ['microquant_examples-0.1.0.dist-info/METADATA', 'Name: microquant-examples\n'],
-          data('ecb_euro_rates_monthly.csv'),
-          data('positions.csv'),
-          data('new.csv'),
-        ]),
+        file_name: 'pyodide_host-0.1.0-py3-none-any.whl',
+        files: {
+          'pyodide_host/__init__.py': '',
+          'pyodide_host-0.1.0.dist-info/METADATA': 'Name: pyodide-host\n',
+          'pyodide_host_environment.json': '{}',
+          'pyodide_host/new.csv': 'a,b\n1,2\n',
+        },
       },
     });
 
-    const { file, refused } = readLicenses([], { ...app(), libraries: ['microquant-examples'] });
+    const { file, refused } = readLicenses([], app());
 
-    expect(refused).toEqual(["microquant_examples-0.1.0-py3-none-any.whl!examples/data/new.csv: a data file that DATA doesn't list (vite/licenses.ts)"]);
-    const rule = '-'.repeat(80);
-    const section = file.slice(file.indexOf('\nData\n'));
-    expect(section).toContain(
-      [
-        rule,
-        'examples/data/ecb_euro_rates_monthly.csv',
-        rule,
-        "The European Central Bank's euro foreign exchange reference rates for ten currencies, on the last day of each month that has a rate, from 1999-01-29 to 2026-09-30.",
-        "Source: The ECB's reference rates, as published, through the Frankfurter API (https://api.frankfurter.dev/v1), retrieved on 2026-10-19.",
-        'License: The ECB allows its statistics to be reused with the source acknowledged.',
-        'Cite as: Source: European Central Bank.',
-      ].join('\n'),
-    );
-    // The made-up positions aren't credited, and a dataset the wheels lack isn't listed
-    expect(section).not.toContain('positions.csv');
-    expect(section).not.toContain('co2_mauna_loa_monthly.csv');
-    // The repo's own packages aren't in the Python section
-    expect(file.slice(file.indexOf('\nPython\n'), file.indexOf('\nData\n'))).not.toContain('microquant-examples');
+    expect(refused).toEqual(["pyodide_host-0.1.0-py3-none-any.whl!pyodide_host/new.csv: a data file that DATA doesn't list (vite/licenses.ts)"]);
+    // The host's environment.json is made up, so there's no public dataset to credit
+    expect(file).not.toContain('\nData\n');
+    expect(file.slice(file.indexOf('\nPython\n'))).not.toContain('pyodide-host 0.1.0');
   });
 
   it("credits the samples' data that isn't made up, from their credits and licences", () => {

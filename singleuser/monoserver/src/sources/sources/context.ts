@@ -34,7 +34,6 @@ export class SourcesContext {
   /** The two forms of the ids of those libraries' bricks, or undefined when there are none. */
   readonly libraryIds?: LibraryBrickForms;
   readonly libraries: () => string[];
-  readonly libraryVersion: (library: string) => string | undefined;
   readonly browserLibrary: () => Promise<string>;
   readonly now: () => Date;
   readonly appLibrary: () => string | undefined;
@@ -53,7 +52,7 @@ export class SourcesContext {
   private readonly listeners = new Set<(change: SourcesChange) => void>();
 
   constructor({
-    browser, drivers = [], defaults, shortLibraries = defaults?.libraries() ?? [], libraries, libraryVersion = () => undefined, browserLibrary = async () => BROWSER_NAMESPACE, now = () => new Date(),
+    browser, drivers = [], defaults, shortLibraries = defaults?.libraries() ?? [], libraries, browserLibrary = async () => BROWSER_NAMESPACE, now = () => new Date(),
     appLibrary = () => undefined, libraryReleases = LIBRARY_RELEASES, environment = async () => undefined,
     workspaceRelease = async () => (await environment())?.release, runtimes = () => [],
     rEnvironment = async () => ({ base: [...R_BASE], packages: [...R_ALLOWED] }),
@@ -66,7 +65,6 @@ export class SourcesContext {
       this.libraryIds = libraryBrickForms(shortLibraries);
     }
     this.libraries = libraries;
-    this.libraryVersion = libraryVersion;
     this.browserLibrary = browserLibrary;
     this.now = now;
     this.appLibrary = appLibrary;

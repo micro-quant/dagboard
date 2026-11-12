@@ -23,21 +23,21 @@ npm run su -- release --dry-run  # print the steps instead
 | `preview` | `vite build`, then `vite preview`, with the headers the app's host sends: cross-origin isolation and the CSP | what the static files do, without a Service Worker |
 | `release` | `build:release` with the built assets, at Brotli quality 1 since the preview serves the plain files, then `vite preview` of `dist/`. The sizes it prints are then over the budgets, which hold at quality 11 | the Service Worker: installing, working offline, switching to the next release on reload |
 | `site` | the app's dev server on 5173 and the site's on 5174, with `SITE_APP_URL` set to the app, side by side | the site's docs, legal pages and gallery, which the app's release holds, whose links into the app are on their own origin |
-| `assets` | `fetch` in `@microquant/bridge-core-pyodide`, then `build:assets` in `@microquant/pyodide-host` | after changing a user library, bridge-core or the host's Python |
+| `assets` | `fetch` in `@microquant/bridge-core-pyodide`, then `build:assets` in `@microquant/pyodide-host` | after changing bridge-core or the host's Python |
 | `test` | `npm run typecheck`, `lint` and `test` at the root; `--pyodide` adds `npm run test:pyodide`, and `--e2e` the app's `e2e` | checking a change before a pull request |
 
 A server runs until Ctrl-C, which stops every server the mode started. A step that fails stops the rest, and `npm run su` exits with its code.
 
 The app's builds and its dev server read their settings from the environment, as [the app's README](../client/app/README.md#samples) says.
-A new workspace starts with the default sources, brickutils and the samples, which the browser reads from their git repos; while a repo is private, it asks for a token for its host, and the app runs without its bricks until it has one.
-`APP_DEFAULT_SOURCES=off npm run su -- [mode]` gives the app its built-in libraries instead, from the Pyodide host's assets, and the browser tests of `test --e2e` run on a release built the same way.
+A new workspace starts with the default sources, brickutils and the samples, which hold the app's libraries, and which the browser reads from their git repos; while a repo is private, it asks for a token for its host, and the app runs without its bricks until it has one.
+The Pyodide host's and the webR host's assets hold no library.
 
 ## What runs first
 
 - **Node:** `npm run su` checks first that it's 22.13 or later, and stops with what to do when it isn't (`src/node-check.mjs`, in plain JavaScript, since an older Node stops at `--experimental-strip-types` before it reads `main.ts`).
 - **The workspace:** `npm ci`, when `node_modules` has no install, or with `--install`. When the install isn't the one `package-lock.json` records, as npm's own record of it, `node_modules/.package-lock.json`, says, such as after a pull that changed the lockfile or added a workspace package, or an `npm install` of another version, it stops with "Dependencies changed since your last install: run `npm ci`" and what differs, and clears the app's Vite cache, whose pre-bundles would outlive the install.
-- **The Pyodide host's assets:** when they aren't built, or with `--rebuild-assets`, before a server or the browser tests. Without them the app runs, and no brick does. They need CPython 3.14, whose bytecode Pyodide 314 runs, and download Pyodide's packages from its GitHub release and the libraries' requirements from PyPI. The runner checks the Python's version first, and refuses with what to do.
-- **Stale assets:** built again, with "The libraries changed", when a library in `userlibs/`, bridge-core, the package lists or the host's Python or build changed since they were built.
+- **The Pyodide host's assets:** when they aren't built, or with `--rebuild-assets`, before a server or the browser tests. Without them the app runs, and no brick does. They need CPython 3.14, whose bytecode Pyodide 314 runs, and download Pyodide's packages from its GitHub release and the sdists the assets build from PyPI. The runner checks the Python's version first, and refuses with what to do.
+- **Stale assets:** built again, with "The Pyodide host's code changed", when bridge-core, the package lists or the host's Python or build changed since they were built.
   Their build records a hash of those files in the host's `.build/built.json` (`build/inputs.ts`), and `npm run su` compares it with the files now.
   Assets built before the build recorded one count as changed, once.
 - **Not rebuilt on its own:** the release after a change to the app: run the mode again.

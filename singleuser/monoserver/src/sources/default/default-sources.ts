@@ -45,8 +45,6 @@ export const isDefaultRecord = (record: Pick<SourceRecord, 'kind' | 'details'>):
 
 /** How the default sources describe their libraries' bricks for the registry. */
 export interface DefaultSourcesDescriptions {
-  /** The app's own file of a Python library, as its build wrote it, or undefined where it has none. */
-  appLibrary: (name: string) => Promise<unknown>;
   /** The runtime Python bricks run in. */
   runtime: RuntimeEnvironmentId;
   /** The runtimes of the bricks of other languages, by language, such as R's. */
@@ -319,7 +317,7 @@ export class DefaultSources implements SourceDriver {
 
   private async describe(record: SourceRecord, read: Read): Promise<SourceCode> {
     const pin = this.pinOf(record);
-    const { runtime, languages = {}, appLibrary } = this.code!.describe;
+    const { runtime, languages = {} } = this.code!.describe;
     const where = `${pin.repo} at ${read.commit.slice(0, 7)}`;
     const paths = [...read.files.keys()];
     const readFile = async (path: string) => read.files.get(path);
@@ -337,9 +335,7 @@ export class DefaultSources implements SourceDriver {
         if (own.length === 0) {
           throw new Error(`${where} has no package ${name} in ${folder.folder || 'its top'}`);
         }
-        const described = await describePython(this.store, name, folder.package, read.commit, own, {
-          repo: read.files.get(libraryFilePath(name)), app: () => appLibrary(name),
-        });
+        const described = await describePython(this.store, name, folder.package, read.commit, own, read.files.get(libraryFilePath(name)));
         bricks.push(...loadLibraryFile(described.file, runtime, languages));
         packages.push(...own);
         undescribed.push(...described.undescribed.map((path) => `${name}.${path}`));
@@ -458,7 +454,7 @@ const compareNumbers = (a: readonly number[], b: readonly number[]): number => a
 // What the source says of the bricks the app can't describe at its commit
 function undescribedText(bricks: string[], commit: string): string {
   const shown = bricks.slice(0, 5).join(', ');
-  return `The app can't describe ${bricks.length === 1 ? 'the Logic Brick' : `${bricks.length} Logic Bricks`} ${shown}${bricks.length > 5 ? ', …' : ''} at commit ${commit.slice(0, 7)}, so ${bricks.length === 1 ? "it isn't" : "they aren't"} listed`;
+  return `The repo's description of its library doesn't describe ${bricks.length === 1 ? 'the Logic Brick' : `${bricks.length} Logic Bricks`} ${shown}${bricks.length > 5 ? ', …' : ''} at commit ${commit.slice(0, 7)}, so ${bricks.length === 1 ? "it isn't" : "they aren't"} listed`;
 }
 
 // The repo of a default source

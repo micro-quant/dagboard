@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The sources side by side: Settings' Sources, for a backend with
 // them, which lists the browser workspace and the sources added, with a clone's branch and files to commit, and a git
-// source's commit, and the app's built-in libraries, turns one read-only, allows a folder again and
+// source's commit, and no built-in source, turns one read-only, allows a folder again and
 // removes one, once Remove names the dagboards it would break, and the versions they keep or lose;
 // Add a source, whose
 // folder tab picks a folder, then adds it with its title, name and access, or read-only once the
@@ -1177,68 +1177,16 @@ describe("Settings' Trusted sources", () => {
     );
   });
 
-  it("lists the app's own libraries after the sources, one line each, built in, at their release's tag, with no Remove", async () => {
+  it('lists the sources alone, and no built-in source, even where the list answers some', async () => {
     await render(
-      fakeSources(
-        [WORKSPACE, RATES],
-        ['folder'],
-        [
-          { library: 'brickutils', version: '1.0.0', tag: 'library/v1.0.0' },
-          { library: 'examples', version: '1.0.0', tag: 'library/v1.0.0' },
-          { library: 'rexamples', version: '0.1.0' },
-        ]
-      )
+      fakeSources([WORKSPACE, RATES], ['folder'], [{ library: 'brickutils', version: '1.0.0', tag: 'library/v1.0.0' }])
     );
     await openSources();
 
-    const builtIn = [
-      ...document.querySelectorAll<HTMLElement>(
-        '[data-testid="built-in-source"]'
-      ),
-    ];
-    expect(builtIn.map((r) => r.dataset.source)).toEqual([
-      'brickutils',
-      'examples',
-      'rexamples',
-    ]);
     expect(rows().map((r) => r.dataset.source)).toEqual(['workspace', 'rates']);
     expect(
-      builtIn.map(
-        (r) => r.querySelector('[data-testid="source-line"]')?.textContent
-      )
-    ).toEqual([
-      'brickutils · Built in · library/v1.0.0',
-      'examples · Built in · library/v1.0.0',
-      'rexamples · Built in',
-    ]);
-    // What each holds, once its line is clicked
-    await click(builtIn[0]!.querySelector('[data-testid="source-toggle"]'));
-    expect(
-      builtIn[0]!.querySelector<HTMLElement>('[data-testid="source-details"]')
-        ?.style.display
-    ).toBe('');
-    expect(builtIn[0]!.textContent).toContain('The core Logic Bricks.');
-    expect(builtIn[1]!.textContent).toContain(
-      'Example Logic Bricks, and the sample dagboards.'
-    );
-    expect(
-      builtIn[1]!.querySelector('[data-testid="source-version"]')?.textContent
-    ).toBe('library/v1.0.0');
-    expect(builtIn[2]!.textContent).toContain(
-      'Example Logic Bricks in R, for the R samples.'
-    );
-    expect(
-      builtIn[2]!.querySelector('[data-testid="source-version"]')
-    ).toBeNull();
-    for (const r of builtIn) {
-      expect(r.textContent).not.toContain('Built into the app and trusted.');
-      expect(
-        r
-          .querySelector('[data-testid="source-access"]')
-          ?.getAttribute('aria-label')
-      ).toBe('Read-only');
-      expect(r.querySelector('[data-testid="source-remove"]')).toBeNull();
-    }
+      document.querySelectorAll('[data-testid="built-in-source"]')
+    ).toHaveLength(0);
   });
 
   it('names the dagboards that removing a source would break, keeps their versions by default, or removes those too, saying how many break', async () => {

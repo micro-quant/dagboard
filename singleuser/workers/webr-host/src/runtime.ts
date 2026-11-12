@@ -3,12 +3,10 @@
 // catalogue reads them (singleuser/monoserver/src/runtimes.ts), so a bundle's runtime lock pins what
 // its R bricks ran on. The host's tests check them against the R that runs (test/webr.slow.test.ts).
 // It imports only the R bridge's list of its packages, which imports nothing, so the monoserver can
-// import it alone. R's brick libraries are in src/libraries.json, by name and version, which
-// userlibs/release/release.py bump --app sets from the tree, and npm run pin from a pinned release
-// (@microquant/pyodide-host's build/pin.ts), each at its own repo's version.
+// import it alone. The assets hold no brick library: R's libraries come with Start, from the
+// sources that hold them.
 
 import { BRIDGE_PACKAGES } from '@microquant/r-bridge/packages';
-import libraries from './libraries.json' with { type: 'json' };
 
 /** webR's version, from its release on GitHub (build/plan.ts). */
 export const WEBR_VERSION = '0.6.0';
@@ -65,15 +63,8 @@ export const R_PACKAGES: readonly RPackage[] = [
 ].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
 /**
- * R's brick libraries that the assets hold, such as rexamples, by name and version: the default
- * library's release's, each at the version of its own repo's release, which its Python library
- * carries too.
- */
-export const R_LIBRARIES: readonly RPackage[] = libraries;
-
-/**
  * What R's runtime depends on, as the runtime catalogue lists it, so a bundle's runtime lock pins it:
- * R's packages and its brick libraries, as Pyodide's lists its packages and the Python libraries.
+ * R's packages, as Pyodide's lists its packages.
  */
-export const R_DEPENDENCIES: readonly RPackage[] = [...R_PACKAGES, ...R_LIBRARIES]
-  .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+export const R_DEPENDENCIES: readonly RPackage[] = [...R_PACKAGES];
+

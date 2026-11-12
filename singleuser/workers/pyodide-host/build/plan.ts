@@ -2,28 +2,27 @@
 // catalogue pins through src/packages.json:
 // - Pyodide's packages that bricks may use, from the release's lock, as bridge-core-pyodide checks them;
 // - the wheels the build makes: bridge-core with the shared *_pb2 modules, the host's module, and
-//   the sdists the libraries depend on, which Pyodide has no build of;
-// - each brick library's wheel, from the default library's release (build/library.ts);
+//   the allow-list's packages that Pyodide has no build of, from their pinned sdists;
 // - UPGRADES, the release's pure-Python packages that the assets build from PyPI instead.
 // Those packages are the managed Python environment: its base, which a worker loads at
 // start, and its allow-list, whose packages load the first time a brick imports them, or when a
 // dagboard whose libraries declare them opens. A library declares those its bricks import in its
 // pyproject.toml's [tool.bricks] packages, and the host refuses a brick's import of any other.
-// A library's wheel depends on numpy and pandas only, so scipy loads only for the bricks that need it.
+// The assets hold no brick library: every library, the default sources' among them, comes with
+// Start as a source's packages, so the environment is the same whichever libraries a workspace has.
 // The environment is released under a name, ENVIRONMENT_RELEASE, which a workspace's lock pins.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  BRIDGE_CORE_PACKAGES, BRIDGE_CORE_PATH, lockFile, parseRequirement, projectDependencies, type Sdist, SDISTS, sdistsFor, withDependencies,
+  BRIDGE_CORE_PACKAGES, BRIDGE_CORE_PATH, lockFile, parseRequirement, type Sdist, SDISTS, withDependencies,
 } from '@microquant/bridge-core-pyodide';
-import { readPyproject } from '@microquant/contracts/repo-layout';
 import type { Lockfile, LockfilePackage } from 'pyodide';
-import { undeclarable, type PythonEnvironment } from '../src/environment.ts';
-import { LIBRARY_RELEASE, type LibrarySource, projectValue, type ReleasedLibrary, releasedLibraries } from './library.ts';
+import type { PythonEnvironment } from '../src/environment.ts';
+import { projectValue } from './library.ts';
 
-export { projectValue } from './library.ts';
+export { projectValue, protobufPin } from './library.ts';
 
 /** This package's folder. */
 export const PACKAGE = fileURLToPath(new URL('..', import.meta.url)).replace(/\/$/, '');
@@ -34,14 +33,16 @@ const [BRIDGE_CORE, SHARED_PY] = BRIDGE_CORE_PATH;
 const normalize = (name: string): string => parseRequirement(name).name;
 
 /**
- * The name of the environment release these assets are: Pyodide's release, with our bridge
- * and the default libraries, and the webR host's assets, whose webr.json names it too. A
- * workspace's lock pins it, and runs on it until the user takes a newer one, after its dagboards are
- * recomputed on it and compared. Name a new one, `py-<year>.<month>` or `py-<year>.<month>.<n>`, for
- * a change whose results a workspace should check before it moves: another Pyodide release, a
- * package's version, the default libraries' bricks, or webR, R, R's packages or the R bridge.
+ * The name of the environment release these assets are: Pyodide's release, with our bridge,
+ * and the webR host's assets, whose webr.json names it too. A workspace's lock pins it, and runs on
+ * it until the user takes a newer one, after its dagboards are recomputed on it and compared. Name a
+ * new one, `py-<year>.<month>` or `py-<year>.<month>.<n>`, for a change whose results a workspace
+ * should check before it moves: another Pyodide release, a package's version, a package added to or
+ * taken from the assets, or webR, R, R's packages or the R bridge. The libraries' bricks aren't
+ * part of it: a workspace takes a library's newer release as a source's update.
  */
-export const ENVIRONMENT_RELEASE = 'py-2026.10';
+export const ENVIRONMENT_RELEASE = 'py-2026.11';
+
 
 /**
  * The managed environment's base, which a worker loads at start: Python, and bridge-core's
@@ -54,7 +55,8 @@ export const BASE_PACKAGES = BRIDGE_CORE_PACKAGES;
  * The allow-list: the environment's optional packages, by their names in the lock, each
  * loaded the first time a brick imports it, with what it depends on. A library declares those its
  * bricks import in [tool.bricks] packages. They're Pyodide's builds, but ta, which Pyodide has none
- * of: the assets build it from its sdist, pinned in SDISTS, as the release's, never at run time.
+ * of: the assets build it from its sdist, pinned in SDISTS, as the release's, never at run time, so
+ * a library that declares it finds it whether or not the assets were built with that library.
  * Never on it: NEVER_ALLOWED.
  */
 export const ALLOWED_PACKAGES = [
@@ -103,8 +105,11 @@ export const UPGRADES: Sdist[] = [
   { name: 'urllib3', version: '2.8.0', sha256: '63bf2ead4c879426ebf22ef2a781eeb4aa3b4ae798a0435506f8687fd5bb9b63' },
 ];
 
-/** What a library's wheel, or an sdist's, depends on in the lock. ta needs no more. */
-export const LIBRARY_DEPENDS = ['numpy', 'pandas'];
+/** What an sdist's wheel depends on in the lock. ta needs no more. */
+export const SDIST_DEPENDS = ['numpy', 'pandas'];
+
+/** The allow-list's packages that the assets build from their sdists, pinned in SDISTS: those Pyodide's release has no build of. */
+export const allowedSdists = (sdists: readonly Sdist[] = SDISTS): Sdist[] => sdists.filter((sdist) => ALLOWED_PACKAGES.includes(normalize(sdist.name)));
 
 /** A wheel the build makes, as the lock lists it. */
 export interface Wheel {
@@ -115,8 +120,6 @@ export interface Wheel {
   /** What pip builds it from: a folder with a pyproject.toml, or an sdist from PyPI */
   folder?: string;
   sdist?: Sdist;
-  /** Or the brick library of the default library's release that it is, which the build takes as the release holds it */
-  library?: ReleasedLibrary;
   /** Files added to it, by their path in the wheel */
   add?: Record<string, string>;
 }
@@ -131,20 +134,17 @@ export const byName = (a: { name: string }, b: { name: string }): number => (a.n
 const pyproject = (folder: string): string => readFileSync(join(folder, 'pyproject.toml'), 'utf8');
 
 /** The wheels the build makes, in the order it builds them. */
-export function wheels(source: LibrarySource = LIBRARY_RELEASE): Wheel[] {
+export function wheels(): Wheel[] {
   const fromFolder = (folder: string, depends: string[], add?: Record<string, string>): Wheel => {
     const text = pyproject(folder);
     return { name: normalize(projectValue(text, 'name')), version: projectValue(text, 'version'), depends, folder, add };
   };
   const pb2 = readdirSync(SHARED_PY).filter((file) => file.endsWith('_pb2.py')).sort();
   const bridgeCore = fromFolder(BRIDGE_CORE, BRIDGE_CORE_PACKAGES, Object.fromEntries(pb2.map((file) => [file, join(SHARED_PY, file)])));
-  const libraries = releasedLibraries(source);
-  const sdists = new Map(libraries.flatMap((library) => sdistsFor(pyproject(library.source))).map((sdist) => [sdist.name, sdist]));
   return [
     bridgeCore,
     fromFolder(join(PACKAGE, 'py'), [bridgeCore.name]),
-    ...libraries.map((library) => ({ name: normalize(library.distribution), version: library.version, depends: LIBRARY_DEPENDS, library })),
-    ...[...sdists.values()].map((sdist) => ({ name: normalize(sdist.name), version: sdist.version, depends: LIBRARY_DEPENDS, sdist })),
+    ...allowedSdists().map((sdist) => ({ name: normalize(sdist.name), version: sdist.version, depends: SDIST_DEPENDS, sdist })),
   ];
 }
 
@@ -185,47 +185,25 @@ export function lazyPackages(lock: Lockfile = lockFile()): string[] {
   return withDependencies(changed, RELEASE_PACKAGES).map(({ name }) => name).filter((name) => !base.has(name));
 }
 
-/** What a library of the default library's release declares in [tool.bricks] packages. */
-export const declaredPackages = (library: ReleasedLibrary): string[] => readPyproject(pyproject(library.source)).packages;
-
 /**
  * The managed environment, as the assets' environment.json gives it (src/environment.ts): its
- * release's name, the base, the allow-list, what each library of the default library's release
- * declares, by its name, and NEVER_ALLOWED.
- * Throws for a library that declares a package off the allow-list.
+ * release's name, the base, the allow-list and NEVER_ALLOWED. It declares no library's packages:
+ * each library's declaration comes with Start, beside its packages.
  */
-export function environment(source: LibrarySource = LIBRARY_RELEASE): PythonEnvironment {
-  const env: PythonEnvironment = { release: ENVIRONMENT_RELEASE, base: [...BASE_PACKAGES], packages: [...ALLOWED_PACKAGES], libraries: {}, never: [...NEVER_ALLOWED] };
-  for (const library of releasedLibraries(source)) {
-    const declared = declaredPackages(library);
-    const off = undeclarable(env, declared);
-    if (off.length > 0) {
-      throw new Error(`${library.source}/pyproject.toml declares ${off.join(', ')}, which the allow-list (build/plan.ts) doesn't hold`);
-    }
-    env.libraries[library.name] = declared;
-  }
-  return env;
+export function environment(): PythonEnvironment {
+  return { release: ENVIRONMENT_RELEASE, base: [...BASE_PACKAGES], packages: [...ALLOWED_PACKAGES], libraries: {}, never: [...NEVER_ALLOWED] };
 }
 
 /** What src/packages.json lists: every package of the assets' lock, by name. */
-export function plannedPackages(source: LibrarySource = LIBRARY_RELEASE): Package[] {
-  return [...releaseEntries(), ...wheels(source), ...upgrades()].map(({ name, version }) => ({ name, version })).sort(byName);
+export function plannedPackages(): Package[] {
+  return [...releaseEntries(), ...wheels(), ...upgrades()].map(({ name, version }) => ({ name, version })).sort(byName);
 }
 
 /**
  * What the assets take from Pyodide's release and from PyPI, by name and version, sorted: what the
  * app ships of other projects' Python, for the nightly scan (vuln-scan.yml) to check.
  */
-export function thirdPartyPackages(source: LibrarySource = LIBRARY_RELEASE): Package[] {
-  return [...releaseEntries(), ...upgrades(), ...wheels(source).filter((wheel) => wheel.sdist !== undefined)]
+export function thirdPartyPackages(): Package[] {
+  return [...releaseEntries(), ...upgrades(), ...wheels().filter((wheel) => wheel.sdist !== undefined)]
     .map(({ name, version }) => ({ name, version })).sort(byName);
-}
-
-/** The protobuf that bridge-core pins, which describing the bricks in CPython needs, such as `protobuf==6.31.1`. */
-export function protobufPin(): string {
-  const pin = projectDependencies(pyproject(BRIDGE_CORE)).find((requirement) => parseRequirement(requirement).name === 'protobuf');
-  if (!pin) {
-    throw new Error(`${BRIDGE_CORE}/pyproject.toml pins no protobuf`);
-  }
-  return pin;
 }

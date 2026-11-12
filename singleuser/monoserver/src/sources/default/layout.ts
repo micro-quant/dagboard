@@ -14,8 +14,8 @@
 //                                          r/, or in logicbricks/r/<library>/
 //   dagboards/<title>.dgb, dagboards/index.json
 //                                          the sample dagboards and their index
-//   .dagboard/libraries/<library>.json     a library's metadata, as the app's build writes it, where the
-//                                          repo keeps it
+//   .dagboard/libraries/<library>.json     a Python library's metadata, which the library's release
+//                                          script commits at each release tag
 //
 // A Python library is the folder whose pyproject.toml's [tool.bricks] name, or settings.json's
 // library.python, is one of the source's libraries, and its package is the folder of that name in

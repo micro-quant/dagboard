@@ -36,11 +36,11 @@ npm run test:pyodide                                      # builds the Pyodide h
 npm run test:pyodide --workspace @microquant/library-checks   # the API check and the compute, once the assets are built
 ```
 
-`test:pyodide` takes the bricks' metadata from the Pyodide host's assets, `libraries/`, which describe the library's bricks as the app runs them ([the host](../../singleuser/workers/pyodide-host/README.md#the-assets)).
+`test:pyodide` takes the bricks' metadata from the libraries' descriptions, which the default sources' repos keep and the app lists their bricks from ([the host](../../singleuser/workers/pyodide-host/README.md#the-librarys-release)).
 
 ## Layout
 
-- `src/samples.ts`: `readSamples()`, the samples and what's wrong with their files; `apiProblems()`, where a sample's nodes don't fit its bricks; and `describedBricks()`, the bricks' metadata in an assets' `libraries/`.
+- `src/samples.ts`: `readSamples()`, the samples and what's wrong with their files; `apiProblems()`, where a sample's nodes don't fit its bricks; and `describedBricks()`, the bricks' metadata in the libraries' files.
 - `src/compute.ts`: `computeProblems()`, the nodes that the monoserver refuses or that fail.
 - `src/r.ts` (`@microquant/library-checks/r`): `rLibraries()` and `runRTests()`, an R library's tests in webR; `src/testthat.R`, the stand-in for testthat.
 - `test/samples.test.ts` (`npm test`), `test/r.slow.test.ts` (`npm run test:slow`) and `test/pyodide/samples.test.ts` (`npm run test:pyodide`).

@@ -8,12 +8,11 @@
 // against Sigstore's trusted root, or the browser tests' fake one in their release. A build
 // that offers cloud drives can keep the workspace in a folder in one (drive-apis.ts), and one
 // that offers accounts in the subscriber's account, on the account service. A
-// dagboard that names a library brick the assets lack is told how to get newer libraries: a
-// release gets them with a newer release, which the app offers to reload to (release.tsx), and a
-// local build or `vite dev` by building the assets again. A workspace whose lock pins an earlier
-// environment release runs it from the folders the release build keeps it in, Python's and
-// R's. A build with default sources gives the monoserver their repos and release tags, which a
-// new workspace starts with as git sources.
+// dagboard that names a library brick the workspace lacks is told how to get newer libraries: the
+// default sources, which hold them, take a newer release from Settings. A workspace whose lock pins
+// an earlier environment release runs it from the folders the release build keeps it in, Python's
+// and R's. The build gives the monoserver the default sources' repos and release tags, which a new
+// workspace starts with as git sources.
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import { startMonoserver } from '@microquant/monoserver/worker';
 import { accountServiceOf } from './account/service-origin.ts';
@@ -26,8 +25,6 @@ import { webrAssets, webrReleases } from './webr-assets.ts';
 declare const self: DedicatedWorkerGlobalScope;
 /** The browser tests' trusted root, in their release only, or null (vite.config.ts). */
 declare const __PROVENANCE_TRUSTED_ROOT__: TrustedRoot | null;
-/** The release this is, in the release build, or null, which Vite defines (vite.config.ts). */
-declare const __RELEASE__: { build: string; schema: number } | null;
 /** Subscribers' accounts, or null where the build offers no sign-in, which Vite defines (vite/account.ts). */
 declare const __ACCOUNT__: { service: string; fake?: true } | null;
 
@@ -42,8 +39,6 @@ startMonoserver(self, {
   ...(!import.meta.env.DEV && { interrupts: 'call' }),
   ...(__PROVENANCE_TRUSTED_ROOT__ !== null && { trustedRoot: __PROVENANCE_TRUSTED_ROOT__ }),
   ...(drives && { drives }),
-  ...(pins !== undefined && { defaultSources: pins }),
-  missingBrickHint: __RELEASE__ === null
-    ? 'Build the Python assets again with `npm run su -- --rebuild-assets`, then reload.'
-    : 'A newer release of the app has it: reload when the app offers one.',
+  defaultSources: pins,
+  missingBrickHint: 'A newer release of its library may have it: check for updates in Settings, Sources.',
 });

@@ -9,7 +9,7 @@ export {
 } from './format.ts';
 export { canonicalJson, fileName, idOfFileName } from './files.ts';
 export { HOST_ROOTS, type Fetch, type GitHostsOptions, type HostRoots } from './git-hosts.ts';
-export { LIBRARY_RELEASES, libraryNote, libraryVersion, type LibraryRelease, type LibraryReleases } from './library-note.ts';
+export { LIBRARY_RELEASES, libraryNote, libraryVersion, pinnedLibraryVersion, type LibraryRelease, type LibraryReleases } from './library-note.ts';
 export { SourceReader, type SourceReaderOptions } from './read-source.ts';
 export { BundleService, type PortMethods } from './service.ts';
 export { DAGBOARD, SETTINGS_ID, SNAPSHOT, WorkspaceBundles, type WorkspaceBundlesOptions } from './workspace.ts';

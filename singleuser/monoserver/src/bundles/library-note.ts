@@ -1,8 +1,11 @@
 // The default library a dagboard was built with: the version of the library's
 // packages that the runtime lock of the bundle it came from names, which an import keeps beside the
 // dagboard, and, when it's older than the app's, the library bricks the dagboard uses that the
-// releases since changed or removed, from the releases the app ships
-// (@microquant/pyodide-host/library-releases.json, which userlibs/release/release.py records).
+// releases since changed or removed, from the record of the releases the app ships
+// (library-releases.json, beside this module). The record ends at the last release that the
+// app's environment built in, version 1.4.11: the libraries come from the default sources after it,
+// at the release tag the app starts them at, so the app's version is that tag's, and a note for a
+// newer one lists the changes the record holds, and says it can't list them all.
 //
 // The store keeps the version under builtWithKey() (store/service.ts). It goes with the dagboard, as
 // its picture does: a delete deletes it, a copy into another source copies it, and an import that writes the
@@ -19,7 +22,7 @@ import type { RuntimeDescriptor } from '@microquant/contracts/shared/runtime';
 import {
   compareLibraryVersions, libraryTagVersion, parseLibraryVersion, storedLibraryBrick, type LibraryNote,
 } from '@microquant/contracts/sources';
-import releases from '@microquant/pyodide-host/library-releases.json' with { type: 'json' };
+import releases from './library-releases.json' with { type: 'json' };
 import type { ObjectKey, ObjectStore, SaveRequest } from '../store/object-store.ts';
 import { builtWithKey, DAGBOARD } from '../store/service.ts';
 import { compare } from './files.ts';
@@ -34,7 +37,7 @@ export interface LibraryRelease {
   bricks: { added: string[]; changed: string[]; removed: string[] };
 }
 
-/** The library's releases, as userlibs/release/release.py records them (`library-releases/1`). */
+/** The library's releases, as the libraries' release script recorded them (`library-releases/1`). */
 export interface LibraryReleases {
   /** The library's packages, by distribution, which a runtime lock lists with their versions. */
   libraries: string[];
@@ -57,6 +60,14 @@ export function libraryVersion(runtimes: readonly RuntimeDescriptor[], { librari
     .filter(({ name, version }) => libraries.includes(name) && parseLibraryVersion(version) !== undefined)
     .map(({ version }) => version);
   return versions.sort(compareLibraryVersions)[0];
+}
+
+/**
+ * The library's version that the default sources `pins` start a workspace at: the oldest of their
+ * release tags that's a library version, such as v1.4.11's 1.4.11, or undefined when none is.
+ */
+export function pinnedLibraryVersion(pins: readonly { ref: string }[]): string | undefined {
+  return pins.map(({ ref }) => ref.replace(/^v(?=\d)/u, '')).filter((version) => parseLibraryVersion(version) !== undefined).sort(compareLibraryVersions)[0];
 }
 
 /** What keeps `version` as the one dagboard `id` was built with, or, without one, forgets it. */
@@ -87,19 +98,23 @@ async function builtWith(store: ObjectStore, id: string): Promise<string | undef
  * in an app whose library is `app`, or null when `built` isn't older. It names the library bricks
  * among `bricks` that the releases after `built`, up to `app`, changed or removed, and says whether
  * the releases tell all of them: they do from the first release after `built` whose previous
- * release is `built`. The releases order the versions, and the note needs both in them, but for a
- * `built` older than every release they hold, whose changes they can't all tell.
+ * release is `built`, up to `app`. The releases order the versions, and the note needs both in
+ * them, but for a `built` older than every release they hold, or an `app` newer than all of them,
+ * whose changes they can't all tell.
  */
 export function libraryNote(built: string, bricks: Iterable<string>, app: string, { notes, releases: listed } = LIBRARY_RELEASES): LibraryNote | null {
   const at = (version: string) => listed.findIndex((release) => release.version === version);
-  const [from, to] = [at(built), at(app)];
   const first = listed[0]?.version;
+  const last = listed.at(-1)?.version;
+  // An app newer than every release the record holds reads it to its end, and can't say all
+  const beyond = at(app) === -1 && last !== undefined && parseLibraryVersion(app) !== undefined && compareLibraryVersions(app, last) > 0;
+  const [from, to] = [at(built), beyond ? listed.length - 1 : at(app)];
   const before = from === -1 && first !== undefined && parseLibraryVersion(built) !== undefined && compareLibraryVersions(built, first) < 0;
   if (to === -1 || (from === -1 && !before) || from >= to) {
     return null;
   }
   const since = listed.slice(from + 1, to + 1);
-  const complete = from !== -1 && since[0]!.previous === built;
+  const complete = !beyond && from !== -1 && since[0]!.previous === built;
   // The releases name a brick `<library>/<module.path>`, and the note by the id the dagboard has
   const used = new Map<string, string>([...bricks].flatMap((id) => {
     const brick = storedLibraryBrick(id);

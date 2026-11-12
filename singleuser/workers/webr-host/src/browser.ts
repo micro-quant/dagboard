@@ -15,7 +15,6 @@
 // so a page that isn't cross-origin isolated, such as an AI client's, runs no R brick.
 
 import { R_FILES } from '@microquant/r-bridge';
-import type { RLibrary } from '@microquant/r-bridge/library';
 import { importScript, type Relayed, type ScriptURLs } from '@microquant/pyodide-host/relay';
 import type { LoadedWebR, WebRSession } from './host.ts';
 import { SHIM_RELAY, WORKER_SHIM, type FromShim, type PassedFile, type ShimRelay } from './shim.ts';
@@ -25,12 +24,6 @@ export const STARTUP = ['R.js', 'R.wasm', 'libRblas.so', 'libRlapack.so', 'vfs/u
 
 /** The R bridge's files, under the assets, in R_FILES's order. */
 const BRIDGE_FILES = R_FILES.map((file) => `bridge/${file}`);
-
-/**
- * R's brick libraries, which the host attaches at Start: build/plan.ts's LIBRARIES. The host
- * fetches it at Start, and not where Start's own R libraries replace every one it holds.
- */
-const LIBRARIES_FILE = 'libraries.json';
 
 /** What the host fetches itself at every Start, and the frame's worker asks for as soon as RELAY comes: webR's module and worker script, and the bridge's files. */
 export const HOST_FILES = ['webr.mjs', 'webr-worker.js', ...BRIDGE_FILES];
@@ -106,20 +99,18 @@ function serveShim(port: MessagePort, control: Int32Array, fetch: Fetch): void {
 
 /**
  * Starts webR from `assets`, ending in `/`, in `scope`, a worker's global scope, and reads the R
- * bridge's code from the assets, and R's libraries too where `libraries` says so, as it does by
- * default: none where Start's own replace every one the assets hold. `relayed` is what the frame's
- * RELAY said, or undefined outside the frame, where webR's worker loads its files itself.
+ * bridge's code from the assets. `relayed` is what the frame's RELAY said, or undefined outside the
+ * frame, where webR's worker loads its files itself.
  */
-export async function loadInBrowser(scope: HostScope, assets: string, relayed: Relayed | undefined, libraries = true): Promise<LoadedWebR> {
+export async function loadInBrowser(scope: HostScope, assets: string, relayed: Relayed | undefined): Promise<LoadedWebR> {
   if (!scope.crossOriginIsolated || typeof SharedArrayBuffer !== 'function') {
     throw new Error("R needs a cross-origin isolated page, for webR's SharedArrayBuffer, and this one isn't");
   }
   const fetch = scope.fetch.bind(scope) as Fetch;
   const urls: ScriptURLs = relayed?.scripts ?? 'blob';
-  const [worker, bridge, assetsLibraries, startup] = await Promise.all([
+  const [worker, bridge, startup] = await Promise.all([
     textOf(fetch, `${assets}webr-worker.js`),
     Promise.all(BRIDGE_FILES.map((file) => textOf(fetch, `${assets}${file}`))),
-    libraries ? textOf(fetch, `${assets}${LIBRARIES_FILE}`).then((text) => JSON.parse(text) as RLibrary[]) : [],
     relayed === undefined ? [] : Promise.all(STARTUP.map(async (file) => [`${assets}${file}`, await fileOf(fetch, `${assets}${file}`)] as const)),
   ]);
   const script = `${WORKER_SHIM}${worker}`;
@@ -183,7 +174,7 @@ export async function loadInBrowser(scope: HostScope, assets: string, relayed: R
     const { WebR, ChannelType } = (await importScript(`${assets}webr.mjs`, fetch, urls)) as unknown as WebRModule;
     const webR = new WebR({ baseUrl: assets, interactive: false, channelType: ChannelType.SharedArrayBuffer });
     await webR.init();
-    return { webR, bridge: bridge.join('\n'), libraries: assetsLibraries };
+    return { webR, bridge: bridge.join('\n') };
   } finally {
     scope.XMLHttpRequest = RealXMLHttpRequest;
     scope.URL = RealURL;

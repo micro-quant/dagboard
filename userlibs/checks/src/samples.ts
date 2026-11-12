@@ -178,17 +178,20 @@ function readSample(root: string, path: string, id: string, ids: BrickIds): { da
   return { dagboard: read.dagboard, problems };
 }
 
+/** A library's file, as bridge_core.library writes it: its name, and each brick's module path and FunctionInfo. */
+export interface LibraryFileJson {
+  name: string;
+  bricks: { path: string; info: JsonValue }[];
+}
+
 /**
- * The bricks' metadata that a Pyodide host's assets describe in `folder`, their libraries/:
- * index.json, the libraries' names, and a file for each, as bridge_core.library writes it, by the
- * app's brick id, `_root.lib/<library>/<module.path>`.
+ * The bricks' metadata that `libraries`, the libraries' files, describe, by the app's brick id,
+ * `_root.lib/<library>/<module.path>`.
  */
-export function describedBricks(folder: string): Map<string, FunctionMetadataJson> {
-  const names = JSON.parse(readFileSync(join(folder, 'index.json'), 'utf8')) as string[];
+export function describedBricks(libraries: readonly LibraryFileJson[]): Map<string, FunctionMetadataJson> {
   const bricks = new Map<string, FunctionMetadataJson>();
-  for (const name of names) {
-    const file = JSON.parse(readFileSync(join(folder, `${name}.json`), 'utf8')) as { bricks: { path: string; info: { metadata?: FunctionMetadataJson } }[] };
-    for (const { path, info } of file.bricks) bricks.set(storedLibraryBrickId({ library: name, path }), info.metadata ?? {});
+  for (const { name, bricks: own } of libraries) {
+    for (const { path, info } of own) bricks.set(storedLibraryBrickId({ library: name, path }), (info as { metadata?: FunctionMetadataJson } | null)?.metadata ?? {});
   }
   return bricks;
 }

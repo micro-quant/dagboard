@@ -1,5 +1,5 @@
-// Reading what a source's release holds without building it: its libraries' folders, its Python
-// and R libraries, and its samples.
+// Reading what a source's release holds: its libraries' folders, its Python and R libraries, and
+// its samples.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, sep } from 'node:path';
@@ -15,7 +15,7 @@ function libraryRoot(source: LibrarySource): string {
 }
 
 /**
- * The folders of the libraries of `language` in `root`, as release.py finds them: in the
+ * The folders of the libraries of `language` in `root`, as the release scripts find them: in the
  * language's folder, py/<name> or r/<name>, or in a folder of their own beside them that holds a
  * library in both languages, <name>/py and <name>/r, as userlibs/examples does with examples and
  * rexamples. By name.
@@ -43,7 +43,7 @@ export interface ReleasedLibrary {
   /** Its distribution's name, such as microquant-examples */
   distribution: string;
   version: string;
-  /** Its pyproject.toml, requirements.txt and modules, which its venv and its file are made from */
+  /** Its pyproject.toml, requirements.txt and modules, which its venv and its description are made from */
   source: string;
 }
 
@@ -63,8 +63,8 @@ function tableValue(text: string, name: string, key: string): string {
 }
 
 /**
- * The libraries the release holds, without building it: each folder with a pyproject.toml in the
- * tree, or in the unpacked archives, as release.py finds them (libraryFolders()).
+ * The libraries the release holds: each folder with a pyproject.toml in the tree, or in the
+ * unpacked archives (libraryFolders()).
  */
 export function releasedLibraries(source: LibrarySource = LIBRARY_RELEASE): ReleasedLibrary[] {
   return libraryFolders(libraryRoot(source), 'py')
@@ -75,11 +75,10 @@ export function releasedLibraries(source: LibrarySource = LIBRARY_RELEASE): Rele
 }
 
 /**
- * The R libraries, each with its package's code and its bricks, by name, without building
- * the release, as the Node harness and the samples read them: each folder with a DESCRIPTION, in
- * the tree or in the unpacked archives. A repo's release script versions its R library with its
- * Python library, so it refuses an R library whose DESCRIPTION carries another version: in the
- * tree, than the libraries' one version, which userlibs/release/release.py gives them all; in a
+ * The R libraries, each with its package's code and its bricks, by name, as the tests and the
+ * samples read them: each folder with a DESCRIPTION, in the tree or in the unpacked archives. A
+ * repo's release script versions its R library with its Python library, so it refuses an R library
+ * whose DESCRIPTION carries another version: in the tree, than the libraries' one version; in a
  * release, than the Python library of its own archive, since each repo has its own version.
  */
 export function releasedRLibraries(source: LibrarySource = LIBRARY_RELEASE): RLibrary[] {
@@ -93,7 +92,7 @@ export function releasedRLibraries(source: LibrarySource = LIBRARY_RELEASE): RLi
   const other = libraries.filter(({ version }) => !versions.has(version));
   if (versions.size === 1 && other.length > 0) {
     const listed = other.map(({ name, version }) => `${name} ${version}`).join(', ');
-    throw new Error(`The library's release is ${[...versions][0]}, but its R libraries carry ${listed}: run userlibs/release/release.py bump`);
+    throw new Error(`The library's release is ${[...versions][0]}, but its R libraries carry ${listed}`);
   }
   return libraries;
 }
@@ -113,10 +112,9 @@ function checkArchiveVersions(source: ReleaseSource): void {
 }
 
 /**
- * The folder of the release's samples, without building it: dagboards/, each a .dgb file, with
- * their index.json, and answers/, which release.py copies into the release as they are. In the
- * tree, the folder it copies them from; in a release, the unpacked folder of the one archive that
- * holds dagboards/index.json.
+ * The folder of the release's samples: dagboards/, each a .dgb file, with their index.json, and
+ * answers/. In the tree, the folder that holds them; in a release, the unpacked folder of the one
+ * archive that holds dagboards/index.json.
  */
 export function releasedSamples(source: LibrarySource = LIBRARY_RELEASE): string {
   if (source.kind === 'tree') {
@@ -140,8 +138,8 @@ export function plannedRLibraries(source: LibrarySource = LIBRARY_RELEASE): { na
 }
 
 /**
- * The folder of the release's R library `name`, its DESCRIPTION's Package, without building the
- * release, for what reads its files as they are, such as a test that packs them in an archive.
+ * The folder of the release's R library `name`, its DESCRIPTION's Package, for what reads its
+ * files as they are, such as a test that serves them as a repo's.
  */
 export function rLibraryFolder(name: string, source: LibrarySource = LIBRARY_RELEASE): string {
   const folder = libraryFolders(libraryRoot(source), 'r')

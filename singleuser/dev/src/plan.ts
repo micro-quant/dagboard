@@ -1,6 +1,6 @@
 // The steps of each mode: which of the packages' own npm scripts run, in which order, and
 // what runs before them when the workspace isn't installed or the Pyodide host's assets aren't
-// built, or were built from older libraries, and it refuses an install that
+// built, or were built from older code, and it refuses an install that
 // package-lock.json doesn't record. main.ts runs them; this file only plans, so the tests
 // check every mode without running anything.
 
@@ -34,7 +34,7 @@ export type Plan = (Step | Step[])[];
 export interface Options {
   /** Skip the Pyodide host's assets: the app runs, and no brick does. */
   noPython?: boolean;
-  /** Build the assets even when they're there and built from these libraries. */
+  /** Build the assets even when they're there and built from this code. */
   rebuildAssets?: boolean;
   /** The CPython 3.14 that builds the assets. Default: python3.14 where it's on PATH, else python3. */
   python?: string;
@@ -61,7 +61,7 @@ export interface Facts {
   /** The Pyodide host's assets are built. */
   assets: boolean;
   /**
-   * The assets were built from other libraries, bridge-core or host code than these, or before
+   * The assets were built from other bridge-core or host code than this, or before
    * their builds recorded what they were built from (the host's build/inputs.ts).
    */
   assetsStale?: boolean;
@@ -96,7 +96,7 @@ function url(port: number): string {
 
 function assetsSteps(options: Options, facts: Facts, stale: boolean): Step[] {
   const python = options.python ?? 'python3';
-  const why = stale ? 'The libraries changed since the Pyodide host\'s assets were built, and they' : 'The Pyodide host\'s assets';
+  const why = stale ? 'The Pyodide host\'s code changed since its assets were built, and they' : 'The Pyodide host\'s assets';
   if (facts.python !== ASSETS_PYTHON) {
     throw new Refused(
       `${why} build with CPython ${ASSETS_PYTHON}, and ${python} is ${facts.python ?? 'missing'}: ` +
@@ -106,7 +106,7 @@ function assetsSteps(options: Options, facts: Facts, stale: boolean): Step[] {
   return [
     { label: "Fetching Pyodide's packages", command: script('@microquant/bridge-core-pyodide', 'fetch') },
     {
-      label: stale ? "The libraries changed: building the Pyodide host's assets again" : "Building the Pyodide host's assets",
+      label: stale ? "The Pyodide host's code changed: building its assets again" : "Building the Pyodide host's assets",
       command: script('@microquant/pyodide-host', 'build:assets', options.python === undefined ? [] : ['--python', options.python]),
     },
   ];

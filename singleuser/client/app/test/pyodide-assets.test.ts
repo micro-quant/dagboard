@@ -16,7 +16,7 @@ beforeEach(() => {
   write('app/main.js', 'console.log("app");');
   write('app/secret.txt', 'not an asset');
   write('assets/pyodide-lock.json', '{"packages":{}}');
-  write('assets/libraries/index.json', '["examples"]');
+  write('assets/nested/index.json', '["examples"]');
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -42,7 +42,7 @@ describe('the Pyodide assets plugin', () => {
       const lock = await fetch(`${url}pyodide/pyodide-lock.json`);
       expect(lock.headers.get('content-type')).toBe('application/json');
       expect(await lock.text()).toBe('{"packages":{}}');
-      expect(await (await fetch(`${url}pyodide/libraries/index.json`)).json()).toEqual(['examples']);
+      expect(await (await fetch(`${url}pyodide/nested/index.json`)).json()).toEqual(['examples']);
       expect((await fetch(`${url}pyodide/missing.json`)).status).toBe(404);
       expect((await fetch(`${url}pyodide/..%2fapp%2fsecret.txt`)).status).toBe(404);
     } finally {
@@ -54,7 +54,7 @@ describe('the Pyodide assets plugin', () => {
     const outDir = join(root, 'dist');
     await build({ root: join(root, 'app'), configFile: false, logLevel: 'silent', plugins: [pyodideAssets(join(root, 'assets'))], build: { outDir } });
     expect(readFileSync(join(outDir, 'pyodide/pyodide-lock.json'), 'utf8')).toBe('{"packages":{}}');
-    expect(readFileSync(join(outDir, 'pyodide/libraries/index.json'), 'utf8')).toBe('["examples"]');
+    expect(readFileSync(join(outDir, 'pyodide/nested/index.json'), 'utf8')).toBe('["examples"]');
   });
 
   it('warns, and builds without them, when the folder has no assets', async () => {

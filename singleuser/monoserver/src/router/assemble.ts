@@ -9,15 +9,15 @@ import { FunctionMetadataSchema, type FunctionMetadataJson } from '@microquant/c
 import { RuntimeEnvironmentIdSchema } from '@microquant/contracts/shared/runtime';
 import type { DefaultSourcePin } from '@microquant/contracts/sources';
 import { AssistantService, OperationService } from '../assistant/index.ts';
-import { BundleService, LIBRARY_RELEASES, libraryVersion, SourceReader, WorkspaceBundles } from '../bundles/index.ts';
+import { BundleService, LIBRARY_RELEASES, libraryVersion, pinnedLibraryVersion, SourceReader, WorkspaceBundles } from '../bundles/index.ts';
 import { CodeImportService } from '../code-import/index.ts';
 import { CodeReviewService } from '../code-review/index.ts';
 import { DagService } from '../engine/index.ts';
 import { WorkspaceEnvironment } from '../environments/workspace.ts';
 import { BrickExecutor } from '../hosts/index.ts';
 import { fromGatewayJson, toGatewayJson } from '../protojson.ts';
-import { FunctionRegistry, FunctionRegistryService } from '../registry/index.ts';
-import { RuntimeCatalogue } from '../runtimes.ts';
+import { FunctionRegistry, FunctionRegistryService, libraryBricksOf, type LibraryBricks } from '../registry/index.ts';
+import { RuntimeCatalogue, WEBR_R } from '../runtimes.ts';
 import { Sandboxes, type Sandbox } from '../sandboxes.ts';
 import {
   cloudSources, DefaultSources, driveSourceOf, folderSourceOf, folderSources, GitSources, forgetSyncedSource, keepSyncedChoice, LibraryUpdates, openSyncedSource, readRecords, Sources, SourcesService, syncedChoice,
@@ -151,8 +151,10 @@ export function assemble(
   const sources: Sources = new Sources({
     browser: store, libraries: () => bundles.appLibraries(), browserLibrary: () => bundles.library(), shortLibraries,
     ...(defaults !== undefined && { defaults }),
-    libraryVersion: (name) => registry.libraries().find((library) => library.name === name)?.version,
-    appLibrary: () => libraryVersion(runtimes.list(create(RuntimeEnvironmentIdSchema, { org: '*', bucket: '*', name: '*' })), libraryReleases), libraryReleases,
+    // The default sources' release tag, or, without them, the library the runtimes hold
+    appLibrary: () => pinnedLibraryVersion(defaultSources ?? [])
+      ?? libraryVersion(runtimes.list(create(RuntimeEnvironmentIdSchema, { org: '*', bucket: '*', name: '*' })), libraryReleases),
+    libraryReleases,
     ...(environment !== undefined && { environment }),
     // The release the workspace runs on, which a source's is compared with, and the app's runtimes
     ...(workspace !== undefined && { workspaceRelease: () => workspace.locked() }),
@@ -234,10 +236,16 @@ export function assemble(
     operations: new OperationService(gateway, analyser, (files) => store.write({ data: files }), () => sources.refNamespaces()),
     // Each conversion works in a draft of this store, with these hosts, library and runtimes
     codeImport: new CodeImportService({ draft: () => createDraft(store, { ...options, runtimes, threads: undefined }), engines, analyser, gitHosts: git }),
-    codeReview: new CodeReviewService({ scanner, engines }),
+    // A file from outside may import the app's Python libraries, which no runtime's lock holds
+    codeReview: new CodeReviewService({ scanner, engines, libraries: () => pythonPackagesOf(library) }),
     sources: new SourcesService(sources, workspace, sandboxes ? libraryUpdates() : undefined),
     ...(sandboxes && { sandboxes: new Sandboxes((bundle) => openSandbox(bundle, { ...options, runtimes })) }),
     ...(workspace !== undefined && { ready: workspace.start() }),
   });
   return { router, bundles, sources };
+}
+
+// The packages of `library`'s Python bricks, those that run in no other language's runtime, by name
+function pythonPackagesOf(library: LibraryBricks | undefined): string[] {
+  return [...new Set(libraryBricksOf(library).filter(({ info }) => info.metadata?.runtimeEnvId?.name !== WEBR_R.id!.name).map(({ package: pkg }) => pkg))].sort();
 }

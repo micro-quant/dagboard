@@ -62,12 +62,13 @@ function fakeScanner() {
 }
 
 describe('Scan', () => {
-  it("answers the scanner's findings in the files, with the modules the request adds, and no key", async () => {
+  it("answers the scanner's findings in the files, with the modules the request adds and the app's Python libraries', and no key", async () => {
     const scanner = fakeScanner();
     const { client } = monoserver(new ScriptedEngine().factory(), { scanner });
     await expect(client.unary(SCAN_FILES, { files: FILES })).resolves.toEqual(FINDINGS);
     await client.unary(SCAN_FILES, { files: FILES.slice(0, 1), modules: ['prices'] }, { metadata: keyed() });
-    expect(scanner.scans).toEqual([{ files: FILES }, { files: FILES.slice(0, 1), modules: ['prices'] }]);
+    // The app's library, basics, which no runtime's lock holds
+    expect(scanner.scans).toEqual([{ files: FILES, modules: ['basics'] }, { files: FILES.slice(0, 1), modules: ['prices', 'basics'] }]);
     expect(text(scanner.scans)).not.toContain(KEY);
   });
 
@@ -96,7 +97,7 @@ describe('Scan', () => {
       { path: 'widgets/Chart/widget.css', text: '.chart { color: red; }\n' },
     ];
     const scan = await client.unary(SCAN_FILES, { files: [...widget, ...FILES], modules: ['prices'] }) as CodeScan;
-    expect(scanner.scans).toEqual([{ files: FILES, modules: ['prices'] }]);
+    expect(scanner.scans).toEqual([{ files: FILES, modules: ['prices', 'basics'] }]);
     expect(scan.files.map(({ file }) => file)).toEqual(['prices/clean.py', 'prices/load.py', 'widgets/Chart/widget.css', 'widgets/Chart/widget.js']);
     expect(scan.files[3]).toMatchObject({ hosts: ['api.example.com'], findings: [{ rule: 'network', name: 'fetch', line: 1, column: 1 }] });
     expect(scan).toMatchObject({ schemaVersion: CODE_SCAN_VERSION, hosts: ['api.example.com'] });

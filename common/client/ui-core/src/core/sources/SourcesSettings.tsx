@@ -27,7 +27,6 @@ import {
   SETTINGS_RULE,
   SettingsGroup,
 } from '../user-settings/SettingsParts.tsx';
-import { BuiltInRow } from './settings/BuiltInRow.tsx';
 import { ListFailure, useRetryFocus } from './settings/ListFailure.tsx';
 import { useKeptFailure } from '../hooks/useKeptFailure.ts';
 import { SourceRow } from './settings/SourceRow.tsx';
@@ -96,9 +95,6 @@ export function TrustedSources() {
           <Box ref={list} data-testid="workspace-sources">
             {data?.sources.map((source) => (
               <SourceRow key={source.namespace} source={source} />
-            ))}
-            {data?.builtIn?.map((source) => (
-              <BuiltInRow key={source.library} source={source} />
             ))}
           </Box>
         </ScrollArea.Autosize>

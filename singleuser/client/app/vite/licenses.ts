@@ -8,9 +8,11 @@
 //   package of the assets' lock that this repo doesn't build, with the licence from its wheel;
 // - with the webR host's assets in the build, webR's runtime and R's, with their licence texts,
 //   which the assets hold, and where their source is;
-// - then the public datasets in the wheels this repo builds, with their sources (DATA);
+// - then any public dataset in the wheels this repo builds, with its source (DATA);
 // - and the data the sample dagboards' snapshots hold, with each sample's credit and licence,
 //   unless it's made up.
+// The app's libraries aren't in the build: a workspace reads them from the default sources' repos,
+// as any source, under the licence each repo carries.
 // The texts come from the packages. Pyodide's npm package and its standard library ship none, so
 // those two are listed with the URL of theirs. Each distinct text is printed once, after the
 // header of every package that ships it (licenses/text.ts).
@@ -20,7 +22,6 @@
 // file in one of this repo's wheels that DATA doesn't list; and with webR's assets, on a webR, an R
 // or a recommended R package that RUNTIMES doesn't name by its version.
 import { resolve } from 'node:path';
-import { releasedLibraries } from '@microquant/pyodide-host/library';
 import { SAMPLES, type Sample } from '@microquant/samples';
 import type { Plugin, Rollup } from 'vite';
 import { ROOT, type IconSet } from './icon-subset.ts';
@@ -49,8 +50,6 @@ interface LicensesOptions {
   iconSets?: () => IconSet[];
   /** The repo's root, for the Python packages it builds. */
   root?: string;
-  /** The brick libraries' distributions, which the repo builds too: by default, the default library release's. */
-  libraries?: readonly string[];
   /** The samples the build packs, whose data the file credits. */
   samples?: readonly Sample[];
 }
@@ -61,7 +60,7 @@ interface LicensesOptions {
  */
 export function readLicenses(
   folders: Iterable<string>,
-  { assets = PYODIDE_ASSETS, webr = WEBR_ASSETS, iconSets = subsetSets, root = ROOT, libraries, samples = SAMPLES }: LicensesOptions = {},
+  { assets = PYODIDE_ASSETS, webr = WEBR_ASSETS, iconSets = subsetSets, root = ROOT, samples = SAMPLES }: LicensesOptions = {},
 ): { file: string; refused: string[] } {
   const packages = new Map<string, Section>();
   const refused: string[] = [];
@@ -70,7 +69,7 @@ export function readLicenses(
     packages.set(key, section);
     if (why !== undefined) refused.push(`npm ${key}: ${why}`);
   }
-  const python = pythonSections(assets, root, () => libraries ?? releasedLibraries().map(({ distribution }) => distribution));
+  const python = pythonSections(assets, root);
   const r = rSection(webr);
   const credited = samplesSection(samples);
   const file = `${[
@@ -81,7 +80,7 @@ export function readLicenses(
     iconSetsSection(iconSets()),
     ...(python === undefined ? [] : [heading('Python'), python.python]),
     ...(r === undefined ? [] : [heading('R'), "R bricks run on webR, which the app loads only when one runs, in a worker of its own, unmodified.", r.r]),
-    ...(python?.data === undefined ? [] : [heading('Data'), "The brick libraries ship these public datasets, with where they're from and how to cite them.", python.data]),
+    ...(python?.data === undefined ? [] : [heading('Data'), "The app's Python packages ship these public datasets, with where they're from and how to cite them.", python.data]),
     ...(credited === undefined ? [] : [heading('Samples'), "The sample dagboards' snapshots hold this data, with where it's from; the other samples' data is made up.", credited]),
   ].join('\n\n')}\n`;
   return { file, refused: [...refused.sort(), ...(python?.refused ?? []), ...(r?.refused ?? [])] };

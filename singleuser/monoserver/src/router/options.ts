@@ -35,8 +35,8 @@ export interface RouterOptions {
   runtimes?: RuntimeCatalogue;
   /**
    * The default library's releases, from which a dagboard built with an older library than the
-   * catalogue's runtimes name says which of its bricks changed. Default: those the app
-   * ships (@microquant/pyodide-host/library-releases.json).
+   * app's, the default sources' release tag, says which of its bricks changed. Default: those the
+   * app ships (bundles/library-releases.json).
    */
   libraryReleases?: LibraryReleases;
   /** The object store. Default: the `microquant` database in the global indexedDB, opened at the first call. */
@@ -79,8 +79,8 @@ export interface RouterOptions {
   sourceDrivers?: readonly SourceDriver[];
   /**
    * The app's default sources, which a new workspace starts with, as git sources at the release tags
-   * they name, read through the `git` driver of `sourceDrivers`. Default: none, so the app's
-   * libraries are its built-in sources.
+   * they name, read through the `git` driver of `sourceDrivers`. Default: none, so a workspace has
+   * no library but those `library` lists.
    */
   defaultSources?: readonly DefaultSourcePin[];
   /**

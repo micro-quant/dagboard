@@ -1,31 +1,14 @@
-// The library bricks the samples name, against library files written in a temporary folder as a
-// build of the Pyodide host's assets writes them: a brick they don't describe is named.
+// The library bricks the samples name, against library files as bridge-core writes them: a brick
+// they don't describe is named.
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { libraryBricks, missingBricks } from '../src/bricks.ts';
+import { describe, expect, it } from 'vitest';
+import { libraryBricks, missingBricks, type DescribedLibrary } from '../src/bricks.ts';
 import { SAMPLES } from '../src/index.ts';
 import { readDagboard } from '../src/pack.ts';
 
-let folder: string;
-
-beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), 'libraries-'));
-});
-
-afterEach(() => {
-  rmSync(folder, { recursive: true, force: true });
-});
-
 // Library files that describe the bricks, by library
-function writeLibraries(bricks: Record<string, string[]>) {
-  writeFileSync(join(folder, 'index.json'), JSON.stringify(Object.keys(bricks)));
-  for (const [name, paths] of Object.entries(bricks)) {
-    writeFileSync(join(folder, `${name}.json`), JSON.stringify({ name, bricks: paths.map((path) => ({ path, info: {} })) }));
-  }
-}
+const libraries = (bricks: Record<string, string[]>): DescribedLibrary[] =>
+  Object.entries(bricks).map(([name, paths]) => ({ name, bricks: paths.map((path) => ({ path })) }));
 
 const SQL = SAMPLES.find((sample) => sample.id === 'SQL on sample data')!;
 
@@ -49,17 +32,15 @@ describe("the samples' library bricks", () => {
   });
 
   it('are all there when the libraries describe them', () => {
-    writeLibraries(named());
-    expect(missingBricks(folder)).toEqual([]);
+    expect(missingBricks(libraries(named()))).toEqual([]);
   });
 
   it("are named, with their sample, when a library doesn't describe them", () => {
     const bricks = named();
     bricks.examples = bricks.examples!.filter((path) => !path.startsWith('db.sqlite.'));
-    writeLibraries(bricks);
-    expect(missingBricks(folder)).toEqual([
-      `"SQL on sample data" names _root.lib/examples/db.sqlite.list_tables, which the libraries in ${folder} don't describe`,
-      `"SQL on sample data" names _root.lib/examples/db.sqlite.query, which the libraries in ${folder} don't describe`,
+    expect(missingBricks(libraries(bricks))).toEqual([
+      `"SQL on sample data" names _root.lib/examples/db.sqlite.list_tables, which the libraries' files don't describe`,
+      `"SQL on sample data" names _root.lib/examples/db.sqlite.query, which the libraries' files don't describe`,
     ]);
   });
 });

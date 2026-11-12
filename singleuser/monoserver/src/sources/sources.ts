@@ -37,9 +37,8 @@
 // with a package off either allow-list or a release newer than the app's, is added only once the
 // user accepts that.
 //
-// The app's own libraries are built-in sources, listed by name and version, which the
-// user can't change or remove. Where the app has default sources instead, a new workspace starts
-// with them, as git sources at the release tags the app names (default.ts): listed after the
+// The app's libraries are its default sources: a new workspace starts with them, as git sources at
+// the release tags the app names (default.ts): listed after the
 // sources the user added, read-only and trusted, with the sample dagboards they hold, and the
 // user's to remove, add back, or move to a newer release. Removing a source the user added keeps the commits of it that the
 // workspace's dagboards pin, so they keep working, unless the user removes those too, which leaves
@@ -52,7 +51,7 @@
 import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
 import type { ShareCheck } from '@microquant/contracts/storage';
 import type {
-  BuiltInSource, CommitGitBrickRequest, CommitGitBrickResponse, CopyDagboardRequest, CopyDagboardResponse,
+  CommitGitBrickRequest, CommitGitBrickResponse, CopyDagboardRequest, CopyDagboardResponse,
   GitVersionReview, GitVersions, LibraryNote, LibraryNoteRequest, NeededLibraries, PinnedCommit, PinnedCommitRequest, PublishGitBranchRequest,
   PublishGitBranchResponse, ReviewGitVersionRequest, TrustGitVersionRequest,
 } from '@microquant/contracts/sources';
@@ -229,10 +228,6 @@ export class Sources extends SourceSet {
   }
 
   // Libraries (sources/libraries.ts)
-  /** The built-in sources, the app's own libraries but for those its default sources hold, by name, each at its version and the tag of its release. */
-  builtIn(): BuiltInSource[] {
-    return this.libraries.builtIn();
-  }
 
   /**
    * What a git library's bricks may import: their own library, and no other brick
