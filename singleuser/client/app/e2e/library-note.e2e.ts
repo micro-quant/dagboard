@@ -48,7 +48,7 @@ test("a sample built with an older library opens under the note, which names the
   // The releases the app ships start later, so it can't tell every brick that changed since. It
   // names the ones its releases' changes list, as library 1.2.1's does since 1.2.0
   await expect(note).toContainText(/The app doesn't know (the library's releases|every release of the library) since 2026\.03, so/);
-  await expect(note.getByRole('link', { name: /What's new in/ })).toHaveAttribute('href', /^https:\/\/github\.com\/micro-quant\/microquant\/releases\/tag\/library\/(20\d\d\.\d+\.\d+|v\d+\.\d+\.\d+)$/);
+  await expect(note.getByRole('link', { name: /What's new in/ })).toHaveAttribute('href', /^https:\/\/github\.com\/micro-quant\/dagboard\/releases\/tag\/library\/(20\d\d\.\d+\.\d+|v\d+\.\d+\.\d+)$/);
   // It still runs
   await computed(page);
   await note.getByRole('button', { name: 'Close' }).click();
