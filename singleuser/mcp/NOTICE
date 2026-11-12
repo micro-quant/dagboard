@@ -1,0 +1,33 @@
+dagboard.ai
+Copyright 2026 MICROQUANT LTD
+
+This product is licensed under the Apache License, Version 2.0 (the "License"), which the LICENSE
+file holds, except for the logo files below.
+
+Logo files
+----------
+
+The logos' files are copyrighted artwork of microQuant and are not licensed under the License:
+
+- Dagboard's logo, its wordmark and its favicons;
+- microQuant's logo, wherever the app or the site shows it.
+
+These are the logos' files:
+
+- singleuser/client/app/public/favicon-dark.ico
+- singleuser/client/app/public/favicon-light.ico
+- singleuser/client/app/public/icon-192.png
+- singleuser/client/app/public/icon-512.png
+- singleuser/client/app/public/logo-dark.svg
+- singleuser/client/app/public/logo-light.svg
+- singleuser/client/app/src/brand-mark.ts
+
+"Dagboard" and "microQuant" are trademarks of microQuant, and microQuant's logo is a registered
+trademark of microQuant. The License grants no right to use these names or logos, as section 6 of
+the License says. Forks may use the code, but not these names or logos for their own product.
+
+Third-party software
+--------------------
+
+This product includes software developed by third parties under their own licences, which the
+THIRD_PARTY_LICENSES file lists, as the app's licences page does.

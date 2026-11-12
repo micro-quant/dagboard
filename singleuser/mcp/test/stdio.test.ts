@@ -15,7 +15,7 @@ import { unpackExtension } from '@anthropic-ai/mcpb';
 import { instructionSections } from '@microquant/contracts/ai';
 import { APP_RESOURCE_MIME_TYPE, APP_RESOURCE_URI, ENDPOINT_OPERATIONS, readAnswer } from '@microquant/contracts/mcp-app';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mcpbManifest, packMcpb } from '../build/mcpb.ts';
+import { LEGAL_FILES, mcpbManifest, packMcpb } from '../build/mcpb.ts';
 import { createEndpoint, PROTOCOL_VERSIONS, SERVER_INFO, UI_EXTENSION } from '../src/endpoint.ts';
 import { serveStdio } from '../src/stdio.ts';
 
@@ -140,7 +140,7 @@ describe('as users run it', () => {
     const packed = spawnSync('npm', ['pack', '--pack-destination', folder, '--json'], { cwd: PACKAGE, encoding: 'utf8', shell: process.platform === 'win32' });
     expect(packed.status, packed.stderr).toBe(0);
     const [{ filename, files }] = JSON.parse(packed.stdout) as [{ filename: string; files: { path: string }[] }];
-    expect(files.map(({ path }) => path).sort()).toEqual(['README.md', 'dist/server.mjs', 'package.json']);
+    expect(files.map(({ path }) => path).sort()).toEqual(['LICENSE', 'NOTICE', 'README.md', 'dist/server.mjs', 'package.json']);
     tarball = join(folder, filename);
   }, 60_000);
 
@@ -223,7 +223,10 @@ describe('as users run it', () => {
     await packMcpb({ bundle: join(PACKAGE, 'dist', 'server.mjs'), out, work: join(folder, 'mcpb') });
     const unpacked = join(folder, 'unpacked');
     expect(await unpackExtension({ mcpbPath: out, outputDir: unpacked, silent: true })).toBe(true);
-    expect(readdirSync(unpacked).sort()).toEqual(['manifest.json', 'server']);
+    expect(readdirSync(unpacked).sort()).toEqual(['LICENSE', 'NOTICE', 'manifest.json', 'server']);
+    for (const file of LEGAL_FILES) {
+      expect(readFileSync(join(unpacked, file), 'utf8')).toBe(readFileSync(join(PACKAGE, file), 'utf8'));
+    }
     const { version } = JSON.parse(readFileSync(join(PACKAGE, 'package.json'), 'utf8')) as { version: string };
     const manifest = JSON.parse(readFileSync(join(unpacked, 'manifest.json'), 'utf8')) as ReturnType<typeof mcpbManifest> & { server: { mcp_config: { args: string[] } } };
     expect(manifest).toEqual(mcpbManifest(version));

@@ -1,7 +1,8 @@
 // Claude Desktop's extension of the server, dist/dagboard-ai.mcpb: an MCP Bundle, the zip
-// of a manifest and the server's bundle, which Claude Desktop runs with its own Node over stdio,
-// so the user needs neither Node nor npm. `npm run build:mcpb --workspace @microquant/mcp` builds
-// the bundle, then this packs it with Anthropic's mcpb, which checks the manifest first.
+// of a manifest, the server's bundle and the package's LICENSE and NOTICE, which Claude Desktop
+// runs with its own Node over stdio, so the user needs neither Node nor npm.
+// `npm run build:mcpb --workspace @microquant/mcp` builds the bundle, then this packs it with
+// Anthropic's mcpb, which checks the manifest first.
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +10,9 @@ import { packExtension } from '@anthropic-ai/mcpb';
 import { ENDPOINT_OPERATIONS } from '@microquant/contracts/mcp-app';
 
 const PACKAGE = resolve(fileURLToPath(new URL('..', import.meta.url)));
+
+/** The licence's files, which the npm package and the extension both carry, as the Apache License asks of each copy. */
+export const LEGAL_FILES = ['LICENSE', 'NOTICE'];
 
 /** The bundle's manifest, for the package's `version`. */
 export function mcpbManifest(version: string): Record<string, unknown> {
@@ -45,6 +49,9 @@ export async function packMcpb({ bundle, out, work }: { bundle: string; out: str
   mkdirSync(join(work, 'server'), { recursive: true });
   writeFileSync(join(work, 'manifest.json'), `${JSON.stringify(mcpbManifest(version), null, 2)}\n`);
   copyFileSync(bundle, join(work, 'server', 'server.mjs'));
+  for (const file of LEGAL_FILES) {
+    copyFileSync(join(PACKAGE, file), join(work, file));
+  }
   if (!(await packExtension({ extensionPath: work, outputPath: out, silent: true }))) {
     throw new Error(`mcpb couldn't pack ${work}`);
   }
