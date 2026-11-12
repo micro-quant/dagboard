@@ -61,19 +61,20 @@ export function defaultReposAnswer(url: URL, request: { method?: string }): Fake
   if (url.origin !== API && url.origin !== RAW) {
     return undefined;
   }
-  if (request.method === 'OPTIONS') {
-    return { status: 204, headers: CORS, body: '' };
-  }
   for (const [name, { tag, commit, files }] of repos()) {
+    // Only the default repos' own requests, preflights included: another repo's, such as one a
+    // test keeps the workspace in and writes to, gets the test's own answer, with the methods it allows
+    const at = url.origin === RAW ? `/${name}/${commit}` : `/repos/${name}`;
+    const path = url.pathname.toLowerCase();
+    if (path !== at && !path.startsWith(`${at}/`)) continue;
+    if (request.method === 'OPTIONS') {
+      return { status: 204, headers: CORS, body: '' };
+    }
     if (url.origin === RAW) {
-      const prefix = `/${name}/${commit}/`;
-      if (!url.pathname.toLowerCase().startsWith(prefix)) continue;
-      const bytes = files.get(decodeURIComponent(url.pathname.slice(prefix.length)));
+      const bytes = files.get(decodeURIComponent(url.pathname.slice(at.length + 1)));
       return bytes === undefined ? { status: 404, headers: CORS, body: '404: Not Found' } : { headers: CORS, body: bytes };
     }
-    const api = `/repos/${name}`;
-    if (!url.pathname.toLowerCase().startsWith(api)) continue;
-    const rest = `${url.pathname.slice(api.length)}${url.search}`;
+    const rest = `${url.pathname.slice(at.length)}${url.search}`;
     if (rest === '') return json({ default_branch: 'main' });
     if (rest === `/commits/${tag}` || rest === `/commits/${commit}` || rest === '/commits/main') return { headers: CORS, body: commit };
     if (rest === '/tags?per_page=100') return json([{ name: tag, commit: { sha: commit } }]);
