@@ -126,7 +126,7 @@ export default function AboutRoute() {
       {legal.length > 0 && (
         <Stack gap={16} mt={16}>
           <Divider />
-          <Group component="nav" aria-label={t('Legal')} gap={20} rowGap={8}>
+          <Group component="nav" aria-label={t('Legal')} gap={20} style={{ rowGap: 8 }}>
             {legal.map(({ path, title }) => (
               <Anchor key={path} component={Link} {...legalLink(sitePages, path)} fz={14} c="dimmed">
                 {title}
