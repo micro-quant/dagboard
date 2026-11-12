@@ -16,8 +16,7 @@
     "./plan": "./build/plan.ts",
     "./relay": "./src/relay.ts",
     "./worker": "./src/worker.ts",
-    "./packages.json": "./src/packages.json",
-    "./library-releases.json": "./src/library-releases.json"
+    "./packages.json": "./src/packages.json"
   },
   "scripts": {
     "build:assets": "node --experimental-strip-types --disable-warning=ExperimentalWarning build/assets.ts",

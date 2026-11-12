@@ -2,8 +2,8 @@
 // which any brick may load, R's base packages and the R bridge's own, bit64 and nanotime with the
 // packages R loads with them, and an allow-list, R's recommended packages, which a library declares
 // in its DESCRIPTION's Depends or Imports for its bricks to load them. The environment holds nothing
-// else. The build refuses a library that declares a package off both (build/plan.ts), and writes the
-// environment to the assets' environment.json, with what each library declares. The host refuses a
+// else. The build writes the environment to the assets' environment.json, and a library's
+// declaration comes with Start, beside its code. The host refuses a
 // library brick's load of a package its library didn't declare (packages.ts), and the workspace's
 // own code, a temporary brick, may load any. The monoserver reads the file to refuse a source whose
 // R library declares a package off it (singleuser/monoserver/src/environment.ts). It imports only
@@ -11,6 +11,14 @@
 
 import { BRIDGE_PACKAGES } from '@microquant/r-bridge/packages';
 import { BASE_PACKAGES, R_ASSET_PACKAGES, R_RECOMMENDED, type RPackage } from './runtime.ts';
+
+/**
+ * The R libraries that earlier releases of the environment built into the webR host's assets,
+ * which a lock made on one of them lists among R's packages. Libraries come with Start, as
+ * sources' code, so a comparison of such a lock with a newer release's packages leaves them out
+ * rather than say they were removed.
+ */
+export const FORMER_R_LIBRARIES: readonly string[] = ['rexamples'];
 
 /** The environment's file in the assets. */
 export const ENVIRONMENT_FILE = 'environment.json';
@@ -21,7 +29,7 @@ export interface REnvironment {
   base: string[];
   /** The allow-list: the packages a library may declare */
   packages: string[];
-  /** What each library of the assets declares off the base, by its name, such as `rexamples` */
+  /** What each library built into the assets declares off the base, by its name, such as `rexamples`: none, since libraries come with Start */
   libraries: Record<string, string[]>;
 }
 

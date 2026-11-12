@@ -6,5 +6,5 @@ export {
   type LibraryBrick, type LibraryBricks, type LiveLibraryBricks, type MetadataExtractor, type SourceBricks,
 } from './registry.ts';
 export { checkImports, importedModules, type BrickImports } from './imports.ts';
-export { fetchLibraries, loadLibrary, loadLibraryFile, retryingFetch, type Fetch, type LibraryFile } from './library.ts';
+export { loadLibrary, loadLibraryFile, type Fetch, type LibraryFile } from './library.ts';
 export { FunctionRegistryService } from './service.ts';

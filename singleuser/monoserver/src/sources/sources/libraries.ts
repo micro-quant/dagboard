@@ -1,12 +1,8 @@
-// The sources (sources.ts): the libraries their bricks are. The app's own, as built-in sources but for
-// those its default sources hold, what a
-// git library's bricks may import, the library of a commit the workspace keeps, and what a dagboard
+// The sources (sources.ts): the libraries their bricks are. What a git library's bricks may import, the library of a commit the workspace keeps, and what a dagboard
 // needs of the libraries: the note on the default library it was built with, and the git libraries'
 // commits it pins whose code the user hasn't trusted.
 
-import {
-  libraryTagVersion, parseLibraryVersion, type BuiltInSource, type LibraryNote, type LibraryNoteRequest, type NeededLibraries, type NeededLibrary,
-} from '@microquant/contracts/sources';
+import type { LibraryNote, LibraryNoteRequest, NeededLibraries, NeededLibrary } from '@microquant/contracts/sources';
 import { dagboardLibraryNote } from '../../bundles/library-note.ts';
 import type { BrickImports } from '../../registry/imports.ts';
 import { pinnedBricksOf } from '../dagboard-bricks.ts';
@@ -22,17 +18,6 @@ export class SourceLibraries {
   constructor(ctx: SourcesContext, pins: SourcePins) {
     this.ctx = ctx;
     this.pins = pins;
-  }
-
-  builtIn(): BuiltInSource[] {
-    const held = new Set(this.ctx.defaults?.libraries());
-    return [...this.ctx.libraries()].filter((library) => !held.has(library)).sort().map((library) => {
-      const version = this.ctx.libraryVersion(library);
-      return {
-        library, ...(version !== undefined && { version }),
-        ...(version !== undefined && parseLibraryVersion(version) !== undefined && { tag: `library/${libraryTagVersion(version)}` }),
-      };
-    });
   }
 
   async brickImports(source: OpenSource): Promise<BrickImports | undefined> {

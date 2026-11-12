@@ -3,30 +3,24 @@
 //   npm run build:assets --workspace @microquant/webr-host [-- --out <dir>]
 // build/plan.ts says what goes in: webR's runtime, unmodified, from its release's tarball on GitHub,
 // R's recommended packages, as webR's package repository builds them, in packages/, the R
-// bridge's files from common/workers/r/R/, R's brick libraries, read from the default library's
-// release (@microquant/pyodide-host/library): from the source packages of them that
-// userlibs/release/release.py writes, or from a published release's unpacked folders, whose
-// archives the build fetches first (npm run fetch:libraries), the managed R environment in environment.json, and the licence texts of webR and R, each file from
-// outside checked against its SHA-256. A library that declares a package off the environment fails
-// the build. The downloads are kept in .build/, so a later build reads them from there. <dir> is
-// dist/ by default, and is emptied first. The manifest, webr.json, says what the folder holds: the
-// environment release it's part of, Python's and R's, webR's and R's versions, R's
-// packages, and each file's SHA-256. It needs curl and tar, and, for the tree's release, python3, a
-// CPython 3.11 or later, or the one the PYTHON environment variable names. Relative paths are from the folder npm was run in.
+// bridge's files from common/workers/r/R/, the managed R environment in environment.json, and the
+// licence texts of webR and R, each file from outside checked against its SHA-256. They hold no
+// brick library: R's libraries come with Start, from the sources that hold them. The downloads are
+// kept in .build/, so a later build reads them from there. <dir> is dist/ by default, and is
+// emptied first. The manifest, webr.json, says what the folder holds: the environment release it's
+// part of, Python's and R's, webR's and R's versions, R's packages, and each file's SHA-256. It
+// needs curl and tar. Relative paths are from the folder npm was run in.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { buildRPackages, fetchDefaultSources } from '@microquant/pyodide-host/library';
 import { ENVIRONMENT_RELEASE } from '@microquant/pyodide-host/plan';
-import type { RLibrary } from '@microquant/r-bridge/library';
 import { ENVIRONMENT_FILE } from '../src/environment.ts';
 import { R_PACKAGES, R_VERSION, WEBR_VERSION } from '../src/runtime.ts';
 import {
-  BRIDGE_FOLDER, BRIDGE_SOURCES, LIBRARIES, LICENSE_TEXTS, MANIFEST, PACKAGE, PACKAGES_FOLDER, type Pinned, R_PACKAGE_FILES, rEnvironment, RUNTIME_FILES, WEBR,
+  BRIDGE_FOLDER, BRIDGE_SOURCES, LICENSE_TEXTS, MANIFEST, PACKAGE, PACKAGES_FOLDER, type Pinned, R_PACKAGE_FILES, rEnvironment, RUNTIME_FILES, WEBR,
 } from './plan.ts';
 
 const USAGE = 'Usage: npm run build:assets --workspace @microquant/webr-host [-- --out <dir>]';
@@ -89,24 +83,9 @@ function filesUnder(dir: string, from = dir): string[] {
     .sort();
 }
 
-/** The R libraries, from their source packages, which `python` writes with release.py in a temporary folder. */
-function rLibraries(python: string): RLibrary[] {
-  const tmp = mkdtempSync(join(tmpdir(), 'webr-r-packages-'));
-  try {
-    return buildRPackages(python, join(tmp, 'r'));
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
-}
-
-/** Builds the assets into `out`, which it empties first, and gives their manifest. `python` writes the R libraries' source packages. */
-export function buildAssets(
-  out: string,
-  { cache = CACHE, log = console.error, python = process.env.PYTHON || 'python3' }: { cache?: string; log?: (line: string) => void; python?: string } = {},
-): Manifest {
-  // Refuses a library that declares a package off the environment
-  const libraries = rLibraries(python);
-  const environment = rEnvironment(libraries);
+/** Builds the assets into `out`, which it empties first, and gives their manifest. */
+export function buildAssets(out: string, { cache = CACHE, log = console.error }: { cache?: string; log?: (line: string) => void } = {}): Manifest {
+  const environment = rEnvironment();
   const tarball = download(WEBR, `webr-${WEBR.version}.tar.gz`, cache, log);
   const texts = LICENSE_TEXTS.map((pin) => ({ file: pin.file, path: download(pin, `${WEBR.version}-${pin.file}`, cache, log) }));
   rmSync(out, { recursive: true, force: true });
@@ -127,7 +106,6 @@ export function buildAssets(
   for (const file of readdirSync(BRIDGE_SOURCES).filter((name) => name.endsWith('.R'))) {
     copyFileSync(join(BRIDGE_SOURCES, file), join(out, BRIDGE_FOLDER, file));
   }
-  writeFileSync(join(out, LIBRARIES), `${JSON.stringify(libraries)}\n`);
   writeFileSync(join(out, ENVIRONMENT_FILE), `${JSON.stringify(environment, null, 2)}\n`);
   mkdirSync(join(out, PACKAGES_FOLDER));
   for (const pkg of R_PACKAGE_FILES) {
@@ -152,8 +130,6 @@ export function buildAssets(
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
     const { out } = parseArgs(process.argv.slice(2), process.env.INIT_CWD ?? process.cwd());
-    // The pinned releases' archives, which the R libraries come from where the release is one
-    await fetchDefaultSources();
     // npm runs scripts in this package's folder, and says in INIT_CWD where it was run
     buildAssets(out);
   } catch (err) {

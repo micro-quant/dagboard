@@ -6,9 +6,8 @@
 // R's search path (packages.ts). The bridge answers the three methods of a temporary brick in
 // faasd.proto's messages, and PutDataFiles writes the workspace's data files that a brick reads
 // where R's working directory has them, at data/<path>. Start also attaches the package code of
-// R's brick libraries, once per worker: those that load gives, from the assets, with Start's own
-// R libraries, such as the app's default libraries from their archives, in place of the assets'
-// of the same names. Compute runs a library brick, `<library>.<module.path>`, as the bridge runs a
+// R's brick libraries that it brings, once per worker, such as the app's default libraries' from
+// their repos: the assets hold none. Compute runs a library brick, `<library>.<module.path>`, as the bridge runs a
 // temporary one, on its code from the library. The analyser's methods, which only Python has,
 // aren't served.
 //
@@ -42,7 +41,6 @@ import type { RLibrary } from '@microquant/r-bridge/library';
 import { loadablePackages } from './environment.ts';
 import { packagesShim, USE_PACKAGES } from './packages.ts';
 import { QUIT_SHIM } from './quit.ts';
-import { R_LIBRARIES } from './runtime.ts';
 
 /** How often the host reads the interrupt buffer while R runs a brick. */
 export const POLL_MILLISECONDS = 50;
@@ -58,15 +56,10 @@ export interface WebRSession extends RSession {
   };
 }
 
-/**
- * webR, started from the assets that Start names, the R bridge's code, R/'s files joined in
- * R_FILES's order, and R's brick libraries, whose bricks Compute runs.
- */
+/** webR, started from the assets that Start names, and the R bridge's code, R/'s files joined in R_FILES's order. */
 export interface LoadedWebR {
   webR: WebRSession;
   bridge: string;
-  /** Default: none, so Compute finds no brick. */
-  libraries?: RLibrary[];
   /**
    * Where R's recommended packages are, as the assets hold them, in packages/: Start's assets by
    * default. webR in Node mounts them from a folder (`@microquant/webr-host/packages`).
@@ -101,22 +94,6 @@ const isSourceFiles = (value: unknown, text: 'text' | 'code'): boolean => Array.
 const isRLibraries = (value: unknown): value is RLibrary[] => Array.isArray(value) && value.every((library: Partial<RLibrary> | null) =>
   typeof library?.name === 'string' && typeof library.version === 'string' && isStrings(library.packages) &&
   isSourceFiles(library.sources, 'text') && isSourceFiles(library.bricks, 'code'));
-
-/**
- * Whether Start needs the assets' own R libraries, for a load to fetch: unless Start's `own`
- * replace every library of `held`, those the assets hold, R_LIBRARIES by default, the assets' of
- * the app's own release. The monoserver lists library bricks from those assets alone, so a library
- * that only an older release's assets held has no brick listed to run.
- */
-export const needsAssetsLibraries = (own: readonly RLibrary[] = [], held: readonly { name: string }[] = R_LIBRARIES): boolean =>
-  held.some(({ name }) => !own.some((library) => library.name === name));
-
-/** The libraries `loaded` gives, from the assets, with each of Start's `own` in place of the one of its name, in name order. */
-function startLibraries(loaded: readonly RLibrary[], own: readonly RLibrary[] = []): RLibrary[] {
-  const byName = new Map(loaded.map((library) => [library.name, library]));
-  own.forEach((library) => byName.set(library.name, library));
-  return [...byName.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-}
 
 const isDataFiles = (body: unknown): body is DataFiles => {
   const { files, remove } = (body ?? {}) as Partial<DataFiles>;
@@ -229,7 +206,7 @@ async function start(load: WebRHostOptions['load'], request: StartRuntimeWorker,
   try {
     const loaded = await load(request);
     webR = loaded.webR;
-    libraries = startLibraries(loaded.libraries ?? [], request.rLibraries);
+    libraries = [...(request.rLibraries ?? [])].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     loadable = new Map(libraries.map(({ name, packages }) => [name, loadablePackages(packages)]));
     try {
       // Bricks see UTC, as on the servers, whatever the device's zone

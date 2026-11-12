@@ -2,8 +2,7 @@
 // startMonoserver, and connects to the router with backend-worker's connectWorker. Bricks run in
 // a pool of Pyodide hosts, which the window starts on the spawner port, from the Pyodide host's
 // assets, and the pool reads the code a conversion imports and scans code from
-// outside the workspace. The assets also
-// hold the libraries' files, so the router has their bricks. The store is on a folder's driver,
+// outside the workspace. The store is on a folder's driver,
 // which keeps the workspace in the browser alone until the user chooses where else to keep it: a
 // folder on the device, where the browser lets a page keep one, a folder in a cloud
 // drive, where the app offers them, or a repo on a git host, in any browser.
@@ -20,18 +19,17 @@
 // the webR assets of the release the workspace runs, where the app keeps them, and a check runs R
 // bricks in an R pool of its own on the newer release's. The pools of every tab share seats,
 // Web Locks, as many as one pool's limit, so tabs opened together don't start more workers than the
-// device runs, and fetch ahead their libraries' packages one tab at a time. Where the app has
-// default sources, a new workspace starts with them, as git sources at the release tags the app
+// device runs, and fetch ahead their libraries' packages one tab at a time. The app's libraries are
+// its default sources: a new workspace starts with them, as git sources at the release tags the app
 // names, which the git sources' driver reads from their hosts, and the router lists the bricks of
-// the libraries they hold at the commits the workspace reads them at, instead of the assets'
-// (sources/default.ts), described from the assets' files of those libraries where the repos keep
-// none. Their Python libraries run from those commits too: every Python pool, the workspace's, its
-// sandboxes', its git sources' and pinned commits', and a release check's, gives each worker their
-// packages with Start, which a worker's first Start waits for, and which it imports in place of its
-// assets' wheels of them, whatever release of the environment the pool runs. Their R libraries do
-// too: every R pool, the workspace's and a release check's, gives each worker those libraries with
-// Start, which it attaches in place of its assets' copies of them. When the workspace removes one,
-// adds it back or moves it, each pool's new workers take the code it has then.
+// the libraries they hold at the commits the workspace reads them at (sources/default.ts),
+// described by the files of them the repos keep. Their Python libraries run from those commits:
+// every Python pool, the workspace's, its sandboxes', its git sources' and pinned commits', and a
+// release check's, gives each worker their packages with Start, which a worker's first Start waits
+// for, whatever release of the environment the pool runs, and which it imports in place of the
+// wheels of them that the assets of earlier releases hold. Their R libraries do too: every R pool,
+// the workspace's and a release check's, gives each worker those libraries with Start. When the
+// workspace removes one, adds it back or moves it, each pool's new workers take the code it has then.
 
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import type { DefaultSourcePin } from '@microquant/contracts/sources';
@@ -41,7 +39,7 @@ import { browserSeats, defaultWorkerLimit, runtimeName, WorkerPool, type Locks, 
 import { listen, type Scope } from './listen.ts';
 import { Drives, type DrivesOptions } from './store/drive/index.ts';
 import { Repos } from './store/repo/index.ts';
-import { fetchLibraries, retryingFetch, type Fetch, type LibraryBrick } from './registry/index.ts';
+import type { Fetch } from './registry/index.ts';
 import { createRouter } from './router.ts';
 import type { GitHostsOptions } from './bundles/git-hosts.ts';
 import type { EnvironmentReleases } from './environments/workspace.ts';
@@ -53,17 +51,14 @@ import { GitSources, LibraryCode } from './sources/index.ts';
 export const PREFETCH_LOCK = 'mq-runtime-prefetch';
 
 export interface MonoserverOptions {
-  /**
-   * The URL of the Pyodide host's assets, ending in `/`: the workers start Pyodide
-   * from it, and the libraries' files are in its `libraries/`.
-   */
+  /** The URL of the Pyodide host's assets, ending in `/`: the workers start Pyodide from it. */
   assets: string;
   /**
    * The URL of the webR host's assets, ending in `/`, which the R pool's workers start
    * webR from. Default: none, so R bricks have no runtime to run in.
    */
   rAssets?: string;
-  /** Reads the libraries' files. Default: the global fetch. */
+  /** Reads the assets' environment and fetches their packages ahead. Default: the global fetch. */
   fetch?: Fetch;
   /**
    * How the pool interrupts a cancelled brick: `'call'` for workers that the window starts in
@@ -98,18 +93,18 @@ export interface MonoserverOptions {
   rReleases?: Record<string, string>;
   /**
    * The app's default sources, which a new workspace starts with, as git sources at the release
-   * tags they name. Default: none, so the app's libraries are its built-in sources.
+   * tags they name, and whose libraries are the app's.
    */
-  defaultSources?: readonly DefaultSourcePin[];
+  defaultSources: readonly DefaultSourcePin[];
   /** The git hosts' fetch and API roots, which git sources and default sources are read with. Default: the global fetch, and the hosts' own APIs. */
   git?: GitHostsOptions;
 }
 
 /**
- * Serves the router on every port a CONNECT message brings to `scope`, with the libraries' bricks
- * and a pool of Pyodide hosts that the window starts. Calls wait until the libraries' files are
- * read, each tried again a few times after a failed request, and the workspace's default sources
- * were first read. If they can't be, the router has none of those library bricks, and the console says why.
+ * Serves the router on every port a CONNECT message brings to `scope`, with the default sources'
+ * libraries' bricks and a pool of Pyodide hosts that the window starts. Calls wait until the
+ * workspace's default sources were first read. If one can't be, the router has none of its
+ * libraries' bricks, and the console says why.
  */
 export function startMonoserver(
   scope: Scope,
@@ -142,30 +137,17 @@ export function startMonoserver(
     });
   // R's libraries' bricks run in the R pool, and are listed whether or not it's there
   const languages = { r: WEBR_R.id! };
-  // Not those of the libraries the default sources hold, which their commits give
-  const held = new Set((defaultSources ?? []).flatMap(({ libraries }) => libraries));
-  const fromAssets = fetchLibraries(`${assets}libraries/`, runtime, fetch, languages, undefined, held)
-    .catch((err: unknown): LibraryBrick[] => {
-      console.error(`The monoserver has no library bricks: ${err instanceof Error ? err.message : String(err)}`);
-      return [];
-    });
   // The library code, which follows the workspace's default sources: their bricks, the packages of
   // the Python ones, which every Python pool's workers get, and the R ones, which every R pool's get
-  const code = defaultSources === undefined ? undefined : fromAssets.then((bricks) => new LibraryCode(bricks));
-  const libraries = code === undefined ? undefined : () => code.then((own) => own.packages());
-  const rLibraries = code === undefined ? undefined : () => code.then((own) => own.rLibraries());
-  // The assets' files of the default sources' libraries, which describe them at the release the app names
-  const reading = retryingFetch(fetch);
-  const appLibrary = async (name: string): Promise<unknown> => {
-    const response = await reading(`${assets}libraries/${name}.json`);
-    return response.ok ? response.json() as Promise<unknown> : undefined;
-  };
+  const code = new LibraryCode();
+  const libraries = () => code.packages();
+  const rLibraries = () => code.rLibraries();
   // The release the workspace runs, and the Python pools that follow it: the workspace's and its sandboxes'
   let running = assets;
   const following = new Set<WorkerPool>();
   const pythonPool = (options: Partial<WorkerPoolOptions> = {}, follow = true): WorkerPool => {
     const own: WorkerPool = poolOf({
-      assets: running, prefetch: (declared) => prefetch(own.runningAssets, declared), ...(libraries !== undefined && { libraries }), ...options,
+      assets: running, prefetch: (declared) => prefetch(own.runningAssets, declared), libraries, ...options,
     });
     if (follow) {
       following.add(own);
@@ -179,12 +161,12 @@ export function startMonoserver(
   const pool = pythonPool(seats === undefined ? {} : { seats });
   const r = runtimeName(WEBR_R.id!);
   const rPoolOf = (at: string, options: Partial<WorkerPoolOptions> = {}) => poolOf({
-    spawn: (from) => spawner.spawn(r, { assets: from }), assets: at, ...(rLibraries !== undefined && { rLibraries }), ...options,
+    spawn: (from) => spawner.spawn(r, { assets: from }), assets: at, rLibraries, ...options,
   });
   const rPool = rAssets === undefined ? undefined : rPoolOf(rAssets);
   // Each pool's new workers take the library code the workspace's default sources have now
   const pools = new Set<WorkerPool>([pool, ...(rPool === undefined ? [] : [rPool])]);
-  void code?.then((own) => own.onChange(() => [...pools, ...following].forEach((each) => each.restart())));
+  code.onChange(() => [...pools, ...following].forEach((each) => each.restart()));
   // The webR assets of the release whose Pyodide assets are at `at`, or the app's own
   const rAssetsOf = (at: string): string | undefined => {
     const release = Object.entries(releases).find(([, url]) => url === at)?.[0];
@@ -248,27 +230,19 @@ export function startMonoserver(
     },
   };
   const folder = { ...(drives !== undefined && { drives: new Drives(drives) }), repos: new Repos() };
-  const router = (code === undefined ? fromAssets : code)
-    // The pool also reads code to import, for the conversion, and scans code from outside
-    .then(async (library) => {
-      const made = createRouter({
-        hosts: new Map([[runtimeName(runtime), pool], ...(rPool === undefined ? [] : [[r, rPool] as const])]), library, missingBrickHint, analyser: pool, scanner: pool, sandboxHosts,
-        environment: sourcesEnvironment(environment), environments: environmentReleases,
-        // A private repo's source reads it with the token the window gave for its host
-        sourceDrivers: [new GitSources({
-          hosts: sandboxHosts, library, tokens: (repo) => folder.repos.sourceToken(repo), servers: folder.repos, ...(git !== undefined && { git }),
-        })],
-        ...(folder !== undefined && { folder }),
-        ...(trustedRoot !== undefined && { packageTrustedRoot: trustedRoot }),
-        ...(defaultSources !== undefined && library instanceof LibraryCode && {
-          defaultSources, defaultLibraries: { code: library, describe: { appLibrary, runtime, languages } },
-        }),
-      });
-      if (library instanceof LibraryCode) {
-        await library.ready;
-      }
-      return made;
-    });
+  // The pool also reads code to import, for the conversion, and scans code from outside
+  const made = createRouter({
+    hosts: new Map([[runtimeName(runtime), pool], ...(rPool === undefined ? [] : [[r, rPool] as const])]), library: code, missingBrickHint, analyser: pool, scanner: pool, sandboxHosts,
+    environment: sourcesEnvironment(environment), environments: environmentReleases,
+    // A private repo's source reads it with the token the window gave for its host
+    sourceDrivers: [new GitSources({
+      hosts: sandboxHosts, library: code, tokens: (repo) => folder.repos.sourceToken(repo), servers: folder.repos, ...(git !== undefined && { git }),
+    })],
+    ...(folder !== undefined && { folder }),
+    ...(trustedRoot !== undefined && { packageTrustedRoot: trustedRoot }),
+    defaultSources, defaultLibraries: { code, describe: { runtime, languages } },
+  });
+  const router = code.ready.then(() => made);
   listen(scope, {
     unary: async (method, body, context) => (await router).unary(method, body, context),
     stream: async function* (method, body, context) {

@@ -9,8 +9,8 @@ export interface LibraryNoteRequest {
 /**
  * The default library a dagboard was built with, when it's older than the app's: the
  * version its bundle's runtime lock named when the app imported it, and the library bricks it uses
- * that the releases since changed or removed, from the release manifests the app ships
- * (@microquant/pyodide-host/library-releases.json). Versions are the library's (parseLibraryVersion).
+ * that the releases since changed or removed, from the releases' records the app ships. Versions are
+ * the library's (parseLibraryVersion).
  */
 export interface LibraryNote {
   /** The version the dagboard was built with, such as `2026.10.1` or `1.2.0`. */

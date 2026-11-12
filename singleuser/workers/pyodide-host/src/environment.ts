@@ -1,10 +1,19 @@
 // The managed Python environment, as the assets' environment.json gives it: build/assets.ts
 // writes it from build/plan.ts, into the assets and into the host's wheel, whose module enforces
 // it. Its base loads when a worker starts. Its allow-list's packages load the first time a brick
-// imports one, and the packages a library declares in its pyproject.toml's [tool.bricks] packages
-// load ahead when a dagboard that uses the library computes. A library that declares a package off
+// imports one, and the packages a library declares in its pyproject.toml's [tool.bricks] packages,
+// which come with Start beside the library's code, load ahead when a dagboard that uses the
+// library computes. A library that declares a package off
 // the allow-list is refused. Each release of the environment has a name, which a workspace's lock
 // pins.
+
+/**
+ * The distributions of the brick libraries that earlier releases of the environment built into
+ * their assets, which a lock made on one of them lists among Python's packages. Libraries come with
+ * Start now, as sources' packages, so a comparison of such a lock with a newer release's packages
+ * leaves them out rather than say they were removed.
+ */
+export const FORMER_LIBRARY_PACKAGES: readonly string[] = ['microquant-brickutils', 'microquant-examples'];
 
 /** The environment's file in the assets, and in the host's wheel beside its module. */
 export const ENVIRONMENT_FILE = 'environment.json';
@@ -17,7 +26,10 @@ export interface PythonEnvironment {
   base: string[];
   /** The allow-list: the optional packages a library may declare, without what they depend on */
   packages: string[];
-  /** What each library of the release declares, by its name, such as `examples` */
+  /**
+   * What each library built into the release declares, by its name, such as `examples`: none from
+   * the release that builds in no library on, whose libraries' declarations come with Start
+   */
   libraries: Record<string, string[]>;
   /** What it never holds, even where a lock's package depends on it: micropip, and plotting and UI packages */
   never: string[];

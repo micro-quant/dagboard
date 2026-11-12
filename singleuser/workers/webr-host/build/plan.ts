@@ -1,10 +1,11 @@
 // What the webR host's assets hold: webR's runtime, from its release on GitHub, R's
 // recommended packages and the R bridge's own, as webR's package repository builds them,
-// the R bridge's code, R's brick libraries, the managed R environment with what each
-// library declares, and the licence texts that the app's licences file shows for them.
+// the R bridge's code, the managed R environment, and the licence texts that the app's licences
+// file shows for them. They hold no brick library: R's libraries come with Start, from the sources
+// that hold them, with what each declares.
 // Every file that comes from outside is pinned by its SHA-256. The assets are part of the
 // environment release that the Pyodide host's ENVIRONMENT_RELEASE names, which webr.json
-// records: a change to webR, R, R's packages, the R bridge or R's libraries needs a new release
+// records: a change to webR, R, R's packages or the R bridge needs a new release
 // name there, as a change to Pyodide does, so a workspace pinned to the earlier one keeps running
 // on its folder until it takes the update.
 
@@ -148,18 +149,12 @@ export const BRIDGE_SOURCES = join(dirname(dirname(createRequire(import.meta.url
 export const MANIFEST = 'webr.json';
 
 /**
- * R's brick libraries, from the default library's R folder (@microquant/pyodide-host's
- * build/library.ts): each library's package code and bricks, as @microquant/r-bridge's RLibrary,
- * in one file, which a host loads at Start.
- */
-export const LIBRARIES = 'libraries.json';
-
-/**
  * The managed R environment, as the assets' environment.json gives it (src/environment.ts): the
- * base, the allow-list, and what each of `libraries` declares off the base, by its name.
- * Throws for a library that declares a package off both, naming it.
+ * base, the allow-list, and what each of `libraries` declares off the base, by its name: none in
+ * the assets, whose libraries come with Start. Throws for a library that declares a package off
+ * both, naming it.
  */
-export function rEnvironment(libraries: readonly Pick<RLibrary, 'name' | 'packages'>[]): REnvironment {
+export function rEnvironment(libraries: readonly Pick<RLibrary, 'name' | 'packages'>[] = []): REnvironment {
   const env: REnvironment = { base: [...R_BASE], packages: [...R_ALLOWED], libraries: {} };
   for (const { name, packages } of libraries) {
     const off = undeclarable(env, packages);

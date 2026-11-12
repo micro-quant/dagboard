@@ -50,8 +50,7 @@ export interface SourcesOptions {
   drivers?: readonly SourceDriver[];
   /**
    * The app's default sources, which every workspace has, listed after those the user added,
-   * whose namespaces no source the user adds may take. Default: none, so the app's libraries are
-   * its built-in sources alone.
+   * whose namespaces no source the user adds may take. Default: none.
    */
   defaults?: DefaultSources;
   /**
@@ -62,12 +61,10 @@ export interface SourcesOptions {
    */
   shortLibraries?: readonly string[];
   /**
-   * The app's libraries' names: every dagboard may use their bricks, no local source may take their
-   * names, and they're the built-in sources.
+   * The app's libraries' names: every dagboard may use their bricks, and no local source may take
+   * their names.
    */
   libraries: () => string[];
-  /** A library's version, as its file says. Default: none. */
-  libraryVersion?: (library: string) => string | undefined;
   /** The browser workspace's library, as the user's settings name it. Default: `workspace`. */
   browserLibrary?: () => Promise<string>;
   /** The clock for when a source is added. */

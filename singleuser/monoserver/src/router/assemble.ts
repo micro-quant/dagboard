@@ -9,7 +9,7 @@ import { FunctionMetadataSchema, type FunctionMetadataJson } from '@microquant/c
 import { RuntimeEnvironmentIdSchema } from '@microquant/contracts/shared/runtime';
 import type { DefaultSourcePin } from '@microquant/contracts/sources';
 import { AssistantService, OperationService } from '../assistant/index.ts';
-import { BundleService, LIBRARY_RELEASES, libraryVersion, SourceReader, WorkspaceBundles } from '../bundles/index.ts';
+import { BundleService, LIBRARY_RELEASES, libraryVersion, pinnedLibraryVersion, SourceReader, WorkspaceBundles } from '../bundles/index.ts';
 import { CodeImportService } from '../code-import/index.ts';
 import { CodeReviewService } from '../code-review/index.ts';
 import { DagService } from '../engine/index.ts';
@@ -151,8 +151,10 @@ export function assemble(
   const sources: Sources = new Sources({
     browser: store, libraries: () => bundles.appLibraries(), browserLibrary: () => bundles.library(), shortLibraries,
     ...(defaults !== undefined && { defaults }),
-    libraryVersion: (name) => registry.libraries().find((library) => library.name === name)?.version,
-    appLibrary: () => libraryVersion(runtimes.list(create(RuntimeEnvironmentIdSchema, { org: '*', bucket: '*', name: '*' })), libraryReleases), libraryReleases,
+    // The default sources' release tag, or, without them, the library the runtimes hold
+    appLibrary: () => pinnedLibraryVersion(defaultSources ?? [])
+      ?? libraryVersion(runtimes.list(create(RuntimeEnvironmentIdSchema, { org: '*', bucket: '*', name: '*' })), libraryReleases),
+    libraryReleases,
     ...(environment !== undefined && { environment }),
     // The release the workspace runs on, which a source's is compared with, and the app's runtimes
     ...(workspace !== undefined && { workspaceRelease: () => workspace.locked() }),

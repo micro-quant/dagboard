@@ -36,7 +36,7 @@ export class SourcesService {
 
   private async list(): Promise<ListSourcesResponse> {
     const missing = await this.sources.missingDefaults();
-    return { sources: await this.sources.list(), kinds: this.sources.kinds(), builtIn: this.sources.builtIn(), ...(missing.length > 0 && { missingDefaults: missing }) };
+    return { sources: await this.sources.list(), kinds: this.sources.kinds(), ...(missing.length > 0 && { missingDefaults: missing }) };
   }
 
   methods(): PortMethods {
