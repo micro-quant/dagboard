@@ -97,6 +97,38 @@ describe('CustomMultiSelect paste', () => {
     expect(onChange).toHaveBeenCalledWith(['close', 'Close', 'eur-lower', 'eur-upper']);
   });
 
+  it("picks by the label a line names before another option's value", () => {
+    const onChange = vi.fn();
+    const input = render(
+      <CustomMultiSelect
+        value={[]}
+        onChange={onChange}
+        data={[
+          { label: 'EUR', value: 'eur' },
+          { label: 'eur', value: 'EUR' },
+        ]}
+      />
+    );
+    paste(input, 'eur\nEUR');
+    expect(onChange).toHaveBeenCalledWith(['EUR', 'eur']);
+  });
+
+  it('picks by value a line no label names, before a label whatever the case', () => {
+    const onChange = vi.fn();
+    const input = render(
+      <CustomMultiSelect
+        value={[]}
+        onChange={onChange}
+        data={[
+          { label: 'Gbp', value: 'x' },
+          { label: 'Pound sterling', value: 'gbp' },
+        ]}
+      />
+    );
+    paste(input, 'gbp\nGBP');
+    expect(onChange).toHaveBeenCalledWith(['gbp', 'x']);
+  });
+
   it('keeps repeats where non-unique selections are allowed', () => {
     const onChange = vi.fn();
     const input = render(

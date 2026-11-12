@@ -166,18 +166,16 @@ export const CustomMultiSelect = forwardRef<
           : line;
         const item = kept.trim();
         if (item === '') continue;
-        // The option the line names as it is, or else one whatever the case, so that of two
-        // options that differ only in case, such as Close and close, each line picks its own
+        // The option whose label is the line as it is, else the one whose value is, else one
+        // whose label is the line whatever the case: of two options that differ only in case,
+        // such as Close and close, each line picks its own. The label comes first, as it is what
+        // the list and the pills show, so it is what a line copied from them holds.
         const option =
-          _data.find((it) =>
-            isCustomComboboxItem(it)
-              ? it.label === item || it.value === item
-              : it === item
-          ) ??
-          _data.find((it) =>
-            isCustomComboboxItem(it)
-              ? it.label.toLowerCase() === item.toLowerCase()
-              : it.toLowerCase() === item.toLowerCase()
+          _data.find((it) => (isCustomComboboxItem(it) ? it.label : it) === item) ??
+          _data.find((it) => isCustomComboboxItem(it) && it.value === item) ??
+          _data.find(
+            (it) =>
+              (isCustomComboboxItem(it) ? it.label : it).toLowerCase() === item.toLowerCase()
           );
         let picked: string | undefined;
         if (option !== undefined) {
