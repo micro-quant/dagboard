@@ -1,18 +1,18 @@
 // The default library's release when it's the published releases that default-sources.json pins
 // (build/library.ts), on archives made here, laid out as the libraries' repos lay out their
 // source.zip, and a fake fetch: the pins, the fetch and its cache, the zips, the unpacked
-// folders that the libraries and the samples are read from, the wheels and R libraries a build
-// takes from them, and the pin script (build/pin.ts). Nothing here reaches the network.
+// folders that the libraries and the samples are read from, the repos the tests serve from them,
+// and the pin script (build/pin.ts). Nothing here reaches the network.
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  buildRelease, buildRPackages, fetchDefaultSources, LIBRARIES_CACHE, pinnedRelease, plannedRLibraries, readZip, releasedLibraries, releasedRLibraries,
+  defaultSourceRepos, descriptionPath, fetchDefaultSources, LIBRARIES_CACHE, pinnedRelease, plannedRLibraries, readZip, releasedLibraries, releasedRLibraries,
   releasedSamples, rLibraryFolder, type ReleaseSource, unpackRelease,
 } from '../build/library.ts';
 import { formatPins, pinRelease, type PinFiles } from '../build/pin.ts';
@@ -251,36 +251,19 @@ describe('a release of the pinned archives', () => {
     expect(() => releasedSamples(released({ brickutils: BRICKUTILS() }))).toThrow("No pinned release holds the samples' dagboards/index.json");
   });
 
-  it("builds each library's wheel with pip wheel --no-deps of its folder, and takes the R libraries from their folders, with no script", () => {
+  it("serves each archive as its repo, with each Python library's description where the archive keeps none", () => {
     const release = released({ brickutils: BRICKUTILS(), examples: SAMPLES() });
-    // A python whose pip wheel writes the wheel of the folder it's given, and records its arguments
-    const python = join(root, 'python');
-    writeFileSync(python, `#!/bin/sh
-echo "$@" >> ${join(root, 'args.txt')}
-while [ "$1" != "-w" ]; do shift; done
-into="$2"; shift 2
-name=$(sed -n 's/^name = "microquant-\\(.*\\)"/\\1/p' "$1/pyproject.toml")
-printf '%s' "$name" > "$into/microquant_$name-1.4.3-py3-none-any.whl"
-`);
-    chmodSync(python, 0o755);
-    const out = join(root, 'out');
-    const built = buildRelease(python, out, release);
-    expect(built.manifest).toBeUndefined();
-    expect(Object.fromEntries(built.wheels)).toEqual({
-      'microquant-brickutils': join(out, 'microquant_brickutils-1.4.3-py3-none-any.whl'),
-      'microquant-examples': join(out, 'microquant_examples-1.4.3-py3-none-any.whl'),
+    const asked: string[][] = [];
+    const repos = defaultSourceRepos(release, {
+      file: pinsFile([ENTRY.brickutils, ENTRY.examples].map((entry) => ({ ...entry, ref: 'v1.4.3', sha256: release.archives.find(({ name }) => name === entry.name)!.sha256 }))),
+      describe: (only) => {
+        asked.push([...only].sort());
+        return new Map([...only].map((name) => [name, `{"name":"${name}"}\n`]));
+      },
     });
-    expect(readFileSync(join(root, 'args.txt'), 'utf8').trim().split('\n').map((line) => line.split(' ').filter((arg) => !arg.startsWith(out)))).toEqual([
-      ['-m', 'pip', 'wheel', '--no-deps', '--quiet', '--disable-pip-version-check', '-w', join(release.root, 'py', 'brickutils')],
-      ['-m', 'pip', 'wheel', '--no-deps', '--quiet', '--disable-pip-version-check', '-w', join(release.root, 'examples', 'py')],
-    ]);
-    expect(readdirSync(out).sort()).toEqual(['microquant_brickutils-1.4.3-py3-none-any.whl', 'microquant_examples-1.4.3-py3-none-any.whl']);
-    expect(built.rLibraries).toEqual(releasedRLibraries(release));
-    expect(buildRPackages('no-python-needed', join(root, 'none'), release)).toEqual(releasedRLibraries(release));
-    expect(existsSync(join(root, 'none'))).toBe(false);
-
-    writeFileSync(python, '#!/bin/sh\nexit 0\n');
-    expect(() => buildRelease(python, join(root, 'out2'), release)).toThrow('pip wheel made no wheel for microquant-brickutils 1.4.3');
+    expect([...repos.get('brickutils')!.keys()]).toEqual(expect.arrayContaining(['pyproject.toml', 'brickutils/__init__.py', descriptionPath('brickutils')]));
+    expect([...repos.get('examples')!.keys()]).toEqual(expect.arrayContaining(['py/pyproject.toml', 'r/DESCRIPTION', 'dagboards/index.json', descriptionPath('examples')]));
+    expect(asked).toEqual([['brickutils', 'examples']]);
   });
 });
 
@@ -289,14 +272,12 @@ describe('a pin', () => {
   function pinFiles(): PinFiles {
     const files = {
       pins: pinsFile([{ ...ENTRY.brickutils, ref: 'v1.4.2' }, { ...ENTRY.examples, ref: 'v1.4.2' }]),
-      packages: join(root, 'packages.json'), rLibraries: join(root, 'libraries.json'), samplesIndex: join(root, 'index.json'),
+      samplesIndex: join(root, 'index.json'),
     };
-    writeFileSync(files.packages, `${JSON.stringify([{ name: 'microquant-brickutils', version: '1.4.2' }, { name: 'microquant-examples', version: '1.4.2' }, { name: 'numpy', version: '2.4.6' }], null, 2)}\n`);
-    writeFileSync(files.rLibraries, `${JSON.stringify([{ name: 'rexamples', version: '1.4.2' }], null, 2)}\n`);
     return files;
   }
 
-  it("sets the source's tag and SHA-256, its libraries' versions and the samples' index from the release's archive, which it keeps", async () => {
+  it("sets the source's tag and SHA-256 and the samples' index from the release's archive, which it keeps", async () => {
     const files = pinFiles();
     const cache = join(root, 'cache');
     const archive = SAMPLES('1.4.3');
@@ -310,15 +291,11 @@ describe('a pin', () => {
     expect(readFileSync(files.pins, 'utf8')).toBe(formatPins({
       format: 'default-sources/2', sources: [{ ...ENTRY.brickutils, ref: 'v1.4.2' }, { ...ENTRY.examples, ref: 'v1.4.3', sha256: sha256(archive) }],
     }));
-    expect(JSON.parse(readFileSync(files.packages, 'utf8'))).toEqual([
-      { name: 'microquant-brickutils', version: '1.4.2' }, { name: 'microquant-examples', version: '1.4.3' }, { name: 'numpy', version: '2.4.6' },
-    ]);
-    expect(JSON.parse(readFileSync(files.rLibraries, 'utf8'))).toEqual([{ name: 'rexamples', version: '1.4.3' }]);
     expect(readFileSync(files.samplesIndex, 'utf8')).toBe('{"samples": []}\n');
     expect(readdirSync(cache)).toEqual([`${sha256(archive)}.zip`]);
   });
 
-  it("refuses a source that isn't listed, a release whose libraries don't carry its tag's version, and a library the assets don't list, and changes nothing then", async () => {
+  it("refuses a source that isn't listed, and a release whose libraries don't carry its tag's version, and changes nothing then", async () => {
     const files = pinFiles();
     const before = Object.values(files).filter(existsSync).map((path) => readFileSync(path, 'utf8'));
     const cache = join(root, 'cache');
@@ -326,10 +303,6 @@ describe('a pin', () => {
     const untagged = server({ [BRICKUTILS_URL]: [() => new Response(BRICKUTILS('1.4.2') as Uint8Array<ArrayBuffer>)] });
     await expect(pinRelease('brickutils', 'v1.4.3', { files, cache, fetch: untagged.fetch, ...quiet }))
       .rejects.toThrow("github.com/example/brickutils's release v1.4.3 holds microquant-brickutils 1.4.2: a release's libraries carry its tag's version");
-    writeFileSync(files.packages, '[]\n');
-    const unlisted = server({ [BRICKUTILS_URL]: [() => new Response(BRICKUTILS('1.4.3') as Uint8Array<ArrayBuffer>)] });
-    await expect(pinRelease('brickutils', 'v1.4.3', { files, cache, fetch: unlisted.fetch, ...quiet })).rejects.toThrow(/lists no microquant-brickutils: build the Pyodide host's assets/);
-    writeFileSync(files.packages, before[1]!);
     expect(Object.values(files).filter(existsSync).map((path) => readFileSync(path, 'utf8'))).toEqual(before);
     expect(existsSync(cache)).toBe(false);
   });

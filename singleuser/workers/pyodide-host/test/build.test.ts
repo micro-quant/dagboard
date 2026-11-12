@@ -1,23 +1,22 @@
 // What the assets hold (build/plan.ts), without building them: src/packages.json lists it for the
 // runtime catalogue, so a change to the plan that no build wrote fails here; the wheels come from
-// bridge-core, the host and every library of the default library's release (build/library.ts);
-// the release's packages are the managed environment's base and allow-list, with the lock's
-// changes; the environment lists what each library declares; and each library depends, in
-// Pyodide, only on packages the assets can hold.
+// bridge-core, the host and the allow-list's sdists, and no brick library; the release's packages
+// are the managed environment's base and allow-list, with the lock's changes; the environment
+// declares no library's packages; and each library of the default library's release declares, and
+// depends on in Pyodide, only packages the assets hold, so its bricks run from its source's code.
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  ANALYTICS_PACKAGES, BRIDGE_CORE_PACKAGES, LIBRARY_PACKAGES, lockFile, pyodideDependencies, SDISTS, withDependencies,
+  ANALYTICS_PACKAGES, BRIDGE_CORE_PACKAGES, LIBRARY_PACKAGES, lockFile, pyodideDependencies, SDISTS, sdistsFor, withDependencies,
 } from '@microquant/bridge-core-pyodide';
-import { isEnvironmentRelease } from '@microquant/contracts/repo-layout';
+import { isEnvironmentRelease, readPyproject } from '@microquant/contracts/repo-layout';
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../build/assets.ts';
-import { LIBRARY_RELEASE, releasedLibraries, treeSource } from '../build/library.ts';
+import { releasedLibraries } from '../build/library.ts';
 import {
-  ALLOWED_PACKAGES, BASE_PACKAGES, environment, ENVIRONMENT_RELEASE, lazyPackages, NEVER_ALLOWED, OVERRIDES, PACKAGE, plannedPackages, projectValue, releaseEntries,
-  RELEASE_PACKAGES, thirdPartyPackages, upgrades, UPGRADES, wheels,
+  ALLOWED_PACKAGES, allowedSdists, BASE_PACKAGES, environment, ENVIRONMENT_RELEASE, lazyPackages, NEVER_ALLOWED, OVERRIDES, PACKAGE, plannedPackages, projectValue,
+  releaseEntries, RELEASE_PACKAGES, thirdPartyPackages, upgrades, UPGRADES, wheels,
 } from '../build/plan.ts';
 import { isPythonEnvironment, packageUrls, undeclarable } from '../src/environment.ts';
 import { defaultPython } from '../build/python.ts';
@@ -28,17 +27,15 @@ describe('the assets plan', () => {
     expect(packages).toEqual(plannedPackages());
   });
 
-  it("builds bridge-core with the *_pb2 modules, the host's module and the libraries' sdists, and takes each library from the release", () => {
+  it("builds bridge-core with the *_pb2 modules, the host's module and the allow-list's sdists, and no brick library", () => {
     const [bridgeCore, host, ...rest] = wheels();
     expect(bridgeCore).toMatchObject({ name: 'bridge-core', depends: ['numpy', 'pandas', 'protobuf'] });
     expect(Object.keys(bridgeCore!.add!)).toEqual(expect.arrayContaining(['faasd_pb2.py', 'wire_types_pb2.py']));
     expect(host).toMatchObject({ name: 'pyodide-host', version: '0.1.0', depends: ['bridge-core'], folder: `${PACKAGE}/py` });
 
-    const libraries = rest.filter((wheel) => wheel.library !== undefined);
-    expect(libraries.map((wheel) => wheel.library)).toEqual(releasedLibraries());
-    expect(libraries.map((wheel) => wheel.name)).toEqual(['microquant-brickutils', 'microquant-examples']);
-    expect(libraries.map((wheel) => wheel.library!.source.startsWith(LIBRARY_RELEASE.root))).toEqual([true, true]);
-    expect(rest.every((wheel) => wheel.folder === undefined)).toBe(true);
+    expect(rest.every((wheel) => wheel.folder === undefined && wheel.sdist !== undefined)).toBe(true);
+    expect(plannedPackages().map(({ name }) => name)).not.toEqual(expect.arrayContaining(['microquant-brickutils']));
+    expect(plannedPackages().map(({ name }) => name)).not.toEqual(expect.arrayContaining(['microquant-examples']));
     expect(rest.filter((wheel) => wheel.sdist !== undefined).map(({ name, version }) => `${name} ${version}`)).toEqual(['ta 0.11.0']);
     expect(rest.every((wheel) => wheel.depends.join() === 'numpy,pandas')).toBe(true);
   });
@@ -101,27 +98,17 @@ describe('the assets plan', () => {
     expect(withDependencies(lock, ['networkx']).map(({ name }) => name)).toContain('matplotlib');
   });
 
-  it("lists in the environment the base, the allow-list and what each library declares, and refuses a declaration off the list", () => {
+  it("lists in the environment the base and the allow-list, and no library's declaration, which comes with Start", () => {
     const env = environment();
     expect(isPythonEnvironment(env)).toBe(true);
-    expect(env).toMatchObject({ release: ENVIRONMENT_RELEASE, base: BASE_PACKAGES, packages: ALLOWED_PACKAGES, never: NEVER_ALLOWED });
+    expect(env).toEqual({ release: ENVIRONMENT_RELEASE, base: BASE_PACKAGES, packages: ALLOWED_PACKAGES, libraries: {}, never: NEVER_ALLOWED });
     expect(isEnvironmentRelease(ENVIRONMENT_RELEASE)).toBe(true);
+    expect(ENVIRONMENT_RELEASE).not.toBe('py-2026.10');
     expect(isPythonEnvironment({ ...env, release: undefined })).toBe(true);
     expect(isPythonEnvironment({ ...env, release: 2026 })).toBe(false);
-    expect(env.libraries.brickutils).toEqual(['requests']);
-    expect(env.libraries.examples).toEqual(expect.arrayContaining(['scipy', 'scikit-learn', 'statsmodels', 'ta', 'tzdata']));
     expect(undeclarable(env, ['scipy', 'matplotlib', 'seaborn'])).toEqual(['matplotlib', 'seaborn']);
     // A base package is in the environment, so a library may declare it
     expect(undeclarable(env, ['numpy', 'pandas', 'protobuf', 'scipy'])).toEqual([]);
-
-    const root = mkdtempSync(join(tmpdir(), 'libraries-'));
-    try {
-      mkdirSync(join(root, 'py', 'plots'), { recursive: true });
-      writeFileSync(join(root, 'py', 'plots', 'pyproject.toml'), '[project]\nname = "plots"\nversion = "1.0.0"\n\n[tool.bricks]\nname = "plots"\npackages = ["scipy", "matplotlib"]\n');
-      expect(() => environment(treeSource(root))).toThrow(/declares matplotlib, which the allow-list \(build\/plan\.ts\) doesn't hold/);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
   });
 
   it("gives the files to fetch ahead for declared packages, with what they depend on but the base's, by their URLs", () => {
@@ -152,6 +139,12 @@ describe("the default library's Python libraries", () => {
 
   it('are brickutils and examples', () => {
     expect(releasedLibraries().map(({ name }) => name)).toEqual(expect.arrayContaining(['brickutils', 'examples']));
+  });
+
+  it.each(releasedLibraries().map(({ name, source }) => [name, source]))('%s declares only packages the environment holds, whose sdists the assets build', (_, source) => {
+    const text = readFileSync(join(source, 'pyproject.toml'), 'utf8');
+    expect(undeclarable(environment(), readPyproject(text).packages)).toEqual([]);
+    expect(sdistsFor(text).filter((sdist) => !allowedSdists().includes(sdist))).toEqual([]);
   });
 
   it.each(releasedLibraries().map(({ name, source }) => [name, source]))("%s depends, in Pyodide, only on bridge-core-pyodide's packages and sdists", (_, source) => {

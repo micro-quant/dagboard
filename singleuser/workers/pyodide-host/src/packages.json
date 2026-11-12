@@ -24,14 +24,6 @@
     "version": "1.5.3"
   },
   {
-    "name": "microquant-brickutils",
-    "version": "1.4.11"
-  },
-  {
-    "name": "microquant-examples",
-    "version": "1.4.11"
-  },
-  {
     "name": "networkx",
     "version": "3.6.1"
   },

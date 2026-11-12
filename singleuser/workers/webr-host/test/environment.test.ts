@@ -1,6 +1,7 @@
-// The managed R environment: its base and allow-list, the build's record of what each
-// library declares, which refuses a declaration off both by name, and the packages a library's
-// bricks may load, with those R loads with them.
+// The managed R environment: its base and allow-list, which the assets' environment.json gives
+// with no library's declaration, since libraries come with Start, the record of what a library
+// declares, which refuses a declaration off both by name, and the packages a library's bricks may
+// load, with those R loads with them.
 
 import { rLibraryFolder } from '@microquant/pyodide-host/library';
 import { readRLibrary } from '@microquant/r-bridge/read-library';
@@ -15,6 +16,10 @@ describe('the managed R environment', () => {
   it("has R's base packages and the bridge's in its base, and R's recommended ones on its allow-list", () => {
     expect(R_BASE).toEqual(expect.arrayContaining(['base', 'stats', 'utils', 'bit64', 'nanotime', 'bit', 'Rcpp', 'RcppCCTZ', 'zoo']));
     expect([...R_ALLOWED].sort()).toEqual(['MASS', 'Matrix', 'lattice', 'nlme', 'survival']);
+  });
+
+  it("holds no library's declaration in the assets' file", () => {
+    expect(rEnvironment()).toEqual({ base: [...R_BASE], packages: [...R_ALLOWED], libraries: {} });
   });
 
   it('records what rexamples declares off the base: survival, MASS and nlme', () => {

@@ -1,8 +1,9 @@
-// What the Pyodide host's assets are built from: the brick libraries and the script that
-// releases them, the R libraries and the R bridge's reader of their bricks, bridge-core, the package lists, and this package's module and build. build/assets.ts records a hash of them for
-// the folder it builds, in .build/, and npm run su (singleuser/dev) builds the assets again when
-// the hash it finds differs, so a local run never serves libraries older than the code. It needs
-// only Node's own modules: npm run su reads it by its path, before the workspace is installed.
+// What the Pyodide host's assets are built from: bridge-core, the package lists, and this package's
+// module and build. build/assets.ts records a hash of them for the folder it builds, in .build/,
+// and npm run su (singleuser/dev) builds the assets again when the hash it finds differs, so a local
+// run never serves assets older than the code. They hold no brick library, so the libraries aren't
+// among them. It needs only Node's own modules: npm run su reads it by its path, before the
+// workspace is installed.
 
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -11,19 +12,12 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = fileURLToPath(new URL('../../../..', import.meta.url)).replace(/\/$/, '');
 
-/**
- * The folders and files the assets are built from, from the repository root: the libraries,
- * brickutils in userlibs/py, and userlibs/examples, which holds examples in Python and in R.
- */
+/** The folders and files the assets are built from, from the repository root. */
 export const INPUTS = [
-  'userlibs/py',
-  'userlibs/examples',
-  'userlibs/release/release.py',
   'common/workers/py',
   'common/contracts/shared/py',
   'common/workers/pyodide/src',
   'common/workers/pyodide/package.json',
-  'common/workers/r/src',
   'singleuser/workers/pyodide-host/py',
   'singleuser/workers/pyodide-host/build',
   'singleuser/workers/pyodide-host/package.json',

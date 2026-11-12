@@ -3,11 +3,10 @@
 // the assets for each, the packages R loads with one named before it, and the shims that mount a
 // package the first time a brick loads it. test/webr.slow.test.ts runs it in webR itself.
 
-import { releasedRLibraries } from '@microquant/pyodide-host/library';
 import { describe, expect, it } from 'vitest';
 import { packageFile, PACKAGES_FOLDER, packagesShim, SHIM_NAME, USE_PACKAGES } from '../src/packages.ts';
 import { BRIDGE_PACKAGES } from '@microquant/r-bridge/packages';
-import { R_ASSET_PACKAGES, R_DEPENDENCIES, R_LIBRARIES, R_PACKAGES, R_RECOMMENDED } from '../src/runtime.ts';
+import { R_ASSET_PACKAGES, R_DEPENDENCIES, R_PACKAGES, R_RECOMMENDED } from '../src/runtime.ts';
 
 describe("the assets' R packages", () => {
   it('names each package under the assets, by the file webR\'s repository builds', () => {
@@ -76,14 +75,9 @@ describe("the assets' R packages", () => {
     expect([...R_PACKAGES].map(({ name }) => name)).toEqual([...R_PACKAGES].map(({ name }) => name).sort());
   });
 
-  it("lists R's brick libraries at the versions the assets take them at, as release.py bump --app sets them", () => {
-    expect(R_LIBRARIES).toEqual(releasedRLibraries().map(({ name, version }) => ({ name, version })));
-    expect(R_LIBRARIES.map(({ name }) => name)).toContain('rexamples');
-  });
-
-  it("pins R's packages and its brick libraries in the runtime's dependencies, as Python's pins its libraries", () => {
-    expect(R_DEPENDENCIES).toEqual(expect.arrayContaining([...R_PACKAGES, ...R_LIBRARIES]));
-    expect(R_DEPENDENCIES).toHaveLength(R_PACKAGES.length + R_LIBRARIES.length);
+  it("pins R's packages in the runtime's dependencies, and no brick library, which comes with Start", () => {
+    expect(R_DEPENDENCIES).toEqual(R_PACKAGES);
+    expect(R_DEPENDENCIES.map(({ name }) => name)).not.toContain('rexamples');
     expect([...R_DEPENDENCIES].map(({ name }) => name)).toEqual([...R_DEPENDENCIES].map(({ name }) => name).sort());
   });
 });

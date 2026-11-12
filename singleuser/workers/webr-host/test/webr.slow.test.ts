@@ -46,10 +46,10 @@ beforeAll(async () => {
     load: async () => {
       // The host mounts the bridge's packages itself, from the assets, as in the browser
       webR = await startWebR({ packages: false });
-      return { webR: webR as unknown as WebRSession, bridge: readBridgeSource(), libraries: [RLIB] };
+      return { webR: webR as unknown as WebRSession, bridge: readBridgeSource() };
     },
   });
-  await host.unary(START_RUNTIME_WORKER, { assets, interrupt }, context);
+  await host.unary(START_RUNTIME_WORKER, { assets, interrupt, rLibraries: [RLIB] }, context);
 }, 300_000);
 
 afterAll(() => webR?.close());

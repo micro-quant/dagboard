@@ -1,50 +1,17 @@
 // The Pyodide host started from its assets (build/assets.ts, which npm run test:pyodide runs first)
 // in a worker thread (node-assets.ts), with the libraries' packages in Start's packages, as the
-// monoserver gives them from its default sources' archives (libraryPackageFiles, from the
-// libraries' folders in the tree): a library's bricks import from those files, its wheel in the
-// assets' lock never loads, the packages its modules import still load when a brick first imports
-// them, its data files are beside its modules, the modules a browser can't run and its tests aren't
-// there, and every brick of every library runs with its fixtures.
+// monoserver gives them from its default sources' repos (libraries.ts): a library's bricks import
+// from those files, the assets hold no wheel of it, the packages its modules import still load when
+// a brick first imports them, its data files are beside its modules, the modules a browser can't
+// run and its tests aren't there, and every brick of every library runs with its fixtures, as its
+// description gives them.
 
-import { readdirSync, readFileSync, statSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readPyproject } from '@microquant/contracts/repo-layout';
-import type { PackageFile } from '@microquant/contracts/runtime-worker';
-import type { ValueJson } from '@microquant/contracts/shared/wire_types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { releasedLibraries } from '../../build/library.ts';
-import { libraryPackageFiles } from '../../src/library-package.ts';
 import { outputOf, TestHost } from './calls.ts';
+import { LIBRARY_FILES, libraryFile, PACKAGES, WHEELS } from './libraries.ts';
 
 const DIST = fileURLToPath(new URL('../../dist/', import.meta.url));
-
-interface LibraryFile {
-  package: string;
-  language?: 'r';
-  bricks: { path: string; info: { metadata: { inputs?: { name: string; spec?: { fixture?: ValueJson } }[] } } }[];
-}
-const libraryFile = (name: string) => JSON.parse(readFileSync(`${DIST}libraries/${name}.json`, 'utf8')) as LibraryFile;
-
-// The files of a folder in the tree, by their paths from it, without its tools' folders, such as a venv
-function treeOf(folder: string): Map<string, Uint8Array> {
-  const files = new Map<string, Uint8Array>();
-  const walk = (at: string): void => {
-    for (const name of readdirSync(at).sort().filter((entry) => !entry.startsWith('.'))) {
-      const path = join(at, name);
-      if (statSync(path).isDirectory()) walk(path);
-      else files.set(relative(folder, path).split(sep).join('/'), readFileSync(path));
-    }
-  };
-  walk(folder);
-  return files;
-}
-
-// Each Python library's package, as the monoserver gives it from its source's archive
-const PACKAGES: PackageFile[] = releasedLibraries().flatMap(({ name, source }) => {
-  const { browserExclude } = readPyproject(readFileSync(join(source, 'pyproject.toml'), 'utf8'));
-  return libraryPackageFiles(treeOf(source), { folder: '', package: libraryFile(name).package, browserExclude });
-});
 
 let host: TestHost;
 
@@ -83,8 +50,6 @@ const withFixtures = (library: string, path: string) => {
 
 // As in assets.test.ts: requests can't reach the network from Pyodide in Node without JSPI, and two examples raise on purpose
 const EXPECTED_FAILURES = [/urllib3 only works in Node\.js/, /^Exception: Basic Exception /];
-
-const WHEELS = ['microquant-brickutils', 'microquant-examples'];
 
 describe("the Pyodide host, with the libraries' packages in Start's", () => {
   it("runs a library's brick from Start's packages, and loads none of the lock's wheels of the libraries", async () => {
@@ -132,7 +97,7 @@ def handle() -> str:
   });
 
   it('runs every brick of every library with its fixtures, with neither wheel loaded', async () => {
-    const libraries = (JSON.parse(readFileSync(`${DIST}libraries/index.json`, 'utf8')) as string[]).filter((name) => libraryFile(name).language === undefined);
+    const libraries = [...LIBRARY_FILES.keys()];
     expect(libraries).toEqual(['brickutils', 'examples']);
     const ran: string[] = [];
     const failed: string[] = [];

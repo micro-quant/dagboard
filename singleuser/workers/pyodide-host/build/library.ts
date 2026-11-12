@@ -628,7 +628,15 @@ function repoFiles(folder: string, to = ''): [string, Uint8Array][] {
  * at its top, as brickutils' repo does, and any other holds its Python library in py/, its R
  * library in r/, and the samples' dagboards/, as the samples' repo does.
  */
-export function defaultSourceRepos(source: LibrarySource = LIBRARY_RELEASE, { file = DEFAULT_SOURCES_FILE, ...options }: DescribeOptions & { file?: string } = {}): Map<string, Map<string, Uint8Array>> {
+export function defaultSourceRepos(
+  source: LibrarySource = LIBRARY_RELEASE,
+  { file = DEFAULT_SOURCES_FILE, describe = (only) => describeLibraries(source, { ...options, only }), ...options }: DescribeOptions & {
+    /** The default sources' file. Default: the app's default-sources.json. */
+    file?: string;
+    /** Describes the Python libraries `only` names, by name. Default: describeLibraries. */
+    describe?: (only: ReadonlySet<string>) => Map<string, string>;
+  } = {},
+): Map<string, Map<string, Uint8Array>> {
   const pins = readPins(file);
   const repos = new Map<string, Map<string, Uint8Array>>();
   if (source.kind === 'release') {
@@ -636,11 +644,11 @@ export function defaultSourceRepos(source: LibrarySource = LIBRARY_RELEASE, { fi
       repos.set(archive.name, new Map(repoFiles(folder)));
     }
   } else {
-    const python = releasedLibraries(source);
+    const pythonLibraries = releasedLibraries(source);
     const r = plannedRLibraries(source);
     let samples = false;
     for (const pin of pins) {
-      const own = python.filter(({ name }) => pin.libraries.includes(name));
+      const own = pythonLibraries.filter(({ name }) => pin.libraries.includes(name));
       const rOwn = r.filter(({ name }) => pin.libraries.includes(name));
       if (own.length + rOwn.length !== pin.libraries.length || own.length > 1 || rOwn.length > 1) {
         throw new Error(`The default source ${pin.name} holds ${pin.libraries.join(', ')}, which the library's release doesn't hold as one Python library and one R library at most`);
@@ -660,8 +668,9 @@ export function defaultSourceRepos(source: LibrarySource = LIBRARY_RELEASE, { fi
       ]));
     }
   }
-  const lacking = new Set(pins.flatMap(({ name, libraries }) => libraries.filter((library) => repos.get(name)?.has(descriptionPath(library)) === false)));
-  const described = describeLibraries(source, { ...options, only: lacking });
+  const python = new Set(releasedLibraries(source).map(({ name }) => name));
+  const lacking = new Set(pins.flatMap(({ name, libraries }) => libraries.filter((library) => python.has(library) && repos.get(name)?.has(descriptionPath(library)) === false)));
+  const described = describe(lacking);
   for (const { name, libraries } of pins) {
     for (const library of libraries) {
       const text = described.get(library);
