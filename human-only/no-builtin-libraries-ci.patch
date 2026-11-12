@@ -1,0 +1,226 @@
+diff --git a/.github/scripts/ci-slow.sh b/.github/scripts/ci-slow.sh
+index 90d8d4a..b112512 100755
+--- a/.github/scripts/ci-slow.sh
++++ b/.github/scripts/ci-slow.sh
+@@ -3,8 +3,7 @@
+ #   plan    prints, for $GITHUB_OUTPUT, whether this run tests anything (run), the commit it
+ #           compares with (base), the browsers of the app's tests (browsers, a JSON array), whether
+ #           it runs the app's tests tagged @daily (daily), the app's jobs (matrix, a browser and
+-#           shard each, for the job's strategy, and with Chromium, the built-in libraries' run's
+-#           shards) and ci-areas.sh's areas. On the hourly schedule, it
++#           shard each, for the job's strategy) and ci-areas.sh's areas. On the hourly schedule, it
+ #           compares with the last green run, so a suite that failed runs again until it passes, and
+ #           it tests nothing when aimain hasn't moved since the last run that tested something. The
+ #           daily run and a manual run test everything. The hourly runs, and a pull request labelled
+@@ -13,8 +12,8 @@
+ #   report  opens an issue labelled ci:slow-failure for each job of this run that failed, or
+ #           comments on the one already open for that job, naming the failing tests, the run and the
+ #           commits since the last green run, and closes the issue of each job that passed. A
+-#           browser's shards, and the built-in libraries' run's, count as one job, which failed when
+-#           one of them did, so its issue doesn't change with the shards.
++#           browser's shards count as one job, which failed when one of them did, so its issue
++#           doesn't change with the shards.
+ # A run tested something when its gate job, ci-slow, ran, and is green when that job passed.
+ # Inputs (env): GH_TOKEN, GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_SERVER_URL,
+ # HEAD_SHA, and per step EVENT, SCHEDULE, DAILY, PR_BASE_SHA, BROWSERS (plan); BASE (report).
+@@ -35,15 +34,6 @@ shards_of() {  # browser
+   esac
+ }
+ 
+-# The built-in libraries' run: the specs that open the default libraries' samples and bricks, in
+-# Chromium, on a release built with APP_DEFAULT_SOURCES=off, which has no default sources and runs
+-# their cases on the built-in libraries, while every other run tests the release with them. It
+-# runs wherever Chromium's tests do, as jobs of its own, so that a failure names it, and always
+-# without the tests tagged @daily. Their tests take about 25 minutes in Chromium, most of them
+-# samples.e2e.ts's, so two shards keep each job near the others.
+-BUILT_IN_SPECS='e2e/default-sources.e2e.ts e2e/samples.e2e.ts e2e/r-samples.e2e.ts e2e/library-note.e2e.ts'
+-BUILT_IN_SHARDS=2
+-
+ repo() { echo "repos/$GITHUB_REPOSITORY"; }
+ 
+ # The heads of the last run on aimain that tested something and of the last green one, "-" for none.
+@@ -87,12 +77,6 @@ plan() {
+     matrix=$(jq -c --arg browser "$browser" --argjson shards "$(shards_of "$browser")" \
+       '. + [range(1; $shards + 1) | {browser: $browser, shard: tostring, shards: ($shards | tostring)}]' <<< "$matrix")
+   done
+-  case " $browsers " in
+-    *" chromium "*)
+-      matrix=$(jq -c --arg specs "$BUILT_IN_SPECS" --argjson shards "$BUILT_IN_SHARDS" \
+-        '. + [range(1; $shards + 1) | {browser: "chromium", sources: "off", specs: $specs, shard: tostring, shards: ($shards | tostring)}]' <<< "$matrix")
+-      ;;
+-  esac
+   echo "matrix={\"include\":$matrix}"
+   if [ "$run" = true ]; then
+     BASE_SHA=$base HEAD_SHA=$HEAD_SHA .github/scripts/ci-areas.sh
+diff --git a/.github/workflows/ci-slow.yml b/.github/workflows/ci-slow.yml
+index a36b110..f3105f9 100644
+--- a/.github/workflows/ci-slow.yml
++++ b/.github/workflows/ci-slow.yml
+@@ -20,12 +20,10 @@ name: ci-slow
+ # sharing one build as an artifact would save a minute or two per job, but would store about 400 MB
+ # per run. A browser's last shard runs browser:pyodide's checks.
+ #
+-# Every run tests a release with the default sources, as the app is built unless
+-# APP_DEFAULT_SOURCES=off. Wherever Chromium's tests run, the built-in libraries' run does too, in
+-# two shards of its own: the specs that open the default libraries' samples and bricks,
+-# default-sources.e2e.ts among them, in Chromium, without the tests tagged @daily, on a release
+-# built with APP_DEFAULT_SOURCES=off (BUILT_IN_SPECS in ci-slow.sh). The cases of the app without
+-# default sources run there, and a failure there names that run, in its jobs' names and in its issue.
++# Every run tests a release with the default sources, which hold the app's libraries: the app has
++# no other build. The browser tests serve their repos from a fake GitHub, with each Python
++# library's description, which global-setup.ts writes with the libraries' venvs, kept in the
++# Pyodide host's .build/ and .cache/descriptions/ between runs.
+ on:
+   schedule:
+     # Chromium, without the tests tagged @daily, when aimain has moved. Not in the daily run's hour,
+@@ -102,7 +100,7 @@ jobs:
+   # build/release.ts builds them. Playwright's report and results are kept when the tests fail. A
+   # stalled browser fails the job at 45 minutes.
+   app-e2e:
+-    name: app-e2e (${{ matrix.browser }}${{ matrix.sources == 'off' && ', built-in libraries' || '' }}, shard ${{ matrix.shard }}/${{ matrix.shards }})
++    name: app-e2e (${{ matrix.browser }}, shard ${{ matrix.shard }}/${{ matrix.shards }})
+     needs: plan
+     if: needs.plan.outputs.appe2e == 'true'
+     runs-on: ubuntu-latest
+@@ -135,10 +133,13 @@ jobs:
+         with:
+           path: common/workers/pyodide/.pyodide
+           key: pyodide-${{ hashFiles('common/workers/pyodide/src/packages.ts') }}
++      # The venv the assets' wheels build in, the libraries' venvs that describe them, and their descriptions
+       - uses: actions/cache@v6
+         with:
+-          path: singleuser/workers/pyodide-host/.build
+-          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
++          path: |
++            singleuser/workers/pyodide-host/.build
++            .cache/descriptions
++          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('userlibs/**/requirements.txt', 'singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
+           restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
+       - run: npm ci
+       # apt or the download can stall on the runner: each try gets 5 minutes, and a third that fails
+@@ -166,32 +167,26 @@ jobs:
+       - run: npm run fetch --workspace @microquant/bridge-core-pyodide
+       - run: npm run build:assets --workspace @microquant/pyodide-host
+       # The hourly runs and ci:full pull requests leave the tests tagged @daily, those that take
+-      # minutes, to the daily run, and the built-in libraries' run always does. global-setup.ts
+-      # builds the release with the step's environment, so with the default sources but in the
+-      # built-in libraries' run, whose APP_DEFAULT_SOURCES is off.
++      # minutes, to the daily run
+       - name: The app's browser tests
+         env:
+           BROWSER: ${{ matrix.browser }}
+-          DAILY: ${{ matrix.sources != 'off' && needs.plan.outputs.daily || 'false' }}
++          DAILY: ${{ needs.plan.outputs.daily }}
+           SHARD: ${{ matrix.shard }}/${{ matrix.shards }}
+-          SPECS: ${{ matrix.specs }}
+-          APP_DEFAULT_SOURCES: ${{ matrix.sources || 'on' }}
+         run: |
+           args=(--project "$BROWSER" --shard "$SHARD")
+           [ "$DAILY" = true ] || args+=(--grep-invert @daily)
+-          # shellcheck disable=SC2206  # one spec per word
+-          [ -z "$SPECS" ] || args+=($SPECS)
+           npm run e2e --workspace @microquant/app -- "${args[@]}"
+-      # Once per browser, in its last shard, and not in the built-in libraries' run
++      # Once per browser, in its last shard
+       - name: browser:pyodide's checks
+-        if: (success() || failure()) && matrix.shard == matrix.shards && matrix.sources != 'off'
++        if: (success() || failure()) && matrix.shard == matrix.shards
+         env:
+           BROWSER: ${{ matrix.browser }}
+         run: npm run browser:pyodide --workspace @microquant/app -- --browser "$BROWSER" --runs 1 --mbps 0
+       - if: failure()
+         uses: actions/upload-artifact@v7
+         with:
+-          name: app-e2e-${{ matrix.browser }}${{ matrix.sources == 'off' && '-built-in-libraries' || '' }}-${{ matrix.shard }}
++          name: app-e2e-${{ matrix.browser }}-${{ matrix.shard }}
+           path: |
+             singleuser/client/app/playwright-report/
+             singleuser/client/app/test-results/
+@@ -200,7 +195,8 @@ jobs:
+   # bridge-core's tests and the encoder vectors under Pyodide in Node, and the Pyodide host's, the
+   # monoserver's, the library's checks (each pinned sample fits its bricks' API and computes), the samples' and the app's release build (npm run test:pyodide). Pyodide comes from
+   # npm; its packages from its GitHub release, checked against pinned hashes, and cached. Python
+-  # builds the host's wheels and the libraries' files.
++  # builds the host's wheels, and describes the libraries that the tests serve as the default
++  # sources' repos, in venvs kept between runs, as in the app-e2e job.
+   pyodide:
+     needs: plan
+     if: needs.plan.outputs.pyodide == 'true'
+@@ -221,13 +217,21 @@ jobs:
+           cache: npm
+           cache-dependency-path: package-lock.json
+       # Python 3.14, whose bytecode the Pyodide host's assets need
+-      - uses: actions/setup-python@v7
++      - id: python
++        uses: actions/setup-python@v7
+         with:
+           python-version: "3.14"
+       - uses: actions/cache@v6
+         with:
+           path: common/workers/pyodide/.pyodide
+           key: pyodide-${{ hashFiles('common/workers/pyodide/src/packages.ts') }}
++      - uses: actions/cache@v6
++        with:
++          path: |
++            singleuser/workers/pyodide-host/.build
++            .cache/descriptions
++          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('userlibs/**/requirements.txt', 'singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
++          restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
+       - run: npm ci
+       - run: npm run test:pyodide
+ 
+diff --git a/.github/workflows/deploy-test.yml b/.github/workflows/deploy-test.yml
+index b12384e..6cabf48 100644
+--- a/.github/workflows/deploy-test.yml
++++ b/.github/workflows/deploy-test.yml
+@@ -130,8 +130,8 @@ jobs:
+       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+         with:
+           path: singleuser/workers/pyodide-host/.build
+-          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
+-          restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
++          key: pyodide-host-build-${{ steps.python.outputs.python-version }}-${{ hashFiles('common/workers/py/pyproject.toml') }}
++          restore-keys: pyodide-host-build-${{ steps.python.outputs.python-version }}-
+       # apt can fail or stall on the runner, so Playwright's install tries three times, each within
+       # 5 minutes
+       - id: install
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 34ad83a..3401dba 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -196,8 +196,8 @@ jobs:
+         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+         with:
+           path: singleuser/workers/pyodide-host/.build
+-          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
+-          restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
++          key: pyodide-host-build-${{ steps.python.outputs.python-version }}-${{ hashFiles('common/workers/py/pyproject.toml') }}
++          restore-keys: pyodide-host-build-${{ steps.python.outputs.python-version }}-
+       - if: steps.settings.outputs.ready == 'true'
+         run: npm ci
+ 
+diff --git a/.github/workflows/vuln-scan.yml b/.github/workflows/vuln-scan.yml
+index f1554e1..58038bc 100644
+--- a/.github/workflows/vuln-scan.yml
++++ b/.github/workflows/vuln-scan.yml
+@@ -32,8 +32,8 @@ jobs:
+   # declare, the requirements files pin, and Pyodide's packages for the browser. Those are what the
+   # Pyodide host's assets ship of other projects' Python, as its build plan lists them
+   # (thirdPartyPackages): the release's packages it keeps, the ones it upgrades from PyPI, and the
+-  # libraries' sdists, written as a requirements file. It leaves out what the assets drop. The plan
+-  # reads the brick libraries that default-sources.json pins, so their releases are fetched first.
++  # allow-list's sdists, written as a requirements file. It leaves out what the assets drop. The
++  # assets hold no brick library, so the plan reads none.
+   osv:
+     runs-on: ubuntu-latest
+     timeout-minutes: 15
+@@ -54,9 +54,7 @@ jobs:
+         run: |
+           mkdir -p "$RUNNER_TEMP/out"
+           node --experimental-strip-types --no-warnings --input-type=module -e "
+-            import { fetchDefaultSources } from './singleuser/workers/pyodide-host/build/library.ts';
+             import { thirdPartyPackages } from './singleuser/workers/pyodide-host/build/plan.ts';
+-            await fetchDefaultSources();
+             console.log(thirdPartyPackages().map((p) => p.name + '==' + p.version).join('\n'));" \
+             > "$RUNNER_TEMP/out/pyodide-requirements.txt"
+           cat "$RUNNER_TEMP/out/pyodide-requirements.txt"
