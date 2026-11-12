@@ -572,6 +572,9 @@ A page can't listen on a port, so the tab connects out to the server, at `ws://1
 - **Until the server is on npm**: the part says only that local AI apps are coming soon, and the page doesn't connect to a relay, so the app never tells the user to run `npx -y @microquant/mcp` before it can work.
   `mcpOnNpm` in `src/config.ts` turns them on for the release, once the package is published.
   Before then, localStorage's `microquant.flags.localAi` set to `on` turns them on in this browser (`src/flags.ts`), which a page reads as it loads, for the browser tests and anyone who runs the server from its source.
+- **Starting** (`src/local-ai/started.ts`): `main.tsx` gives the monoserver's operations and the app's navigation as the page loads, and starts local AI apps then if they're on.
+  A page that loaded before this browser turned them on starts them once the setting is on in Settings → AI, so the status, the pairing code and the panel show without a reload.
+  Either way, `local-ai.ts`, with the calls and every AI operation they run, loads only then.
 - **The setting** (`src/local-ai/LocalAiSettings.tsx`): Settings → AI → AI → dagboard.ai → Let local AI apps use this workspace, off by default, and the relay's port, `8787` by default.
   This browser keeps both in localStorage, `microquant.localAi` and `microquant.localAi.port` (`src/local-ai/settings.ts`), so every tab of the app follows them, and a change in one tab applies in the others at once.
   The part says how to add the server to an AI app, and what the browser's prompt for apps on the user's device is about before the tab first connects, which it does only once the setting is on and, the first time, the user has entered the pairing code.

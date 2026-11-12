@@ -1,14 +1,58 @@
-// What startLocalAi (local-ai.ts) started on this page, apart from it: Settings → AI clients reads
-// it, and local-ai.ts, with the AI client frame's calls and every AI operation they run, loads after
-// the page's own scripts, so a first visit doesn't wait for it.
-import type { LocalAi } from './local-ai.ts';
+// Local AI apps on the app's page, apart from local-ai.ts: what the page gives them to start, what
+// they started, and the one way to start them, which loads local-ai.ts, with the AI client frame's
+// calls and every AI operation they run, only then. So a first visit doesn't wait for it, and a page
+// that loaded before this browser turned local AI apps on (flags.ts) can still start them: main.tsx
+// gives what they need as the page loads, and starts them then if they're on, and Settings → AI
+// starts them when the user turns the switch on in a page that started none. Settings → AI and the
+// tab's panel follow what started, so its connection shows without a reload. The AI client's frame
+// gives nothing, so nothing starts there.
+import { useSyncExternalStore } from 'react';
+import type { LocalAi, LocalAiOptions } from './local-ai.ts';
+import type { LocalAiStore } from './settings.ts';
 
 let started: LocalAi | undefined;
+let given: Omit<LocalAiOptions, 'settings'> | undefined;
+let starting: Promise<LocalAi> | undefined;
+const listeners = new Set<() => void>();
 
 /** What startLocalAi started on this page, if it did. */
 export const localAi = (): LocalAi | undefined => started;
 
-/** Records what startLocalAi started. */
+/** Records what startLocalAi started, and tells those that follow it. */
 export function setLocalAi(localAi: LocalAi): void {
   started = localAi;
+  listeners.forEach((listener) => listener());
+}
+
+/** Calls `listener` once local AI apps start on this page. Returns what stops it. */
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+/** What started on this page, and the render again once it does. */
+export const useLocalAi = (): LocalAi | undefined => useSyncExternalStore(subscribe, localAi, localAi);
+
+/** Gives what local AI apps need to start on this page: the monoserver's operations, and the app's navigation and its reading again. */
+export function giveLocalAi(options: Omit<LocalAiOptions, 'settings'>): void {
+  given = options;
+}
+
+/**
+ * Starts local AI apps on this page with what it gave, and `settings`, this browser's by default,
+ * unless they started already. Nothing starts on a page that gave nothing. A failed load can be
+ * tried again.
+ */
+export function startOnPage(settings?: LocalAiStore): Promise<LocalAi> | undefined {
+  if (started !== undefined) {
+    return Promise.resolve(started);
+  }
+  if (starting === undefined && given !== undefined) {
+    const options = { ...given, ...(settings !== undefined && { settings }) };
+    starting = import('./local-ai.ts').then(({ startLocalAi }) => startLocalAi(options));
+    starting.catch(() => {
+      starting = undefined;
+    });
+  }
+  return starting;
 }

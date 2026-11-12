@@ -3,17 +3,20 @@
 // those apps use this workspace, off by default; where the connection is; the pairing code, the
 // first time; Disconnect; and the relay's port. It says what the browser's own prompt for apps on
 // the user's device is about before the tab first connects, which it does only once the user turns
-// the switch on and, the first time, enters the code. Until `@microquant/mcp` is on npm, it
-// says only that local AI apps are coming soon, unless this browser turns them on (flags.ts).
+// the switch on and, the first time, enters the code. A page that loaded before this browser turned
+// local AI apps on started no connection, so turning the switch on, or finding it on, starts one
+// there (started.ts), and its status and the pairing code show without a reload. Until
+// `@microquant/mcp` is on npm, it says only that local AI apps are coming soon, unless this browser
+// turns them on (flags.ts).
 import { Button, Code, Group, NumberInput, Stack, Switch, Text, TextInput } from '@mantine/core';
 import { DEFAULT_RELAY_PORT, relayUrl } from '@microquant/contracts/mcp-relay';
 import { t } from '@microquant/model/core/i18n/locale';
 import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
 import { SettingsGroup } from '@microquant/ui-core/core/user-settings/SettingsParts.tsx';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRelayState, type RelayConnection, type RelayState } from './relay-connection.ts';
 import { isRelayPort, localAiStore, useLocalAiSettings, type LocalAiStore } from './settings.ts';
-import { localAi } from './started.ts';
+import { startOnPage, useLocalAi as useStartedLocalAi } from './started.ts';
 
 
 /** The command that runs dagboard.ai's MCP server, which an AI app adds. */
@@ -110,11 +113,22 @@ function PortInput({ store }: { store: LocalAiStore }) {
   );
 }
 
-/** The settings of the started local AI apps, or else this browser's, with no connection. */
+/**
+ * The settings of the local AI apps started on this page, or else this browser's, with no
+ * connection, until the switch is on, when they start, with these settings.
+ */
 function useLocalAi(): { store: LocalAiStore; connection?: RelayConnection } {
-  const [fallback] = useState(() => (localAi() === undefined ? localAiStore() : undefined));
-  const started = localAi();
-  return started === undefined ? { store: fallback! } : { store: started.settings, connection: started.connection };
+  const started = useStartedLocalAi();
+  const [fallback] = useState(() => (started === undefined ? localAiStore() : undefined));
+  const store = started?.settings ?? fallback!;
+  const { on } = useLocalAiSettings(store);
+  useEffect(() => {
+    if (on && started === undefined) {
+      // Nothing shows if it can't load
+      startOnPage(store)?.catch(() => undefined);
+    }
+  }, [on, started, store]);
+  return started === undefined ? { store } : { store: started.settings, connection: started.connection };
 }
 
 /**

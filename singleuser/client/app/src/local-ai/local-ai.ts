@@ -2,7 +2,7 @@
 // of dagboard.ai's MCP server, and the calls it passes, which run as the AI client's frame runs
 // them (mcp-app/runner.ts): on the monoserver's operations, a write once the user confirms it in
 // the tab, and then the app opens the page of what the call ran on. After a call that may write,
-// the app reads what it shows again, so the change shows at once. main.tsx starts it, on the
+// the app reads what it shows again, so the change shows at once. started.ts starts it, on the
 // app's page only: never in the AI client's frame, a widget's frame or the Pyodide hosts. It loads
 // after the page's own scripts, so a first visit doesn't wait for it.
 import type { OperationRunner } from '@microquant/backend-worker';
@@ -21,7 +21,7 @@ export interface LocalAi {
   calls: Calls;
 }
 
-interface LocalAiOptions {
+export interface LocalAiOptions {
   operations: OperationRunner;
   /** Opens the app's page at `path`. */
   navigate(path: string): void;

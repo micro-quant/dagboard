@@ -18,8 +18,9 @@
 // subscriber's account too (account/account-drive.ts). While the user lets local AI apps use
 // the workspace, the page connects to the relay of dagboard.ai's MCP server on their computer, runs
 // the calls it passes, and shows that an AI app is connected (local-ai/), once the build says
-// the server is on npm, or this browser turns it on (flags.ts): that code, with every AI
-// operation the calls run, loads after the page's own scripts, so a first visit doesn't wait for it.
+// the server is on npm, or this browser turns it on (flags.ts), as the page loads or, in a page
+// that loaded before, once the user turns it on in Settings → AI (local-ai/started.ts): that code,
+// with every AI operation the calls run, loads after the page's own scripts, so a first visit doesn't wait for it.
 // A first visit's home shows first from index.html's copy, which the app's home, or
 // another page, takes over from once it shows (prerendered-home.ts). The app's text is in the
 // language chosen in Settings → Language, whose catalog loads before the app renders (locale.ts).
@@ -30,7 +31,7 @@
 import '@microquant/app-shell/fonts.css';
 import { preloadFonts } from '@microquant/app-shell/fonts.ts';
 import { usePromptText } from '@microquant/app-shell/Prompt.tsx';
-import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { withPreviews } from '@microquant/app-shell/home/previews.ts';
 import { connectWorker } from '@microquant/backend-worker';
@@ -46,6 +47,8 @@ import { driveSignIns } from './drives.ts';
 import { startErrorReports } from './error-reports.ts';
 import { localAiOn, npmSourcesOn } from './flags.ts';
 import { gitSignIns } from './git-sign-in.ts';
+import { giveLocalAi, startOnPage } from './local-ai/started.ts';
+import { StartedLocalAiPanel } from './local-ai/StartedLocalAiPanel.tsx';
 import { startLocale } from './locale.ts';
 import { startRelease } from './release.tsx';
 import { takeOverOnOtherPages, takeOverPrerenderedHome } from './prerendered-home.ts';
@@ -98,27 +101,15 @@ const backend = withPreviews(
 openSettingsFromAddress();
 const router = createAppRouter({ backend });
 takeOverOnOtherPages(router, import.meta.env.BASE_URL, () => takeOverPrerenderedHome(usePromptText.getState()));
-const localAi = localAiOn()
-  ? import('./local-ai/local-ai.ts').then(({ startLocalAi }) =>
-      startLocalAi({
-        operations: backend.operations,
-        navigate: (path) => router.history.push(path),
-        changed: () => void queryClient.invalidateQueries(),
-      }),
-    )
-  : undefined;
-// Nothing shows while it loads, if it can't, or without local AI apps
-const LocalAiPanel = lazy(async (): Promise<{ default: () => ReactNode }> => {
-  if (localAi === undefined) {
-    return { default: () => null };
-  }
-  try {
-    const [{ LocalAiPanel: Panel }, started] = await Promise.all([import('./local-ai/LocalAiPanel.tsx'), localAi]);
-    return { default: () => <Panel localAi={started} /> };
-  } catch {
-    return { default: () => null };
-  }
+giveLocalAi({
+  operations: backend.operations,
+  navigate: (path) => router.history.push(path),
+  changed: () => void queryClient.invalidateQueries(),
 });
+if (localAiOn()) {
+  // Nothing shows if it can't load
+  startOnPage()?.catch(() => undefined);
+}
 if (__PLAUSIBLE_DOMAIN__ !== null) {
   startAnalytics({ domain: __PLAUSIBLE_DOMAIN__, router });
 }
@@ -128,9 +119,7 @@ const render = () =>
     <StrictMode>
       <AppProviders backend={backend} router={router}>
         <ThemeColor />
-        <Suspense fallback={null}>
-          <LocalAiPanel />
-        </Suspense>
+        <StartedLocalAiPanel />
       </AppProviders>
     </StrictMode>,
   );
