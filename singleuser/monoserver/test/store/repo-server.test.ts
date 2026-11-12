@@ -142,6 +142,22 @@ describe('a workspace kept in a repo on a git server by its URL', () => {
     expect(server.fsck(repo)).toBe('');
   });
 
+  it("writes its change of a file that's a symbolic link in the repo as a regular file, not a link to its content", async () => {
+    const { a, repo } = await synced();
+    server.commit(repo, 'Link rates elsewhere', {}, { 'data/rates.csv': '../../shared/rates.csv' });
+    clock.tick();
+    expect(await a.driver.sync()).toMatchObject({ imported: ['data/rates.csv'] });
+    expect(server.rev(repo, 'ls-tree', 'main', 'data/rates.csv')).toMatch(/^120000 blob /);
+
+    await a.store.write({ data: [{ path: 'rates.csv', bytes: bytes('rate\n1.1\n') }] });
+    clock.tick();
+    expect(await a.driver.sync()).toMatchObject({ written: ['data/rates.csv'] });
+
+    expect(server.rev(repo, 'ls-tree', 'main', 'data/rates.csv')).toMatch(/^100644 blob /);
+    expect(server.text(repo, 'data/rates.csv')).toBe('rate\n1.1\n');
+    expect(server.fsck(repo)).toBe('');
+  });
+
   it('records nothing when the branch moves while it pushes, and the next sync merges the move', async () => {
     const { a, repo } = await synced();
     await save(a, 'D1', 'Here');
