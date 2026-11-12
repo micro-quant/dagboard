@@ -130,6 +130,32 @@ describe('the spawner port', () => {
     await expect(alone.spawn(PYODIDE).exited).resolves.toBe('no window is connected to start runtime workers in');
   });
 
+  it('starts a worker asked for before the first window connects once it does, where the spawner waits for one', async () => {
+    const spawner = new RuntimeSpawner({ waitForWindowMs: 60_000 });
+    const worker = spawner.spawn(PYODIDE, { assets: 'https://app.test/pyodide/aaaa/' });
+    const dropped = spawner.spawn(PYODIDE);
+    dropped.terminate();
+    await expect(settled(worker.exited)).resolves.toBe(pending);
+
+    const { workers, options } = connected(spawner);
+    const client = new Client(worker.port);
+    cleanups.push(() => client.close());
+    await expect(client.unary('Ping', new Uint8Array([3]))).resolves.toEqual({ method: 'Ping', body: new Uint8Array([3]) });
+    expect(workers).toHaveLength(1);
+    expect(options).toEqual([{ assets: 'https://app.test/pyodide/aaaa/' }]);
+    await expect(settled(dropped.exited)).resolves.toBe(pending);
+  });
+
+  it('exits a worker asked for before any window connects once the wait for one is over', async () => {
+    const spawner = new RuntimeSpawner({ waitForWindowMs: 10 });
+    const worker = spawner.spawn(PYODIDE);
+    await expect(worker.exited).resolves.toBe('no window is connected to start runtime workers in');
+
+    const { workers } = connected(spawner);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(workers).toHaveLength(0);
+  });
+
   it("terminates the window's workers when it stops, and starts new ones in the window connected last", async () => {
     const first = connected();
     first.spawner.spawn(PYODIDE);
