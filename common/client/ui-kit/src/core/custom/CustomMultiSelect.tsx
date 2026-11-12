@@ -166,12 +166,19 @@ export const CustomMultiSelect = forwardRef<
           : line;
         const item = kept.trim();
         if (item === '') continue;
-        const option = _data.find((it) =>
-          isCustomComboboxItem(it)
-            ? it.label.toLowerCase() === item.toLowerCase() ||
-              it.value === item
-            : it.toLowerCase() === item.toLowerCase()
-        );
+        // The option the line names as it is, or else one whatever the case, so that of two
+        // options that differ only in case, such as Close and close, each line picks its own
+        const option =
+          _data.find((it) =>
+            isCustomComboboxItem(it)
+              ? it.label === item || it.value === item
+              : it === item
+          ) ??
+          _data.find((it) =>
+            isCustomComboboxItem(it)
+              ? it.label.toLowerCase() === item.toLowerCase()
+              : it.toLowerCase() === item.toLowerCase()
+          );
         let picked: string | undefined;
         if (option !== undefined) {
           picked = isCustomComboboxItem(option) ? option.value : option;

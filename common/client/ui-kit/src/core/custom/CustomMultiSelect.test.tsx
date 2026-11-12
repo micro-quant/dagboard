@@ -79,6 +79,24 @@ describe('CustomMultiSelect paste', () => {
     expect(onChange).toHaveBeenCalledWith(['USD', 'GBP']);
   });
 
+  it('picks the option a line names exactly, of two that differ only in case', () => {
+    const onChange = vi.fn();
+    const input = render(
+      <CustomMultiSelect
+        value={[]}
+        onChange={onChange}
+        data={[
+          'Close',
+          'close',
+          { label: 'EUR', value: 'eur-upper' },
+          { label: 'eur', value: 'eur-lower' },
+        ]}
+      />
+    );
+    paste(input, 'close\nClose\neur\nEUR');
+    expect(onChange).toHaveBeenCalledWith(['close', 'Close', 'eur-lower', 'eur-upper']);
+  });
+
   it('keeps repeats where non-unique selections are allowed', () => {
     const onChange = vi.fn();
     const input = render(
