@@ -8,12 +8,19 @@
 // that drag as they were picked up, scroll the dagboard near its edges, and into another panel or a new one, show they can move on hover, over a grid of dots, and
 // glide into their cells. The fixtures check that no request leaves the origin.
 import { SAMPLES } from '@microquant/samples';
-import type { Locator } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, openSample, sampleTest, test } from './fixtures.ts';
 import { PRICES, showView } from './helpers.ts';
 
 // The + menu's button, and its name
 const ADD = 'Add an Input, Logic, Link or Viz Brick';
+
+// Home from the dagboard's toolbar, with no unsaved changes, so leaving asks nothing
+async function goHome(page: Page): Promise<void> {
+  await page.locator('[data-tour="dagboard-toolbar-home"]').click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+  await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0);
+}
 
 test("DIY from scratch, on the first visit, opens an empty dagboard in edit mode, with one +, at the canvas's corner, whose callout its menu closes, and which adds an input, a library brick and a chart, which save as a dagboard", async ({ page }) => {
   await page.goto('/');
@@ -164,55 +171,63 @@ test("DIY from scratch, on the first visit, opens an empty dagboard in edit mode
   await expect(page.locator('[data-tour="dagboard-empty"]')).toHaveCount(0);
 });
 
-sampleTest("on every sample, Edit on and off, in the dagboard, the graph and the split, with a widget dropped back where it was, leaves no unsaved changes, so leaving asks nothing, while a widget's changed label shows them, and leaving asks, until it's put back", { tag: '@daily' }, async ({ page }) => {
-  // A visit to each sample, which computes it: about a minute each in WebKit, and more than
-  // 2 minutes in all in Chromium, so the daily run alone has it
-  test.setTimeout(SAMPLES.length * 90_000);
+// Edit on and off on every sample, in six groups of samples, each a test of its own, which the
+// shards deal out as they do any other: a visit to each sample computes it, about 25 s each in
+// WebKit and 13 s in Chromium, so all of them take 14 minutes in WebKit, more than one shard can
+// hold beside its other tests. The daily run alone has them
+const SAMPLE_GROUPS = 6;
+const GROUP_SIZE = Math.ceil(SAMPLES.length / SAMPLE_GROUPS);
+
+for (let start = 0; start < SAMPLES.length; start += GROUP_SIZE) {
+  const group = SAMPLES.slice(start, start + GROUP_SIZE);
+  sampleTest(`on the samples from ${group[0]!.id} to ${group.at(-1)!.id}, Edit on and off, in the dagboard, the graph and the split, with a widget dropped back where it was, leaves no unsaved changes, so leaving asks nothing`, { tag: '@daily' }, async ({ page }) => {
+    test.setTimeout(group.length * 90_000);
+    const edit = page.locator('[data-tour="dagboard-toolbar-edit"]');
+    const graph = page.locator('[data-tour="dagboard-toolbar-graph"]');
+    const unsaved = page.getByRole('group', { name: 'Unsaved changes' });
+    const chart = page.locator('[data-tour^="viz-widget-"]').first();
+
+    for (const [i, sample] of group.entries()) {
+      await openSample(page, sample.file);
+      if (i === 0) {
+        await page.locator('[data-tip-set="dagboard-view"]').getByRole('button', { name: "Don't show tips" }).click();
+      }
+      await edit.click();
+      await expect(edit).toHaveAttribute('aria-pressed', 'true');
+      // Dropped where it was, the grid writes every widget's place back. In the middle of the page
+      // first: below a tall widget, as Personal health's Form, the chart's top is at the page's bottom
+      // edge, where the grid scrolls the page as it drags and drops the chart lower down
+      await chart.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+      const box = (await chart.boundingBox())!;
+      const [x, y] = [box.x + box.width / 2, box.y + 40];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 12, y + 6, { steps: 4 });
+      await page.mouse.move(x, y, { steps: 4 });
+      await page.mouse.up();
+      await showView(page, 'Graph');
+      await expect(page.locator('[data-tour="dagboard-graph"]')).toBeVisible();
+      await showView(page, 'Split');
+      await showView(page, 'Dagboard');
+      await edit.click();
+      await expect(edit).toHaveAttribute('aria-pressed', 'false');
+      // From the split, Edit opens the graph's editor
+      await showView(page, 'Split');
+      await edit.click();
+      await expect(graph).toHaveAttribute('aria-pressed', 'true');
+      await edit.click();
+      await showView(page, 'Dagboard');
+      await expect(unsaved, sample.file).toHaveCount(0);
+      await goHome(page);
+    }
+  });
+}
+
+sampleTest("in edit mode, a widget's changed label shows unsaved changes, and leaving asks, until it's put back", { tag: '@daily' }, async ({ page }) => {
   const edit = page.locator('[data-tour="dagboard-toolbar-edit"]');
-  const graph = page.locator('[data-tour="dagboard-toolbar-graph"]');
   const unsaved = page.getByRole('group', { name: 'Unsaved changes' });
   const leaving = page.getByRole('dialog', { name: 'Unsaved changes' });
   const chart = page.locator('[data-tour^="viz-widget-"]').first();
-  const goHome = async () => {
-    await page.locator('[data-tour="dagboard-toolbar-home"]').click();
-    await expect.poll(() => new URL(page.url()).pathname).toBe('/');
-    await expect(leaving).toHaveCount(0);
-  };
-
-  for (const [i, sample] of SAMPLES.entries()) {
-    await openSample(page, sample.file);
-    if (i === 0) {
-      await page.locator('[data-tip-set="dagboard-view"]').getByRole('button', { name: "Don't show tips" }).click();
-    }
-    await edit.click();
-    await expect(edit).toHaveAttribute('aria-pressed', 'true');
-    // Dropped where it was, the grid writes every widget's place back. In the middle of the page
-    // first: below a tall widget, as Personal health's Form, the chart's top is at the page's bottom
-    // edge, where the grid scrolls the page as it drags and drops the chart lower down
-    await chart.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-    const box = (await chart.boundingBox())!;
-    const [x, y] = [box.x + box.width / 2, box.y + 40];
-    await page.mouse.move(x, y);
-    await page.mouse.down();
-    await page.mouse.move(x + 12, y + 6, { steps: 4 });
-    await page.mouse.move(x, y, { steps: 4 });
-    await page.mouse.up();
-    await showView(page, 'Graph');
-    await expect(page.locator('[data-tour="dagboard-graph"]')).toBeVisible();
-    await showView(page, 'Split');
-    await showView(page, 'Dagboard');
-    await edit.click();
-    await expect(edit).toHaveAttribute('aria-pressed', 'false');
-    // From the split, Edit opens the graph's editor
-    await showView(page, 'Split');
-    await edit.click();
-    await expect(graph).toHaveAttribute('aria-pressed', 'true');
-    await edit.click();
-    await showView(page, 'Dagboard');
-    await expect(unsaved, sample.file).toHaveCount(0);
-    await goHome();
-  }
-
   // A real change shows them, and leaving asks. Edit stays on, since leaving it with a change
   // would compute the dagboard
   const editor = page.getByRole('dialog').filter({ has: page.locator('[data-tour="node-editor-save-button"]') });
@@ -227,6 +242,7 @@ sampleTest("on every sample, Edit on and off, in the dagboard, the graph and the
     return saved;
   };
   await openSample(page, PRICES);
+  await page.locator('[data-tip-set="dagboard-view"]').getByRole('button', { name: "Don't show tips" }).click();
   await edit.click();
   const label = await relabel();
   await expect(unsaved).toBeVisible();
@@ -239,7 +255,7 @@ sampleTest("on every sample, Edit on and off, in the dagboard, the graph and the
   await relabel(label);
   await expect(unsaved).toHaveCount(0);
   await edit.click();
-  await goHome();
+  await goHome(page);
 });
 
 test("edit mode has one + in each view, at the dagboard's corner, alone or in the split, and at the expanded graph's above its minimap once it shows, where an Input Brick's node lands in the middle of the graph", async ({ page }) => {
