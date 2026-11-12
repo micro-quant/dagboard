@@ -34,11 +34,18 @@ export const APP_THEME: MantineThemeOverride = {
       },
       styles: {
         title: { fontSize: 'var(--mantine-font-size-lg)', fontWeight: 650 },
-        // Every dialog, those opened through Mantine's modals manager too, takes this. A dialog's
-        // content is a Paper, whose theme gives it the appearance's border colour after this rule,
-        // so the selector is doubled to come first. Without theme.css, the border falls back to
-        // the appearance's own border colour
-        content: { '&&': { border: '1px solid var(--app-dialog-border, var(--mantine-color-default-border))' } },
+        // Every dialog, those opened through Mantine's modals manager too, takes this: a line just
+        // outside its edge, drawn as an outline, which, unlike a border, adds nothing to its size,
+        // so a dialog of a set height, as Settings is, keeps it. Outside, the dialog's own panes,
+        // which may have a background of their own, can't paint over it. A dialog's content is a
+        // Paper, whose theme's rules come after this one, so the selector is doubled to come
+        // first. Without theme.css, the line falls back to the appearance's own border colour
+        content: {
+          '&&': {
+            outline: '1px solid var(--app-dialog-border, var(--mantine-color-default-border))',
+            outlineOffset: 0,
+          },
+        },
       },
     }),
     Title: Title.extend({ styles: { root: { letterSpacing: '-0.02em' } } }),

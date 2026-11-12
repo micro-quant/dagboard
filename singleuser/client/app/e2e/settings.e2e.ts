@@ -145,7 +145,7 @@ test('nothing overlaps in any Settings section, on a desktop and a phone, in lig
   }
 });
 
-test("Settings has the theme's dialog border, which outlines it against the dimmed page, in light and dark", async ({ page }) => {
+test("Settings has the theme's dialog outline, a line just outside its edge against the dimmed page, in light and dark", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await page.goto('/');
   await openSettings(page);
@@ -154,7 +154,9 @@ test("Settings has the theme's dialog border, which outlines it against the dimm
   // dialog's content is
   for (const [colorScheme, color] of [['light', 'rgb(203, 214, 217)'], ['dark', 'rgb(99, 117, 124)']] as const) {
     await page.emulateMedia({ colorScheme });
-    await expect(dialog).toHaveCSS('border-top-width', '1px');
-    await expect(dialog).toHaveCSS('border-top-color', color);
+    await expect(dialog).toHaveCSS('outline-width', '1px');
+    await expect(dialog).toHaveCSS('outline-style', 'solid');
+    await expect(dialog).toHaveCSS('outline-offset', '0px');
+    await expect(dialog).toHaveCSS('outline-color', color);
   }
 });

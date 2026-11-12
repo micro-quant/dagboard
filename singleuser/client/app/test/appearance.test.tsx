@@ -170,7 +170,12 @@ describe("the app's default appearance", () => {
     const css = readFileSync(createRequire(import.meta.url).resolve('@microquant/app-shell/theme.css'), 'utf8');
     const border = (scheme: Scheme) => new RegExp(`\\[data-mantine-color-scheme='${scheme}'\\]\\s*\\{[^}]*--app-dialog-border:\\s*([^;]+);`).exec(css)?.[1];
     const modal = APP_THEME.components!.Modal!;
-    expect(modal.styles).toMatchObject({ content: { '&&': { border: expect.stringMatching(/^1px solid var\(--app-dialog-border\b/) } } });
+    // An outline just outside the edge, which adds nothing to the dialog's size, as a border would,
+    // and which the dialog's own panes can't paint over
+    expect(modal.styles).toMatchObject({
+      content: { '&&': { outline: expect.stringMatching(/^1px solid var\(--app-dialog-border\b/), outlineOffset: 0 } },
+    });
+    expect((modal.styles as { content: Record<string, object> }).content['&&']).not.toHaveProperty('border');
     const { color: ink, backgroundOpacity } = (modal.defaultProps as { overlayProps: { color: string; backgroundOpacity: number } }).overlayProps;
     for (const scheme of ['light', 'dark'] as const) {
       await render(scheme);
