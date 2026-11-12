@@ -18,6 +18,9 @@ import { useTipsStore } from '@microquant/ui-core/core/tips/useTipsStore.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { APP_SHELL_SLOTS, FRAME_SHELL_SLOTS } from '../src/shell-slots.ts';
 import { click, eventually, find, openApp, openSettingsFromSidebar, store, typeInto } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 
 const DAGBOARD = settingsAndLayouts as unknown as DagboardJson;
 const PRICES = { org: '_root', bucket: '_private', id: 'prices' };
@@ -77,19 +80,25 @@ async function press(key: string, init: KeyboardEventInit = {}, target: Element 
 }
 
 describe("the header's main menu", () => {
-  it('is on no page: the home, a dagboard or a brick', async () => {
-    await openApp('/');
-    await find('[data-testid="sidebar"]');
-    expect(mainMenu()).toBeNull();
+  // One test for each page, so that no test opens them all
+  describe('is on no page', () => {
+    it('the home', async () => {
+      await openApp('/');
+      await find('[data-testid="sidebar"]');
+      expect(mainMenu()).toBeNull();
+    });
 
-    await openPrices();
-    await find("[data-tour='dagboard-toolbar']");
-    expect(mainMenu()).toBeNull();
+    it('a dagboard', async () => {
+      await openPrices();
+      await find("[data-tour='dagboard-toolbar']");
+      expect(mainMenu()).toBeNull();
+    });
 
-    // As the rail
-    await openApp('/bricks/_new');
-    await find('[data-testid="sidebar-rail"]');
-    expect(mainMenu()).toBeNull();
+    it('a brick, as the rail', async () => {
+      await openApp('/bricks/_new');
+      await find('[data-testid="sidebar-rail"]');
+      expect(mainMenu()).toBeNull();
+    });
   });
 });
 

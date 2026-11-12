@@ -9,6 +9,9 @@
 // no page of; and no request that the browser keep the workspace until the tab's first save, which
 // reaches the window once, and changes nothing in a browser without persist().
 import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, store, typeInto, type OpenApp } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 import { create, fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { DagResultsSchema } from '@microquant/contracts/shared/dag';
 import { DagboardSchema, type DagboardJson } from '@microquant/contracts/shared/dagboard';

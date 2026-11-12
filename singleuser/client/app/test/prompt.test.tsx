@@ -13,6 +13,9 @@
 import { act, forwardRef, useImperativeHandle, type PropsWithChildren } from 'react';
 import { usePromptText } from '@microquant/app-shell/Prompt.tsx';
 import { click, eventually, find, openApp, typeInto as typeIntoInput } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
 import settingsAndLayouts from '@microquant/model/dashboards/utils/converters/dashboard-converter/mocks/lossless/settings-and-layouts.json';
 import { drawerShown, isWide, useRightDrawer } from '@microquant/ui-core/core/layouts/main-layout/drawers/drawer-store.ts';

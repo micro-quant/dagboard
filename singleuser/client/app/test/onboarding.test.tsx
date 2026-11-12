@@ -4,6 +4,9 @@
 // which the assistant's panel opens, remembered, changed and removed, with the
 // panel waiting for it.
 import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto, type OpenApp } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
 import settingsAndLayouts from '@microquant/model/dashboards/utils/converters/dashboard-converter/mocks/lossless/settings-and-layouts.json';
 import { describe, expect, it } from 'vitest';

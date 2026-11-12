@@ -33,6 +33,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { WIDGETS_SETTINGS_KEY } from '../src/flags.ts';
 import { APP_SHELL_SLOTS, FRAME_SHELL_SLOTS } from '../src/shell-slots.ts';
 import { click, eventually, find, giveHosts, openApp, renderStrict, store } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 
 // Vitest picks the node build of react-resizable-panels, which never lays its panels out, and the
 // new dagboard's and the brick's pages fail without their sizes. The stand-ins show every panel.
@@ -185,36 +188,43 @@ describe('Make', () => {
     await eventually(() => expect(router.state.location.pathname).toBe(NEW_DAGBOARD));
   });
 
-  it('opens with N, but not while the focus is in a field, and from the spotlight\'s Make…', async () => {
-    await openApp('/');
-    await find('[data-testid="sidebar"]');
-    const field = document.body.appendChild(document.createElement('input'));
-    try {
-      field.focus();
-      await press('n', field);
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-      expect(dialog()).toBeUndefined();
-    } finally {
-      field.remove();
-    }
-    await press('n', document.body);
-    await opened();
-    await press('Escape');
-    await closed();
+  // One test for each way, so that no test opens the dialog every way
+  describe("opens with N, but not while the focus is in a field, and from the spotlight's Make…", () => {
+    it('with N on the home, but not while the focus is in a field', async () => {
+      await openApp('/');
+      await find('[data-testid="sidebar"]');
+      const field = document.body.appendChild(document.createElement('input'));
+      try {
+        field.focus();
+        await press('n', field);
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+        expect(dialog()).toBeUndefined();
+      } finally {
+        field.remove();
+      }
+      await press('n', document.body);
+      await opened();
+      await press('Escape');
+      await closed();
+    });
 
-    // The rail's page too
-    await openApp(NEW_DAGBOARD);
-    await find('[data-testid="sidebar-rail"]');
-    await press('n', document.body);
-    await opened();
-    await press('Escape');
-    await closed();
+    it("with N on the rail's page too", async () => {
+      await openApp(NEW_DAGBOARD);
+      await find('[data-testid="sidebar-rail"]');
+      await press('n', document.body);
+      await opened();
+      await press('Escape');
+      await closed();
+    });
 
-    await click(await find('[data-testid="sidebar-rail"] button[aria-label="Search"]'));
-    const action = await find('[data-testid="spotlight-edition-actions"] button');
-    expect(action.textContent).toContain('Make…');
-    await click(action);
-    await opened();
+    it("from the spotlight's Make…", async () => {
+      await openApp(NEW_DAGBOARD);
+      await click(await find('[data-testid="sidebar-rail"] button[aria-label="Search"]'));
+      const action = await find('[data-testid="spotlight-edition-actions"] button');
+      expect(action.textContent).toContain('Make…');
+      await click(action);
+      await opened();
+    });
   });
 
   it("has the spotlight's Make… only while the search matches it, and the same slots in an AI client's frame", async () => {
@@ -336,55 +346,66 @@ describe('with no AI set up', () => {
     await opened();
   });
 
-  it('starts blank: the new dagboard, the editor, the editor with a Link Brick\'s template, and the widget-package docs', async () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    let { router } = await openApp('/');
+  // One test for each choice, so that no test makes them all
+  describe('starts blank', () => {
+    it('the new dagboard', async () => {
+      const { router } = await openApp('/');
 
-    await openMake();
-    await click(go());
-    await closed();
-    await eventually(() => expect(router.state.location.pathname).toBe(NEW_DAGBOARD));
-
-    await openMake();
-    await click(card('logic'));
-    await click(go());
-    await eventually(() => expect(router.state.location.pathname).toBe(NEW_BRICK));
-    await eventually(() => expect(editorCode()).toBe(PYTHON_TEMPLATE));
-    expect(router.state.location.search).toEqual({});
-
-    ({ router } = await openApp('/'));
-    await openMake();
-    await click(card('link'));
-    await click(go());
-    await eventually(() => expect(router.state.location.pathname).toBe(NEW_BRICK));
-    // The URL names the kind, so a reload keeps the template
-    expect(router.state.location.search).toEqual({ kind: 'link' });
-    await eventually(() => expect(editorCode()).toBe(LINK_BRICK_TEMPLATE));
-    expect(LINK_BRICK_TEMPLATE).toContain("brick_kind = 'link'");
-
-    // And a Logic Brick from the Link Brick's page, which starts from its own template
-    await openMake();
-    await click(card('logic'));
-    await click(go());
-    await eventually(() => expect(router.state.location.search).toEqual({}));
-    await eventually(() => expect(editorCode()).toBe(PYTHON_TEMPLATE));
-    await openMake();
-    await click(card('link'));
-    await click(go());
-
-    for (const kind of ['input', 'viz']) {
-      act(() => useOverlayStore.setState({ activeOverlay: null }));
       await openMake();
-      await click(card(kind));
       await click(go());
       await closed();
-      // The docs on widget packages, the site's page, in a tab of their own, and no Settings in this one
-      await eventually(() => expect(open).toHaveBeenLastCalledWith('/docs/widgets/', '_blank', 'noopener'));
-      expect(useOverlayStore.getState().activeOverlay).toBeNull();
-      expect(router.state.location.pathname).toBe(NEW_BRICK);
-    }
-    expect(WIDGET_DOCS).toBe('widgets');
-    expect(open).toHaveBeenCalledTimes(2);
+      await eventually(() => expect(router.state.location.pathname).toBe(NEW_DAGBOARD));
+    });
+
+    it("the editor, from a new dagboard's rail", async () => {
+      const { router } = await openApp(NEW_DAGBOARD);
+
+      await openMake();
+      await click(card('logic'));
+      await click(go());
+      await eventually(() => expect(router.state.location.pathname).toBe(NEW_BRICK));
+      await eventually(() => expect(editorCode()).toBe(PYTHON_TEMPLATE));
+      expect(router.state.location.search).toEqual({});
+    });
+
+    it("the editor with a Link Brick's template, and a Logic Brick from the Link Brick's page with its own", async () => {
+      const { router } = await openApp('/');
+      await openMake();
+      await click(card('link'));
+      await click(go());
+      await eventually(() => expect(router.state.location.pathname).toBe(NEW_BRICK));
+      // The URL names the kind, so a reload keeps the template
+      expect(router.state.location.search).toEqual({ kind: 'link' });
+      await eventually(() => expect(editorCode()).toBe(LINK_BRICK_TEMPLATE));
+      expect(LINK_BRICK_TEMPLATE).toContain("brick_kind = 'link'");
+
+      // And a Logic Brick from the Link Brick's page, which starts from its own template
+      await openMake();
+      await click(card('logic'));
+      await click(go());
+      await eventually(() => expect(router.state.location.search).toEqual({}));
+      await eventually(() => expect(editorCode()).toBe(PYTHON_TEMPLATE));
+    });
+
+    it("the widget-package docs, from a Link Brick's page", async () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      const { router } = await openApp(`${NEW_BRICK}?kind=link`);
+      await eventually(() => expect(editorCode()).toBe(LINK_BRICK_TEMPLATE));
+
+      for (const kind of ['input', 'viz']) {
+        act(() => useOverlayStore.setState({ activeOverlay: null }));
+        await openMake();
+        await click(card(kind));
+        await click(go());
+        await closed();
+        // The docs on widget packages, the site's page, in a tab of their own, and no Settings in this one
+        await eventually(() => expect(open).toHaveBeenLastCalledWith('/docs/widgets/', '_blank', 'noopener'));
+        expect(useOverlayStore.getState().activeOverlay).toBeNull();
+        expect(router.state.location.pathname).toBe(NEW_BRICK);
+      }
+      expect(WIDGET_DOCS).toBe('widgets');
+      expect(open).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('installs a widget once this browser shows Settings → Widgets: the docs, and Settings → Widgets over them', async () => {

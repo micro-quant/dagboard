@@ -364,7 +364,8 @@ describe('the toolbar', () => {
       await openMenu();
       expect(learnMore()).toBeNull();
     });
-    it("has one + in edit mode, at the canvas's corner, which adds an input with the inputs, and a chart in the panel pressed last, in the tab's first panel with none, or in a new panel at the end of the tab", async () => {
+    // Two tests, each with fewer additions than one test of them all would make
+    it("has one + in edit mode, at the canvas's corner, which adds an input with the inputs, and a chart in the tab's first panel with no panel pressed", async () => {
       await openPage();
       await click(button('Edit'));
       const plus = tour('dagboard-add-floating')!;
@@ -383,10 +384,18 @@ describe('the toolbar', () => {
       expect(charts()).toBe(before.charts + 1);
       expect(panels()).toBe(before.panels);
       expect(chartsIn(0)).toBe(first + 1);
+    });
+
+    it("has one + in edit mode, which adds a chart in a new panel at the end of the tab, and in the panel pressed last", async () => {
+      await openPage();
+      await click(button('Edit'));
+      const plus = tour('dagboard-add-floating')!;
+      const before = { charts: charts(), panels: panels() };
+      const first = chartsIn(0);
 
       // a new panel at the end of the tab, still with one +
       await add(plus, 'viz-new-panel');
-      expect(charts()).toBe(before.charts + 2);
+      expect(charts()).toBe(before.charts + 1);
       expect(panels()).toBe(before.panels + 1);
       expect(chartsIn(before.panels)).toBe(1);
       expect(
@@ -399,7 +408,7 @@ describe('the toolbar', () => {
       expect(chartsIn(before.panels)).toBe(2);
       pressIn(0);
       await add(plus, 'viz');
-      expect(chartsIn(0)).toBe(first + 2);
+      expect(chartsIn(0)).toBe(first + 1);
       expect(panels()).toBe(before.panels + 1);
     });
 

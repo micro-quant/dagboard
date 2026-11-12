@@ -351,7 +351,6 @@
   "singleuser/client/app/test/mcp-app-links.test.tsx": 0.1,
   "singleuser/client/app/test/mcp-app-panel.test.tsx": 0.8,
   "singleuser/client/app/test/mcp-app-support.test.ts": 0.1,
-  "singleuser/client/app/test/monaco.test.ts": 5.8,
   "singleuser/client/app/test/new-brick-leave.test.tsx": 7.2,
   "singleuser/client/app/test/nginx-config.test.ts": 0.6,
   "singleuser/client/app/test/no-enterprise-modules.test.ts": 0.1,

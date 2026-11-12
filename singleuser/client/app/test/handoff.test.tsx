@@ -11,6 +11,9 @@ import { HANDOFF_DB, HANDOFF_FILE_TTL_MS, HANDOFF_STORE, handOffFragment, type K
 import useOverlayStore from '@microquant/ui-core/core/hooks/useOverlayStore.ts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { click, eventually, find, openApp, typeInto } from './app.tsx';
+// The dagboard's page loads with the file's imports, rather than in the first test that opens a
+// dagboard, whose time would then hold the page's load too
+import '@microquant/app-shell/routes/DagboardRoute.tsx';
 import { takeHandedOff } from '../src/handoff.ts';
 
 const KEY = 'sk-ant-api03-app-test-key-0123456789';
