@@ -889,6 +889,13 @@ They need the Pyodide host's assets and Playwright's browsers (`npx playwright i
 
 `npm run browser:mcp-app --workspace @microquant/app [-- --headed] [--dist <a build>] [--step 180]` runs the app in an AI client's frame in Chromium, outside `npm test` and CI, with the Pyodide host's assets. It builds the app and serves it with its headers on one site, `app.localhost`, as `dagboard.ai` would. A fake client's page is on a second, `host.localhost`, and its sandbox on a third, `sandbox.localhost`, which sends Claude's frame policy for the app's files and puts the UI resource's page in a frame of its own origin, as Claude does, with a new frame for each call. It checks that a `compute_dag` of a sample's dagboard runs its bricks in the Pyodide hosts' `blob:` frame and hands the model the results, with the line that starts its next turn, in the client's dark theme and with no assistant of the app's; that a `save_dagboard` runs once the user confirms it, and a later frame's `list_dagboards` and `tools/call` find it; that a declined `create_function` runs nothing and tells the model so; that a call shown again runs nothing; and that nothing breaks the frame's policy. A step the frame doesn't take in `--step` seconds fails it, with a screenshot.
 
+`browser/mcp-app.ts` builds and serves the app and the fake client, and runs the checks.
+Its parts are in `browser/mcp-app/`:
+- `client.ts`: the fake client's page, its sandbox's page and frame policies, and the servers that serve them;
+- `checks.ts`: the checks, each on a page of the fake client;
+- `fixtures.ts`: the sample's dagboard, the files an import picks, and the bricks and Viz Brick the checks hand the frame;
+- `options.ts`: the command line's options.
+
 `npm run smoke:remote --workspace @microquant/app -- --url <url> [--header-file <file>] [--out <file.json>] [--skip <checks>]` is the smoke run of a deployed release, in Chromium, outside `npm test` and CI.
 The header file holds one `Name: value` line, such as IAP's `Authorization: Bearer <JWT>`, which only the requests to the URL's origin carry, and which is never printed.
 It checks that the page has cross-origin isolation's headers and the page's CSP and is cross-origin isolated, and that the sample Prices and indicators opens and Python recomputes it for another symbol.
