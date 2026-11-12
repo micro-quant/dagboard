@@ -1,7 +1,7 @@
 // The exhaustive-switch check, which the root's check:switches script runs over every workspace
-// package (check-switches.mjs). A switch over a union lists every member, or has a default that
-// takes the rest on purpose, so that a member added to the union, such as a new oneof case in the
-// contracts, shows every switch that must handle it.
+// package. A switch over a union lists every member, or has a default that takes the rest on
+// purpose, so that a member added to the union, such as a new oneof case in the contracts, shows
+// every switch that must handle it.
 //
 // The rule reads types, so it runs on its own, without ESLint's cache: the workspace's lint caches
 // each file's result by that file's contents alone, and would miss a switch whose union changed in

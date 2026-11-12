@@ -22,7 +22,7 @@
     "check:manifests": "node common/workspace/check-manifests.mjs",
     "check:oss-comments": "node common/workspace/comments.mjs",
     "check:proto-codegen": "node common/contracts/codegen/generate.mjs --check",
-    "check:switches": "node common/workspace/check-switches.mjs",
+    "check:switches": "NODE_OPTIONS=--max-old-space-size=4096 eslint --no-warn-ignored -c common/workspace/eslint.switches.mjs common singleuser userlibs/checks",
     "fetch:libraries": "node --experimental-strip-types --disable-warning=ExperimentalWarning singleuser/workers/pyodide-host/build/fetch-libraries.ts",
     "lint": "npm run lint:eslint && npm run check:switches && npm run check:boundaries && npm run check:manifests && npm run check:proto-codegen && npm run check:i18n && npm run check:licences && npm run check:oss-comments",
     "lint:eslint": "node common/workspace/run-all.mjs lint -- --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
