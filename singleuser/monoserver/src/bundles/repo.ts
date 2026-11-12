@@ -66,6 +66,12 @@
 // `settings.ts`, the settings files; `readme.ts`, the README and `.gitignore`; and `encoding.ts`,
 // what they share. This module writes and reads a repo whole, and is the one the rest of the app
 // imports the layout from.
+//
+// Reading takes format 4 too, the workspace format that follows this one, whose parts
+// `repo/layout.ts` finds: settings.json in place of pyproject.toml and `.dagboard/settings/`, and the
+// library's package in `logicbricks/python/<library>/` in place of `<library>/`, its bricks named
+// by the same module paths, so with the same ids. The rest of its files are this format's. The
+// app writes this format alone.
 
 import type { DagResults } from '@microquant/contracts/shared/dag';
 import type { FunctionMetadata } from '@microquant/contracts/shared/faasd';
@@ -76,27 +82,31 @@ import { ignored } from '../store/folder/handles.ts';
 import { initPaths, isBrickFile, metadataFile, readMetadataFile, workspaceBrickName } from './repo/bricks.ts';
 import { dgbFile, readDgbFile, readSnapshotFile, repoBrickIds, snapshotFile } from './repo/dagboards.ts';
 import { decode } from './repo/encoding.ts';
-import { isLibraryName, pyprojectText, readPyproject } from './repo/library.ts';
-import { lockedWidget, lockFile, readLock, REPO_FORMAT, type RepoLock } from './repo/lock.ts';
+import { isLibraryName, pyprojectText } from './repo/library.ts';
+import { isFormat4, layoutOf, libraryFile, lockText, MARKER_FILES } from './repo/layout.ts';
+import { lockedWidget, lockFile, readLock, type RepoLock } from './repo/lock.ts';
 import {
   brickOfPath, brickPath, checkDataPath, DAGBOARDS, DATA, DGB, dgbPath, GITIGNORE, LOCK, metadataPath, PINNED_PACK, PYPROJECT, README, REPO_APPEARANCE,
   REPO_USER_SETTINGS, repoDataPath, RESULTS, SNAPSHOTS,
 } from './repo/paths.ts';
 import { gitignoreText, readmeText } from './repo/readme.ts';
-import { readSettingFile, remoteOf, settingFile } from './repo/settings.ts';
+import { readSettingFile, remoteOf, settingFile, settingsOfFormat4 } from './repo/settings.ts';
 import { ownWidgetFiles, readRepoWidgets, type RepoReadWidget, type RepoWidget } from './repo/widgets.ts';
 
 export { initPaths, isBrickFile, metadataFile, readMetadataFile, workspaceBrickName } from './repo/bricks.ts';
 export { dgbFile, readDgbFile, readSnapshotFile, repoBrickIds, snapshotFile } from './repo/dagboards.ts';
 export { decode } from './repo/encoding.ts';
 export { isLibraryName, LIBRARY_STYLE, libraryOf, pyprojectText, readPyproject, withLibraryName, WORKSPACE_LIBRARY } from './repo/library.ts';
-export { lockedWidget, lockFile, peekRepo, readLock, refOf, REPO_FORMAT, type LockedWidget, type RepoLock } from './repo/lock.ts';
+export {
+  format4Unwritten, isFormat4, LAYOUT_PATHS, layoutOf, layoutTexts, libraryFile, lockText, MARKER_FILES, repoLayout, type RepoLayout,
+} from './repo/layout.ts';
+export { lockedWidget, lockFile, peekRepo, READ_FORMAT, readLock, refOf, REPO_FORMAT, type LockedWidget, type RepoLock } from './repo/lock.ts';
 export {
   brickOfPath, brickPath, dgbPath, FORKS_PACK, GITIGNORE, INIT, LOCK, metadataBrick, metadataPath, modulePath, ownedPath, PINNED_PACK, PYPROJECT, README,
   REPO_APPEARANCE, REPO_USER_SETTINGS, repoSnapshotPath, resultsPath, titleFileName, titleOf,
 } from './repo/paths.ts';
 export { gitignoreText, IGNORED, readmeText, type ReadmeContents } from './repo/readme.ts';
-export { committedResults, readSettingFile, remoteOf, settingFile } from './repo/settings.ts';
+export { committedResults, readSettingFile, remoteOf, SETTINGS_ID, settingFile, settingsOfFormat4 } from './repo/settings.ts';
 export { ownWidgetFiles, ownWidgetFolder, readOwnWidget, repoWidgetName, type RepoWidget } from './repo/widgets.ts';
 
 /** A dagboard, with whether its last results are kept with it, in `dagboards/<title>.results.json`. */
@@ -141,6 +151,8 @@ export interface RepoContents {
  */
 export interface Repo extends BundleHeader {
   library: string;
+  /** The folder of its library's package, with its `/`: `<library>/`, or format 4's `logicbricks/python/<library>/`. */
+  folder: string;
   backup: boolean;
   lock: RepoLock;
   dagboards: RepoDagboard[];
@@ -224,48 +236,53 @@ export async function writeRepo({
   return files;
 }
 
-/** Whether these files, a tree whose top folder may hold them, are a repo rather than a format 1 bundle: they have a pyproject.toml and no manifest.json. */
+/**
+ * Whether these files, a tree whose top folder may hold them, are a repo rather than a format 1
+ * bundle: they're in format 4 (isFormat4), or have a pyproject.toml and no manifest.json.
+ */
 export function isRepo(files: Map<string, Uint8Array>): boolean {
-  return files.has(PYPROJECT) && !files.has('manifest.json');
+  return isFormat4(files.keys(), lockText(files.get(LOCK))) || (files.has(PYPROJECT) && !files.has('manifest.json'));
 }
+
+/** The files at a tree's top that say what it is: a repo's MARKER_FILES, and a format 1 bundle's manifest.json. */
+const TOP_FILES = [...MARKER_FILES, 'manifest.json'];
 
 /**
  * The files of a tree that a zip of its folder holds under one top folder, as archivers zip a
- * folder: the files from that folder, when the tree's root has neither a pyproject.toml nor a
- * manifest.json and that folder has one. Otherwise the files as they are.
+ * folder: the files from that folder, when the tree's root has none of a pyproject.toml, format
+ * 4's settings.json, pyenv.json or renv.json, or a manifest.json, and that folder has one.
+ * Otherwise the files as they are.
  */
 export function fromTopFolder(files: Map<string, Uint8Array>): Map<string, Uint8Array> {
-  if (files.has(PYPROJECT) || files.has('manifest.json')) {
+  if (TOP_FILES.some((file) => files.has(file))) {
     return files;
   }
   const tops = new Set([...files.keys()].filter((path) => !path.startsWith('__MACOSX/')).map((path) => path.split('/')[0]));
   const [top] = tops;
-  if (tops.size !== 1 || !(files.has(`${top}/${PYPROJECT}`) || files.has(`${top}/manifest.json`))) {
+  if (tops.size !== 1 || !TOP_FILES.some((file) => files.has(`${top}/${file}`))) {
     return files;
   }
   return new Map([...files].filter(([path]) => path.startsWith(`${top}/`)).map(([path, bytes]) => [path.slice(top!.length + 1), bytes]));
 }
 
 /**
- * Reads a repo's files: its library from pyproject.toml, which every brick is a module of, and the
+ * Reads a repo's files, in either format (repo/layout.ts): its library from pyproject.toml, or
+ * format 4's settings.json, which every brick is a module of, and the
  * lock, dagboards, results, bricks with the metadata `.dagboard/bricks/` has for their code,
- * settings, data files and, for a backup, its sources. Other files, such as the README, `conflicts/` or the package's modules
+ * settings, from `.dagboard/settings/`, or format 4's settings.json, data files and, for a backup, its sources. Other files, such as the README, `conflicts/` or the package's modules
  * that aren't bricks (isBrickFile) and that `.dagboard/bricks/` doesn't describe, and the system's own files in data/ that the folder sync leaves alone (ignored), are left out. Throws
  * FAILED_PRECONDITION for a newer format than this one, and INVALID_ARGUMENT for a file it can't read.
  * @param appLibraries the app's libraries, whose bricks the dagboards' files name `<library>/<module.path>`
  * @param now the current date, for date pickers that use it
  */
 export async function readRepo(files: Map<string, Uint8Array>, appLibraries: readonly string[], now?: Date): Promise<Repo> {
-  const pyproject = files.get(PYPROJECT);
-  if (pyproject === undefined) {
-    throw invalid(`the repo has no ${PYPROJECT}`);
-  }
-  const { name: library } = readPyproject(decode(PYPROJECT, pyproject));
+  const layout = layoutOf(files);
+  const { library: { name: library }, folder } = layout;
   if (!isLibraryName(library, appLibraries)) {
-    throw invalid(`${PYPROJECT} names the library ${JSON.stringify(library)}, which isn't a Python identifier, or is one of the app's libraries`);
+    throw invalid(`${libraryFile(layout)} names the library ${JSON.stringify(library)}, which isn't a Python identifier, or is one of the app's libraries`);
   }
   const lockBytes = files.get(LOCK);
-  const lock = lockBytes === undefined ? { format: REPO_FORMAT, edition: '', backup: false, libraries: [], runtimes: [] } : readLock(lockBytes);
+  const lock = lockBytes === undefined ? { format: layout.format, edition: '', backup: false, libraries: [], runtimes: [] } : readLock(lockBytes);
   // Only a backup's sources are the workspace's: another repo's are its author's
   const sourcesBytes = lock.backup ? files.get(REPO_SOURCES) : undefined;
   const sources = sourcesBytes === undefined ? new Map() : readSourcesFile(sourcesBytes);
@@ -273,7 +290,7 @@ export async function readRepo(files: Map<string, Uint8Array>, appLibraries: rea
   const dagboards = new Map<string, RepoDagboard>();
   const snapshots = new Map<string, { snapshot: DagResults; results: boolean }>();
   const bricks: RepoBrick[] = [];
-  const settings: BundleSettings = {};
+  const settings: BundleSettings = layout.format === 4 && layout.settings !== undefined ? settingsOfFormat4(layout.settings) : {};
   const data: BundleData[] = [];
   for (const [path, bytes] of [...files].sort(([a], [b]) => compare(a, b))) {
     if (path.startsWith(DAGBOARDS) && path.endsWith(DGB)) {
@@ -285,16 +302,16 @@ export async function readRepo(files: Map<string, Uint8Array>, appLibraries: rea
       if (results || !snapshots.get(title)?.results) {
         snapshots.set(title, { snapshot, results });
       }
-    } else if (path.startsWith(`${library}/`) && brickOfPath(path.slice(library.length + 1)) !== undefined) {
+    } else if (path.startsWith(folder) && brickOfPath(path.slice(folder.length)) !== undefined) {
       const code = decode(path, bytes);
-      const name = brickOfPath(path.slice(library.length + 1))!;
+      const name = brickOfPath(path.slice(folder.length))!;
       // A module `.dagboard/bricks/` describes is one of the app's bricks, even when bridge-core
       // wouldn't find it as one, such as `_helper`, which the app saves as a brick
-      if (isBrickFile(path.slice(library.length + 1), code) || files.has(metadataPath(name))) {
+      if (isBrickFile(path.slice(folder.length), code) || files.has(metadataPath(name))) {
         const metadata = await readMetadataFile(files.get(metadataPath(name)), code);
         bricks.push({ id: `_private/${name}`, code, ...(metadata !== undefined && { metadata }) });
       }
-    } else if (path === REPO_USER_SETTINGS || path === REPO_APPEARANCE) {
+    } else if (layout.format === 3 && (path === REPO_USER_SETTINGS || path === REPO_APPEARANCE)) {
       const setting = readSettingFile(path, bytes);
       if (setting.kind === 'user') {
         settings.user = { id: setting.id, userSettings: setting.userSettings };
@@ -318,7 +335,7 @@ export async function readRepo(files: Map<string, Uint8Array>, appLibraries: rea
   }
   const widgets = await readRepoWidgets(files, lock.widgets ?? []);
   return {
-    formatVersion: lock.format, edition: lock.edition, build: '', library, backup: lock.backup,
+    formatVersion: lock.format, edition: lock.edition, build: '', library, folder, backup: lock.backup,
     lock: {
       libraries: lock.libraries, runtimes: lock.runtimes, ...(lock.widgets !== undefined && { widgets: lock.widgets }), ...(lock.commits !== undefined && { commits: lock.commits }),
       ...(lock.environment !== undefined && { environment: lock.environment }),

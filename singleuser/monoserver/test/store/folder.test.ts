@@ -280,19 +280,81 @@ describe.each(KINDS)('a folder %s', (kind: 'device' | DriveProvider) => {
       const a = tab(device(), clock);
       const folder = folderOf();
       folder.put('pyproject.toml', '[tool.bricks]\nname = "workspace"\n');
-      folder.put('.dagboard/lock.json', JSON.stringify({ format: 4, edition: 'single-user' }));
+      folder.put('.dagboard/lock.json', JSON.stringify({ format: 5, edition: 'single-user' }));
       const err = await rejection(use(a, folder));
       expect(err.code).toBe(Code.FAILED_PRECONDITION);
-      expect(err.message).toMatch(/^The folder workspace keeps a workspace of a newer release of the app, which this one can't sync: the workspace has format version 4/);
+      expect(err.message).toMatch(/^The folder workspace keeps a workspace of a newer release of the app, which this one can't sync: the workspace has format version 5/);
       await expect(a.driver.status()).resolves.toEqual({ location: 'browser' });
 
       const { a: b, folder: kept } = await synced();
       kept.edit('.dagboard/lock.json', (lock) => {
-        lock.format = 4;
+        lock.format = 5;
       });
       await saveDagboard(b, 'D3', 'third');
       expect((await rejection(b.driver.sync())).code).toBe(Code.FAILED_PRECONDITION);
       expect(kept.take()).toEqual([]);
+    });
+
+    it('refuses a folder in workspace format 4, which the app reads and doesn\'t write yet, and stops syncing one that becomes one', async () => {
+      const a = tab(device(), clock);
+      for (const [path, text] of [['settings.json', '{"format": 4}'], ['logicbricks/python/workspace/double.py', DOUBLE], ['.dagboard/lock.json', '{"format": 4}']]) {
+        const folder = folderOf();
+        folder.put(path!, text!);
+        const err = await rejection(use(a, folder));
+        expect(err.code, path).toBe(Code.FAILED_PRECONDITION);
+        expect(err.message, path).toMatch(/^The folder workspace( \d)? is in workspace format 4, which this release of the app reads but doesn't write yet: /);
+        await expect(a.driver.status()).resolves.toEqual({ location: 'browser' });
+        expect(folder.take()).toEqual([]);
+      }
+
+      // By its files, or its lock, as a newer release leaves it
+      for (const change of [(kept: ReturnType<typeof folderOf>) => kept.put('pyenv.json', '{"format": 4}'), (kept: ReturnType<typeof folderOf>) => kept.edit('.dagboard/lock.json', (lock) => {
+        lock.format = 4;
+      })]) {
+        const { a: b, folder: kept } = await synced();
+        change(kept);
+        kept.take();
+        await saveDagboard(b, 'D3', 'third');
+        const stopped = await rejection(b.driver.sync());
+        expect(stopped.code).toBe(Code.FAILED_PRECONDITION);
+        expect(stopped.message).toContain("is in workspace format 4, which this release of the app reads but doesn't write yet");
+        expect(kept.take()).toEqual([]);
+      }
+    });
+
+    it('reads a folder in workspace format 4 read-only, as a source does, its bricks from logicbricks/python/<library>/, writing nothing there', async () => {
+      const { folder } = await synced();
+      // The sample's workspace, as a newer release keeps it in format 4
+      for (const [path, bytes] of folder.files()) {
+        if (path.startsWith('workspace/')) {
+          folder.put(`logicbricks/python/${path}`, bytes);
+          folder.remove(path);
+        }
+      }
+      folder.remove('pyproject.toml');
+      folder.put('settings.json', '{"format": 4, "library": {"python": "workspace"}}');
+      folder.edit('.dagboard/lock.json', (lock) => {
+        lock.format = 4;
+      });
+      folder.take();
+      clock.tick();
+
+      const reader = tab(device(), clock, { readOnly: true });
+      await use(reader, folder);
+      const bricks = async () => (await reader.registry.temporaryBricks()).map(({ functionId, info }) => [functionId, info.code]).sort();
+      expect(await bricks()).toEqual([['_private/double', DOUBLE], ['_private/fit', FIT]]);
+      expect((await reader.store.list(DAGBOARD)).map(({ id }) => id).sort()).toEqual(['D1', 'D2']);
+      expect(folder.take()).toEqual([]);
+
+      // The folder's changes come in, a brick changed, one added and one removed, and nothing goes out
+      folder.put('logicbricks/python/workspace/double.py', 'def handle(x, y):\n    return 2 * x + y\n');
+      folder.put('logicbricks/python/workspace/txt/upper.py', 'def handle(text):\n    return text.upper()\n');
+      folder.remove('logicbricks/python/workspace/fit.py');
+      clock.tick();
+      await reader.driver.sync();
+      expect(await bricks()).toEqual([['_private/double', 'def handle(x, y):\n    return 2 * x + y\n'], ['_private/txt.upper', 'def handle(text):\n    return text.upper()\n']]);
+      expect(folder.take()).toEqual([]);
+      expect(folder.files().has('pyproject.toml')).toBe(false);
     });
 
     it('refuses a folder the app may not write', async () => {

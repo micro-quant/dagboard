@@ -243,9 +243,11 @@ describe("a source's lines", () => {
 describe("an update's files", () => {
   it('are Logic Bricks, dagboards and widgets, and the files that say what the source holds are none', () => {
     expect(fileKind('rates/fx/convert.py')).toEqual({ kind: 'brick', id: 'rates/fx/convert.py' });
+    // A workspace in format 4 keeps its package in logicbricks/python/
+    expect(fileKind('logicbricks/python/rates/fx/convert.py')).toEqual({ kind: 'brick', id: 'logicbricks/python/rates/fx/convert.py' });
     expect(fileKind('dagboards/FX rates.dgb')).toEqual({ kind: 'dagboard', id: 'FX rates' });
     expect(fileKind('widgets/gauge/gauge.js')).toEqual({ kind: 'widget', id: 'gauge' });
-    for (const path of ['data/fx.py', 'pyproject.toml', '.dagboard/lock.json', 'dagboards/FX.results.json']) {
+    for (const path of ['data/fx.py', 'pyproject.toml', 'settings.json', 'pyenv.json', '.dagboard/lock.json', 'dagboards/FX.results.json']) {
       expect(fileKind(path)).toBeUndefined();
     }
   });
@@ -1807,7 +1809,7 @@ describe('Add a source', () => {
     await click(byTestId('source-add'));
 
     expect(byTestId('source-failed')!.textContent).toBe(
-      "Couldn't add the sourceThis folder isn't a dagboard workspace.A source holds a workspace already: a .dagboard/lock.json, a pyproject.toml with [tool.bricks], or dagboards in dagboards/. Convert plain Python code into a dagboard instead."
+      "Couldn't add the sourceThis folder isn't a dagboard workspace.A source holds a workspace already: a .dagboard/lock.json, a pyproject.toml with [tool.bricks], a settings.json, or dagboards in dagboards/. Convert plain Python code into a dagboard instead."
     );
     expect(sources.add).not.toHaveBeenCalled();
   });

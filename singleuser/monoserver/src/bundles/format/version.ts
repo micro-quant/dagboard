@@ -2,7 +2,7 @@
 // bundle a newer app wrote is told from one this app reads before anything else of it is read.
 
 import type { JsonValue } from '@bufbuild/protobuf';
-import { PYPROJECT } from '@microquant/contracts/repo-layout';
+import { PYPROJECT, SETTINGS_FILE } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { invalid, parseJson } from '../files.ts';
 import { Fields } from './fields.ts';
@@ -23,8 +23,11 @@ export const MANIFEST = 'manifest.json';
 export function manifestOf(files: Map<string, Uint8Array>): JsonValue {
   const manifest = files.get(MANIFEST);
   if (manifest === undefined) {
-    // Neither a repo, which a backup is, nor a format 1 bundle: say what a backup has
-    throw invalid(`the zip has no ${PYPROJECT} at its top, as a backup that Export workspace writes has, nor the ${MANIFEST} of an older bundle`);
+    // Neither a repo, which a backup is, nor a format 1 bundle: say what a backup has, and a
+    // workspace in format 4
+    throw invalid(
+      `the zip has no ${PYPROJECT} at its top, as a backup that Export workspace writes has, nor a workspace's ${SETTINGS_FILE}, nor the ${MANIFEST} of an older bundle`,
+    );
   }
   return parseJson(MANIFEST, manifest);
 }

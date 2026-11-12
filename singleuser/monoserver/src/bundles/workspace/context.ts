@@ -128,7 +128,7 @@ export class BundlesContext {
     }
     const repo = await readRepo(files, this.appLibraries());
     return {
-      formatVersion: repo.formatVersion, edition: repo.edition, build: repo.build, runtimes: repo.lock.runtimes, library: repo.library,
+      formatVersion: repo.formatVersion, edition: repo.edition, build: repo.build, runtimes: repo.lock.runtimes, library: repo.library, folder: repo.folder,
       dagboards: repo.dagboards.map(({ id, dagboard, searchMetadata, snapshot }) => ({ id, dagboard, searchMetadata, ...(snapshot !== undefined && { snapshot }) })),
       functions: repo.bricks.map(({ id, code, metadata }) => ({ id, info: create(FunctionInfoSchema, { code, metadata }) })),
       data: repo.data,

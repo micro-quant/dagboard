@@ -8,13 +8,16 @@
 // A folder that's a local git clone has its branch and the files its HEAD's commit doesn't hold as
 // the folder has them in its status, read from `.git` (store/folder/git.ts), as Share reads them:
 // the user commits with their own git, and the app never writes `.git`. The files compared are
-// the source's own: its library's package, its dagboards, its data files and its pyproject.toml.
+// the source's own: its library's package, its dagboards, its data files and its pyproject.toml,
+// or in workspace format 4, its settings.json, pyenv.json and renv.json. A folder in format 4 is
+// added read-only, since the app reads the format and doesn't write it yet.
 
 import type { JsonObject } from '@bufbuild/protobuf';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { AddSourceRequest } from '@microquant/contracts/sources';
-import { isLibraryName, PYPROJECT, readPyproject } from '../bundles/repo.ts';
+import { isLibraryName, MARKER_FILES, readPyproject } from '../bundles/repo.ts';
 import type { FolderChoice } from '../store/folder/device.ts';
+import { pythonFolderOf } from '../store/folder/format.ts';
 import { isBlob, openRepo, type GitRepo } from '../store/folder/git.ts';
 import { access, bytesOf, findFile, ignored, listFiles, names, present, type FileHandle, type FolderHandle } from '../store/folder/handles.ts';
 import { checkFormat } from '../store/folder/sync.ts';
@@ -94,13 +97,13 @@ class FolderSources implements SourceDriver {
     if (!read.workspace) {
       throw notAWorkspace('folder', folder.name, { empty: read.empty });
     }
-    const pyproject = read.pyproject === undefined ? undefined : readPyproject(read.pyproject);
+    const pyproject = read.layout?.library ?? (read.pyproject === undefined ? undefined : readPyproject(read.pyproject));
     const library = pyproject?.name ?? this.newLibrary(folder.name);
     const writable = (await access(folder)) === 'granted';
     // checkFormat refused a newer lock
     const locked = lockedEnvironment(read.lock);
     return {
-      library, packages: pyproject?.packages ?? [], ...(pyproject?.requiresEnvironment !== undefined && { requiresEnvironment: pyproject.requiresEnvironment }),
+      ...(read.layout !== undefined && { format: read.layout.format }), library, packages: pyproject?.packages ?? [], ...(pyproject?.requiresEnvironment !== undefined && { requiresEnvironment: pyproject.requiresEnvironment }),
       ...(locked !== undefined && { locked }), ...(read.rLibraries.length > 0 && { rLibraries: read.rLibraries }), title: folder.name, location: folder.name, writable,
       ...(!dryRun && { details: await this.synced.keep(folder) }),
     };
@@ -180,7 +183,7 @@ async function sameFolder(folder: FolderHandle, other: FolderHandle | undefined)
 async function uncommitted(folder: FolderHandle, head: { repo: GitRepo; head: string } | undefined, library: string): Promise<string[]> {
   const files = new Map<string, FileHandle>();
   const blobs = new Map<string, string>();
-  for (const path of [library, ...OWN_FOLDERS]) {
+  for (const path of [await pythonFolderOf(folder, library), ...OWN_FOLDERS]) {
     for (const file of await listFiles(folder, path, true)) {
       if (!file.path.split('/').some(left)) {
         files.set(file.path, file.handle);
@@ -192,13 +195,15 @@ async function uncommitted(folder: FolderHandle, head: { repo: GitRepo; head: st
       }
     }
   }
-  const pyproject = await findFile(folder, PYPROJECT);
-  if (pyproject !== undefined) {
-    files.set(PYPROJECT, pyproject.handle);
-  }
-  const pyprojectBlob = await head?.repo.blobAt(head.head, PYPROJECT);
-  if (pyprojectBlob !== undefined) {
-    blobs.set(PYPROJECT, pyprojectBlob);
+  for (const marker of MARKER_FILES) {
+    const file = await findFile(folder, marker);
+    if (file !== undefined) {
+      files.set(marker, file.handle);
+    }
+    const blob = await head?.repo.blobAt(head.head, marker);
+    if (blob !== undefined) {
+      blobs.set(marker, blob);
+    }
   }
   const changed: string[] = [];
   for (const [path, handle] of files) {

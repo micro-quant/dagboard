@@ -5,8 +5,9 @@ import type { TrustFile } from '../../bundles/untrusted/TrustDialog.tsx';
 
 /**
  * What a file of the repo layout is, as the trust dialog lists it: a Logic Brick's code, by its
- * path, a dagboard, by its title, or a widget's file, by the widget's type. Undefined for its data
- * files and the files that say what it holds, such as `pyproject.toml` and `.dagboard/`'s.
+ * path, in either workspace format's package folder, `<library>/` or `logicbricks/python/<library>/`,
+ * a dagboard, by its title, or a widget's file, by the widget's type. Undefined for its data files
+ * and the files that say what it holds, such as `pyproject.toml`, `settings.json` and `.dagboard/`'s.
  */
 export function fileKind(
   path: string

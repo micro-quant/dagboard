@@ -9,8 +9,9 @@
 // pinned one, a check recomputes every dagboard of the workspace on it, in a draft of the workspace
 // with runtime hosts of its own, and compares each with its saved results (compare.ts). The lock
 // moves only once the user confirms, and the runtime hosts then run the new release. A library the
-// workspace uses that requires a newer release, in its pyproject.toml, and a dagboard brought in
-// whose lock pins one, are named as what needs the update.
+// workspace uses that requires a newer release, in its pyproject.toml, or its pyenv.json in
+// workspace format 4, and a dagboard brought in whose lock pins one, are named as what needs the
+// update.
 //
 // A folder's lock, or a backup's, that pins a newer release than the store's moves the store's pin
 // there, as an update another device took. A new workspace, which pins none yet, takes the release
@@ -67,7 +68,10 @@ interface EnvironmentDraft {
   close(): void;
 }
 
-/** A library of a source the workspace uses that requires a release, in its pyproject.toml's [tool.bricks] requires-environment. */
+/**
+ * A library of a source the workspace uses that requires a release, in its pyproject.toml's
+ * [tool.bricks] requires-environment, or its pyenv.json's release in workspace format 4.
+ */
 interface RequiringLibrary {
   name: string;
   source: string;

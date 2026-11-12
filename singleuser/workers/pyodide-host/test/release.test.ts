@@ -16,6 +16,7 @@ import {
   releasedSamples, rLibraryFolder, type ReleaseSource, unpackRelease,
 } from '../build/library.ts';
 import { formatPins, pinRelease, type PinFiles } from '../build/pin.ts';
+import { declaredPackages } from '../build/plan.ts';
 import { defaultPython } from '../build/python.ts';
 
 let root: string;
@@ -68,6 +69,21 @@ const SAMPLES = (version = '1.4.3', rVersion = version) => zipOf({
   'py/pyproject.toml': PYPROJECT('examples', version), 'py/gendevenv.sh': '#!/bin/sh\n', 'py/examples/__init__.py': '', 'py/examples/txt/lower.py': 'def handle(x):\n    return x.lower()\n',
   'r/DESCRIPTION': DESCRIPTION('rexamples', rVersion), 'r/inst/bricks/txt/upper.R': 'handle <- function(x) toupper(x)\n',
 }, ['py/gendevenv.sh']);
+
+// The same two repos in workspace format 4: settings.json names their libraries and gives their
+// version, and their packages are in logicbricks/
+const SETTINGS = (name: string, version: string | null, library: object) => JSON.stringify({ format: 4, name, ...(version !== null && { version }), library });
+const BRICKUTILS_4 = (version: string | null = '1.5.0') => zipOf({
+  'README.md': '# brickutils\n', 'settings.json': SETTINGS('brickutils', version, { python: 'brickutils' }),
+  'pyenv.json': JSON.stringify({ format: 4, release: 'py-2026.10', packages: { numpy: '>=2.1.2', scipy: '*' } }),
+  'logicbricks/python/brickutils/__init__.py': '', 'logicbricks/python/brickutils/txt/upper.py': 'def handle(x):\n    return x.upper()\n',
+});
+const SAMPLES_4 = (version = '1.5.0', rVersion = version) => zipOf({
+  'answers/upper.json': '{}\n', 'dagboards/index.json': '{"samples": []}\n', 'dagboards/Upper.dgb': '{}\n',
+  'settings.json': SETTINGS('Samples', version, { python: 'examples', r: 'rexamples' }), 'requirements.txt': 'pandas\n',
+  'logicbricks/python/examples/__init__.py': '', 'logicbricks/python/examples/txt/lower.py': 'def handle(x):\n    return x.lower()\n',
+  'logicbricks/r/rexamples/DESCRIPTION': DESCRIPTION('rexamples', rVersion), 'logicbricks/r/rexamples/inst/bricks/txt/upper.R': 'handle <- function(x) toupper(x)\n',
+});
 
 const ENTRY = {
   brickutils: { name: 'brickutils', title: 'brickutils', repo: 'github.com/example/brickutils', libraries: ['brickutils'] },
@@ -230,6 +246,30 @@ describe('a release of the pinned archives', () => {
     writeFileSync(join(release.root, 'examples', 'answers', 'upper.json'), 'kept');
     releasedSamples(release);
     expect(readFileSync(join(release.root, 'examples', 'answers', 'upper.json'), 'utf8')).toBe('kept');
+  });
+
+  it('unpacks a repo in workspace format 4 to a folder of its own, and reads its libraries as its settings.json names them, at its version', () => {
+    const release = released({ brickutils: BRICKUTILS_4(), examples: SAMPLES_4() });
+    expect(unpackRelease(release).map(({ archive, folder, samples }) => [archive.name, folder, samples])).toEqual([
+      ['brickutils', join(release.root, 'brickutils'), false], ['examples', join(release.root, 'examples'), true],
+    ]);
+    const libraries = releasedLibraries(release);
+    // A library's distribution is named after it, as format 4 names none
+    expect(libraries.map(({ name, distribution, version, source }) => ({ name, distribution, version, source }))).toEqual([
+      { name: 'brickutils', distribution: 'brickutils', version: '1.5.0', source: join(release.root, 'brickutils') },
+      { name: 'examples', distribution: 'examples', version: '1.5.0', source: join(release.root, 'examples') },
+    ]);
+    expect(libraries.map(declaredPackages)).toEqual([['numpy', 'scipy'], []]);
+    expect(plannedRLibraries(release)).toEqual([{ name: 'rexamples', version: '1.5.0' }]);
+    expect(releasedRLibraries(release).map(({ name, version, bricks }) => [name, version, bricks.map(({ path }) => path)])).toEqual([['rexamples', '1.5.0', ['txt.upper']]]);
+    expect(rLibraryFolder('rexamples', release)).toBe(join(release.root, 'examples', 'logicbricks', 'r', 'rexamples'));
+    expect(releasedSamples(release)).toBe(join(release.root, 'examples'));
+  });
+
+  it('refuses a repo in workspace format 4 whose settings.json gives no version, or whose R library carries another', () => {
+    expect(() => releasedLibraries(released({ brickutils: BRICKUTILS_4(null) }))).toThrow(/settings\.json gives no version, which its library brickutils's release needs/);
+    expect(() => releasedRLibraries(released({ examples: SAMPLES_4('1.5.0', '1.4.2') })))
+      .toThrow("github.com/example/samples's release v1.4.3 holds its Python library at 1.5.0, but its R libraries carry rexamples 1.4.2");
   });
 
   it("says to fetch an archive that isn't fetched, or isn't the one pinned", () => {

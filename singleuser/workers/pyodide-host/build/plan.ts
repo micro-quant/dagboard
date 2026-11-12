@@ -139,7 +139,10 @@ export function wheels(source: LibrarySource = LIBRARY_RELEASE): Wheel[] {
   const pb2 = readdirSync(SHARED_PY).filter((file) => file.endsWith('_pb2.py')).sort();
   const bridgeCore = fromFolder(BRIDGE_CORE, BRIDGE_CORE_PACKAGES, Object.fromEntries(pb2.map((file) => [file, join(SHARED_PY, file)])));
   const libraries = releasedLibraries(source);
-  const sdists = new Map(libraries.flatMap((library) => sdistsFor(pyproject(library.source))).map((sdist) => [sdist.name, sdist]));
+  // A format-4 library names the sdists in its pyenv.json's packages, as its pyproject.toml's dependencies do in format 3
+  const sdistsOf = (library: ReleasedLibrary): Sdist[] =>
+    (library.pyenv === undefined ? sdistsFor(pyproject(library.source)) : SDISTS.filter(({ name }) => Object.hasOwn(library.pyenv!.packages ?? {}, name)));
+  const sdists = new Map(libraries.flatMap(sdistsOf).map((sdist) => [sdist.name, sdist]));
   return [
     bridgeCore,
     fromFolder(join(PACKAGE, 'py'), [bridgeCore.name]),
@@ -185,8 +188,9 @@ export function lazyPackages(lock: Lockfile = lockFile()): string[] {
   return withDependencies(changed, RELEASE_PACKAGES).map(({ name }) => name).filter((name) => !base.has(name));
 }
 
-/** What a library of the default library's release declares in [tool.bricks] packages. */
-export const declaredPackages = (library: ReleasedLibrary): string[] => readPyproject(pyproject(library.source)).packages;
+/** What a library of the default library's release declares in [tool.bricks] packages, or in format 4, in its pyenv.json's packages. */
+export const declaredPackages = (library: ReleasedLibrary): string[] =>
+  (library.pyenv === undefined ? readPyproject(pyproject(library.source)).packages : Object.keys(library.pyenv.packages ?? {}));
 
 /**
  * The managed environment, as the assets' environment.json gives it (src/environment.ts): its
@@ -200,7 +204,7 @@ export function environment(source: LibrarySource = LIBRARY_RELEASE): PythonEnvi
     const declared = declaredPackages(library);
     const off = undeclarable(env, declared);
     if (off.length > 0) {
-      throw new Error(`${library.source}/pyproject.toml declares ${off.join(', ')}, which the allow-list (build/plan.ts) doesn't hold`);
+      throw new Error(`${library.source}/${library.pyenv === undefined ? 'pyproject.toml' : 'pyenv.json'} declares ${off.join(', ')}, which the allow-list (build/plan.ts) doesn't hold`);
     }
     env.libraries[library.name] = declared;
   }

@@ -2,6 +2,7 @@
 // by, where the repo keeps it, and the part it holds, read and hashed once, with a widget's folder
 // read as one, from its widget.json and the files it names. A file that can't be read is skipped.
 
+import { PYTHON_BRICKS_FOLDER } from '@microquant/contracts/repo-layout';
 import { REPO_WIDGETS, widgetFilesSha256 } from '@microquant/contracts/widget-packages';
 import { invalid } from '../../../../bundles/files.ts';
 import {
@@ -28,8 +29,11 @@ export abstract class SyncFileReader extends SyncLibrary {
     if (path.startsWith(SNAPSHOTS)) {
       return titleOf(path) === undefined ? undefined : path;
     }
-    if (path.startsWith(`${this.library}/`)) {
-      return brickOfPath(path.slice(this.library.length + 1)) === undefined ? undefined : path;
+    // A brick in format 4's package folder is synced by its path in format 3's, which the folder
+    // isn't listed in then
+    const key = this.format4 && path.startsWith(`${PYTHON_BRICKS_FOLDER}/${this.library}/`) ? path.slice(PYTHON_BRICKS_FOLDER.length + 1) : path;
+    if (key.startsWith(`${this.library}/`)) {
+      return brickOfPath(key.slice(this.library.length + 1)) === undefined ? undefined : key;
     }
     if (path.startsWith(REPO_WIDGETS)) {
       // A widget's folder, which is synced as one

@@ -5,6 +5,9 @@
 //
 //   pyproject.toml                    its library, whose package holds the bricks
 //   <library>/**/*.py                 the package's modules
+//   settings.json, pyenv.json, renv.json, logicbricks/python/<library>/**/*.py
+//                                     the same in workspace format 4 (repo/layout.ts), which names
+//                                     its library in settings.json
 //   dagboards/*.dgb, *.results.json   the dagboards, and the results kept with them
 //   dagboards/index.json              the sample dagboards it lists for the gallery
 //   .dagboard/lock.json               the libraries and runtimes it uses
@@ -21,7 +24,7 @@
 import {
   isRef, originName, SOURCE_LIMIT_BYTES, SOURCE_LIMIT_FILES, type BundleOrigin, type HostedRepo, type SourceRead, type SourceRequest,
 } from '@microquant/contracts/bundles';
-import { hasBricksTable, SAMPLES_INDEX } from '@microquant/contracts/repo-layout';
+import { hasBricksTable, LOCK_FILE, SAMPLES_INDEX } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { DRIVE_NAMES, DRIVE_PROVIDERS, type DriveProvider } from '@microquant/contracts/storage';
 import { notAWorkspaceInfo } from '../sources/workspace-files.ts';
@@ -29,14 +32,17 @@ import type { Drives } from '../store/drive/drives.ts';
 import { findFile, listFiles, type FolderHandle } from '../store/folder/handles.ts';
 import { compare, zip } from './files.ts';
 import { readTree, type GitHostsOptions, type GitTree, type TreeFile } from './git-hosts.ts';
-import { decode, LOCK, PYPROJECT, readPyproject } from './repo.ts';
+import { isFormat4, LAYOUT_PATHS, layoutTexts, LOCK, lockText, MARKER_FILES, PYPROJECT, repoLayout, type RepoLayout } from './repo.ts';
 
-/** What the app reads of a source's file at `path`, of the library `library`: code, which it always reads, data, while it fits, or nothing. */
-export function sourcePart(path: string, library: string): 'code' | 'data' | undefined {
-  if (path === PYPROJECT || path === LOCK || path === SAMPLES_INDEX || /^dagboards\/[^/]+\.(dgb|results\.json)$/.test(path) || /^\.dagboard\/bricks\/.+\.json$/.test(path)) {
+/**
+ * What the app reads of a source's file at `path`, of the layout whose library's package is in
+ * `folder`: code, which it always reads, data, while it fits, or nothing.
+ */
+export function sourcePart(path: string, { folder }: Pick<RepoLayout, 'folder'>): 'code' | 'data' | undefined {
+  if (MARKER_FILES.includes(path) || path === LOCK || path === SAMPLES_INDEX || /^dagboards\/[^/]+\.(dgb|results\.json)$/.test(path) || /^\.dagboard\/bricks\/.+\.json$/.test(path)) {
     return 'code';
   }
-  if ((path.startsWith(`${library}/`) && path.endsWith('.py')) || /^widgets\/[^/]+\/[^/]+$/.test(path)) {
+  if ((path.startsWith(folder) && path.endsWith('.py')) || /^widgets\/[^/]+\/[^/]+$/.test(path)) {
     return 'code';
   }
   return /^data\/./.test(path) ? 'data' : undefined;
@@ -46,8 +52,8 @@ export function sourcePart(path: string, library: string): 'code' | 'data' | und
 interface SourceTree {
   /** Its name, in what the app says of it. */
   name: string;
-  /** The files that may hold what the app reads of a source of `library`, with their sizes where known. */
-  list(library: string): Promise<TreeFile[]>;
+  /** The files that may hold what the app reads of a source whose library's package is in `folder`, with its `/`, with their sizes where known. */
+  list(folder: string): Promise<TreeFile[]>;
   /** A file's bytes, unless it isn't there or has more than `limit`. */
   read(path: string, limit: number): Promise<Uint8Array | 'missing' | 'too large'>;
 }
@@ -74,9 +80,10 @@ export class SourceReader {
 
   /**
    * What the app reads of the source, as a bundle, with where it came from. Rejects with
-   * FAILED_PRECONDITION for a source that isn't a repo of dagboards and bricks, INVALID_ARGUMENT
-   * for one whose pyproject.toml names no library, each with NOT_A_WORKSPACE where it has no
-   * pyproject.toml, or one with no [tool.bricks] table, RESOURCE_EXHAUSTED for one whose code and
+   * FAILED_PRECONDITION for a source that isn't a repo of dagboards and bricks, or has a lock of a
+   * newer format, INVALID_ARGUMENT for one whose pyproject.toml names no library, or whose format-4
+   * files the format refuses, each with NOT_A_WORKSPACE where it has neither a pyproject.toml nor
+   * format 4's files, or a pyproject.toml with no [tool.bricks] table, RESOURCE_EXHAUSTED for one whose code and
    * dagboards are too large, and as the git hosts do (readTree), or the drive does (readDrive).
    */
   async read(request: ReadRequest): Promise<SourceRead> {
@@ -147,40 +154,38 @@ async function readFiles(origin: BundleOrigin, tree: SourceTree): Promise<Source
  */
 export async function readSourceFiles(tree: SourceTree): Promise<{ files: Map<string, Uint8Array>; skipped: string[] }> {
   const tooLarge = () => new RpcError(Code.RESOURCE_EXHAUSTED, `${tree.name}'s code and dagboards pass the ${megabytes(SOURCE_LIMIT_BYTES)} the app reads from a source`);
-  const pyproject = await tree.read(PYPROJECT, SOURCE_LIMIT_BYTES);
-  if (pyproject === 'missing') {
-    throw new RpcError(
-      Code.FAILED_PRECONDITION, `${tree.name} has no ${PYPROJECT}, so it isn't a repo of dagboards and Logic Bricks as the app writes them`, [notAWorkspaceInfo(tree.name)],
-    );
+  // The files that say which format it's in and name its library, read first
+  const markers = new Map<string, Uint8Array>();
+  for (const path of LAYOUT_PATHS) {
+    const bytes = await tree.read(path, SOURCE_LIMIT_BYTES);
+    if (bytes === 'too large') {
+      throw tooLarge();
+    }
+    if (bytes !== 'missing') {
+      markers.set(path, bytes);
+    }
   }
-  if (pyproject === 'too large') {
-    throw tooLarge();
-  }
-  const text = decode(PYPROJECT, pyproject);
-  let library: string;
-  try {
-    ({ name: library } = readPyproject(text));
-  } catch (err) {
-    // A plain Python project's pyproject.toml has no [tool.bricks] table, which a workspace's has
-    throw err instanceof RpcError && !hasBricksTable(text) ? new RpcError(err.code, err.message, [...err.details, notAWorkspaceInfo(tree.name)]) : err;
-  }
+  const layout = sourceLayout(tree.name, markers);
   // A symbolic link is left out: its blob is the path it points to, which may be outside the repo,
   // and a host gives that path, not the file there. A tree's read() reads one as missing, so a
-  // pyproject.toml that's a link is none.
-  const listed = (await tree.list(library))
-    .filter(({ path, link }) => path !== PYPROJECT && link !== true && sourcePart(path, library) !== undefined)
+  // marker that's a link is none.
+  const listed = (await tree.list(layout.folder.slice(0, -1)))
+    .filter(({ path, link }) => !markers.has(path) && link !== true && sourcePart(path, layout) !== undefined)
     .sort((a, b) => compare(a.path, b.path));
-  if (listed.length + 1 > SOURCE_LIMIT_FILES) {
-    throw new RpcError(Code.RESOURCE_EXHAUSTED, `${tree.name} has ${listed.length + 1} files the app would read, more than the ${SOURCE_LIMIT_FILES} it reads from a source`);
+  if (listed.length + markers.size > SOURCE_LIMIT_FILES) {
+    throw new RpcError(Code.RESOURCE_EXHAUSTED, `${tree.name} has ${listed.length + markers.size} files the app would read, more than the ${SOURCE_LIMIT_FILES} it reads from a source`);
   }
-  const files = new Map([[PYPROJECT, pyproject]]);
-  let left = SOURCE_LIMIT_BYTES - pyproject.length;
+  const files = new Map([...markers].sort(([a], [b]) => compare(a, b)));
+  let left = SOURCE_LIMIT_BYTES - [...markers.values()].reduce((sum, bytes) => sum + bytes.length, 0);
+  if (left < 0) {
+    throw tooLarge();
+  }
   const keep = (path: string, bytes: Uint8Array) => {
     left -= bytes.length;
     files.set(path, bytes);
   };
 
-  const code = listed.filter(({ path }) => sourcePart(path, library) === 'code');
+  const code = listed.filter(({ path }) => sourcePart(path, layout) === 'code');
   if (code.reduce((sum, { size = 0 }) => sum + size, 0) > left) {
     throw tooLarge();
   }
@@ -199,7 +204,7 @@ export async function readSourceFiles(tree: SourceTree): Promise<{ files: Map<st
   const known: TreeFile[] = [];
   const unknown: TreeFile[] = [];
   let planned = left;
-  for (const file of listed.filter(({ path }) => sourcePart(path, library) === 'data')) {
+  for (const file of listed.filter(({ path }) => sourcePart(path, layout) === 'data')) {
     if (file.size === undefined) {
       unknown.push(file);
     } else if (file.size > planned) {
@@ -224,6 +229,31 @@ export async function readSourceFiles(tree: SourceTree): Promise<{ files: Map<st
   return { files, skipped: skipped.sort(compare) };
 }
 
+/**
+ * The layout a source's MARKER_FILES and lock say it has (repo/layout.ts): format 4's, or else
+ * format 3's, which needs a pyproject.toml whose [tool.bricks] names its library. A lock of a newer
+ * format says nothing here, and the source's import refuses it. Throws FAILED_PRECONDITION with
+ * NOT_A_WORKSPACE for a source with none of those files, and INVALID_ARGUMENT, with
+ * NOT_A_WORKSPACE where the pyproject.toml has no [tool.bricks] table, for files the format refuses.
+ */
+function sourceLayout(name: string, markers: Map<string, Uint8Array>): RepoLayout {
+  const format4 = isFormat4(markers.keys(), lockText(markers.get(LOCK_FILE)));
+  if (!format4 && !markers.has(PYPROJECT)) {
+    throw new RpcError(
+      Code.FAILED_PRECONDITION, `${name} has no ${PYPROJECT}, nor a workspace's settings.json, so it isn't a repo of dagboards and Logic Bricks as the app writes them`,
+      [notAWorkspaceInfo(name)],
+    );
+  }
+  // Format 3 reads as before format 4: its lock isn't read here
+  const texts = layoutTexts((path) => (format4 || path !== LOCK_FILE ? markers.get(path) : undefined));
+  try {
+    return repoLayout(format4 ? markers.keys() : [...markers.keys()].filter((path) => path !== LOCK_FILE), texts);
+  } catch (err) {
+    // A plain Python project's pyproject.toml has no [tool.bricks] table, which a workspace's has
+    throw err instanceof RpcError && !format4 && !hasBricksTable(texts.pyproject ?? '') ? new RpcError(err.code, err.message, [...err.details, notAWorkspaceInfo(name)]) : err;
+  }
+}
+
 // Runs `task` on each file, a few at a time, as a browser's requests to one host go
 async function readEach(files: TreeFile[], task: (file: TreeFile) => Promise<void>): Promise<void> {
   let next = 0;
@@ -239,15 +269,16 @@ const READERS = 6;
 
 const megabytes = (bytes: number): string => `${Math.round(bytes / (1024 * 1024))} MB`;
 
-// A folder the user picked, read where the app looks: the package, the dagboards, the lock, the
-// bricks' metadata, the widgets and the data files, without walking the rest of it
+// A folder the user picked, read where the app looks: the package, in either format's folder, the
+// dagboards, the lock, the bricks' metadata, the widgets and the data files, without walking the
+// rest of it
 function folderTree(folder: FolderHandle): SourceTree {
   return {
     name: folder.name,
-    list: async (library) => {
+    list: async (packageFolder) => {
       const found = (await Promise.all([
-        listFiles(folder, library, true), listFiles(folder, 'dagboards'), listFiles(folder, '.dagboard/bricks', true), listFiles(folder, 'data', true),
-        listFiles(folder, 'widgets', true).then((files) => files.filter(({ path }) => sourcePart(path, library) === 'code')),
+        listFiles(folder, packageFolder, true), listFiles(folder, 'dagboards'), listFiles(folder, '.dagboard/bricks', true), listFiles(folder, 'data', true),
+        listFiles(folder, 'widgets', true).then((files) => files.filter(({ path }) => sourcePart(path, { folder: `${packageFolder}/` }) === 'code')),
       ])).flat();
       const lock = await findFile(folder, LOCK);
       const files = lock === undefined ? found : [...found, lock];

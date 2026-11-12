@@ -52,8 +52,13 @@ export interface SourceRecord {
 
 /** A new source, as its driver finds it. */
 export interface LocatedSource {
-  /** Its library's name, from its `pyproject.toml`, which its local name defaults to. */
+  /** Its library's name, from its `pyproject.toml`, or its settings.json in format 4, which its local name defaults to. */
   library: string;
+  /**
+   * The workspace format its files are in, where its driver read them: 4 for format 4, which the
+   * app reads, and adds read-only, since it doesn't write the format yet. Default: format 3.
+   */
+  format?: 3 | 4;
   /**
    * The optional packages its library declares in its `pyproject.toml`'s `[tool.bricks]` packages,
    * which Sources refuses off the managed Python environment's allow-list. Default: none.

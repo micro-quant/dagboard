@@ -97,7 +97,7 @@ export async function failureOf(
         ? t("This repo isn't a dagboard workspace.")
         : t("This folder isn't a dagboard workspace."),
       t(
-        'A source holds a workspace already: a .dagboard/lock.json, a pyproject.toml with [tool.bricks], or dagboards in dagboards/. Convert plain Python code into a dagboard instead.'
+        'A source holds a workspace already: a .dagboard/lock.json, a pyproject.toml with [tool.bricks], a settings.json, or dagboards in dagboards/. Convert plain Python code into a dagboard instead.'
       ),
     ];
   }

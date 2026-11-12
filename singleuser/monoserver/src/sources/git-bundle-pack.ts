@@ -9,7 +9,7 @@ import type { PackedCommit } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { compare } from '../bundles/files.ts';
 import { sourcePart } from '../bundles/read-source.ts';
-import { decode, PYPROJECT, readPyproject } from '../bundles/repo.ts';
+import { isFormat4, LAYOUT_PATHS, layoutOf, LOCK, lockText, PYPROJECT } from '../bundles/repo.ts';
 import { messageOf } from '../errors.ts';
 import type { SaveRequest } from '../store/object-store.ts';
 import { parseTree, readCommitObject, SUBMODULE_MODE, TREE_MODE, treeBytes } from './git-format.ts';
@@ -181,15 +181,19 @@ async function unpackCommit(
     const object = objects.get(paths.get(path) ?? '');
     return object?.type === 'blob' ? object.bytes : undefined;
   };
-  const pyproject = blob(PYPROJECT);
-  if (pyproject === undefined) {
+  // The files that name its library, in either format
+  const markers = new Map(LAYOUT_PATHS.flatMap((path) => {
+    const bytes = blob(path);
+    return bytes === undefined ? [] : [[path, bytes] as const];
+  }));
+  if (!markers.has(PYPROJECT) && !isFormat4(markers.keys(), lockText(markers.get(LOCK)))) {
     throw missing(`${PYPROJECT} of ${repo} at ${commit}`);
   }
-  const { name: library } = readPyproject(decode(PYPROJECT, pyproject));
-  const files = new Map([[PYPROJECT, pyproject]]);
+  const layout = layoutOf(markers);
+  const files = new Map(markers);
   const skipped: string[] = [];
   for (const path of [...paths.keys()].sort(compare)) {
-    const part = path === PYPROJECT ? undefined : sourcePart(path, library);
+    const part = markers.has(path) ? undefined : sourcePart(path, layout);
     const bytes = part === undefined ? undefined : blob(path);
     if (bytes !== undefined) {
       files.set(path, bytes);

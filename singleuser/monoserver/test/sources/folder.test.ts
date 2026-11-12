@@ -101,6 +101,17 @@ function repoFolder(name: string, library: string): MemoryFolder {
   return folder;
 }
 
+// The same, in workspace format 4: its settings.json names the library, whose package is in logicbricks/python/<library>/
+function format4Folder(name: string, library: string): MemoryFolder {
+  const folder = new MemoryFolder({ name });
+  folder.put('settings.json', JSON.stringify({ format: 4, library: { python: library } }));
+  folder.put('pyenv.json', JSON.stringify({ format: 4, release: 'py-2026.10', packages: { scipy: '>=1.14' } }));
+  folder.put(`logicbricks/python/${library}/fx.py`, 'def convert(x: float) -> float:\n    return x\n');
+  return folder;
+}
+
+const FORMAT4_READ_ONLY = "Rates is in workspace format 4, which this release of the app reads but doesn't write yet";
+
 describe('adding a folder', () => {
   it("takes its library from its pyproject.toml, its title from its name, and read-write where the browser lets the app write", async () => {
     const w = world();
@@ -185,11 +196,29 @@ describe('adding a folder', () => {
     const w = world();
     const lock = (format: number) => `${JSON.stringify({ format, edition: 'single-user', libraries: [], runtimes: [], environment: 'py-2026.10' })}\n`;
     const newer = repoFolder('Newer', 'newer');
-    newer.put('.dagboard/lock.json', lock(4));
+    newer.put('.dagboard/lock.json', lock(5));
     expect(await errorOf(w.add(newer))).toMatchObject({ code: Code.FAILED_PRECONDITION, message: expect.stringContaining('keeps a workspace of a newer release of the app') });
     const current = repoFolder('Current', 'current');
     current.put('.dagboard/lock.json', lock(3));
     expect(await w.add(current)).toMatchObject({ namespace: 'current' });
+  });
+
+  it('adds a folder in workspace format 4 read-only only, saying why, with its library from settings.json and what its pyenv.json declares', async () => {
+    const w = world();
+    expect(await w.sources.preview({ kind: 'folder', folder: format4Folder('Rates', 'rates') })).toMatchObject({
+      title: 'Rates', library: 'rates', access: 'read-only', blocked: false,
+    });
+    const err = await errorOf(w.add(format4Folder('Rates', 'rates'), { access: 'read-write' }));
+    expect(err).toMatchObject({ code: Code.FAILED_PRECONDITION, message: `${FORMAT4_READ_ONLY}, so it can be added read-only only` });
+    expect(await w.add(format4Folder('Rates', 'rates'))).toMatchObject({ namespace: 'rates', library: 'rates', access: 'read-only' });
+    // A lock of format 4 tells it too
+    const locked = repoFolder('Locked', 'locked');
+    locked.put('.dagboard/lock.json', JSON.stringify({ format: 4, edition: 'single-user' }));
+    expect(await w.add(locked)).toMatchObject({ library: 'workspace', access: 'read-only' });
+    // A settings.json the format refuses
+    const refused = format4Folder('Refused', 'refused');
+    refused.put('settings.json', JSON.stringify({ format: 4, library: { python: 'not-a-name' } }));
+    expect(await errorOf(w.add(refused))).toMatchObject({ code: Code.INVALID_ARGUMENT });
   });
 
   it('previews a folder with what its lock says of its environment, and keeps no working copy for it', async () => {
@@ -414,6 +443,38 @@ describe("a folder source's access, found again on each read", () => {
     expect((await sources.list())[1]).toMatchObject({ access: 'read-write', status: { writable: true } });
     await sources.checkWritable(await sources.open('rates'));
     expect(await kept(browser)).toBe('read-write');
+  });
+});
+
+describe('a folder source in workspace format 4', () => {
+  it("stays read-only where the browser lets the app write, over the folder's real sync, which writes nothing there", async () => {
+    const browser = new ObjectStore({ driver: new MemoryDriver(new MemoryStorage()), persist: async () => false });
+    const devices = new Map<string, MemoryDeviceStore>();
+    const options: SyncedSourceOptions = {
+      indexedDB: new IDBFactory(), timers: new ManualTimers(), observe: null, onError: () => {},
+      devices: (name) => devices.get(name) ?? devices.set(name, new MemoryDeviceStore()).get(name)!,
+    };
+    const sources = new Sources({
+      browser,
+      drivers: [folderSources({
+        synced: {
+          keep: (handle) => keepSyncedChoice({ handle }, options), open: (record) => openSyncedSource(record, options), choice: (record) => syncedChoice(record, options),
+        },
+        libraries: () => ['examples', 'brickutils'],
+      })],
+      libraries: () => ['examples', 'brickutils'],
+    });
+    closing.push(() => sources.close(), () => browser.close());
+    const folder = format4Folder('Rates', 'rates');
+    folder.put('dagboards/FX.dgb', DGB);
+    folder.take();
+    expect(await sources.add({ kind: 'folder', folder })).toMatchObject({ access: 'read-only', library: 'rates' });
+    // The folder's status finds it read-only, though the browser lets the app write there
+    expect((await sources.list())[1]).toMatchObject({ access: 'read-only', status: { writable: false } });
+    await expect(errorOf(sources.checkWritable(await sources.open('rates')))).resolves.toMatchObject({ code: Code.FAILED_PRECONDITION });
+    expect((await readRecords(browser))[0]?.access).toBe('read-only');
+    expect(folder.take()).toEqual([]);
+    expect(folder.files().has('pyproject.toml')).toBe(false);
   });
 });
 

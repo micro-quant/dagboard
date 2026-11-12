@@ -13,7 +13,11 @@ import {
   APP_FOLDER, DATABRICKS_FOLDER, LOCK_FILE, LOGICBRICKS_FOLDER, PYENV_FILE, PYTHON_BRICKS_FOLDER, pythonLibraryFolder, R_BRICKS_FOLDER, RENV_FILE,
   rLibraryFolder, SETTINGS_FILE, WIDGETS_FOLDER, WORKSPACE_FOLDERS, WORKSPACE_FORMAT,
 } from './format.ts';
-import { hasBricksTable, PYPROJECT } from './pyproject.ts';
+import { NewerFormatError, RepoLayoutError } from './errors.ts';
+import { readPyenv, pyprojectEnvironment, type PythonEnvironment } from './pyenv.ts';
+import { hasBricksTable, PYPROJECT, readPyproject, type PyprojectLibrary } from './pyproject.ts';
+import { readRenv, type REnvironment } from './renv.ts';
+import { libraryNames, readSettings, type WorkspaceSettings } from './settings.ts';
 
 /** The files whose text detectFormat reads, where a listing has them: the lock and `pyproject.toml`. */
 export const DETECTION_FILES: readonly string[] = [LOCK_FILE, PYPROJECT];
@@ -230,3 +234,91 @@ function classifyShared(layout: WorkspaceLayout, path: string): void {
 
 /** Code-unit order, so a layout's lists don't depend on the listing's. */
 const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The files whose texts readLayout reads, where a listing has them: the lock, `pyproject.toml`, settings.json, pyenv.json and renv.json. */
+export const LAYOUT_FILES: readonly string[] = [LOCK_FILE, PYPROJECT, SETTINGS_FILE, PYENV_FILE, RENV_FILE];
+
+/** The texts of a workspace's LAYOUT_FILES, those its listing has. */
+export interface LayoutTexts {
+  lock?: string;
+  pyproject?: string;
+  settings?: string;
+  pyenv?: string;
+  renv?: string;
+}
+
+/**
+ * What a workspace's files say of it, whichever format it's in, so that a reader of either format
+ * reads its library, its settings and its declarations the same way.
+ */
+export interface ReadLayout {
+  format: 3 | 4;
+  /** What told the format, as detectFormat says it. */
+  by: FormatEvidence;
+  /**
+   * Its Python library as a format-3 `pyproject.toml`'s `[tool.bricks]` says it: in format 4, its
+   * name from settings.json, and pyenv.json's `packages` by name, `browserExclude` and `release`.
+   */
+  library: PyprojectLibrary;
+  /** Its libraries' names, by language, as libraryNames gives them: format 3 names no R library. */
+  names: { python: string; r?: string };
+  /** The folder of its Python library's package, with its `/`: `<library>/` in format 3, `logicbricks/python/<library>/` in format 4. */
+  folder: string;
+  /** What its Python library needs of the environment: pyenv.json's, or the same read from format 3's `pyproject.toml`. */
+  pyenv: PythonEnvironment;
+  /** What its R library needs of the environment, renv.json's, in format 4 where it has one. */
+  renv?: REnvironment;
+  /** Its settings.json, in format 4 where it has one. */
+  settings?: WorkspaceSettings;
+  /** The files that declare all this, those the listing has: settings.json, pyenv.json and renv.json, or format 3's `pyproject.toml`. */
+  declarations: string[];
+}
+
+/**
+ * What a workspace's files say of it, from their paths, relative to its root, and the texts of
+ * the LAYOUT_FILES it has, in either format, as detectFormat tells it. Format 4 names its libraries
+ * in settings.json, with their defaults (libraryNames), and declares what they need in pyenv.json
+ * and renv.json, where it has them. Format 3 names its Python library in `pyproject.toml`'s
+ * `[tool.bricks]`, as readPyproject reads it, which declares what it needs too.
+ *
+ * So the same workspace in either format gives the same library, and its bricks the same module
+ * paths in its folder. Throws NewerFormatError for a lock of a newer format, and as readSettings,
+ * readPyenv and readRenv do for format 4's files. Throws a RepoLayoutError for files that aren't a
+ * workspace's, and for format 3 without a `pyproject.toml`, or with one that names no library.
+ */
+export function readLayout(paths: Iterable<string>, texts: LayoutTexts): ReadLayout {
+  const listed = [...paths];
+  const detected = detectFormat(listed, { ...(texts.lock !== undefined && { lock: texts.lock }), ...(texts.pyproject !== undefined && { pyproject: texts.pyproject }) });
+  if (detected.format === 'newer') {
+    throw new NewerFormatError(LOCK_FILE, detected.lockFormat, WORKSPACE_FORMAT);
+  }
+  if (detected.format === 'none') {
+    throw new RepoLayoutError(detected.by === 'bundle'
+      ? `the files are an earlier bundle's, with a manifest.json, not a workspace's`
+      : `the files aren't a workspace's: they have no ${SETTINGS_FILE}, no ${PYPROJECT} with a [tool.bricks] table, no lock and no dagboard`);
+  }
+  const has = (path: string, text: string | undefined): text is string => text !== undefined && listed.includes(path);
+  if (detected.format === 4) {
+    const settings = has(SETTINGS_FILE, texts.settings) ? readSettings(texts.settings) : undefined;
+    const pyenv: PythonEnvironment = has(PYENV_FILE, texts.pyenv) ? readPyenv(texts.pyenv) : { format: WORKSPACE_FORMAT };
+    const renv = has(RENV_FILE, texts.renv) ? readRenv(texts.renv) : undefined;
+    const names = libraryNames(settings);
+    return {
+      format: 4, by: detected.by, names, folder: pythonLibraryFolder(names.python), pyenv,
+      library: {
+        name: names.python, browserExclude: [...(pyenv.browserExclude ?? [])], packages: Object.keys(pyenv.packages ?? {}),
+        ...(pyenv.release !== undefined && { requiresEnvironment: pyenv.release }),
+      },
+      ...(renv !== undefined && { renv }), ...(settings !== undefined && { settings }),
+      declarations: [SETTINGS_FILE, PYENV_FILE, RENV_FILE].filter((path) => listed.includes(path)),
+    };
+  }
+  if (!has(PYPROJECT, texts.pyproject)) {
+    throw new RepoLayoutError(`the workspace has no ${PYPROJECT}, which names its library in [tool.bricks]`);
+  }
+  const library = readPyproject(texts.pyproject);
+  return {
+    format: 3, by: detected.by, library, names: { python: library.name }, folder: `${library.name}/`,
+    pyenv: pyprojectEnvironment(texts.pyproject).pyenv, declarations: [PYPROJECT],
+  };
+}

@@ -6,10 +6,11 @@ import type { Bundle } from '../../format.ts';
 import type { Repo } from '../../repo.ts';
 import type { Sources } from '../../sources.ts';
 
-// A bundle as read, in either format, with a repo's library, its files, a backup's sources, and a
-// repo's widget packages, the git libraries' commits its lock pins, and the pack of those it carries
+// A bundle as read, in either format, with a repo's library and the folder of its package, its
+// files, a backup's sources, and a repo's widget packages, the git libraries' commits its lock pins,
+// and the pack of those it carries
 export type ReadBundle = Bundle & {
-  library?: string; files: Map<string, Uint8Array>; backup: boolean; sources: Sources; widgets: Repo['widgets']; commits: PinnedCommit[]; pack?: Uint8Array;
+  library?: string; folder?: string; files: Map<string, Uint8Array>; backup: boolean; sources: Sources; widgets: Repo['widgets']; commits: PinnedCommit[]; pack?: Uint8Array;
   environment?: string;
 };
 

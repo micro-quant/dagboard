@@ -15,7 +15,7 @@ import { dagFunctionNodes, outOfSyncNodes } from '@microquant/model/dashboards/u
 import { unifiedDiff } from '../bundles/diff.ts';
 import { compare } from '../bundles/files.ts';
 import { readBundleFiles, type BundleDagboard } from '../bundles/format.ts';
-import { decode, isRepo, PYPROJECT, readPyproject, readRepo } from '../bundles/repo.ts';
+import { isRepo, layoutOf, readRepo } from '../bundles/repo.ts';
 import { WorkspaceBundles } from '../bundles/workspace.ts';
 import { sameBytes } from '../bytes.ts';
 import { BrickExecutor } from '../hosts/executor.ts';
@@ -134,17 +134,14 @@ export function changes(before: Map<string, Uint8Array>, after: Map<string, Uint
 }
 
 /**
- * What a source's library requires at the version its files are, as its pyproject.toml says: the
- * environment release in `[tool.bricks]` requires-environment, if any. Undefined for files with no
- * pyproject.toml the app can read, which say nothing of it.
+ * What a source's library requires at the version its files are, as its pyproject.toml says, or
+ * its pyenv.json in workspace format 4: the environment release in `[tool.bricks]`
+ * requires-environment, or pyenv.json's `release`, if any. Undefined for files with neither a
+ * pyproject.toml nor format 4's files the app can read, which say nothing of it.
  */
 export function requiresOf(files: Map<string, Uint8Array>): SourceConnection['requires'] {
-  const pyproject = files.get(PYPROJECT);
-  if (pyproject === undefined) {
-    return undefined;
-  }
   try {
-    const { requiresEnvironment } = readPyproject(decode(PYPROJECT, pyproject));
+    const { requiresEnvironment } = layoutOf(files).library;
     return requiresEnvironment === undefined ? {} : { environment: requiresEnvironment };
   } catch {
     return undefined;

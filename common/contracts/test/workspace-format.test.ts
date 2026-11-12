@@ -1,14 +1,14 @@
 // Workspace format 4: the JSON Schemas of settings.json, pyenv.json and renv.json against valid
 // and invalid files, their readers, the declarations read from format 3's pyproject.toml and an R
-// package's DESCRIPTION, the detection of a listing's format, and the layout that finds a
-// workspace's parts in either format.
+// package's DESCRIPTION, the detection of a listing's format, the layout that finds a
+// workspace's parts in either format, and the reader of its library, settings and declarations.
 import { describe, expect, it } from 'vitest';
 import { WORKSPACE_LIBRARY } from '../src/dgb.ts';
 import { schemaProblems, supportedKeywords, type JsonSchema } from '../src/json-schema.ts';
 import {
   DEFAULT_PYTHON_LIBRARY, dependencyFloors, detectFormat, isEnvironmentRelease, libraryNames, NewerFormatError, normalizedPackageName, pyenvSchema,
-  pyprojectEnvironment, pythonBrickPath, readPyenv, readRenv, readSettings, renvOfRequirements, renvSchema, RepoLayoutError, settingsSchema,
-  WIDGETS_FOLDER, workspaceLayout,
+  pyprojectEnvironment, pyprojectText, pythonBrickPath, readLayout, readPyenv, readRenv, readSettings, renvOfRequirements, renvSchema, RepoLayoutError,
+  settingsSchema, WIDGETS_FOLDER, workspaceLayout,
 } from '../src/repo-layout.ts';
 import { REPO_WIDGETS } from '../src/widget-packages.ts';
 import shared from './fixtures/workspace-format.json' with { type: 'json' };
@@ -294,6 +294,48 @@ describe("a workspace's layout in format 4's terms", () => {
 
   it("names the widgets' folder as the widget packages do", () => {
     expect(`${WIDGETS_FOLDER}/`).toBe(REPO_WIDGETS);
+  });
+});
+
+describe("a workspace's library, settings and declarations, read in either format", () => {
+  const pyproject = `[project]\nname = "microquant-brickutils"\nversion = "1.5.0"\nrequires-python = ">=3.11"\ndependencies = ["numpy>=2.1.2"]\n\n`
+    + '[tool.bricks]\nname = "brickutils"\npackages = ["numpy"]\nrequires-environment = "py-2026.10"\nbrowser-exclude = ["feeds"]\n';
+  const settings = JSON.stringify({ format: 4, name: 'brickutils', version: '1.5.0', library: { python: 'brickutils' } });
+  const pyenv = JSON.stringify({ format: 4, release: 'py-2026.10', python: '>=3.11', packages: { numpy: '>=2.1.2' }, browserExclude: ['feeds'] });
+
+  it('gives format 3 and its format-4 conversion the same library, in their own package folders', () => {
+    const three = readLayout(['pyproject.toml', 'brickutils/__init__.py'], { pyproject });
+    const four = readLayout(['settings.json', 'pyenv.json', 'logicbricks/python/brickutils/__init__.py'], { settings, pyenv });
+    expect(three).toEqual({
+      format: 3, by: 'bricks table', names: { python: 'brickutils' }, folder: 'brickutils/', declarations: ['pyproject.toml'],
+      library: { name: 'brickutils', browserExclude: ['feeds'], packages: ['numpy'], requiresEnvironment: 'py-2026.10' },
+      pyenv: { format: 4, release: 'py-2026.10', python: '>=3.11', packages: { numpy: '>=2.1.2' }, browserExclude: ['feeds'] },
+    });
+    expect(four).toEqual({
+      ...three, format: 4, by: 'format 4 files', names: { python: 'brickutils', r: 'brickutils' }, folder: 'logicbricks/python/brickutils/',
+      declarations: ['settings.json', 'pyenv.json'], settings: JSON.parse(settings),
+    });
+  });
+
+  it('takes the defaults of format 4 where its files are missing, and reads renv.json where it has one', () => {
+    expect(readLayout(['.dagboard/lock.json'], { lock: '{"format": 4}' })).toMatchObject({
+      format: 4, by: 'lock', names: { python: DEFAULT_PYTHON_LIBRARY, r: DEFAULT_PYTHON_LIBRARY }, folder: 'logicbricks/python/workspace/',
+      library: { name: 'workspace', browserExclude: [], packages: [] }, pyenv: { format: 4 }, declarations: [],
+    });
+    expect(readLayout(['renv.json'], { renv: '{"format": 4, "r": ">=4.4"}' })).toMatchObject({ renv: { format: 4, r: '>=4.4' }, declarations: ['renv.json'] });
+    // A text the listing doesn't have isn't read
+    expect(readLayout(['pyenv.json'], { pyenv: '{"format": 4}', settings })).toMatchObject({ names: { python: 'workspace' } });
+  });
+
+  it('refuses a newer lock or file as a newer app\'s, files that aren\'t a workspace\'s, and format 3 without its library', () => {
+    expect(thrown(() => readLayout(['.dagboard/lock.json'], { lock: '{"format": 5}' }))).toBeInstanceOf(NewerFormatError);
+    expect(thrown(() => readLayout(['settings.json'], { settings: '{"format": 5}' }))).toBeInstanceOf(NewerFormatError);
+    expect(thrown(() => readLayout(['settings.json'], { settings: '{"format": 4, "library": {"python": "a-b"}}' }))).toBeInstanceOf(RepoLayoutError);
+    expect(thrown(() => readLayout(['main.py'], {}))).toBeInstanceOf(RepoLayoutError);
+    expect(thrown(() => readLayout(['manifest.json'], {}))).toBeInstanceOf(RepoLayoutError);
+    expect(thrown(() => readLayout(['.dagboard/lock.json'], { lock: '{"format": 3}' })).message).toBe('the workspace has no pyproject.toml, which names its library in [tool.bricks]');
+    expect(thrown(() => readLayout(['pyproject.toml'], { pyproject: '[tool.bricks]\n' }))).toBeInstanceOf(RepoLayoutError);
+    expect(readLayout(['pyproject.toml'], { pyproject: pyprojectText('mine') })).toMatchObject({ format: 3, folder: 'mine/' });
   });
 });
 

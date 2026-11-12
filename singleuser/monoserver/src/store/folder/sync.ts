@@ -46,6 +46,11 @@
 // folder that has none at its first sync and kept in step with the library and the repo the
 // folder is pushed to, until the user changes it.
 //
+// A folder in workspace format 4 (store/folder/format.ts), which this release reads and doesn't
+// write, is refused, as a newer release's is, but by a read-only sync, as a source's is, which
+// reads its library from its settings.json and its package's files from
+// `logicbricks/python/<library>/`, by their paths in this layout, and writes nothing derived.
+//
 // A folder in the earlier releases' layout, bundle format 1, which has a manifest.json, waits for
 // the user's word. Then the sync brings in what the folder changed since this device's last sync,
 // where the working copy didn't change it too, copies format 1's files to `conflicts/<time>/`,
@@ -97,6 +102,7 @@ import { bytesOf, findFile, listFiles, names, present, writeFile, type FolderFil
 import type { KeptPath, KeptSync } from './device.ts';
 import { DAGBOARDS, DATA, fatal, format1Key, FORMAT_1, keptByFormat1, keyOfPart, newer, type SyncOptions, type SyncReport } from './sync/state.ts';
 import { SyncWriter } from './sync/apply.ts';
+import { format4Refusal, keepsFormat4 } from './format.ts';
 
 export type { RepoServices, SyncOptions, SyncReport } from './sync/state.ts';
 export { undoSync } from './sync/undo.ts';
@@ -151,6 +157,11 @@ class Sync extends SyncWriter {
   async run(): Promise<SyncReport> {
     const { folder, device } = this.o;
     await present(folder);
+    // A lock of format 4 alone, which readFolder() reads, is refused there as a newer format's
+    this.format4 = await keepsFormat4(folder, { lock: false });
+    if (this.format4 && this.o.readOnly !== true) {
+      throw format4Refusal(folder);
+    }
     this.base = new Map((await device.files()).map((file) => [file.path, file]));
     this.base.forEach((file, path) => this.recorded.set(path, file));
     if ((await findFile(folder, MANIFEST)) !== undefined) {
@@ -167,7 +178,7 @@ class Sync extends SyncWriter {
     await this.readFolder();
     await this.readWorkingCopy();
     await this.movePackages();
-    if (this.base.size > 0 && (this.locals.size === 0 || this.pyproject === undefined)) {
+    if (this.base.size > 0 && (this.locals.size === 0 || (this.pyproject === undefined && !this.format4))) {
       // An empty working copy never empties the folder, which is the copy outside the browser, and
       // a folder without its pyproject.toml, emptied or replaced, never empties the working copy:
       // the sync merges them, as a first sync would
@@ -192,7 +203,7 @@ class Sync extends SyncWriter {
     await this.recordInStep();
     if (!this.report.deferred) {
       await this.forgetPackages();
-      await this.writeDerived();
+      await (this.format4 ? this.readDerived() : this.writeDerived());
     }
     await device.update({
       lastSync: this.o.now().toISOString(), conflicts: this.conflictCopies + this.report.conflicts.length, skipped: this.report.skipped.length,

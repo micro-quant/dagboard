@@ -8,6 +8,7 @@ import {
   BROWSER_NAMESPACE, isPublishedNamespace, LIBRARY_PREFIX, type MissingDefaultSource, localNameFor, localNameProblem, SOURCE_KINDS, type AddSourceRequest, type ApplyUpdateRequest, type Source,
   type SourceAccess, type SourceDagboard, type SourceSample, type SourceUpdateReview, type SourceUsage, type UpdateSourceRequest,
 } from '@microquant/contracts/sources';
+import { format4Unwritten } from '../../bundles/repo.ts';
 import { messageOf } from '../../errors.ts';
 import type { AddedKind, LocatedSource, SourceConnection, SourceDriver, SourceEvents, SourceRecord } from '../driver.ts';
 import { everyBrickIdOf, usesSource } from '../dagboard-bricks.ts';
@@ -111,7 +112,9 @@ export class AddedSources {
     if (driver === undefined) {
       throw new RpcError(Code.UNIMPLEMENTED, `The app can't add ${request.kind} sources yet`);
     }
-    const located = await driver.locate(request, this.ctx.browser.store, { dryRun });
+    const found = await driver.locate(request, this.ctx.browser.store, { dryRun });
+    // The app writes format 3 alone, which it would write beside a format-4 source's files
+    const located = found.format === 4 ? { ...found, writable: false, readOnly: format4Unwritten(found.title) } : found;
     const records = await this.ctx.added();
     const namespace = this.namespaceFor(request, located, records.map((record) => record.namespace));
     const access: SourceAccess = request.access ?? (located.writable ? 'read-write' : 'read-only');

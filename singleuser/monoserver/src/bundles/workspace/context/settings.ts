@@ -3,10 +3,10 @@
 
 import { clone, create } from '@bufbuild/protobuf';
 import { AppearanceSchema, UserSettingsSchema, type UserSettings } from '@microquant/contracts/shared/settings';
-import { LIBRARY_STYLE, WORKSPACE_LIBRARY } from '../../repo.ts';
+import { LIBRARY_STYLE, SETTINGS_ID, WORKSPACE_LIBRARY } from '../../repo.ts';
 
 /** The id the user's settings and the appearance are kept under, as ui-core saves them through backend-worker. */
-export const SETTINGS_ID = 'studio.settings';
+export { SETTINGS_ID };
 
 // The user settings' styles that are about this browser's copies of the work rather than the
 // user's choices: the export reminder's state. They stay with the browser, so export

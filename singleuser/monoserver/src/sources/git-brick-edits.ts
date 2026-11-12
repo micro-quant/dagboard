@@ -8,7 +8,7 @@ import { Code, RpcError } from '@microquant/contracts/rpc';
 import { publishedNamespace } from '@microquant/contracts/sources';
 import type { GitHostsOptions } from '../bundles/git-hosts.ts';
 import { pushBranch } from '../bundles/git-push.ts';
-import { decode, modulePath, PYPROJECT, readPyproject } from '../bundles/repo.ts';
+import { layoutOf, modulePath } from '../bundles/repo.ts';
 import { LOCAL_AUTHOR } from './git-format.ts';
 import type { GitObjects } from './git-objects.ts';
 import type { Pin } from './pinned.ts';
@@ -36,8 +36,9 @@ export async function commitBrickEdit(
   if (kept === undefined || read === undefined) {
     throw new RpcError(Code.NOT_FOUND, `The workspace doesn't keep ${repo} at ${commit}`);
   }
-  const { name: library } = readPyproject(decode(PYPROJECT, read.files.get(PYPROJECT)!));
-  const file = `${library}/${modulePath(path)}.py`;
+  // In the package's folder, in either format: the edit changes that file alone
+  const { library: { name: library }, folder } = layoutOf(read.files);
+  const file = `${folder}${modulePath(path)}.py`;
   if (!read.files.has(file)) {
     throw new RpcError(Code.NOT_FOUND, `${repo} at ${commit} has no brick ${path}`);
   }

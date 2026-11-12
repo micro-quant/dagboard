@@ -95,8 +95,9 @@ class CloudSources implements SourceDriver {
    * until the user signs in to the drive, NOT_FOUND for a folder the app can't see, and
    * FAILED_PRECONDITION for an item that isn't a folder, and, with NOT_A_WORKSPACE, a folder that
    * isn't a dagboard workspace, or keeps one without a pyproject.toml, which names the library its
-   * bricks are, as well as readPyproject's and checkFormat's refusals. A dry run keeps neither
-   * the folder's device store nor what it read of someone else's.
+   * bricks are, or format 4's settings.json, which names it there, as well as readPyproject's and
+   * checkFormat's refusals. A dry run keeps neither the folder's device store nor what it read of
+   * someone else's.
    */
   async locate({ drive: ref }: AddSourceRequest, workspace?: ObjectStore, { dryRun = false }: { dryRun?: boolean } = {}): Promise<LocatedSource> {
     if (ref === undefined || !DRIVE_PROVIDERS.includes(ref.drive) || typeof ref.id !== 'string') {
@@ -125,14 +126,16 @@ class CloudSources implements SourceDriver {
     if (!found.workspace) {
       throw notAWorkspace('folder', where, { empty: found.empty });
     }
-    if (found.pyproject === undefined) {
-      throw notAWorkspace('folder', where, { why: `${where} has no ${PYPROJECT}, which names the library its Logic Bricks are in [tool.bricks]` });
+    if (found.pyproject === undefined && found.layout === undefined) {
+      throw notAWorkspace('folder', where, {
+        why: `${where} has no ${PYPROJECT}, which names the library its Logic Bricks are in [tool.bricks], nor a workspace's settings.json, which names it in format 4`,
+      });
     }
-    const { name: library, packages, requiresEnvironment } = readPyproject(found.pyproject);
+    const { name: library, packages, requiresEnvironment } = found.layout?.library ?? readPyproject(found.pyproject!);
     await checkFormat(folder);
     const locked = lockedEnvironment(found.lock);
     const located = {
-      library, packages, ...(requiresEnvironment !== undefined && { requiresEnvironment }), ...(locked !== undefined && { locked }),
+      ...(found.layout !== undefined && { format: found.layout.format }), library, packages, ...(requiresEnvironment !== undefined && { requiresEnvironment }), ...(locked !== undefined && { locked }),
       ...(found.rLibraries.length > 0 && { rLibraries: found.rLibraries }), title: item.name, location: where,
     };
     if (item.shared === true) {

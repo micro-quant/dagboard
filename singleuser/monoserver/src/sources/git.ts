@@ -41,12 +41,12 @@ import { Code, RpcError } from '@microquant/contracts/rpc';
 import { DAGBOARD_TYPE } from '@microquant/contracts/names';
 import type { ShareCheck } from '@microquant/contracts/storage';
 import {
-  parseVersionTag, publishedNamespace, type AddSourceRequest, type GitVersionReview, type GitVersions, type SourceTokenAsk,
+  parseVersionTag, publishedNamespace, type AddSourceRequest, type GitVersionReview, type GitVersions, type SourceAccess, type SourceTokenAsk,
 } from '@microquant/contracts/sources';
 import { unzip, zip } from '../bundles/files.ts';
 import { readTree, readVersions, type GitHostsOptions } from '../bundles/git-hosts.ts';
 import type { RepoVersions } from '../bundles/git-hosts/trees.ts';
-import { decode, PYPROJECT, readPyproject } from '../bundles/repo.ts';
+import { layoutOf } from '../bundles/repo.ts';
 import { ObjectStore } from '../store/object-store.ts';
 import { EmptyDriver, OverlayDriver } from '../store/overlay.ts';
 import { changes, openBundle, requiresOf, type BundledSourceOptions } from './bundled.ts';
@@ -162,8 +162,11 @@ export class GitSources implements SourceDriver {
     const files = unzip(read.bundle);
     const { store, hosts, samples, repoFiles, close } = await openBundle(read.bundle, this.bundled, packageFiles(files));
     const requires = requiresOf(files);
-    // The access the host last said the user has, as the record keeps it until then
-    let found = record.access;
+    // The access the host last said the user has, as the record keeps it until then, and read-only
+    // at a commit in workspace format 4, which the app reads and doesn't write yet: its saves
+    // would write format 3's files beside it
+    const format4 = layoutOf(files).format === 4;
+    let found: SourceAccess = format4 ? 'read-only' : record.access;
     const saves = new GitSaves({
       at, library: record.library, objects, store, repoFiles, git: this.git, token: () => this.tokens(repo),
       writable: () => found === 'read-write', moved: (moved) => events?.moved(detailsOf(moved)), batch: this.saveBatch,
@@ -192,7 +195,7 @@ export class GitSources implements SourceDriver {
           return undefined;
         });
         if (may !== undefined) {
-          found = may ? 'read-write' : 'read-only';
+          found = may && !format4 ? 'read-write' : 'read-only';
         }
         saves.retry();
         const { error } = saves;
@@ -254,7 +257,7 @@ export class GitSources implements SourceDriver {
     const files = unzip(read.bundle);
     const { store, hosts, close } = await openBundle(read.bundle, this.bundled, packageFiles(files));
     const origin: BundleOrigin = { kind: 'git', repo, ref: tag ?? commit, commit };
-    const library = readPyproject(decode(PYPROJECT, files.get(PYPROJECT)!)).name;
+    const library = layoutOf(files).library.name;
     return { store, origin, hosts, library, status: async () => ({ writable: false, version: commit }), close };
   }
 

@@ -300,6 +300,16 @@ export abstract class SyncWriter extends SyncDeriver {
     }
   }
 
+  // What a folder in format 4, which the sync reads alone, gives of the files derived from the
+  // rest, which the sync writes in format 3 alone: the commits it carries, and its lock's
+  // environment release, as writeDerived() takes them
+  protected async readDerived(): Promise<void> {
+    await this.keepPinned();
+    if (this.folderEnvironment !== undefined) {
+      this.o.repo.keepEnvironment?.(this.folderEnvironment);
+    }
+  }
+
   // The files derived from the rest, each written when it changes: see the comment at the top. The
   // folder's files the sync left alone count as they are, so the lock and the bricks' metadata
   // describe what the folder holds.

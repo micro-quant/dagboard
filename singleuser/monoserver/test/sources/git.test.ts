@@ -47,6 +47,7 @@ import { pinnedKey, pinObject } from '../../src/sources/pinned.ts';
 import { Drives } from '../../src/store/drive/index.ts';
 import type { Repos } from '../../src/store/repo/index.ts';
 import { FakeAccountFolder, FakeAccountStorage } from '../store/account-fakes.ts';
+import { format4Of } from '../format4.ts';
 import { FakeDrive, FakeDriveFolder } from '../store/drive-fakes.ts';
 import { Lock, ManualTimers, MemoryDeviceStore } from '../store/folder-fakes.ts';
 import { MemoryFolder } from '../store/memory-folder.ts';
@@ -161,7 +162,10 @@ COMMITS[PLAIN] = {
   message: 'Code', files: new Map([['pyproject.toml', encode('[project]\nname = "fx"\n')], ['fx/convert.py', encode(CONVERT)], ['dagboards/notes/FX.dgb', encode(FX)]]),
 };
 COMMITS[README] = { message: 'New', files: new Map([['README.md', encode('# Rates\n')]]) };
-COMMITS[NEWER] = { message: 'Newer', files: new Map([...COMMITS[FIRST]!.files, ['.dagboard/lock.json', lockOf(4)]]) };
+COMMITS[NEWER] = { message: 'Newer', files: new Map([...COMMITS[FIRST]!.files, ['.dagboard/lock.json', lockOf(5)]]) };
+// The first commit in workspace format 4, its package in logicbricks/python/rates/ and its library named in settings.json
+const FORMAT4 = 'f4'.repeat(20);
+COMMITS[FORMAT4] = { message: 'Format 4', files: format4Of(COMMITS[FIRST]!.files) };
 COMMITS[LOCKED] = {
   message: 'Locked', files: new Map([...COMMITS[FIRST]!.files, ['.dagboard/lock.json', lockOf(3, [{ name: 'pandas', version: '0.1.0' }, { name: 'polars', version: '1.0.0' }])]]),
 };
@@ -382,7 +386,7 @@ describe('a git source', () => {
       const refused = await errorOf(add(w.client, { kind: 'git', repo: 'https://github.com/Acme/Rates', ref }));
       expect(refused, ref).toMatchObject({
         code: Code.FAILED_PRECONDITION,
-        message: "This repo isn't a dagboard workspace: github.com/Acme/Rates has no pyproject.toml with a [tool.bricks] table, which names the library its Logic Bricks are",
+        message: "This repo isn't a dagboard workspace: github.com/Acme/Rates has no pyproject.toml with a [tool.bricks] table, nor a workspace's settings.json, which name the library its Logic Bricks are",
       });
       expect(infoOf(refused)).toEqual({ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: NOT_A_WORKSPACE, domain: SOURCES_ERROR_DOMAIN, metadata: { source: 'github.com/Acme/Rates' } });
       expect(await errorOf(w.client.unary(SOURCES_PREVIEW, { kind: 'git', repo: 'https://github.com/Acme/Rates', ref }))).toMatchObject({ code: Code.FAILED_PRECONDITION });
@@ -391,6 +395,18 @@ describe('a git source', () => {
       code: Code.FAILED_PRECONDITION, message: expect.stringContaining('This repo keeps a workspace of a newer release of the app'),
     });
     expect(await list(w.client)).toHaveLength(1);
+  });
+
+  it('is added read-only in workspace format 4, with the same bricks and ids as its format-3 conversion, which run in its own hosts', async () => {
+    const w = world();
+    const request = { kind: 'git', repo: 'https://github.com/Acme/Rates', ref: FORMAT4 };
+    expect(await errorOf(add(w.client, { ...request, access: 'read-write' }))).toMatchObject({
+      code: Code.FAILED_PRECONDITION, message: expect.stringContaining("Acme/Rates is in workspace format 4, which this release of the app reads but doesn't write yet"),
+    });
+    expect(await add(w.client, request)).toMatchObject({ namespace: NAMESPACE, access: 'read-only', library: 'rates', status: { writable: false, version: FORMAT4 } });
+    expect(await code(w.client, `${NAMESPACE}/fx.convert`)).toBe(CONVERT);
+    expect(await bricks(w.client)).toEqual(['_root.lib/examples/math.sqrt', `${NAMESPACE}/fx.convert`, `${NAMESPACE}/old`]);
+    expect(await computed(w.client, `${NAMESPACE}/fx.convert`)).toBe(1);
   });
 
   it("is previewed with the packages its lock lists beside the app's runtime's, and added at that commit", async () => {

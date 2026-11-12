@@ -13,7 +13,7 @@ import { compare, zip } from '../bundles/files.ts';
 import { readTree, type GitHostsOptions, type GitTree } from '../bundles/git-hosts.ts';
 import { blobSha } from '../bundles/git-push.ts';
 import { commitsSince, readSourceFiles, sourcePart } from '../bundles/read-source.ts';
-import { decode, PYPROJECT, readPyproject } from '../bundles/repo.ts';
+import { isFormat4, LAYOUT_PATHS, layoutOf, LOCK, lockText, PYPROJECT } from '../bundles/repo.ts';
 import type { SaveRequest } from '../store/object-store.ts';
 import { treesOf } from './git-format.ts';
 import { BLOB_TYPE, COMMIT, GIT_TYPE, TREE, type GitStore } from './git-store.ts';
@@ -70,16 +70,26 @@ export async function keptFiles(
     return undefined;
   }
   const paths = await blobsOf(workspace, commit.tree);
-  const pyproject = paths.get(PYPROJECT);
-  const bytes = pyproject === undefined ? undefined : await workspace.blob(pyproject);
-  if (bytes === undefined) {
+  // The files that name its library, in either format, as its read kept them
+  const markers = new Map<string, Uint8Array>();
+  for (const path of LAYOUT_PATHS) {
+    const blob = paths.get(path);
+    const bytes = blob === undefined ? undefined : await workspace.blob(blob);
+    if (blob !== undefined && bytes === undefined) {
+      return undefined;
+    }
+    if (bytes !== undefined) {
+      markers.set(path, bytes);
+    }
+  }
+  if (!markers.has(PYPROJECT) && !isFormat4(markers.keys(), lockText(markers.get(LOCK)))) {
     return undefined;
   }
-  const { name: library } = readPyproject(decode(PYPROJECT, bytes));
+  const layout = layoutOf(markers);
   const skipped = new Set(commit.skipped);
-  const files = new Map([[PYPROJECT, bytes]]);
+  const files = new Map(markers);
   for (const [path, blob] of [...paths].sort(([a], [b]) => compare(a, b))) {
-    if (path !== PYPROJECT && sourcePart(path, library) !== undefined && !skipped.has(path)) {
+    if (!files.has(path) && sourcePart(path, layout) !== undefined && !skipped.has(path)) {
       const kept = await workspace.blob(blob);
       if (kept === undefined) {
         return undefined;

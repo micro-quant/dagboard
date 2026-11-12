@@ -1,6 +1,6 @@
 // What makes a place a dagboard workspace, which the app adds as a source: at least one of a
 // workspace's own files, its lock in `.dagboard/`, a pyproject.toml with a [tool.bricks] table,
-// or a dagboard in `dagboards/`. A repo of plain code has none of them, nor has an empty folder, so
+// a dagboard in `dagboards/`, or workspace format 4's own files (repo/layout.ts). A repo of plain code has none of them, nor has an empty folder, so
 // neither is added as a source: plain code is converted into a dagboard instead, and an empty
 // folder may still keep the workspace, as its storage.
 //
@@ -8,14 +8,15 @@
 // packages of each runtime, and what its R libraries' DESCRIPTIONs require of R, which an add
 // compares with the workspace's (sources.ts). A workspace keeps R libraries in `r/`, which is one
 // R package, with its DESCRIPTION, or holds one in each of its folders, `r/<name>/`, as the
-// libraries' release lays them out. The app reads their DESCRIPTIONs only to compare them, and
+// libraries' release lays them out, and format 4 keeps its R library in `logicbricks/r/<name>/`,
+// named by its settings.json. The app reads their DESCRIPTIONs only to compare them, and
 // keeps them in no source's read, so a save into the source never touches them.
 
-import { DAGBOARDS_FOLDER, DGB_EXTENSION, hasBricksTable, PYPROJECT } from '@microquant/contracts/repo-layout';
+import { DAGBOARDS_FOLDER, DGB_EXTENSION, hasBricksTable, LOGICBRICKS_FOLDER, PYPROJECT } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { NOT_A_WORKSPACE, SOURCES_ERROR_DOMAIN } from '@microquant/contracts/sources';
 import { declaredRequirements, readDescription, type RRequirement } from '@microquant/r-bridge/description';
-import { decode, LOCK, readLock } from '../bundles/repo.ts';
+import { decode, isFormat4, layoutTexts, LOCK, lockText, MARKER_FILES, readLock, repoLayout, type RepoLayout } from '../bundles/repo.ts';
 import { bytesOf, findFile, ignored, listFiles, named, names, type FolderHandle } from '../store/folder/handles.ts';
 
 /** The environment a workspace's lock says it was made in. */
@@ -45,18 +46,25 @@ const DESCRIPTION_LIMIT = 256 * 1024;
 
 /**
  * The DESCRIPTIONs of a workspace's R libraries among its files' `paths`, sorted: `r/DESCRIPTION`,
- * where `r/` is one library, or else each `r/<name>/DESCRIPTION`, up to the most the app reads.
+ * where `r/` is one library, or else each `r/<name>/DESCRIPTION`, and format 4's, each
+ * `logicbricks/r/<name>/DESCRIPTION`, up to the most the app reads. A reader of format 4 keeps the
+ * one of the library its settings.json names.
  */
 export function rDescriptionPaths(paths: Iterable<string>): string[] {
   const all = [...paths];
+  const format4 = all.filter((path) => {
+    const [top, folder, name, file, ...rest] = path.split('/');
+    return top === LOGICBRICKS_FOLDER && folder === R_FOLDER && name !== undefined && !ignored(name) && file === DESCRIPTION && rest.length === 0;
+  });
   if (all.includes(`${R_FOLDER}/${DESCRIPTION}`)) {
-    return [`${R_FOLDER}/${DESCRIPTION}`];
+    return [`${R_FOLDER}/${DESCRIPTION}`, ...format4].slice(0, R_LIBRARIES_LIMIT);
   }
   return all
     .filter((path) => {
       const [folder, name, file, ...rest] = path.split('/');
       return folder === R_FOLDER && name !== undefined && !ignored(name) && file === DESCRIPTION && rest.length === 0;
     })
+    .concat(format4)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .slice(0, R_LIBRARIES_LIMIT);
 }
@@ -107,30 +115,42 @@ interface WorkspaceFolder {
   empty: boolean;
   /** Its pyproject.toml's text, where it has one. */
   pyproject?: string;
+  /** Its layout, where it's in format 4 (isFormat4): its library, as its settings.json names it, and what it declares. */
+  layout?: RepoLayout;
   /** Its lock's bytes, where it has one. */
   lock?: Uint8Array;
   /** What its R libraries require, in path order: none where it has none. */
   rLibraries: RLibraryNeeds[];
 }
 
-/** What `folder` has of a workspace's files. */
+/** What `folder` has of a workspace's files, in either format. Throws INVALID_ARGUMENT for format 4's files that the format refuses. */
 export async function readWorkspaceFolder(folder: FolderHandle): Promise<WorkspaceFolder> {
   const found = await names(folder);
-  const [pyprojectFile, lockFile, dagboards] = await Promise.all([
-    found.includes(PYPROJECT) ? findFile(folder, PYPROJECT) : undefined, findFile(folder, LOCK), listFiles(folder, DAGBOARDS_FOLDER),
+  const [markerFiles, lockFile, dagboards] = await Promise.all([
+    Promise.all(MARKER_FILES.map((path) => (found.includes(path) ? findFile(folder, path) : undefined))), findFile(folder, LOCK), listFiles(folder, DAGBOARDS_FOLDER),
   ]);
-  const pyproject = pyprojectFile === undefined ? undefined : decode(PYPROJECT, await bytesOf(pyprojectFile.handle));
+  const markers = new Map<string, Uint8Array>();
+  for (const [i, file] of markerFiles.entries()) {
+    if (file !== undefined) {
+      markers.set(MARKER_FILES[i]!, await bytesOf(file.handle));
+    }
+  }
   const lock = lockFile === undefined ? undefined : await bytesOf(lockFile.handle);
-  const workspace = isWorkspace([...(lock === undefined ? [] : [LOCK]), ...dagboards.map(({ path }) => path)], pyproject);
-  const rLibraries = workspace && found.includes(R_FOLDER)
-    ? await readRLibraries(await rDescriptionsIn(folder), async (path, limit) => {
-      const file = await findFile(folder, path);
-      return file === undefined || (await file.handle.getFile()).size > limit ? undefined : bytesOf(file.handle);
-    })
-    : [];
+  const pyproject = markers.has(PYPROJECT) ? decode(PYPROJECT, markers.get(PYPROJECT)!) : undefined;
+  // What tells format 4: its files at the top, anything in logicbricks/, or its lock
+  const paths = [...markers.keys(), ...(found.includes(LOGICBRICKS_FOLDER) ? [`${LOGICBRICKS_FOLDER}/`] : []), ...(lock === undefined ? [] : [LOCK])];
+  const layout = isFormat4(paths, lockText(lock)) ? repoLayout(paths, layoutTexts((path) => (path === LOCK ? lock : markers.get(path)))) : undefined;
+  const workspace = layout !== undefined || isWorkspace([...(lock === undefined ? [] : [LOCK]), ...dagboards.map(({ path }) => path)], pyproject);
+  const readDescription = async (path: string, limit: number) => {
+    const file = await findFile(folder, path);
+    return file === undefined || (await file.handle.getFile()).size > limit ? undefined : bytesOf(file.handle);
+  };
+  const rLibraries = layout !== undefined
+    ? await readRLibraries(layout.names.r === undefined ? [] : [`${LOGICBRICKS_FOLDER}/${R_FOLDER}/${layout.names.r}/${DESCRIPTION}`], readDescription)
+    : workspace && found.includes(R_FOLDER) ? await readRLibraries(await rDescriptionsIn(folder), readDescription) : [];
   return {
     workspace, empty: found.length === 0 && lock === undefined,
-    ...(pyproject !== undefined && { pyproject }), ...(lock !== undefined && { lock }), rLibraries,
+    ...(pyproject !== undefined && { pyproject }), ...(layout !== undefined && { layout }), ...(lock !== undefined && { lock }), rLibraries,
   };
 }
 
@@ -166,7 +186,7 @@ async function rDescriptionsIn(folder: FolderHandle): Promise<string[]> {
 export function notAWorkspace(what: 'repo' | 'folder', name: string, { empty = false, why }: { empty?: boolean; why?: string } = {}): RpcError {
   const said = empty
     ? `${name} is empty`
-    : (why ?? `${name} has none of a workspace's files: ${LOCK}, a ${PYPROJECT} with a [tool.bricks] table, or a dagboard in ${DAGBOARDS_FOLDER}/`);
+    : (why ?? `${name} has none of a workspace's files: ${LOCK}, a ${PYPROJECT} with a [tool.bricks] table, a settings.json, or a dagboard in ${DAGBOARDS_FOLDER}/`);
   return new RpcError(Code.FAILED_PRECONDITION, `This ${what} isn't a dagboard workspace: ${said}`, [notAWorkspaceInfo(name)]);
 }
 

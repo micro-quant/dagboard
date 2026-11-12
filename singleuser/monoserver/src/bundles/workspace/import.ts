@@ -23,7 +23,7 @@ import { widgetKey, widgetObject } from '../../widgets/installed.ts';
 import { compare, unzip } from '../files.ts';
 import { APPEARANCE, bricksOf, EDITION, FORMAT_VERSION, peekBundleFiles, settingsOf, USER_SETTINGS, type BundleHeader } from '../format.ts';
 import {
-  brickPath, decode, dgbPath, fromTopFolder, isRepo, peekRepo, PINNED_PACK, PYPROJECT, readPyproject, repoBrickIds, REPO_FORMAT, WORKSPACE_LIBRARY,
+  brickPath, decode, dgbPath, fromTopFolder, isRepo, layoutOf, modulePath, peekRepo, PINNED_PACK, READ_FORMAT, repoBrickIds, WORKSPACE_LIBRARY,
   workspaceBrickName,
 } from '../repo.ts';
 import { builtWithWrite, libraryVersion } from '../library-note.ts';
@@ -47,7 +47,7 @@ export class WorkspaceImport {
     const unreadable = {
       ...header, readable: false, backup: false, runtimes: [], dagboards: [], functions: [], data: [], settings: [], missingRuntimes: [], missingBricks: [],
     };
-    if (header.formatVersion > (isRepo(files) ? REPO_FORMAT : FORMAT_VERSION)) {
+    if (header.formatVersion > (isRepo(files) ? READ_FORMAT : FORMAT_VERSION)) {
       return unreadable;
     }
     let bundle: ReadBundle;
@@ -262,7 +262,9 @@ export class WorkspaceImport {
   private untrustedBundle(bundle: ReadBundle, pinned: ReadonlyMap<string, { files: Map<string, Uint8Array> }>): UntrustedBundle {
     const library = bundle.library ?? WORKSPACE_LIBRARY;
     const ids = repoBrickIds(library, this.ctx.appLibraries());
-    const files: UntrustedFile[] = bundle.functions.map(({ id, info }) => ({ path: brickPath(library, workspaceBrickName(id)), kind: 'brick', id, text: info.code }));
+    // A repo's bricks at their paths in its package's folder, in either format
+    const brickFile = (name: string) => (bundle.folder === undefined ? brickPath(library, name) : `${bundle.folder}${modulePath(name)}.py`);
+    const files: UntrustedFile[] = bundle.functions.map(({ id, info }) => ({ path: brickFile(workspaceBrickName(id)), kind: 'brick', id, text: info.code }));
     for (const dagboard of bundle.dagboards) {
       const path = dgbPath(dagboard.id);
       const own = bundle.library === undefined ? undefined : bundle.files.get(path);
@@ -270,9 +272,9 @@ export class WorkspaceImport {
     }
     for (const { repo, commit } of carried(bundle)) {
       const commitFiles = pinned.get(commit)!.files;
-      const { name } = readPyproject(decode(PYPROJECT, commitFiles.get(PYPROJECT)!));
+      const { folder } = layoutOf(commitFiles);
       for (const [path, bytes] of commitFiles) {
-        if (path.startsWith(`${name}/`) && path.endsWith('.py')) {
+        if (path.startsWith(folder) && path.endsWith('.py')) {
           files.push({ path: `${repo}@${commit}/${path}`, kind: 'brick', id: `${repo}@${commit}`, text: decode(path, bytes) });
         }
       }

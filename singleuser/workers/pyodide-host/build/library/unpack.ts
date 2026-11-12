@@ -2,6 +2,7 @@
 
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { detectFormat } from '@microquant/contracts/repo-layout';
 import { cachedArchive, FETCH_COMMAND, LANGUAGES, type PinnedArchive, type ReleaseSource, sha256Of } from './sources.ts';
 import { readZip, type ZipFile } from './zip.ts';
 
@@ -16,21 +17,25 @@ export interface UnpackedArchive {
 export const SAMPLES_INDEX = 'dagboards/index.json';
 
 /**
- * Where `archive`'s files go in the release's root, from the paths it holds: a library at its
- * top, as brickutils' repo has it, to the language's folder, py/<name> or r/<name>; a repo with
- * its libraries in py/ and r/, as the samples' repo has them, to a folder of its own, <name>, so
- * <name>/py, <name>/r, and its samples, <name>/dagboards and <name>/answers.
+ * Where `archive`'s files go in the release's root, from the paths it holds: a workspace in
+ * format 4, with its settings.json and its libraries in logicbricks/, to a folder of its own,
+ * <name>, which releasedLibraries() reads as one; a library at its top, as brickutils' repo has it,
+ * to the language's folder, py/<name> or r/<name>; a repo with its libraries in py/ and r/, as the
+ * samples' repo has them, to a folder of its own, <name>, so <name>/py, <name>/r, and its samples,
+ * <name>/dagboards and <name>/answers.
  */
 function archiveFolder(archive: PinnedArchive, paths: ReadonlySet<string>): string {
-  if (paths.has(LANGUAGES.py)) return join('py', archive.name);
-  if (paths.has(LANGUAGES.r)) return join('r', archive.name);
-  if (Object.entries(LANGUAGES).some(([language, marker]) => paths.has(`${language}/${marker}`))) {
+  const detected = detectFormat(paths);
+  const format4 = detected.format === 4 && detected.by === 'format 4 files';
+  if (!format4 && paths.has(LANGUAGES.py)) return join('py', archive.name);
+  if (!format4 && paths.has(LANGUAGES.r)) return join('r', archive.name);
+  if (format4 || Object.entries(LANGUAGES).some(([language, marker]) => paths.has(`${language}/${marker}`))) {
     if (archive.name in LANGUAGES) {
       throw new Error(`The default source ${archive.name} has a language's folder's name, which its folder can't take`);
     }
     return archive.name;
   }
-  throw new Error(`${archive.repo}'s release ${archive.ref}, the default source ${archive.name}, holds no library at its top, or in py/ or r/`);
+  throw new Error(`${archive.repo}'s release ${archive.ref}, the default source ${archive.name}, holds no library at its top, in py/ or r/, or in logicbricks/`);
 }
 
 // Each archive's folder and whether it holds the samples, by its SHA-256, once read in this process

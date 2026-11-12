@@ -106,7 +106,7 @@ export abstract class ChoosingDriver extends SyncingDriver {
   // Keeps the workspace in `folder` too, as `choice` names it, once the checks of `use` pass
   protected choose(folder: FolderHandle, named: ChosenFolder, history = false): Promise<SyncReport> {
     return this.exclusive(async () => {
-      await checkChosen(folder);
+      await checkChosen(folder, { readOnly: this.readOnly });
       const account = this.accountOf(named);
       const choice = { ...newChoice(named, this.now(), history && (await canKeepHistory(folder))), ...(account !== undefined && { account }) };
       this.blobs.clear();

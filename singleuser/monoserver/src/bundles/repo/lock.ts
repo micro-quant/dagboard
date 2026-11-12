@@ -12,10 +12,10 @@ import { isObject } from '../../json.ts';
 import { canonicalJson, compare, invalid, parseJson } from '../files.ts';
 import { EDITION, runtimeKey, type BundleHeader } from '../format.ts';
 import { layoutError, readMessage, runtimeRef, withRuntimeIds } from './encoding.ts';
+import { format4Unwritten, isFormat4, lockText, newerFormat, READ_FORMAT, REPO_FORMAT } from './layout.ts';
 import { LOCK } from './paths.ts';
 
-/** The format version of the repo layout that this edition writes, and the newest it reads. */
-export const REPO_FORMAT = 3;
+export { READ_FORMAT, REPO_FORMAT };
 
 /** The oldest format version of the repo layout, which the app reads forever. */
 const FIRST_REPO_FORMAT = 2;
@@ -114,16 +114,21 @@ function sortedWidgetPins(widgets: readonly LockedWidget[]): LockedWidget[] {
 /**
  * A lock's format, edition, whether it's a backup's, libraries, runtimes, widget packages' pins,
  * pinned commits and environment release.
- * Throws FAILED_PRECONDITION for a newer format than this one, and INVALID_ARGUMENT for a file that
+ * Throws FAILED_PRECONDITION for a newer format than `newest`, and INVALID_ARGUMENT for a file that
  * isn't a lock.
+ * @param newest the newest format to read: READ_FORMAT, or REPO_FORMAT where the app would write
+ * the workspace back, as the folder it's kept in
  */
-export function readLock(bytes: Uint8Array): RepoLock & { format: number; edition: string; backup: boolean } {
+export function readLock(bytes: Uint8Array, newest: number = READ_FORMAT): RepoLock & { format: number; edition: string; backup: boolean } {
   const json = parseJson(LOCK, bytes);
   if (!isObject(json) || typeof json.format !== 'number' || !Number.isSafeInteger(json.format) || json.format < FIRST_REPO_FORMAT) {
     throw invalid(`${LOCK}: format must be a whole number from ${FIRST_REPO_FORMAT}`);
   }
-  if (json.format > REPO_FORMAT) {
-    throw new RpcError(Code.FAILED_PRECONDITION, `the workspace has format version ${json.format}, and this app reads up to ${REPO_FORMAT}`);
+  if (json.format > READ_FORMAT) {
+    throw newerFormat(json.format);
+  }
+  if (json.format > newest) {
+    throw new RpcError(Code.FAILED_PRECONDITION, format4Unwritten('the workspace'));
   }
   const libraries = readLockedLibraries(lockList(json, 'libraries'));
   const runtimes = readLockedRuntimes(lockList(json, 'runtimes'));
@@ -190,11 +195,14 @@ function readLockedWidgets(entries: JsonValue[]): LockedWidget[] {
   });
 }
 
-/** A lock's header: the format and edition, and whether it's a backup's, without the lock, as a peek gives them. Throws as readLock does. */
+/**
+ * A lock's header: the format and edition, and whether it's a backup's, without the lock, as a peek
+ * gives them, and a repo without a lock has its layout's format. Throws as readLock does.
+ */
 export function peekRepo(files: Map<string, Uint8Array>): BundleHeader & { backup: boolean } {
   const lock = files.get(LOCK);
   if (lock === undefined) {
-    return { formatVersion: REPO_FORMAT, edition: '', build: '', backup: false };
+    return { formatVersion: isFormat4(files.keys(), lockText(lock)) ? READ_FORMAT : REPO_FORMAT, edition: '', build: '', backup: false };
   }
   const json = parseJson(LOCK, lock);
   const format = isObject(json) ? json.format : undefined;

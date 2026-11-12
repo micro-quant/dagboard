@@ -22,8 +22,9 @@
 // library it names in pyproject.ts; the managed Python environment's releases in environment.ts;
 // format 4's names and the reader its JSON files share in format.ts; settings.json in settings.ts;
 // pyenv.json, and the same declaration from a `pyproject.toml`, in pyenv.ts; renv.json, and the
-// same from a DESCRIPTION, in renv.ts; the detection of a listing's format and a workspace's layout
-// in layout.ts; and the little TOML that pyproject.ts reads in toml.ts, which nothing outside the
+// same from a DESCRIPTION, in renv.ts; the detection of a listing's format, a workspace's layout,
+// and readLayout, which reads its library, settings and declarations in either format, in
+// layout.ts; and the little TOML that pyproject.ts reads in toml.ts, which nothing outside the
 // folder uses.
 
 export {
@@ -48,6 +49,6 @@ export {
 } from './repo-layout/pyenv.ts';
 export { R_BASE_PACKAGES, readRenv, renvOfRequirements, renvSchema, type DescriptionRequirement, type REnvironment } from './repo-layout/renv.ts';
 export {
-  detectFormat, DETECTION_FILES, FORMAT3_R_FOLDER, FORMAT3_SETTINGS_FILES, workspaceLayout, type DetectedFormat, type FormatEvidence, type LayoutFile,
-  type RLibraryLayout, type WorkspaceLayout,
+  detectFormat, DETECTION_FILES, FORMAT3_R_FOLDER, FORMAT3_SETTINGS_FILES, LAYOUT_FILES, readLayout, workspaceLayout, type DetectedFormat, type FormatEvidence,
+  type LayoutFile, type LayoutTexts, type ReadLayout, type RLibraryLayout, type WorkspaceLayout,
 } from './repo-layout/layout.ts';

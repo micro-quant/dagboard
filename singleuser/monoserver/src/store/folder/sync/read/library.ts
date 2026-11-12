@@ -2,6 +2,7 @@
 // settings and pyproject.toml, which side renamed it last, and the package's files moved to the
 // folder of a new name. SyncLibrary is the first class SyncReader builds on.
 
+import { libraryNames, readSettings, SETTINGS_FILE } from '@microquant/contracts/repo-layout';
 import { UserSettingsSchema } from '@microquant/contracts/shared/settings';
 import { invalid } from '../../../../bundles/files.ts';
 import { USER_SETTINGS } from '../../../../bundles/format.ts';
@@ -27,6 +28,14 @@ export abstract class SyncLibrary extends SyncState {
     const own = user && stored(UserSettingsSchema, USER_SETTINGS, user.object);
     this.localLibrary = libraryOf(own, this.appLibraries);
     this.committed = committedResults(own);
+    if (this.format4) {
+      // A folder in format 4, which the sync reads alone, names the library in its settings.json,
+      // which wins, as it's the folder's own name for it
+      this.library = (await this.format4Library()) ?? this.localLibrary;
+      this.ids = repoBrickIds(this.library, this.appLibraries);
+      this.readIds = this.ids;
+      return;
+    }
     const file = await findFile(folder, PYPROJECT);
     const blob = file && (await this.stat(file));
     if (file !== undefined && blob !== undefined) {
@@ -68,6 +77,30 @@ export abstract class SyncLibrary extends SyncState {
       } else {
         await this.moveLibrary(named, this.library);
       }
+    }
+  }
+
+  // The library a folder in format 4 names in its settings.json, or the default where it has none,
+  // or undefined, skipping the file, where it can't be read or names one the workspace can't have
+  private async format4Library(): Promise<string | undefined> {
+    const file = await findFile(this.o.folder, SETTINGS_FILE);
+    if (file === undefined) {
+      return libraryNames().python;
+    }
+    const blob = await this.stat(file);
+    if (blob === undefined) {
+      return undefined;
+    }
+    try {
+      const { python } = libraryNames(readSettings(new Uint8Array(await blob.arrayBuffer())));
+      if (!isLibraryName(python, this.appLibraries)) {
+        throw invalid(`${SETTINGS_FILE} names the library ${JSON.stringify(python)}, which is one of the app's libraries`);
+      }
+      return python;
+    } catch (err) {
+      fatal(err);
+      this.skip(SETTINGS_FILE);
+      return undefined;
     }
   }
 

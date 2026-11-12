@@ -6,7 +6,7 @@
 import { lockedBrickIds } from '@microquant/contracts/dgb';
 import { MANIFEST_FILE, readPackageFile, REPO_WIDGETS, widgetFolder } from '@microquant/contracts/widget-packages';
 import { invalid } from '../../../../bundles/files.ts';
-import { LOCK, readLock, repoWidgetName } from '../../../../bundles/repo.ts';
+import { LOCK, READ_FORMAT, readLock, REPO_FORMAT, repoWidgetName } from '../../../../bundles/repo.ts';
 import { REPO_SOURCES } from '../../../../bundles/sources.ts';
 import { isOwnManifest } from '../../../../widgets/created.ts';
 import { findFile, listFiles, present, type FileState, type FolderFile } from '../../handles.ts';
@@ -27,7 +27,8 @@ export abstract class SyncFolderReader extends SyncFileReader {
     if (blob !== undefined) {
       this.lock = new Uint8Array(await blob.arrayBuffer());
       try {
-        const lock = readLock(this.lock);
+        // A read-only sync reads a lock of format 4, which a sync that writes the folder refuses
+        const lock = readLock(this.lock, this.o.readOnly === true ? READ_FORMAT : REPO_FORMAT);
         this.locked = new Map((lock.widgets ?? []).map((pin) => [pin.name, pin]));
         this.folderPins = lock.commits ?? [];
         this.folderEnvironment = lock.environment;
@@ -44,7 +45,7 @@ export abstract class SyncFolderReader extends SyncFileReader {
     // dagboards/ first, so that the results kept with a dagboard come before its snapshot elsewhere
     const [widgets, packages, ...lists] = await Promise.all([
       listFiles(folder, REPO_WIDGETS.slice(0, -1), true), listFiles(folder, PACKAGES.slice(0, -1), true),
-      listFiles(folder, 'dagboards'), listFiles(folder, SNAPSHOTS.slice(0, -1)), listFiles(folder, '.dagboard/settings'), listFiles(folder, this.library, true),
+      listFiles(folder, 'dagboards'), listFiles(folder, SNAPSHOTS.slice(0, -1)), listFiles(folder, '.dagboard/settings'), listFiles(folder, this.packageFolder, true),
       this.movingFiles(), listFiles(folder, 'data', true), findFile(folder, REPO_SOURCES).then((file) => (file === undefined ? [] : [file])),
     ]);
     await present(folder);

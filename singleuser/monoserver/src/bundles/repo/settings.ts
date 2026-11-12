@@ -3,12 +3,14 @@
 // user's settings say about the repo: the dagboards whose results are kept with them, and the repo
 // the workspace is pushed to.
 
-import { clone, toJson, type JsonValue } from '@bufbuild/protobuf';
+import { clone, create, toJson, type JsonObject, type JsonValue } from '@bufbuild/protobuf';
 import { hostedRepo, type HostedRepo } from '@microquant/contracts/bundles';
 import { refOfText, refText } from '@microquant/contracts/names';
+import { SETTINGS_FILE, type WorkspaceSettings } from '@microquant/contracts/repo-layout';
 import { AppearanceSchema, UserSettingsSchema, type Appearance, type UserSettings } from '@microquant/contracts/shared/settings';
 import { isObject } from '../../json.ts';
 import { canonicalJson, parseJson } from '../files.ts';
+import type { BundleSettings } from '../format.ts';
 import { checkId, readMessage } from './encoding.ts';
 import { LIBRARY_STYLE } from './library.ts';
 import { REPO_APPEARANCE, REPO_USER_SETTINGS } from './paths.ts';
@@ -33,9 +35,36 @@ export function readSettingFile(path: string, bytes: Uint8Array): { kind: 'user'
   return { kind: 'appearance', id, appearance: readMessage(AppearanceSchema, (json as Record<string, JsonValue>).appearance, `${path}: appearance`) };
 }
 
+/** The id the user's settings and the appearance are kept under, as the app saves them, and as format 3's settings files name them. */
+export const SETTINGS_ID = 'studio.settings';
+
+/**
+ * The settings a format-4 workspace's settings.json holds, as the app keeps them, as format 3's
+ * settings files would hold them: its favourites, the dagboards whose results are kept with them
+ * and the repo it's pushed to in the user's settings, and its appearance. Its name, description
+ * and version are the repo's, not the app's settings. Throws INVALID_ARGUMENT for an appearance
+ * that isn't one.
+ */
+export function settingsOfFormat4({ favourites, keepResults, remote, appearance }: WorkspaceSettings): BundleSettings {
+  const styles: JsonObject = {
+    ...(keepResults !== undefined && keepResults.length > 0 && { [COMMITTED_STYLE]: [...keepResults] }),
+    ...(remote !== undefined && { [REMOTE_STYLE]: remote }),
+  };
+  const user = favourites === undefined && Object.keys(styles).length === 0 ? undefined : withFavouriteKeys(create(UserSettingsSchema, {
+    favourites: [...(favourites ?? [])], ...(Object.keys(styles).length > 0 && { siteAppearance: create(AppearanceSchema, { styles }) }),
+  }));
+  return {
+    ...(user !== undefined && { user: { id: SETTINGS_ID, userSettings: user } }),
+    ...(appearance !== undefined && { appearance: { id: SETTINGS_ID, appearance: readMessage(AppearanceSchema, appearance as JsonObject, `${SETTINGS_FILE}: appearance`) } }),
+  };
+}
+
+/** The settings' style that keeps the dagboards whose results are kept with them, by id. */
+const COMMITTED_STYLE = 'committedResults';
+
 /** The dagboards whose results the user's settings keep with them, by id. */
 export function committedResults(userSettings: UserSettings | undefined): Set<string> {
-  const ids = userSettings?.siteAppearance?.styles?.committedResults;
+  const ids = userSettings?.siteAppearance?.styles?.[COMMITTED_STYLE];
   return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []);
 }
 

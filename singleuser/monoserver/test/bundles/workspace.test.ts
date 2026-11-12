@@ -590,7 +590,7 @@ describe('preview', () => {
       const err = await rejection(workspace().bundles.preview(bytes));
       expect({ code: err.code, message: err.message }).toEqual({
         code: Code.INVALID_ARGUMENT,
-        message: 'the zip has no pyproject.toml at its top, as a backup that Export workspace writes has, nor the manifest.json of an older bundle',
+        message: "the zip has no pyproject.toml at its top, as a backup that Export workspace writes has, nor a workspace's settings.json, nor the manifest.json of an older bundle",
       });
     }
   });
@@ -619,8 +619,8 @@ describe('preview', () => {
     const unread = { backup: false, runtimes: [], dagboards: [], functions: [], data: [], settings: [], missingRuntimes: [], missingBricks: [] };
     const newer = zip(new Map([['manifest.json', text({ formatVersion: 2, edition: 'single-user', build: 'next' })]]));
     expect(await workspace().bundles.preview(newer)).toEqual({ formatVersion: 2, readable: false, edition: 'single-user', build: 'next', ...unread });
-    const newerRepo = edited(await (await sample()).bundles.export(), (files) => files.set('.dagboard/lock.json', text({ format: 4, edition: 'single-user' })));
-    expect(await workspace().bundles.preview(newerRepo)).toEqual({ formatVersion: 4, readable: false, edition: 'single-user', build: '', ...unread });
+    const newerRepo = edited(await (await sample()).bundles.export(), (files) => files.set('.dagboard/lock.json', text({ format: 5, edition: 'single-user' })));
+    expect(await workspace().bundles.preview(newerRepo)).toEqual({ formatVersion: 5, readable: false, edition: 'single-user', build: '', ...unread });
     // A dagboard's file in a newer format than dgb/1, in a repo of this one
     const newerDgb = edited(await (await sample()).bundles.export(), (files) => {
       const dgb = json(files.get('dagboards/D1.dgb')!) as JsonObject;
@@ -809,7 +809,7 @@ describe('import', () => {
     const withManifest = (fields: object) => edited(one, (files) => files.set('manifest.json', text({ ...manifest, ...fields })));
     const dgb = json(filesOf(good).get('dagboards/D1.dgb')) as JsonObject;
     const cases: [string, Uint8Array, number, BundleConflicts?][] = [
-      ['a newer format version', change((files) => files.set('.dagboard/lock.json', text({ format: 4, edition: 'single-user' }))), Code.FAILED_PRECONDITION],
+      ['a newer format version', change((files) => files.set('.dagboard/lock.json', text({ format: 5, edition: 'single-user' }))), Code.FAILED_PRECONDITION],
       ['a dagboard in a newer format', change((files) => files.set('dagboards/D1.dgb', text({ ...dgb, format: 'dgb/2' }))), Code.FAILED_PRECONDITION],
       ['bytes that aren\'t a zip', encode('PK not really'), Code.INVALID_ARGUMENT],
       ['a pyproject.toml without the library\'s name', change((files) => files.set('pyproject.toml', encode('[project]\nname = "x"\n'))), Code.INVALID_ARGUMENT],

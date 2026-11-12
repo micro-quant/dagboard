@@ -89,6 +89,12 @@ export interface SyncOptions {
   /** Whether the user agreed to upgrade a folder in format 1's layout. */
   upgrade: boolean;
   /**
+   * Whether the folder is opened read-only, as a read-only source's is, so the sync only brings its
+   * changes in: a folder in workspace format 4 is read then, and refused otherwise, since the sync
+   * writes format 3. Default: false.
+   */
+  readOnly?: boolean;
+  /**
    * Whether a sync that would delete the working copy's content, or replace more than
    * SYNC_REPLACE_LIMIT of its files, stops before it, with what it would do as the report's review,
    * unless `confirmed` covers it. Default: false, as for a source, whose folder is its own.

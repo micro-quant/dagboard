@@ -7,7 +7,7 @@
 
 import type { HostedRepo } from '@microquant/contracts/bundles';
 import type { BrickIds } from '@microquant/contracts/dgb';
-import type { PinnedCommit } from '@microquant/contracts/repo-layout';
+import { PYTHON_BRICKS_FOLDER, type PinnedCommit } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { FunctionMetadata } from '@microquant/contracts/shared/faasd';
 import { widgetFilesSha256, widgetFolderFiles } from '@microquant/contracts/widget-packages';
@@ -49,6 +49,10 @@ export abstract class SyncState {
   protected library = '';
   protected localLibrary = '';
   protected pyproject?: { file: FolderFile; blob: FileState; text?: string; library?: string };
+  // Whether the folder is in workspace format 4, which a read-only sync reads: its settings.json
+  // names the library, whose package's files are in `logicbricks/python/<library>/`, synced by
+  // their paths in format 3's `<library>/`, and the sync writes nothing derived
+  protected format4 = false;
   // How the dagboards' files name the bricks, and how they're read: by the old names too, and by
   // the libraries of the folder's lock. The sync compares a dagboard by what its bricks are, so
   // `ids` names each git library's brick by its commit, and `writeIds` writes it by its library
@@ -126,8 +130,17 @@ export abstract class SyncState {
     }
   }
 
-  // Where the folder keeps a path's file: a snapshot in `dagboards/` when its dagboard's results are kept with it
+  // The folder of the library's package in the folder: `<library>`, or format 4's
+  protected get packageFolder(): string {
+    return this.format4 ? `${PYTHON_BRICKS_FOLDER}/${this.library}` : this.library;
+  }
+
+  // Where the folder keeps a path's file: a snapshot in `dagboards/` when its dagboard's results
+  // are kept with it, and a brick in format 4's package folder in a folder of that format
   protected placeOf(path: string): string {
+    if (this.format4 && path.startsWith(`${this.library}/`)) {
+      return `${PYTHON_BRICKS_FOLDER}/${path}`;
+    }
     const title = path.startsWith(SNAPSHOTS) ? titleOf(path) : undefined;
     return title !== undefined && this.committed.has(title) ? resultsPath(title) : path;
   }

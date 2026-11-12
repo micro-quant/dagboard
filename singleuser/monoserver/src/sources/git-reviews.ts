@@ -8,7 +8,7 @@ import { Code, RpcError } from '@microquant/contracts/rpc';
 import { FunctionMetadataSchema, type FunctionMetadataJson } from '@microquant/contracts/shared/faasd';
 import type { GitBrickVersion, SourceFileChange } from '@microquant/contracts/sources';
 import { unzip } from '../bundles/files.ts';
-import { decode, metadataPath, modulePath, PYPROJECT, readMetadataFile, readPyproject } from '../bundles/repo.ts';
+import { layoutOf, metadataPath, modulePath, readMetadataFile } from '../bundles/repo.ts';
 import { toGatewayJson } from '../protojson.ts';
 import { appLibraries, changes, outOfSync, type BundledSourceOptions } from './bundled.ts';
 import type { SourceReview } from './driver.ts';
@@ -60,9 +60,18 @@ export async function brickVersion(path: string, before: Map<string, Uint8Array>
   return { path, present: now.present, ...(was.metadata !== undefined && { before: was.metadata }), ...(now.metadata !== undefined && { after: now.metadata }) };
 }
 
+// The folder of a commit's library's package, in either format, or undefined for files with no library
+function packageFolder(files: Map<string, Uint8Array>): string | undefined {
+  try {
+    return layoutOf(files).folder;
+  } catch {
+    return undefined;
+  }
+}
+
 async function keptMetadata(path: string, files: Map<string, Uint8Array>): Promise<{ present: boolean; metadata?: FunctionMetadataJson }> {
-  const pyproject = files.get(PYPROJECT);
-  const code = pyproject === undefined ? undefined : files.get(`${readPyproject(decode(PYPROJECT, pyproject)).name}/${modulePath(path)}.py`);
+  const folder = packageFolder(files);
+  const code = folder === undefined ? undefined : files.get(`${folder}${modulePath(path)}.py`);
   if (code === undefined) {
     return { present: false };
   }

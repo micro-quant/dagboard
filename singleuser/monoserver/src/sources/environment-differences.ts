@@ -6,7 +6,7 @@
 // where the app's is newer and has what the source needs, and says what keeps the source's bricks
 // from running here at all, which add() refuses unless the user accepts it.
 
-import { compareEnvironmentReleases, PYPROJECT } from '@microquant/contracts/repo-layout';
+import { compareEnvironmentReleases, PYENV_FILE, PYPROJECT } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { RuntimeDescriptor } from '@microquant/contracts/shared/runtime';
 import type { EnvironmentDifference } from '@microquant/contracts/sources';
@@ -154,7 +154,7 @@ export function refuseBlocked(located: LocatedSource, { off, rOff, app }: Compar
   if (off.length > 0) {
     throw new RpcError(
       Code.INVALID_ARGUMENT,
-      `${located.title}'s ${PYPROJECT} declares ${off.join(', ')} in [tool.bricks] packages, which ${off.length === 1 ? "isn't" : "aren't"} in dagboard.ai's Python environment`,
+      `${located.title}'s ${declaredIn(located)} ${off.join(', ')} in ${packagesKey(located)}, which ${off.length === 1 ? "isn't" : "aren't"} in dagboard.ai's Python environment`,
     );
   }
   for (const { library, declared, environment } of rOff) {
@@ -164,10 +164,15 @@ export function refuseBlocked(located: LocatedSource, { off, rOff, app }: Compar
   if (requires !== undefined && app !== undefined && compareEnvironmentReleases(requires, app) > 0) {
     throw new RpcError(
       Code.FAILED_PRECONDITION,
-      `${located.title}'s ${PYPROJECT} requires Python environment ${requires}, and this app has ${app}: reload when the app offers a newer release`,
+      `${located.title}'s ${located.format === 4 ? PYENV_FILE : PYPROJECT} requires Python environment ${requires}, and this app has ${app}: reload when the app offers a newer release`,
     );
   }
 }
+
+// The file a source declares its library's packages in, and where in it, as a refusal names them:
+// format 3's pyproject.toml, or format 4's pyenv.json
+const declaredIn = ({ format }: Pick<LocatedSource, 'format'>): string => `${format === 4 ? PYENV_FILE : PYPROJECT} declares`;
+const packagesKey = ({ format }: Pick<LocatedSource, 'format'>): string => (format === 4 ? 'packages' : '[tool.bricks] packages');
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 

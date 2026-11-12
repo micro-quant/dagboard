@@ -211,6 +211,8 @@ Every file is optional, so an empty folder is an empty workspace, and files the 
   A `manifest.json` at the root is an earlier bundle, and other files with none of a workspace's are no workspace.
 - **Either format.** `workspaceLayout(paths, format, libraries)` says where a workspace keeps its settings, its declarations and its libraries' files, each with its path in format 4, so a reader finds them alike in format 3's `pyproject.toml`, `.dagboard/settings/` and `<library>/`.
   `pyprojectEnvironment` reads format 3's `pyproject.toml` as `pyenv.json` would hold it, and `renvOfRequirements` makes `renv.json` from what an R package's `DESCRIPTION` requires.
+- **Reading either format.** `readLayout(paths, texts)` reads a workspace's library, its package's folder, its settings and its declarations from a listing and the texts of its `LAYOUT_FILES`, whichever format it's in, so the same workspace in either gives the same library, and its bricks the same module paths.
+  Format 4's names have their defaults where its files are missing; format 3 needs its `pyproject.toml`.
 
 ## The JSON Schema validator
 
