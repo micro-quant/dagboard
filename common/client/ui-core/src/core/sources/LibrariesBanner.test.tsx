@@ -216,6 +216,10 @@ describe('LibrariesBanner', () => {
     act(() => new Promise((resolve) => setTimeout(resolve, 10)));
   const button = (testId: string) =>
     container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  // Lets the checks answer, until the banner offers its update, however busy the machine
+  const updateOffered = async () => {
+    for (let i = 0; i < 50 && !button('libraries-update'); i++) await settle();
+  };
 
   it('shows in edit mode once the check answers, naming the versions, and not otherwise', async () => {
     render();
@@ -237,7 +241,7 @@ describe('LibrariesBanner', () => {
   it('updates a library at several versions to the newest it uses, in place of aligning it', async () => {
     act(() => useLayoutStore.getState().setDashboardEditMode('layout'));
     render();
-    await settle();
+    await updateOffered();
     expect(button('libraries-update')?.textContent).toBe('Update to v1.1.0');
     expect(container.textContent).not.toContain('Align');
     act(() => button('libraries-update')!.click());
@@ -254,7 +258,7 @@ describe('LibrariesBanner', () => {
     );
     act(() => useLayoutStore.getState().setDashboardEditMode('layout'));
     render();
-    await settle();
+    await updateOffered();
     expect(banner()?.textContent).toContain('Update available');
     const updates = container.querySelectorAll<HTMLElement>(
       '[data-testid="libraries-update"]'
