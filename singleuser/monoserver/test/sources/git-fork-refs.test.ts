@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { commitObject, treeBytes, type GitTreeEntry } from '../../src/sources/git-format.ts';
 import { FORK_FILE, forkCopy, forkObjects, isForkName } from '../../src/sources/git-fork-refs.ts';
 import { objectSha, type PackObject } from '../../src/sources/git-pack.ts';
+import { commitParts, copyChain, readCopies } from '../../src/store/repo/forks/copies.ts';
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
@@ -112,5 +113,44 @@ describe('a fork as a ref', () => {
   it("names a ref by a local branch's name that git takes", () => {
     expect(['rates-pricing', 'отчёт-анализ', 'v1.2_x'].filter(isForkName)).toEqual(['rates-pricing', 'отчёт-анализ', 'v1.2_x']);
     expect(['', '.hidden', 'a..b', 'a/b', 'a b', 'x.lock', 'a~1'].filter(isForkName)).toEqual([]);
+  });
+});
+
+describe("a fork's copies, as a host's API writes and reads them", () => {
+  it('lays out the copies oldest first, each with its tree as files by path', async () => {
+    const { objects, base, second } = await fork();
+    const copy = await forkCopy(objects, { repo: REPO, commit: second, base });
+    const chain = copyChain(copy.objects, copy.tip, 'the ref');
+    expect(chain.map(({ text }) => text.slice(text.indexOf('\n\n') + 2))).toEqual([`${REPO} at ${base.commit}\n`, 'Twice\n', 'Three times\n']);
+    expect(chain[0]!.parent).toBeUndefined();
+    expect(chain[2]!.sha).toBe(copy.tip);
+    expect([...chain[2]!.files.keys()]).toEqual([FORK_FILE, 'pyproject.toml', 'rates/convert.py']);
+    const missing = new Map(copy.objects);
+    missing.delete(chain[1]!.tree);
+    expect(() => copyChain(missing, copy.tip, 'the ref')).toThrow(expect.objectContaining({ code: Code.FAILED_PRECONDITION }));
+  });
+
+  it("reads back the user's commits from what a host gives of each copy, the first on a commit of the host's own", async () => {
+    const { objects, base, second } = await fork();
+    const copy = await forkCopy(objects, { repo: REPO, commit: second, base });
+    const chain = copyChain(copy.objects, copy.tip, 'the ref');
+    // As GitLab keeps them: each under the SHA-1 of its copy, the first on the workspace's commit
+    const given = chain.map(({ sha, parent, files }) => ({
+      sha, parent: parent ?? 'f'.repeat(40), fork: copy.objects.get(files.get(FORK_FILE)!.sha)!.bytes,
+      blobs: [...files].filter(([path]) => path !== FORK_FILE).map(([, { sha: blob }]) => copy.objects.get(blob)!.bytes),
+    }));
+    const read = await forkObjects(await readCopies(given), copy.tip, 'the branch');
+    expect([...read.keys()].sort()).toEqual([...objects.keys()].sort());
+  });
+
+  it("gives a copy's commit's people as GitHub's API takes them, with their offsets, and none for a commit with other headers", () => {
+    const tree = `tree ${'a'.repeat(40)}\nparent ${'b'.repeat(40)}\n`;
+    expect(commitParts(`${tree}author Ada <ada@example.com> 1700000000 +0230\ncommitter dagboard.ai <noreply@dagboard.ai> 1700000000 +0000\n\nTwice\n`)).toEqual({
+      author: { name: 'Ada', email: 'ada@example.com', date: '2023-11-15T00:43:20+02:30' },
+      committer: { name: 'dagboard.ai', email: 'noreply@dagboard.ai', date: '2023-11-14T22:13:20Z' },
+      message: 'Twice\n',
+    });
+    expect(commitParts(`${tree}author A <a@b> 1700000000 -0500\ncommitter A <a@b> 1700000000 -0500\n\nx`)?.author.date).toBe('2023-11-14T17:13:20-05:00');
+    expect(commitParts(`${tree}author A <a@b> 1 +0000\ncommitter A <a@b> 1 +0000\ngpgsig -----BEGIN-----\n\nx`)).toBeUndefined();
   });
 });

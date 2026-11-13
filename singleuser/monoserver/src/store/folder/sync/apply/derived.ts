@@ -181,6 +181,11 @@ export abstract class SyncDeriver extends SyncPlanner {
         left.push(commit);
       }
     }
+    // Neither lock pins a fork, so there's no ref to move or remove, and the git isn't asked: a
+    // host's API lists the refs with a request of its own
+    if (local.length === 0 && !this.folderPins.some(({ local: own }) => own === true)) {
+      return left;
+    }
     try {
       const refs = await forks.list();
       const updates: ForkRefUpdate[] = [];

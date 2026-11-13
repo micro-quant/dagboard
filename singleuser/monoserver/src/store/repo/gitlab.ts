@@ -12,12 +12,15 @@
 // and the commit says it doesn't follow the head the sync read, so the next sync reads the branch.
 // An empty repo takes its first commit as any other. A protected branch, as GitLab makes a project's
 // default branch, refuses a Developer's commit, which says so, since the role may push elsewhere.
+// The workspace's forks are branches beside it, under a prefix of their own (forks/gitlab.ts).
 
 import { Code } from '@microquant/contracts/rpc';
 import type { StorageRepo } from '@microquant/contracts/storage';
 import { base64Encode } from '@bufbuild/protobuf/wire';
 import { gitlabProtected, type Fetch } from '../../bundles/git-hosts.ts';
 import { DriveError } from '../drive/api.ts';
+import type { ForkRefs } from '../folder/sync.ts';
+import { GitLabForks } from './forks/gitlab.ts';
 import { HostCalls, moved, sha, textOf, type RepoApi, type RepoChanges, type RepoCommit, type RepoFile, type RepoHead, type RepoSession } from './api.ts';
 
 /** Where GitLab's API answers. */
@@ -126,6 +129,11 @@ export class GitLabRepos implements RepoApi {
       throw moved(repo);
     }
     return { commit: sha(made.id, repo), follows: (made.parent_ids ?? [])[0] === parent.commit };
+  }
+
+  /** The branches that keep the forks of the workspace kept on the repo's branch, beside it (forks/gitlab.ts). */
+  forks(repo: StorageRepo): ForkRefs {
+    return new GitLabForks(this.calls, this.base(repo.path), repo);
   }
 
   // A file on the branch now: its blob, and the commit that last changed it, or undefined where it isn't there

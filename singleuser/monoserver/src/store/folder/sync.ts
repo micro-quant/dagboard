@@ -33,10 +33,11 @@
 // repo has, are the one exception: the folder carries their git objects in `.dagboard/git/forks.pack`,
 // back to the repo's commit each starts on, with each commit's tree in the lock, written from the
 // workspace's git objects with the lock, so a commit no dagboard pins leaves it. Where the git that
-// keeps the folder keeps the forks as refs beside its branch, as a repo on a git server does, each
-// fork is its ref instead (sources/git-fork-refs.ts), moved before the branch's commit and removed
-// once no dagboard pins it, and the pack goes: the forks it carried come in first, as at a
-// first sync with the refs. A fork the refs can't keep, as where the server refuses them, stays in the pack. Each commit the
+// keeps the folder keeps the forks as refs beside its branch, as a repo on a git server, on GitHub
+// or on GitLab does, each fork is its ref instead (sources/git-fork-refs.ts), moved before the
+// branch's commit and removed once no dagboard pins it, and the pack goes: the forks it carried
+// come in first, as at a first sync with the refs. A fork the refs can't keep, as where the server
+// refuses them, or an empty repo can't hold one yet, stays in the pack. Each commit the
 // lock pins that the workspace doesn't keep comes in first, with a pin the user trusts, as their own
 // backup's import writes it: one the pack carries checked against its SHA-1s. The pack of every
 // commit an earlier release wrote, `.dagboard/git/pinned.pack`, is read once in the same way, and removed.
