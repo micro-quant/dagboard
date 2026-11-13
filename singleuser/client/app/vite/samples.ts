@@ -4,24 +4,24 @@
 // @microquant/samples packs them, with no Python, from the dagboards of the samples' default
 // source (default-sources.ts, defaultSamples), its index and dagboards, with the snapshots recorded
 // there; Vite's module runner loads it, since Node can't import the contracts' TypeScript. The
-// release build gives them content-hashed names. The plugin answers the import of the library's
-// index, which @microquant/samples' SAMPLES is, with the source's, so the pages' placeholders and
-// the prerendered home count the same samples.
+// release build gives them content-hashed names. The plugin answers the import of the copy of
+// the library's index, which @microquant/samples' SAMPLES is, with the source's, so the pages'
+// placeholders and the prerendered home count the same samples.
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
-import { SAMPLES_INDEX } from '@microquant/contracts/repo-layout';
-import { releasedSamples } from '@microquant/pyodide-host/library';
 import type { Sample } from '@microquant/samples';
 import { runnerImport, type Plugin, type ResolvedConfig } from 'vite';
 
 /** Where the app serves them, under its base. */
 const SAMPLES_PATH = 'samples/';
 
-/** The samples' packer, by path, so it loads whatever the app's root. */
-const PACKER = createRequire(import.meta.url).resolve('@microquant/samples/pack');
+const require = createRequire(import.meta.url);
 
-/** The library's index, which @microquant/samples imports as SAMPLES. */
-const LIBRARY_INDEX = join(releasedSamples(), SAMPLES_INDEX);
+/** The samples' packer, by path, so it loads whatever the app's root. */
+const PACKER = require.resolve('@microquant/samples/pack');
+
+/** The copy of the library's index that @microquant/samples imports as SAMPLES, beside its module. */
+const LIBRARY_INDEX = join(dirname(require.resolve('@microquant/samples')), 'index.json');
 
 /** Another copy of the library's samples than the one in its release, such as the samples' default source's. */
 export interface SamplesSource {
