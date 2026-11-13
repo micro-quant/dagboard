@@ -2,8 +2,7 @@
 // The paid side's screens in the app's slots, on the app's harness, with a stand-in for a `#paid`
 // that gives them, and a build that offers sign-in, with fakes of Firebase Auth and of the account
 // service, so nothing calls either:
-// - Learn more lists the paid side's pages, with their badges, in place of the app's own, and
-//   each opens beside the sidebar;
+// - Learn more lists the paid side's pages, with their badges, and each opens beside the sidebar;
 // - Settings → Account shows the paid side's part for a subscriber the account service knows;
 // - the assistant's panel offers the paid side's offers, then Use your own key, with its note;
 // - a language's paid catalog loads with the app's, and adds its messages.
@@ -115,12 +114,11 @@ async function rendered(node: ReactNode): Promise<HTMLElement> {
 }
 
 describe("the paid side's screens", () => {
-  it('lists its pages in Learn more, with their badges, in place of the app’s own, and opens each beside the sidebar', async () => {
+  it('lists its pages in Learn more, with their badges, and opens each beside the sidebar', async () => {
     const { router } = await openApp('/');
     const items = await learnMoreItems();
     const labels = items.map((item) => textOf(item.querySelector('.mantine-Menu-itemLabel')));
     expect(labels).toContain('A paid page');
-    expect(labels).not.toContain('Pro & Enterprise');
     const item = items.find((it) => textOf(it.querySelector('.mantine-Menu-itemLabel')) === 'A paid page')!;
     expect(item.textContent).toContain('Upcoming');
     await click(item);

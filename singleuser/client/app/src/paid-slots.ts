@@ -207,7 +207,10 @@ export interface PaidUi {
 
 /** What the paid side gives the app. */
 export interface PaidSlots {
-  /** Each paid tier's offer, by its plan id: a tier it doesn't name starts by invitation. */
+  /**
+   * Each paid tier's offer, by its plan id: a tier it doesn't name starts by invitation. This, the
+   * marketplaces and the contract of invite requests are for the paid screens, which the app doesn't have.
+   */
   offers: Record<string, OfferKind>;
   /** The marketplaces that sell the paid tiers, in the order the pages list them. */
   marketplaces: readonly Marketplace[];
@@ -217,10 +220,10 @@ export interface PaidSlots {
   planTitles: Readonly<Record<string, string>>;
   /** How the page asks for an invite to a tier at `invite`, or null where it can't: it then offers no request. */
   interest: InterestContract | null;
-  /** Billing's calls, for subscribing, the plan and the credit packs, or null where there are none: the pages then offer no subscribing. */
+  /** Billing's calls, for the subscriber's plan, which Your data reads, or null where there are none. */
   billing: BillingContract | null;
-  /** The paid side's screens. Where they're absent, the app shows its own. */
-  ui?: PaidUi;
+  /** The paid side's screens, or null where there are none: the app then has no page, part or offer of the paid side's. */
+  ui: PaidUi | null;
 }
 
 /** A paid page's item in Learn more, which follows the language as the page's own words do. */
@@ -237,12 +240,9 @@ export function learnMorePage(page: PaidPage): { title: string; icon: string; to
   };
 }
 
-/** How the tier of plan id `tier` is offered: `invite` for one `offers` doesn't name, so no tier opens by mistake. */
-export function offerOf(tier: string, offers: PaidSlots['offers']): OfferKind {
-  return Object.hasOwn(offers, tier) ? offers[tier]! : 'invite';
-}
-
-/** The marketplaces whose listings are live, in the list's order. */
-export function listedMarketplaces(list: readonly Marketplace[]): Marketplace[] {
-  return list.filter((marketplace) => marketplace.url !== null);
-}
+/**
+ * The icons that the paid build's screens draw and the app's own code doesn't name. The app draws
+ * icons offline, from the subset of those its code names (vite/icon-subset.ts), so naming them here
+ * keeps them in it for the paid build.
+ */
+export const PAID_ICONS = ['tabler:briefcase'] as const;

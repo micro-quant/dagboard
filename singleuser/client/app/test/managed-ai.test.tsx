@@ -5,20 +5,15 @@
 // - free use loads no Firebase and calls nothing, and the panel asks for a key;
 // - a signed-in subscriber with no key of their own is linked by their credits: the panel shows the
 //   balance and the plan's models, asks on the credits with the model picked, and shows the cost;
-// - at zero, it offers the credit packs the service sells, with a bigger plan, where the
-//   build offers subscribing, or the user's own key; a pack bought through Checkout, once its
-//   webhook adds the credits, shows on the return, and the assistant takes questions again;
-// - with the user's own key, the vendor answers, nothing is charged, and no pack is offered;
+// - at zero, a build with no paid screens offers the user's own key, which takes questions again;
+// - with the user's own key, the vendor answers, and nothing is charged;
 // - Settings → AI lists the credits before the key, with the plan's models and their rates, whose
 //   choice the managed AI's call names, and keeps each source's model and the saved key
 //   when the credits are saved after another provider was only looked at, and shows the source in
 //   use rather than the one chosen once the chosen one can't answer, as after signing out.
-// managed-ai.slow.test.tsx has the long journey of a pack bought through Checkout, on the same
-// fixtures (managed-ai-fixtures.ts).
 import { CREDITS_EXHAUSTED } from '@microquant/contracts/managed-ai';
 import { FAKE_RATE_CARD } from '@microquant/contracts/managed-ai-testing';
 import { formatCredits, planModels } from '@microquant/ui-core/core/ai-assistant/credits/credits.ts';
-import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto } from './app.tsx';
 // The dagboard's page loads with the file's imports, rather than in the first test that opens a
@@ -26,22 +21,16 @@ import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, ty
 import '@microquant/app-shell/routes/DagboardRoute.tsx';
 import { SIGNED_IN_KEY } from '../src/account/config.ts';
 import { fake } from './managed-ai-account.ts';
-import { answerPlan, ask, billing, KEY, openAssistant, panelInput, panelShows, service, signedIn, TOKEN, vendorKeys } from './managed-ai-fixtures.ts';
+import { ask, billing, KEY, openAssistant, panelInput, panelShows, service, signedIn, TOKEN, vendorKeys } from './managed-ai-fixtures.ts';
 
 // A build that offers sign-in, with the fake of Firebase Auth
 vi.mock('../src/account/config.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), ACCOUNT: (await import('./managed-ai-account.ts')).ACCOUNT }));
 vi.mock('../src/account/firebase.ts', async () => ({ accountAuth: (await import('./managed-ai-account.ts')).accountAuth }));
-// A build with the paid side, whose rate card, plans' titles and billing calls are the tests' own
+// A build with the paid side's tables, whose rate card, plans' titles and billing calls are the tests' own, and no paid screens
 vi.mock('../src/paid.ts', async () => {
   const { FAKE_PLAN_TITLES, FAKE_RATE_CARD } = await import('@microquant/contracts/managed-ai-testing');
   const { FAKE_BILLING } = await import('./fake-billing.ts');
-  return { PAID: { offers: {}, marketplaces: [], rateCard: FAKE_RATE_CARD, planTitles: FAKE_PLAN_TITLES, interest: null, billing: FAKE_BILLING } };
-});
-// A build that offers subscribing, so the offer at zero has the packs and a bigger plan
-vi.mock('../src/account/subscribe.ts', async (importOriginal) => {
-  const { LEGAL } = await import('../src/legal.ts');
-  const { ACCOUNT } = await import('./managed-ai-account.ts');
-  return { ...(await importOriginal<object>()), BILLING: { config: ACCOUNT, documents: LEGAL.filter(({ path }) => path === 'terms') } };
+  return { PAID: { offers: {}, marketplaces: [], rateCard: FAKE_RATE_CARD, planTitles: FAKE_PLAN_TITLES, interest: null, billing: FAKE_BILLING, ui: null } };
 });
 
 /** Settings → AI's part with the sources and the model. */
@@ -123,7 +112,7 @@ describe("a subscriber's managed AI", () => {
     await eventually(() => expect(document.querySelector('[data-section="ai"]')?.textContent).toMatch(/Claude Opus 5\.5 · AI credits · [\d.]+ credits left/));
   });
 
-  it("offers the packs, a bigger plan or the user's own key once the credits run out", async () => {
+  it("offers the user's own key once the credits run out, with no paid screens to offer more", async () => {
     signedIn();
     service.credits = { ...service.credits, balanceMicrocredits: 1, available: true };
     service.answer(() => Response.json({ error: 'Your AI credits have run out', reason: CREDITS_EXHAUSTED, credits: service.credits }, { status: 402 }));
@@ -134,12 +123,8 @@ describe("a subscriber's managed AI", () => {
     await ask('Explain this dagboard');
     const ranOut = await find('[data-testid="assistant-credits-ran-out"]');
     expect(ranOut.textContent).toContain('Your AI credits have run out.');
-    await eventually(() =>
-      expect([...ranOut.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Buy 500 credits, €7.00 incl. VAT', 'Get a bigger plan', 'Use your own key']),
-    );
-    expect(ranOut.querySelector('[data-testid="assistant-pack-terms"]')?.textContent).toBe(
-      'Packs expire 12 months after purchase. By buying, you agree to the Terms of Service. You pay by card on Stripe’s page, which shows the price with tax.',
-    );
+    await eventually(() => expect([...ranOut.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Use your own key']));
+    expect(ranOut.querySelector('[data-testid="assistant-pack-terms"]')).toBeNull();
     expect(document.querySelector('input[aria-label="Ask the assistant"]')).toBeNull();
 
     // The user's own key, in Settings → AI, takes questions again, and they aren't charged
@@ -154,28 +139,7 @@ describe("a subscriber's managed AI", () => {
     await panelShows('With your key.');
     expect(vendorKeys).toEqual([KEY]);
     expect(service.replies).toHaveLength(1);
-    expect(billing.filter(({ path }) => path === '/v1/billing/checkout')).toEqual([]);
-  });
-
-  it('offers no pack once the credits run out without a plan in use, as with a suspended one', async () => {
-    signedIn();
-    // Its payment failed, so the plan is suspended, while the credits are still the plan's
-    answerPlan({ plan: 'pro', source: 'STRIPE', state: 'SUSPENDED', periodEnd: '2026-11-23T00:00:00Z' });
-    service.credits = { ...service.credits, balanceMicrocredits: 1, available: true };
-    service.answer(() => Response.json({ error: 'Your AI credits have run out', reason: CREDITS_EXHAUSTED, credits: service.credits }, { status: 402 }));
-    await openAssistant();
-    await find('[data-testid="assistant-credits"]');
-
-    service.credits = { ...service.credits, balanceMicrocredits: 0, available: false };
-
-    await ask('Explain this dagboard');
-    const ranOut = await find('[data-testid="assistant-credits-ran-out"]');
-    await eventually(() => expect(billing.map(({ path }) => path).sort()).toEqual(['/v1/billing/plan', '/v1/billing/prices']));
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    });
-    expect([...ranOut.querySelectorAll('button')].map((button) => button.textContent)).toEqual(['Get a bigger plan', 'Use your own key']);
-    expect(ranOut.querySelector('[data-testid="assistant-pack-terms"]')).toBeNull();
+    expect(billing).toEqual([]);
   });
 
   it("asks the vendor with the user's own key, shows no credits and charges nothing, while signed in", async () => {

@@ -841,7 +841,7 @@ describe('the foot', () => {
       return found;
     });
     expect(items).toEqual([
-      ['About dagboard.ai', undefined], ['Docs', undefined], ['Pro & Enterprise', 'Upcoming'], ['Keyboard shortcuts', undefined],
+      ['About dagboard.ai', undefined], ['Docs', undefined], ['Keyboard shortcuts', undefined],
       ['Hide tipsShort tips on the dagboard, edit mode and the brick editors', undefined], ['Tutorial: build your first app', undefined], ['Discord', undefined], ['Terms of Service', undefined],
       ['Privacy Policy', undefined], ['Licences', undefined],
     ]);
@@ -871,7 +871,6 @@ describe('the foot', () => {
     expect(hrefs({})).toEqual({
       'About dagboard.ai': '/about',
       Docs: '/docs',
-      'Pro & Enterprise': '/pro',
       'Keyboard shortcuts': '/shortcuts',
       'Terms of Service': '/legal/terms',
       'Privacy Policy': '/legal/privacy',
@@ -881,7 +880,7 @@ describe('the foot', () => {
     expect(hrefs({}, { docs: true })).not.toHaveProperty('Licences');
     expect(hrefs({}, { licenses: '/licenses.txt' })).not.toHaveProperty('Docs');
     expect(Object.keys(hrefs({ discordUrl: 'https://discord.gg/x', githubUrl: 'https://github.com/x/y' }))).toEqual([
-      'About dagboard.ai', 'Docs', 'Pro & Enterprise', 'Keyboard shortcuts', 'Discord', 'GitHub', 'Terms of Service', 'Privacy Policy', 'Licences',
+      'About dagboard.ai', 'Docs', 'Keyboard shortcuts', 'Discord', 'GitHub', 'Terms of Service', 'Privacy Policy', 'Licences',
     ]);
   });
 });

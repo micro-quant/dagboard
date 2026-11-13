@@ -107,10 +107,10 @@ In an AI client's frame (`browser:mcp-app`), whose policy lets it reach the app'
 | `/bricks/<name>`, `/microquant/<library>/bricks/<module.path>`, `/<bucket>/bricks/<path>` | `FunctionsPage`: the user's own brick, such as `/bricks/double`, whose id is `_private/double`, or a library's, such as `/microquant/brickutils/bricks/txt.uppercase`, whose id is `_root.lib/brickutils/txt.uppercase`, or another bucket's. With default sources, a library they hold is named as a source's: its brick is at `/brickutils/bricks/txt.uppercase`, whose id is `brickutils/txt.uppercase`, and its `/microquant/…` page redirects there, with its query. `/bricks/_new` is a new brick. With [the sidebar](#the-sidebar)'s rail |
 | `/dashboards/...`, `/functions/...` | The earlier paths, which named `_private` and `_root`: they redirect to the pages above, with their query |
 | `/samples/<file>` | Imports the sample and opens its dagboard, [above](#samples) |
-| `/pro` | [Pro & Enterprise](#pro--enterprise), with [the sidebar](#the-sidebar) |
+| A paid page | The paid side's pages, where the paid build fills the slot ([the paid side](#the-paid-side)), with [the sidebar](#the-sidebar) |
 | `/new#prompt=…&provider=…`, `/new#file=<id>&prompt=…` | The hand-off, which opens the home with the text in its prompt, or the file in the conversion, [below](#the-hand-off) |
 
-- `src/router.tsx` builds the router over the route tree, with `/pro`'s route and Learn more's.
+- `src/router.tsx` builds the router over the route tree, with the paid side's pages' routes and Learn more's.
   The other routes are in `src/router/`: the layout routes in `layouts.tsx`, the pages' routes in `pages.tsx`, the routes that only redirect in `redirects.ts`, and their loaders, search params and not-found pages beside them.
 - They are `@microquant/contracts/names`' routes for a user with no handle, under `MainLayout`, with studio's search params (`layout`, `forcedTheme`, a dagboard's `subdag` and a brick's `loadData`). Any other path is ui-core's `NotFoundPage`, and an error ui-core's `ErrorPage`.
 - **Learn more's pages,** `/about`, `/shortcuts` and `/licences`, are app-shell's `shellRoutes`, which `src/router.tsx` mounts under the sidebar's layout route, without the shell's docs and legal pages.
@@ -242,36 +242,25 @@ microQuant's Terms of Service, Privacy Policy, Cookie Policy and Disclaimer, kep
 - **The app's page** frames no Termly document, so its CSP's `frame-src` is the app's own ([below](#headers)).
   App-shell's `routes/LegalRoute.tsx` stays studio's.
 
-## Pro & Enterprise
-
-`/pro` (`src/routes/ProRoute.tsx`), which Learn more opens, shows the tiers to come beyond the free app the user is using: Individual, Pro and Enterprise, in one row of equal cards, each with where it runs and what it brings, then the add-ons in every tier, AI and the marketplace, and why dagboard.ai.
-- **Coming soon:** every tier says so, and there's no price, sign-up or payment. Pro and Enterprise name Google Cloud Marketplace and AWS Marketplace as where they'll be sold, as coming.
-  Once the paid side's marketplaces have a listing's URL, they link that listing instead, in a new tab: the app sells nothing itself.
-- **The paid side's tables,** the offers and the marketplaces, come from `#paid` ([below](#the-paid-side)): the free build has every tier by invitation and no marketplace.
-- **Request an invite:** where the build offers sign-in and `#paid` has the contract of invite requests, Pro and Enterprise have Request an invite (`src/account/TierRequest.tsx`), whose form sends the request to the account service (`src/account/interest.ts`), and the tier then says when it was requested and where the invite goes.
-  Someone not signed in gets Sign in to request an invite, which opens Settings → Account.
-  The free build has no such contract, so its tiers have no request.
-- **Subscribe:** where the build offers subscribing ([below](#subscribing)), Individual is open now instead, with Subscribe (`src/account/TierSubscribe.tsx`).
-  Someone not signed in gets Sign in to subscribe, which opens Settings → Account, so the page loads no Firebase for them.
-- **Tell me when it's ready** opens `APP_CONFIG`'s Discord in a new tab, and shows only once the config has one.
-- **Its pictures** are inline SVG in the theme's teal and amber, hidden from screen readers, which move only when the system allows motion.
-- The page loads lazily, so the home doesn't load it.
-
 ## The paid side
 
-The paid tiers' tables are closed source, so the app reads them through one import, `#paid`, and never names where they live.
-- **The free build's,** `src/paid.ts`, which the app's `package.json` maps `#paid` to: every paid tier starts by invitation, no marketplace sells one, no plan offers a model for AI credits, a plan is named by its id, no invite can be asked for, and nothing can be bought.
+The paid tiers' tables and screens are closed source, so the app reads them through one import, `#paid`, and never names where they live.
+- **The free build's,** `src/paid.ts`, which the app's `package.json` maps `#paid` to: every paid tier starts by invitation, no marketplace sells one, no plan offers a model for AI credits, a plan is named by its id, no invite can be asked for, nothing can be bought, and there are no paid screens.
   The open-source tree and the app's own tests have only this one.
-- **The paid side's,** in a tree that has it, in a `pro/` folder at the repo's root: `vite/paid.ts` makes `#paid` that side's module, `pro/app/src/paid.ts`, so a build of that tree reads its tables.
+- **The paid side's,** in a tree that has it, in a `pro/` folder at the repo's root: `vite/paid.ts` makes `#paid` that side's module, `pro/app/src/paid.ts`, so a build of that tree reads its tables and shows its screens.
   `appConfig({ paid })` names another module, or `null` for the free build's.
 - **The paid side's contracts package,** `@microquant/pro-contracts`, which that module imports, is in `pro/contracts`, which this repo's npm workspace doesn't list.
   So where the tree has it, `vite/paid.ts` resolves the package's name and each subpath of its `exports` to that folder.
   `appConfig({ paidContracts })` names another folder, or `null` for none.
 - **With no `pro/` folder,** a build is the free one, as the open-source tree's is.
-- `src/paid-slots.ts` types what both modules export, `PAID`, and holds the readers the pages use, `offerOf()` and `listedMarketplaces()`.
-- `PAID.interest`, the contract of invite requests, gives Request an invite the account service's route, the form's choices and limits, and the readers that check a request and the service's answers.
-- `PAID.billing`, billing's calls, makes the account service's billing calls for subscribing, the plan and the credit packs, and reads a refusal's status.
+- `src/paid-slots.ts` types what both modules export, `PAID`.
+- `PAID.billing`, billing's calls, makes the account service's billing calls, which Your data reads ([below](#your-data)), and reads a refusal's status.
 - The shell's slots take the rate card of managed AI credits and the plans' titles from it, `rateCard` and `planTitles` (`src/shell-slots.ts`), for the assistant's model picker and Settings → AI.
+- **The paid screens,** `PAID.ui`, fill the app's slots for them, and the free build's is `null`:
+  - `pages`: pages under the sidebar's layout, which the router adds (`src/router.tsx`) and Learn more lists, with their badges (`src/learn-more.ts`);
+  - `accountPanel`: a part of Settings → Account, for a subscriber the account service knows, loaded once the section shows them (`src/account/AccountSettings.tsx`);
+  - `useCreditsOffers` and `CreditsNote`: what the assistant's panel offers once the AI credits run out, before Use your own key, and what it says under them (`src/shell-slots.ts`);
+  - `catalogs`: the screens' translations, a catalog per language, which loads with the app's own of that language and adds its messages (`src/locale.ts`), so the public catalogs and `check:i18n` hold none of them.
 
 ## The docs
 
@@ -309,7 +298,7 @@ Every page shows the sidebar in ui-core's navbar slot, the shell's left drawer, 
   The starred dagboards are the user settings' `favoriteDashboards`, which the dagboard's toolbar and the home's cards star too, and the starred bricks their `favoriteBricks`, by brick id, which the star beside the name in a saved brick's `BrickBar` sets too (app-shell's `sidebar/useRecentItems.ts`).
   Each list, once loaded, drops the favorites the workspace doesn't have.
 - **The record** (app-shell's `sidebar/recent.ts`): each time a dagboard's or a brick's page opens, its route records its id first, a dagboard's as `<bucket>/<id>` and a brick's as its function id, at most 10 of each, in localStorage's `microquant.recent:<org>`, for the org the lists show, so per browser, as the key is, and read from the earlier `microquant.recent` until it writes its own, so an earlier release's recents stay. A new one isn't recorded. Each list, once loaded, drops the ids it doesn't have, and finds a default source's library's brick that an earlier release recorded by its stored id by its short one. `readRecent()` reads it.
-- **The foot:** Learn more (app-shell's `sidebar/LearnMore.tsx`, with the app's part from its `learnMore` slot, `src/learn-more.ts`), a menu that opens upwards, as wide as the sidebar, with About dagboard.ai and Keyboard shortcuts, ui-core's modals, Show tips again, with a line on what the tips are, and Tutorial: build your first app, which opens a new dagboard with ui-core's tutorial on it; [Pro & Enterprise](#pro--enterprise), the app's own `/pro`, with an Upcoming badge (app-shell's `Upcoming.tsx`); [the docs](#the-docs), the site's `/docs/`; Terms of Service and Privacy Policy, the site's [legal pages](#legal-pages); Discord and GitHub, only once `APP_CONFIG` has their URLs; and Licences, `licenses.txt`. The links out open in a new tab. Then the `sidebarFoot` slot's Set up AI, a card with "Not set up" on its right, while `useAiLinked()` says no AI is set up, which opens [Settings → AI](#ai-settings) at its first part; and Settings, which opens ui-core's Settings dialog, with Appearance and AI among its sections. An AI client's frame has no Set up AI. There's no Sign in or Register until v2's accounts.
+- **The foot:** Learn more (app-shell's `sidebar/LearnMore.tsx`, with the app's part from its `learnMore` slot, `src/learn-more.ts`), a menu that opens upwards, as wide as the sidebar, with About dagboard.ai and Keyboard shortcuts, ui-core's modals, Show tips again, with a line on what the tips are, and Tutorial: build your first app, which opens a new dagboard with ui-core's tutorial on it; the paid side's pages, where the paid build fills the slot ([the paid side](#the-paid-side)); [the docs](#the-docs), the site's `/docs/`; Terms of Service and Privacy Policy, the site's [legal pages](#legal-pages); Discord and GitHub, only once `APP_CONFIG` has their URLs; and Licences, `licenses.txt`. The links out open in a new tab. Then the `sidebarFoot` slot's Set up AI, a card with "Not set up" on its right, while `useAiLinked()` says no AI is set up, which opens [Settings → AI](#ai-settings) at its first part; and Settings, which opens ui-core's Settings dialog, with Appearance and AI among its sections. An AI client's frame has no Set up AI. There's no Sign in or Register until v2's accounts.
 - **The rail:** the collapse button turns it into a column of icons with tooltips, 68 px wide: expand, Make, filled, which opens its dialog, Search, Samples, then one icon per group of [the favorites and the recent ones](#the-sidebar), the star for Both's Favorites, which open their lists as menus, with a favorite's star where the group lists other ones too, then Learn more, Set up AI while not set up, and Settings. A dagboard's page, its preview and a brick's open with the rail, their routes' `staticData.rail`, so a dagboard keeps its width, until the user expands it. The left drawer's state, open, a rail or closed, remembers that for them, as localStorage's `drawer-left-state.dagboards`, and as `drawer-left-state` for the other pages (app-shell's `sidebar/rail.ts`). Closed, the header comes back, with the menu button at its start and the robot at its end.
 - **On a phone** the header stays, with the menu button at its start, then the whole logo, and the assistant at its end; the menu button opens the sidebar as a full-height sheet over the page, never a rail, which a link closes. The sheet is the only menu, with Make; N opens Make's dialog, which fills the screen. On a phone's browser, a dagboard's page has its inputs' button there too.
 
@@ -417,24 +406,10 @@ The build fails on an account service at any other host but the user's own machi
 - **The browser tests' fake:** `APP_ACCOUNT=fake` builds a fake in place of a Firebase project, Firebase Auth's emulator protocol and the account service on the app's own origin, with no more hosts in the CSP.
   A browser offers it only once `dagboard.fake-account` is `1` in its local storage, so the other browser tests see a build with no sign-in.
 
-### Subscribing
+### The paid side's part
 
-The SU Subscription, bought by card on Stripe Checkout through the account service's billing routes, for a signed-in subscriber with a verified email.
-- **Where it's offered** (`src/account/subscribe.ts`): only in a build that offers sign-in and has billing's calls from `#paid` ([the paid side](#the-paid-side)), and only once the legal list has every document the checkout links: `terms`, `privacy` and `withdrawal`, the cancellation and withdrawal document, which waits on counsel.
-  Until then nothing shows and nothing is asked.
-- **The calls** are the paid side's, `PAID.billing`, on the account service, with the subscriber's ID token.
-  What the pages show of a plan and a price, and the buyer's currency, are `src/account/billing-text.ts`'s.
-- **The plan** (`src/account/Billing.tsx`), in Settings → Account and on Pro & Enterprise: its name, its state, and when it renews or ends, as the account service has it.
-  A plan bought through Stripe has Manage billing, which opens Stripe's billing portal, to change the card, see the invoices or cancel.
-- **Subscribe,** for a subscriber with no plan bought, or one that ended: a button for each price on sale, and before paying, links to the terms, the privacy policy, and cancellation and withdrawal, each in a new tab.
-  It opens Stripe Checkout in place of the app; Stripe's page shows the price with tax and takes the card, so no card reaches the app.
-  Only Stripe's own pages open, on `checkout.stripe.com` and `billing.stripe.com`.
-- **Credit packs**, beside a plan in use: the credits banked from packs, which don't expire, and a Buy button for each pack the account service sells, with its credits and price, before the same documents.
-  Their sizes, prices and currency are the service's settings, from `GET /v1/billing/prices`; a service that answers no `packs` sells none.
-  Buy opens Stripe Checkout for the pack, as Subscribe does for a plan.
-- **The return:** Stripe sends the subscriber to the account service's `ACCOUNT_STRIPE_SUCCESS_URL`, such as `/pro?checkout=done`, and its back link to `ACCOUNT_STRIPE_CANCEL_URL`, such as `/pro`.
-  A checkout under way is remembered in the tab's session storage (`dagboard.account.checkout`), so the page it returns to asks again for up to 30 seconds: for the plan, until the account service has it, or for a pack, until the banked credits rise above those before it, once its webhook added them.
-  The assistant then reads its credits again.
+Where the paid build fills the slot ([the paid side](#the-paid-side)), Settings → Account shows its part for a subscriber the account service knows, between the AI suspension and Your storage.
+The free build has none.
 
 ### Your data
 
@@ -455,9 +430,8 @@ A signed-in subscriber asks the assistant on their managed AI credits, with no k
   The user's own key goes to the vendor, and is never charged.
 - **The panel** is ui-core's, as studio's: the credits left, the plan's models with their rates and what a message costs, and what each answer cost.
   The credits are the subscriber's own (`assistantCreditsOwner: 'Your'`).
-- **At zero,** the panel offers the credit packs on sale, each a Buy that opens Stripe Checkout, with the documents it agrees to (`src/account/pack-offers.tsx`), then Get a bigger plan, which opens Pro & Enterprise, where the subscription is bought ([above](#subscribing)), once the build offers subscribing, and Use your own key, which opens Settings → AI.
-  The packs are offered only while the subscriber's credits answer and their plan is in use, as beside the plan, and never asked for on their own key.
-  Billing is prepaid, so there's no usage bill to offer.
+- **At zero,** the panel offers what the paid side offers, where the paid build fills the slot ([the paid side](#the-paid-side)), with what it says under them, then Use your own key, which opens Settings → AI.
+  The free build offers Use your own key alone.
 - **Refusals:** too many questions in the last minute say how long to wait, and a suspended managed AI says that Settings → Account says why, and that your own key still works.
 - **A suspension**, which staff turn on for abuse of the managed AI: while it lasts, Settings → Account shows its statement of reasons (`src/account/AiSuspension.tsx`), from `GET /v1/ai/credits`' `suspension`, as Art. 17 of the Digital Services Act asks.
   It says what's restricted and until when, why, the facts relied on, the law or the term, whether automated means were used, and how to appeal.
@@ -817,7 +791,7 @@ Its one secret, optional, is `ARTIFACT_SCAN_TERMS`, the terms [the artifact scan
 - `test/source-maps.test.ts`: the source maps plugin on a fixture app with a lazy chunk and a worker: hidden maps beside the build and none in it, which the artifact scan passes, with a copy of each of the page's scripts; their debug IDs, in the first and last lines and in the map, whose mappings move down a line and are otherwise Vite's own; and the same IDs from the same code, with no maps left from an earlier build.
 
 `npm run test:slow --workspace @microquant/app` runs the files named `*.slow.test.ts(x)`, whose tests take more than 5 s with their setup, and which `npm test` leaves out: `test/bundles.slow.test.tsx`, `test/first-load-budget.slow.test.ts`, `test/monaco.slow.test.ts`, `test/release-build.slow.test.ts` and `test/requests.slow.test.tsx` above. PR CI leaves them to the slow suite on aimain.
-The app's long journeys are there too: `test/gallery.slow.test.tsx`, `test/managed-ai.slow.test.tsx`, `test/prompt.slow.test.tsx` and `test/sources.slow.test.tsx`, each beside the `.test.tsx` file of the same name, whose fixtures it shares from `test/<name>-fixtures.ts`.
+The app's long journeys are there too: `test/gallery.slow.test.tsx`, `test/prompt.slow.test.tsx` and `test/sources.slow.test.tsx`, each beside the `.test.tsx` file of the same name, whose fixtures it shares from `test/<name>-fixtures.ts`.
 
 `npm run test:pyodide --workspace @microquant/app` builds the release with the Pyodide host's real assets (`test/pyodide/release.test.ts`), which the root's `npm run test:pyodide` builds first: `pyodide/<h>/`, with no library, the install files with ta's wheel and without scipy or the analytics libraries, the analytics libraries and what only they need lazy, the build in About, Pyodide's folder in the monoserver's worker and in the page's entry, which prestarts, every licence allowed, with the wheels read by hand at the lock's versions, nothing the artifact scan looks for, and the [budgets](#size): the initial JavaScript, a first visit to Python ready and the install set's cap.
 

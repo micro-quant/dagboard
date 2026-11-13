@@ -1,7 +1,7 @@
 // Settings → Account, the app's section of ui-core's Settings dialog where the build offers
 // sign-in: Sign in, with Google or an email and password, whose Forgot password? sends Firebase's
-// reset email (password.ts), and Sign out; the paid side's part, where `#paid` gives its screens,
-// or where the build offers subscribing, the subscriber's plan, with Subscribe or Manage billing (Billing.tsx);
+// reset email (password.ts), and Sign out; the paid side's part, where the paid build fills the
+// slot (`#paid`);
 // the subscriber's storage on our servers, with its archive (Storage.tsx), where their
 // workspace can be kept from Your data; the subscriber's data, Export and Delete account
 // (AccountData.tsx); and while their managed AI is suspended, why (AiSuspension.tsx).
@@ -20,7 +20,6 @@ import { useRouterState } from '@tanstack/react-router';
 import { Suspense, useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { PAID } from '#paid';
 import { messageOf } from '../errors.ts';
-import type { AccountPanelProps } from '../paid-slots.ts';
 import { loadAccountAuth } from './access.ts';
 import { AccountData } from './AccountData.tsx';
 import { AiSuspensionNotice } from './AiSuspension.tsx';
@@ -29,21 +28,14 @@ import { whoAmI } from './service.ts';
 import { StoragePanel } from './Storage.tsx';
 import { resetNeedsEmail, resetSent, sendReset } from './password.ts';
 import { signInEnded, signInEndedMessage, signInMessage } from './sign-in-errors.ts';
-import { BILLING } from './subscribe.ts';
 import type { Session } from './types.ts';
 
-/** The app's own plan and AI credits, where the build offers subscribing, with the documents a checkout links. */
-const ownPlanPanel = (billing: NonNullable<typeof BILLING>) => () =>
-  import('./Billing.tsx').then(({ PlanPanel: Panel }) => ({
-    default: ({ session }: AccountPanelProps) => <Panel config={billing.config} session={session} documents={billing.documents} />,
-  }));
-
 /**
- * The plan and the AI credits, loaded once a subscriber's section shows them, so the app's first
- * load carries none of billing: the paid side's, where `#paid` gives its screens, or the app's own.
+ * The paid side's part, where the paid build fills the slot (`#paid`), loaded once a subscriber's
+ * section shows it, so the app's first load carries none of it: none in the free build.
  */
-const loadPlanPanel = PAID.ui === undefined ? (BILLING === null ? null : ownPlanPanel(BILLING)) : PAID.ui.accountPanel;
-const PlanPanel = loadPlanPanel === null ? null : lazyPart(loadPlanPanel);
+const loadPaidPanel = PAID.ui?.accountPanel ?? null;
+const PaidPanel = loadPaidPanel === null ? null : lazyPart(loadPaidPanel);
 
 /** Where Google's sign-in goes: the sign-in page, which unloads the app. Tests watch it. */
 export const navigation = { assign: (url: string) => location.assign(url) };
@@ -273,9 +265,9 @@ function AccountForm({ config }: { config: AccountConfig }) {
               </Text>
             )}
             {state.subject && <AiSuspensionNotice config={config} session={state.session} />}
-            {PlanPanel !== null && state.subject && (
+            {PaidPanel !== null && state.subject && (
               <Suspense fallback={null}>
-                <PlanPanel config={config} session={state.session} />
+                <PaidPanel config={config} session={state.session} />
               </Suspense>
             )}
             {state.subject && <StoragePanel config={config} session={state.session} />}

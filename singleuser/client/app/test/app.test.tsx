@@ -123,7 +123,6 @@ describe("the browser tab's title", () => {
     const titles: Record<string, string> = {
       '/dagboards': 'Dagboards · dagboard.ai',
       '/shortcuts': 'Keyboard shortcuts · dagboard.ai',
-      '/pro': 'Pro & Enterprise · dagboard.ai',
       // Named once where the page's own name says it
       '/about': 'About dagboard.ai',
     };
@@ -177,16 +176,16 @@ describe('a page opened from another', () => {
   it('is said for each page it goes to, and not for a change of its search alone', async () => {
     const { router } = await openApp('/shortcuts');
     await eventually(() => expect(document.title).toBe('Keyboard shortcuts · dagboard.ai'));
-    await router.navigate({ to: '/pro' });
-    await eventually(() => expect(arrival()?.textContent).toBe('Pro & Enterprise · dagboard.ai'));
+    await router.navigate({ to: '/dagboards' });
+    await eventually(() => expect(arrival()?.textContent).toBe('Dagboards · dagboard.ai'));
     await router.navigate({ to: '/shortcuts' });
     await eventually(() => expect(arrival()?.textContent).toBe('Keyboard shortcuts · dagboard.ai'));
-    await router.navigate({ to: '/pro' });
-    await eventually(() => expect(arrival()?.textContent).toBe('Pro & Enterprise · dagboard.ai'));
+    await router.navigate({ to: '/dagboards' });
+    await eventually(() => expect(arrival()?.textContent).toBe('Dagboards · dagboard.ai'));
 
-    await router.navigate({ to: '/pro', search: { layout: 'xl' } as never });
+    await router.navigate({ to: '/dagboards', search: { layout: 'xl' } as never });
     await new Promise((resolve) => setTimeout(resolve, 500));
-    expect(arrival()?.textContent).toBe('Pro & Enterprise · dagboard.ai');
+    expect(arrival()?.textContent).toBe('Dagboards · dagboard.ai');
   });
 
   it('is said for an address the app has no page at, which shows inside the layout as every page does', async () => {

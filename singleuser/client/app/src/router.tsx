@@ -30,20 +30,11 @@ import {
 } from './router/pages.tsx';
 import { earlierBrick, earlierDagboard, earlierDagboards, handOff } from './router/redirects.ts';
 
-// Pro & Enterprise, which Learn more opens: the tiers to come, beyond free
-const pro = createRoute({
-  path: 'pro',
-  getParentRoute: () => withSidebar,
-  component: lazyRouteComponent(leavable(() => import('./routes/ProRoute.tsx'))),
-});
-
-// The paid side's pages, which Learn more lists, where `#paid` gives its screens, or the app's own
-const paidPages =
-  PAID.ui === undefined
-    ? [pro]
-    : PAID.ui.pages.map((page) =>
-        createRoute({ path: page.path, getParentRoute: () => withSidebar, component: lazyRouteComponent(leavable(page.load)) }),
-      );
+// The paid side's pages, which Learn more lists: none in the free build, and the paid build's own
+// where it fills the slot (`#paid`)
+const paidPages = (PAID.ui?.pages ?? []).map((page) =>
+  createRoute({ path: page.path, getParentRoute: () => withSidebar, component: lazyRouteComponent(leavable(page.load)) }),
+);
 
 // Learn more's pages, which the shell has: About, the keyboard shortcuts and the third-party
 // licences. The docs and microQuant's legal documents are the site's pages.

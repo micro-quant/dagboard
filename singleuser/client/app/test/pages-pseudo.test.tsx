@@ -19,10 +19,10 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-// Names that stay as they are: the tiers', the legal documents', which are in English, the keys',
+// Names that stay as they are: the legal documents', which are in English, the keys',
 // which the Keyboard shortcuts page draws as key caps, and the community's Discord
 const NAMES = new Set([
-  'Pro & Enterprise', 'Individual', 'Pro', 'Enterprise', 'Terms of Service', 'Privacy Policy', 'Cookie Policy', 'Disclaimer',
+  'Terms of Service', 'Privacy Policy', 'Cookie Policy', 'Disclaimer',
   'Tab', 'Ctrl', 'Shift', 'Alt', 'Option', 'Enter', 'Space', 'Escape',
   'Discord',
 ]);
@@ -39,7 +39,7 @@ function appText(root: Element): string[] {
 const pseudo = () => act(() => chooseLocale({ language: PSEUDO_LOCALE, formats: null, timeZone: null }));
 
 describe('The app in the pseudo-locale', () => {
-  it.each(['/', '/about', '/shortcuts', '/pro', '/no-such-page', '/open', '/open?src=folder:shared&dagboard=prices'])('%s shows no text that t() left out', async (path) => {
+  it.each(['/', '/about', '/shortcuts', '/no-such-page', '/open', '/open?src=folder:shared&dagboard=prices'])('%s shows no text that t() left out', async (path) => {
     await pseudo();
     await openApp(path);
     const main = await find(path === '/no-such-page' ? 'body' : 'main');

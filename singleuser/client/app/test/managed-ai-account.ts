@@ -1,5 +1,5 @@
 // The build's account settings and a fake of Firebase Auth, the lazy sign-in module, for the
-// managed AI's tests, managed-ai.test.tsx and managed-ai.slow.test.tsx. Their vi.mock factories
+// managed AI's tests, managed-ai.test.tsx. Their vi.mock factories
 // import this module, so it imports none of the modules they mock.
 import { expect } from 'vitest';
 import type { AccountAuth } from '../src/account/types.ts';
