@@ -194,7 +194,7 @@ export async function connectToHost({ view = window, host = window.parent, appIn
         }
         break;
       default:
-        // Answered below, as a method dagboard.ai doesn't have
+        // Any other method the AI client calls, answered below as one dagboard.ai doesn't have
         break;
     }
     post({ id, error: { code: METHOD_NOT_FOUND, message: `dagboard.ai has no method ${method}` } });
@@ -220,7 +220,7 @@ export async function connectToHost({ view = window, host = window.parent, appIn
         changeContext(params);
         return;
       default:
-        // Others, such as tool-input-partial, the app doesn't need
+        // Any other notification the AI client sends, such as tool-input-partial, the app doesn't need
         return;
     }
   };

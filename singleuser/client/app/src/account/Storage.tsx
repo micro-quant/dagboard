@@ -45,7 +45,7 @@ function limitText(usage: StorageUsage): string | undefined {
         '{max, plural, =1 {The plan’s one dagboard is used. Until you delete it, a new dagboard is kept in this browser only.} other {All # of the plan’s dagboards are used. Until you delete one, a new dagboard is kept in this browser only.}}',
         { max: usage.maxDagboards ?? 0 },
       );
-    default:
+    case undefined:
       return undefined;
   }
 }
