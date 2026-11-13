@@ -722,6 +722,7 @@ Until its required variables are set, a run deploys nothing, and says which are 
   Merging `aimain` into `main` is the release gate: production gets nothing until a person merges into `main`.
   A push's run deploys to the live channel, with subscribers' sign-in only when the `prod` environment's variable `RELEASE_ACCOUNTS` is `on`.
   It releases a commit in `main`, builds it with `--previous` from the newest `app/` GitHub release, deploys it with the previous release's `assets/` kept, checks that the site serves the new build, and publishes the folder it built as the next `app/` release.
+  Before it builds, it checks out [the paid side](#the-paid-side) into `pro/`, at the `prod` environment's `PRO_REF`, with a read-only token from the merge manager's GitHub App for that repository alone, and runs `pro/app`'s typecheck and tests against the commit it releases.
   Its first run, with no `app/` release to keep, needs `first` when run by hand; a push's run with no `app/` release is the first.
   Channel `live` deploys to the live site; any other name, to that preview channel for 7 days, publishing nothing.
   When the repo has no `firebase.json` or `.firebaserc`, it writes them: the `app` target from `npm run firebase:config`, mapped to the Hosting site.
@@ -756,6 +757,8 @@ Its one secret, optional, is `ARTIFACT_SCAN_TERMS`, the terms [the artifact scan
 | `FIREBASE_PROJECT` | The Firebase project's ID. Required |
 | `GCP_WIF_PROVIDER` | The Workload Identity provider, which should accept only the `prod` environment of this repo. Required |
 | `GCP_DEPLOY_SA` | The service account the workflow deploys as, by its email. Required |
+| `PRO_REF` | The branch, tag or commit of the paid side that the release builds with, or `none` for the free build. Required |
+| `MERGE_APP_ID`, `MERGE_APP_PRIVATE_KEY` | The merge manager's GitHub App's ID, a variable, and its private key, a secret, as the repository has them: the release reads the paid side with a token from it |
 | `FIREBASE_SITE` | The Hosting site, by default the project's own, whose ID is the project's |
 | `SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` | [Error reports](#error-reports-and-analytics), and where the source maps go |
 | `SENTRY_AUTH_TOKEN` | A secret: the token that uploads the source maps |

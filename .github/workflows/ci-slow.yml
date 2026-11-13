@@ -139,7 +139,7 @@ jobs:
           path: |
             singleuser/workers/pyodide-host/.build
             .cache/descriptions
-          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('userlibs/**/requirements.txt', 'singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
+          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
           restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
       - run: npm ci
       # apt or the download can stall on the runner: each try gets 5 minutes, and a third that fails
@@ -230,7 +230,7 @@ jobs:
           path: |
             singleuser/workers/pyodide-host/.build
             .cache/descriptions
-          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('userlibs/**/requirements.txt', 'singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
+          key: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-${{ hashFiles('singleuser/client/app/default-sources.json', 'common/workers/py/pyproject.toml') }}
           restore-keys: pyodide-host-venvs-${{ steps.python.outputs.python-version }}-
       - run: npm ci
       - run: npm run test:pyodide

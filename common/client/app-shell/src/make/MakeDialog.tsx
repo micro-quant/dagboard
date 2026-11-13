@@ -188,7 +188,8 @@ function MakeForm() {
       case 'link':
         openBrick('link', question !== '' ? linkBrickPrompt(question) : '');
         return;
-      default:
+      case 'input':
+      case 'viz':
         // The assistant makes the widget, which its panel shows, as a dagboard's picker asks it
         if (question !== '') {
           ask(newWidgetQuestion(choice.kind === 'input' ? 'input' : 'visualization', question));

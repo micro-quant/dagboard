@@ -19,17 +19,16 @@ changed() { [ "$all" = true ] || grep -qE "^($1)" <<< "$files"; }
 {
   # The npm workspace: its packages, the library's checks among them, and the root's package.json
   # and lockfile
-  echo "workspace=$(changed 'package(-lock)?\.json$|common/|singleuser/|userlibs/checks/' && echo true || echo false)"
+  echo "workspace=$(changed 'package(-lock)?\.json$|common/|singleuser/' && echo true || echo false)"
   echo "bridge=$(changed common/workers/py/ && echo true || echo false)"
   # test:pyodide: bridge-core, the package that boots it under Pyodide, the generated *_pb2 modules,
   # the encoder vectors with the targets that run them, the Pyodide host, the monoserver that runs
   # bricks on it, the client, whose release build carries the host's assets, and with it the pins
   # of the libraries whose wheels and R packages the host's build takes from their releases
   # (singleuser/client/app/default-sources.json), the samples, whose snapshots it records again,
-  # the library's checks, which compute the pinned samples on the monoserver's Pyodide harness, in
-  # userlibs/checks until they move to singleuser/library-checks, and the root's package.json and
-  # lockfile.
-  echo "pyodide=$(changed 'common/workers/(py|pyodide)/|common/contracts/shared/py/|common/conformance/(src/encoder|vectors/encoder)/|singleuser/(workers|monoserver|client|samples|library-checks)/|userlibs/checks/|package(-lock)?\.json$' && echo true || echo false)"
+  # the library's checks, which compute the pinned samples on the monoserver's Pyodide harness, and
+  # the root's package.json and lockfile.
+  echo "pyodide=$(changed 'common/workers/(py|pyodide)/|common/contracts/shared/py/|common/conformance/(src/encoder|vectors/encoder)/|singleuser/(workers|monoserver|client|samples|library-checks)/|package(-lock)?\.json$' && echo true || echo false)"
   # The app's browser tests: the pyodide area's paths, without the library's checks, and the client
   # code and contracts that the app bundles from source
   echo "appe2e=$(changed 'common/workers/(py|pyodide)/|common/(client|contracts)/|common/conformance/(src/encoder|vectors/encoder)/|singleuser/(workers|monoserver|client|samples)/|package(-lock)?\.json$' && echo true || echo false)"
