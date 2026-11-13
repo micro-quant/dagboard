@@ -230,12 +230,15 @@ export function docArticle(page: string): { title: string; description: string; 
   };
 }
 
-/** The legal document for the page at `page`, such as `/legal/privacy/`, in a frame, with a link that opens it. */
+/**
+ * The legal document for the page at `page`, such as `/legal/privacy/`, in a frame on a panel of
+ * the site's colours, with a link that opens it.
+ */
 export function legalFrame(page: string): string {
   const legal = LEGAL.find(({ path }) => `/legal/${path}/` === page);
   if (!legal) throw new Error(`no legal document for ${page}`);
   const href = escape(legal.document);
-  return `<iframe class="legal-frame" title="${escape(legal.title)}" src="${href}"></iframe>
+  return `<div class="legal-document"><iframe class="legal-frame" title="${escape(legal.title)}" src="${href}"></iframe></div>
 <p class="legal-link">If the document doesn't show, <a href="${href}">open it on Termly</a>.</p>`;
 }
 

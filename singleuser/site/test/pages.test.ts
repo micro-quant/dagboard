@@ -159,7 +159,7 @@ describe('the legal frame', () => {
   it("frames the page's Termly document, with a link that opens it", () => {
     const privacy = LEGAL.find(({ path }) => path === 'privacy')!;
     expect(legalFrame('/legal/privacy/')).toBe(
-      `<iframe class="legal-frame" title="Privacy Policy" src="${privacy.document}"></iframe>\n` +
+      `<div class="legal-document"><iframe class="legal-frame" title="Privacy Policy" src="${privacy.document}"></iframe></div>\n` +
         `<p class="legal-link">If the document doesn't show, <a href="${privacy.document}">open it on Termly</a>.</p>`,
     );
     for (const { path, document } of LEGAL) expect(legalFrame(`/legal/${path}/`)).toContain(`src="${document}"`);

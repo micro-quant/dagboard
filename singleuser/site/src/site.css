@@ -372,14 +372,29 @@ h3 {
   border-top: 1px solid var(--border);
 }
 
-/* A legal page's Termly document, in a frame as tall as most of the window */
+/* A legal page's Termly document, on a panel drawn as the home's cards are: a hairline border, and
+   a tile of the panels' grey around the frame, in either scheme. The document is Termly's page,
+   which the site's CSS can't reach, so its fonts and colours are the ones set in Termly, on white.
+   In the dark scheme, the white sheet sits on the dark panel. */
+.legal-document {
+  margin: 0 0 1.1rem;
+  padding: 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+/* The frame, as tall as most of the window, as the app's is, with its document scrolling inside it.
+   It's light in either scheme, as Termly's documents are, so a browser draws no backdrop of the
+   dark scheme behind one, and white shows while it loads. */
 .legal-frame {
   display: block;
   width: 100%;
   height: 75vh;
   min-height: 30rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border: 0;
+  border-radius: 9px;
+  color-scheme: light;
   background: #ffffff;
 }
 
