@@ -98,6 +98,16 @@ export function sharedSettings(userSettings: UserSettings): UserSettings {
 }
 
 /**
+ * Whether the user's settings hold none of what a settings file keeps: no favourite, and none of
+ * the workspace's styles but its library's name, which pyproject.toml keeps instead. Settings that
+ * hold only the device's, such as the theme and the tips, are so.
+ */
+export function sharesNothing(userSettings: UserSettings): boolean {
+  const shared = sharedSettings(withoutLibrary(userSettings));
+  return shared.favourites.length === 0 && shared.siteAppearance === undefined;
+}
+
+/**
  * The user's settings that `settings`, from the workspace's files or a bundle, bring to a browser
  * whose own are `own`: the workspace's part from `settings`, and the device's from `own`. Where
  * `own` has none of one of the device's settings, as in a browser that hasn't kept the workspace

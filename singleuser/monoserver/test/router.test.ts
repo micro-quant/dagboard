@@ -484,8 +484,8 @@ describe('Storage over a folder', () => {
     expect(folder.paths()).toEqual(repoWith());
     folder.permission = 'granted';
     await expect(call(STORAGE_SYNC)).resolves.toMatchObject({ location: 'folder', access: 'granted' });
-    // With the user's settings, which the first sync made as it named the library
-    expect(folder.paths()).toEqual(['.dagboard/lock.json', '.dagboard/settings/user.json', ...repoWith('dagboards/Prices.dgb').slice(1)]);
+    // Without a settings file: the user's settings the first sync made as it named the library hold nothing a file keeps
+    expect(folder.paths()).toEqual(repoWith('dagboards/Prices.dgb'));
 
     folder.detach();
     await expect(errorOf(call(STORAGE_SYNC))).resolves.toMatchObject({ code: Code.NOT_FOUND });

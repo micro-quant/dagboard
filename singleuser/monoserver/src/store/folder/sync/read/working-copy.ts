@@ -10,7 +10,7 @@ import { AppearanceSchema, UserSettingsSchema } from '@microquant/contracts/shar
 import { readPackageFile, sha256Hex, widgetFolder } from '@microquant/contracts/widget-packages';
 import { invalid, sha256 } from '../../../../bundles/files.ts';
 import { APPEARANCE, USER_SETTINGS } from '../../../../bundles/format.ts';
-import { brickPath, dgbPath, refOf, REPO_APPEARANCE, REPO_USER_SETTINGS, repoSnapshotPath } from '../../../../bundles/repo.ts';
+import { brickPath, dgbPath, refOf, REPO_APPEARANCE, REPO_USER_SETTINGS, repoSnapshotPath, sharesNothing } from '../../../../bundles/repo.ts';
 import { REPO_SOURCES, SOURCES, storedSources } from '../../../../bundles/sources.ts';
 import { DAGBOARD, SETTINGS_ID, sharedSettings, SNAPSHOT, stored } from '../../../../bundles/workspace.ts';
 import { FUNCTION_INFO } from '../../../../registry/registry.ts';
@@ -58,7 +58,7 @@ export abstract class SyncCopyReader extends SyncFolderReader {
         return info && { kind: 'brick', name: record.id, code: info.code };
       });
     }
-    if (user !== undefined) {
+    if (user !== undefined && !this.noSettingsFile(user)) {
       await this.addRecord(REPO_USER_SETTINGS, user, false, () => {
         const userSettings = stored(UserSettingsSchema, USER_SETTINGS, user.object);
         return userSettings && { kind: 'user', id: SETTINGS_ID, userSettings: sharedSettings(userSettings) };
@@ -103,6 +103,19 @@ export abstract class SyncCopyReader extends SyncFolderReader {
       const part: Part = { kind: 'data', path: name, bytes };
       this.locals.set(`${DATA}${name}`, { part: () => part, hash: await sha256(bytes) });
     }
+  }
+
+  // Whether the user's settings make no settings file: they hold only the device's settings, and
+  // the library's name, which pyproject.toml keeps, and neither the folder nor the last sync has
+  // the file. A browser that keeps its own theme or tips, or a sync that has just named the
+  // library, so doesn't add a file that holds nothing; one the folder has keeps in step, so the
+  // favourites a device removes go from it too.
+  private noSettingsFile(user: ObjectRecord): boolean {
+    if (this.remotes.has(REPO_USER_SETTINGS) || this.base.has(REPO_USER_SETTINGS)) {
+      return false;
+    }
+    const userSettings = stored(UserSettingsSchema, USER_SETTINGS, user.object);
+    return userSettings !== undefined && sharesNothing(userSettings);
   }
 
   // A record as the part it holds, which is encoded only when it changed since the last sync,

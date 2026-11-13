@@ -1,7 +1,8 @@
 // A folder's sync, what the working copy holds, on its own: each object and data file the repo
 // keeps, by the path the folder keeps it at; a brick no file can hold and a hidden data file left
-// out; the last sync's hash for an object unchanged since; and an object that holds nothing the
-// repo keeps, left alone when it changed or the sync needs it.
+// out; the user's settings that hold only the device's, which make no settings file unless the
+// folder or the last sync has one; the last sync's hash for an object unchanged since; and an
+// object that holds nothing the repo keeps, left alone when it changed or the sync needs it.
 
 import { describe, expect, it } from 'vitest';
 import type { SyncedFile } from '../../../src/store/folder/device.ts';
@@ -13,13 +14,16 @@ import {
 import { sides, synced, type Sides } from './sides.ts';
 
 class Probe extends SyncCopyReader {
-  constructor(s: Sides, last: SyncedFile[] = []) {
+  constructor(s: Sides, last: SyncedFile[] = [], private readonly withFolder = false) {
     super(s.options);
     this.base = new Map(last.map((file) => [file.path, file]));
   }
 
   async readCopy() {
     await this.chooseLibrary();
+    if (this.withFolder) {
+      await this.readFolder();
+    }
     await this.readWorkingCopy();
     return {
       locals: new Map([...this.locals].map(([path, local]) => [path, { key: local.key, hash: local.hash, time: local.time, part: partOf(local) }])),
@@ -45,7 +49,7 @@ describe('readWorkingCopy', () => {
     await saveBrick(s.ws, '_private/txt.upper', DOUBLE);
     await s.ws.store.save({ type: DAGBOARD, id: 'Prices', object: dagboardUsing('_private/txt.upper') });
     await s.ws.store.save({ type: SNAPSHOT, id: 'Prices', object: snapshot(1) });
-    await saveSettings(s.ws, { userSettings: { favourites: [] }, appearance: { primaryColor: 'teal' } });
+    await saveSettings(s.ws, { userSettings: { favourites: ['dashboard:_root._private.Prices'] }, appearance: { primaryColor: 'teal' } });
     await s.ws.store.write({ data: [{ path: 'deep/prices.csv', bytes: new Uint8Array([1, 2]) }] });
     const found = await new Probe(s).readCopy();
     expect(found.paths).toEqual([
@@ -59,6 +63,20 @@ describe('readWorkingCopy', () => {
     expect(found.locals.get('.dagboard/settings/appearance.json')).toMatchObject({ key: { type: APPEARANCE, id: SETTINGS_ID }, part: { kind: 'appearance' } });
     expect(found.locals.get('data/deep/prices.csv')).toMatchObject({ key: undefined, part: { kind: 'data', path: 'deep/prices.csv', bytes: new Uint8Array([1, 2]) } });
     expect(found.skipped).toEqual([]);
+  });
+
+  it("makes no settings file of the user's settings that hold only the device's and the library's name, unless the folder or the last sync has one", async () => {
+    const s = sides();
+    await saveSettings(s.ws, { userSettings: { siteAppearance: { colorScheme: 'dark', styles: { tipsOff: true, workspaceLibrary: 'ada_dagboards' } } } });
+    expect((await new Probe(s).readCopy()).paths).toEqual([]);
+    // A file the last sync wrote, or one the folder has, keeps in step with them
+    expect((await new Probe(s, [synced('.dagboard/settings/user.json')]).readCopy()).paths).toEqual(['.dagboard/settings/user.json']);
+    s.folder.put('.dagboard/settings/user.json', JSON.stringify({ id: SETTINGS_ID, userSettings: { favourites: ['dagboard:Prices'] } }));
+    expect((await new Probe(s, [], true).readCopy()).paths).toEqual(['.dagboard/settings/user.json']);
+    // and a favourite makes one
+    const t = sides();
+    await saveSettings(t.ws, { userSettings: { favourites: ['dashboard:_root._private.Prices'], siteAppearance: { colorScheme: 'dark' } } });
+    expect((await new Probe(t).readCopy()).paths).toEqual(['.dagboard/settings/user.json']);
   });
 
   it('leaves out a brick whose name no file can hold, and a data file in a hidden folder', async () => {

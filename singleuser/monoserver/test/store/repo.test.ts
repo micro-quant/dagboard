@@ -7,11 +7,12 @@
 // branch that moves while the sync commits, one GitHub's rules protect, a token GitHub refuses, a
 // repo or branch that isn't there, a token that can't write, and a file over the limit, which
 // stays in the browser. Also
-// Storage's RepoToken, UseRepo and Share for a repo, and each commit's message. GitLab's are in
+// Storage's RepoToken, UseRepo and Share for a repo, the first sync that names a new workspace's
+// library, and each commit's message. GitLab's are in
 // repo-gitlab.test.ts.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import { STORAGE_REPO_TOKEN, STORAGE_SHARE, STORAGE_SYNC, STORAGE_USE_REPO, type StorageRepo } from '@microquant/contracts/storage';
+import { STORAGE_REPO_TOKEN, STORAGE_SHARE, STORAGE_SYNC, STORAGE_USE_BROWSER, STORAGE_USE_REPO, type StorageRepo } from '@microquant/contracts/storage';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { commitMessage, Repos } from '../../src/store/repo/index.ts';
 import { StorageService } from '../../src/store/index.ts';
@@ -334,6 +335,35 @@ describe("Storage's methods for a repo", () => {
     await storage[STORAGE_REPO_TOKEN]({ host: 'github.com' });
     expect(await storage[STORAGE_SHARE]({ dagboard: 'Prices' })).toEqual({
       where: 'repo', repo: { host: 'github.com', path: 'ada/dagboards', branch: 'trunk' }, access: 'prompt',
+    });
+  });
+
+  it("names a new workspace's library at its first sync, which leaves no settings file for the next sync to write, or for another repo's first sync to add", async () => {
+    const repos = new Repos({ fetch: github.fetch });
+    const a = tabOver(repos);
+    await save(a, 'Prices', 'one');
+    // This browser's own theme, which no file keeps
+    await saveSettings(a, { userSettings: { siteAppearance: { colorScheme: 'dark' } } });
+    const repo = github.repo('ada/dagboards');
+    const storage = serviceOf(a, repos);
+    await storage[STORAGE_REPO_TOKEN]({ host: 'github.com', token: github.token });
+
+    expect((await storage[STORAGE_USE_REPO]({ host: 'github.com', path: 'ada/dagboards' })).review).toEqual({
+      deleted: [], replaced: [], first: { toFolder: [{ kind: 'dagboard', name: 'Prices', path: 'dagboards/Prices.dgb' }], toBrowser: [] },
+    });
+    await storage[STORAGE_SYNC]({ confirm: true });
+    expect(github.paths(repo)).toContain('ada_dagboards/__init__.py');
+    expect(github.paths(repo)).not.toContain('.dagboard/settings/user.json');
+    const commits = github.log(repo).length;
+    clock.tick();
+    expect(await a.driver.sync()).toMatchObject({ written: [], imported: [] });
+    expect(github.log(repo)).toHaveLength(commits);
+
+    // Another repo, with the same files and a data file this browser doesn't have, has only that to add
+    github.repo('ada/other', { ...Object.fromEntries(github.files(repo)), 'data/rates.csv': 'date,rate\n2026-11-02,1.08\n' });
+    await storage[STORAGE_USE_BROWSER]({});
+    expect((await storage[STORAGE_USE_REPO]({ host: 'github.com', path: 'ada/other' })).review).toEqual({
+      deleted: [], replaced: [], first: { toFolder: [], toBrowser: [{ kind: 'data', name: 'rates.csv', path: 'data/rates.csv' }] },
     });
   });
 
