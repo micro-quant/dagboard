@@ -4,8 +4,6 @@ export type OverlayType =
   // The Settings dialog, at the section with this id, or at its first
   | { type: 'settings'; section?: string }
   | { type: 'appearanceDrawer' }
-  // Only for a backend with bundles
-  | { type: 'importBundle' }
   // Only for a backend with bundles: Share via git
   | { type: 'shareRepo' }
   // Only for a backend with sources: Import from a repo or folder
@@ -26,8 +24,17 @@ export type OverlayType =
   // `release`, and its confirmation
   | { type: 'environmentUpdate'; release: string }
   // Only for a backend with sources side by side: the update of a git library across the
-  // workspace's dagboards, to the commit `to` the user trusted, which `version` names
-  | { type: 'libraryUpdate'; repo: string; to: string; version: string }
+  // workspace's dagboards, to the commit `to` the user trusted, which `version` names. With
+  // `editing`, edit mode's libraries banner started it, once it moved the open dagboard's bricks in
+  // its unsaved changes: the update leaves out `editing.dagboard`, the workspace's dagboard it is,
+  // if it's one, and closing goes back to it
+  | {
+      type: 'libraryUpdate';
+      repo: string;
+      to: string;
+      version: string;
+      editing?: { dagboard?: string };
+    }
   // Only for a backend with bundles and the conversion of code. `handedOff` is a file and a prompt
   // the user gave elsewhere, such as on the dagboard.ai site's landing, to start from:
   // `code` is null when the file didn't reach the app. With `converted`, the assistant's panel

@@ -7,7 +7,7 @@
 // gave elsewhere (the overlay's handedOff), under a line saying what the AI vendor gets;
 // then sees each operation of the conversion as it ends, with Cancel; then reviews the conversion's
 // report, which names the repo and the commit it read. On a backend with bundles, the report is
-// above its bundle's preview, as Restore from a backup shows it, with keep or replace: Import saves
+// above its bundle's preview, what it holds and what of it the workspace has, with keep or replace: Import saves
 // the dagboard and opens it, and closing saves nothing. On a backend without drafts, such as
 // studio's, the conversion is already saved in the user's private folder: Keep opens
 // it, Discard deletes it with its Logic Bricks, and closing keeps it. A conversion the assistant's

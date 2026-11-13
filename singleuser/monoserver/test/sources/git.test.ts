@@ -1248,6 +1248,32 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
     expect(lockOf(place.files()).commits).toEqual([{ repo: NAMESPACE, commit: FIRST, library: 'rates' }]);
   });
 
+  it("downloads the workspace with the commits its lock pins as a pack, so unzipped into a folder that a browser chooses as its storage, it runs offline", async () => {
+    const place = onDevice();
+    await pinnedIn(place);
+    // A second browser that keeps the workspace in the same folder, which fetched the commit from its repo
+    const second = browser(place);
+    await place.use(second.call);
+    const download = unzip(await second.call(EXPORT_BUNDLE, {}) as Uint8Array);
+    expect(lockOf(download).commits).toEqual([{ repo: NAMESPACE, commit: FIRST, tree: expect.stringMatching(/^[0-9a-f]{40}$/), library: 'rates' }]);
+    expect(gitPaths(download)).toEqual([LEGACY]);
+    expect(decode(download.get('dagboards/Pricing.dgb')!)).toContain('"rates/fx.convert"');
+
+    // Unzipped into a folder, which a browser that can't reach the repo chooses as its storage
+    const unzipped = onDevice();
+    for (const [path, bytes] of download) {
+      unzipped.folder.put(path, bytes);
+    }
+    const third = browser(unzipped, { online: false });
+    await expect(unzipped.use(third.call)).resolves.toMatchObject({ location: 'folder', skipped: 0 });
+    expect(await code(third.client, PINNED)).toBe(CONVERT);
+    expect(await computed(third.client, PINNED)).toBe(1);
+    expect(third.asked).toEqual([]);
+    // The folder then keeps the lock's pin alone, as any folder does
+    expect(gitPaths(unzipped.files())).toEqual([]);
+    expect(lockOf(unzipped.files()).commits).toEqual([{ repo: NAMESPACE, commit: FIRST, library: 'rates' }]);
+  });
+
   it("refuses a fork whose objects fail their SHA-1 check, and the next sync of a browser that keeps it writes them again", async () => {
     const place = onDevice();
     const first = await pinnedIn(place);
@@ -2054,6 +2080,14 @@ describe("a git library's update across the workspace", () => {
     });
     // Nothing moved
     expect(await functionIds(w.client, 'Pricing')).toEqual([at(FIRST)]);
+  });
+
+  it('leaves out the dagboards the check is told to, as one open in edit mode, and refuses an except that names none', async () => {
+    const w = await workspace();
+    await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: PATCHED });
+    const checked = await w.client.unary(SOURCES_CHECK_LIBRARY_UPDATE, { repo: NAMESPACE, to: PATCHED, except: ['Pricing', 'Gone'] }) as LibraryUpdateCheck;
+    expect(checked.dagboards.map(({ id }) => id)).toEqual(['Legacy', 'Sketch']);
+    expect(await errorOf(w.client.unary(SOURCES_CHECK_LIBRARY_UPDATE, { repo: NAMESPACE, to: PATCHED, except: 'Pricing' }))).toMatchObject({ code: Code.INVALID_ARGUMENT });
   });
 
   it('says which bricks give other results at the new commit', async () => {

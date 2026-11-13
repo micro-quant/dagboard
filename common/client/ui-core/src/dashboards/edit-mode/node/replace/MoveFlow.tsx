@@ -7,6 +7,8 @@ interface MoveFlowProps {
   move: VersionMove;
   wiring: Wiring;
   onReplace: OnReplace;
+  /** Once the move made its replaces, each through `onReplace`. */
+  onMoved?: () => void;
   onBack: () => void;
   onCancel: () => void;
 }
@@ -16,6 +18,7 @@ export function MoveFlow({
   move,
   wiring,
   onReplace,
+  onMoved,
   onBack,
   onCancel,
 }: MoveFlowProps) {
@@ -41,9 +44,10 @@ export function MoveFlow({
           onCancel={cancel}
         />
       )}
-      onReplace={(replacements) =>
-        replacements.forEach((r) => onReplace(r.nodeIds, r.node, r.mapping))
-      }
+      onReplace={(replacements) => {
+        replacements.forEach((r) => onReplace(r.nodeIds, r.node, r.mapping));
+        onMoved?.();
+      }}
       onBack={onBack}
       onCancel={onCancel}
     />

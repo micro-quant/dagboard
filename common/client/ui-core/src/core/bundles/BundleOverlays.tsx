@@ -1,9 +1,8 @@
-// The bundles' overlays, for a backend with bundles: the import modal, Share via git's
-// modal, Import from a repo or folder's and Update's, for a backend with sources, the trust dialog
-// of a bundle from outside, the workspace's export under way or failed, with the notice
-// that asks to allow access to the workspace's folder again above it, and the warning
-// on the first save of a dagboard, in place of the export reminder's line. The notifications
-// show above the cards at the bottom right.
+// The bundles' overlays, for a backend with bundles: Share via git's modal, Import from a repo or
+// folder's and Update's, for a backend with sources, the trust dialog of a bundle from outside, the
+// workspace's download under way or failed, with the notice that asks to allow access to the
+// workspace's folder again above it, and the warning on the first save of a dagboard, in place of
+// the export reminder's line. The notifications show above the cards at the bottom right.
 // CombinedOverlays loads them lazily, as it loads the Settings dialog. They report inline and show
 // no Iconify icon, except the warning, a notification with the warnings' own.
 import { t } from '@microquant/model/core/i18n/locale';
@@ -20,7 +19,6 @@ import {
 import { cornerCard } from '../overlays/corner-cards.ts';
 import { FolderAccessNotice } from '../workspace-storage/FolderAccessNotice.tsx';
 import { FirstSaveWarning } from './FirstSaveWarning.tsx';
-import { ImportBundleModal } from './ImportBundleModal.tsx';
 import { ShareRepoModal } from './ShareRepoModal.tsx';
 import { AddSourceModal } from './sources/AddSourceModal.tsx';
 import { UpdateSourceModal } from './sources/UpdateSourceModal.tsx';
@@ -30,7 +28,6 @@ import { useBundleStore } from './useBundleExport.ts';
 export default function BundleOverlays() {
   return (
     <>
-      <ImportBundleModal />
       <ShareRepoModal />
       <AddSourceModal />
       <UpdateSourceModal />

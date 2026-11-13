@@ -8,7 +8,7 @@ import { FakeGitHub } from '@microquant/monoserver/repo-fakes';
 import type { Page } from '@playwright/test';
 import { strToU8, unzipSync } from 'fflate';
 import { computed, EARLIER_FOLDER, EARLIER_RELEASE, expect, GIT_HOSTS, openSample, test } from './fixtures.ts';
-import { downloadData, openSettings, PRICES, REPO_LOCK, repoAnswer, restoreFromRepo, WORKSPACE_REPO } from './helpers.ts';
+import { downloadWorkspace, openSettings, PRICES, REPO_LOCK, repoAnswer, restoreFromRepo, WORKSPACE_REPO } from './helpers.ts';
 
 /** The token of the fake GitHub that holds the repo the workspace is kept in. */
 const TOKEN = 'e2e-token-of-ada-for-the-workspace-repo';
@@ -34,7 +34,7 @@ test('a workspace pinned to an earlier release runs it, and takes the update onc
   test.slow();
   await openSample(page, PRICES);
   await page.goto('/dagboards');
-  const files = unzipSync(readFileSync(await (await downloadData(page)).path()));
+  const files = unzipSync(readFileSync(await (await downloadWorkspace(page)).path()));
   // The workspace pinned the app's release once it had a dagboard
   const lock = JSON.parse(new TextDecoder().decode(files[REPO_LOCK])) as { environment?: string };
   expect(lock.environment).toMatch(/^py-\d{4}\.\d{2}/);

@@ -1,9 +1,8 @@
 // @vitest-environment jsdom
 // The dialogs in the pseudo-locale, en-XA: Make, Share via git, Add a source, the
-// conversion of code, and Restore from a backup and Import from a repo or folder, wrap their
-// own text in t(), so none shows as plain English. What isn't the
-// app's text, such as names and example URLs, may. Restore from a backup's title follows a
-// language with a catalog too.
+// conversion of code, and Import from a repo or folder, wrap their own text in t(), so none shows
+// as plain English. What isn't the app's text, such as names and example URLs, may. Import from a
+// repo or folder's title follows a language with a catalog too.
 import { closeMakeDialog, openMakeDialog } from '@microquant/app-shell/make/make.ts';
 import { chooseLocale, ENGLISH, PSEUDO_LOCALE } from '@microquant/model/core/i18n/locale';
 import { GitSources } from '@microquant/monoserver/sources';
@@ -44,7 +43,6 @@ const DIALOGS: [string, () => void, () => void][] = [
     () => giveSourceDrivers([new GitSources({ hosts: () => ({ hosts: new Map(), close: () => {} }) })]),
   ],
   ['Convert', overlay({ type: 'convertCode' }), () => sessionStorage.setItem(STORED, KEY)],
-  ['Restore from a backup', overlay({ type: 'importBundle' }), () => undefined],
   ['Import from a repo or folder', overlay({ type: 'addSource' }), () => undefined],
 ];
 
@@ -69,13 +67,12 @@ describe('The dialogs in the pseudo-locale', () => {
   });
 });
 
-describe('Restore from a backup in German', () => {
-  it('has its title in German, as Settings → Data has its button', async () => {
+describe('Import from a repo or folder in German', () => {
+  it('has its title in German', async () => {
     await openApp('/');
     await act(() => chooseLocale({ language: 'de', formats: null, timeZone: null }));
-    act(overlay({ type: 'importBundle' }));
+    act(overlay({ type: 'addSource' }));
     const dialog = await openDialog();
-    expect(dialog.querySelector('.mantine-Modal-title')?.textContent).toBe('Aus einer Sicherung wiederherstellen');
-    expect(dialog.textContent).toContain('Sicherung auswählen');
+    expect(dialog.querySelector('.mantine-Modal-title')?.textContent).toBe('Aus einem Repository oder Ordner importieren');
   });
 });

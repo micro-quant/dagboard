@@ -7,8 +7,8 @@
 // whose brick opens read-only there, and, edited there, is a commit of the user's own that
 // the copy pins and a backup carries, as does a GitHub repo the workspace is kept in, that
 // the user publishes to a branch of a repo of theirs, and that moves to the repo's next tag,
-// unmerged, whose pinned bricks move to the repo's next tag and align on one version in
-// edit mode, a repo's widget as its readable files, drawn in its sandbox and installed once trusted,
+// unmerged, whose pinned bricks move to the repo's next tag and update to one version from
+// edit mode's banner, across the workspace's dagboards that use the repo, a repo's widget as its readable files, drawn in its sandbox and installed once trusted,
 // the samples its index lists, in a row with its name on the home, which open read-only,
 // one of its dagboards listed in Settings' Sources and used, a copy in the workspace, whose
 // second library the user vets before it computes, the repo removed once Settings named
@@ -29,7 +29,7 @@ import { FakeGitHub } from '@microquant/monoserver/repo-fakes';
 import { unzipSync } from 'fflate';
 import { computed, expect, GIT_HOSTS, openSample, test, widgets, type FakeAnswer, type FakeHosts } from './fixtures.ts';
 import { WIDGETS_SETTINGS_KEY } from '../src/flags.ts';
-import { chooseSourcePlace, device, downloadData, encoded, goToOpenLink, inIndexedDb, keepInRepo, opened, openSettings, openShareViaGit, openSourceRow, PANEL, PRICES, REPO_LOCK, repoAnswer, restoreFromRepo, sharedRepo, showView } from './helpers.ts';
+import { chooseSourcePlace, device, downloadWorkspace, encoded, goToOpenLink, inIndexedDb, keepInRepo, opened, openSettings, openShareViaGit, openSourceRow, PANEL, PRICES, REPO_LOCK, repoAnswer, restoreFromRepo, sharedRepo, showView } from './helpers.ts';
 
 // GitHub, for ada/dagboards, whose main branch is at its last commit, and holds that commit's
 // files, by path, as its REST API and raw files answer any origin's requests, with `tags`, newest
@@ -216,10 +216,10 @@ async function fakeGithub(
   return { options, writes, branches, commits, tags };
 }
 
-/** Exports the workspace with Download your data, in Settings' Privacy: its backup's path, and its files. */
+/** Downloads the workspace with Download workspace, in Settings' Storage: its download's path, and its files. */
 async function exportWorkspace(page: Page, testInfo: TestInfo): Promise<{ backup: string; exported: Record<string, Uint8Array> }> {
   await page.goto('/dagboards');
-  const download = await downloadData(page);
+  const download = await downloadWorkspace(page);
   const backup = testInfo.outputPath('workspace.zip');
   await download.saveAs(backup);
   return { backup, exported: unzipSync(readFileSync(backup)) };
@@ -606,17 +606,19 @@ test("a repo's pinned brick moves to the newest tag of its major version once th
   await expect((await replaceBrick(other, 'rsi')).getByTestId('library-moves')).toContainText('The dagboard has 2 Logic Bricks of github.com/ada/dagboards, at v1.1.0.');
 });
 
-test("a dagboard that uses a repo at two versions offers in edit mode to align its bricks on the newer, with no review, and once the repo tags another, to upgrade them, after the review, and computes", async ({ page, newContext, fakeHosts }, testInfo) => {
+test("a dagboard that uses a repo at two versions offers in edit mode to update its bricks to the newer, with no review, and once the repo tags another, to update them to it, after the review, and computes", async ({ page, newContext, fakeHosts }, testInfo) => {
   const { other, commits, tags, files } = await pricesUpgraded(page, newContext, fakeHosts, testInfo);
   const repo = 'github.com/ada/dagboards';
 
-  // The libraries banner names the two versions, and aligns the RSI's brick on v1.1.0 with no review
+  // The libraries banner names the two versions, and updates the RSI's brick to v1.1.0 with no review
   const banner = other.getByTestId('libraries-banner');
   await expect(banner).toContainText(`Uses ${repo} at 2 versions: v1.1.0 for prices; v1.0.0 for rsi.`);
-  await banner.getByRole('button', { name: 'Align on v1.1.0' }).click();
+  await expect(banner.getByRole('button', { name: /^Align/ })).toHaveCount(0);
+  await banner.getByRole('button', { name: 'Update to v1.1.0' }).click();
   await expect(other.getByRole('dialog', { name: /^Review and trust/ })).toHaveCount(0);
-  await expect(other.getByRole('dialog', { name: `Align ${repo}` })).toHaveCount(0);
   await expect(banner).toHaveCount(0);
+  // No other dagboard of the workspace uses the repo, so its update across them ends at once
+  await expect(other.getByRole('dialog', { name: `Update ${repo} across your dagboards` })).toHaveCount(0);
 
   // Saved and reloaded, the dagboard computes
   await save(other);
@@ -628,17 +630,15 @@ test("a dagboard that uses a repo at two versions offers in edit mode to align i
   commits.push({ sha: LATER, message: 'Round the prices to one decimal', files: new Map([...files, ['workspace/prices.py', encoded(PRICES_BRICK.replace(ROUNDED[0], ROUNDED[1].replace('round(2)', 'round(1)')))]]) });
   tags.unshift({ name: 'v1.2.0', commit: LATER });
   await other.locator('[data-tour="dagboard-toolbar-edit"]').click();
+  await expect(banner).toContainText('Update available');
   await expect(banner).toContainText(`${repo} v1.2.0 is available (you use v1.1.0).`);
-  await banner.getByRole('button', { name: 'Upgrade…' }).click();
-  const upgrading = await opened(other.getByRole('dialog', { name: `Upgrade ${repo}` }));
-  await upgrading.getByPlaceholder('Pick a version').click();
-  await other.getByRole('option', { name: 'v1.2.0, the newest v1' }).click();
+  await banner.getByRole('button', { name: 'Update to v1.2.0' }).click();
   const review = other.getByRole('dialog', { name: `Review and trust ${repo} at v1.2.0` });
   await expect(review.getByTestId('trust-file')).toHaveText(['workspace/prices.pychanged']);
   await expect(review).toContainText('Round the prices to one decimal');
   await review.getByRole('button', { name: 'Trust and move to v1.2.0' }).click();
   await expect(review).toHaveCount(0);
-  await expect(upgrading).toHaveCount(0);
+  await expect(other.getByRole('dialog', { name: `Update ${repo} to v1.2.0` })).toHaveCount(0);
   await expect(banner).toHaveCount(0);
 
   // Saved and reloaded, the dagboard computes, with both bricks at v1.2.0
@@ -648,6 +648,78 @@ test("a dagboard that uses a repo at two versions offers in edit mode to align i
   await expect(other.locator('[data-tour="dagboard-error-details-button"]')).toHaveCount(0);
   await other.locator('[data-tour="dagboard-toolbar-edit"]').click();
   await expect((await replaceBrick(other, 'rsi')).getByTestId('library-moves')).toContainText(`The dagboard has 2 Logic Bricks of ${repo}, at v1.2.0.`);
+});
+
+test("edit mode's update of a repo used by two dagboards maps the open one's brick whose input the new tag renames, in its unsaved changes, and moves the other, whose check passes, and both compute", { tag: '@daily' }, async ({ page, newContext, fakeHosts }, testInfo) => {
+  const repo = 'github.com/ada/dagboards';
+  // Two dagboards of the repo's, tagged v1.0.0: Prices and indicators gets its prices and their RSI
+  // from two bricks of the repo's own, and Prices only its prices
+  const shared = await sharedRepo(page, testInfo);
+  const text = new TextDecoder().decode(shared.get(DGB));
+  expect(text).toContain(RSI);
+  expect(text).toMatch(/"title":\s*"Prices and indicators"/);
+  const files = new Map([
+    ...shared,
+    [DGB, encoded(text.replace(HLOC, '"workspace/prices"').replace(RSI, '"workspace/rsi"'))],
+    ['dagboards/Prices only.dgb', encoded(text.replace(HLOC, '"workspace/prices"').replace(/("title":\s*)"Prices and indicators"/, '$1"Prices only"'))],
+    ['workspace/prices.py', encoded(PRICES_BRICK)],
+    ['workspace/rsi.py', encoded(RSI_BRICK)],
+  ]);
+  const commits: FakeCommit[] = [{ sha: COMMIT, message: 'Share the workspace', files }];
+  const tags = [{ name: 'v1.0.0', commit: COMMIT }];
+  const context = await newContext((await fakeGithub(fakeHosts, commits, tags)).options);
+  const other = await context.newPage();
+  await addRepo(other);
+  for (const name of ['Prices only', 'Prices and indicators']) {
+    await other.goto('/dagboards');
+    await other.getByRole('link', { name }).first().getByText(name, { exact: true }).click();
+    await other.getByTestId('read-only-source-banner').getByTestId('save-copy-to').click();
+    await (await opened(other.getByTestId('save-copy-dialog'))).getByRole('button', { name: 'Trust and save a copy' }).click();
+    await expect(other).toHaveURL(new RegExp(`^[^?]*/dagboards/${encodeURIComponent(name)}(\\?|$)`));
+    await computed(other);
+    // The view's tips show on the first dagboard the user opens
+    if (name === 'Prices only') {
+      await other.locator('[data-tip-set="dagboard-view"]').getByRole('button', { name: "Don't show tips" }).click();
+    }
+  }
+
+  // The repo tags v1.1.0, whose RSI's brick calls its window periods
+  commits.push({ sha: NEXT, message: 'Call the window periods', files: new Map([...files, ['workspace/rsi.py', encoded(RSI_BRICK.replace('window: int', 'periods: int').replace('rsi(ts, window)', 'rsi(ts, periods)'))]]) });
+  tags.unshift({ name: 'v1.1.0', commit: NEXT });
+
+  // Prices and indicators' banner offers the update, which moves its bricks once the user trusts
+  // v1.1.0, and maps the RSI's renamed input, as the dagboard needs a choice
+  await other.locator('[data-tour="dagboard-toolbar-edit"]').click();
+  const banner = other.getByTestId('libraries-banner');
+  await expect(banner).toContainText(`${repo} v1.1.0 is available (you use v1.0.0).`);
+  await banner.getByRole('button', { name: 'Update to v1.1.0' }).click();
+  const review = other.getByRole('dialog', { name: `Review and trust ${repo} at v1.1.0` });
+  await expect(review.getByTestId('trust-file')).toHaveText(['workspace/rsi.pychanged']);
+  await review.getByRole('button', { name: 'Trust and move to v1.1.0' }).click();
+  const updating = await opened(other.getByRole('dialog', { name: `Update ${repo} to v1.1.0` }));
+  await expect(updating.getByTestId('version-api')).toContainText('window');
+  await updating.getByRole('button', { name: 'Replace', exact: true }).click();
+  await expect(updating).toHaveCount(0);
+  await expect(banner).toHaveCount(0);
+
+  // Then the workspace's other dagboard is checked at v1.1.0, and moves, as its check passes
+  const across = await opened(other.getByRole('dialog', { name: `Update ${repo} across your dagboards` }));
+  await expect(across.getByTestId('library-update-summary')).toHaveText('1 dagboard updated.');
+  await expect(across.getByTestId('library-update-editing')).toHaveText('This dagboard uses v1.1.0 now, in its unsaved changes: save it to keep them.');
+  await across.getByTestId('library-update-close').click();
+  await expect(across).toHaveCount(0);
+
+  // Saved and reloaded, each dagboard computes, and the workspace runs the repo at v1.1.0 alone
+  await save(other);
+  await other.reload();
+  await computed(other);
+  await expect(other.locator('[data-tour="dagboard-error-details-button"]')).toHaveCount(0);
+  await other.goto('/dagboards/Prices%20only');
+  await computed(other);
+  await expect(other.locator('[data-tour="dagboard-error-details-button"]')).toHaveCount(0);
+  const { exported } = await exportWorkspace(other, testInfo);
+  const lock = JSON.parse(new TextDecoder().decode(exported[REPO_LOCK])) as { commits: { repo: string; commit: string }[] };
+  expect(lock.commits.filter((pin) => pin.repo === repo).map(({ commit }) => commit)).toEqual([NEXT]);
 });
 
 test("a repo's widget, as its readable files in widgets/<type>/, draws in its sandbox, is listed with them to review, and installs once trusted, where its dagboard draws it", async ({ page, newContext, fakeHosts }, testInfo) => {

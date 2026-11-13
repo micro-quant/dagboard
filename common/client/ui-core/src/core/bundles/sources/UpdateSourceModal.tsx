@@ -7,7 +7,7 @@
 // what the scan finds in the bricks and widgets it changes and the outside widget packages
 // it installs, and trusting it writes the update. A file the user changed too keeps the user's version. A source added from
 // a .zip by an earlier version of the app isn't updated: the modal says so. It reports inline and shows no Iconify
-// icon, as the import modal doesn't.
+// icon, as the bundles' other dialogs don't.
 //
 // Its steps, their state and its views are in `update/`, beside it.
 import { Modal } from '@mantine/core';

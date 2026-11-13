@@ -68,7 +68,7 @@ export const DOCS: readonly DocPage[] = [
   {
     path: 'bundles',
     title: 'Bundles and export',
-    description: 'Export your dagboard.ai workspace as a bundle, a zip file to keep as a copy, and get it back in another browser from a folder or a git repo.',
+    description: 'Download your dagboard.ai workspace as a bundle, a zip file to keep as a copy, and use it again by unzipping it into a folder or a git repo you keep it in.',
   },
   {
     path: 'sources',

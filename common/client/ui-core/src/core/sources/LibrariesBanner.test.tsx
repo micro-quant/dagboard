@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The libraries banner over a dagboard in edit mode: which git libraries it
 // names, used at several versions or with a newer tag, and that it shows in edit mode only, once
-// their check answers; its actions, which open the library's moves; and the check of the git
+// their check answers; its update, which opens the library's move to one version; and the check of the git
 // libraries' versions it makes as the dagboard enters edit mode, once per repo per session.
 import { act, forwardRef } from 'react';
 import { MantineProvider } from '@mantine/core';
@@ -150,19 +150,14 @@ describe('librariesTitle', () => {
     expect(title(VERSIONS, nodes)).toBe('Libraries at several versions');
   });
 
-  it('names newer versions of libraries', () => {
-    expect(title(upgraded, { 4: NODES[4]! })).toBe(
-      'A newer version of a library'
-    );
+  it('names an update when a row has a newer version, whether or not others use several', () => {
+    expect(title(upgraded, { 4: NODES[4]! })).toBe('Update available');
+    expect(title(tagged(RATES, 'v1.2.0', D))).toBe('Update available');
     const both = { ...upgraded, [RATES]: tagged(RATES, 'v1.2.0', D)[RATES]! };
     expect(title(both, { 2: NODES[2]!, 4: NODES[4]! })).toBe(
-      'Newer versions of libraries'
+      'Updates available'
     );
-  });
-
-  it('names library versions when its rows name both', () => {
-    expect(title(upgraded)).toBe('Library versions');
-    expect(title(tagged(RATES, 'v1.2.0', D))).toBe('Library versions');
+    expect(title(upgraded)).toBe('Updates available');
   });
 });
 
@@ -221,6 +216,10 @@ describe('LibrariesBanner', () => {
     act(() => new Promise((resolve) => setTimeout(resolve, 10)));
   const button = (testId: string) =>
     container.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+  // Lets the checks answer, until the banner offers its update, however busy the machine
+  const updateOffered = async () => {
+    for (let i = 0; i < 50 && !button('libraries-update'); i++) await settle();
+  };
 
   it('shows in edit mode once the check answers, naming the versions, and not otherwise', async () => {
     render();
@@ -239,18 +238,40 @@ describe('LibrariesBanner', () => {
     expect(banner()).toBeNull();
   });
 
-  it("aligns on the newest version in use, and upgrades, by opening the library's moves", async () => {
+  it('updates a library at several versions to the newest it uses, in place of aligning it', async () => {
+    act(() => useLayoutStore.getState().setDashboardEditMode('layout'));
+    render();
+    await updateOffered();
+    expect(button('libraries-update')?.textContent).toBe('Update to v1.1.0');
+    expect(container.textContent).not.toContain('Align');
+    act(() => button('libraries-update')!.click());
+    expect(open).toHaveBeenLastCalledWith(RATES, {
+      commit: B,
+      tag: 'v1.1.0',
+      name: 'v1.1.0',
+    });
+  });
+
+  it("updates a library to its newer tag, as the banner's update available", async () => {
     gitVersions.mockImplementation(
       async (repo: string) => tagged(RATES, 'v1.2.0', D)[repo]!
     );
     act(() => useLayoutStore.getState().setDashboardEditMode('layout'));
     render();
-    await settle();
-    expect(button('libraries-align')?.textContent).toBe('Align on v1.1.0');
-    act(() => button('libraries-align')!.click());
-    expect(open).toHaveBeenLastCalledWith(RATES, B);
-    act(() => button('libraries-upgrade')!.click());
-    expect(open).toHaveBeenLastCalledWith(RATES);
+    await updateOffered();
+    expect(banner()?.textContent).toContain('Update available');
+    const updates = container.querySelectorAll<HTMLElement>(
+      '[data-testid="libraries-update"]'
+    );
+    expect([...updates].map((update) => update.textContent)).toEqual([
+      'Update to v1.2.0',
+    ]);
+    act(() => updates[0]!.click());
+    expect(open).toHaveBeenLastCalledWith(RATES, {
+      commit: D,
+      tag: 'v1.2.0',
+      name: 'v1.2.0',
+    });
     gitVersions.mockImplementation(async (repo: string) => VERSIONS[repo]!);
   });
 

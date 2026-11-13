@@ -8,6 +8,11 @@ export interface CheckLibraryUpdateRequest {
   repo: string;
   /** The commit's full sha, which the user reviewed and trusted. */
   to: string;
+  /**
+   * The dagboards, by id, to leave out of the check, such as one open in edit mode, whose bricks
+   * move in its unsaved changes instead. Default: none.
+   */
+  except?: string[];
 }
 
 /** A library's update checked: each of the workspace's dagboards that uses it at another commit, by id. */

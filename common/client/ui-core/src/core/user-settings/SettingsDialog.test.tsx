@@ -611,7 +611,7 @@ describe('the sections', () => {
 });
 
 describe('Storage', () => {
-  it('is ruled groups, with no card: Workspace storage, Space used and Advanced, with no export, no import and no Share via git', async () => {
+  it('is ruled groups, with no card: Workspace storage, Space used, Download workspace and Advanced, with no import and no Share via git', async () => {
     await render({
       storage: { status: async () => ({ ...STORAGE }) },
       bundles: { listSources: async () => [] },
@@ -627,6 +627,7 @@ describe('Storage', () => {
       'Where the workspace is kept and synced.',
       'Workspace storage',
       'Space used',
+      'Download workspace',
       'Advanced',
     ].map((part) => text.indexOf(part));
     expect(order).not.toContain(-1);
@@ -634,12 +635,15 @@ describe('Storage', () => {
     const buttons = [
       ...section()!.querySelectorAll<HTMLElement>('.mantine-Button-root'),
     ];
-    expect(buttons.map((b) => b.textContent)).toEqual(['Ask the browser']);
+    expect(buttons.map((b) => b.textContent)).toEqual([
+      'Ask the browser',
+      'Download',
+    ]);
     for (const b of buttons) {
       expect([b.dataset.variant, b.dataset.size]).toEqual(['default', 'xs']);
     }
-    expect(groups()).toBe(3);
-    // The workspace's download is the edition's, such as Privacy's
+    expect(groups()).toBe(4);
+    // Download workspace is the one zip of the workspace, and nothing imports one
     expect(text).not.toContain('Export workspace');
     expect(text).not.toContain('Last export');
     expect(text).not.toContain('Restore from a backup');
@@ -647,7 +651,7 @@ describe('Storage', () => {
     expect(dialog()?.textContent).not.toContain('Share via git');
   });
 
-  it('has the library name alone, with no export or import, for a backend with bundles alone', async () => {
+  it('has Download workspace and the library name alone, with no import, for a backend with bundles alone', async () => {
     await render({ bundles: {} });
     await open('storage');
 
@@ -656,7 +660,7 @@ describe('Storage', () => {
       [...section()!.querySelectorAll('button')]
         .map((b) => b.textContent)
         .filter(Boolean)
-    ).toEqual(['Advanced']);
+    ).toEqual(['Download', 'Advanced']);
     expect(section()?.textContent).not.toContain('Workspace storage');
   });
 

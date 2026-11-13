@@ -5,7 +5,7 @@
 // the internet, and the inputs and data files dagboards give them. A bundle's dialog also lists the
 // outside widget packages that trusting it installs, with their files to read.
 // An update of a source shows each file it changes as its diff. It shows no Iconify icon,
-// as the import modal doesn't.
+// as the bundles' other dialogs don't.
 import { useState, type ReactNode } from 'react';
 import {
   Alert,

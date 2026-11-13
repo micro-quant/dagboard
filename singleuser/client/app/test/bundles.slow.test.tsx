@@ -1,20 +1,15 @@
 // @vitest-environment jsdom
-// Export and import: ui-core's flows on the real backend. The workspace
-// downloaded from Settings' Privacy and restored into another workspace from the import's modal,
-// which Settings doesn't open, a bundle that isn't a backup refused there, since dagboards from
-// outside come only from a repo or a folder, the user's own dagboard kept or replaced, a newer
-// format refused, and the warning on the first save, whose link opens Storage, and which a new
-// tab doesn't show again. Also the user's settings and the appearance, which the
-// workspace's bundle carries and the AI key never reaches.
-import { click, closeApp, connect, eventually, find, newWorkspace, openApp, openSettingsFromSidebar, store, typeInto, type OpenApp } from './app.tsx';
+// The workspace's download on the real backend: Download workspace, in Settings' Storage, downloads
+// the workspace as a .zip named for the day, with every dagboard, the user's settings and the
+// appearance, and never the AI key; nothing in the app imports it. Also the warning on the first
+// save, whose link opens Storage, and which a new tab doesn't show again.
+import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, store, typeInto, type OpenApp } from './app.tsx';
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
-import { READ_FORMAT } from '@microquant/monoserver/bundles';
 import { toAppearance } from '@microquant/model/core/utils/converters/appearance-converter';
 import { defaultValuesOf } from '@microquant/ui-core/core/appearance/default-values.ts';
-import useOverlayStore from '@microquant/ui-core/core/hooks/useOverlayStore.ts';
 import { navigated } from '@microquant/ui-core/core/router-testing.ts';
 import settingsAndLayouts from '@microquant/model/dashboards/utils/converters/dashboard-converter/mocks/lossless/settings-and-layouts.json';
-import { strToU8, unzipSync, zipSync } from 'fflate';
+import { unzipSync } from 'fflate';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_APPEARANCE } from '../src/appearance.ts';
@@ -83,22 +78,6 @@ async function downloaded(): Promise<{ name: string; bytes: Uint8Array }> {
   return { name: download!.name, bytes: await bytesOf(download!.blob) };
 }
 
-/** Picks `bytes` in the import's file field, as the user does from the file chooser. */
-async function pickFile(name: string, bytes: Uint8Array) {
-  const input = await find<HTMLInputElement>('.mantine-Modal-content input[type="file"]');
-  // jsdom's File has no arrayBuffer()
-  const file = Object.assign(new File([bytes as Uint8Array<ArrayBuffer>], name), {
-    arrayBuffer: async () => bytes.slice().buffer,
-  });
-  Object.defineProperty(input, 'files', { value: [file], configurable: true });
-  await act(async () => {
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-}
-
-const hrefOf = (element: Element) => element.getAttribute('href')?.split('?')[0];
-const texts = (selector: string) => [...document.querySelectorAll(selector)].map((element) => element.textContent);
-
 /** Each dagboard the workspace holds, by id, with its description. */
 async function descriptions() {
   const dagboards = await store.list('mq.dagboard.Dagboard');
@@ -107,42 +86,14 @@ async function descriptions() {
   );
 }
 
-/** Exports the workspace with Download your data, in Settings' Privacy, opened from the sidebar's gear. */
-async function exportWorkspace() {
-  await openSettingsFromSidebar('privacy');
-  await click(await find('[data-testid="download-data"]'));
+/** Downloads the workspace with Download workspace, in Settings' Storage, opened from the sidebar's gear. */
+async function downloadWorkspace() {
+  await openSettingsFromSidebar('storage');
+  await click(await find('[data-testid="download-workspace"]'));
 }
 
-/** Opens the import's modal, Restore from a backup, which Settings doesn't offer, from the overlay store. */
-async function restore() {
-  await act(async () => useOverlayStore.getState().setActiveOverlay({ type: 'importBundle' }));
-  await find('.mantine-Modal-title', 'Restore from a backup');
-}
-
-describe('a bundle from outside', () => {
-  it("isn't restored from Data, which says to add a source, and writes nothing", async () => {
-    const { backend } = await openApp('/');
-    await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
-    // A dagboard's bundle, as Share's export of an earlier release wrote it, which isn't a backup
-    const bytes = await backend.bundles!.export(['prices']);
-    closeApp();
-
-    newWorkspace();
-    const { text } = await openApp('/dagboards');
-    await restore();
-    await pickFile(`prices-${today()}.zip`, bytes);
-    await find('[data-testid="bundle-outside"]');
-    expect(text()).toContain("isn't a backup that Export workspace wrote, so it isn't restored");
-    expect(texts('.mantine-Modal-content button')).not.toContain('Import');
-    expect(texts('.mantine-Modal-content button')).not.toContain('Open');
-    await click(await find('button', 'Import from a repo or folder…'));
-    await find('.mantine-Modal-title', 'Import from a repo or folder');
-    expect(await store.list('mq.dagboard.Dagboard')).toEqual([]);
-  });
-});
-
-describe("the workspace downloaded from Settings' Privacy", () => {
-  it('holds every dagboard, which a new workspace restores from its own Data and opens', async () => {
+describe("the workspace downloaded from Settings' Storage", () => {
+  it('holds every dagboard, in a .zip named for the day', async () => {
     const { backend } = await openApp('/');
     await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
     await backend.dagboardRepository.put(RATES, DAGBOARD, { singleValue: { description: 'Rates' } });
@@ -150,87 +101,13 @@ describe("the workspace downloaded from Settings' Privacy", () => {
 
     await openApp('/dagboards');
     await find('.dashboard-card');
-    await exportWorkspace();
+    await downloadWorkspace();
     const { name, bytes } = await downloaded();
     expect(name).toBe(`workspace-${today()}.zip`);
-
-    newWorkspace();
-    await openApp('/dagboards');
-    await restore();
-    await pickFile(name, bytes);
-    await eventually(() =>
-      expect(texts('[data-testid="bundle-dagboard"]')).toEqual(['pricesPrices', 'ratesRates']),
-    );
-    await click(await find('button', 'Import'));
-    await eventually(() => expect(document.querySelector('[data-testid="bundle-imported"]')).not.toBeNull());
-    // Two came in, so there's no one dagboard to open
-    expect(texts('button')).not.toContain('Open prices');
-    await click(await find('button', 'Done'));
-
-    await eventually(() => expect(document.querySelectorAll('.dashboard-card')).toHaveLength(2));
-    expect(Object.values(await descriptions()).sort()).toEqual(['Prices', 'Rates']);
-
-    // A card is a plain link, so the dagboard opens as a page load opens it
-    expect([...document.querySelectorAll('.dashboard-card')].map(hrefOf).sort()).toEqual([
-      '/dagboards/prices',
-      '/dagboards/rates',
+    expect(Object.keys(unzipSync(bytes)).filter((path) => path.startsWith('dagboards/')).sort()).toEqual([
+      'dagboards/prices.dgb',
+      'dagboards/rates.dgb',
     ]);
-    const { text } = await openApp('/dagboards/rates');
-    await eventually(() => expect(text()).toContain('Upper case'));
-  });
-});
-
-describe("a bundle with the workspace's own dagboard", () => {
-  it('keeps the workspace\'s by default, and replaces it when the user chooses to', async () => {
-    const theirs = connect();
-    await theirs.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Theirs' } });
-    const bytes = await theirs.bundles.export();
-
-    newWorkspace();
-    const { backend } = await openApp('/');
-    await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Mine' } });
-    closeApp();
-    const importIt = async () => {
-      await restore();
-      await pickFile('theirs.zip', bytes);
-      await eventually(() =>
-        expect(texts('[data-testid="bundle-dagboard"]')).toEqual(['pricesin your workspaceTheirs']),
-      );
-    };
-
-    await openApp('/dagboards');
-    await importIt();
-    const keep = await find<HTMLInputElement>('input[type="radio"][value="skip"]');
-    expect(keep.checked).toBe(true);
-    await click(await find('button', 'Import'));
-    await eventually(() => expect(texts('[data-testid="bundle-skipped"]')).toEqual([expect.stringContaining('prices')]));
-    expect(Object.values(await descriptions())).toEqual(['Mine']);
-    await click(await find('button', 'Done'));
-
-    await importIt();
-    await click(await find('input[type="radio"][value="replace"]'));
-    await click(await find('button', 'Import'));
-    await eventually(() => expect(texts('[data-testid="bundle-imported"]')).toEqual([expect.stringContaining('prices')]));
-    expect(Object.values(await descriptions())).toEqual(['Theirs']);
-  });
-});
-
-describe('a bundle of a newer format', () => {
-  it('names its format and edition, and offers no import', async () => {
-    // A workspace in the repo layout, whose lock names the format after the newest the app reads
-    const format = READ_FORMAT + 1;
-    const newer = zipSync({
-      'pyproject.toml': strToU8('[tool.bricks]\nname = "workspace"\n'),
-      '.dagboard/lock.json': strToU8(JSON.stringify({ format, edition: 'single-user' })),
-    });
-    const { text } = await openApp('/dagboards');
-    await restore();
-    await pickFile('next.zip', newer);
-
-    await eventually(() => expect(text()).toContain('This backup is newer than this app'));
-    expect(text()).toContain(`next.zip has backup format ${format}, from single-user, which is newer`);
-    expect(texts('.mantine-Modal-content button')).not.toContain('Import');
-    expect(await store.list('mq.dagboard.Dagboard')).toEqual([]);
   });
 });
 
@@ -284,10 +161,8 @@ describe("the workspace's settings and appearance", () => {
   const scheme = () => document.documentElement.getAttribute('data-mantine-color-scheme');
   const contains = (bytes: Uint8Array, text: string) => Buffer.from(bytes).includes(Buffer.from(text));
   const PRIMARY = '#5a2d82';
-  // The theme's CSS variables, which hold the primary palette's colors
-  const primary = () => [...document.querySelectorAll('style[data-mantine-styles]')].map((style) => style.textContent).join('').toLowerCase();
 
-  it('go with its bundle into a new workspace, which shows them at once, and the AI key never does', async () => {
+  it('go with its download, and the AI key never does', async () => {
     const { backend } = await openApp('/');
     await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
     await backend.assistantKey.set({ key: KEY });
@@ -303,7 +178,7 @@ describe("the workspace's settings and appearance", () => {
     const { backend: tab } = await openApp('/dagboards');
     await tab.settingsRepository.saveAppearance('_root', toAppearance({ ...defaultValuesOf(APP_APPEARANCE.fields), primaryColor: PRIMARY }));
     await find('.dashboard-card');
-    await exportWorkspace();
+    await downloadWorkspace();
     const { bytes } = await downloaded();
 
     // Neither the bundle, nor any file in it, holds the key
@@ -311,29 +186,11 @@ describe("the workspace's settings and appearance", () => {
     for (const [path, file] of Object.entries(unzipSync(bytes))) {
       expect(contains(file, KEY), path).toBe(false);
     }
-    expect(Object.keys(unzipSync(bytes)).filter((path) => path.startsWith('.dagboard/settings/'))).toEqual([
+    const files = unzipSync(bytes);
+    expect(Object.keys(files).filter((path) => path.startsWith('.dagboard/settings/'))).toEqual([
       '.dagboard/settings/appearance.json',
       '.dagboard/settings/user.json',
     ]);
-
-    newWorkspace();
-    await openApp('/dagboards');
-    await eventually(() => expect(scheme()).toBe('light'));
-    expect(primary()).not.toContain(PRIMARY);
-    await restore();
-    await pickFile('workspace.zip', bytes);
-    await eventually(() => expect(texts('[data-testid="bundle-settings"]')).toEqual(['Settings and appearance']));
-    await click(await find('button', 'Import'));
-    await eventually(() =>
-      expect(texts('[data-testid="bundle-imported"]')).toEqual([expect.stringContaining('Settings and appearance')]),
-    );
-    // Without a reload of the page
-    await eventually(() => expect(scheme()).toBe('dark'));
-    await eventually(() => expect(primary()).toContain(PRIMARY));
-
-    // The new workspace holds no key either
-    const settings = [...(await store.list('mq.settings.UserSettings')), ...(await store.list('mq.settings.Appearance'))];
-    expect(settings).toHaveLength(2);
-    expect(JSON.stringify(settings)).not.toContain(KEY);
+    expect(new TextDecoder().decode(files['.dagboard/settings/appearance.json']).toLowerCase()).toContain(PRIMARY);
   });
 });

@@ -1,13 +1,16 @@
-// The git libraries a dagboard uses. Each commit of a library runs its bricks
-// in Python of their own, so a dagboard that uses one library at several commits computes as
-// built, but one version keeps it lighter to run and its bricks consistent. As the dagboard enters
-// edit mode, it checks the versions of every git library it uses, which Replace brick… offers
-// too, and a banner over the dagboard names, for each library, the versions it uses, to
-// align on one with no review, since each is trusted already, and a newer tag of the newest, to
-// upgrade the library to after its review. Bricks at the user's own commits stay as they
-// are. It shows only once a library's check answers, and closes until the dagboard opens again.
+// The git libraries a dagboard uses. Each commit of a library runs its bricks in Python of their
+// own, so a dagboard that uses one library at several commits computes as built, but the workspace
+// runs one version of each library, which keeps it lighter to run and its bricks consistent. As the
+// dagboard enters edit mode, it checks the versions of every git library it uses, which Replace
+// brick… offers too, and a banner over the dagboard names, for each library, the versions it uses
+// and a newer tag of the newest, and offers to update the library: to the newer tag, after its
+// review, or else to the newest version the dagboard uses, which is trusted already. The update
+// moves the open dagboard's bricks in its unsaved changes, mapping those whose inputs or outputs
+// change, then checks the workspace's other dagboards that use the library, and moves those that
+// pass. Bricks at the user's own commits stay as they are. It shows only once a library's check
+// answers, and closes until the dagboard opens again.
 import { useMemo, useState } from 'react';
-import { Alert, Button, Group, Menu, Stack, Text } from '@mantine/core';
+import { Alert, Button, Group, Stack, Text } from '@mantine/core';
 import type { GitVersions } from '@microquant/contracts/sources';
 import { formatList, t } from '@microquant/model/core/i18n/locale';
 import type { NodeType } from '@microquant/model/dashboards/types/DashboardWrapper';
@@ -19,7 +22,10 @@ import {
   type GitVersionOption,
   type VersionInUse,
 } from '../../dashboards/edit-mode/node/replace/git-versions.ts';
-import { useLibraryVersionsModal } from '../../dashboards/edit-mode/node/replace/useLibraryVersionsModal.tsx';
+import {
+  useLibraryVersionsModal,
+  type LibraryUpdateTo,
+} from '../../dashboards/edit-mode/node/replace/useLibraryVersionsModal.tsx';
 import { useDagboardContext } from '../../dashboards/providers/DagboardProvider/DagboardProvider.tsx';
 import { useViewOnly } from '../../dashboards/providers/ViewOnlyContext.ts';
 import useLayoutStore from '../hooks/useLayoutStore.ts';
@@ -125,8 +131,8 @@ export function libraryRowText({
 }
 
 /**
- * The banner's heading, by what its rows name: libraries used at several versions, newer versions
- * of libraries, or both.
+ * The banner's heading, by what its rows name: libraries used at several versions only, or an
+ * update of one or more.
  */
 export function librariesTitle(rows: LibraryRow[]): string {
   const one = rows.length === 1;
@@ -135,12 +141,21 @@ export function librariesTitle(rows: LibraryRow[]): string {
       ? t('A library at several versions')
       : t('Libraries at several versions');
   }
-  if (rows.every(({ inUse }) => inUse.length === 1)) {
-    return one
-      ? t('A newer version of a library')
-      : t('Newer versions of libraries');
+  return one ? t('Update available') : t('Updates available');
+}
+
+/** The version a library's update goes to: its newer tag, or else the newest version the dagboard uses. */
+export function updateTo({ inUse, upgrade }: LibraryRow): LibraryUpdateTo {
+  if (upgrade !== undefined) {
+    return {
+      commit: upgrade.commit,
+      ...(upgrade.tag !== undefined && { tag: upgrade.tag }),
+      // An upgrade is to a tag, so it has one
+      name: upgrade.tag ?? upgrade.label,
+    };
   }
-  return t('Library versions');
+  const { commit, tag, name } = inUse[0]!;
+  return { commit, ...(tag !== undefined && { tag }), name };
 }
 
 function LibraryRowActions({
@@ -148,54 +163,19 @@ function LibraryRowActions({
   open,
 }: {
   row: LibraryRow;
-  open: (repo: string, align?: string) => void;
+  open: (repo: string, update: LibraryUpdateTo) => void;
 }) {
-  const [newest, ...others] = row.inUse;
+  const to = updateTo(row);
   return (
     <Group gap="xs">
-      {others.length > 0 && (
-        <>
-          <Button
-            size="xs"
-            variant="default"
-            data-testid="libraries-align"
-            onClick={() => open(row.repo, newest!.commit)}
-          >
-            {t('Align on {version}', { version: newest!.name })}
-          </Button>
-          <Menu position="bottom-start">
-            <Menu.Target>
-              <Button
-                size="xs"
-                variant="subtle"
-                data-testid="libraries-align-other"
-              >
-                {t('Align on another version…')}
-              </Button>
-            </Menu.Target>
-            <Menu.Dropdown>
-              {others.map((version) => (
-                <Menu.Item
-                  key={version.commit}
-                  onClick={() => open(row.repo, version.commit)}
-                >
-                  {t('Align on {version}', { version: version.name })}
-                </Menu.Item>
-              ))}
-            </Menu.Dropdown>
-          </Menu>
-        </>
-      )}
-      {row.upgrade !== undefined && (
-        <Button
-          size="xs"
-          variant="default"
-          data-testid="libraries-upgrade"
-          onClick={() => open(row.repo)}
-        >
-          {t('Upgrade…')}
-        </Button>
-      )}
+      <Button
+        size="xs"
+        variant="default"
+        data-testid="libraries-update"
+        onClick={() => open(row.repo, to)}
+      >
+        {t('Update to {version}', { version: to.name })}
+      </Button>
     </Group>
   );
 }
