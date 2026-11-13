@@ -13,7 +13,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 import { pyprojectText } from '@microquant/contracts/repo-layout';
 import { unzipSync } from 'fflate';
 import { computed, defaultSourceCount, expect, openSample, test } from './fixtures.ts';
-import { chooseSourcePlace, downloadData, openSourceRow } from './helpers.ts';
+import { chooseSourcePlace, downloadWorkspace, openSourceRow } from './helpers.ts';
 
 const FOLDER = 'Rates';
 // A brick of the folder's library, `workspace`, as the export names it, beside the sample's dagboard
@@ -46,7 +46,7 @@ async function showSection(page: Page, label: string): Promise<Locator> {
 async function pricesFolder(page: Page, testInfo: TestInfo): Promise<[string, number[]][]> {
   await openSample(page, 'prices-and-indicators');
   await page.goto('/dagboards');
-  const download = await downloadData(page);
+  const download = await downloadWorkspace(page);
   const zipped = testInfo.outputPath(download.suggestedFilename());
   await download.saveAs(zipped);
   const files = unzipSync(readFileSync(zipped));

@@ -4,8 +4,6 @@ export type OverlayType =
   // The Settings dialog, at the section with this id, or at its first
   | { type: 'settings'; section?: string }
   | { type: 'appearanceDrawer' }
-  // Only for a backend with bundles
-  | { type: 'importBundle' }
   // Only for a backend with bundles: Share via git
   | { type: 'shareRepo' }
   // Only for a backend with sources: Import from a repo or folder

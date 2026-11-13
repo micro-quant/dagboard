@@ -1,15 +1,12 @@
 // Settings → Privacy, the app's section of ui-core's Settings dialog: the switch that turns error
 // reports off in this browser, at once, with on as the default (error-reports.ts); the user's data
-// in this browser: Download your data, the workspace's export as a .zip without the AI key, which
-// says why here when it fails, since the dialog covers the bundles' overlays; Delete
-// your data, which clears everything this browser keeps for the app; and Restore factory settings,
+// in this browser: Delete your data, which clears everything this browser keeps for the app, whose
+// download is Storage's Download workspace; and Restore factory settings,
 // which clears the settings only (browser-data.ts), both asking first and reloading the app; and
 // microQuant's privacy policy, the site's page of it, which loads in this tab.
 import { useId, type ReactNode } from 'react';
 import { Anchor, Stack, Switch, Text } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
-import { useBackend } from '@microquant/ui-core/core/backend/BackendProvider.tsx';
-import { useBundleExport, useBundleStore } from '@microquant/ui-core/core/bundles/useBundleExport.ts';
 import type { SettingsSection } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { useUserSettingsMutations } from '@microquant/ui-core/core/user-settings/hooks/useUserSettingsSaver.ts';
 import { CardButton, SettingsGroup } from '@microquant/ui-core/core/user-settings/SettingsParts.tsx';
@@ -49,9 +46,6 @@ function DataAction({ label, text, button, children }: { label: string; text?: s
 
 function PrivacySettingsForm() {
   const on = useErrorReports();
-  const { bundles } = useBackend();
-  const exportBundle = useBundleExport();
-  const exporting = useBundleStore(({ status }) => status);
   const { setColorScheme, setSpotlightResults } = useUserSettingsMutations();
 
   const confirmDelete = () =>
@@ -90,23 +84,6 @@ function PrivacySettingsForm() {
           onChange={(event) => setErrorReports(event.currentTarget.checked)}
         />
       </SettingsGroup>
-      {bundles !== undefined && (
-        <DataAction
-          label={t('Download your data')}
-          text={t('The workspace as a .zip, without the AI key.')}
-          button={
-            <CardButton mt="xs" loading={exporting !== null && exporting.failed === undefined} onClick={() => void exportBundle()} data-testid="download-data">
-              {t('Download')}
-            </CardButton>
-          }
-        >
-          {exporting?.failed !== undefined && (
-            <Text size="xs" c="red" role="alert" data-testid="export-failed">
-              {t("Couldn't export the workspace: {error}", { error: exporting.failed })}
-            </Text>
-          )}
-        </DataAction>
-      )}
       <DataAction
         label={t('Delete your data')}
         button={

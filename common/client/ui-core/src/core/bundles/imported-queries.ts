@@ -1,6 +1,6 @@
-// What an import writes, refreshed after the import modal's and after an edition's own
-// imports, such as the single-user gallery's samples. A workspace's bundle also writes
-// the user's settings.
+// What an import writes, refreshed after ui-core's imports, a conversion's and a source's, and
+// after an edition's own imports, such as the single-user gallery's samples. A workspace's bundle
+// also writes the user's settings.
 import type { QueryClient } from '@tanstack/react-query';
 
 // The dagboards' list, the dagboards, their snapshots, their pictures, where they came

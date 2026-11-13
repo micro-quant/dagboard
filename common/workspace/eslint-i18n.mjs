@@ -91,16 +91,14 @@ export const EXTRACTED = [
   'singleuser/client/app/src/account-sign-in',
   'singleuser/client/app/src/local-ai',
   'singleuser/client/app/src/mcp-app/CallPanel.tsx',
-  // Restore from a backup, Import from a repo or folder, the shared link's page, a source's update
+  // The bundle's parts, Import from a repo or folder, the shared link's page, a source's update
   // and the library banners, which the extracted pages open
   'common/client/ui-core/src/core/bundles/BundleContents.tsx',
   'common/client/ui-core/src/core/bundles/ConflictsChoice.tsx',
-  'common/client/ui-core/src/core/bundles/ImportBundleModal.tsx',
   'common/client/ui-core/src/core/bundles/Missing.tsx',
   'common/client/ui-core/src/core/bundles/PreviewParts.tsx',
   'common/client/ui-core/src/core/bundles/WidgetPackages.tsx',
   'common/client/ui-core/src/core/bundles/bundle-preview.ts',
-  'common/client/ui-core/src/core/bundles/restore',
   'common/client/ui-core/src/core/bundles/sources/AddSourceModal.tsx',
   'common/client/ui-core/src/core/bundles/sources/OpenLinkPage.tsx',
   'common/client/ui-core/src/core/bundles/sources/update',

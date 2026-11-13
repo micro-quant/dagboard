@@ -371,7 +371,8 @@ Every other method answers `UNIMPLEMENTED` (code 12): those the app doesn't call
 ### A folder
 
 `FolderDriver` keeps the workspace in a folder the user chose too, in [bundles' repo layout](#bundles), format 3, so git can keep the folder as it is.
-The folder zipped is the workspace's export but for the lock's `backup`, so Restore from a backup doesn't restore it; its dagboards open from the folder, or a repo that git keeps it in, as a source.
+The folder zipped is the workspace's export but for the lock's `backup` and the pack; its dagboards open from the folder, or a repo that git keeps it in, as a source.
+An export unzipped into a folder is one the user can choose: its first sync reads its `pinned.pack` once, so its pinned commits run offline, and removes it.
 Its working copy, IndexedDB's driver by default, takes every read and commit, and a sync keeps the folder in step with it. The router's Storage methods choose the folder and sync it, and the worker uses it where the browser can keep a folder, [below](#the-worker).
 
 - **The sync** compares each file with the state both sides had at the last sync, a hash of the file it writes, so the sides compare by content:
@@ -750,7 +751,7 @@ The app's key prompt says so too.
 
 ## Bundles
 
-A bundle is the workspace, or some of its dagboards, as one zip: for backups, moving to another browser, the sample gallery, and later the enterprise importer. A dagboard isn't shared as a zip, but from a repo or a folder. Export writes format 3, the workspace as a dagboard repo (item 1), which a folder keeps too. Preview and import read formats 1, 2 and 3, and a zip of a folder, whose files are under one top folder.
+A bundle is the workspace, or some of its dagboards, as one zip: the app's Download workspace, which the user uses again by unzipping it into a folder or a repo and keeping the workspace there, the sample gallery, a conversion's review, and the sources the app reads into bundles. The app imports no zip as a workspace. A dagboard isn't shared as a zip, but from a repo or a folder. Export writes format 3, the workspace as a dagboard repo (item 1), which a folder keeps too. Preview and import read formats 1, 2 and 3, and a zip of a folder, whose files are under one top folder.
 
 ### Format 3
 

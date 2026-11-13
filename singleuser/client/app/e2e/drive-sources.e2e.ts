@@ -10,7 +10,7 @@ import type { Page, TestInfo } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { FAKE_DRIVES_CONTEXT } from './drives.ts';
 import { computed, expect, openSample, test } from './fixtures.ts';
-import { chooseSourcePlace, downloadData, encoded, goToOpenLink, openSourceRow, REPO_LOCK } from './helpers.ts';
+import { chooseSourcePlace, downloadWorkspace, encoded, goToOpenLink, openSourceRow, REPO_LOCK } from './helpers.ts';
 
 const DGB = 'dagboards/Prices and indicators.dgb';
 const PANEL = 'Made-up daily prices';
@@ -30,7 +30,7 @@ async function openSettings(page: Page, from: 'rail' | 'sidebar' = 'sidebar'): P
 async function sharedFolder(page: Page, testInfo: TestInfo): Promise<Map<string, Uint8Array>> {
   await openSample(page, 'prices-and-indicators');
   await page.goto('/dagboards');
-  const download = await downloadData(page);
+  const download = await downloadWorkspace(page);
   const zipped = testInfo.outputPath(download.suggestedFilename());
   await download.saveAs(zipped);
   const files = new Map(Object.entries(unzipSync(readFileSync(zipped))));

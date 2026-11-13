@@ -2695,37 +2695,6 @@ describe('the request to keep the workspace', () => {
     expect(storage.persist).toHaveBeenCalledTimes(1);
   });
 
-  it('is made after an import from the import modal', async () => {
-    const storage = fakeStorage();
-    await render({ storage });
-    await act(async () =>
-      useOverlayStore.setState({ activeOverlay: { type: 'importBundle' } })
-    );
-    await settle();
-    const input = document.querySelector<HTMLInputElement>(
-      '.mantine-Modal-content input[type="file"]'
-    )!;
-    const file = Object.assign(new File([ZIP], 'backup.zip'), {
-      arrayBuffer: async () => ZIP.slice().buffer,
-    });
-    Object.defineProperty(input, 'files', {
-      value: [file],
-      configurable: true,
-    });
-    await act(async () => {
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await settle();
-    expect(storage.persist).not.toHaveBeenCalled();
-
-    await click(button('Import'));
-
-    expect(
-      document.querySelector('[data-testid="bundle-imported"]')
-    ).not.toBeNull();
-    expect(storage.persist).toHaveBeenCalledTimes(1);
-  });
-
   it('is made again by a new tab, which has a backend of its own', async () => {
     const first = fakeStorage({ grants: false });
     await render({ storage: first });

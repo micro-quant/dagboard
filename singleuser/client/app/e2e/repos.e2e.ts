@@ -29,7 +29,7 @@ import { FakeGitHub } from '@microquant/monoserver/repo-fakes';
 import { unzipSync } from 'fflate';
 import { computed, expect, GIT_HOSTS, openSample, test, widgets, type FakeAnswer, type FakeHosts } from './fixtures.ts';
 import { WIDGETS_SETTINGS_KEY } from '../src/flags.ts';
-import { chooseSourcePlace, device, downloadData, encoded, goToOpenLink, inIndexedDb, keepInRepo, opened, openSettings, openShareViaGit, openSourceRow, PANEL, PRICES, REPO_LOCK, repoAnswer, restoreFromRepo, sharedRepo, showView } from './helpers.ts';
+import { chooseSourcePlace, device, downloadWorkspace, encoded, goToOpenLink, inIndexedDb, keepInRepo, opened, openSettings, openShareViaGit, openSourceRow, PANEL, PRICES, REPO_LOCK, repoAnswer, restoreFromRepo, sharedRepo, showView } from './helpers.ts';
 
 // GitHub, for ada/dagboards, whose main branch is at its last commit, and holds that commit's
 // files, by path, as its REST API and raw files answer any origin's requests, with `tags`, newest
@@ -216,10 +216,10 @@ async function fakeGithub(
   return { options, writes, branches, commits, tags };
 }
 
-/** Exports the workspace with Download your data, in Settings' Privacy: its backup's path, and its files. */
+/** Downloads the workspace with Download workspace, in Settings' Storage: its download's path, and its files. */
 async function exportWorkspace(page: Page, testInfo: TestInfo): Promise<{ backup: string; exported: Record<string, Uint8Array> }> {
   await page.goto('/dagboards');
-  const download = await downloadData(page);
+  const download = await downloadWorkspace(page);
   const backup = testInfo.outputPath('workspace.zip');
   await download.saveAs(backup);
   return { backup, exported: unzipSync(readFileSync(backup)) };

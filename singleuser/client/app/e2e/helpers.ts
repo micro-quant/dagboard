@@ -78,14 +78,14 @@ export async function openSettings(page: Page, from: 'rail' | 'sidebar' = 'rail'
 }
 
 /**
- * Downloads the workspace's backup with Download your data, in Settings' Privacy, opened from the
- * sidebar's gear, and closes Settings: the download.
+ * Downloads the workspace with Download workspace, in Settings' Storage, opened from the sidebar's
+ * gear, and closes Settings: the download.
  */
-export async function downloadData(page: Page): Promise<Download> {
+export async function downloadWorkspace(page: Page): Promise<Download> {
   await page.getByTestId('sidebar').getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: /^Privacy/ }).click();
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: /^Storage/ }).click();
   const downloading = page.waitForEvent('download');
-  await page.getByTestId('download-data').click();
+  await page.getByTestId('download-workspace').click();
   const download = await downloading;
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Settings' })).toHaveCount(0);
@@ -230,7 +230,7 @@ export const REPO_LOCK = '.dagboard/lock.json';
 export async function sharedRepo(page: Page, testInfo: TestInfo): Promise<Map<string, Uint8Array>> {
   await openSample(page, PRICES);
   await page.goto('/dagboards');
-  const download = await downloadData(page);
+  const download = await downloadWorkspace(page);
   const zipped = testInfo.outputPath(download.suggestedFilename());
   await download.saveAs(zipped);
   const files = new Map(Object.entries(unzipSync(readFileSync(zipped))));

@@ -1,5 +1,5 @@
 // The review of a conversion's bundle, on a backend with bundles: the report above its bundle's
-// preview, as Restore from a backup shows it, with keep or replace. Import saves the dagboard.
+// preview, what it holds and what of it the workspace has, with keep or replace. Import saves the dagboard.
 import { Alert, Button, Group, Stack, Text } from '@mantine/core';
 import type { BundleConflicts } from '@microquant/api-core';
 import { t } from '@microquant/model/core/i18n/locale';

@@ -6,7 +6,7 @@
 // comes from nowhere it can be traced back to. The backend reads what the app reads of it,
 // and it opens untrusted, its dagboard running in a sandbox of its own, until the
 // user reviews its code and trusts its author, which imports it. The modal reports inline and shows
-// no Iconify icon, as the import modal doesn't.
+// no Iconify icon, as the bundles' other dialogs don't.
 // A read can take a while, so a screen reader hears it start from a status region there from the
 // start, Cancel goes back to the form, and the focus waits on Cancel while it reads and goes back
 // to the button that started the read where the read fails or is cancelled.

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 // Settings → Privacy, on the app's harness: the switch for error reports, on by default, which
 // turns them off in this browser at once, as the list's status and a new tab show, and on again;
-// the privacy policy's page; and the user's data: Download your data, which says why when the
-// export fails, and Delete your data and Restore factory settings, each asking first and then
-// reloading to clear what it clears (browser-data.test.ts tests the clearing).
+// the privacy policy's page; and the user's data: Delete your data and Restore factory settings,
+// each asking first and then reloading to clear what it clears (browser-data.test.ts tests the
+// clearing), with the workspace's download in Storage, which says why when the export fails.
 import { describe, expect, it } from 'vitest';
 import { CLEAR_KEY, pageReload } from '../src/browser-data.ts';
 import { ERROR_REPORTS_KEY } from '../src/error-reports.ts';
@@ -44,9 +44,11 @@ describe('Settings → Privacy', () => {
     expect([...section.querySelectorAll('a')].map((it) => it.textContent)).toEqual(['Privacy Policy']);
     // The site's page of it, which the link loads
     expect(section.querySelector('a')?.getAttribute('href')).toBe('/legal/privacy/');
-    for (const action of ['Download your data', 'Delete your data', 'Restore factory settings']) {
+    for (const action of ['Delete your data', 'Restore factory settings']) {
       expect(section.textContent).toContain(action);
     }
+    // The workspace's download is Storage's
+    expect(section.textContent).not.toContain('Download');
   });
 
   it.each([
@@ -144,7 +146,6 @@ describe('Settings → Privacy', () => {
     await openApp('/');
     await openSettingsFromSidebar('privacy');
     for (const [button, action, line] of [
-      ['download-data', 'Download your data', 'The workspace as a .zip, without the AI key.'],
       ['delete-data', 'Delete your data', undefined],
       ['restore-settings', 'Restore factory settings', undefined],
     ]) {
@@ -156,13 +157,13 @@ describe('Settings → Privacy', () => {
     }
   });
 
-  it("says why under Download your data when the workspace's export fails, as an alert", async () => {
+  it("says why under Storage's Download workspace when the workspace's export fails, as an alert", async () => {
     const { backend } = await openApp('/');
     backend.bundles!.export = async () => {
       throw new Error('the store is closed');
     };
-    await openSettingsFromSidebar('privacy');
-    await click(await find('[data-testid="download-data"]'));
+    await openSettingsFromSidebar('storage');
+    await click(await find('[data-testid="download-workspace"]'));
     const failed = await find('[data-testid="export-failed"]');
     expect(failed.textContent).toMatch(/^Couldn't export the workspace: .*the store is closed/);
     expect(failed.getAttribute('role')).toBe('alert');

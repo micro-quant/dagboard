@@ -1,7 +1,7 @@
 <h1>Bundles and export</h1>
 <p>
   Your work lives in your browser, so the app exports it as a bundle: a zip file of your workspace. Use a
-  bundle to keep a copy of your own work.
+  bundle to keep a copy of your own work. A bundle is an export only: the app doesn't import one.
 </p>
 <p>
   A bundle isn't a way to share dagboards: share them from a git repo or a folder, which the app opens from a
@@ -11,25 +11,48 @@
   you already use (<a href="sources.html">Sources and sharing</a>).
 </p>
 
-<h2>Export</h2>
+<h2>Download workspace</h2>
 <p>
-  <strong>Download your data</strong>, in <a href="app:settings/privacy">Settings → Privacy</a>, downloads every dagboard, Logic Brick and data
-  file, with your settings and the app's appearance, as <code>workspace-&lt;date&gt;.zip</code>.
+  <strong>Download workspace</strong>, in <a href="app:settings/storage">Settings → Storage</a>, downloads every
+  dagboard, Logic Brick and data file, with your settings and the app's appearance, as
+  <code>workspace-&lt;date&gt;.zip</code>.
 </p>
 <p>
-  Your AI key and your git host's token stay out of a bundle. Library Logic Bricks do too: a bundle names the ones its
-  dagboards use, and the app that imports it has them.
+  It carries the code of the libraries from git repos that your dagboards use, at the versions they use, so it
+  runs without those repos. The app's own libraries aren't in it: a bundle names the ones its dagboards use, and
+  the app has them.
 </p>
 <p>
-  A Logic Brick's code goes into the bundle as it is, so don't write a password or an API key into a Logic Brick
-  that you will share.
+  Your AI key and your git host's token stay out of a bundle. A Logic Brick's code goes into the bundle as it is,
+  so don't write a password or an API key into a Logic Brick that you will share.
 </p>
 
-<h2>Getting your workspace back</h2>
+<h2>Using a download again</h2>
 <p>
-  To have your workspace in another browser or on another device, keep it in a folder or a git repo, in
+  The app doesn't import a bundle. To use one again, in this browser or another:
+</p>
+<ol>
+  <li>Unzip it into a folder on your device, or into a git repo and push it.</li>
+  <li>
+    In <a href="app:settings/storage">Settings → Storage</a>, choose that folder or repo as
+    <strong>Workspace storage</strong> (<a href="storage.html">Where your work is kept</a>).
+  </li>
+</ol>
+<p>
+  The first sync reads the libraries' code from the folder or repo once, so your dagboards run even where their
+  repos can't be reached, and from then on the folder or repo keeps only which version of each library they use.
+</p>
+<p>
+  To have your workspace in another browser without a download, keep it in a folder or a git repo in
   <a href="app:settings/storage">Settings → Storage</a>, and choose the same folder or repo there in the other
-  browser. Settings doesn't restore a bundle.
+  browser.
+</p>
+
+<h2>Converting is not importing</h2>
+<p>
+  A notebook, a Python module, a project's zip, an Excel workbook or a CSV file still turns into a dagboard: the
+  assistant converts it, and you review the result before it's saved
+  (<a href="convert.html">Converting code and spreadsheets</a>).
 </p>
 
 <h2>The warning on your first save</h2>
@@ -49,6 +72,5 @@
 
 <h2>Nothing leaves your browser</h2>
 <p>
-  The app makes a bundle and reads one inside the page. It saves a bundle through your browser's download,
-  and opens one through its file chooser. No server sees it.
+  The app makes a bundle inside the page, and saves it through your browser's download. No server sees it.
 </p>

@@ -20,7 +20,7 @@ import type { Page } from '@playwright/test';
 import { unzipSync } from 'fflate';
 import { FakeGitHub } from '@microquant/monoserver/repo-fakes';
 import { expect, GIT_HOSTS, test, type FakeHosts } from './fixtures.ts';
-import { chooseStorage, continueFirstSync, downloadData, encoded, openSettings, repoAnswer, restoreFromRepo, WORKSPACE_REPO } from './helpers.ts';
+import { chooseStorage, continueFirstSync, downloadWorkspace, encoded, openSettings, repoAnswer, restoreFromRepo, WORKSPACE_REPO } from './helpers.ts';
 
 const FOLDER = 'workspace';
 const REPO = 'github.com/ada/rates';
@@ -210,7 +210,7 @@ test("in Chromium, a dagboard's pinned commit goes with the workspace's folder a
   // Exported, moved onto the repo's brick, which pins its commit, and restored
   await page.goto('/dagboards');
   const download = testInfo.outputPath('workspace.zip');
-  await (await downloadData(page)).saveAs(download);
+  await (await downloadWorkspace(page)).saveAs(download);
   const { backup, library } = await pinnedBackup(new Uint8Array(readFileSync(download)));
   // in another context, whose GitHub answers nothing but the repo that holds the backup's files
   const kept = new FakeGitHub();
