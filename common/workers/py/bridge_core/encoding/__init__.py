@@ -13,5 +13,8 @@ re-exports the names of these modules. Each module imports only those above it i
 - dataframes: a pandas DataFrame;
 - multimaps: a dict, and a list of (name, value) pairs;
 - compatibility: whether a value's type fits the type declared, and a type in a brick
-  author's words for the error when it doesn't.
+  author's words for the error when it doesn't;
+- decode: the decoder for each kind of wire value;
+- encode: the encoder for each kind of object, and the check of the type it infers against the
+  type declared.
 """
