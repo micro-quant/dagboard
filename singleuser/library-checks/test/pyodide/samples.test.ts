@@ -10,7 +10,7 @@ import { defaultRepos, pyodideMonoserver, type PyodideMonoserver } from '@microq
 import { ObjectStore } from '@microquant/monoserver/store';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { computeProblems } from '../../src/compute.ts';
-import { ANSWERS_FOLDER, apiProblems, describedBricks, LIBRARY_ROOT, libraryNames, type LibraryFileJson, readSamples, sampleBrickIds } from '../../src/samples.ts';
+import { ANSWERS_FOLDER, apiProblems, describedBricks, libraryNames, type LibraryFileJson, readSamples, sampleBrickIds, SAMPLES_ROOT } from '../../src/samples.ts';
 
 const { samples } = readSamples();
 const ids = sampleBrickIds(libraryNames());
@@ -20,7 +20,7 @@ let store: ObjectStore;
 
 beforeAll(async () => {
   store = new ObjectStore({ indexedDB: new IDBFactory(), persist: async () => true });
-  monoserver = await pyodideMonoserver({ store }, [], { answers: join(LIBRARY_ROOT, ANSWERS_FOLDER) });
+  monoserver = await pyodideMonoserver({ store }, [], { answers: join(SAMPLES_ROOT, ANSWERS_FOLDER) });
 });
 
 afterAll(() => {

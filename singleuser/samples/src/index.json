@@ -1,0 +1,527 @@
+{
+  "samples": [
+    {
+      "id": "Prices and indicators",
+      "file": "prices-and-indicators",
+      "line": "Daily prices of a made-up instrument, with Bollinger bands, MACD and RSI.",
+      "tags": [
+        "sample",
+        "technical analysis",
+        "synthetic data"
+      ],
+      "credit": "The prices come from feeds.mock.pseudorandom_hloc, a random walk that depends only on the symbol and the day.",
+      "licence": "None needed: the data is made up.",
+      "category": "Finance"
+    },
+    {
+      "id": "Portfolio and PnL",
+      "file": "portfolio-and-pnl",
+      "line": "A made-up fund's positions by manager and strategy, and its daily PnL in 2025.",
+      "tags": [
+        "sample",
+        "portfolio",
+        "synthetic data"
+      ],
+      "credit": "The positions and PnL come from the examples library's mock portfolio management system, generated from fixed seeds.",
+      "licence": "None needed: the data is made up.",
+      "featured": 1,
+      "category": "Finance"
+    },
+    {
+      "id": "Euro exchange rates",
+      "file": "euro-exchange-rates",
+      "line": "Ten currencies against the euro since 1999, how their monthly changes correlate, and the tree of the closest correlations (minimum spanning tree).",
+      "tags": [
+        "sample",
+        "currencies",
+        "public data"
+      ],
+      "credit": "Source: European Central Bank. The euro reference rates on the last day of each month, through the Frankfurter API; feeds.frankfurter.fx_ts fetches the same rates, daily and live.",
+      "licence": "The ECB allows its statistics to be reused with the source acknowledged.",
+      "category": "Finance"
+    },
+    {
+      "id": "Correlation analysis",
+      "file": "correlation-analysis",
+      "line": "18 made-up stocks' daily returns correlated by Pearson's, Spearman's or Kendall's method, tested for significance, ordered by hierarchical clustering so that their sectors show, and a pair's rolling correlation through a market stress.",
+      "tags": [
+        "sample",
+        "statistics",
+        "correlation",
+        "synthetic data"
+      ],
+      "credit": "The prices come from feeds.mock.sector_prices, a factor model of made-up stocks in six sectors, with a market stress from March to June 2025, generated from a fixed seed.",
+      "licence": "None needed: the data is made up.",
+      "category": "Finance"
+    },
+    {
+      "id": "Minimum spanning tree",
+      "file": "correlation-tree",
+      "line": "30 made-up stocks joined by the tree of their closest correlations (minimum spanning tree, Mantegna's method), with each stock's degree and betweenness, in a calm period and a market stress, and the share of the tree the stress keeps.",
+      "tags": [
+        "sample",
+        "statistics",
+        "network",
+        "synthetic data"
+      ],
+      "credit": "The prices come from feeds.mock.sector_prices, a factor model of made-up stocks in six sectors, with a market stress from March to June 2025, generated from a fixed seed.",
+      "licence": "None needed: the data is made up.",
+      "category": "Finance"
+    },
+    {
+      "id": "CO2 at Mauna Loa",
+      "file": "co2-at-mauna-loa",
+      "line": "Monthly mean CO2 at Mauna Loa since 1958, its change over a year, and each month by year.",
+      "tags": [
+        "sample",
+        "climate",
+        "public data"
+      ],
+      "credit": "Data: Dr. Xin Lan, NOAA/GML (gml.noaa.gov/ccgg/trends/) and Dr. Ralph Keeling, Scripps Institution of Oceanography (scrippsco2.ucsd.edu/); March 1958 to April 1974 measured by C. David Keeling of Scripps.",
+      "licence": "A work of the US government, in the public domain.",
+      "featured": 2,
+      "category": "Science and weather"
+    },
+    {
+      "id": "Positions lookup",
+      "file": "positions-lookup",
+      "line": "A form looks up a made-up fund manager's positions, shown in a table and one at a time on a card, and their daily PnL in 2025.",
+      "tags": [
+        "sample",
+        "portfolio",
+        "forms",
+        "synthetic data"
+      ],
+      "credit": "The positions and PnL come from the examples library's mock portfolio management system, generated from fixed seeds.",
+      "licence": "None needed: the data is made up.",
+      "category": "Finance"
+    },
+    {
+      "id": "Positions from a file",
+      "file": "positions-from-a-file",
+      "line": "A made-up fund's positions through a day, read from a CSV file, with its PnL summed over the funds.",
+      "tags": [
+        "sample",
+        "files",
+        "synthetic data"
+      ],
+      "credit": "The positions come from position_timeseries.csv, a sample file of the examples library, which files.read_table reads as it reads CSV, Excel, Parquet and JSON files, or a file of the workspace under data/.",
+      "licence": "None needed: the data is made up.",
+      "category": "Finance"
+    },
+    {
+      "id": "SQL on sample data",
+      "file": "sql-on-sample-data",
+      "line": "A SQL query on a SQLite database of the sample files, run in the browser: a made-up fund's exposure by hour.",
+      "tags": [
+        "sample",
+        "databases",
+        "synthetic data"
+      ],
+      "credit": "The query reads the positions table of db.sqlite's samples database, which holds the examples library's sample files; db.sqlite.query runs it with Python's sqlite3, as it would a SQLite file of the workspace under data/.",
+      "licence": "None needed: the data is made up.",
+      "category": "Finance"
+    },
+    {
+      "id": "Log monitoring",
+      "file": "log-monitoring",
+      "line": "A made-up web server's error rate with its anomalies, its requests by status, and the slowest endpoints and failed requests in a range selected on the chart.",
+      "tags": [
+        "sample",
+        "logs",
+        "monitoring",
+        "synthetic data"
+      ],
+      "credit": "The log is made up: logs.access_log generates about 50,000 requests to three made-up services over three days, with three incidents, from a fixed seed, and parses them as a web server writes them.",
+      "licence": "None needed: the data is made up.",
+      "featured": 3,
+      "category": "Operations"
+    },
+    {
+      "id": "Inventory and reorder points",
+      "file": "inventory-and-reorder-points",
+      "line": "A made-up hardware store's 50 products in an ABC analysis, each with its safety stock, reorder point and order quantity at the service level picked, and the product selected in the table run through 2025 under its policy.",
+      "tags": [
+        "sample",
+        "inventory",
+        "operations",
+        "synthetic data"
+      ],
+      "credit": "The demand is made up: inventory's sample history is a year of daily sales of 50 made-up products, with weekdays and seasons, generated in code from a fixed seed.",
+      "licence": "None needed: the data is made up.",
+      "category": "Operations"
+    },
+    {
+      "id": "Call-centre staffing",
+      "file": "call-centre-staffing",
+      "line": "A made-up call centre's week: the agents Erlang C requires each half hour against its roster, the share of calls answered in time, each day side by side, and the half hours of a day clicked on the chart.",
+      "tags": [
+        "sample",
+        "staffing",
+        "operations",
+        "queueing",
+        "synthetic data"
+      ],
+      "credit": "The week is made up: staffing.sample_week generates a call centre's calls per half hour and its roster, from a fixed seed.",
+      "licence": "None needed: the data is made up.",
+      "category": "Operations"
+    },
+    {
+      "id": "Premier League 2023-24",
+      "file": "premier-league-2023-24",
+      "line": "The 2023/24 Premier League's table on any day, its points race and each team's goals; a team selected in the table shows its matches.",
+      "tags": [
+        "sample",
+        "sport",
+        "football",
+        "public data"
+      ],
+      "credit": "Results: openfootball (github.com/openfootball), the season's 380 matches from its football.json, in football_premier_league_2023_24.csv.",
+      "licence": "CC0 1.0 Universal: dedicated to the public domain.",
+      "featured": 4,
+      "category": "Sport"
+    },
+    {
+      "id": "Elo ratings",
+      "file": "elo-ratings",
+      "line": "The 2023/24 Premier League's teams rated by Elo after every match, with the K-factor and home advantage picked, how well the ratings predicted the matches by K, and the season of the team selected in the table.",
+      "tags": [
+        "sample",
+        "sport",
+        "football",
+        "ratings",
+        "public data"
+      ],
+      "credit": "Results: openfootball (github.com/openfootball), the season's 380 matches from its football.json, in football_premier_league_2023_24.csv.",
+      "licence": "CC0 1.0 Universal: dedicated to the public domain.",
+      "category": "Sport"
+    },
+    {
+      "id": "Expected goals",
+      "file": "expected-goals",
+      "line": "An expected goals (xG) model, a logistic regression of scoring, fitted to made-up shots for the 2023/24 Premier League's real goals: its terms, its calibration, each team's xG against its goals, and the team selected's season and shots.",
+      "tags": [
+        "sample",
+        "sport",
+        "football",
+        "statistics",
+        "synthetic data"
+      ],
+      "credit": "Results: openfootball (github.com/openfootball), in football_premier_league_2023_24.csv. The shots are made up: sports.shots generates them from a fixed seed, as many scoring for each team in each match as it really scored.",
+      "licence": "The results are CC0 1.0 Universal, dedicated to the public domain; the shots are made up.",
+      "category": "Sport"
+    },
+    {
+      "id": "Personal health",
+      "file": "personal-health",
+      "line": "A made-up year of a fitness tracker's steps, sleep, resting heart rate and workouts, week by week, with goals and a form to log a day.",
+      "tags": [
+        "sample",
+        "health",
+        "forms",
+        "synthetic data"
+      ],
+      "credit": "A demo: the year is made up by the examples library's health.sample from a fixed seed, and the days you log stay in your browser, in the dagboard.",
+      "licence": "None needed: the data is made up.",
+      "category": "Health"
+    },
+    {
+      "id": "Cluster analysis",
+      "file": "cluster-analysis",
+      "line": "178 wines clustered on their chemistry by k-means or Ward's hierarchical method, drawn on their first two principal components, with the elbow, the silhouette and how well the clusters find the wines' three cultivars.",
+      "tags": [
+        "sample",
+        "machine learning",
+        "clustering",
+        "public data"
+      ],
+      "credit": "Data: the Wine data set of the UCI Machine Learning Repository (Aeberhard and Forina, doi.org/10.24432/C5PC7J), as scikit-learn ships it, so ml.wine loads it without a download.",
+      "licence": "CC BY 4.0: Creative Commons Attribution 4.0 International.",
+      "category": "Science and weather"
+    },
+    {
+      "id": "Advanced linear regression",
+      "file": "regression-diabetes",
+      "line": "What predicts diabetes' progression in 442 patients: OLS with robust (HC3) errors, intervals and the F-test, against Ridge and Lasso with cross-validated alphas, with VIFs, residual diagnostics (Breusch-Pagan, a Q-Q plot) and Lasso's path.",
+      "tags": [
+        "sample",
+        "statistics",
+        "regression",
+        "public data"
+      ],
+      "credit": "Data: the Diabetes data set of Efron, Hastie, Johnstone and Tibshirani (2004), \"Least Angle Regression\", Annals of Statistics 32(2), as scikit-learn ships it, so regression.diabetes loads it without a download.",
+      "licence": "Shipped with scikit-learn, under its BSD 3-Clause licence.",
+      "category": "Health"
+    },
+    {
+      "id": "Survival analysis",
+      "file": "survival-analysis",
+      "line": "A made-up trial of a new treatment in 400 patients: Kaplan-Meier curves by arm, the median time to the event, the log-rank test and the hazard ratio, for the subgroup selected in a table of hazard ratios by age and sex.",
+      "tags": [
+        "sample",
+        "health",
+        "statistics",
+        "survival",
+        "synthetic data"
+      ],
+      "credit": "The trial is made up: survival.sample_trial generates its 400 patients from a fixed seed, and nobody's real health data is in it.",
+      "licence": "None needed: the data is made up.",
+      "category": "Health"
+    },
+    {
+      "id": "Epidemic model",
+      "file": "epidemic-model",
+      "line": "An SEIR or SIR model fitted to a made-up outbreak's daily cases, with R0, the intervention's cut in transmission from the date picked, the peak against what it would have been without it, and the population on a day clicked on the chart.",
+      "tags": [
+        "sample",
+        "health",
+        "epidemiology",
+        "modelling",
+        "synthetic data"
+      ],
+      "credit": "The outbreak is made up: epidemic.sample_outbreak generates its daily cases from an SEIR model and a fixed seed.",
+      "licence": "None needed: the data is made up.",
+      "category": "Health"
+    },
+    {
+      "id": "Home solar",
+      "file": "home-solar",
+      "line": "A made-up family home's year with solar panels and a battery of the sizes picked: what they make, use, store and sell, the bill and the payback at the prices picked, the hours of a day clicked on the chart, and the payback of other sizes.",
+      "tags": [
+        "sample",
+        "energy",
+        "solar",
+        "simulation",
+        "synthetic data"
+      ],
+      "credit": "The house is made up: solar's sample year is its use and the sun on its roof, hour by hour, generated in code from a fixed seed, with made-up prices and costs.",
+      "licence": "None needed: the data is made up.",
+      "category": "Energy"
+    },
+    {
+      "id": "Delivery routes",
+      "file": "delivery-routes",
+      "line": "A made-up town's 40 deliveries split between its vans and each van's tour solved by Christofides or nearest neighbour, with or without 2-opt: the km each van drives, the stops on a map, and the route of the van selected.",
+      "tags": [
+        "sample",
+        "logistics",
+        "routing",
+        "optimisation",
+        "synthetic data"
+      ],
+      "credit": "The stops are made up: routing.sample_stops generates their places and parcels from a fixed seed. The tours use networkx's travelling salesman approximations.",
+      "licence": "None needed: the data is made up.",
+      "category": "Logistics"
+    },
+    {
+      "id": "Warehouse sites",
+      "file": "warehouse-sites",
+      "line": "Warehouses for a made-up region's 60 towns, placed by k-medians to cut the average km to the demand: the sites on a map, how the distance falls with each warehouse more, and the towns of the warehouse selected.",
+      "tags": [
+        "sample",
+        "logistics",
+        "facility location",
+        "clustering",
+        "synthetic data"
+      ],
+      "credit": "The towns are made up: sites.sample_towns generates their places and weekly demand from a fixed seed.",
+      "licence": "None needed: the data is made up.",
+      "category": "Logistics"
+    },
+    {
+      "id": "A-B test",
+      "file": "ab-test",
+      "line": "A made-up shop's checkout tested for four weeks: each variant's conversion so far, the p-value had the test stopped each day, the result up to a day clicked on the chart, and how long the test needed for the uplift picked.",
+      "tags": [
+        "sample",
+        "marketing",
+        "experiments",
+        "statistics",
+        "synthetic data"
+      ],
+      "credit": "The experiment is made up: abtest.sample_experiment generates its daily visitors and orders from a fixed seed.",
+      "licence": "None needed: the data is made up.",
+      "category": "Marketing and sales"
+    },
+    {
+      "id": "Cohort retention",
+      "file": "cohort-retention",
+      "line": "A made-up app's subscribers by the channel that brought them: their lifetime value against what each cost, and the selected channel's retention by monthly cohort in a heatmap, its curves by plan, and its payback.",
+      "tags": [
+        "sample",
+        "marketing",
+        "retention",
+        "customer lifetime value",
+        "synthetic data"
+      ],
+      "credit": "The subscribers are made up: cohorts' sample is two years of signups and cancellations, generated in code from a fixed seed, with made-up costs of acquisition.",
+      "licence": "None needed: the data is made up.",
+      "category": "Marketing and sales"
+    },
+    {
+      "id": "Global temperature",
+      "file": "global-temperature",
+      "line": "The world's mean temperature each month since 1880, from NASA's GISTEMP: how fast it warmed, with one trend and two that meet at a change point, each decade against a baseline picked, and the months of the decade selected.",
+      "tags": [
+        "sample",
+        "climate",
+        "statistics",
+        "public data",
+        "web API"
+      ],
+      "credit": "Data: NASA's GISTEMP v4 (GISTEMP Team, NASA Goddard Institute for Space Studies, data.giss.nasa.gov/gistemp/), as the global-temp dataset of Datahub's core datasets copies it (github.com/datasets/global-temp), which the sample reads when it computes; the snapshot has its months to December 2025.",
+      "licence": "A work of the US government, in the public domain; the dataset is under the ODC Public Domain Dedication and Licence.",
+      "category": "Science and weather"
+    },
+    {
+      "id": "Weather monitoring",
+      "file": "weather-monitoring",
+      "line": "The weather at a place picked, Berlin in its heatwave of July 2025 by default, from Open-Meteo: each day's highs, lows and precipitation over 30 days and the week after, how much warmer or colder than its 1991-2020 normal each day was, and the hours of the day clicked.",
+      "tags": [
+        "sample",
+        "weather",
+        "climate",
+        "public data",
+        "web API"
+      ],
+      "credit": "Weather data by Open-Meteo.com (open-meteo.com/), from the ERA5 reanalysis of ECMWF's Copernicus Climate Change Service, and its places from GeoNames (geonames.org/), which the sample reads when it computes; the snapshot has Berlin's days from June 3 to July 9, 2025.",
+      "licence": "CC BY 4.0, Open-Meteo's and GeoNames' data alike.",
+      "category": "Science and weather"
+    },
+    {
+      "id": "Forecast with ARIMA",
+      "file": "forecast-with-arima",
+      "line": "R's classic monthly series, such as the airline passengers of 1949 to 1960, forecast by a seasonal ARIMA in R with its 80% and 95% intervals, and split into trend and seasons by STL.",
+      "tags": [
+        "sample",
+        "R",
+        "forecasting",
+        "public data"
+      ],
+      "credit": "The series come with R's datasets package, from their published sources: AirPassengers (Box and Jenkins, 1976), co2 (Keeling and Whorf, Scripps), nottem (Anderson, 1976), ldeaths (Diggle, 1990), UKDriverDeaths (Harvey and Durbin, 1986) and USAccDeaths (Brockwell and Davis, 1991).",
+      "licence": "Historical data that R's datasets package ships, which R distributes under the GPL.",
+      "category": "Forecasting"
+    },
+    {
+      "id": "Regression with R's glm",
+      "file": "regression-with-glm",
+      "line": "Motor Trend's 32 cars of 1974 modelled in R: a logistic, Poisson or other generalised linear model on the terms picked, its coefficients and analysis of deviance, predicted against observed, and two tests of mileage by transmission.",
+      "tags": [
+        "sample",
+        "R",
+        "statistics",
+        "regression",
+        "public data"
+      ],
+      "credit": "The data is R's mtcars, from Motor Trend's road tests of 1974 (Henderson and Velleman, 1981), as R's datasets package ships it.",
+      "licence": "Historical data that R's datasets package ships, which R distributes under the GPL.",
+      "category": "Statistics"
+    },
+    {
+      "id": "Forecast in Python and R",
+      "file": "forecast-in-python-and-r",
+      "line": "Python and R in one dagboard: Python cleans a made-up garden centre's monthly sales, R forecasts them by ARIMA, and Python scores R's forecast against its own baseline on the months held out.",
+      "tags": [
+        "sample",
+        "Python and R",
+        "forecasting",
+        "synthetic data"
+      ],
+      "credit": "The sales come from examples.forecast.sales, made up in code from a fixed seed, with a month missing to fill.",
+      "licence": "None needed: the data is made up.",
+      "category": "Forecasting"
+    },
+    {
+      "id": "Growth by child with R's nlme",
+      "file": "growth-with-nlme",
+      "line": "27 children's jaw growth from 8 to 14 modelled in R by a linear mixed-effects model, each child with a line of their own, beside one robust line for all of them that can't tell a child from noise.",
+      "tags": [
+        "sample",
+        "R",
+        "statistics",
+        "mixed models",
+        "public data"
+      ],
+      "credit": "The data is nlme's Orthodont, the orthodontic measurements of 27 children from Potthoff and Roy (1964), as R's nlme package ships it.",
+      "licence": "Published research data that R's nlme package ships, which R distributes under the GPL.",
+      "category": "Statistics"
+    },
+    {
+      "id": "Survival in Python and R",
+      "file": "survival-in-python-and-r",
+      "line": "One made-up trial analysed twice, side by side: Kaplan-Meier curves, medians, the log-rank test and the hazard ratio in Python by statsmodels and in R by survival, with R's Cox model on the terms picked and its test of proportional hazards.",
+      "tags": [
+        "sample",
+        "Python and R",
+        "health",
+        "survival",
+        "synthetic data"
+      ],
+      "credit": "The trial is made up: examples.survival.sample_trial generates its 400 patients from a fixed seed, and nobody's real health data is in it.",
+      "licence": "None needed: the data is made up.",
+      "category": "Health"
+    },
+    {
+      "id": "Earthquakes",
+      "file": "earthquakes",
+      "line": "The world's earthquakes of magnitude 5 or more in 2025, from the USGS: the Gutenberg-Richter law's b-value and how often the large ones come, the regions with the most, and the weeks selected fitted alone, such as Kamchatka's aftershocks.",
+      "tags": [
+        "sample",
+        "earthquakes",
+        "statistics",
+        "public data",
+        "web API"
+      ],
+      "credit": "Data: the USGS's Comprehensive Catalog of earthquakes (ComCat, earthquake.usgs.gov/), through its FDSN event service, which the sample reads when it computes; the snapshot has the world's earthquakes of magnitude 5 or more in 2025.",
+      "licence": "A work of the US government, in the public domain.",
+      "category": "Science and weather"
+    },
+    {
+      "id": "Grid carbon intensity",
+      "file": "grid-carbon-intensity",
+      "line": "Great Britain's electricity half hour by half hour in four weeks of January 2025: the CO2 a load such as a car's charge saves when it runs at the hours a forecast says are cleanest, against its usual time, and the day clicked.",
+      "tags": [
+        "sample",
+        "energy",
+        "carbon",
+        "public data",
+        "web API"
+      ],
+      "credit": "Data: the Carbon Intensity API of the National Energy System Operator (NESO), with Environmental Defense Fund Europe, the University of Oxford and WWF (carbonintensity.org.uk/), which the sample reads when it computes; the snapshot has Great Britain's half hours from January 6 to February 2, 2025.",
+      "licence": "CC BY 4.0.",
+      "category": "Energy"
+    },
+    {
+      "id": "Income and life expectancy",
+      "file": "income-and-life-expectancy",
+      "line": "Life expectancy against income in every country, from the World Bank: the Preston curve, the countries that live longest for their income, how the curve rose since 1990, and the country selected.",
+      "tags": [
+        "sample",
+        "economics",
+        "health",
+        "regression",
+        "public data",
+        "web API"
+      ],
+      "credit": "Data: the World Bank's World Development Indicators (data.worldbank.org/): GDP per capita at purchasing power parity, in constant 2021 international dollars, and life expectancy at birth, through its Indicators API, which the sample reads when it computes; the snapshot has the years 1990 to 2023.",
+      "licence": "CC BY 4.0.",
+      "category": "Public data"
+    },
+    {
+      "id": "Income convergence",
+      "file": "income-convergence",
+      "line": "Are poorer countries catching up? GDP per capita in every country since 1990, from the World Bank: growth against the income it started from, how far apart incomes are by country and by person, and the country selected against the United States.",
+      "tags": [
+        "sample",
+        "economics",
+        "growth",
+        "regression",
+        "public data",
+        "web API"
+      ],
+      "credit": "Data: the World Bank's World Development Indicators (data.worldbank.org/): GDP per capita at purchasing power parity, in constant 2021 international dollars, and population, through its Indicators API, which the sample reads when it computes; the snapshot has the years 1990 to 2023.",
+      "licence": "CC BY 4.0.",
+      "category": "Public data"
+    }
+  ]
+}

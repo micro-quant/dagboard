@@ -14,7 +14,6 @@ gha-creds-*.json
 /node_modules
 common/**/node_modules
 singleuser/**/node_modules
-userlibs/checks/node_modules
 # tsc's record of what it checked (common/workspace/tsconfig.base.json)
 *.tsbuildinfo
 # the app's Vite build, and its source maps when it sends error reports

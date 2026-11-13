@@ -2,7 +2,7 @@
   "name": "@microquant/library-checks",
   "private": true,
   "type": "module",
-  "description": "The default library's checks of its own content: every sample is a valid dagboard that its index lists, fits its bricks' API and computes on the monoserver's Pyodide harness in Node, and the R libraries' tests pass in webR.",
+  "description": "The default library's checks, on the release that the app pins: every sample is a valid dagboard that its index lists, fits its bricks' API and computes on the monoserver's Pyodide harness in Node, and the R libraries' tests pass in webR.",
   "exports": {
     ".": "./src/samples.ts",
     "./compute": "./src/compute.ts",
@@ -20,6 +20,7 @@
     "@microquant/contracts": "*",
     "@microquant/model": "*",
     "@microquant/monoserver": "*",
+    "@microquant/pyodide-host": "*",
     "@microquant/r-bridge": "*",
     "@microquant/webr-host": "*"
   },

@@ -1,10 +1,12 @@
 // The sample dagboards, which the app's gallery opens from the bundles its build packs
 // (pack.ts). Each sample has a dagboard, a .dgb file in the default library, and the
 // snapshot its first compute gives, in snapshots/<file>.json, which test/pyodide/ records on
-// Pyodide. The library's dagboards/index.json lists them, which this module imports for the
-// app's pages, with nothing that only Node has.
+// Pyodide. The library's dagboards/index.json lists them: this module imports a copy of it,
+// src/index.json, for the app's pages, with nothing that only Node has, so that neither they nor
+// the typecheck need the release's archive. npm run pin writes the copy when it pins the release
+// that holds the samples, and the tests check it against the release's.
 
-import index from '../../../userlibs/dagboards/index.json' with { type: 'json' };
+import index from './index.json' with { type: 'json' };
 
 export interface Sample {
   /** Its dagboard's id, which is its title: its file is the library's dagboards/<id>.dgb. */

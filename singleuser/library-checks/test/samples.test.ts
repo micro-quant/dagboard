@@ -45,7 +45,7 @@ function library(files: Record<string, string>) {
 }
 
 describe("a library root's libraries", () => {
-  it('are found in either layout: py/<name> and r/<name>, or <name>/py and <name>/r, as userlibs/examples holds both', () => {
+  it("are found in either layout: py/<name> and r/<name>, or <name>/py and <name>/r, as the samples' release unpacks", () => {
     library({
       'beta/py/pyproject.toml': '[project]\nname = "test-beta"\n\n[tool.bricks]\nname = "beta"\n',
       'beta/r/DESCRIPTION': 'Package: rbeta\nVersion: 1.0.0\n',

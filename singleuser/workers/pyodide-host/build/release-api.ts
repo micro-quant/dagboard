@@ -1,6 +1,7 @@
 // The API check of the default library's releases: whether each brick a release
 // changed broke its API, or only grew it, since the previous release, by brick-api.ts's
-// releaseApiCheck. userlibs/release/release.py runs it to choose the next semver release:
+// releaseApiCheck. The libraries' repos' release scripts run it, from a checkout of this
+// workspace, to choose each next semver release:
 //
 //   node --experimental-strip-types build/release-api.ts < bricks.json
 //

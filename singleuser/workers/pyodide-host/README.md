@@ -192,7 +192,7 @@ It has two kinds, and `LIBRARY_RELEASE` is the tree's:
 | `build/library/unpack.ts` | Unpacks the pinned releases' archives from the cache |
 | `build/library/released.ts` | What the release holds: its libraries' folders, its Python and R libraries, and where its samples are |
 | `build/describe-libraries.ts` | The global setup that describes the libraries before the tests on Pyodide (`@microquant/pyodide-host/describe-libraries`) |
-| `build/release-api.ts` | The API check of the default library's releases, which `userlibs/release/release.py` runs to choose the next semver release |
+| `build/release-api.ts` | The API check of the default library's releases, which the libraries' repos' release scripts run, from a checkout of this workspace, to choose each next semver release |
 | `build/inputs.ts` | What the assets are built from, and the hash each build records |
 | `build/cdn.ts` | The assets of a release that takes Pyodide's own files from jsDelivr, and those files with their pins (`@microquant/pyodide-host/cdn`) |
 | `build/repack.py` | Precompiles a zip and stores it uncompressed |

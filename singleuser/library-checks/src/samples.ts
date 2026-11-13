@@ -1,11 +1,10 @@
-// The default library's checks of its samples, which a library runs on its own content: each .dgb
-// file in dagboards/ is a valid dagboard that its index lists, names only the library's own
-// bricks, by relative reference, and fits their API by brick-api.ts's check, as the editor checks
-// a dagboard when it opens. compute.ts computes them. No snapshot is compared: the app keeps those.
+// The default library's checks of its samples, on the release that the app pins: each .dgb file
+// in dagboards/ is a valid dagboard that its index lists, names only the library's own bricks, by
+// relative reference, and fits their API by brick-api.ts's check, as the editor checks a dagboard
+// when it opens. compute.ts computes them. No snapshot is compared: the app keeps those.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { type BrickIds, defaultLibraryBrickIds, isRelativeReference, readDgb } from '@microquant/contracts/dgb';
 import { DAGBOARDS_FOLDER, DGB_EXTENSION, dgbPath, PYPROJECT, SAMPLES_INDEX } from '@microquant/contracts/repo-layout';
 import { storedLibraryBrickId } from '@microquant/contracts/sources';
@@ -15,10 +14,17 @@ import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
 import { FunctionMetadataSchema, type FunctionMetadataJson } from '@microquant/contracts/shared/faasd';
 import { dagFunctionNodes, outOfSyncNodes, type SlotChange } from '@microquant/model/dashboards/utils/brick-api';
 import { fromGatewayJson, toGatewayJson } from '@microquant/monoserver/protojson';
+import { LIBRARY_RELEASE, releasedSamples } from '@microquant/pyodide-host/library';
 import { readDescription } from '@microquant/r-bridge/read-library';
 
-/** The default library's root: py/, with a folder for each library, and its samples beside it. */
-export const LIBRARY_ROOT = fileURLToPath(new URL('../../', import.meta.url));
+/**
+ * The default library's root: the libraries of the release that the app pins, as the Pyodide
+ * host's build reads them (LIBRARY_RELEASE), in either layout of libraryFolders().
+ */
+export const LIBRARY_ROOT = LIBRARY_RELEASE.root;
+
+/** The folder of the release's samples: dagboards/, each a .dgb file, with their index.json, and answers/. */
+export const SAMPLES_ROOT = releasedSamples();
 
 /** The folder of the libraries, each with its pyproject.toml, in a library's root. */
 export const LIBRARIES_FOLDER = 'py';
@@ -31,7 +37,7 @@ const DESCRIPTION = 'DESCRIPTION';
 /**
  * The folders of a library root's libraries in `language`, by name, as release.py finds them: in
  * the language's folder, py/<name> or r/<name>, or in a folder of their own beside them that holds
- * a library in both languages, <name>/py and <name>/r, as userlibs/examples does.
+ * a library in both languages, <name>/py and <name>/r, as the samples' release unpacks.
  */
 export function libraryFolders(root: string, language: typeof LIBRARIES_FOLDER | typeof R_LIBRARIES_FOLDER): string[] {
   const marker = language === LIBRARIES_FOLDER ? PYPROJECT : DESCRIPTION;
@@ -102,15 +108,17 @@ export const sampleBrickIds = (names: Iterable<string>): BrickIds => defaultLibr
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
- * The samples that a library's root's dagboards/index.json lists, in its order, and what's wrong
- * with the files: an index that isn't one, an entry with no id or file, or one that another has
- * too; a sample with no .dgb file, or one that isn't a valid dagboard of its title; a brick named
- * other than by its relative reference, `<library>.<module.path>`, or one of a library the root
- * doesn't have; a .dgb file that the index doesn't list; and answers for no sample.
+ * The samples that `root`'s dagboards/index.json lists, in its order, and what's wrong with the
+ * files: an index that isn't one, an entry with no id or file, or one that another has too; a
+ * sample with no .dgb file, or one that isn't a valid dagboard of its title; a brick named other
+ * than by its relative reference, `<library>.<module.path>`, or one of a library that `libraries`,
+ * a library's root, doesn't have; a .dgb file that the index doesn't list; and answers for no
+ * sample. `libraries` is the release's root for its samples, and otherwise `root` itself, as a
+ * library's root made for a test holds its libraries and its samples together.
  */
-export function readSamples(root = LIBRARY_ROOT): ReadSamples {
+export function readSamples(root = SAMPLES_ROOT, libraries = root === SAMPLES_ROOT ? LIBRARY_ROOT : root): ReadSamples {
   const problems: string[] = [];
-  const ids = sampleBrickIds(libraryNames(root));
+  const ids = sampleBrickIds(libraryNames(libraries));
   let index: unknown;
   try {
     index = JSON.parse(readFileSync(join(root, SAMPLES_INDEX), 'utf8'));

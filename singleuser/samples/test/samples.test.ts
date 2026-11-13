@@ -41,6 +41,10 @@ const stores: ObjectStore[] = [];
 afterEach(() => stores.splice(0).forEach((store) => store.close()));
 
 describe('the samples', () => {
+  it("are listed by a copy of the library's index, byte for byte, which npm run pin writes", () => {
+    expect(readFileSync(new URL('../src/index.json', import.meta.url), 'utf8')).toBe(readFileSync(join(LIBRARY_FOLDER, 'dagboards', 'index.json'), 'utf8'));
+  });
+
   it("are in the library's index, each with its dagboard there and its snapshot here, and no other file", () => {
     expect(files(LIBRARY_FOLDER, 'dagboards')).toEqual(['README.md', 'index.json', ...SAMPLES.map(({ id }) => basename(dgbPath(id)))].sort());
     expect(files(FOLDER, 'snapshots')).toEqual(SAMPLES.map(({ file }) => `${file}.json`).sort());

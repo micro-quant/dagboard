@@ -19,13 +19,14 @@ A sample whose bricks call a web API gets the answers recorded with its snapshot
 
 ## The samples
 
-The samples are the default library's: their dagboards, their index and the web answers recorded for them are in `userlibs/dagboards/` and `userlibs/answers/` ([the samples](../../userlibs/dagboards/README.md)), which its release carries.
+The samples are the default library's: their dagboards, their index and the web answers recorded for them are in the samples' repo, `micro-quant/samples`, in `dagboards/` and `answers/`, which its releases carry.
 This package reads them from the release, through the Pyodide host's `build/library.ts` ([the library's release](../workers/pyodide-host/README.md#the-librarys-release)), and keeps their snapshots, which depend on the app's runtime too.
 
 ## Layout
 
 - `snapshots/<file>.json`: each sample's recorded `mq.dag.DagResults`, nodes in id order, without the run's computation ids and the bricks' logs, which differ on every run. Written by `record`, never by hand.
-- `src/index.ts` (`@microquant/samples`): `SAMPLES`, the library's index, `userlibs/dagboards/index.json`, which it imports for the app's pages.
+- `src/index.ts` (`@microquant/samples`): `SAMPLES`, the library's index, which it imports for the app's pages from a copy of the release's `dagboards/index.json`, `src/index.json`.
+  `npm run pin` writes the copy when it pins the samples' release, and `npm test` checks it against the release's.
   The gallery shows a section per category, in `CATEGORIES`' order, with Finance last (`sampleSections`), and the home's row mixes the categories (`mixedSamples`).
 - `src/record.ts`: `recordSnapshot()`, which validates a dagboard on a monoserver (its DAG, and its panels' widgets and default values), computes the first run's request as ui-core sends it (the DAG, with the dagboard's `defaultValues` as output fixtures), fails on any node error, and gives the snapshot's bytes.
 - `src/pack.ts` (`@microquant/samples/pack`): packing, with no Python. `packSample()` writes a sample's bundle in format v1 from its dagboard and snapshot, with the monoserver's `writeBundle` and its runtime lock: the dagboard, described by its line and credit and tagged with its tags, and its snapshot. `packIndex()` writes `index.json`, the index with each sample's bundle name, and its picture's name and chart, and `packFolder()` gives the app's whole `samples/` folder, with each sample's picture, `<file>.svg`.
@@ -38,7 +39,8 @@ This package reads them from the release, through the Pyodide host's `build/libr
 
 ## Changing a sample
 
-Edit its `.dgb` file in the library, as [its rules](../../userlibs/dagboards/README.md#rules) say, run `npm run record --workspace @microquant/samples`, and check the change in the snapshot.
+Change its `.dgb` file in the samples' repo, as its `dagboards/README.md` says, and release it there.
+Then pin that release here, `npm run pin -- examples <tag>`, run `npm run record --workspace @microquant/samples`, and check the change in the snapshot.
 A brick change that alters a sample's results fails CI's `pyodide` job until its snapshot is recorded again.
 A new sample needs its entry in the library's `index.json`, its `.dgb` file there, and its snapshot here.
 

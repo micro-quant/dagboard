@@ -1,6 +1,0 @@
-# The venv for the tests, the release that build writes by default, and the venvs that describe
-# the libraries for the API check
-.venv
-.pytest_cache
-dist/
-.build/

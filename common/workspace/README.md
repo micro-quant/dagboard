@@ -2,7 +2,6 @@
 
 The TypeScript packages in `common/` and `singleuser/` form one npm workspace. Its root is the repo root, because npm only links members inside the root's folder and the repo root is the only folder that holds both. The root `package.json` lists the members: this package, `common/client/*`, `common/conformance`, `common/contracts`, `common/workers/pyodide`, `common/workers/r`, `singleuser/*`, `singleuser/client/*`, `singleuser/workers/*`, `suserver/*` and `multiuser/extensions/*`, multi-user's monorepo-only extensions.
 In the monorepo, it also lists the monorepo's own test and CI tooling and its conformance command for the multi-user stack.
-It lists `userlibs/checks` too, the default library's checks of its own content.
 The rest of `multiuser/`, `userlibs/` and `singleuser/spikes/` stay out.
 `suserver/` is the single-user edition's server side, which stays closed source while `common/` and `singleuser/` will be open source.
 

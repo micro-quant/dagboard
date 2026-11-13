@@ -131,7 +131,7 @@ That reader reads less R than `describe()`, and throws `UnreadableBrick` on what
 - `brick_kind`, `brick_secrets` and `brick_cache` are a string, `c()` of strings and a string;
 - the brick gives no `input_fixtures`.
 
-The library's checks compare it with `describe()` in webR for each brick ([userlibs/checks](../../../userlibs/checks/README.md)).
+The library's checks compare it with `describe()` in webR for each brick ([the library's checks](../../../singleuser/library-checks/README.md)).
 
 ## Values
 
