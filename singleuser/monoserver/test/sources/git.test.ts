@@ -12,7 +12,8 @@
 // whose code the user hasn't trusted, which a dagboard's bricks wait on, the dagboards that
 // pin it, named before its source is removed, which keeps it unless the user removes it too,
 // and the library's other versions, its tags and its branch's head, which a dagboard's bricks move to once the user
-// reviewed and trusted them, one dagboard at a time or every dagboard of the workspace that passes its check.
+// reviewed and trusted them, one dagboard at a time or every dagboard of the workspace that passes its check,
+// and back, to an earlier state of the workspace's lock, as its history lists them.
 
 import 'fake-indexeddb/auto';
 import { createHash } from 'node:crypto';
@@ -27,9 +28,9 @@ import { RuntimeEnvironmentIdSchema } from '@microquant/contracts/shared/runtime
 import { STORAGE_DRIVE_TOKEN, STORAGE_SYNC, STORAGE_USE_DRIVE, STORAGE_USE_FOLDER, STORAGE_USE_REPO, type StorageRepo } from '@microquant/contracts/storage';
 import {
   SOURCES_ADD, SOURCES_APPLY_LIBRARY_UPDATE, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT, SOURCES_CHECK_LIBRARY_UPDATE, SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD, SOURCES_GIT_VERSIONS, SOURCES_LIST, SOURCES_NEEDED_LIBRARIES, SOURCES_PINNED_COMMIT,
-  SOURCES_PUBLISH_GIT_BRANCH, SOURCES_REMOVE, SOURCES_REVIEW_GIT_VERSION, SOURCES_REVIEW_UPDATE, SOURCES_TRUST_GIT_VERSION, CROSS_SOURCE,
+  SOURCES_PUBLISH_GIT_BRANCH, SOURCES_REMOVE, SOURCES_REVIEW_GIT_VERSION, SOURCES_REVIEW_UPDATE, SOURCES_ROLL_BACK_LOCK, SOURCES_TRUST_GIT_VERSION, CROSS_SOURCE, SOURCES_LOCK_HISTORY,
   SOURCES_ERROR_DOMAIN, SOURCES_PREVIEW, SOURCES_USAGE, NOT_A_WORKSPACE, UNTRUSTED_SOURCE, type SourcePreview, type CommitGitBrickResponse, type GitVersionReview, type GitVersions, type ListSourcesResponse,
-  type CopyDagboardResponse, type EnvironmentCheck, type LibraryUpdateCheck, type LibraryUpdateResult, type NeededLibraries, type PublishGitBranchResponse, type Source, type SourceUpdateReview,
+  type CopyDagboardResponse, type EnvironmentCheck, type LibraryUpdateCheck, type LibraryUpdateResult, type LockHistory, type LockRollback, type NeededLibraries, type PublishGitBranchResponse, type Source, type SourceUpdateReview,
 } from '@microquant/contracts/sources';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { unzip, zip } from '../../src/bundles/files.ts';
@@ -2132,6 +2133,107 @@ describe("a git library's update across the workspace", () => {
     expect(await errorOf(check(w.client, 'main'))).toMatchObject({ code: Code.INVALID_ARGUMENT });
     expect(await errorOf(w.client.unary(SOURCES_APPLY_LIBRARY_UPDATE, { repo: NAMESPACE, to: PATCHED, dagboards: 'Pricing' }))).toMatchObject({ code: Code.INVALID_ARGUMENT });
     expect(await functionIds(w.client, 'Pricing')).toEqual([at(FIRST)]);
+  });
+});
+
+describe("the workspace's lock's history, and a rollback to one of its states", () => {
+  const at = (commit: string, path = 'fx.convert') => `${NAMESPACE}@${commit}/${path}`;
+  // A dagboard of the workspace whose nodes take x = 1
+  const dagboardUsing = (...ids: string[]) => ({
+    '@type': 'mq.dagboard.Dagboard',
+    dag: { nodes: Object.fromEntries(ids.map((id, i) => [i + 1, fn(id, { x: { type: t.float, fixture: v.float(1) } }, { '': t.float })])) },
+    tabs: [{ name: 'Main' }],
+  });
+  const dagboards = { ...bucket, name: '_private', objectType: 'mq.dagboard.Dagboard' };
+  const put = (client: Client, objectId: string, object: object) => client.unary('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId, object });
+  const remove = (client: Client, objectId: string) => client.unary('mq.object_store.SimpleObjectStore/DeleteObject', { bucket: dagboards, ref: { objectId } });
+  const functionIds = async (client: Client, objectId: string) => {
+    const { object } = await client.unary('mq.object_store.SimpleObjectStore/GetObject', {
+      objectRef: { bucket: { ...bucket, name: '_private' }, ref: { objectId } },
+    }) as { object: { dag: { nodes: Record<string, { function: { functionId: string } }> } } };
+    return Object.values(object.dag.nodes).map((node) => node.function.functionId);
+  };
+  const history = async (client: Client) => (await client.unary(SOURCES_LOCK_HISTORY, {}) as LockHistory).versions;
+  const rollBack = (client: Client, version: string) => client.unary(SOURCES_ROLL_BACK_LOCK, { version }) as Promise<LockRollback>;
+  // The library's update, as Settings' Sources runs it: the check, then the dagboards that pass
+  const update = async (client: Client, to: string) => {
+    const checked = await client.unary(SOURCES_CHECK_LIBRARY_UPDATE, { repo: NAMESPACE, to }) as LibraryUpdateCheck;
+    const passed = checked.dagboards.filter(({ outcome }) => outcome === 'passes').map(({ id }) => id);
+    return client.unary(SOURCES_APPLY_LIBRARY_UPDATE, { repo: NAMESPACE, to, dagboards: passed }) as Promise<LibraryUpdateResult>;
+  };
+
+  // The workspace runs the library at FIRST: Pricing and Sketch, and Forked, at the user's own commit only
+  async function workspace(): Promise<World> {
+    const w = world();
+    await add(w.client);
+    await put(w.client, 'Pricing', dagboardUsing(at(FIRST)));
+    await put(w.client, 'Sketch', dagboardUsing(at(FIRST)));
+    const local = pinnedKey(NAMESPACE, LOCAL);
+    await w.store.save({ type: local.type, id: local.id, object: pinObject({ repo: NAMESPACE, commit: LOCAL, local: true, kept: NOW, trusted: NOW }) });
+    await put(w.client, 'Forked', dagboardUsing(at(LOCAL)));
+    return w;
+  }
+  const LOCAL = 'c'.repeat(40);
+
+  it("lists the lock's states, the newest first, each once, with the one it's in now, and leaves out the user's own commits", async () => {
+    const w = await workspace();
+    const [first] = await history(w.client);
+    expect(await history(w.client)).toEqual([{ id: first!.id, at: expect.any(String), current: true, libraries: [{ repo: NAMESPACE, commit: FIRST }] }]);
+    await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: PATCHED });
+    expect((await update(w.client, PATCHED)).updated).toEqual(['Pricing', 'Sketch']);
+    const versions = await history(w.client);
+    expect(versions.map(({ libraries, current }) => ({ commits: libraries.map(({ commit }) => commit), current }))).toEqual([
+      { commits: [PATCHED], current: true }, { commits: [FIRST], current: undefined },
+    ]);
+    // A state keeps its id as it moves in the history
+    expect(versions[1]!.id).toBe(first!.id);
+  });
+
+  it('records the state a dagboard saved at another commit, or deleted, leaves, and the one it comes to', async () => {
+    const w = await workspace();
+    await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: SECOND });
+    await put(w.client, 'Newer', dagboardUsing(at(SECOND)));
+    const commits = async () => (await history(w.client)).map(({ libraries }) => libraries.map(({ commit }) => commit));
+    expect(await commits()).toEqual([[FIRST, SECOND], [FIRST]]);
+    await remove(w.client, 'Newer');
+    expect(await commits()).toEqual([[FIRST], [FIRST, SECOND]]);
+  });
+
+  it("rolls back: keeps the state's commits again, trusted, and the update moves the dagboards that pass back to them", async () => {
+    const w = await workspace();
+    const [before] = await history(w.client);
+    await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: PATCHED });
+    await update(w.client, PATCHED);
+    // The workspace dropped FIRST, as it does an hour after no dagboard pins it
+    await w.store.write({ delete: [pinnedKey(NAMESPACE, FIRST)] });
+    const [after] = await history(w.client);
+    expect(await rollBack(w.client, before!.id)).toEqual({ version: before!.id, libraries: [{ repo: NAMESPACE, to: FIRST }] });
+    expect(await w.store.get(pinnedKey(NAMESPACE, FIRST).type, pinnedKey(NAMESPACE, FIRST).id)).toMatchObject({ object: { commit: FIRST, trusted: expect.any(String) } });
+    expect(await update(w.client, FIRST)).toEqual({ repo: NAMESPACE, to: FIRST, updated: ['Pricing', 'Sketch'] });
+    expect(await functionIds(w.client, 'Pricing')).toEqual([at(FIRST)]);
+    expect(await functionIds(w.client, 'Forked')).toEqual([at(LOCAL)]);
+    expect(await computed(w.client, at(FIRST))).toBe(1);
+    // The lock is back in the earlier state, and the rollback can be undone
+    expect((await history(w.client)).map(({ id, current }) => ({ id, current }))).toEqual([{ id: before!.id, current: true }, { id: after!.id, current: undefined }]);
+    // The state it's in names nothing to move
+    expect(await rollBack(w.client, before!.id)).toEqual({ version: before!.id, libraries: [] });
+  });
+
+  it("keeps a commit recorded untrusted untrusted, so the update refuses it, and refuses a state the history doesn't have", async () => {
+    const w = await workspace();
+    const untrusted = pinnedKey(NAMESPACE, SECOND);
+    // Kept after FIRST, so a rollback to a state with both goes to it
+    await w.store.save({ type: untrusted.type, id: untrusted.id, object: pinObject({ repo: NAMESPACE, commit: SECOND, kept: '2099-01-01T00:00:00.000Z' }) });
+    // A dagboard brought in at SECOND, which the user hasn't trusted
+    await put(w.client, 'Brought', dagboardUsing(at(SECOND)));
+    await remove(w.client, 'Brought');
+    const [, withSecond] = await history(w.client);
+    expect(withSecond!.libraries.map(({ commit }) => commit)).toEqual([FIRST, SECOND]);
+    await w.store.write({ delete: [untrusted] });
+    expect(await rollBack(w.client, withSecond!.id)).toEqual({ version: withSecond!.id, libraries: [{ repo: NAMESPACE, to: SECOND }] });
+    expect((await w.store.get(untrusted.type, untrusted.id)).object).not.toHaveProperty('trusted');
+    expect(infoOf(await errorOf(w.client.unary(SOURCES_CHECK_LIBRARY_UPDATE, { repo: NAMESPACE, to: SECOND })))).toMatchObject({ reason: UNTRUSTED_SOURCE });
+    expect(await errorOf(rollBack(w.client, 'f'.repeat(16)))).toMatchObject({ code: Code.NOT_FOUND });
   });
 });
 

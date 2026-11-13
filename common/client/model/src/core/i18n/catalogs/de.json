@@ -2546,5 +2546,14 @@
   "The workspace runs one version of each library. Update it to the version {name} was built with, which first checks your other dagboards that use it, or leave {name} in {source}, where it runs as built.": "Der Arbeitsbereich verwendet eine Version jeder Bibliothek. Aktualisieren Sie ihn auf die Version, mit der {name} erstellt wurde, was zuerst Ihre anderen Dagboards prüft, die sie verwenden, oder lassen Sie {name} in {source}, wo es so läuft, wie es erstellt wurde.",
   "Leave it in {source}": "In {source} lassen",
   "Update the workspace to its versions": "Arbeitsbereich auf seine Versionen aktualisieren",
-  "Update the workspace to {version}": "Arbeitsbereich auf {version} aktualisieren"
+  "Update the workspace to {version}": "Arbeitsbereich auf {version} aktualisieren",
+  "Roll {repo} back to {version} across your dagboards": "{repo} in Ihren Dagboards auf {version} zurücksetzen",
+  "{repo} {version}": "{repo} {version}",
+  "Your dagboards use these versions already.": "Ihre Dagboards verwenden diese Versionen bereits.",
+  "Previous versions": "Frühere Versionen",
+  "The versions of the git libraries your dagboards used, the latest first. Roll back checks each dagboard at the earlier version, and moves those that pass.": "Die Versionen der Git-Bibliotheken, die Ihre Dagboards verwendet haben, die neueste zuerst. Zurücksetzen prüft jedes Dagboard mit der früheren Version und stellt die um, die die Prüfung bestehen.",
+  "Couldn't list the previous versions.": "Die früheren Versionen konnten nicht aufgelistet werden.",
+  "None yet: the versions show here once your dagboards use a git library.": "Noch keine: Die Versionen erscheinen hier, sobald Ihre Dagboards eine Git-Bibliothek verwenden.",
+  "{date}, now": "{date}, aktuell",
+  "Roll back": "Zurücksetzen"
 }

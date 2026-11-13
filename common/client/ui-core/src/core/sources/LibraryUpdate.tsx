@@ -10,6 +10,8 @@
 // changes, which saving keeps: the check then leaves that dagboard out, since what's stored of it
 // isn't what the user edits, and closing goes back to it. A dagboard brought into the workspace at
 // another version opens it too, once the user chose its version, and closing goes back to it.
+// Settings' Previous versions opens it to roll the workspace's lock back to an earlier state, for
+// each library whose version differs in turn, which the same check moves back.
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -115,6 +117,7 @@ export function LibraryUpdateDialog() {
       editing={overlay.editing}
       broughtIn={overlay.broughtIn}
       next={overlay.next}
+      rollBack={overlay.rollBack}
     />
   );
 }
@@ -127,6 +130,7 @@ function LibraryUpdate({
   editing,
   broughtIn,
   next = [],
+  rollBack = false,
 }: {
   sources: WorkspaceSources;
   repo: string;
@@ -138,6 +142,8 @@ function LibraryUpdate({
   broughtIn?: string;
   /** The libraries to update next, for the dagboard brought in. */
   next?: { repo: string; to: string; version: string }[];
+  /** Whether it moves the library back to an earlier version, from Settings' Previous versions. */
+  rollBack?: boolean;
 }) {
   const { refresh } = useSourceChanges();
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
@@ -155,6 +161,7 @@ function LibraryUpdate({
         type: 'libraryUpdate',
         ...following,
         ...(broughtIn !== undefined && { broughtIn }),
+        ...(rollBack && { rollBack }),
         next: rest,
       });
     } else if (editing === undefined && broughtIn === undefined) {
@@ -242,7 +249,14 @@ function LibraryUpdate({
     <Modal
       opened
       onClose={close}
-      title={t('Update {repo} across your dagboards', { repo })}
+      title={
+        rollBack
+          ? t('Roll {repo} back to {version} across your dagboards', {
+              repo,
+              version,
+            })
+          : t('Update {repo} across your dagboards', { repo })
+      }
       size="lg"
     >
       <Box

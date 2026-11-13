@@ -401,6 +401,8 @@ function fakeSources(
       to,
       updated: dagboards,
     })),
+    lockHistory: vi.fn(async () => ({ versions: [] })),
+    rollBackLock: vi.fn(async ({ version }) => ({ version, libraries: [] })),
     environment: vi.fn(async () => ({
       pinned: 'py-2026.10',
       running: 'py-2026.10',
@@ -3259,6 +3261,171 @@ describe("a git library's update across the workspace", () => {
     await trustUpdate(sources);
 
     expect(sources.trustGitVersion).not.toHaveBeenCalled();
+    expect(sources.checkLibraryUpdate).not.toHaveBeenCalled();
+    expect(useOverlayStore.getState().activeOverlay).toEqual({
+      type: 'settings',
+      section: 'sources',
+    });
+  });
+});
+
+describe("Settings' Previous versions", () => {
+  const NOW_STATE = '0123456789abcdef';
+  const EARLIER = 'fedcba9876543210';
+  const OTHER = 'github.com/acme/other';
+  const HISTORY = {
+    versions: [
+      {
+        id: NOW_STATE,
+        at: '2026-10-21T16:00:00.000Z',
+        current: true,
+        libraries: [{ repo: REPO.namespace, commit: SECOND, tag: 'v1.1.0' }],
+      },
+      {
+        id: EARLIER,
+        at: '2026-10-20T09:00:00.000Z',
+        libraries: [
+          { repo: OTHER, commit: FIRST },
+          { repo: REPO.namespace, commit: FIRST, tag: 'v1.0.0' },
+        ],
+      },
+    ],
+  };
+  const versionRows = () => [
+    ...document.querySelectorAll<HTMLElement>('[data-testid="lock-version"]'),
+  ];
+  const section = () =>
+    document.querySelector<HTMLElement>('[aria-label="Previous versions"]');
+  const rollBackButton = (i: number) =>
+    versionRows()[i]!.querySelector('[data-testid="lock-version-roll-back"]');
+
+  it("isn't there for a backend that keeps no lock's history", async () => {
+    await render({ ...fakeSources([WORKSPACE, REPO]), lockHistory: undefined });
+    await openSources();
+    expect(byTestId('workspace-sources')).not.toBeNull();
+    expect(section()).toBeNull();
+  });
+
+  it("lists the lock's states, the latest first, each library's version, and Roll back on each but the one it's in", async () => {
+    const sources = fakeSources([WORKSPACE, REPO]);
+    sources.lockHistory.mockResolvedValue(HISTORY);
+    await render(sources);
+    await openSources();
+
+    expect(section()).not.toBeNull();
+    expect(
+      versionRows().map(({ dataset }) => [dataset.version, dataset.current])
+    ).toEqual([
+      [NOW_STATE, 'true'],
+      [EARLIER, undefined],
+    ]);
+    expect(
+      versionRows().map(
+        (r) =>
+          r.querySelector('[data-testid="lock-version-libraries"]')?.textContent
+      )
+    ).toEqual([
+      'github.com/acme/rates v1.1.0',
+      'github.com/acme/other commit aaaaaaa, github.com/acme/rates v1.0.0',
+    ]);
+    expect(versionRows()[0]!.textContent).toContain(', now');
+    expect(versionRows().map((_, i) => rollBackButton(i) !== null)).toEqual([
+      false,
+      true,
+    ]);
+  });
+
+  it('says there are none yet before the dagboards use a git library', async () => {
+    await render(fakeSources([WORKSPACE]));
+    await openSources();
+    expect(byTestId('lock-history-empty')?.textContent).toBe(
+      'None yet: the versions show here once your dagboards use a git library.'
+    );
+  });
+
+  it('rolls back each library whose version differs in turn, as an update across the dagboards, then goes back to Sources', async () => {
+    const sources = fakeSources([WORKSPACE, REPO]);
+    sources.lockHistory.mockResolvedValue(HISTORY);
+    sources.rollBackLock.mockResolvedValueOnce({
+      version: EARLIER,
+      libraries: [
+        { repo: REPO.namespace, to: FIRST, tag: 'v1.0.0' },
+        { repo: OTHER, to: FIRST },
+      ],
+    });
+    sources.checkLibraryUpdate.mockResolvedValueOnce({
+      repo: REPO.namespace,
+      to: FIRST,
+      dagboards: [
+        { id: 'Cash', from: [SECOND], outcome: 'passes' },
+        { id: 'FX', from: [SECOND], outcome: 'api', bricks: ['fx.invert'] },
+      ],
+    });
+    await render(sources);
+    await openSources();
+    await click(rollBackButton(1));
+    for (let i = 0; i < 20 && !byTestId('library-update-done'); i++) {
+      await settle();
+    }
+
+    expect(sources.rollBackLock).toHaveBeenCalledExactlyOnceWith({
+      version: EARLIER,
+    });
+    expect(
+      [...document.querySelectorAll('.mantine-Modal-title')].map(
+        (title) => title.textContent
+      )
+    ).toContain(
+      'Roll github.com/acme/rates back to v1.0.0 across your dagboards'
+    );
+    expect(sources.applyLibraryUpdate).toHaveBeenCalledExactlyOnceWith({
+      repo: REPO.namespace,
+      to: FIRST,
+      dagboards: ['Cash'],
+    });
+    expect(byTestId('library-update-summary')!.textContent).toBe(
+      '1 dagboard updated, 1 needs a choice.'
+    );
+
+    // On to the next library's rollback, which no dagboard needs, so it goes back to Sources
+    await click(byTestId('library-update-close'));
+    for (
+      let i = 0;
+      i < 20 && useOverlayStore.getState().activeOverlay?.type !== 'settings';
+      i++
+    ) {
+      await settle();
+    }
+    expect(sources.checkLibraryUpdate).toHaveBeenLastCalledWith({
+      repo: OTHER,
+      to: FIRST,
+    });
+    expect(useOverlayStore.getState().activeOverlay).toEqual({
+      type: 'settings',
+      section: 'sources',
+    });
+  });
+
+  it('says when the dagboards use those versions already, and why a rollback failed', async () => {
+    const sources = fakeSources([WORKSPACE, REPO]);
+    sources.lockHistory.mockResolvedValue(HISTORY);
+    sources.rollBackLock.mockRejectedValueOnce(
+      new Error('The history has no version fedcba9876543210')
+    );
+    await render(sources);
+    await openSources();
+
+    await click(rollBackButton(1));
+    const failed = byTestId('lock-rollback-said')!;
+    expect(failed.getAttribute('role')).toBe('alert');
+    expect(failed.textContent).toBe(
+      'The history has no version fedcba9876543210'
+    );
+
+    await click(rollBackButton(1));
+    const said = byTestId('lock-rollback-said')!;
+    expect(said.getAttribute('role')).toBe('status');
+    expect(said.textContent).toBe('Your dagboards use these versions already.');
     expect(sources.checkLibraryUpdate).not.toHaveBeenCalled();
     expect(useOverlayStore.getState().activeOverlay).toEqual({
       type: 'settings',

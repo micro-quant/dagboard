@@ -14,6 +14,10 @@
 // workspace dagboard that still pins several commits of one library is aligned as it's saved,
 // at the commit the workspace runs, or, where no other dagboard uses the library, the one of its
 // own kept last, and saved as it is where the check fails (alignOnSave()).
+//
+// The lock's history (lock-history.ts) records the lock's state before and after an update moves
+// it, and a rollback to an earlier state names the libraries to move back, which this checks and
+// applies as an update.
 
 import { toJson, type JsonObject, type JsonValue } from '@bufbuild/protobuf';
 import { base64Decode } from '@bufbuild/protobuf/wire';
@@ -35,6 +39,7 @@ import type { ObjectStore } from '../store/object-store.ts';
 import { isObject } from '../json.ts';
 import { DAGBOARD, SNAPSHOT } from '../store/service.ts';
 import { mapBricks, pinnedBricksOf } from './dagboard-bricks.ts';
+import { LockVersions } from './lock-history.ts';
 import { latestTrustedCommit, localCommits, readPinOf, readTrustedPin } from './pinned.ts';
 
 export interface LibraryUpdatesOptions {
@@ -46,6 +51,8 @@ export interface LibraryUpdatesOptions {
   compute(dag: JsonValue, outputFixtures: JsonValue, signal: AbortSignal): Promise<DagResults>;
   /** Drops the git libraries' commits that no dagboard pins any more, once the update moved them. */
   prune(): Promise<void>;
+  /** The clock the lock's history records its states on. Default: the system's. */
+  now?: () => Date;
 }
 
 // What the check and the update read of the library: its namespace, the commit it moves to, and the user's own commits
@@ -68,9 +75,12 @@ export interface Alignment {
 
 export class LibraryUpdates {
   private readonly options: LibraryUpdatesOptions;
+  /** The lock's history, which records the states the workspace's dagboards pin. */
+  readonly lock: LockVersions;
 
   constructor(options: LibraryUpdatesOptions) {
     this.options = options;
+    this.lock = new LockVersions(options.store, options.now);
   }
 
   /**
@@ -113,10 +123,18 @@ export class LibraryUpdates {
       return [{ type: DAGBOARD, id, object: moved(record.object!, target), schemaVersion, parentHash: base64Decode(hash), searchMetadata }];
     });
     if (save.length > 0) {
+      // The lock's state it leaves, which a rollback goes back to
+      await this.recordLock();
       await this.options.store.write({ save });
+      await this.recordLock();
       await this.options.prune();
     }
     return { repo: target.repo, to: target.to, updated };
+  }
+
+  /** Records the lock's state in its history, which never fails the change that calls it. */
+  async recordLock(): Promise<void> {
+    await this.lock.record().catch(() => {});
   }
 
   // The library's namespace, the commit, which the workspace keeps and the user trusted, and their

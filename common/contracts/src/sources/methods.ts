@@ -76,6 +76,17 @@ export const SOURCES_CHECK_LIBRARY_UPDATE = `${SERVICE}/CheckLibraryUpdate`;
  */
 export const SOURCES_APPLY_LIBRARY_UPDATE = `${SERVICE}/ApplyLibraryUpdate`;
 /**
+ * {} → LockHistory: the states the workspace's lock has had, each the git libraries' commits its
+ * dagboards pinned, the one it's in now first, which the workspace records first where it's new.
+ */
+export const SOURCES_LOCK_HISTORY = `${SERVICE}/LockHistory`;
+/**
+ * RollBackLockRequest → LockRollback: the workspace keeps the commits of one of the lock's states
+ * again, and names the libraries whose commit differs, each to check and apply as a library's
+ * update, so the dagboards that pass move back. NOT_FOUND for a state the history doesn't have.
+ */
+export const SOURCES_ROLL_BACK_LOCK = `${SERVICE}/RollBackLock`;
+/**
  * PinnedCommitRequest → PinnedCommit, or null: a git library's commit the workspace keeps, as a
  * pinned brick's page names it.
  */

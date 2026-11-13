@@ -298,7 +298,7 @@ function services(
   return {
     dag: new DagService({ executor: executor ?? bricks, parallelization: parallelization ?? bricks.workerLimit, optimistic }),
     runtimes,
-    objects: new ObjectStoreService(store, sources, libraries && ((id, object) => libraries.alignOnSave(id, object))),
+    objects: new ObjectStoreService(store, sources, libraries && ((id, object) => libraries.alignOnSave(id, object)), libraries && (() => libraries.recordLock())),
     functions: new FunctionRegistryService(registry),
     bricks,
     bundles: new BundleService(bundles, new SourceReader({ git, drives: folderOptions?.drives })),

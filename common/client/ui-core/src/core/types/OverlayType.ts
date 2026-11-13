@@ -29,7 +29,9 @@ export type OverlayType =
   // its unsaved changes: the update leaves out `editing.dagboard`, the workspace's dagboard it is,
   // if it's one, and closing goes back to it. With `broughtIn`, the user chose the version of a
   // dagboard brought into the workspace, which is open, with the dagboard's id: closing goes back
-  // to it, or on to the `next` library's update, where it chose several
+  // to it, or on to the `next` library's update, where it chose several. With `rollBack`, Settings'
+  // Previous versions started it, to move the workspace's lock back to an earlier state, one
+  // library after the other
   | {
       type: 'libraryUpdate';
       repo: string;
@@ -38,6 +40,7 @@ export type OverlayType =
       editing?: { dagboard?: string };
       broughtIn?: string;
       next?: { repo: string; to: string; version: string }[];
+      rollBack?: boolean;
     }
   // Only for a backend with bundles and the conversion of code. `handedOff` is a file and a prompt
   // the user gave elsewhere, such as on the dagboard.ai site's landing, to start from:

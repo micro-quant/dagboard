@@ -1,8 +1,10 @@
 // Sources, for a backend with sources side by side: Trusted sources, whose bricks and dagboards
-// the workspace uses.
+// the workspace uses, and, for a backend that keeps the history of the workspace's lock, Previous
+// versions, the git libraries' versions the dagboards used, to roll back to.
 import { Stack } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
 
+import { PreviousVersions } from '../../sources/PreviousVersions.tsx';
 import {
   TrustedSources,
   useAddedSources,
@@ -19,11 +21,12 @@ function useSourcesStatus(): string | undefined {
   );
 }
 
-/** Trusted sources, a ruled group as the other sections' are. */
+/** Trusted sources, then Previous versions, ruled groups as the other sections' are. */
 function Sources() {
   return (
     <Stack gap={0}>
       <TrustedSources />
+      <PreviousVersions />
     </Stack>
   );
 }

@@ -3,7 +3,7 @@
 import type {
   AddSourceRequest, ApplyLibraryUpdateRequest, ApplyUpdateRequest, CheckLibraryUpdateRequest, CommitGitBrickRequest, CommitGitBrickResponse, CopyDagboardRequest, CopyDagboardResponse,
   EnvironmentCheck, EnvironmentStatus, GitVersionReview, GitVersions, LibraryNote, ListSourcesResponse, NeededLibraries, PinnedCommit,
-  LibraryUpdateCheck, LibraryUpdateResult, PinnedCommitRequest, PublishGitBranchRequest, PublishGitBranchResponse, ReviewGitVersionRequest, Source, SourcePreview,
+  LibraryUpdateCheck, LibraryUpdateResult, LockHistory, LockRollback, PinnedCommitRequest, PublishGitBranchRequest, PublishGitBranchResponse, ReviewGitVersionRequest, RollBackLockRequest, Source, SourcePreview,
   SourceUpdateReview, SourceUsage, TrustGitVersionRequest, UpdateSourceRequest as UpdateWorkspaceSourceRequest,
 } from '@microquant/contracts/sources';
 import type { StorageFolderHandle } from '@microquant/contracts/storage';
@@ -116,6 +116,17 @@ export interface WorkspaceSources {
    * library's commit, which the workspace's lock pins from then on. Rejects as checkLibraryUpdate does.
    */
   applyLibraryUpdate?(request: ApplyLibraryUpdateRequest): Promise<LibraryUpdateResult>;
+  /**
+   * The states the workspace's lock has had, each the git libraries' commits its dagboards pinned,
+   * the one it's in now first.
+   */
+  lockHistory?(): Promise<LockHistory>;
+  /**
+   * Keeps the commits of one of the lock's states again, and names the libraries whose commit
+   * differs, each to check and apply with checkLibraryUpdate and applyLibraryUpdate. Rejects with
+   * NOT_FOUND for a state the history doesn't have.
+   */
+  rollBackLock?(request: RollBackLockRequest): Promise<LockRollback>;
   /**
    * The release of the managed Python environment the workspace's lock pins, the one its bricks run
    * on, the app's, the update the app offers, and the libraries and dagboards brought in that need

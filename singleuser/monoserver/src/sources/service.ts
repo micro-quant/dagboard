@@ -2,15 +2,16 @@
 // router. They're the single-user edition's own, `singleuser.Sources/<Method>`, with no gateway
 // method or proto (@microquant/contracts/sources). Its Environment methods offer the update of the
 // workspace's release of the managed Python environment, and take it once the user confirms, and
-// its LibraryUpdate methods check a git library's update across the workspace and apply it.
+// its LibraryUpdate methods check a git library's update across the workspace and apply it, and
+// its lock methods list the lock's history and prepare a rollback to one of its states.
 
 import { HOST_TOKEN_METADATA, hostedRepo } from '@microquant/contracts/bundles';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import {
   SOURCE_KINDS, SOURCES_ADD, SOURCES_ADD_DEFAULTS, SOURCES_APPLY_ENVIRONMENT, SOURCES_APPLY_LIBRARY_UPDATE, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT,
   SOURCES_CHECK_LIBRARY_UPDATE, SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD,
-  SOURCES_ENVIRONMENT, SOURCES_GIT_VERSIONS, SOURCES_LIBRARY_NOTE, SOURCES_LIST, SOURCES_NEEDED_LIBRARIES, SOURCES_PINNED_COMMIT, SOURCES_PUBLISH_GIT_BRANCH,
-  SOURCES_PREVIEW, SOURCES_REMOVE, SOURCES_REVIEW_GIT_VERSION, SOURCES_REVIEW_UPDATE, SOURCES_TRUST_GIT_VERSION, SOURCES_UPDATE, SOURCES_USAGE, type AddSourceRequest,
+  SOURCES_ENVIRONMENT, SOURCES_GIT_VERSIONS, SOURCES_LIBRARY_NOTE, SOURCES_LIST, SOURCES_LOCK_HISTORY, SOURCES_NEEDED_LIBRARIES, SOURCES_PINNED_COMMIT, SOURCES_PUBLISH_GIT_BRANCH,
+  SOURCES_PREVIEW, SOURCES_REMOVE, SOURCES_REVIEW_GIT_VERSION, SOURCES_REVIEW_UPDATE, SOURCES_ROLL_BACK_LOCK, SOURCES_TRUST_GIT_VERSION, SOURCES_UPDATE, SOURCES_USAGE, type AddSourceRequest,
   type EnvironmentStatus, type ListSourcesResponse, type SourceAccess,
 } from '@microquant/contracts/sources';
 import type { DriveFolderRef, StorageFolderHandle } from '@microquant/contracts/storage';
@@ -143,6 +144,8 @@ export class SourcesService {
         }
         return this.libraryUpdates().apply({ repo: text(repo, 'repo'), to: text(to, 'to'), dagboards });
       },
+      [SOURCES_LOCK_HISTORY]: () => this.libraryUpdates().lock.history(),
+      [SOURCES_ROLL_BACK_LOCK]: (body) => this.libraryUpdates().lock.rollBack(text(fields(body, 'RollBackLockRequest').version, 'version')),
     };
   }
 
