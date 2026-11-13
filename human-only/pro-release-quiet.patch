@@ -1,0 +1,62 @@
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+index 5bb744c..6e6ed01 100644
+--- a/.github/workflows/release.yml
++++ b/.github/workflows/release.yml
+@@ -20,9 +20,9 @@ name: release
+ #   variable PRO_REF, such as a tag. The job checks out pro/ alone, with a token it makes for that
+ #   repository only, with Contents read, from the merge manager's GitHub App (vars.MERGE_APP_ID,
+ #   secrets.MERGE_APP_PRIVATE_KEY), and puts it at the checkout's root, which .gitignore leaves out.
+-#   It runs pro/app's typecheck and tests against this commit, and the build then takes the paid
+-#   side from pro/ (singleuser/client/app/vite/paid.ts). PRO_REF none releases the free build, with
+-#   no paid side, and says so.
++#   It runs pro/app's typecheck and tests against this commit, with their output kept out of the
++#   public log, and the build then takes the paid side from pro/ (singleuser/client/app/vite/paid.ts).
++#   PRO_REF none releases the free build, with no paid side, and says so.
+ # - Subscribers' sign-in: APP_FIREBASE_API_KEY, APP_FIREBASE_PROJECT_ID and APP_ACCOUNT_SERVICE go
+ #   into the build only when the run asks (accounts), since sign-in calls the account service.
+ #   APP_GITHUB_CLIENT_ID and APP_GITHUB_APP go with them, since the build refuses GitHub's sign-in
+@@ -247,6 +247,10 @@ jobs:
+       # pro/app's typecheck and tests against this commit's app. This repo's npm workspace doesn't
+       # list pro/, so its contracts package is linked into node_modules for them, and unlinked
+       # before the build, which resolves it from pro/ itself (vite/paid.ts).
++      # The paid side is closed source and this repo's logs are public, so their output, which
++      # names its files, types and tests when one fails, goes to a file that the step deletes when
++      # it ends, passed or failed, and never to the log, the summary or an artifact. They run
++      # without the files that write the summary or set later steps' outputs and environment.
+       - name: Check the paid side
+         if: steps.settings.outputs.ready == 'true' && steps.settings.outputs.paid == 'true'
+         run: |
+@@ -257,10 +261,19 @@ jobs:
+             echo "::error::PRO_REF $PRO_REF has no pro/app/src/paid.ts or pro/contracts/package.json"
+             exit 1
+           fi
++          output="$RUNNER_TEMP/pro-checks.log"
++          trap 'rm -f "$output" node_modules/@microquant/pro-contracts' EXIT
+           mkdir -p node_modules/@microquant
+           ln -s ../../pro/contracts node_modules/@microquant/pro-contracts
+-          (cd pro/app && npm run typecheck && npm test -- --reporter=dot)
+-          rm node_modules/@microquant/pro-contracts
++          status=0
++          (cd pro/app \
++            && env -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE \
++              sh -c 'npm run typecheck && npm test -- --reporter=dot') > "$output" 2>&1 || status=$?
++          if [ "$status" -ne 0 ]; then
++            echo "::error::The paid side's checks failed against this commit, with exit code $status; run them locally against the monorepo's pro/ to see why."
++            exit 1
++          fi
++          echo "The paid side's typecheck and tests passed."
+           echo "The paid side: PRO_REF $PRO_REF, at $sha." >> "$GITHUB_STEP_SUMMARY"
+ 
+       - id: build
+diff --git a/singleuser/client/app/README.md b/singleuser/client/app/README.md
+index 0b4fd5b..a9cb0a7 100644
+--- a/singleuser/client/app/README.md
++++ b/singleuser/client/app/README.md
+@@ -723,6 +723,7 @@ Until its required variables are set, a run deploys nothing, and says which are
+   A push's run deploys to the live channel, with subscribers' sign-in only when the `prod` environment's variable `RELEASE_ACCOUNTS` is `on`.
+   It releases a commit in `main`, builds it with `--previous` from the newest `app/` GitHub release, deploys it with the previous release's `assets/` kept, checks that the site serves the new build, and publishes the folder it built as the next `app/` release.
+   Before it builds, it checks out [the paid side](#the-paid-side) into `pro/`, at the `prod` environment's `PRO_REF`, with a read-only token from the merge manager's GitHub App for that repository alone, and runs `pro/app`'s typecheck and tests against the commit it releases.
++  Their output stays out of the run's log, which is public, so a failure there says only that they failed and with which exit code: run them against the monorepo's `pro/` to see why.
+   Its first run, with no `app/` release to keep, needs `first` when run by hand; a push's run with no `app/` release is the first.
+   Channel `live` deploys to the live site; any other name, to that preview channel for 7 days, publishing nothing.
+   When the repo has no `firebase.json` or `.firebaserc`, it writes them: the `app` target from `npm run firebase:config`, mapped to the Hosting site.
