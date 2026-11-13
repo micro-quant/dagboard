@@ -650,17 +650,18 @@ test("a dagboard that uses a repo at two versions offers in edit mode to update 
   await expect((await replaceBrick(other, 'rsi')).getByTestId('library-moves')).toContainText(`The dagboard has 2 Logic Bricks of ${repo}, at v1.2.0.`);
 });
 
-test("edit mode's update of a repo used by two dagboards maps the open one's brick whose input the new tag renames, in its unsaved changes, and moves the other, whose check passes, and both compute", async ({ page, newContext, fakeHosts }, testInfo) => {
+test("edit mode's update of a repo used by two dagboards maps the open one's brick whose input the new tag renames, in its unsaved changes, and moves the other, whose check passes, and both compute", { tag: '@daily' }, async ({ page, newContext, fakeHosts }, testInfo) => {
   const repo = 'github.com/ada/dagboards';
   // Two dagboards of the repo's, tagged v1.0.0: Prices and indicators gets its prices and their RSI
   // from two bricks of the repo's own, and Prices only its prices
   const shared = await sharedRepo(page, testInfo);
   const text = new TextDecoder().decode(shared.get(DGB));
   expect(text).toContain(RSI);
+  expect(text).toMatch(/"title":\s*"Prices and indicators"/);
   const files = new Map([
     ...shared,
     [DGB, encoded(text.replace(HLOC, '"workspace/prices"').replace(RSI, '"workspace/rsi"'))],
-    ['dagboards/Prices only.dgb', encoded(text.replace(HLOC, '"workspace/prices"'))],
+    ['dagboards/Prices only.dgb', encoded(text.replace(HLOC, '"workspace/prices"').replace(/("title":\s*)"Prices and indicators"/, '$1"Prices only"'))],
     ['workspace/prices.py', encoded(PRICES_BRICK)],
     ['workspace/rsi.py', encoded(RSI_BRICK)],
   ]);
@@ -676,6 +677,10 @@ test("edit mode's update of a repo used by two dagboards maps the open one's bri
     await (await opened(other.getByTestId('save-copy-dialog'))).getByRole('button', { name: 'Trust and save a copy' }).click();
     await expect(other).toHaveURL(new RegExp(`^[^?]*/dagboards/${encodeURIComponent(name)}(\\?|$)`));
     await computed(other);
+    // The view's tips show on the first dagboard the user opens
+    if (name === 'Prices only') {
+      await other.locator('[data-tip-set="dagboard-view"]').getByRole('button', { name: "Don't show tips" }).click();
+    }
   }
 
   // The repo tags v1.1.0, whose RSI's brick calls its window periods
@@ -684,7 +689,6 @@ test("edit mode's update of a repo used by two dagboards maps the open one's bri
 
   // Prices and indicators' banner offers the update, which moves its bricks once the user trusts
   // v1.1.0, and maps the RSI's renamed input, as the dagboard needs a choice
-  await other.locator('[data-tip-set="dagboard-view"]').getByRole('button', { name: "Don't show tips" }).click();
   await other.locator('[data-tour="dagboard-toolbar-edit"]').click();
   const banner = other.getByTestId('libraries-banner');
   await expect(banner).toContainText(`${repo} v1.1.0 is available (you use v1.0.0).`);
