@@ -5,7 +5,7 @@ import { create } from '@bufbuild/protobuf';
 import { OutputSpecSchema, type DAG, type InputSpec, type Node, type OutputSpec } from '@microquant/contracts/shared/dag';
 import type { Error as WireError } from '@microquant/contracts/shared/wire_types';
 import { NodeErr } from './errors.ts';
-import { arcsNodes, findCycles, intArcs } from './graph.ts';
+import { arcsNodes, findCycles, intArcs, type IntArc } from './graph.ts';
 import { compatibleDataTypes } from './typecheck.ts';
 
 export type BadNodeMap = Map<number, WireError>;
@@ -47,28 +47,26 @@ export function nodeSpecs(node: Node | undefined): [Map<string, InputSpec | unde
   return [ins, outs];
 }
 
-export function validateDag(dag: DAG | undefined, optimistic: boolean): BadNodeMap {
-  const bad: BadNodeMap = new Map();
-  if (!hasNodes(dag)) {
-    return bad;
-  }
-
-  // Arcs to missing nodes
-  const arcs = intArcs(dag.arcs);
+// Arcs to nodes the DAG doesn't have
+function checkArcNodes(dag: DAG, arcs: IntArc[], bad: BadNodeMap): void {
   for (const nid of arcsNodes(arcs)) {
     if (nodeOf(dag, nid) === undefined) {
       addBadNode(bad, nid, new NodeErr('MISSING_NODE', 'Arc with non-existing node'));
     }
   }
+}
 
-  // Cycles
+// The nodes of each cycle
+function checkCycles(arcs: IntArc[], bad: BadNodeMap): void {
   for (const cycle of findCycles(arcs)) {
     for (const nid of cycle) {
       addBadNode(bad, nid, new NodeErr('CYCLE').withJsonDetails('nodes', cycle));
     }
   }
+}
 
-  // Several arcs into one slot. An arc without a target reads as node 0, slot "".
+// Several arcs into one slot. An arc without a target reads as node 0, slot "".
+function checkFilledSlots(dag: DAG, bad: BadNodeMap): void {
   const filled = new Map<number, Set<string>>();
   for (const arc of dag.arcs) {
     const nid = arc.target?.nodeId ?? 0;
@@ -79,15 +77,20 @@ export function validateDag(dag: DAG | undefined, optimistic: boolean): BadNodeM
     }
     filled.set(nid, slots.add(slot));
   }
+}
 
-  // Nodes without a kind
+// Nodes without a kind
+function checkNodeKinds(dag: DAG, bad: BadNodeMap): void {
   for (const nid of nodeIds(dag)) {
     if (nodeOf(dag, nid)?.union.case === undefined) {
       addBadNode(bad, nid, new NodeErr('INVALID_NODE', 'Missing Node Union'));
     }
   }
+}
 
-  // Arcs to missing slots, and between incompatible slots
+// Arcs to missing slots, and between incompatible slots. An arc without a source or a target
+// reads as node 0, slot "".
+function checkArcSlots(dag: DAG, optimistic: boolean, bad: BadNodeMap): void {
   for (const arc of dag.arcs) {
     const source = arc.source?.nodeId ?? 0;
     const sourceKey = arc.source?.slotKey ?? '';
@@ -105,6 +108,20 @@ export function validateDag(dag: DAG | undefined, optimistic: boolean): BadNodeM
       addBadNode(bad, target, new NodeErr('INCOMPATIBLE_INPUT', 'Arc with incompatible slots').withJsonDetails('slot', targetKey));
     }
   }
+}
 
+// The DAG's bad nodes, each with the first error found for it: the checks run in this order, so
+// an error from an earlier one wins
+export function validateDag(dag: DAG | undefined, optimistic: boolean): BadNodeMap {
+  const bad: BadNodeMap = new Map();
+  if (!hasNodes(dag)) {
+    return bad;
+  }
+  const arcs = intArcs(dag.arcs);
+  checkArcNodes(dag, arcs, bad);
+  checkCycles(arcs, bad);
+  checkFilledSlots(dag, bad);
+  checkNodeKinds(dag, bad);
+  checkArcSlots(dag, optimistic, bad);
   return bad;
 }

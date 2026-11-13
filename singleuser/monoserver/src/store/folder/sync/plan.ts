@@ -27,6 +27,14 @@ export abstract class SyncPlanner extends SyncReader {
   // What to do with each path: see the comment at the top
   protected decide(): void {
     const paths = new Set([...this.locals.keys(), ...this.remotes.keys(), ...this.base.keys()].filter((path) => this.keyOf(path) === path || path.startsWith(SNAPSHOTS)));
+    const sides = this.decidePaths(paths);
+    this.followDagboards(paths, sides);
+    this.leaveCaseClashes();
+  }
+
+  // Each path's outcome, but for one left alone or skipped. Answers the side each dagboard that
+  // moves takes, by its snapshot's path.
+  private decidePaths(paths: Set<string>): Map<string, 'local' | 'folder'> {
     const sides = new Map<string, 'local' | 'folder'>();
     for (const path of [...paths].sort(compare)) {
       if (this.plan.get(path) === 'leave' || this.remotes.get(path)?.skipped) {
@@ -41,25 +49,45 @@ export abstract class SyncPlanner extends SyncReader {
         }
       }
     }
-    // A snapshot follows its dagboard's side, when the dagboard moved. A dagboard the folder changed
-    // or removed while its snapshot there stayed as it was, as a git pull, an edit in the folder or
-    // the account's tools leave it, has no snapshot that matches its DAG: it goes from both sides.
+    return sides;
+  }
+
+  // A snapshot follows its dagboard's side, when the dagboard moved: `sides` has its side by the
+  // snapshot's path
+  private followDagboards(paths: Set<string>, sides: Map<string, 'local' | 'folder'>): void {
     for (const path of paths) {
       const side = sides.get(path);
       if (side === undefined || !this.plan.has(path) || this.plan.get(path) === 'leave') {
         continue;
       }
-      const local = this.locals.get(path);
-      const remote = this.remotes.get(path);
-      const same = local !== undefined && remote !== undefined && local.hash === remote.hash;
-      const stale = side === 'folder' && remote?.hash !== undefined && remote.hash === this.base.get(path)?.hash;
-      this.plan.set(path, stale ? (local ? 'removeBoth' : 'removeFolder')
-        : same ? 'record' : side === 'local' ? (local ? 'push' : remote ? 'removeFolder' : 'forget') : remote ? 'pull' : local ? 'removeLocal' : 'forget');
+      this.plan.set(path, this.snapshotOutcome(path, side));
     }
-    // A file written where the folder has another whose name differs only in case would replace it
-    // on macOS and Windows, so it waits for that one to go. So does one whose folder, or a folder
-    // it's in, differs only in case from one the folder has, which those disks would write it into,
-    // and the next sync would read under the other folder's name.
+  }
+
+  // The outcome for a snapshot whose dagboard takes `side`. A dagboard the folder changed or
+  // removed while its snapshot there stayed as it was, as a git pull, an edit in the folder or the
+  // account's tools leave it, has no snapshot that matches its DAG: it goes from both sides.
+  private snapshotOutcome(path: string, side: 'local' | 'folder'): Outcome {
+    const local = this.locals.get(path);
+    const remote = this.remotes.get(path);
+    const stale = side === 'folder' && remote?.hash !== undefined && remote.hash === this.base.get(path)?.hash;
+    if (stale) {
+      return local ? 'removeBoth' : 'removeFolder';
+    }
+    if (local !== undefined && remote !== undefined && local.hash === remote.hash) {
+      return 'record';
+    }
+    if (side === 'local') {
+      return local ? 'push' : remote ? 'removeFolder' : 'forget';
+    }
+    return remote ? 'pull' : local ? 'removeLocal' : 'forget';
+  }
+
+  // A file written where the folder has another whose name differs only in case would replace it
+  // on macOS and Windows, so it's left, and waits for that one to go. So is one whose folder, or a
+  // folder it's in, differs only in case from one the folder has, which those disks would write it
+  // into, and the next sync would read under the other folder's name.
+  private leaveCaseClashes(): void {
     const names = new Set<string>();
     this.remotes.forEach((remote, path) => {
       if (this.plan.get(path) !== 'removeFolder') {

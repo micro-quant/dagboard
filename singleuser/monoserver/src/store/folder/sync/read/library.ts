@@ -3,11 +3,12 @@
 // folder of a new name. SyncLibrary is the first class SyncReader builds on.
 
 import { libraryNames, readSettings, SETTINGS_FILE } from '@microquant/contracts/repo-layout';
-import { UserSettingsSchema } from '@microquant/contracts/shared/settings';
+import { UserSettingsSchema, type UserSettings } from '@microquant/contracts/shared/settings';
 import { invalid } from '../../../../bundles/files.ts';
 import { USER_SETTINGS } from '../../../../bundles/format.ts';
 import { committedResults, decode, isLibraryName, LIBRARY_STYLE, libraryOf, PYPROJECT, readPyproject, repoBrickIds } from '../../../../bundles/repo.ts';
 import { SETTINGS_ID, stored } from '../../../../bundles/workspace.ts';
+import type { ObjectRecord } from '../../../driver.ts';
 import { findFile, listFiles, writeFile } from '../../handles.ts';
 import { alsoNaming, fatal, SyncState } from '../state.ts';
 
@@ -23,60 +24,89 @@ export abstract class SyncLibrary extends SyncState {
   // the package's files moved when the app renamed it, and the dagboards' and bricks' last states
   // forgotten where they named the old one
   protected async chooseLibrary(): Promise<void> {
-    const { folder, workingCopy } = this.o;
-    const user = await workingCopy.get(USER_SETTINGS, SETTINGS_ID);
+    const user = await this.o.workingCopy.get(USER_SETTINGS, SETTINGS_ID);
     const own = user && stored(UserSettingsSchema, USER_SETTINGS, user.object);
     this.localLibrary = libraryOf(own, this.appLibraries);
     this.committed = committedResults(own);
     if (this.format4) {
-      // A folder in format 4, which the sync reads alone, names the library in its settings.json,
-      // which wins, as it's the folder's own name for it
-      this.library = (await this.format4Library()) ?? this.localLibrary;
-      this.ids = repoBrickIds(this.library, this.appLibraries);
-      this.readIds = this.ids;
+      await this.chooseFormat4Library();
       return;
     }
-    const file = await findFile(folder, PYPROJECT);
-    const blob = file && (await this.stat(file));
-    if (file !== undefined && blob !== undefined) {
-      this.pyproject = { file, blob };
-      try {
-        this.pyproject.text = decode(PYPROJECT, new Uint8Array(await blob.arrayBuffer()));
-        const { name } = readPyproject(this.pyproject.text);
-        if (!isLibraryName(name, this.appLibraries)) {
-          throw invalid(`${PYPROJECT} names the library ${JSON.stringify(name)}, which isn't a Python identifier, or is one of the app's libraries`);
-        }
-        this.pyproject.library = name;
-      } catch (err) {
-        fatal(err);
-        this.skip(PYPROJECT);
-      }
-    }
+    await this.readPyprojectFile();
     const last = this.base.get(PYPROJECT)?.meta;
     const named = this.pyproject?.library;
-    this.library = this.localLibrary;
-    if (named !== undefined && named !== this.localLibrary && named !== last) {
-      // The folder renamed it: it wins, unless the app renamed it too, later. Settings that name no
-      // library have the default, which a folder's own name replaces.
-      const explicit = own?.siteAppearance?.styles?.[LIBRARY_STYLE] !== undefined;
-      const appTime = this.localLibrary !== last && explicit ? Date.parse(user?.metadata.mtimeUtc ?? '') || 0 : 0;
-      this.library = appTime > this.pyproject!.blob.lastModified ? this.localLibrary : named;
-    }
+    this.library = this.chosenName(named, last, own, user);
     this.relabel = (last !== undefined && last !== this.library) || (named !== undefined && named !== this.library);
     this.ids = repoBrickIds(this.library, this.appLibraries);
     this.readIds = alsoNaming(this.ids, [last, named].filter((name) => name !== undefined && name !== this.library && isLibraryName(name, this.appLibraries)) as string[]);
-    if (last !== undefined && last !== this.library) {
-      // The bricks' last states were under the old name: they merge as a first sync's do
-      const forget = [...this.base.keys()].filter((path) => path.startsWith(`${last}/`));
-      await this.record([], forget);
-      forget.forEach((path) => this.base.delete(path));
+    await this.forgetOldName(last);
+    await this.moveNamed(named);
+  }
+
+  // A folder in format 4, which the sync reads alone, names the library in its settings.json,
+  // which wins, as it's the folder's own name for it
+  private async chooseFormat4Library(): Promise<void> {
+    this.library = (await this.format4Library()) ?? this.localLibrary;
+    this.ids = repoBrickIds(this.library, this.appLibraries);
+    this.readIds = this.ids;
+  }
+
+  // pyproject.toml's file, its text and the library it names, or the file skipped where it can't be
+  // read or names a library the workspace can't have
+  private async readPyprojectFile(): Promise<void> {
+    const file = await findFile(this.o.folder, PYPROJECT);
+    const blob = file && (await this.stat(file));
+    if (file === undefined || blob === undefined) {
+      return;
     }
-    if (named !== undefined && named !== this.library) {
-      if (this.o.review) {
-        this.moving = named;
-      } else {
-        await this.moveLibrary(named, this.library);
+    this.pyproject = { file, blob };
+    try {
+      this.pyproject.text = decode(PYPROJECT, new Uint8Array(await blob.arrayBuffer()));
+      const { name } = readPyproject(this.pyproject.text);
+      if (!isLibraryName(name, this.appLibraries)) {
+        throw invalid(`${PYPROJECT} names the library ${JSON.stringify(name)}, which isn't a Python identifier, or is one of the app's libraries`);
       }
+      this.pyproject.library = name;
+    } catch (err) {
+      fatal(err);
+      this.skip(PYPROJECT);
+    }
+  }
+
+  // The name the sync keeps, of the user's settings' and the one pyproject.toml names, given the one
+  // the last sync kept. Where the folder renamed it, the folder's wins, unless the app renamed it
+  // too, later. Settings that name no library have the default, which a folder's own name replaces.
+  private chosenName(named: string | undefined, last: string | undefined, own: UserSettings | undefined, user: ObjectRecord | undefined): string {
+    if (named === undefined || named === this.localLibrary || named === last) {
+      return this.localLibrary;
+    }
+    const explicit = own?.siteAppearance?.styles?.[LIBRARY_STYLE] !== undefined;
+    const appTime = this.localLibrary !== last && explicit ? Date.parse(user?.metadata.mtimeUtc ?? '') || 0 : 0;
+    return appTime > this.pyproject!.blob.lastModified ? this.localLibrary : named;
+  }
+
+  // Where the library had another name at the last sync, the bricks' last states under it are
+  // forgotten, so they merge as a first sync's do
+  private async forgetOldName(last: string | undefined): Promise<void> {
+    if (last === undefined || last === this.library) {
+      return;
+    }
+    const forget = [...this.base.keys()].filter((path) => path.startsWith(`${last}/`));
+    await this.record([], forget);
+    forget.forEach((path) => this.base.delete(path));
+  }
+
+  // Where pyproject.toml names another library than the one the sync keeps, its package's files
+  // move to the folder of the kept name: at once, or once the sync goes on where it stops for the
+  // user's word first
+  private async moveNamed(named: string | undefined): Promise<void> {
+    if (named === undefined || named === this.library) {
+      return;
+    }
+    if (this.o.review) {
+      this.moving = named;
+    } else {
+      await this.moveLibrary(named, this.library);
     }
   }
 
