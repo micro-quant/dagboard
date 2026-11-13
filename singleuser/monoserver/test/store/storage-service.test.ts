@@ -27,7 +27,8 @@ describe('keeping the workspace in a folder', () => {
     expect(use).not.toHaveBeenCalled();
 
     await storage.useFolder({ folder: other }).catch(() => {});
-    expect(use).toHaveBeenCalledWith(other, { history: true });
+    // A new workspace's library is named from the folder
+    expect(use).toHaveBeenCalledWith(other, { history: true, library: 'other' });
     store.close();
   });
 });

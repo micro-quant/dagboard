@@ -3,10 +3,11 @@
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import {
-  DRIVE_NAMES, STORAGE_DRIVES, type DriveFolders, type DriveFoldersRequest, type DriveTokenRequest, type StorageDrive, type UseDriveRequest,
+  ACCOUNT_DRIVE, DRIVE_NAMES, STORAGE_DRIVES, type DriveFolders, type DriveFoldersRequest, type DriveTokenRequest, type StorageDrive, type UseDriveRequest,
 } from '@microquant/contracts/storage';
 import { CASELESS, type DriveItem, type Drives } from '../drive/index.ts';
 import type { FolderDriver } from '../folder/index.ts';
+import type { PlaceLibrary } from './library.ts';
 import { sourceThere, type SourceFolders } from './source-folders.ts';
 
 /** Holds the token the window has for the drive, or forgets the drive's, and a folder in it syncs at once with a new one. */
@@ -30,13 +31,18 @@ export async function listDriveFolders(drives: Drives, request: DriveFoldersRequ
 /**
  * Keeps the workspace in a folder in the drive too, through `folder`, its driver: the folder there
  * with the request's id, or a new one in the app's own folder with its name, or the one of that
- * name there already, but none of `sources`' folders.
+ * name there already, but none of `sources`' folders. `library` names the workspace's library for
+ * the folder, which others reach, but for the subscriber's account's: it may refuse, before any
+ * folder is made.
  */
 export async function useDriveFolder(
-  folder: FolderDriver, drives: Drives, sources: SourceFolders | undefined, request: UseDriveRequest,
+  folder: FolderDriver, drives: Drives, sources: SourceFolders | undefined, request: UseDriveRequest, library: PlaceLibrary = async () => undefined,
 ): Promise<void> {
   const drive = driveOf(request, drives);
   const api = drives.api(drive);
+  const shared = drive !== ACCOUNT_DRIVE;
+  // A workspace whose library must be named first is refused before a new folder is made for it
+  const named = 'name' in request && typeof request.name === 'string' ? await library({ name: request.name.trim(), shared }) : undefined;
   let item: DriveItem;
   if ('id' in request && typeof request.id === 'string' && request.id !== '') {
     item = await api.item(request.id);
@@ -57,7 +63,9 @@ export async function useDriveFolder(
   if (source !== undefined) {
     throw sourceThere(item.name, source);
   }
-  await folder.useDrive({ drive, id: item.id, name: item.name });
+  const chosen = named ?? (await library({ name: item.name, shared }));
+  const chosenFolder = { drive, id: item.id, name: item.name };
+  await (chosen === undefined ? folder.useDrive(chosenFolder) : folder.useDrive(chosenFolder, { library: chosen }));
 }
 
 // The request's drive, which `drives` must reach: the account only where the build offers accounts

@@ -16,13 +16,23 @@ export type StorageStatusRequest = Record<string, never>;
  */
 export type StorageLocation = 'browser' | 'folder';
 
+/** What the status says of the workspace's library, where it is kept. */
+export interface LibraryNameStatus {
+  /**
+   * Whether the workspace's library still has the name nobody chose, `workspace`, and the workspace
+   * has bricks of its own: UseRepo and UseDrive, but for the subscriber's account, which no one
+   * else opens, take a `library` for it first, since others reach the repo or the drive's folder.
+   */
+  unnamedLibrary?: true;
+}
+
 /** The workspace in this browser alone. */
-export interface BrowserStorageStatus {
+export interface BrowserStorageStatus extends LibraryNameStatus {
   location: 'browser';
 }
 
 /** The workspace in this browser, and in a folder on the device that it syncs with. */
-export interface FolderStorageStatus {
+export interface FolderStorageStatus extends LibraryNameStatus {
   location: 'folder';
   /** The folder's name. The API gives no path. */
   folder: string;

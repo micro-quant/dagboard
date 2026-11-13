@@ -9,6 +9,7 @@ import {
   type AddSourceRequest,
   type SourcePreview,
 } from '@microquant/contracts/sources';
+import { UNNAMED_LIBRARY } from '@microquant/contracts/repo-layout';
 import { t } from '@microquant/model/core/i18n/locale';
 
 import { rejectionMessage } from '../../backend/errors.ts';
@@ -24,10 +25,15 @@ interface SourceNaming {
   nameError?: string;
 }
 
-/** How the place picked names its source, with the name typed. A repo is named by its URI. */
+/**
+ * How the place picked names its source, with the name typed. A repo is named by its URI. Where
+ * `unnamedLibrary`, the source's library still has the name every workspace's has until it's
+ * named, `workspace`, which can't tell it from other workspaces', so a local source takes a name.
+ */
 export function sourceNaming(
   kind: SourcePlace['kind'] | undefined,
-  name: string
+  name: string,
+  unnamedLibrary = false
 ): SourceNaming {
   const published = kind === 'git';
   const named = !published && name.trim() !== '';
@@ -36,9 +42,17 @@ export function sourceNaming(
       ? t(
           'Use lower-case letters, digits and -, starting with a letter or digit.'
         )
-      : undefined;
+      : !published && !named && unnamedLibrary
+        ? t(
+            "Its library is still called workspace, as every workspace's is until it's named: give the source a name."
+          )
+        : undefined;
   return { published, named, nameError };
 }
+
+/** Whether a source's preview says its library still has the name every workspace's has until it's named. */
+export const unnamedLibrary = (preview: SourcePreview | undefined): boolean =>
+  preview?.library === UNNAMED_LIBRARY;
 
 /** The source the form asks for: where the place says, with the name and title typed, trimmed. */
 export function askedRequest(

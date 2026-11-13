@@ -107,6 +107,12 @@ export interface SyncOptions {
    */
   first?: boolean;
   /**
+   * The workspace's library's name where neither the user's settings nor the folder name one, as
+   * for a new workspace kept in an empty folder: the sync names the library so in both. Default:
+   * none, so the library keeps the default name, `workspace`.
+   */
+  library?: string;
+  /**
    * What the user agreed the sync may delete and replace, which it copies to `conflicts/<time>/`
    * first, or a first sync add, or, for a folder that keeps another workspace, the folder's
    * workspace, which replaces the working copy's.

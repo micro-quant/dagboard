@@ -63,5 +63,9 @@ export interface DriveFolders {
   folders: DriveFolderRef<StorageDrive>[];
 }
 
-/** A folder in the app's own folder, or the account's top folder: one there, by its id, or a new one, by its name. */
-export type UseDriveRequest = { drive: StorageDrive; id: string } | { drive: StorageDrive; name: string };
+/**
+ * A folder in the app's own folder, or the account's top folder: one there, by its id, or a new one,
+ * by its name. `library` names the workspace's library: as UseRepoRequest's does for a drive others
+ * reach, and as UseFolderRequest's does for the subscriber's account, which no one else opens.
+ */
+export type UseDriveRequest = ({ drive: StorageDrive; id: string } | { drive: StorageDrive; name: string }) & { library?: string };

@@ -1888,6 +1888,36 @@ describe('Add a source', () => {
     });
   });
 
+  it('asks for a name before it adds a folder whose library is still called workspace', async () => {
+    const sources = fakeSources();
+    sources.preview.mockImplementation(async (request) => ({
+      title: request.title ?? 'Rates',
+      library: 'workspace',
+      access: 'read-write',
+      differences: [],
+      blocked: false,
+    }));
+    await render(sources);
+    await addSource();
+    await click(byTestId('source-choose-folder'));
+    await click(byTestId('source-add'));
+
+    expect(sources.add).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain(
+      "Its library is still called workspace, as every workspace's is until it's named: give the source a name."
+    );
+    expect(byTestId<HTMLButtonElement>('source-add')!.disabled).toBe(true);
+
+    await type(byTestId<HTMLInputElement>('source-name')!, 'ada');
+    expect(document.body.textContent).not.toContain(
+      'Its library is still called workspace'
+    );
+    await click(byTestId('source-add'));
+    expect(sources.add.mock.calls).toEqual([
+      [{ kind: 'folder', folder: HANDLE, name: 'ada' }],
+    ]);
+  });
+
   it("shows the access the backend found, read-only where the app may not write there", async () => {
     const sources = fakeSources();
     sources.add.mockImplementationOnce(async () => {

@@ -439,8 +439,9 @@ describe('Storage over a folder', () => {
     return { router, device, call };
   }
 
-  // A folder's files in the repo layout, with these too
-  const repoWith = (...paths: string[]) => ['.dagboard/lock.json', '.gitignore', 'README.md', ...paths, 'pyproject.toml', 'workspace/__init__.py'];
+  // A folder's files in the repo layout, with these too. The new workspace's library is named from
+  // the folder's name, `workspace`, which no library takes, as `dagboard_workspace`
+  const repoWith = (...paths: string[]) => ['.dagboard/lock.json', '.gitignore', 'README.md', 'dagboard_workspace/__init__.py', ...paths, 'pyproject.toml'];
 
   it('serves UseFolder, UseBrowser, Sync and Visible beside Status', () => {
     expect(createRouter().methods).toEqual(expect.arrayContaining([STORAGE_STATUS, STORAGE_USE_FOLDER, STORAGE_USE_BROWSER, STORAGE_SYNC, STORAGE_VISIBLE]));
@@ -483,7 +484,8 @@ describe('Storage over a folder', () => {
     expect(folder.paths()).toEqual(repoWith());
     folder.permission = 'granted';
     await expect(call(STORAGE_SYNC)).resolves.toMatchObject({ location: 'folder', access: 'granted' });
-    expect(folder.paths()).toEqual(repoWith('dagboards/Prices.dgb'));
+    // With the user's settings, which the first sync made as it named the library
+    expect(folder.paths()).toEqual(['.dagboard/lock.json', '.dagboard/settings/user.json', ...repoWith('dagboards/Prices.dgb').slice(1)]);
 
     folder.detach();
     await expect(errorOf(call(STORAGE_SYNC))).resolves.toMatchObject({ code: Code.NOT_FOUND });

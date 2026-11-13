@@ -40,7 +40,9 @@
 // The workspace's library names the package's folder, and its bricks in the dagboards' files: the
 // user's settings name it in the app, and pyproject.toml in the folder. When one side renamed it
 // since the last sync, the other takes the new name: a rename in the app moves the package's files
-// to their new folder, and rewrites the dagboards' files. The files the sync derives from the rest,
+// to their new folder, and rewrites the dagboards' files. Where neither side names it yet, as in an
+// empty folder just chosen, it takes the name the sync is given, if any, such as a new workspace's
+// from the folder's name. The files the sync derives from the rest,
 // the lock, the bricks' metadata, pyproject.toml's library, .gitignore's lines and the package's
 // __init__.py files, are written last, and only when they change. So is the README, written in a
 // folder that has none at its first sync and kept in step with the library and the repo the

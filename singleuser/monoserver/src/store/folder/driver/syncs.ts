@@ -139,6 +139,7 @@ export abstract class SyncingDriver extends WorkingCopyDriver {
     return {
       folder, drive: choice.drive, workingCopy: this.copy, device, registry: this.registry, author: this.author, now: this.now,
       repo: this.repo, upgrade: choice.upgrade === 'agreed', readOnly: this.readOnly, review: this.review && !this.readOnly, first: choice.lastSync === undefined,
+      ...(choice.library !== undefined && { library: choice.library }),
       commit: (prepare) => this.serially(async () => {
         const batch = await prepare();
         return batch && this.copy.commit(batch);

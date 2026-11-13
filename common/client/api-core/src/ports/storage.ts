@@ -118,6 +118,12 @@ export interface WorkspaceStorageStatus {
   usage?: number;
   /** The bytes the site may use, where the browser says. */
   quota?: number;
+  /**
+   * Whether the workspace's library still has the name nobody chose, `workspace`, though the
+   * workspace has bricks of its own: useRepo, and useDriveFolder but for the subscriber's account,
+   * take a name for it, since others reach the repo or the drive's folder.
+   */
+  unnamedLibrary?: boolean;
 }
 
 /**
@@ -184,8 +190,14 @@ export interface WorkspaceStorage {
    * Keeps the workspace in a folder in the drive too, from now on, as chooseFolder does in one on
    * the device: a folder in the app's own folder by its id, or a new one there by its name. Resolves
    * with the new status, and rejects with the backend's Response, as for a folder with other files.
+   * `library` names the workspace's library where neither its settings nor the folder name one:
+   * where the status says `unnamedLibrary`, a drive's folder takes one.
    */
-  useDriveFolder?(drive: WorkspaceDriveId, folder: { id: string } | { name: string }): Promise<WorkspaceStorageStatus>;
+  useDriveFolder?(
+    drive: WorkspaceDriveId,
+    folder: { id: string } | { name: string },
+    options?: { library?: string }
+  ): Promise<WorkspaceStorageStatus>;
   /**
    * The git hosts the workspace can be kept in a repo on, in any browser, with the user's
    * own token for the host, which HostTokens keeps.
@@ -203,8 +215,10 @@ export interface WorkspaceStorage {
    * in a folder: the branch named, or the repo's default branch. An empty repo gets the workspace,
    * and one that keeps a workspace opens as it is. Resolves with the new status, and rejects with
    * the backend's Response, as for a repo the token can't see or write, or one with other files.
+   * `library` names the workspace's library where neither its settings nor the repo name one: where
+   * the status says `unnamedLibrary`, it takes one.
    */
-  useRepo?(repo: { host: RepoHost; path: string; branch?: string }): Promise<WorkspaceStorageStatus>;
+  useRepo?(repo: { host: RepoHost; path: string; branch?: string; library?: string }): Promise<WorkspaceStorageStatus>;
   /** Forgets this browser's sign-in to the drive, in every tab, so a folder there syncs no more until the user signs in again. Resolves with the new status. */
   signOutDrive?(drive: WorkspaceDriveId): Promise<WorkspaceStorageStatus>;
   /**

@@ -164,6 +164,7 @@ export function windowStorage(
         },
       }),
       persisted: isPersisted,
+      ...(answer.unnamedLibrary && { unnamedLibrary: true }),
       ...(estimate?.usage !== undefined && { usage: estimate.usage }),
       ...(estimate?.quota !== undefined && { quota: estimate.quota }),
     };
@@ -195,8 +196,9 @@ export function windowStorage(
     },
     repoHosts: REPO_HOSTS,
     gitServers: true,
-    useRepo: ({ host, path, branch }) =>
-      withBrowser(gateway.call<StorageStatus>(STORAGE_USE_REPO, { host, path, ...(branch !== undefined && { branch }) } satisfies UseRepoRequest)),
+    useRepo: ({ host, path, branch, library }) => withBrowser(gateway.call<StorageStatus>(STORAGE_USE_REPO, {
+      host, path, ...(branch !== undefined && { branch }), ...(library !== undefined && { library }),
+    } satisfies UseRepoRequest)),
     // A repo goes back to the browser alone as a folder does
     useBrowser: () => withBrowser(gateway.call<StorageStatus>(STORAGE_USE_BROWSER, {} satisfies UseBrowserRequest)),
     ...(picker !== null && {
@@ -268,9 +270,9 @@ export function windowStorage(
         const { folders } = await gateway.call<DriveFolders>(STORAGE_DRIVE_FOLDERS, { drive } satisfies DriveFoldersRequest);
         return folders.map(({ id, name }) => ({ id, name }));
       },
-      useDriveFolder: async (drive, folder) => {
+      useDriveFolder: async (drive, folder, { library } = {}) => {
         await using(drive);
-        return withBrowser(gateway.call<StorageStatus>(STORAGE_USE_DRIVE, { drive, ...folder } satisfies UseDriveRequest));
+        return withBrowser(gateway.call<StorageStatus>(STORAGE_USE_DRIVE, { drive, ...folder, ...(library !== undefined && { library }) } satisfies UseDriveRequest));
       },
       signOutDrive: async (drive) => {
         await (drive === ACCOUNT_DRIVE ? account?.signOut() : drives?.signOut(drive));

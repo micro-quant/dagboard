@@ -3,7 +3,8 @@
 // repo's default one, and the user's own token for the host, which the window keeps as Share via
 // git's push does (HostTokenField.tsx) and hands the monoserver for the syncs, or the token of a
 // one-click sign-in to the host, where the app offers one. A repo whose token the host
-// refused, or that this browser has no token for, takes a new one in place too.
+// refused, or that this browser has no token for, takes a new one in place too. Others reach a
+// repo, so a workspace whose library is still unnamed names it there first (LibraryNameField.tsx).
 //
 // A repo on a git server the user names by its URL is chosen by the repo's URL: `https://`
 // on any host, or a server on this device, at `http://localhost`, `127.0.0.1` or `[::1]`. Its
@@ -26,6 +27,7 @@ import { RepoOwnToken } from '../bundles/RepoOwnToken.tsx';
 import { hostTokenInfo } from '../bundles/share-repo.ts';
 import { withoutQuery } from '../bundles/sources/sources.ts';
 import { CardButton } from '../user-settings/SettingsParts.tsx';
+import { LibraryNameField, useAskedLibrary } from './LibraryNameField.tsx';
 import type { FolderAction } from './workspace-storage.ts';
 
 /** The host's name, as a sentence says it: GitHub, or a git server's host, such as localhost:3000. */
@@ -118,9 +120,12 @@ export function RepoChooser({
           example,
         })
       : undefined;
+  // Others reach the repo, so a library still unnamed is named first
+  const library = useAskedLibrary(path);
   const ready =
     isRepoPath(host, path) &&
-    (token.status?.set === true || pasted.trim() !== '');
+    (token.status?.set === true || pasted.trim() !== '') &&
+    library.error === undefined;
 
   // The token pasted reaches the monoserver before the repo is named to it
   const keep = () =>
@@ -131,6 +136,7 @@ export function RepoChooser({
         host,
         path,
         ...(branch.trim() !== '' && { branch: branch.trim() }),
+        ...(library.library !== undefined && { library: library.library }),
       });
     }).then((ok) => ok && onChosen());
 
@@ -164,6 +170,7 @@ export function RepoChooser({
         data-testid="repo-branch"
         onChange={(event) => setBranch(event.currentTarget.value)}
       />
+      <LibraryNameField library={library} disabled={working} />
       {token.status && (
         <HostTokenField
           host={host}
@@ -214,6 +221,8 @@ export function ServerRepoChooser({
   const [branch, setBranch] = useState('');
   const [pasted, setPasted] = useState('');
   const repo = serverRepo(kind, url);
+  // Others may reach a server, so a library still unnamed is named first
+  const library = useAskedLibrary(repo?.path ?? '');
 
   // The token pasted reaches the monoserver before the repo is named to it
   const keep = (host: GitServer, path: string) =>
@@ -229,6 +238,7 @@ export function ServerRepoChooser({
         host,
         path,
         ...(branch.trim() !== '' && { branch: branch.trim() }),
+        ...(library.library !== undefined && { library: library.library }),
       });
     }).then((ok) => ok && onChosen());
 
@@ -279,6 +289,7 @@ export function ServerRepoChooser({
         data-testid="repo-branch"
         onChange={(event) => setBranch(event.currentTarget.value)}
       />
+      <LibraryNameField library={library} disabled={working} />
       {repo && (
         <ServerToken
           host={repo.host}
@@ -291,7 +302,7 @@ export function ServerRepoChooser({
         <CardButton
           variant="filled"
           loading={working}
-          disabled={repo === undefined}
+          disabled={repo === undefined || library.error !== undefined}
           onClick={() => repo && keep(repo.host, repo.path)}
         >
           {t('Use this repo')}

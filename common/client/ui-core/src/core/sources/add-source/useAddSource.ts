@@ -3,7 +3,8 @@
 // preview shown where the source's environment differs from the workspace's, or it offers packages
 // for the workspace's pyenv.json. Adding asks the backend for the preview first, and adds the
 // source at once only where it shows nothing; else the user confirms it from the preview, as it
-// is or with the workspace's update, and with the packages they keep.
+// is or with the workspace's update, and with the packages they keep. A local source whose
+// library is still called workspace, as every workspace's is until it's named, waits for a name.
 import { useRef, useState } from 'react';
 import type { WorkspaceSources } from '@microquant/api-core';
 import type {
@@ -21,6 +22,7 @@ import {
   failureOf,
   showsPreview,
   sourceNaming,
+  unnamedLibrary,
 } from './add-source.ts';
 
 /** The preview of the source asked for, where its environment differs from the workspace's. */
@@ -44,11 +46,17 @@ export function useAddSource(sources: WorkspaceSources, close: () => void) {
   const [failed, setFailed] = useState<string[]>();
   const [adding, setAdding] = useState(false);
   const [shown, setShown] = useState<ShownPreview>();
+  // Whether the source's preview found its library still unnamed, so the source takes a name
+  const [unnamed, setUnnamed] = useState(false);
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
 
   // The place picked, or none where the backend can add a source from none
   const place = places.find(({ value }) => value === picked) ?? places[0];
-  const { published, named, nameError } = sourceNaming(place?.kind, name);
+  const { published, named, nameError } = sourceNaming(
+    place?.kind,
+    name,
+    unnamed
+  );
 
   const choose = (
     located: LocatedRequest | undefined,
@@ -58,6 +66,7 @@ export function useAddSource(sources: WorkspaceSources, close: () => void) {
     before.current = first;
     setFailed(undefined);
     setShown(undefined);
+    setUnnamed(false);
   };
 
   const pick = (value: string) => {
@@ -75,6 +84,11 @@ export function useAddSource(sources: WorkspaceSources, close: () => void) {
       await before.current?.();
       const asked = askedRequest(request, { named, name, title });
       const preview = await sources.preview?.(asked);
+      // A local source whose library is still unnamed waits for a name
+      if (!published && !named && unnamedLibrary(preview)) {
+        setUnnamed(true);
+        return;
+      }
       if (preview && showsPreview(preview)) {
         setShown({ request: asked, preview });
         return;

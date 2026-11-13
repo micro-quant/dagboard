@@ -14,6 +14,11 @@ import { checkChosen, checkHistory } from './checks.ts';
 import { chosenDrive, chosenRepo, newChoice, onDevice, type ChosenFolder } from './choice.ts';
 import { SyncingDriver } from './syncs.ts';
 
+/** The name the workspace's library takes in a folder just chosen, where neither the user's settings nor the folder name one. */
+export interface LibraryChoice {
+  library?: string;
+}
+
 export abstract class ChoosingDriver extends SyncingDriver {
   /** The folder on the device the workspace is kept in too, or undefined when it's in the browser only, or in a drive. */
   async chosen(): Promise<FolderHandle | undefined> {
@@ -40,36 +45,38 @@ export abstract class ChoosingDriver extends SyncingDriver {
    * app may not write, with PERMISSION_DENIED, one that isn't there anymore, with NOT_FOUND, and
    * with FAILED_PRECONDITION one that has other files and no workspace, or keeps a workspace of a
    * newer format. With `history`, the folder is a git repo too, whose history the app keeps, unless
-   * it has a `.git` of the user's own, which the app leaves alone.
+   * it has a `.git` of the user's own, which the app leaves alone. With `library`, the workspace's
+   * library takes that name where neither the user's settings nor the folder name one.
    */
-  use(folder: FolderHandle, { history = false }: { history?: boolean } = {}): Promise<SyncReport> {
-    return this.choose(this.reading(folder), { handle: folder }, history && !this.readOnly);
+  use(folder: FolderHandle, { history = false, library }: { history?: boolean } & LibraryChoice = {}): Promise<SyncReport> {
+    return this.choose(this.reading(folder), { handle: folder }, history && !this.readOnly, library);
   }
 
   /**
    * Keeps the workspace in a folder in a cloud drive too, as `use` keeps it in one on the
    * device, with its refusals: PERMISSION_DENIED while the window has given no token for the drive,
-   * and FAILED_PRECONDITION where the workspace can't be kept in a drive.
+   * and FAILED_PRECONDITION where the workspace can't be kept in a drive. `library` is as `use`'s.
    */
-  useDrive(folder: DriveFolderRef<StorageDrive>): Promise<SyncReport> {
+  useDrive(folder: DriveFolderRef<StorageDrive>, { library }: LibraryChoice = {}): Promise<SyncReport> {
     const opened = this.drives?.open(folder);
     if (opened === undefined) {
       return Promise.reject(new RpcError(Code.FAILED_PRECONDITION, "This app can't keep the workspace in a cloud drive"));
     }
-    return this.choose(this.reading(opened), chosenDrive(folder));
+    return this.choose(this.reading(opened), chosenDrive(folder), false, library);
   }
 
   /**
    * Keeps the workspace in a branch of a repo on a git host too, as `use` keeps it in a
    * folder on the device, with its refusals: PERMISSION_DENIED while the window has given no token
    * for the host, and FAILED_PRECONDITION where the workspace can't be kept in a repo there.
+   * `library` is as `use`'s.
    */
-  useRepo(repo: StorageRepo): Promise<SyncReport> {
+  useRepo(repo: StorageRepo, { library }: LibraryChoice = {}): Promise<SyncReport> {
     const opened = this.openRepo(repo);
     if (opened === undefined) {
       return Promise.reject(new RpcError(Code.FAILED_PRECONDITION, `This app can't keep the workspace in a repo on ${repo.host}`));
     }
-    return this.choose(opened, chosenRepo(repo));
+    return this.choose(opened, chosenRepo(repo), false, library);
   }
 
   /**
@@ -103,12 +110,13 @@ export abstract class ChoosingDriver extends SyncingDriver {
     });
   }
 
-  // Keeps the workspace in `folder` too, as `choice` names it, once the checks of `use` pass
-  protected choose(folder: FolderHandle, named: ChosenFolder, history = false): Promise<SyncReport> {
+  // Keeps the workspace in `folder` too, as `choice` names it, once the checks of `use` pass, with
+  // the name its library takes where neither side names one
+  protected choose(folder: FolderHandle, named: ChosenFolder, history = false, library?: string): Promise<SyncReport> {
     return this.exclusive(async () => {
       await checkChosen(folder, { readOnly: this.readOnly });
       const account = this.accountOf(named);
-      const choice = { ...newChoice(named, this.now(), history && (await canKeepHistory(folder))), ...(account !== undefined && { account }) };
+      const choice = { ...newChoice(named, this.now(), history && (await canKeepHistory(folder)), library), ...(account !== undefined && { account }) };
       this.blobs.clear();
       await this.device.choose(choice);
       return this.syncWith(choice, folder);

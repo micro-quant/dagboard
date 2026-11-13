@@ -78,6 +78,7 @@ test('in Chromium, the workspace is kept in a folder too, which takes its saves 
   await continueFirstSync(page);
   await expect(page.getByTestId('storage-folder')).toContainText('Last synced');
   expect(await folderFiles(page)).toEqual(expect.arrayContaining(['dagboards/Prices and indicators.dgb', 'pyproject.toml']));
+  // A new workspace's library is named from the folder's name, which the brick's file goes under
 
   // A save goes to the folder at the sync that follows it
   await page.goto('/bricks/_new');
@@ -93,17 +94,17 @@ test('in Chromium, the workspace is kept in a folder too, which takes its saves 
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(page).toHaveURL(/\/bricks\/times21/);
   await expect
-    .poll(async () => (await folderFiles(page)).filter((path) => path === 'workspace/times21.py'), { timeout: 30_000 })
+    .poll(async () => (await folderFiles(page)).filter((path) => path === 'dagboard_workspace/times21.py'), { timeout: 30_000 })
     .toHaveLength(1);
 
   // A change made to the brick's file comes into its open page at the sync the tab runs when it's
   // shown again, and into the page a reload opens at the sync that starts
   const code = page.locator('[data-tour="monaco-editor"] .view-lines').first();
   await expect(code).toContainText('return x * 21');
-  await editInFolder(page, 'workspace/times21.py', 'x * 21', 'x * 42');
+  await editInFolder(page, 'dagboard_workspace/times21.py', 'x * 21', 'x * 42');
   await switchBack(page);
   await expect(code).toContainText('return x * 42', { timeout: 30_000 });
-  await editInFolder(page, 'workspace/times21.py', 'x * 42', 'x * 63');
+  await editInFolder(page, 'dagboard_workspace/times21.py', 'x * 42', 'x * 63');
   await page.reload();
   await expect(code).toContainText('return x * 63', { timeout: 30_000 });
 

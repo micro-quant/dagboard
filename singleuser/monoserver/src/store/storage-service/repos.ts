@@ -6,6 +6,7 @@ import { Code, RpcError } from '@microquant/contracts/rpc';
 import { isGitServer, type RepoHost, type RepoTokenRequest, type UseRepoRequest } from '@microquant/contracts/storage';
 import type { FolderDriver } from '../folder/index.ts';
 import type { Repos } from '../repo/repos.ts';
+import type { PlaceLibrary } from './library.ts';
 
 // A repo's path on a git server: its URL's path, of the names git and the servers allow
 const SERVER_PATH = /^[\w.~-]+(\/[\w.~-]+)*$/;
@@ -36,9 +37,10 @@ export function holdRepoToken(repos: Repos, request: RepoTokenRequest): void {
 /**
  * Keeps the workspace in a branch of a repo on the git host too, through `folder`, its driver: the
  * request's branch, or the repo's default branch. NOT_FOUND for a repo the token can't see, or a
- * branch that isn't there, and PERMISSION_DENIED for a repo it can't write.
+ * branch that isn't there, and PERMISSION_DENIED for a repo it can't write. `library` names the
+ * workspace's library for the repo, which others reach: it may refuse.
  */
-export async function useRepoBranch(folder: FolderDriver, repos: Repos, request: UseRepoRequest): Promise<void> {
+export async function useRepoBranch(folder: FolderDriver, repos: Repos, request: UseRepoRequest, library: PlaceLibrary = async () => undefined): Promise<void> {
   const host = hostOf(request, repos);
   const server = isGitServer(host);
   const trimmed = typeof request.path === 'string' ? request.path.trim().replace(/^\/+|\/+$/g, '') : '';
@@ -59,8 +61,10 @@ export async function useRepoBranch(folder: FolderDriver, repos: Repos, request:
   if (server) {
     repos.name(host);
   }
+  // Others reach a repo, so a workspace whose library must be named first is refused before the host is asked
+  const named = await library({ name: path, shared: true });
   const branch = request.branch?.trim() || (await repos.api(host).defaultBranch({ path }));
-  await folder.useRepo({ host, path, branch });
+  await (named === undefined ? folder.useRepo({ host, path, branch }) : folder.useRepo({ host, path, branch }, { library: named }));
 }
 
 // The request's git host, which `repos` must reach: GitHub, GitLab or a git server by its URL's origin

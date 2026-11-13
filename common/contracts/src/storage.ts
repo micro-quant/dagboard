@@ -28,7 +28,7 @@ export {
   STORAGE_CHANGES, STORAGE_DRIVE_FOLDERS, STORAGE_DRIVE_TOKEN, STORAGE_FOLDER_HISTORY, STORAGE_REPO_TOKEN, STORAGE_SHARE, STORAGE_STATUS,
   STORAGE_SYNC, STORAGE_USE_BROWSER, STORAGE_USE_DRIVE, STORAGE_USE_FOLDER, STORAGE_USE_REPO, STORAGE_VISIBLE,
 } from './storage/methods.ts';
-export type { BrowserStorageStatus, FolderStorageStatus, StorageLocation, StorageStatus, StorageStatusRequest } from './storage/status.ts';
+export type { BrowserStorageStatus, FolderStorageStatus, LibraryNameStatus, StorageLocation, StorageStatus, StorageStatusRequest } from './storage/status.ts';
 export type { FolderAccess, FolderHistoryRequest, StorageFolderHandle, UseBrowserRequest, UseFolderRequest } from './storage/folder.ts';
 export {
   SYNC_REPLACE_LIMIT, type SyncChange, type SyncFirst, type SyncFolderRequest, type SyncReview, type SyncUndo,

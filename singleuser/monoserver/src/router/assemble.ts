@@ -306,7 +306,7 @@ function services(
       drive: async (drive) => driveSourceOf(drive, await readRecords(store))?.title,
       share: (bucket, dagboard) => sources.share(bucket, dagboard),
       onChange: (listener) => sources.onChange(listener),
-    }),
+    }, () => bundles.appLibraries()),
     widgets: new WidgetService(new InstalledWidgets({ store }), new PackageSources({ store, fetch: packageFetch, trustedRoot: packageTrustedRoot })),
     // The assistant's operations call the router's own methods
     assistant: new AssistantService({ gateway, engines, threads, sources: () => sources.refNamespaces() }),

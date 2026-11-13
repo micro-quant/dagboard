@@ -3,7 +3,8 @@
 // which are all the app may see of the drive, or a new one by its name. The drive answers the
 // listing, so a sign-in that expired shows as the drive's refusal, with a button that signs in
 // again, from the click. The subscriber's dagboard.ai account lists the folders in its
-// top folder, which only they open.
+// top folder, which only they open. Others reach a drive's folder, so a workspace whose library is
+// still unnamed names it there first, but not in the account (LibraryNameField.tsx).
 import { useId, useState } from 'react';
 import { Group, Radio, Stack, Text, TextInput } from '@mantine/core';
 import {
@@ -19,6 +20,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useBackend } from '../backend/BackendProvider.tsx';
 import { rejectionMessage } from '../backend/errors.ts';
 import { CardButton } from '../user-settings/SettingsParts.tsx';
+import { LibraryNameField, useAskedLibrary } from './LibraryNameField.tsx';
 import type { FolderAction } from './workspace-storage.ts';
 
 /** The subscriber's dagboard.ai account, among the drives, as @microquant/contracts/storage's ACCOUNT_DRIVE. */
@@ -83,13 +85,20 @@ export function DriveFolderChooser({
   const folders = data && 'folders' in data ? data.folders : undefined;
   // The first folder there, or a new one where there's none
   const chosen = choice ?? folders?.[0]?.id ?? NEW;
+  // Others reach a drive's folder, but not the account's, so a library still unnamed is named first
+  const library = useAskedLibrary(
+    chosen === NEW
+      ? name.trim()
+      : (folders?.find(({ id }) => id === chosen)?.name ?? ''),
+    drive.id !== ACCOUNT
+  );
   const keep = () =>
-    void run((port) =>
-      port.useDriveFolder!(
-        drive.id,
-        chosen === NEW ? { name: name.trim() } : { id: chosen }
-      )
-    ).then((ok) => ok && onChosen());
+    void run((port) => {
+      const folder = chosen === NEW ? { name: name.trim() } : { id: chosen };
+      return library.library === undefined
+        ? port.useDriveFolder!(drive.id, folder)
+        : port.useDriveFolder!(drive.id, folder, { library: library.library });
+    }).then((ok) => ok && onChosen());
   const signIn = () =>
     void run(async (port) => {
       if (await port.signInDrive!(drive.id)) {
@@ -152,11 +161,16 @@ export function DriveFolderChooser({
           </Stack>
         </CustomRadioGroup>
       )}
+      {folders && <LibraryNameField library={library} disabled={working} />}
       <Group gap="xs">
         <CardButton
           variant="filled"
           loading={working}
-          disabled={!folders || (chosen === NEW && !isName(name.trim()))}
+          disabled={
+            !folders ||
+            (chosen === NEW && !isName(name.trim())) ||
+            library.error !== undefined
+          }
           onClick={keep}
         >
           {t('Use this folder')}

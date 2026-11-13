@@ -47,7 +47,8 @@ test('the workspace is kept in a GitHub repo with the user\'s token, a save is a
   await dialog.getByRole('textbox', { name: 'Name' }).fill('times21');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(page).toHaveURL(/\/bricks\/times21/);
-  await expect.poll(() => github.text(repo, 'workspace/times21.py'), { timeout: 30_000 }).toContain('return x * 21');
+  // A new workspace's library is named from the repo, which the brick's file goes under
+  await expect.poll(() => github.text(repo, 'ada_dagboards/times21.py'), { timeout: 30_000 }).toContain('return x * 21');
   expect(github.log(repo)[0]).toContain('brick "times21"');
 
   // Another browser, with the same token, opens the repo and has the edit

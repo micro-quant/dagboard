@@ -59,6 +59,12 @@ export interface UseRepoRequest {
   path: string;
   /** The branch, which must be there. Default: the repo's default branch. */
   branch?: string;
+  /**
+   * The name of the workspace's library, as UseFolderRequest's, but a new workspace's is named from
+   * the repo's path, and one with bricks of its own whose settings name none must be given one,
+   * since others reach the repo (StorageStatus's `unnamedLibrary`).
+   */
+  library?: string;
 }
 
 /**

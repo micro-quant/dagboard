@@ -20,6 +20,7 @@
 // dagboards' and bricks' files, their names and paths, in paths.ts; RepoLayoutError and
 // NewerFormatError in errors.ts; the lock's pinned commits in lock.ts; the `pyproject.toml` and the
 // library it names in pyproject.ts; the managed Python environment's releases in environment.ts;
+// a new workspace's library name, from its place's, in library-name.ts;
 // format 4's names and the reader its JSON files share in format.ts; settings.json in settings.ts;
 // pyenv.json, and the same declaration from a `pyproject.toml`, in pyenv.ts; renv.json, and the
 // same from a DESCRIPTION, in renv.ts; the version floors those two declare, beside an
@@ -44,6 +45,7 @@ export {
   APP_FOLDER, DATA_FOLDER, DATABRICKS_FOLDER, LOCK_FILE, LOGICBRICKS_FOLDER, PYENV_FILE, PYTHON_BRICKS_FOLDER, pythonBrickPath, pythonLibraryFolder,
   R_BRICKS_FOLDER, readFormatFile, RENV_FILE, rLibraryFolder, SETTINGS_FILE, WIDGETS_FOLDER, WORKSPACE_FOLDERS, WORKSPACE_FORMAT,
 } from './repo-layout/format.ts';
+export { isPackageName, libraryNameFor, NEW_WORKSPACE_LIBRARY, UNNAMED_LIBRARY } from './repo-layout/library-name.ts';
 export { DEFAULT_PYTHON_LIBRARY, libraryNames, readSettings, settingsSchema, type WorkspaceSettings } from './repo-layout/settings.ts';
 export {
   dependencyFloors, normalizedPackageName, pyenvSchema, pyprojectEnvironment, readPyenv, type PyprojectEnvironment, type PythonEnvironment,

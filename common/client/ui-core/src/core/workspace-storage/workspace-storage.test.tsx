@@ -2425,6 +2425,97 @@ describe("the Settings dialog's dagboard.ai account", () => {
   });
 });
 
+describe("the library's name, asked for before others reach the workspace", () => {
+  const libraryName = () =>
+    document.querySelector<HTMLInputElement>(
+      '[data-testid="storage-library-name"]'
+    );
+  const repoPath = () =>
+    document.querySelector<HTMLInputElement>('[data-testid="repo-path"]');
+
+  it("asks for a name from the repo's, while the library is unnamed, and keeps the workspace there with the name typed", async () => {
+    const storage = fakeStorage({ repos: true });
+    storage.state.unnamedLibrary = true;
+    await render({ storage, hostTokens: fakeHostTokens(['github.com']).port });
+    await openSettings();
+
+    await pick('GitHub');
+    await type(repoPath(), 'https://github.com/ada/dagboards');
+    expect(libraryName()?.value).toBe('ada_dagboards');
+    expect(libraryName()?.required).toBe(true);
+    expect(row('repo-chooser')).toContain(
+      "Others will reach the workspace there, so name its library first: its bricks' files go in a folder of this name, as in ada_dagboards/double.py."
+    );
+
+    // A name that isn't a lower-case package's, or is the unnamed one, keeps the repo from being used
+    for (const [name, error] of [
+      ['Rates', 'Use lower case: a library name has lower-case letters, digits and _.'],
+      ['class', "class is one of Python's keywords: pick another name."],
+      ['workspace', "Every workspace's library is called workspace until it's named: pick another name."],
+    ]) {
+      await type(libraryName(), name!);
+      expect(fieldError(libraryName()), name).toBe(error);
+      expect(button('Use this repo')?.disabled, name).toBe(true);
+    }
+
+    await type(libraryName(), ' ada_rates ');
+    expect(fieldError(libraryName())).toBeUndefined();
+    await click(button('Use this repo'));
+    expect(storage.useRepo).toHaveBeenCalledWith({
+      host: 'github.com',
+      path: 'ada/dagboards',
+      library: 'ada_rates',
+    });
+  });
+
+  it("asks for one from a drive's folder, but not for the account's, which no one else opens", async () => {
+    const storage = fakeStorage({
+      drives: true,
+      account: true,
+      signedIn: ['dropbox', ACCOUNT.id],
+    });
+    storage.state.unnamedLibrary = true;
+    await render({ storage });
+    await openSettings();
+
+    await pick('Dropbox');
+    await click(radio('models'));
+    expect(libraryName()?.value).toBe('models');
+    await click(radio('New folder'));
+    expect(libraryName()?.value).toBe('dagboard_workspace');
+    await click(radio('models'));
+    await click(button('Use this folder'));
+    expect(storage.useDriveFolder).toHaveBeenLastCalledWith(
+      'dropbox',
+      { id: 'f2' },
+      { library: 'models' }
+    );
+
+    await pick('dagboard.ai account');
+    await click(radio('reports'));
+    expect(libraryName()).toBeNull();
+    await click(button('Use this folder'));
+    expect(storage.useDriveFolder).toHaveBeenLastCalledWith(ACCOUNT.id, {
+      id: 'f1',
+    });
+  });
+
+  it('asks for no name where the library has one, or the workspace has no bricks', async () => {
+    const storage = fakeStorage({ repos: true });
+    await render({ storage, hostTokens: fakeHostTokens(['github.com']).port });
+    await openSettings();
+
+    await pick('GitHub');
+    await type(repoPath(), 'ada/dagboards');
+    expect(libraryName()).toBeNull();
+    await click(button('Use this repo'));
+    expect(storage.useRepo).toHaveBeenCalledWith({
+      host: 'github.com',
+      path: 'ada/dagboards',
+    });
+  });
+});
+
 describe("the notice on the folder's access", () => {
   it('asks once the browser wants access again, and goes once allowed', async () => {
     const storage = fakeStorage({

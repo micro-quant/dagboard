@@ -9,7 +9,9 @@
 // the workspace in a branch of a repo there, whose dagboards Share gives the repo's link. They're `singleuser.Storage/<Method>`, with
 // no gateway method or proto (@microquant/contracts/storage), as Bundles' are. Its Changes stream
 // tells the window which bricks and dagboards a sync brought in, or another tab saved, so an open
-// brick's page shows what runs, and an open dagboard what's saved.
+// brick's page shows what runs, and an open dagboard what's saved. A new workspace's library is
+// named from the place it's first kept in, and one whose library still has the default name is
+// named by the user before it's kept where others reach it (storage-service/library.ts).
 //
 // The class keeps the methods over a folder on the device, and the stream, Share, and the methods
 // for the cloud drives and the git hosts are in storage-service/.
@@ -29,6 +31,7 @@ import type { Repos } from './repo/repos.ts';
 import { storageChanges } from './storage-service/changes.ts';
 import { holdDriveToken, listDriveFolders, useDriveFolder } from './storage-service/drives.ts';
 import { holdRepoToken, useRepoBranch } from './storage-service/repos.ts';
+import { libraryState, placeLibrary } from './storage-service/library.ts';
 import { shareCheck } from './storage-service/share.ts';
 import { sourceThere, type SourceFolders } from './storage-service/source-folders.ts';
 
@@ -38,17 +41,22 @@ export class StorageService {
   private readonly drives?: Drives;
   private readonly repos?: Repos;
   private readonly sources?: SourceFolders;
+  private readonly appLibraries: () => Iterable<string>;
 
   /**
    * Over `store`, and `folder`, its driver, when the workspace may be kept in a folder too, in a
-   * folder in `drives` and in a repo of `repos`, but in none of `sources`' folders.
+   * folder in `drives` and in a repo of `repos`, but in none of `sources`' folders. The
+   * workspace's library can't take the name of one of `appLibraries`.
    */
-  constructor(store: ObjectStore, folder?: FolderDriver, drives?: Drives, repos?: Repos, sources?: SourceFolders) {
+  constructor(
+    store: ObjectStore, folder?: FolderDriver, drives?: Drives, repos?: Repos, sources?: SourceFolders, appLibraries: () => Iterable<string> = () => [],
+  ) {
     this.store = store;
     this.folder = folder;
     this.drives = folder && drives;
     this.repos = folder && repos;
     this.sources = sources;
+    this.appLibraries = appLibraries;
   }
 
   /** The methods served, each from a request body to its answer. */
@@ -88,14 +96,26 @@ export class StorageService {
     return storageChanges(this.store, this.sources, this.folder, signal);
   }
 
-  /** Where the workspace is kept: the driver's status, which never rejects, with the folder's handle. */
+  /**
+   * Where the workspace is kept: the driver's status, which never rejects, with the folder's
+   * handle, and whether the workspace's library is still to be named before it's kept where others
+   * reach it, where the app can keep it in a repo or a drive.
+   */
   async status(): Promise<StorageStatus> {
     const status = await this.store.status();
-    if (status.location !== 'folder' || this.folder === undefined) {
-      return status;
+    const unnamed = (this.repos !== undefined || this.drives !== undefined) && (await this.unnamedLibrary());
+    const named = { ...status, ...(unnamed && { unnamedLibrary: true as const }) };
+    if (named.location !== 'folder' || this.folder === undefined) {
+      return named;
     }
     const handle = await this.folder.chosen().catch(() => undefined);
-    return { ...status, ...(handle !== undefined && { handle }) };
+    return { ...named, ...(handle !== undefined && { handle }) };
+  }
+
+  // Whether the workspace's library still has the default name, though the workspace has bricks of
+  // its own, which a status that can't read the store says nothing of
+  private async unnamedLibrary(): Promise<boolean> {
+    return (await libraryState(this.store, this.appLibraries()).catch(() => undefined))?.bricks === true;
   }
 
   /**
@@ -111,7 +131,8 @@ export class StorageService {
     if (source !== undefined) {
       throw sourceThere(request.folder.name, source);
     }
-    await folder.use(request.folder, { history: request.history !== false });
+    const library = await placeLibrary(this.store, { name: request.folder.name, shared: false }, request.library, this.appLibraries());
+    await folder.use(request.folder, { history: request.history !== false, ...(library !== undefined && { library }) });
     return this.status();
   }
 
@@ -169,7 +190,8 @@ export class StorageService {
    * one of that name there already.
    */
   async useDrive(request: UseDriveRequest): Promise<StorageStatus> {
-    await useDriveFolder(this.folderDriver(), this.driveList(), this.sources, request);
+    await useDriveFolder(this.folderDriver(), this.driveList(), this.sources, request, (place) =>
+      placeLibrary(this.store, place, request?.library, this.appLibraries()));
     return this.status();
   }
 
@@ -187,7 +209,8 @@ export class StorageService {
    * can't see, or a branch that isn't there, and PERMISSION_DENIED for a repo it can't write.
    */
   async useRepo(request: UseRepoRequest): Promise<StorageStatus> {
-    await useRepoBranch(this.folderDriver(), this.repoList(), request);
+    await useRepoBranch(this.folderDriver(), this.repoList(), request, (place) =>
+      placeLibrary(this.store, place, request?.library, this.appLibraries()));
     return this.status();
   }
 

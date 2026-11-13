@@ -44,6 +44,11 @@ export interface FolderChoice {
   upgrade?: 'ask' | 'agreed';
   /** Whether the folder on the device is a git repo too, whose history the app keeps, a commit per sync that changes it (history.ts). */
   history?: boolean;
+  /**
+   * The name the workspace's library takes where neither the user's settings nor the folder name
+   * one, as the user chose it, or from the folder's name for a new workspace.
+   */
+  library?: string;
   /** What the last sync would have deleted or replaced in the working copy, where it stopped to wait for the user's word. */
   review?: SyncReview;
   /** What the last sync the user confirmed deleted or replaced in the working copy, which its undo brings back. */

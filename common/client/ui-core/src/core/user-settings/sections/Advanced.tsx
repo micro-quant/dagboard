@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   Box,
   Collapse,
@@ -7,45 +7,15 @@ import {
   TextInput,
   UnstyledButton,
 } from '@mantine/core';
-import { storedLibraryBrick } from '@microquant/contracts/sources';
 import { t } from '@microquant/model/core/i18n/locale';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
-import useAllFunctions from '../../../dashboards/hooks/useAllFunctions.ts';
-import { useBackend } from '../../backend/BackendProvider.tsx';
-import {
-  appLibraries,
-  useWorkspaceSources,
-} from '../../sources/workspace-sources.ts';
 import { WORKSPACE_LIBRARY } from '../../types/UserSettings.ts';
 import { isSubmitEnter } from '../../utils/keyboard.ts';
 import { useUserSettings } from '../hooks/useUserSettings.ts';
 import { useUserSettingsMutations } from '../hooks/useUserSettingsSaver.ts';
 import { libraryNameError } from './library-name.ts';
-
-/**
- * The app's libraries, by name: for a backend with sources, those that Sources lists, the
- * built-in ones and the default sources'; for any other, those whose bricks' stored ids, in the
- * catalogue's list, name them, `_root.lib/<library>/<module.path>`.
- */
-function useAppLibraries(): Set<string> {
-  const { workspaceSources } = useBackend();
-  const { data: listed } = useWorkspaceSources();
-  const { data: functions } = useAllFunctions();
-  return useMemo(
-    () =>
-      new Set(
-        workspaceSources !== undefined
-          ? listed === undefined
-            ? []
-            : appLibraries(listed)
-          : Object.keys(functions?.items ?? {}).flatMap(
-              (id) => storedLibraryBrick(id)?.library ?? []
-            )
-      ),
-    [workspaceSources, listed, functions]
-  );
-}
+import { useAppLibraries } from './useAppLibraries.ts';
 
 /**
  * Advanced, closed until the user opens it: the workspace's library name, as the user's settings

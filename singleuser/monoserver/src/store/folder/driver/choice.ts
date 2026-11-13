@@ -17,10 +17,11 @@ export const chosenRepo = (repo: StorageRepo): ChosenFolder => ({ repo: { host: 
 
 /**
  * The device's record of a folder just chosen, at `now`: no sync yet, so no conflicts or files
- * skipped, and its history kept where the user asked for it and the folder has no `.git` of its own.
+ * skipped, its history kept where the user asked for it and the folder has no `.git` of its own,
+ * and the name its library takes where neither side names one, if any.
  */
-export function newChoice(named: ChosenFolder, now: Date, history: boolean): FolderChoice {
-  return { ...named, chosen: now.toISOString(), conflicts: 0, skipped: 0, ...(history && { history: true }) };
+export function newChoice(named: ChosenFolder, now: Date, history: boolean, library?: string): FolderChoice {
+  return { ...named, chosen: now.toISOString(), conflicts: 0, skipped: 0, ...(history && { history: true }), ...(library !== undefined && { library }) };
 }
 
 /** Whether the choice is a folder on the device, rather than one in a drive or a repo's branch. */

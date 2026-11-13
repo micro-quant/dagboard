@@ -21,6 +21,13 @@ export interface UseFolderRequest {
    * sync that changes it. Default: true. A folder with a `.git` of the user's own gets none.
    */
   history?: boolean;
+  /**
+   * The name of the workspace's library, a Python package's in lower case, for a workspace whose
+   * settings name none, where the folder names none either: a folder that keeps a workspace keeps
+   * its own. Default: a new workspace's, one with no bricks of its own, is named from the folder's
+   * name, and any other keeps the default, `workspace`.
+   */
+  library?: string;
 }
 
 export interface FolderHistoryRequest {

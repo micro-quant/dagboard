@@ -6,7 +6,9 @@ import { libraryNames, readSettings, SETTINGS_FILE } from '@microquant/contracts
 import { UserSettingsSchema, type UserSettings } from '@microquant/contracts/shared/settings';
 import { invalid } from '../../../../bundles/files.ts';
 import { USER_SETTINGS } from '../../../../bundles/format.ts';
-import { committedResults, decode, isLibraryName, LIBRARY_STYLE, libraryOf, PYPROJECT, readPyproject, repoBrickIds } from '../../../../bundles/repo.ts';
+import {
+  committedResults, decode, isLibraryName, LIBRARY_STYLE, libraryOf, PYPROJECT, readPyproject, repoBrickIds, WORKSPACE_LIBRARY,
+} from '../../../../bundles/repo.ts';
 import { SETTINGS_ID, stored } from '../../../../bundles/workspace.ts';
 import type { ObjectRecord } from '../../../driver.ts';
 import { findFile, listFiles, writeFile } from '../../handles.ts';
@@ -35,12 +37,19 @@ export abstract class SyncLibrary extends SyncState {
     await this.readPyprojectFile();
     const last = this.base.get(PYPROJECT)?.meta;
     const named = this.pyproject?.library;
-    this.library = this.chosenName(named, last, own, user);
+    this.library = named === undefined && last === undefined ? this.unnamedLibrary() : this.chosenName(named, last, own, user);
     this.relabel = (last !== undefined && last !== this.library) || (named !== undefined && named !== this.library);
     this.ids = repoBrickIds(this.library, this.appLibraries);
     this.readIds = alsoNaming(this.ids, [last, named].filter((name) => name !== undefined && name !== this.library && isLibraryName(name, this.appLibraries)) as string[]);
     await this.forgetOldName(last);
     await this.moveNamed(named);
+  }
+
+  // The name for a library that neither side names yet, as in an empty folder just chosen: the one
+  // the sync's options give for it, where the user's settings name none either, and it can name one
+  private unnamedLibrary(): string {
+    const { library } = this.o;
+    return this.localLibrary === WORKSPACE_LIBRARY && library !== undefined && isLibraryName(library, this.appLibraries) ? library : this.localLibrary;
   }
 
   // A folder in format 4, which the sync reads alone, names the library in its settings.json,
