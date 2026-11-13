@@ -94,6 +94,7 @@ function fixtureTableHint(container: NamedVariable['container']): string | undef
       return t('A fixed series: its index columns, such as timestamp and id, label each row, and its value column holds the values.');
     case 'dataframe':
       return t('A fixed table: its index column, such as id, labels each row, and its other columns, such as value, hold the values.');
+    // A scalar, an array or a map has no index columns to explain
     default:
       return undefined;
   }

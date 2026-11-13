@@ -52,6 +52,7 @@ export function readAgain(
               })
             )
           );
+    // A folder is read again once the user picks it again, and a .zip's file is never read again
     default:
       return Promise.resolve(undefined);
   }

@@ -78,6 +78,7 @@ export function variableText(variable: NamedVariable, locale: string): string {
             )
           );
     }
+    // A multimap or a scalarmap: its pairs, each as its name and its value
     default:
       return listText(
         (value as [string, unknown][]).map(

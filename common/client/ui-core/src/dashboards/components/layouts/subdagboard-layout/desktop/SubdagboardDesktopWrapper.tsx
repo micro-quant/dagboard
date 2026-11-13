@@ -131,6 +131,8 @@ const SubdagboardDesktopWrapper = ({
         />
       );
 
+    // The dagboard alone, as for no position, a modal one, which the settings don't offer, or one
+    // this version doesn't know
     case 'SUBDAGBOARD_NONE':
     default:
       return children;

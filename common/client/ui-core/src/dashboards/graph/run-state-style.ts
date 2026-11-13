@@ -33,7 +33,9 @@ export function runStateTint(state: NodeRunState | undefined): string {
       return AMBER_LIGHT;
     case 'failed':
       return 'var(--mantine-color-red-light)';
-    default:
+    case 'queued':
+    case 'cancelled':
+    case undefined:
       return 'transparent';
   }
 }

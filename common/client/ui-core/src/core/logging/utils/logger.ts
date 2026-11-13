@@ -40,6 +40,7 @@ function Logger(logType?: LogType): {
         window.console,
         `${logLevel.padEnd(8)} ${(logType || '').padEnd(8)} ${new Date().toISOString().split('T')[1]}   %s`
       );
+    // No level, where logging is off for this type: each of the three does nothing
     // eslint-disable-next-line no-fallthrough
     default:
     // do nothing

@@ -61,6 +61,7 @@ export function operationLine(
         ...(to !== undefined && { to }),
       };
     }
+    // Another operation, or one with no type: its type and its id as they are
     default:
       return { text: `${type} ${displayText(id)}` };
   }

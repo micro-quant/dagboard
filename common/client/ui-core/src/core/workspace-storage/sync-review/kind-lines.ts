@@ -33,7 +33,7 @@ function kindLine(kind: WorkspaceSyncChange['kind'], names: string[]): string {
       return t('{count, plural, one {# widget} other {# widgets}}: {ids}', { count, ids });
     case 'data':
       return t('{count, plural, one {# data file} other {# data files}}: {ids}', { count, ids });
-    default:
+    case 'settings':
       return t('{count, plural, one {# settings file} other {# settings files}}: {ids}', { count, ids });
   }
 }
