@@ -83,7 +83,7 @@ function sortDagboards(dagboards: DashboardSearchData[], sort: DagboardSort, fav
       return sortDBMDByField(dagboards, ['name'], 'asc', favourites);
     case 'favourite':
       return sortDBMDByField(dagboards, ['favorite', 'name'], 'asc', favourites);
-    default:
+    case 'last-updated':
       return sortDBMDByField(dagboards, ['last-updated'], 'desc', favourites);
   }
 }

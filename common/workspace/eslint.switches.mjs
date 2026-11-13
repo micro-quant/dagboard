@@ -6,12 +6,12 @@
 // The rule reads types, so it runs on its own, without ESLint's cache: the workspace's lint caches
 // each file's result by that file's contents alone, and would miss a switch whose union changed in
 // another file. It runs as one process, where the packages' TypeScript programs share the files
-// they have in common, with a 4 GB heap, and then over ui-core in a second, since ui-core's program
-// holds so much of the workspace that the two together need more than that heap. The script
-// leaves out the app shell and the app, whose programs hold most of the rest: they would need a
-// larger heap again, or more time than the workspace checks job has. They pass it all the same,
-// and this config is ready for them:
-//   npx eslint --no-warn-ignored -c common/workspace/eslint.switches.mjs common/client/app-shell
+// they have in common, with a 4 GB heap, and then over ui-core and the app shell in a second, since
+// ui-core's program holds so much of the workspace that the two together need more than that heap.
+// The app shell builds on ui-core, so its program adds little to the second. The script leaves out
+// the app, whose program holds most of the rest: it would need a larger heap again, or more time
+// than the workspace checks job has. It passes it all the same, and this config is ready for it:
+//   npx eslint --no-warn-ignored -c common/workspace/eslint.switches.mjs singleuser/client/app
 import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 import i18n from './eslint-i18n.mjs';
