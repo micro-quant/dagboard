@@ -20,6 +20,9 @@ export function stored<Desc extends DescMessage>(schema: Desc, type: string, obj
   return fromGatewayJson(schema, fields);
 }
 
-/** A message as the store saves it: a google.protobuf.Any in the gateway's JSON. */
-export const any = <Desc extends DescMessage>(schema: Desc, type: string, message: MessageShape<Desc>): JsonObject =>
+/** A message as the store saves it: packed in a google.protobuf.Any, in the gateway's JSON. */
+export const packAny = <Desc extends DescMessage>(schema: Desc, type: string, message: MessageShape<Desc>): JsonObject =>
   ({ '@type': type, ...(toGatewayJson(schema, message) as JsonObject) });
+
+/** @deprecated The earlier name of packAny, which read like TypeScript's `any`: use packAny. */
+export const any = packAny;

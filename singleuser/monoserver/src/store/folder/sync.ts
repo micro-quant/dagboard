@@ -94,7 +94,7 @@ import { AppearanceSchema, UserSettingsSchema } from '@microquant/contracts/shar
 import { sha256 } from '../../bundles/files.ts';
 import { APPEARANCE, MANIFEST, manifestSearchMetadata, partFile, readPart, USER_SETTINGS, type BundlePart } from '../../bundles/format.ts';
 import { decode, libraryOf, LOCK, PYPROJECT, readLock, readPyproject } from '../../bundles/repo.ts';
-import { any, DAGBOARD, SETTINGS_ID, SNAPSHOT, stored, withBrowserStyles, withLibrary } from '../../bundles/workspace.ts';
+import { DAGBOARD, packAny, SETTINGS_ID, SNAPSHOT, stored, withBrowserStyles, withLibrary } from '../../bundles/workspace.ts';
 import { FUNCTION_INFO } from '../../registry/registry.ts';
 import type { ObjectKey, ObjectRecord, Put } from '../driver.ts';
 import { prepareRecord, type SaveRequest } from '../object-store.ts';
@@ -397,19 +397,19 @@ class Sync extends SyncWriter {
     switch (part.kind) {
       case 'dagboard':
         return {
-          type: DAGBOARD, id: part.id, object: any(DagboardSchema, DAGBOARD, part.dagboard),
+          type: DAGBOARD, id: part.id, object: packAny(DagboardSchema, DAGBOARD, part.dagboard),
           searchMetadata: (metadata.has(part.id) ? metadata.get(part.id) : local?.metadata.searchMetadata ?? null) as SaveRequest['searchMetadata'],
         };
       case 'snapshot':
-        return { type: SNAPSHOT, id: part.id, object: any(DagResultsSchema, SNAPSHOT, part.snapshot) };
+        return { type: SNAPSHOT, id: part.id, object: packAny(DagResultsSchema, SNAPSHOT, part.snapshot) };
       case 'function':
-        return { type: FUNCTION_INFO, id: key.id, object: any(FunctionInfoSchema, FUNCTION_INFO, part.info) };
+        return { type: FUNCTION_INFO, id: key.id, object: packAny(FunctionInfoSchema, FUNCTION_INFO, part.info) };
       case 'user': {
         const own = local === undefined ? undefined : stored(UserSettingsSchema, USER_SETTINGS, local.object);
-        return { type: USER_SETTINGS, id: part.id, object: any(UserSettingsSchema, USER_SETTINGS, withLibrary(withBrowserStyles(part.userSettings, own), libraryOf(own, this.appLibraries))) };
+        return { type: USER_SETTINGS, id: part.id, object: packAny(UserSettingsSchema, USER_SETTINGS, withLibrary(withBrowserStyles(part.userSettings, own), libraryOf(own, this.appLibraries))) };
       }
       case 'appearance':
-        return { type: APPEARANCE, id: SETTINGS_ID, object: any(AppearanceSchema, APPEARANCE, part.appearance) };
+        return { type: APPEARANCE, id: SETTINGS_ID, object: packAny(AppearanceSchema, APPEARANCE, part.appearance) };
     }
   }
 }

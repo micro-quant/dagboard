@@ -39,7 +39,7 @@ import { SourceUpdates } from './workspace/updates.ts';
 
 export { DAGBOARD, SNAPSHOT };
 export type { LockOptions } from './workspace/export.ts';
-export { any, PUSHES, SETTINGS_ID, stored, withBrowserStyles, withLibrary, type WorkspaceBundlesOptions } from './workspace/context.ts';
+export { any, packAny, PUSHES, SETTINGS_ID, stored, withBrowserStyles, withLibrary, type WorkspaceBundlesOptions } from './workspace/context.ts';
 
 export class WorkspaceBundles {
   private readonly ctx: BundlesContext;

@@ -14,7 +14,7 @@ import { MANIFEST_FILE, widgetFolderFiles } from '@microquant/contracts/widget-p
 import { compare, invalid, sha256 } from '../../../bundles/files.ts';
 import { USER_SETTINGS } from '../../../bundles/format.ts';
 import { GITIGNORE, gitignoreText, initPaths, LOCK, lockedWidget, lockFile, metadataPath, readMetadataFile, REPO_USER_SETTINGS, type LockedWidget } from '../../../bundles/repo.ts';
-import { any, SETTINGS_ID, stored, withLibrary } from '../../../bundles/workspace.ts';
+import { packAny, SETTINGS_ID, stored, withLibrary } from '../../../bundles/workspace.ts';
 import { sameBytes } from '../../../bytes.ts';
 import type { DataFile, ObjectKey, Put } from '../../driver.ts';
 import { prepareRecord, type SaveRequest } from '../../object-store.ts';
@@ -74,7 +74,7 @@ export abstract class SyncWriter extends SyncDeriver {
     const user = renamed ? await this.o.workingCopy.get(USER_SETTINGS, SETTINGS_ID) : undefined;
     if (renamed) {
       const own = user && stored(UserSettingsSchema, USER_SETTINGS, user.object);
-      const save: SaveRequest = { type: USER_SETTINGS, id: SETTINGS_ID, object: any(UserSettingsSchema, USER_SETTINGS, withLibrary(own ?? create(UserSettingsSchema), this.library)) };
+      const save: SaveRequest = { type: USER_SETTINGS, id: SETTINGS_ID, object: packAny(UserSettingsSchema, USER_SETTINGS, withLibrary(own ?? create(UserSettingsSchema), this.library)) };
       puts.push({ record: await prepareRecord(save, { registry: this.o.registry, author: this.o.author, now: this.o.now() }), ifAbsent: user === undefined });
     }
     if (pulls.length + removals.length === 0 && !renamed) {

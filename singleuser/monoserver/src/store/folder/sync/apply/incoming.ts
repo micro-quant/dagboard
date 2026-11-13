@@ -12,7 +12,7 @@ import { widgetFolder } from '@microquant/contracts/widget-packages';
 import { invalid } from '../../../../bundles/files.ts';
 import { APPEARANCE, USER_SETTINGS } from '../../../../bundles/format.ts';
 import { SOURCES, sourcesObject } from '../../../../bundles/sources.ts';
-import { any, DAGBOARD, SNAPSHOT, stored, withBrowserStyles, withLibrary } from '../../../../bundles/workspace.ts';
+import { DAGBOARD, packAny, SNAPSHOT, stored, withBrowserStyles, withLibrary } from '../../../../bundles/workspace.ts';
 import { FUNCTION_INFO } from '../../../../registry/registry.ts';
 import { widgetKey, widgetObject } from '../../../../widgets/installed.ts';
 import type { DataFile, ObjectKey, Put } from '../../../driver.ts';
@@ -103,15 +103,15 @@ export function saveOf(
 ): SaveRequest | DataFile {
   switch (part.kind) {
     case 'dagboard':
-      return { type: DAGBOARD, id: part.id, object: any(DagboardSchema, DAGBOARD, part.dagboard), searchMetadata: part.searchMetadata as SaveRequest['searchMetadata'] };
+      return { type: DAGBOARD, id: part.id, object: packAny(DagboardSchema, DAGBOARD, part.dagboard), searchMetadata: part.searchMetadata as SaveRequest['searchMetadata'] };
     case 'snapshot':
-      return { type: SNAPSHOT, id: part.id, object: any(DagResultsSchema, SNAPSHOT, part.snapshot) };
+      return { type: SNAPSHOT, id: part.id, object: packAny(DagResultsSchema, SNAPSHOT, part.snapshot) };
     case 'user': {
       const own = local?.record && stored(UserSettingsSchema, USER_SETTINGS, local.record.object);
-      return { type: USER_SETTINGS, id: part.id, object: any(UserSettingsSchema, USER_SETTINGS, withLibrary(withBrowserStyles(part.userSettings, own), library)) };
+      return { type: USER_SETTINGS, id: part.id, object: packAny(UserSettingsSchema, USER_SETTINGS, withLibrary(withBrowserStyles(part.userSettings, own), library)) };
     }
     case 'appearance':
-      return { type: APPEARANCE, id: part.id, object: any(AppearanceSchema, APPEARANCE, part.appearance) };
+      return { type: APPEARANCE, id: part.id, object: packAny(AppearanceSchema, APPEARANCE, part.appearance) };
     case 'sources':
       return { type: SOURCES.type, id: SOURCES.id, object: sourcesObject(part.sources) };
     case 'widget': {
@@ -129,4 +129,4 @@ export function saveOf(
 
 /** A brick's save, with the metadata `.dagboard/bricks/` keeps for its code, or else its runtime reads. */
 export const brickSave = (part: Part & { kind: 'brick' }, metadata: FunctionMetadata): SaveRequest =>
-  ({ type: FUNCTION_INFO, id: part.name, object: any(FunctionInfoSchema, FUNCTION_INFO, create(FunctionInfoSchema, { code: part.code, metadata })) });
+  ({ type: FUNCTION_INFO, id: part.name, object: packAny(FunctionInfoSchema, FUNCTION_INFO, create(FunctionInfoSchema, { code: part.code, metadata })) });

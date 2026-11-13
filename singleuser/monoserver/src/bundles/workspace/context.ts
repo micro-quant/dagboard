@@ -40,7 +40,7 @@ export { type Change, widgetChanges, widgetTexts } from './context/changes.ts';
 export { dagboardWrite, dgbText, topModules, withRuntime } from './context/files.ts';
 export { type BundleHashes, dagboardHash, pick, pinOf, sourceHashes, sourceOf, widgetsOf, workspaceBricks } from './context/hashes.ts';
 export { libraryStyle, SETTINGS_ID, settingKey, withBrowserStyles, withLibrary } from './context/settings.ts';
-export { any, PUSHES, stored } from './context/stored.ts';
+export { any, packAny, PUSHES, stored } from './context/stored.ts';
 
 export interface WorkspaceBundlesOptions {
   store: ObjectStore;

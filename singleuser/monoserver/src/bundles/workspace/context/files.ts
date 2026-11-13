@@ -13,7 +13,7 @@ import { compare } from '../../files.ts';
 import type { BundleDagboard } from '../../format.ts';
 import { builtWithWrite } from '../../library-note.ts';
 import { dgbFile, type repoBrickIds } from '../../repo.ts';
-import { any } from './stored.ts';
+import { packAny } from './stored.ts';
 
 /** The top-level Python modules that files give, by their paths, as bridge_core.scan's local_modules() reads them. */
 export function topModules(paths: string[]): string[] {
@@ -52,12 +52,12 @@ export function dgbText(dagboard: BundleDagboard, ids: ReturnType<typeof repoBri
 export function dagboardWrite(
   { id, dagboard, searchMetadata, snapshot }: BundleDagboard, library: string | undefined, how: Pick<SaveRequest, 'disallowOverwrite'> = {},
 ): { save: SaveRequest[]; delete: ObjectKey[] } {
-  const save: SaveRequest[] = [{ type: DAGBOARD, id, object: any(DagboardSchema, DAGBOARD, dagboard), searchMetadata, ...how }];
+  const save: SaveRequest[] = [{ type: DAGBOARD, id, object: packAny(DagboardSchema, DAGBOARD, dagboard), searchMetadata, ...how }];
   const deletes: ObjectKey[] = [];
   if (snapshot === undefined) {
     deletes.push({ type: SNAPSHOT, id });
   } else {
-    save.push({ type: SNAPSHOT, id, object: any(DagResultsSchema, SNAPSHOT, snapshot) });
+    save.push({ type: SNAPSHOT, id, object: packAny(DagResultsSchema, SNAPSHOT, snapshot) });
   }
   deletes.push(previewKey(id));
   const built = builtWithWrite(id, library);

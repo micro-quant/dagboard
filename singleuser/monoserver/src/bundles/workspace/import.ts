@@ -28,7 +28,7 @@ import {
 import { libraryVersion } from '../library-note.ts';
 import { readOrigin, readStoredSources, sourcesWrite, type Sources } from '../sources.ts';
 import {
-  any, BundlesContext, carried, dagboardWrite, dgbText, type Existing, ids, type ImportOptions, libraryStyle, pick, pinOf, type ReadBundle, settingKey,
+  BundlesContext, carried, dagboardWrite, dgbText, type Existing, ids, type ImportOptions, libraryStyle, packAny, pick, pinOf, type ReadBundle, settingKey,
   sourceHashes, widgetsOf, widgetTexts, withBrowserStyles, withLibrary, withRuntime, workspaceBricks,
 } from './context.ts';
 
@@ -193,7 +193,7 @@ export class WorkspaceImport {
     if (appearance !== undefined) {
       const how = write(APPEARANCE, 'settings', settingKey(APPEARANCE, appearance.id));
       if (how !== undefined) {
-        save.push({ type: APPEARANCE, id: appearance.id, object: any(AppearanceSchema, APPEARANCE, appearance.appearance), ...how });
+        save.push({ type: APPEARANCE, id: appearance.id, object: packAny(AppearanceSchema, APPEARANCE, appearance.appearance), ...how });
       }
     }
     if (user !== undefined) {
@@ -202,7 +202,7 @@ export class WorkspaceImport {
       if (how !== undefined) {
         const own = existing.settings.has(key) ? await this.ctx.stored(UserSettingsSchema, USER_SETTINGS, user.id) : undefined;
         const userSettings = withLibrary(withBrowserStyles(user.userSettings, own), bundle.library ?? libraryStyle(own));
-        save.push({ type: USER_SETTINGS, id: user.id, object: any(UserSettingsSchema, USER_SETTINGS, userSettings), ...how });
+        save.push({ type: USER_SETTINGS, id: user.id, object: packAny(UserSettingsSchema, USER_SETTINGS, userSettings), ...how });
       }
     }
   }
