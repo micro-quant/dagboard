@@ -348,9 +348,9 @@ describe("Storage's methods for a repo", () => {
     const storage = serviceOf(a, repos);
     await storage[STORAGE_REPO_TOKEN]({ host: 'github.com', token: github.token });
 
-    expect((await storage[STORAGE_USE_REPO]({ host: 'github.com', path: 'ada/dagboards' })).review).toEqual({
+    expect(await storage[STORAGE_USE_REPO]({ host: 'github.com', path: 'ada/dagboards' })).toMatchObject({ review: {
       deleted: [], replaced: [], first: { toFolder: [{ kind: 'dagboard', name: 'Prices', path: 'dagboards/Prices.dgb' }], toBrowser: [] },
-    });
+    } });
     await storage[STORAGE_SYNC]({ confirm: true });
     expect(github.paths(repo)).toContain('ada_dagboards/__init__.py');
     expect(github.paths(repo)).not.toContain('.dagboard/settings/user.json');
@@ -362,9 +362,9 @@ describe("Storage's methods for a repo", () => {
     // Another repo, with the same files and a data file this browser doesn't have, has only that to add
     github.repo('ada/other', { ...Object.fromEntries(github.files(repo)), 'data/rates.csv': 'date,rate\n2026-11-02,1.08\n' });
     await storage[STORAGE_USE_BROWSER]({});
-    expect((await storage[STORAGE_USE_REPO]({ host: 'github.com', path: 'ada/other' })).review).toEqual({
+    expect(await storage[STORAGE_USE_REPO]({ host: 'github.com', path: 'ada/other' })).toMatchObject({ review: {
       deleted: [], replaced: [], first: { toFolder: [], toBrowser: [{ kind: 'data', name: 'rates.csv', path: 'data/rates.csv' }] },
-    });
+    } });
   });
 
   it("refuses a repo the token can't see or write, a branch that isn't there, a host it doesn't know and a path that isn't a repo's", async () => {

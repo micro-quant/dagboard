@@ -14,9 +14,12 @@ import {
 import { sides, synced, type Sides } from './sides.ts';
 
 class Probe extends SyncCopyReader {
-  constructor(s: Sides, last: SyncedFile[] = [], private readonly withFolder = false) {
+  private readonly withFolder: boolean;
+
+  constructor(s: Sides, last: SyncedFile[] = [], withFolder = false) {
     super(s.options);
     this.base = new Map(last.map((file) => [file.path, file]));
+    this.withFolder = withFolder;
   }
 
   async readCopy() {
