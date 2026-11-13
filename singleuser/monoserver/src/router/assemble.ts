@@ -283,7 +283,7 @@ function libraryUpdatesOf(store: ObjectStore, registry: FunctionRegistry, gatewa
 
 // What the router serves, over the assembly's store and the sources, registry, bricks and bundles
 // assembled on it. `gateway` calls the router's own methods. A draft's router and a sandbox's open
-// no sandbox, and update no library across the workspace
+// no sandbox, and update no library across the workspace, nor align one as a dagboard is saved or copied
 function services(
   { options, runtimes, store, folder, synced }: Assembly,
   { sources, registry, bricks, bundles, gateway, workspace, sandboxes }: {
@@ -294,10 +294,11 @@ function services(
   const {
     executor, parallelization, optimistic, folder: folderOptions, library, engines, threads, analyser, scanner, git, packageFetch, packageTrustedRoot,
   } = options;
+  const libraries = sandboxes ? libraryUpdatesOf(store, registry, gateway, sources) : undefined;
   return {
     dag: new DagService({ executor: executor ?? bricks, parallelization: parallelization ?? bricks.workerLimit, optimistic }),
     runtimes,
-    objects: new ObjectStoreService(store, sources),
+    objects: new ObjectStoreService(store, sources, libraries && ((id, object) => libraries.alignOnSave(id, object))),
     functions: new FunctionRegistryService(registry),
     bricks,
     bundles: new BundleService(bundles, new SourceReader({ git, drives: folderOptions?.drives })),
@@ -317,7 +318,7 @@ function services(
     codeImport: new CodeImportService({ draft: () => createDraft(store, { ...options, runtimes, threads: undefined }), engines, analyser, gitHosts: git }),
     // A file from outside may import the app's Python libraries, which no runtime's lock holds
     codeReview: new CodeReviewService({ scanner, engines, libraries: () => pythonPackagesOf(library) }),
-    sources: new SourcesService(sources, workspace, sandboxes ? libraryUpdatesOf(store, registry, gateway, sources) : undefined),
+    sources: new SourcesService(sources, workspace, libraries),
     ...(sandboxes && { sandboxes: new Sandboxes((bundle) => openSandbox(bundle, { ...options, runtimes })) }),
     ...(workspace !== undefined && { ready: workspace.start() }),
   };

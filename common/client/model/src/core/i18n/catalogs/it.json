@@ -2537,5 +2537,14 @@
   "Use lower case: a library name has lower-case letters, digits and _.": "Usa le minuscole: il nome di una libreria ha lettere minuscole, cifre e _.",
   "{name} is one of Python's keywords: pick another name.": "{name} è una delle parole chiave di Python: scegli un altro nome.",
   "Others will reach the workspace there, so name its library first: its bricks' files go in a folder of this name, as in {name}/double.py.": "Lì altri raggiungeranno il workspace, quindi dai prima un nome alla sua libreria: i file dei suoi brick vanno in una cartella con questo nome, come in {name}/double.py.",
-  "Its library is still called workspace, as every workspace's is until it's named: give the source a name.": "La sua libreria si chiama ancora workspace, come quella di ogni workspace finché non riceve un nome: dai un nome alla fonte."
+  "Its library is still called workspace, as every workspace's is until it's named: give the source a name.": "La sua libreria si chiama ancora workspace, come quella di ogni workspace finché non riceve un nome: dai un nome alla fonte.",
+  "{name} uses {version}, as it was built.": "{name} usa {version}, com’è stata creata.",
+  "{name} was built with {repo} {built}. The workspace runs {version}, which removes {bricks} or changes {count, plural, one {its} other {their}} inputs or outputs.": "{name} è stata creata con {repo} {built}. L’area di lavoro usa {version}, che rimuove {bricks} o ne cambia {count, plural, one {gli} other {gli}} input o output.",
+  "{name} was built with {repo} {built}. The workspace runs {version}, where {bricks} {count, plural, one {gives} other {give}} other results.": "{name} è stata creata con {repo} {built}. L’area di lavoro usa {version}, dove {bricks} {count, plural, one {dà} other {danno}} altri risultati.",
+  "{name} was built with {repo} {built}. The workspace runs {version}, where it doesn't compute: {message}": "{name} è stata creata con {repo} {built}. L’area di lavoro usa {version}, dove non si calcola: {message}",
+  "Built with another version": "Creata con un’altra versione",
+  "The workspace runs one version of each library. Update it to the version {name} was built with, which first checks your other dagboards that use it, or leave {name} in {source}, where it runs as built.": "L’area di lavoro usa una versione di ogni libreria. Aggiornala alla versione con cui è stata creata {name}, il che prima controlla le tue altre dagboard che la usano, oppure lascia {name} in {source}, dove gira com’è stata creata.",
+  "Leave it in {source}": "Lasciala in {source}",
+  "Update the workspace to its versions": "Aggiorna l’area di lavoro alle sue versioni",
+  "Update the workspace to {version}": "Aggiorna l’area di lavoro a {version}"
 }

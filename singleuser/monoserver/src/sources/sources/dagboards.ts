@@ -7,7 +7,9 @@ import { originName, type BundleOrigin } from '@microquant/contracts/bundles';
 import { gitReference, gitReferenceText } from '@microquant/contracts/dgb';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { ShareCheck } from '@microquant/contracts/storage';
-import { BROWSER_BUCKET, sourceOfBrick, type CopyDagboardRequest, type CopyDagboardResponse, type PinnedBrick } from '@microquant/contracts/sources';
+import {
+  BROWSER_BUCKET, sourceOfBrick, type CopyDagboardRequest, type CopyDagboardResponse, type LibraryVersionChoice, type PinnedBrick,
+} from '@microquant/contracts/sources';
 import { forgetSource, readStoredSources, sourcesWrite } from '../../bundles/sources.ts';
 import { isObject } from '../../json.ts';
 import type { ObjectKey, ObjectStore, SaveRequest } from '../../store/object-store.ts';
@@ -25,6 +27,13 @@ const previewKey = (id: string): ObjectKey => ({ type: 'google.protobuf.Struct',
 const builtWithKey = (id: string): ObjectKey => ({ type: 'google.protobuf.Struct', id: `built-with/${id}` });
 /** The objects kept beside a dagboard, under its id, which a copy carries and a move deletes with it. */
 const besideDagboard = (id: string): ObjectKey[] => [{ type: SNAPSHOT, id }, previewKey(id), builtWithKey(id)];
+
+/**
+ * A dagboard copied into the workspace, in the gateway's JSON, aligned on the workspace's versions
+ * of its git libraries, where it passes their checks beside `saved`, the results it carries: the
+ * libraries whose check failed are its choices (LibraryUpdates.align()).
+ */
+export type AlignCopy = (object: JsonObject, saved: JsonObject | null | undefined) => Promise<{ object: JsonObject; choices: LibraryVersionChoice[] }>;
 
 /** The dagboards of the sources, for Sources. */
 export class SourceDagboards {
@@ -132,7 +141,7 @@ export class SourceDagboards {
     });
   }
 
-  async copyDagboard({ from, id, to, move = false, dryRun = false, trust = false }: CopyDagboardRequest): Promise<CopyDagboardResponse> {
+  async copyDagboard({ from, id, to, move = false, dryRun = false, trust = false, align = false }: CopyDagboardRequest, aligned?: AlignCopy): Promise<CopyDagboardResponse> {
     const source = await this.ctx.open(from);
     const target = await this.ctx.open(to);
     if (source.namespace === target.namespace) {
@@ -169,7 +178,16 @@ export class SourceDagboards {
     await plan.named(source, JSON.stringify(object), object);
     if (!dryRun) {
       await plan.check();
-      const copied = object === null ? object : mapBricks(object, (brick) => references.get(brick) ?? brick);
+      let copied = object === null ? object : mapBricks(object, (brick) => references.get(brick) ?? brick);
+      // Into the workspace, on its versions of the git libraries, or nothing, for the user's choice
+      if (align && target.browser && aligned !== undefined && copied !== null) {
+        const snapshot = await source.store.get(SNAPSHOT, id).then(({ object: results }) => results, () => undefined);
+        const { object: moved, choices } = await aligned(copied, snapshot);
+        if (choices.length > 0) {
+          return { id, pinned, data: plan.data, choices };
+        }
+        copied = moved;
+      }
       const save: SaveRequest[] = [{
         type: DAGBOARD, id, object: copied ?? undefined, schemaVersion: metadata.schemaVersion, searchMetadata: metadata.searchMetadata,
         disallowOverwrite: true,

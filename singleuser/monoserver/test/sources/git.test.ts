@@ -29,7 +29,7 @@ import {
   SOURCES_ADD, SOURCES_APPLY_LIBRARY_UPDATE, SOURCES_APPLY_UPDATE, SOURCES_CHECK_ENVIRONMENT, SOURCES_CHECK_LIBRARY_UPDATE, SOURCES_COMMIT_GIT_BRICK, SOURCES_COPY_DAGBOARD, SOURCES_GIT_VERSIONS, SOURCES_LIST, SOURCES_NEEDED_LIBRARIES, SOURCES_PINNED_COMMIT,
   SOURCES_PUBLISH_GIT_BRANCH, SOURCES_REMOVE, SOURCES_REVIEW_GIT_VERSION, SOURCES_REVIEW_UPDATE, SOURCES_TRUST_GIT_VERSION, CROSS_SOURCE,
   SOURCES_ERROR_DOMAIN, SOURCES_PREVIEW, SOURCES_USAGE, NOT_A_WORKSPACE, UNTRUSTED_SOURCE, type SourcePreview, type CommitGitBrickResponse, type GitVersionReview, type GitVersions, type ListSourcesResponse,
-  type EnvironmentCheck, type LibraryUpdateCheck, type LibraryUpdateResult, type NeededLibraries, type PublishGitBranchResponse, type Source, type SourceUpdateReview,
+  type CopyDagboardResponse, type EnvironmentCheck, type LibraryUpdateCheck, type LibraryUpdateResult, type NeededLibraries, type PublishGitBranchResponse, type Source, type SourceUpdateReview,
 } from '@microquant/contracts/sources';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { unzip, zip } from '../../src/bundles/files.ts';
@@ -797,19 +797,23 @@ describe("a git source's brick in another source's dagboard", () => {
     w.branches.main = SECOND;
     await w.client.unary(SOURCES_APPLY_UPDATE, { namespace: NAMESPACE, version: SECOND });
     const NEWER = `${NAMESPACE}@${SECOND}/fx.convert`;
-    // Picked at the newer commit by its reference, as Replace brick… picks a version
-    await put(w.client, '_private', 'Pricing', dagboardUsing(PINNED, NEWER));
+    // Picked at the newer commit by its reference, as Replace brick… picks a version. Its nodes
+    // take x = 1, so they compute other results at either commit, and the save keeps both
+    const computing = (...ids: string[]) => ({
+      ...dagboardUsing(), dag: { nodes: Object.fromEntries(ids.map((id, i) => [i + 1, fn(id, { x: { type: t.float, fixture: v.float(1) } }, { '': t.float })])) },
+    });
+    const hosts = w.sourceHosts.length;
+    await put(w.client, '_private', 'Pricing', computing(PINNED, NEWER));
     expect(await functionIds(w.client, '_private', 'Pricing')).toEqual([PINNED, NEWER]);
     expect(await kept(w, SECOND)).toMatchObject({ commit: SECOND, trusted: expect.any(String) });
 
-    const hosts = w.sourceHosts.length;
     expect(await computed(w.client, PINNED)).toBe(1);
     expect(await computed(w.client, NEWER)).toBe(2);
     expect(w.sourceHosts).toHaveLength(hosts + 2);
-    const ran = w.sourceHosts.slice(hosts).map((host) => host.requests.flatMap((request) => (request.method === 'computeTmpFn' ? [request.request.code] : [])));
-    expect(ran).toEqual([[CONVERT], [CONVERT_2]]);
+    const ran = w.sourceHosts.slice(hosts).map((host) => new Set(host.requests.flatMap((request) => (request.method === 'computeTmpFn' ? [request.request.code] : []))));
+    expect(ran).toEqual([new Set([CONVERT]), new Set([CONVERT_2])]);
     // Saved again as it is, and kept at both commits after the source moves on
-    await put(w.client, '_private', 'Pricing', dagboardUsing(PINNED, NEWER));
+    await put(w.client, '_private', 'Pricing', computing(PINNED, NEWER));
     expect(await functionIds(w.client, '_private', 'Pricing')).toEqual([PINNED, NEWER]);
     expect(await kept(w)).toBeDefined();
     // The lock gives the library neither commit, so the file names each brick by its commit
@@ -2128,5 +2132,150 @@ describe("a git library's update across the workspace", () => {
     expect(await errorOf(check(w.client, 'main'))).toMatchObject({ code: Code.INVALID_ARGUMENT });
     expect(await errorOf(w.client.unary(SOURCES_APPLY_LIBRARY_UPDATE, { repo: NAMESPACE, to: PATCHED, dagboards: 'Pricing' }))).toMatchObject({ code: Code.INVALID_ARGUMENT });
     expect(await functionIds(w.client, 'Pricing')).toEqual([at(FIRST)]);
+  });
+});
+
+describe('a dagboard brought into the workspace at another version of a git library', () => {
+  const at = (commit: string, path = 'fx.convert') => `${NAMESPACE}@${commit}/${path}`;
+  // A dagboard whose nodes take x = 1
+  const dagboardUsing = (...ids: string[]) => ({
+    '@type': 'mq.dagboard.Dagboard',
+    dag: { nodes: Object.fromEntries(ids.map((id, i) => [i + 1, fn(id, { x: { type: t.float, fixture: v.float(1) } }, { '': t.float })])) },
+    tabs: [{ name: 'Main' }],
+  });
+  const put = (client: Client, name: string, objectId: string, object: object, objectType = 'mq.dagboard.Dagboard') =>
+    client.unary('mq.object_store.SimpleObjectStore/PutObject', { bucket: { ...bucket, name, objectType }, objectId, object });
+  // Its saved results, each node's output `n`, saved after the dagboard, whose save drops them
+  const saveResults = (client: Client, name: string, objectId: string, ...outputs: number[]) => put(client, name, objectId, {
+    '@type': 'mq.dag.DagResults', results: outputs.map((n, i) => ({ id: i + 1, results: { items: [{ name: '', value: v.float(n) }] } })),
+  }, 'mq.dag.DagResults');
+  const functionIds = async (client: Client, name: string, objectId: string) => {
+    const { object } = await client.unary('mq.object_store.SimpleObjectStore/GetObject', {
+      objectRef: { bucket: { ...bucket, name }, ref: { objectId } },
+    }) as { object: { dag: { nodes: Record<string, { function: { functionId: string } }> } } };
+    return Object.values(object.dag.nodes).map((node) => node.function.functionId);
+  };
+  const copy = (client: Client, id: string, request: object = {}) =>
+    client.unary(SOURCES_COPY_DAGBOARD, { from: 'models', id, to: 'workspace', ...request }) as Promise<CopyDagboardResponse>;
+
+  // The workspace runs the library at PATCHED, in Pricing, with its results saved, and Models, a
+  // folder source, has Hedging, built at FIRST, whose fx.convert computes as at PATCHED, with its
+  // results, and Legacy, which uses old too, which PATCHED removed
+  async function workspace(): Promise<World> {
+    const w = world();
+    await add(w.client);
+    await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: PATCHED, tag: 'v1.1.1' });
+    await put(w.client, '_private', 'Pricing', dagboardUsing(at(PATCHED)));
+    await saveResults(w.client, '_private', 'Pricing', 1);
+    w.folders.place('Models', { library: 'models' });
+    await add(w.client, { kind: 'folder', folder: handle('Models') });
+    await put(w.client, 'models', 'Hedging', dagboardUsing(at(FIRST)));
+    await saveResults(w.client, 'models', 'Hedging', 1);
+    await put(w.client, 'models', 'Legacy', dagboardUsing(at(FIRST), at(FIRST, 'old')));
+    return w;
+  }
+
+  it("runs the workspace's version where it passes the check there, silently, with the results it carries", async () => {
+    const w = await workspace();
+    expect(await copy(w.client, 'Hedging', { align: true })).toEqual({ id: 'Hedging', pinned: [], data: [] });
+    expect(await functionIds(w.client, '_private', 'Hedging')).toEqual([at(PATCHED)]);
+    expect(await w.store.get('mq.dag.DagResults', 'Hedging')).toMatchObject({ object: { results: [{ id: 1 }] } });
+    // Its source's stays as built
+    expect(await functionIds(w.client, 'models', 'Hedging')).toEqual([at(FIRST)]);
+  });
+
+  it("keeps the version it was built with without align, and in a dry run", async () => {
+    const w = await workspace();
+    expect(await copy(w.client, 'Legacy', { align: true, dryRun: true })).toEqual({ id: 'Legacy', pinned: [], data: [] });
+    await copy(w.client, 'Hedging');
+    expect(await functionIds(w.client, '_private', 'Hedging')).toEqual([at(FIRST)]);
+  });
+
+  it("copies nothing where it fails the check there, and names the library, both versions and why, for the user's choice", async () => {
+    const w = await workspace();
+    expect(await copy(w.client, 'Legacy', { align: true })).toEqual({
+      id: 'Legacy', pinned: [], data: [],
+      choices: [{ repo: NAMESPACE, workspace: PATCHED, workspaceTag: 'v1.1.1', dagboard: FIRST, outcome: 'api', bricks: ['old'] }],
+    });
+    expect(await errorOf(functionIds(w.client, '_private', 'Legacy'))).toMatchObject({ code: Code.NOT_FOUND });
+  });
+
+  it("is copied as built where the user updates the workspace to its version, which moves the other dagboards that pass", async () => {
+    const w = await workspace();
+    await copy(w.client, 'Legacy', { align: true });
+    await copy(w.client, 'Legacy');
+    expect(await functionIds(w.client, '_private', 'Legacy')).toEqual([at(FIRST), at(FIRST, 'old')]);
+    const checked = await w.client.unary(SOURCES_CHECK_LIBRARY_UPDATE, { repo: NAMESPACE, to: FIRST }) as LibraryUpdateCheck;
+    expect(checked.dagboards).toEqual([{ id: 'Pricing', from: [PATCHED], outcome: 'passes' }]);
+    expect(await w.client.unary(SOURCES_APPLY_LIBRARY_UPDATE, { repo: NAMESPACE, to: FIRST, dagboards: ['Pricing'] })).toEqual({
+      repo: NAMESPACE, to: FIRST, updated: ['Pricing'],
+    });
+    expect(await functionIds(w.client, '_private', 'Pricing')).toEqual([at(FIRST)]);
+    // The workspace runs one version again, so the next dagboard brought in at it passes as it is
+    await copy(w.client, 'Hedging', { align: true });
+    expect(await functionIds(w.client, '_private', 'Hedging')).toEqual([at(FIRST)]);
+  });
+
+  it('stays in its source, running as built, where the user leaves it there', async () => {
+    const w = await workspace();
+    await copy(w.client, 'Legacy', { align: true });
+    expect(await functionIds(w.client, 'models', 'Legacy')).toEqual([at(FIRST), at(FIRST, 'old')]);
+    expect(await functionIds(w.client, '_private', 'Pricing')).toEqual([at(PATCHED)]);
+    expect(await computed(w.client, at(FIRST, 'old'))).toBe(4);
+  });
+});
+
+describe('a workspace dagboard that pins two commits of one git library', () => {
+  const at = (commit: string, path = 'fx.convert') => `${NAMESPACE}@${commit}/${path}`;
+  const dagboardUsing = (...ids: string[]) => ({
+    '@type': 'mq.dagboard.Dagboard',
+    dag: { nodes: Object.fromEntries(ids.map((id, i) => [i + 1, fn(id, { x: { type: t.float, fixture: v.float(1) } }, { '': t.float })])) },
+    tabs: [{ name: 'Main' }],
+  });
+  const put = (client: Client, objectId: string, object: object) =>
+    client.unary('mq.object_store.SimpleObjectStore/PutObject', { bucket: { ...bucket, name: '_private' }, objectId, object });
+  const functionIds = async (client: Client, objectId: string) => {
+    const { object } = await client.unary('mq.object_store.SimpleObjectStore/GetObject', {
+      objectRef: { bucket: { ...bucket, name: '_private' }, ref: { objectId } },
+    }) as { object: { dag: { nodes: Record<string, { function: { functionId: string } }> } } };
+    return Object.values(object.dag.nodes).map((node) => node.function.functionId);
+  };
+  // PATCHED, trusted, kept after the source's FIRST
+  async function trusted(): Promise<World> {
+    const w = world();
+    await add(w.client);
+    await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: PATCHED });
+    const key = pinnedKey(NAMESPACE, PATCHED);
+    await w.store.save({ type: key.type, id: key.id, object: pinObject({ repo: NAMESPACE, commit: PATCHED, kept: '2099-01-01T00:00:00.000Z', trusted: NOW }) });
+    return w;
+  }
+
+  it("is aligned on the workspace's commit as it's saved, where it passes the check there", async () => {
+    const w = await trusted();
+    await put(w.client, 'Pricing', dagboardUsing(at(FIRST)));
+    await put(w.client, 'Mixed', dagboardUsing(at(FIRST), at(PATCHED)));
+    expect(await functionIds(w.client, 'Mixed')).toEqual([at(FIRST), at(FIRST)]);
+  });
+
+  it('is aligned on the commit of its own kept last where no other dagboard uses the library', async () => {
+    const w = await trusted();
+    await put(w.client, 'Mixed', dagboardUsing(at(FIRST), at(PATCHED)));
+    expect(await functionIds(w.client, 'Mixed')).toEqual([at(PATCHED), at(PATCHED)]);
+  });
+
+  it('is saved as it is where the check fails, and a dagboard at one other commit is never checked on save', async () => {
+    const w = await trusted();
+    await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: SECOND });
+    await put(w.client, 'Pricing', dagboardUsing(at(PATCHED)));
+    // fx.convert computes 2 at SECOND, and 1 at PATCHED
+    await put(w.client, 'Mixed', dagboardUsing(at(SECOND), at(PATCHED)));
+    expect(await functionIds(w.client, 'Mixed')).toEqual([at(SECOND), at(PATCHED)]);
+    // old is at FIRST alone, which PATCHED removed
+    await put(w.client, 'Legacy', dagboardUsing(at(FIRST), at(PATCHED), at(FIRST, 'old')));
+    expect(await functionIds(w.client, 'Legacy')).toEqual([at(FIRST), at(PATCHED), at(FIRST, 'old')]);
+    const requests = w.sourceHosts.reduce((count, host) => count + host.requests.length, 0);
+    await put(w.client, 'Single', dagboardUsing(at(SECOND)));
+    expect(await functionIds(w.client, 'Single')).toEqual([at(SECOND)]);
+    expect(w.sourceHosts.reduce((count, host) => count + host.requests.length, 0)).toBe(requests);
   });
 });

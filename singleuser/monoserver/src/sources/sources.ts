@@ -57,7 +57,7 @@ import type {
 } from '@microquant/contracts/sources';
 import type { BrickImports } from '../registry/imports.ts';
 import type { OpenSource, SourcesOptions } from './sources/context.ts';
-import { SourceDagboards } from './sources/dagboards.ts';
+import { SourceDagboards, type AlignCopy } from './sources/dagboards.ts';
 import { GitCommits } from './sources/git-commits.ts';
 import { SourceLibraries } from './sources/libraries.ts';
 import { SourceSet } from './sources/source-set.ts';
@@ -124,10 +124,12 @@ export class Sources extends SourceSet {
    * naming them, since a copy of a brick can't carry what it imports. Throws INVALID_ARGUMENT for
    * the same source, NOT_FOUND for a dagboard that isn't there, ALREADY_EXISTS for one the other
    * source has, or a data file it has with other bytes, and as checkWritable() does. A copy out of
-   * an untrusted source records where it came from, its origin, which the user trusted.
+   * an untrusted source records where it came from, its origin, which the user trusted. With
+   * `align`, `aligned` aligns a copy into the workspace on its versions of the git libraries, and
+   * where it names choices, nothing is copied.
    */
-  copyDagboard(request: CopyDagboardRequest): Promise<CopyDagboardResponse> {
-    return this.dagboards.copyDagboard(request);
+  copyDagboard(request: CopyDagboardRequest, aligned?: AlignCopy): Promise<CopyDagboardResponse> {
+    return this.dagboards.copyDagboard(request, aligned);
   }
 
   /**

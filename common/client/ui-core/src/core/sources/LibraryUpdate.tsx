@@ -8,7 +8,8 @@
 // they were. When no dagboard uses another commit, it goes straight back to Settings' Sources.
 // Edit mode's libraries banner opens it too, once the open dagboard's bricks moved in its unsaved
 // changes, which saving keeps: the check then leaves that dagboard out, since what's stored of it
-// isn't what the user edits, and closing goes back to it.
+// isn't what the user edits, and closing goes back to it. A dagboard brought into the workspace at
+// another version opens it too, once the user chose its version, and closing goes back to it.
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -112,6 +113,8 @@ export function LibraryUpdateDialog() {
       to={overlay.to}
       version={overlay.version}
       editing={overlay.editing}
+      broughtIn={overlay.broughtIn}
+      next={overlay.next}
     />
   );
 }
@@ -122,6 +125,8 @@ function LibraryUpdate({
   to,
   version,
   editing,
+  broughtIn,
+  next = [],
 }: {
   sources: WorkspaceSources;
   repo: string;
@@ -129,6 +134,10 @@ function LibraryUpdate({
   version: string;
   /** From edit mode's libraries banner: the open dagboard, by its id where it's the workspace's. */
   editing?: { dagboard?: string };
+  /** The id of the dagboard brought into the workspace whose version the user chose, which is open. */
+  broughtIn?: string;
+  /** The libraries to update next, for the dagboard brought in. */
+  next?: { repo: string; to: string; version: string }[];
 }) {
   const { refresh } = useSourceChanges();
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
@@ -136,13 +145,24 @@ function LibraryUpdate({
   // Each run starts a flow, and closing ends it: an answer for an earlier flow is dropped
   const flow = useRef(0);
 
-  // Back to the open dagboard, from its banner, or else to Settings' Sources, which shows the
-  // version each source is at
+  // On to the next library's update, or back to the open dagboard, from its banner or brought in,
+  // or else to Settings' Sources, which shows the version each source is at
   const close = () => {
     flow.current++;
-    if (editing === undefined) openSettings('sources');
-    else setActiveOverlay(null);
+    const [following, ...rest] = next;
+    if (following !== undefined) {
+      setActiveOverlay({
+        type: 'libraryUpdate',
+        ...following,
+        ...(broughtIn !== undefined && { broughtIn }),
+        next: rest,
+      });
+    } else if (editing === undefined && broughtIn === undefined) {
+      openSettings('sources');
+    } else setActiveOverlay(null);
   };
+  // The dagboard the check leaves out, since it uses the version already, or what's stored of it isn't what the user edits
+  const others = editing !== undefined || broughtIn !== undefined;
 
   const update = async () => {
     const current = ++flow.current;
@@ -235,7 +255,7 @@ function LibraryUpdate({
           <Group gap="sm" data-testid="library-update-checking">
             <Loader size="sm" />
             <Text size="sm">
-              {editing === undefined
+              {!others
                 ? t('Checking your dagboards that use {repo} at {version}…', {
                     repo,
                     version,
@@ -277,6 +297,14 @@ function LibraryUpdate({
       )}
       {step.step === 'done' && (
         <Stack mt="sm" data-testid="library-update-done">
+          {broughtIn !== undefined && (
+            <Text size="sm" data-testid="library-update-brought-in">
+              {t('{name} uses {version}, as it was built.', {
+                name: broughtIn,
+                version,
+              })}
+            </Text>
+          )}
           {editing !== undefined && (
             <Text size="sm" data-testid="library-update-editing">
               {t(

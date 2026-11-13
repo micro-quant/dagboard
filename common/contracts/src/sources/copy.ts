@@ -1,5 +1,7 @@
 // Copying or moving a dagboard into another source, with what the copy pins and carries.
 
+import type { LibraryVersionChoice } from './library-updates.ts';
+
 /**
  * A brick of a git source that a dagboard's copy out of it pins rather than copies: its id
  * in the app, `<namespace>/<module.path>`, and the reference the copy names it by, pinned to the
@@ -43,6 +45,15 @@ export interface CopyDagboardRequest {
    * where it came from, as an import from that source does.
    */
   trust?: boolean;
+  /**
+   * Into the browser workspace: the dagboard runs the version of each git library that the
+   * workspace runs, where it passes the check a library's update runs there (its bricks' API, then
+   * its results beside the ones it carries, or, with none, beside what it computes as built). Where
+   * one library's check fails, nothing is copied, and the response names the libraries for the
+   * user's choice. A dry run, and a copy into another source, ignore it. Default: false, so the copy
+   * pins the versions the dagboard was built with.
+   */
+  align?: boolean;
 }
 
 export interface CopyDagboardResponse {
@@ -51,4 +62,9 @@ export interface CopyDagboardResponse {
   /** The git source's bricks it pins. */
   pinned: PinnedBrick[];
   data: CopiedFile[];
+  /**
+   * With `align`, the git libraries whose check failed at the workspace's version, so nothing was
+   * copied. Default: none, and the copy was made.
+   */
+  choices?: LibraryVersionChoice[];
 }

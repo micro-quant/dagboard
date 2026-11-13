@@ -8,7 +8,7 @@ import { sourceOfBrick } from '@microquant/contracts/sources';
 import { FUNCTION_INFO } from '../../registry/function-info.ts';
 import type { SourceRecord } from '../driver.ts';
 import { pinsOf } from '../dagboard-bricks.ts';
-import { pinnedKey, readPinOf, readPins, savePin, versionTag, type Pin } from '../pinned.ts';
+import { latestTrustedCommit, pinnedKey, readPinOf, readPins, savePin, versionTag, type Pin } from '../pinned.ts';
 import { DAGBOARD, type SourcesContext } from './context.ts';
 
 /** How long a commit kept for a dagboard is kept whether or not a dagboard pins it, since a save that pins it may be on its way. */
@@ -95,12 +95,7 @@ export class SourcePins {
    */
   async workspaceCommit(record: SourceRecord, inDagboard: Iterable<string>): Promise<string | undefined> {
     const repo = record.namespace;
-    const chosen = async (commits: Iterable<string>): Promise<string | undefined> => {
-      const pins = await Promise.all([...new Set(commits)].map((commit) => readPinOf(this.ctx.browser.store, repo, commit)));
-      const usable = pins.filter((pin): pin is Pin => pin !== undefined && pin.local !== true && pin.trusted !== undefined);
-      usable.sort((a, b) => (a.kept === b.kept ? (a.commit < b.commit ? -1 : 1) : a.kept > b.kept ? -1 : 1));
-      return usable[0]?.commit;
-    };
+    const chosen = async (commits: Iterable<string>): Promise<string | undefined> => (await latestTrustedCommit(this.ctx.browser.store, repo, commits))?.commit;
     const own = await chosen(inDagboard);
     if (own !== undefined) {
       return own;

@@ -6,6 +6,14 @@
 // uses now (compare.ts). Nothing changes until the user confirms; then only the dagboards that
 // passed move, and the workspace's lock, which pins the commits its dagboards pin, follows them.
 // The user's own commits on the library stay as they are, as do their bricks.
+//
+// A dagboard brought into the workspace, from a source, is aligned by the same check: each git
+// library it uses at another commit than the workspace runs, the commit its other dagboards pin,
+// is checked at that commit, and the dagboard moves there where it passes. Where one fails,
+// the user chooses between the dagboard's version and leaving it in its source (align()). A
+// workspace dagboard that still pins several commits of one library is aligned as it's saved,
+// at the commit the workspace runs, or, where no other dagboard uses the library, the one of its
+// own kept last, and saved as it is where the check fails (alignOnSave()).
 
 import { toJson, type JsonObject, type JsonValue } from '@bufbuild/protobuf';
 import { base64Decode } from '@bufbuild/protobuf/wire';
@@ -16,7 +24,7 @@ import { DagboardSchema } from '@microquant/contracts/shared/dagboard';
 import type { FunctionMetadataJson } from '@microquant/contracts/shared/faasd';
 import {
   gitReference, isCommit, type ApplyLibraryUpdateRequest, type CheckLibraryUpdateRequest, type LibraryDagboardCheck, type LibraryUpdateCheck,
-  type LibraryUpdateResult,
+  type LibraryUpdateResult, type LibraryVersionChoice,
 } from '@microquant/contracts/sources';
 import { releaseApiCheck } from '@microquant/model/dashboards/utils/brick-api';
 import { stored } from '../bundles/workspace/context.ts';
@@ -24,9 +32,10 @@ import { compareResults } from '../environments/compare.ts';
 import { messageOf } from '../errors.ts';
 import type { ObjectRecord } from '../store/driver.ts';
 import type { ObjectStore } from '../store/object-store.ts';
+import { isObject } from '../json.ts';
 import { DAGBOARD, SNAPSHOT } from '../store/service.ts';
 import { mapBricks, pinnedBricksOf } from './dagboard-bricks.ts';
-import { localCommits, readTrustedPin } from './pinned.ts';
+import { latestTrustedCommit, localCommits, readPinOf, readTrustedPin } from './pinned.ts';
 
 export interface LibraryUpdatesOptions {
   /** The browser workspace's store, whose dagboards the update moves. */
@@ -44,6 +53,17 @@ interface Target {
   repo: string;
   to: string;
   local: ReadonlySet<string>;
+}
+
+// A dagboard's check at a commit, but for the dagboard it names
+type CheckOutcome = Omit<LibraryDagboardCheck, 'id' | 'from'>;
+
+/** A dagboard aligned on the workspace's versions of its git libraries. */
+export interface Alignment {
+  /** The dagboard, in the gateway's JSON, with the bricks of each library that passed its check at the workspace's commit. */
+  object: JsonObject;
+  /** The libraries whose check failed, which it still uses as it did. */
+  choices: LibraryVersionChoice[];
 }
 
 export class LibraryUpdates {
@@ -117,38 +137,122 @@ export class LibraryUpdates {
     return { repo: namespace, to, local: new Set(await localCommits(this.options.store, namespace)) };
   }
 
+  /**
+   * A dagboard brought into the workspace, in the gateway's JSON, aligned on the commit of each git
+   * library it uses that the workspace runs: the commit the workspace's other dagboards pin, but
+   * for `except`'s, the one kept last where they pin several. Each library it uses at another of
+   * its commits, but for the user's own, is checked there as an update checks a dagboard, beside
+   * `saved`, its results, or, with none, beside what it computes as it is, and moves there where it
+   * passes. A library no other dagboard uses stays as it is. With `several`, only the libraries it
+   * pins at several commits are aligned, and one no other dagboard uses is checked at the one of
+   * those kept last. Nothing is written.
+   */
+  async align(
+    object: JsonObject, { saved, except, several = false }: { saved?: JsonObject | null; except?: string; several?: boolean }, signal: AbortSignal,
+  ): Promise<Alignment> {
+    let built: Promise<DagResults> | undefined;
+    const results = saved === undefined || saved === null ? undefined : stored(DagResultsSchema, SNAPSHOT, saved);
+    // Its results as it is, computed once, where it carries none
+    const before = (): Promise<DagResults> =>
+      (built ??= results !== undefined && results.results.length > 0 ? Promise.resolve(results) : this.computed(object, signal));
+    let aligned = object;
+    const choices: LibraryVersionChoice[] = [];
+    for (const [repo, commits] of libraryCommits(object)) {
+      signal.throwIfAborted();
+      const local = new Set(await localCommits(this.options.store, repo));
+      const own = commits.filter((commit) => !local.has(commit));
+      if (several && own.length < 2) {
+        continue;
+      }
+      const workspace = (await this.runningCommit(repo, except))?.commit;
+      const to = workspace ?? (several ? (await latestTrustedCommit(this.options.store, repo, own))?.commit : undefined);
+      if (to === undefined || own.every((commit) => commit === to)) {
+        continue;
+      }
+      const target = { repo, to, local };
+      const checked = await this.checkAt(aligned, target, before, signal);
+      if (checked.outcome === 'passes') {
+        aligned = moved(aligned, target);
+      } else {
+        choices.push(await this.choiceOf(target, own, checked));
+      }
+    }
+    return { object: aligned, choices };
+  }
+
+  /**
+   * A workspace dagboard as it's saved, `object` in the gateway's JSON, with each git library it
+   * uses at several commits aligned on one (align()), where the check passes, and the rest as it is.
+   * One that uses no library at several commits is saved as it is, unchecked.
+   */
+  async alignOnSave(id: string, object: JsonValue | undefined, signal = new AbortController().signal): Promise<JsonValue | undefined> {
+    if (!isObject(object) || ![...libraryCommits(object).values()].some((commits) => commits.length > 1)) {
+      return object;
+    }
+    // What's stored of it, and its results, are of the dagboard before the user's changes, so the check leaves them out
+    return (await this.align(object, { except: id, several: true }, signal)).object;
+  }
+
+  // The commit of a repo's that the workspace's dagboards but `except` pin, the one kept last that
+  // the user trusted, never one of their own, or undefined when they pin none
+  private async runningCommit(repo: string, except: string | undefined): Promise<{ commit: string } | undefined> {
+    const pinned: string[] = [];
+    for (const record of await this.options.store.list(DAGBOARD)) {
+      if (record.id !== except) {
+        pinned.push(...(libraryCommits(record.object).get(repo) ?? []));
+      }
+    }
+    return latestTrustedCommit(this.options.store, repo, pinned);
+  }
+
+  // The user's choice of a library whose check failed: the workspace's commit, and the dagboard's
+  // own it'd move to, the one kept last that the user trusted, or else its first
+  private async choiceOf({ repo, to }: Target, own: string[], { outcome, bricks, message }: CheckOutcome): Promise<LibraryVersionChoice> {
+    const others = own.filter((commit) => commit !== to);
+    const dagboard = (await latestTrustedCommit(this.options.store, repo, others))?.commit ?? others[0]!;
+    const [workspaceTag, dagboardTag] = await Promise.all([to, dagboard].map(async (commit) => (await readPinOf(this.options.store, repo, commit))?.tag));
+    return {
+      repo, workspace: to, ...(workspaceTag !== undefined && { workspaceTag }), dagboard, ...(dagboardTag !== undefined && { dagboardTag }),
+      outcome: outcome as LibraryVersionChoice['outcome'], ...(bricks !== undefined && { bricks }), ...(message !== undefined && { message }),
+    };
+  }
+
   private async checkDagboard({ id, object }: ObjectRecord, from: string[], target: Target, signal: AbortSignal): Promise<LibraryDagboardCheck> {
-    const checked = { id, from };
+    const before = async (): Promise<DagResults> => (await this.saved(id)) ?? this.computed(object!, signal);
+    return { id, from, ...(await this.checkAt(object, target, before, signal)) };
+  }
+
+  // A stored dagboard checked at the target's commit: its bricks' API, then its results there
+  // beside `before`, its saved results or what it computes as it is
+  private async checkAt(object: JsonObject | null, target: Target, before: () => Promise<DagResults>, signal: AbortSignal): Promise<CheckOutcome> {
     try {
       const broken = await this.brokenBricks(object, target);
       if (broken.length > 0) {
-        return { ...checked, outcome: 'api', bricks: broken };
+        return { outcome: 'api', bricks: broken };
       }
       const dagboard = stored(DagboardSchema, DAGBOARD, object);
       if (dagboard?.dag === undefined) {
-        return { ...checked, outcome: 'failed', message: 'It has no DAG to compute.' };
+        return { outcome: 'failed', message: 'It has no DAG to compute.' };
       }
       let now: DagResults;
       try {
         now = await this.computed(moved(object!, target), signal);
       } catch (err) {
         signal.throwIfAborted();
-        return { ...checked, outcome: 'failed', message: messageOf(err) };
+        return { outcome: 'failed', message: messageOf(err) };
       }
-      let before = await this.saved(id);
-      if (before === undefined) {
-        try {
-          before = await this.computed(object!, signal);
-        } catch (err) {
-          signal.throwIfAborted();
-          return { ...checked, outcome: 'failed', message: `It fails to compute at the version it uses now: ${messageOf(err)}` };
-        }
+      let then: DagResults;
+      try {
+        then = await before();
+      } catch (err) {
+        signal.throwIfAborted();
+        return { outcome: 'failed', message: `It fails to compute at the version it uses now: ${messageOf(err)}` };
       }
-      const { same, bricks } = compareResults(before, now, dagboard.dag);
-      return same ? { ...checked, outcome: 'passes' } : { ...checked, outcome: 'differs', bricks };
+      const { same, bricks } = compareResults(then, now, dagboard.dag);
+      return same ? { outcome: 'passes' } : { outcome: 'differs', bricks };
     } catch (err) {
       signal.throwIfAborted();
-      return { ...checked, outcome: 'failed', message: messageOf(err) };
+      return { outcome: 'failed', message: messageOf(err) };
     }
   }
 
@@ -193,6 +297,15 @@ export class LibraryUpdates {
       throw err;
     }
   }
+}
+
+// The git libraries' commits a stored dagboard pins, by repo, in the order its nodes name them
+function libraryCommits(object: JsonObject | null): Map<string, string[]> {
+  const commits = new Map<string, string[]>();
+  for (const { repo, commit } of pinnedBricksOf(object)) {
+    commits.set(repo, [...(commits.get(repo) ?? []), commit]);
+  }
+  return commits;
 }
 
 // The library's commits a stored dagboard uses that the update moves from: but for `to` and the user's own, each once

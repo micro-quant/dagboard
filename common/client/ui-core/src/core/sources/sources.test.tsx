@@ -1651,7 +1651,110 @@ describe("Settings' Trusted sources' dagboards", () => {
       id: 'FX',
       to: 'workspace',
       trust: true,
+      align: true,
     });
+    expect(useOverlayStore.getState().activeOverlay).toBeNull();
+  });
+
+  // FX, built with acme/fx at FIRST, whose check at the workspace's SECOND, v1.1.0, fails
+  const choice = (outcome: 'api' | 'differs' | 'failed', more: object = {}) => ({
+    repo: 'github.com/acme/fx',
+    workspace: SECOND,
+    workspaceTag: 'v1.1.0',
+    dagboard: FIRST,
+    outcome,
+    ...more,
+  });
+  async function useFx(sources: FakeSources, ...choices: ReturnType<typeof choice>[]) {
+    sources.copyDagboard.mockImplementation(async ({ dryRun, align }) =>
+      !dryRun && align ? { id: 'FX', pinned: [], data: [], choices } : { id: 'FX', pinned: [], data: [] }
+    );
+    await render(sources, undefined, listed());
+    await act(async () =>
+      useOverlayStore.setState({
+        activeOverlay: { type: 'useSourceDagboard', namespace: 'github.com/acme/fx', id: 'FX', back: 'sources' },
+      })
+    );
+    await settle();
+    await click(byTestId('save-copy-confirm'));
+    await settle();
+  }
+  const choiceTexts = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-testid="version-choice"]')].map((c) => c.textContent);
+
+  it("asks the user's choice where it fails the check at the workspace's version of a library, saying why, and copies nothing", async () => {
+    const sources = fakeSources([WORKSPACE, RATES, FX]);
+    await useFx(sources, choice('api', { bricks: ['fx.old', 'fx.spot'] }));
+
+    expect(useOverlayStore.getState().activeOverlay).toMatchObject({ type: 'useSourceDagboard' });
+    expect(byTestId('version-choice-alert')?.querySelector('.mantine-Alert-title')?.textContent).toBe('Built with another version');
+    expect(choiceTexts()).toEqual([
+      'FX was built with github.com/acme/fx aaaaaaa. The workspace runs v1.1.0, which removes fx.old and fx.spot or changes their inputs or outputs.',
+    ]);
+    expect(byTestId('version-choice-update')?.textContent).toBe('Update the workspace to aaaaaaa');
+    expect(byTestId('version-choice-leave')?.textContent).toBe('Leave it in acme/fx');
+    expect(byTestId('save-copy-confirm')).toBeNull();
+    expect(sources.copyDagboard).toHaveBeenCalledTimes(2);
+  });
+
+  it('says other results and a failed compute as why, and offers its versions where several libraries need a choice', async () => {
+    const sources = fakeSources([WORKSPACE, RATES, FX]);
+    await useFx(
+      sources,
+      choice('differs', { bricks: ['github.com/acme/fx@aaaaaaa/fx.convert'], dagboardTag: 'v1.0.0' }),
+      choice('failed', { repo: 'github.com/acme/rates', message: 'No such brick.' })
+    );
+    expect(choiceTexts()).toEqual([
+      'FX was built with github.com/acme/fx v1.0.0. The workspace runs v1.1.0, where github.com/acme/fx@aaaaaaa/fx.convert gives other results.',
+      "FX was built with github.com/acme/rates aaaaaaa. The workspace runs v1.1.0, where it doesn't compute: No such brick.",
+    ]);
+    expect(byTestId('version-choice-update')?.textContent).toBe('Update the workspace to its versions');
+  });
+
+  it('leaves it in its source, where it runs as built, copying nothing', async () => {
+    const sources = fakeSources([WORKSPACE, RATES, FX]);
+    await useFx(sources, choice('api', { bricks: ['fx.old'] }));
+    await click(byTestId('version-choice-leave'));
+    expect(useOverlayStore.getState().activeOverlay).toBeNull();
+    expect(sources.copyDagboard).toHaveBeenCalledTimes(2);
+    expect(sources.checkLibraryUpdate).not.toHaveBeenCalled();
+  });
+
+  it("updates the workspace to its version: copies it as built, then checks the workspace's other dagboards at that version, and closes back to it", async () => {
+    const sources = fakeSources([WORKSPACE, RATES, FX]);
+    sources.checkLibraryUpdate.mockResolvedValueOnce({
+      repo: 'github.com/acme/fx',
+      to: FIRST,
+      dagboards: [
+        { id: 'Cash', from: [SECOND], outcome: 'passes' },
+        { id: 'Spot', from: [SECOND], outcome: 'differs', bricks: ['github.com/acme/fx@bbbbbbb/fx.spot'] },
+      ],
+    });
+    await useFx(sources, choice('differs', { bricks: ['fx.convert'], dagboardTag: 'v1.0.0' }), choice('api', { repo: 'github.com/acme/rates', bricks: ['old'] }));
+    await click(byTestId('version-choice-update'));
+    expect(sources.copyDagboard).toHaveBeenLastCalledWith({ from: 'github.com/acme/fx', id: 'FX', to: 'workspace', trust: true });
+    expect(useOverlayStore.getState().activeOverlay).toEqual({
+      type: 'libraryUpdate',
+      repo: 'github.com/acme/fx',
+      to: FIRST,
+      version: 'v1.0.0',
+      broughtIn: 'FX',
+      next: [{ repo: 'github.com/acme/rates', to: FIRST, version: 'aaaaaaa' }],
+    });
+    for (let i = 0; i < 20 && !byTestId('library-update-done'); i++) {
+      await settle();
+    }
+    expect(sources.checkLibraryUpdate).toHaveBeenCalledExactlyOnceWith({ repo: 'github.com/acme/fx', to: FIRST });
+    expect(sources.applyLibraryUpdate).toHaveBeenCalledExactlyOnceWith({ repo: 'github.com/acme/fx', to: FIRST, dagboards: ['Cash'] });
+    expect(byTestId('library-update-summary')!.textContent).toBe('1 dagboard updated, 1 needs a choice.');
+    expect(byTestId('library-update-brought-in')!.textContent).toBe('FX uses v1.0.0, as it was built.');
+
+    // On to the next library's update, which no other dagboard needs, then back to the copy
+    await click(byTestId('library-update-close'));
+    for (let i = 0; i < 20 && useOverlayStore.getState().activeOverlay; i++) {
+      await settle();
+    }
+    expect(sources.checkLibraryUpdate).toHaveBeenLastCalledWith({ repo: 'github.com/acme/rates', to: FIRST });
     expect(useOverlayStore.getState().activeOverlay).toBeNull();
   });
 
@@ -1685,7 +1788,7 @@ describe("Settings' Trusted sources' dagboards", () => {
     await click(document.querySelector('[data-dagboard="Roots"] [data-testid="source-dagboard-use"]'));
     expect(useOverlayStore.getState().activeOverlay).toEqual({ type: 'useSourceDagboard', namespace: 'examples', id: 'Roots', back: 'sources' });
     await click(byTestId('save-copy-confirm'));
-    expect(sources.copyDagboard).toHaveBeenLastCalledWith({ from: 'examples', id: 'Roots', to: 'workspace' });
+    expect(sources.copyDagboard).toHaveBeenLastCalledWith({ from: 'examples', id: 'Roots', to: 'workspace', align: true });
 
     // Open opens it in its source, closing Settings
     await act(async () => useOverlayStore.setState({ activeOverlay: { type: 'settings', section: 'sources' } }));
@@ -3751,6 +3854,7 @@ describe("a read-only source's dagboard", () => {
       id: 'FX',
       to: 'workspace',
       trust: true,
+      align: true,
     });
     expect(byTestId('save-copy-dialog')).toBeNull();
   });
@@ -3786,6 +3890,7 @@ describe("a read-only source's dagboard", () => {
       id: 'FX',
       to: 'workspace',
       trust: true,
+      align: true,
     });
     expect(byTestId('save-copy-dialog')).toBeNull();
     expect(useOverlayStore.getState().activeOverlay).toBeNull();

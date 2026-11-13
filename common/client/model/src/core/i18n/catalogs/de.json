@@ -2537,5 +2537,14 @@
   "Use lower case: a library name has lower-case letters, digits and _.": "Verwenden Sie Kleinbuchstaben: Ein Bibliotheksname enthält Kleinbuchstaben, Ziffern und _.",
   "{name} is one of Python's keywords: pick another name.": "{name} ist eines der Schlüsselwörter von Python: Wählen Sie einen anderen Namen.",
   "Others will reach the workspace there, so name its library first: its bricks' files go in a folder of this name, as in {name}/double.py.": "Dort erreichen auch andere den Workspace, also benennen Sie zuerst seine Bibliothek: Die Dateien seiner Bricks liegen in einem Ordner dieses Namens, wie in {name}/double.py.",
-  "Its library is still called workspace, as every workspace's is until it's named: give the source a name.": "Seine Bibliothek heißt noch workspace, wie die jedes Workspaces, bis sie benannt wird: Geben Sie der Quelle einen Namen."
+  "Its library is still called workspace, as every workspace's is until it's named: give the source a name.": "Seine Bibliothek heißt noch workspace, wie die jedes Workspaces, bis sie benannt wird: Geben Sie der Quelle einen Namen.",
+  "{name} uses {version}, as it was built.": "{name} verwendet {version}, so wie es erstellt wurde.",
+  "{name} was built with {repo} {built}. The workspace runs {version}, which removes {bricks} or changes {count, plural, one {its} other {their}} inputs or outputs.": "{name} wurde mit {repo} {built} erstellt. Der Arbeitsbereich verwendet {version}, das {bricks} entfernt oder {count, plural, one {seine} other {ihre}} Ein- oder Ausgaben ändert.",
+  "{name} was built with {repo} {built}. The workspace runs {version}, where {bricks} {count, plural, one {gives} other {give}} other results.": "{name} wurde mit {repo} {built} erstellt. Der Arbeitsbereich verwendet {version}, wo {bricks} andere Ergebnisse {count, plural, one {liefert} other {liefern}}.",
+  "{name} was built with {repo} {built}. The workspace runs {version}, where it doesn't compute: {message}": "{name} wurde mit {repo} {built} erstellt. Der Arbeitsbereich verwendet {version}, wo es sich nicht berechnen lässt: {message}",
+  "Built with another version": "Mit einer anderen Version erstellt",
+  "The workspace runs one version of each library. Update it to the version {name} was built with, which first checks your other dagboards that use it, or leave {name} in {source}, where it runs as built.": "Der Arbeitsbereich verwendet eine Version jeder Bibliothek. Aktualisieren Sie ihn auf die Version, mit der {name} erstellt wurde, was zuerst Ihre anderen Dagboards prüft, die sie verwenden, oder lassen Sie {name} in {source}, wo es so läuft, wie es erstellt wurde.",
+  "Leave it in {source}": "In {source} lassen",
+  "Update the workspace to its versions": "Arbeitsbereich auf seine Versionen aktualisieren",
+  "Update the workspace to {version}": "Arbeitsbereich auf {version} aktualisieren"
 }

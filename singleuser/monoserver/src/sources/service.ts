@@ -61,12 +61,14 @@ export class SourcesService {
         return {};
       },
       [SOURCES_USAGE]: (body) => this.sources.usage(text(fields(body, 'SourceUsageRequest').namespace, 'namespace')),
-      [SOURCES_COPY_DAGBOARD]: (body) => {
-        const { from, id, to, move, dryRun, trust } = fields(body, 'CopyDagboardRequest');
+      // A copy into the workspace is aligned on its libraries' versions where the workspace updates them
+      [SOURCES_COPY_DAGBOARD]: (body, { signal }) => {
+        const { from, id, to, move, dryRun, trust, align } = fields(body, 'CopyDagboardRequest');
+        const libraries = this.libraries;
         return this.sources.copyDagboard({
           from: text(from, 'from'), id: text(id, 'id'), to: text(to, 'to'), move: flag(move, 'move'), dryRun: flag(dryRun, 'dryRun'),
-          trust: flag(trust, 'trust'),
-        });
+          trust: flag(trust, 'trust'), align: flag(align, 'align'),
+        }, libraries && ((object, saved) => libraries.align(object, { saved }, signal)));
       },
       [SOURCES_REVIEW_UPDATE]: (body) => this.sources.reviewUpdate(text(fields(body, 'ReviewUpdateRequest').namespace, 'namespace')),
       [SOURCES_APPLY_UPDATE]: (body) => {

@@ -4,6 +4,9 @@
 // names it as _root's _private bucket. The rest of SimpleObjectStore (buckets, history, and the
 // batch and streaming methods, which sos leaves unimplemented) isn't served.
 //
+// A workspace dagboard that pins several commits of one git library is aligned on one as it's
+// saved, where it passes the check a library's update runs (sources/library-updates.ts).
+//
 // Saving or deleting a dagboard deletes its snapshot in the same write, so that a snapshot the
 // dagboard page shows always matches the DAG it's shown with, and deleting one forgets where
 // it came from, if it came from outside, and deletes its picture.
@@ -61,17 +64,26 @@ const SERVICE = 'mq.object_store.SimpleObjectStore';
 /** The bucket name a listing of every bucket asks for. */
 const ALL_BUCKETS = '*';
 
+/** A workspace dagboard as it's saved, by its id, with its git libraries aligned (LibraryUpdates.alignOnSave). */
+type AlignOnSave = (id: string, object: JsonValue | undefined) => Promise<JsonValue | undefined>;
+
 /** What the store's methods ask of the sources the user added. */
 type SourceStores = Pick<Sources, 'browser' | 'readable' | 'ofBucket' | 'appDagboard' | 'storedDagboard' | 'checkWritable' | 'prunePinned'>;
 
 export class ObjectStoreService {
   private readonly store: ObjectStore;
   private readonly sources?: SourceStores;
+  private readonly align?: AlignOnSave;
 
-  /** Over the workspace's `store`, and the `sources` the user added, if any. */
-  constructor(store: ObjectStore, sources?: SourceStores) {
+  /**
+   * Over the workspace's `store`, and the `sources` the user added, if any. `align` aligns a
+   * workspace dagboard's git libraries as it's saved, where the workspace's libraries are updated
+   * across its dagboards.
+   */
+  constructor(store: ObjectStore, sources?: SourceStores, align?: AlignOnSave) {
     this.store = store;
     this.sources = sources;
+    this.align = align;
   }
 
   /** The gateway methods served, `<pkg.Service>/<Method>`, each from a request body to its answer. */
@@ -138,6 +150,9 @@ export class ObjectStoreService {
     if (type === DAGBOARD && this.sources !== undefined) {
       await this.sources.checkWritable(source);
       object = await this.sources.storedDagboard(source, objectId(id), object === undefined ? undefined : readAny(object).json);
+      if (source.browser && this.align !== undefined) {
+        object = await this.align(objectId(id), object);
+      }
     }
     const saved = await source.store.save({
       type,

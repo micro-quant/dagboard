@@ -27,13 +27,17 @@ export type OverlayType =
   // workspace's dagboards, to the commit `to` the user trusted, which `version` names. With
   // `editing`, edit mode's libraries banner started it, once it moved the open dagboard's bricks in
   // its unsaved changes: the update leaves out `editing.dagboard`, the workspace's dagboard it is,
-  // if it's one, and closing goes back to it
+  // if it's one, and closing goes back to it. With `broughtIn`, the user chose the version of a
+  // dagboard brought into the workspace, which is open, with the dagboard's id: closing goes back
+  // to it, or on to the `next` library's update, where it chose several
   | {
       type: 'libraryUpdate';
       repo: string;
       to: string;
       version: string;
       editing?: { dagboard?: string };
+      broughtIn?: string;
+      next?: { repo: string; to: string; version: string }[];
     }
   // Only for a backend with bundles and the conversion of code. `handedOff` is a file and a prompt
   // the user gave elsewhere, such as on the dagboard.ai site's landing, to start from:

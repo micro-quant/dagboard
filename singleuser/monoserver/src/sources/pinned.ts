@@ -113,3 +113,14 @@ export async function readTrustedPin(store: ObjectStore, repo: string, commit: s
   }
   return pin;
 }
+
+/**
+ * Of a repo's commits, the one kept last that the user trusted, never one of their own on the
+ * library, or undefined when none is. Two kept at once go by their commit, so the choice is stable.
+ */
+export async function latestTrustedCommit(store: ObjectStore, repo: string, commits: Iterable<string>): Promise<Pin | undefined> {
+  const pins = await Promise.all([...new Set(commits)].map((commit) => readPinOf(store, repo, commit)));
+  const usable = pins.filter((pin): pin is Pin => pin !== undefined && pin.local !== true && pin.trusted !== undefined);
+  usable.sort((a, b) => (a.kept === b.kept ? (a.commit < b.commit ? -1 : 1) : a.kept > b.kept ? -1 : 1));
+  return usable[0];
+}

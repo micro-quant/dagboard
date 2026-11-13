@@ -75,7 +75,7 @@ export {
   type ReviewGitVersionRequest, type TrustGitVersionRequest, type VersionTag,
 } from './sources/git-versions.ts';
 export type {
-  ApplyLibraryUpdateRequest, CheckLibraryUpdateRequest, LibraryDagboardCheck, LibraryUpdateCheck, LibraryUpdateResult,
+  ApplyLibraryUpdateRequest, CheckLibraryUpdateRequest, LibraryDagboardCheck, LibraryUpdateCheck, LibraryUpdateResult, LibraryVersionChoice,
 } from './sources/library-updates.ts';
 export type {
   CommitGitBrickRequest, CommitGitBrickResponse, NeededLibraries, NeededLibrary, PinnedCommit, PinnedCommitRequest, PublishGitBranchRequest,

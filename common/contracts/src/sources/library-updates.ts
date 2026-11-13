@@ -1,7 +1,9 @@
 // A git library's update across the workspace: every dagboard of the browser's workspace that
 // uses the library at another of its commits is checked at the commit the user reviewed and
 // trusted, and only those that pass move to it, so the workspace keeps one version of each
-// library. The others stay as they are, for the user to choose what to do with each.
+// library. The others stay as they are, for the user to choose what to do with each. A dagboard
+// brought into the workspace at another version of a library is checked the same way, at the
+// workspace's version (CopyDagboardRequest's `align`).
 
 /** A git library, by its repo, `<host>/<owner>/<repo>`, and the commit of its to check every dagboard at. */
 export interface CheckLibraryUpdateRequest {
@@ -59,4 +61,30 @@ export interface LibraryUpdateResult {
   repo: string;
   to: string;
   updated: string[];
+}
+
+/**
+ * A git library that a dagboard brought into the workspace uses at another version than the
+ * workspace runs, whose check at the workspace's version failed, as a library's update checks a
+ * dagboard. The user then chooses: update the workspace's library to the dagboard's version, after
+ * the same check of the workspace's other dagboards, or leave the dagboard in its source, where it
+ * runs as built.
+ */
+export interface LibraryVersionChoice {
+  /** The repo, in lower case. */
+  repo: string;
+  /** The commit the workspace runs, which the dagboard was checked at. */
+  workspace: string;
+  /** The version tag the workspace's commit was kept with, if any. */
+  workspaceTag?: string;
+  /** The commit the dagboard was built with, which an update of the workspace's library goes to: the one kept last, where it uses several. */
+  dagboard: string;
+  /** The version tag the dagboard's commit was kept with, if any. */
+  dagboardTag?: string;
+  /** Why the check failed, as LibraryDagboardCheck says it. */
+  outcome: Exclude<LibraryDagboardCheck['outcome'], 'passes'>;
+  /** As LibraryDagboardCheck's. */
+  bricks?: string[];
+  /** As LibraryDagboardCheck's. */
+  message?: string;
 }
