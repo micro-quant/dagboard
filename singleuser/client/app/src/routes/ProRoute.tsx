@@ -496,50 +496,80 @@ const benefits = (): { title: string; text: string; picture: ReactNode }[] => [
 ];
 
 /** Bricks feeding bricks feeding a dagboard, which a team shares. */
+/**
+ * What Pro and Enterprise are for: a company that runs dagboard.ai inside its own walls. Its edge,
+ * with a building on it and a lock, holds its data, a database, another and a server, its teams'
+ * bricks, which the data feeds, the dagboard they feed, and its people, and nothing crosses it. The
+ * page's one picture that says something its text doesn't, so it's the one with a label.
+ */
 function HeroPicture() {
   return (
-    <Picture viewBox="0 0 480 300">
-      <path className="arc flow" d="M120 70C160 70 160 120 200 120" />
-      <path className="arc flow" d="M120 150H200" />
-      <path className="arc flow" d="M120 230C160 230 160 180 200 180" />
-      <path className="arc flow" d="M300 120C320 120 320 150 340 150" />
-      <path className="arc flow" d="M300 180C320 180 320 150 340 150" />
-      <g className="brick rise">
-        <rect x="20" y="48" width="100" height="44" rx="10" />
-        <path className="code" d="M36 64h40M36 76h56" />
+    <Picture
+      viewBox="0 0 480 300"
+      label={t("Inside a company: its own data, its teams' bricks and dagboards, and its people, with nothing leaving it.")}
+    >
+      <rect className="wall" x="10" y="24" width="460" height="262" rx="22" />
+      <path className="arc flow" d="M92 82C130 82 132 90 170 90" />
+      <path className="arc flow" d="M92 162H170" />
+      <path className="arc flow" d="M92 232C130 232 132 230 170 230" />
+      <path className="arc flow" d="M258 90C288 90 288 150 316 150" />
+      <path className="arc flow" d="M258 160H316" />
+      <path className="arc flow" d="M258 230C288 230 288 170 316 170" />
+      <g className="db rise">
+        <path d="M36 66v28c0 4.4 12.5 8 28 8s28-3.6 28-8V66" />
+        <ellipse cx="64" cy="66" rx="28" ry="8" />
+        <path className="seam" d="M36 80c0 4.4 12.5 8 28 8s28-3.6 28-8" />
       </g>
-      <g className="brick warm rise two">
-        <rect x="20" y="128" width="100" height="44" rx="10" />
-        <path className="code" d="M36 144h48M36 156h32" />
+      <g className="db warm rise two">
+        <path d="M36 146v28c0 4.4 12.5 8 28 8s28-3.6 28-8v-28" />
+        <ellipse cx="64" cy="146" rx="28" ry="8" />
+        <path className="seam" d="M36 160c0 4.4 12.5 8 28 8s28-3.6 28-8" />
       </g>
-      <g className="brick rise three">
-        <rect x="20" y="208" width="100" height="44" rx="10" />
-        <path className="code" d="M36 224h36M36 236h52" />
+      <g className="db rise three">
+        <rect x="36" y="208" width="56" height="48" rx="8" />
+        <path className="code" d="M48 224h32M48 240h20" />
+      </g>
+      <g className="brick rise two">
+        <rect x="170" y="70" width="88" height="40" rx="10" />
+        <path className="code" d="M184 85h40M184 96h26" />
+      </g>
+      <g className="brick warm rise three">
+        <rect x="170" y="140" width="88" height="40" rx="10" />
+        <path className="code" d="M184 155h30M184 166h44" />
       </g>
       <g className="brick rise four">
-        <rect x="200" y="98" width="100" height="44" rx="10" />
-        <path className="code" d="M216 114h44M216 126h28" />
+        <rect x="170" y="210" width="88" height="40" rx="10" />
+        <path className="code" d="M184 225h44M184 236h22" />
       </g>
-      <g className="brick warm rise five">
-        <rect x="200" y="158" width="100" height="44" rx="10" />
-        <path className="code" d="M216 174h32M216 186h50" />
+      <rect className="frame" x="316" y="64" width="132" height="146" rx="12" />
+      <path className="bar" d="M316 86h132" />
+      <path className="line draw" d="M330 180l20-18 18 8 22-30 18 10 22-26" />
+      <path className="axis" d="M330 196h104" />
+      <circle className="person" cx="360" cy="248" r="13" />
+      <circle className="person warm" cx="382" cy="248" r="13" />
+      <circle className="person" cx="404" cy="248" r="13" />
+      {/* On the edge: the company, a building, and its lock, which keeps everything inside */}
+      <rect className="tab" x="30" y="10" width="34" height="28" rx="8" />
+      <path className="glyph" d="M36 33h22M38 33V21h8v12M46 33V15h10v18M41 25h2M50 20h2M50 25h2M50 29h2" />
+      <g className="pulse">
+        <circle className="badge" cx="444" cy="24" r="15" />
+        <path className="glyph" d="M439 22v-3a5 5 0 0 1 10 0v3" />
+        <rect className="glyph-fill" x="436" y="22" width="16" height="11" rx="2.5" />
       </g>
-      <rect className="frame" x="340" y="70" width="128" height="160" rx="12" />
-      <path className="bar" d="M340 92h128" />
-      <path className="line draw" d="M354 196l20-18 18 8 22-30 18 10 22-26" />
-      <path className="axis" d="M354 212h100" />
-      <circle className="person" cx="402" cy="44" r="14" />
-      <circle className="person warm" cx="424" cy="44" r="14" />
-      <circle className="person" cx="446" cy="44" r="14" />
     </Picture>
   );
 }
 
-/** A picture, hidden from screen readers, whose parts take the theme's colours by their classes. */
-function Picture({ viewBox, small = false, children }: { viewBox: string; small?: boolean; children: ReactNode }) {
+/**
+ * A picture, whose parts take the theme's colours by their classes: an image named by `label`
+ * where it says something of its own, and hidden from screen readers where the text beside it says
+ * it already.
+ */
+function Picture({ viewBox, small = false, label, children }: { viewBox: string; small?: boolean; label?: string; children: ReactNode }) {
   const { classes, cx } = useStyles();
+  const named = label === undefined ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label };
   return (
-    <svg className={cx(classes.picture, small && classes.small)} viewBox={viewBox} aria-hidden="true" data-picture>
+    <svg className={cx(classes.picture, small && classes.small)} viewBox={viewBox} {...named} data-picture>
       {children}
     </svg>
   );
@@ -604,6 +634,16 @@ const useStyles = createStyles((_theme, _params, u) => ({
     '& .fill.muted': { fill: 'var(--pro-line)' },
     '& .badge': { fill: teal },
     '& .check': { fill: 'none', stroke: 'var(--mantine-color-body)', strokeWidth: 3.5 },
+    // The company's edge, in the primary's colour around its own faint tint, and what's on it
+    '& .wall': { fill: tint, fillOpacity: 0.35, stroke: teal, strokeWidth: 2.5 },
+    '& .tab': { fill: teal },
+    '& .glyph': { fill: 'none', stroke: 'var(--mantine-color-body)', strokeWidth: 2.5 },
+    '& .glyph-fill': { fill: 'var(--mantine-color-body)' },
+    // Its data: databases and a server, drawn as the bricks are
+    '& .db path, & .db ellipse, & .db rect': { fill: tint, stroke: teal, strokeWidth: 2 },
+    '& .db.warm path, & .db.warm ellipse': { fill: 'var(--app-amber-light)', stroke: 'var(--pro-warm)' },
+    '& .db .seam': { fill: 'none' },
+    '& .db .code': { fill: 'none', stroke: 'var(--pro-muted)', strokeWidth: 3 },
     // Only for a system that allows motion. What loops stops within 5 s, at its resting look, as
     // motion that starts by itself beside the page's text must end then or offer a pause: the
     // wires flow three times (two dash periods each, so they end as they began), the chips pulse

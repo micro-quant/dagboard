@@ -86,14 +86,19 @@ describe('Pro & Enterprise', () => {
     }
   });
 
-  it("has no price, sign-up or payment, links only to the app's home and the config's Discord, and hides its pictures from screen readers", async () => {
+  it("has no price, sign-up or payment, links only to the app's home and the config's Discord, and names only its hero picture to screen readers", async () => {
     await openApp('/pro');
     await find('#pro-title');
     expect(page().textContent).not.toMatch(/[$€£¥]\s?\d|\d\s?(USD|EUR|GBP)\b|\bper (month|year|user|seat)\b|\/(mo|month|yr|year)\b/i);
     expect(page().querySelectorAll('form, input, select, textarea')).toHaveLength(0);
     expect([...new Set([...page().querySelectorAll('a')].map((link) => link.getAttribute('href')))].sort()).toEqual(['/', APP_CONFIG.discordUrl]);
-    const pictures = [...page().querySelectorAll('svg[data-picture]')];
-    expect(pictures).toHaveLength(7);
+    const [hero, ...pictures] = [...page().querySelectorAll('svg[data-picture]')];
+    // The hero says what the text beside it doesn't: an image, named for what it shows
+    expect(hero!.getAttribute('role')).toBe('img');
+    expect(hero!.getAttribute('aria-label')).toBe("Inside a company: its own data, its teams' bricks and dagboards, and its people, with nothing leaving it.");
+    expect(hero!.hasAttribute('aria-hidden')).toBe(false);
+    // The others, each beside the text it pictures, are hidden from screen readers
+    expect(pictures).toHaveLength(6);
     for (const picture of pictures) expect(picture.getAttribute('aria-hidden')).toBe('true');
   });
 
