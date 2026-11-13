@@ -405,21 +405,29 @@ function TellMe({ href }: { href: string }) {
   );
 }
 
-/** Why dagboard.ai, each with its picture. */
+/**
+ * Why dagboard.ai, each with its picture, drawn as the hero is: bricks with their code, apps as
+ * windows with a chart, and wires between them, in the primary's colour where something happens
+ * and in amber for the one the point is about.
+ */
 const benefits = (): { title: string; text: string; picture: ReactNode }[] => [
   {
     title: t('Apps from reusable bricks'),
     text: t('Each brick does one thing, in Python or R you can read. Build it once, and use it in every app that needs it.'),
+    // One brick, wired into two apps
     picture: (
       <>
-        <rect className="frame" x="4" y="8" width="70" height="64" rx="8" />
-        <rect className="frame" x="86" y="8" width="70" height="64" rx="8" />
-        <rect className="chip" x="14" y="20" width="22" height="14" rx="4" />
-        <rect className="chip" x="14" y="44" width="22" height="14" rx="4" />
-        <rect className="chip warm pulse" x="44" y="32" width="22" height="14" rx="4" />
-        <rect className="chip warm pulse" x="96" y="32" width="22" height="14" rx="4" />
-        <rect className="chip" x="124" y="20" width="22" height="14" rx="4" />
-        <rect className="chip" x="124" y="44" width="22" height="14" rx="4" />
+        <path className="arc lit flow" d="M50 40C74 40 72 21 96 21M50 40C74 40 72 59 96 59" />
+        <g className="brick warm pulse">
+          <rect x="6" y="29" width="44" height="22" rx="6" />
+          <path className="code" d="M14 37h24M14 44h14" />
+        </g>
+        <rect className="frame" x="96" y="4" width="60" height="34" rx="6" />
+        <path className="bar" d="M96 13h60" />
+        <path className="line" d="M104 30l9-7 8 3 9-8 10 5" />
+        <rect className="frame" x="96" y="42" width="60" height="34" rx="6" />
+        <path className="bar" d="M96 51h60" />
+        <path className="bars" d="M108 69v-6M117 69v-10M126 69v-4M135 69v-8M144 69v-12" />
       </>
     ),
   },
@@ -428,12 +436,28 @@ const benefits = (): { title: string; text: string; picture: ReactNode }[] => [
     text: t(
       "The AI writes only the bricks that are missing, one at a time, in a small context. There's no boilerplate, frontend or backend for it to write, and reusing a brick takes no tokens.",
     ),
+    // An app's bricks, all reused but one, which the AI, its sparkle beside it, writes line by line
     picture: (
       <>
-        <rect className="track" x="4" y="18" width="152" height="14" rx="7" />
-        <rect className="fill muted" x="4" y="18" width="152" height="14" rx="7" />
-        <rect className="track" x="4" y="48" width="152" height="14" rx="7" />
-        <rect className="fill grow" x="4" y="48" width="44" height="14" rx="7" />
+        <path className="arc" d="M44 17C54 17 50 40 60 40M44 63C54 63 50 40 60 40M100 40H116" />
+        <g className="brick">
+          <rect x="4" y="6" width="40" height="22" rx="6" />
+          <path className="code" d="M12 14h22M12 21h14" />
+        </g>
+        <g className="brick">
+          <rect x="4" y="52" width="40" height="22" rx="6" />
+          <path className="code" d="M12 60h18M12 67h22" />
+        </g>
+        <g className="brick warm new">
+          <rect x="60" y="29" width="40" height="22" rx="6" />
+          <path className="code grow" d="M68 37h22" />
+          <path className="code grow two" d="M68 44h14" />
+        </g>
+        <g className="brick">
+          <rect x="116" y="29" width="40" height="22" rx="6" />
+          <path className="code" d="M124 37h20M124 44h12" />
+        </g>
+        <path className="spark pulse" d="M104 12Q104 21 113 21Q104 21 104 30Q104 21 95 21Q104 21 104 12Z" />
       </>
     ),
   },
@@ -442,54 +466,103 @@ const benefits = (): { title: string; text: string; picture: ReactNode }[] => [
     text: t(
       'Every brick is code you can read, and every result traces back to the bricks that made it, so you can review what an app does before you rely on it.',
     ),
+    // A brick's code, open to read, and the check of its review
     picture: (
       <>
-        <rect className="frame" x="20" y="6" width="84" height="68" rx="8" />
-        <path className="code" d="M34 24h40M34 36h56M34 48h32M34 60h48" />
-        <circle className="badge" cx="116" cy="54" r="18" />
-        <path className="check draw" d="M107 54l6 6 12-13" />
+        <rect className="frame" x="22" y="6" width="84" height="68" rx="8" />
+        <path className="bar" d="M22 18h84" />
+        <path className="code" d="M32 30h30M40 40h44M40 50h30M32 60h40" />
+        <circle className="badge" cx="114" cy="56" r="17" />
+        <path className="check draw" d="M106 56l5.5 5.5 11-12" />
       </>
     ),
   },
   {
     title: t('Runtime transparency'),
     text: t('See what ran, what ran again and why. Change an input, and only what depends on it runs again.'),
+    // Two sliders: the one that changed, its knob moved, lights the bricks that depend on it, and
+    // the brick that depends only on the other stays as it was
     picture: (
       <>
-        <path className="arc" d="M30 40H70M90 40C104 40 104 18 118 18M90 40C104 40 104 62 118 62" />
-        <path className="arc lit flow" d="M30 40H70M90 40C104 40 104 18 118 18" />
-        <circle className="node lit" cx="20" cy="40" r="10" />
-        <circle className="node lit" cx="80" cy="40" r="10" />
-        <circle className="node lit" cx="128" cy="18" r="10" />
-        <circle className="node" cx="128" cy="62" r="10" />
+        <path className="arc" d="M40 62H52M92 62C104 62 100 40 112 40" />
+        <path className="arc lit flow" d="M40 18H52M92 18C104 18 100 40 112 40" />
+        <rect className="frame" x="4" y="8" width="36" height="20" rx="5" />
+        <path className="bar" d="M11 18h22" />
+        <circle className="knob warm slide" cx="27" cy="18" r="4.5" />
+        <rect className="frame" x="4" y="52" width="36" height="20" rx="5" />
+        <path className="bar" d="M11 62h22" />
+        <circle className="knob" cx="17" cy="62" r="4.5" />
+        <g className="brick">
+          <rect x="52" y="7" width="40" height="22" rx="6" />
+          <path className="code" d="M60 15h22M60 22h14" />
+        </g>
+        <g className="brick idle">
+          <rect x="52" y="51" width="40" height="22" rx="6" />
+          <path className="code" d="M60 59h18M60 66h22" />
+        </g>
+        <g className="brick">
+          <rect x="112" y="29" width="44" height="22" rx="6" />
+          <path className="code" d="M120 37h24M120 44h14" />
+        </g>
       </>
     ),
   },
   {
     title: t('Built to last'),
     text: t('Extend an app with a new brick rather than a rewrite, and keep each brick up to date on its own.'),
+    // An app's bricks in a row, a new one wired in under them, and one brick updated on its own
     picture: (
       <>
-        <path className="arc" d="M34 40H62M90 40H118" />
-        <rect className="chip" x="6" y="30" width="28" height="20" rx="5" />
-        <rect className="chip" x="62" y="30" width="28" height="20" rx="5" />
-        <rect className="chip" x="118" y="30" width="28" height="20" rx="5" />
-        <path className="arc lit" d="M76 50V62H104" />
-        <rect className="chip warm slide" x="104" y="54" width="28" height="18" rx="5" />
+        <path className="arc" d="M44 25H60M100 25H116" />
+        <path className="arc lit" d="M80 36V63H88" />
+        <g className="brick">
+          <rect x="4" y="14" width="40" height="22" rx="6" />
+          <path className="code" d="M12 22h22M12 29h14" />
+        </g>
+        <g className="brick">
+          <rect x="60" y="14" width="40" height="22" rx="6" />
+          <path className="code" d="M68 22h18M68 29h22" />
+        </g>
+        <g className="brick">
+          <rect x="116" y="14" width="40" height="22" rx="6" />
+          <path className="code" d="M124 22h20M124 29h12" />
+        </g>
+        <g className="brick warm slide">
+          <rect x="88" y="52" width="40" height="22" rx="6" />
+          <path className="code" d="M96 60h22M96 67h14" />
+        </g>
+        <g className="pulse">
+          <circle className="badge" cx="150" cy="12" r="8" />
+          <path className="glyph small" d="M150 16V8M146.5 11.5L150 8l3.5 3.5" />
+        </g>
       </>
     ),
   },
   {
     title: t('From one app to a portfolio'),
     text: t('Run many apps on shared bricks, and modernize what you already have: spreadsheets, notebooks and old Python become apps.'),
+    // A spreadsheet and a notebook become apps, in a stack of them
     picture: (
       <>
-        <rect className="frame" x="4" y="14" width="40" height="52" rx="6" />
-        <path className="code" d="M4 31h40M4 48h40M24 14v52" />
-        <path className="arc lit flow" d="M52 40H96" />
-        <path className="arrow" d="M90 34l7 6-7 6" />
-        <rect className="frame" x="104" y="10" width="52" height="60" rx="8" />
-        <path className="line" d="M112 56l9-8 8 4 9-12 10 4" />
+        <rect className="frame" x="4" y="4" width="40" height="32" rx="5" />
+        <path className="bar" d="M4 15h40M4 26h40M18 4v32" />
+        <rect className="frame" x="4" y="44" width="40" height="32" rx="5" />
+        <path className="code" d="M12 53h20M16 60h20M12 67h14" />
+        <path className="arc lit flow" d="M44 20C58 20 56 40 70 40M44 60C58 60 56 40 70 40" />
+        <path className="arrow" d="M68 35l6 5-6 5" />
+        <g className="rise">
+          <rect className="frame" x="84" y="4" width="52" height="38" rx="6" />
+          <path className="bar" d="M84 13h52" />
+        </g>
+        <g className="rise two">
+          <rect className="frame" x="94" y="18" width="52" height="38" rx="6" />
+          <path className="bar" d="M94 27h52" />
+        </g>
+        <g className="rise three">
+          <rect className="frame" x="104" y="32" width="52" height="44" rx="6" />
+          <path className="bar" d="M104 41h52" />
+          <path className="line" d="M112 66l9-8 8 4 9-10 10 5" />
+        </g>
       </>
     ),
   },
@@ -619,18 +692,21 @@ const useStyles = createStyles((_theme, _params, u) => ({
     '& path, & rect, & circle': { strokeLinecap: 'round', strokeLinejoin: 'round' },
     '& .arc, & .axis': { fill: 'none', stroke: 'var(--pro-line)', strokeWidth: 2.5 },
     '& .arc.lit, & .arrow': { fill: 'none', stroke: teal, strokeWidth: 2.5 },
-    '& .brick rect, & .chip, & .node': { fill: tint, stroke: teal, strokeWidth: 2 },
-    '& .brick.warm rect, & .chip.warm': { fill: 'var(--app-amber-light)', stroke: 'var(--pro-warm)' },
-    '& .node:not(.lit)': { fill: 'var(--pro-surface)', stroke: 'var(--pro-line)' },
+    '& .brick rect': { fill: tint, stroke: teal, strokeWidth: 2 },
+    '& .brick.warm rect': { fill: 'var(--app-amber-light)', stroke: 'var(--pro-warm)' },
+    // A brick the AI is writing, and one that doesn't run again
+    '& .brick.new rect': { strokeDasharray: '4 3' },
+    '& .brick.idle rect': { fill: 'var(--pro-surface)', stroke: 'var(--pro-line)' },
     '& .code': { fill: 'none', stroke: 'var(--pro-muted)', strokeWidth: 3, opacity: 0.55 },
     '& .frame': { fill: 'var(--pro-surface)', stroke: 'var(--pro-line)', strokeWidth: 2 },
     '& .bar': { stroke: 'var(--pro-line)', strokeWidth: 2 },
     '& .line': { fill: 'none', stroke: teal, strokeWidth: 3 },
     '& .person': { fill: teal, stroke: 'var(--mantine-color-body)', strokeWidth: 3 },
     '& .person.warm': { fill: 'var(--pro-warm)' },
-    '& .track': { fill: 'var(--pro-surface)' },
-    '& .fill': { fill: teal },
-    '& .fill.muted': { fill: 'var(--pro-line)' },
+    '& .bars': { fill: 'none', stroke: teal, strokeWidth: 5, strokeLinecap: 'butt' },
+    '& .spark': { fill: 'var(--pro-warm)' },
+    '& .knob': { fill: 'var(--pro-muted)', stroke: 'var(--mantine-color-body)', strokeWidth: 2 },
+    '& .knob.warm': { fill: 'var(--pro-warm)' },
     '& .badge': { fill: teal },
     '& .check': { fill: 'none', stroke: 'var(--mantine-color-body)', strokeWidth: 3.5 },
     // The company's edge, in the primary's colour around its own faint tint, and what's on it
@@ -638,6 +714,7 @@ const useStyles = createStyles((_theme, _params, u) => ({
     '& .tab': { fill: teal },
     '& .glyph': { fill: 'none', stroke: 'var(--mantine-color-body)', strokeWidth: 2.5 },
     '& .glyph-fill': { fill: 'var(--mantine-color-body)' },
+    '& .glyph.small': { strokeWidth: 2 },
     // Its data: databases and a server, drawn as the bricks are
     '& .db path, & .db ellipse, & .db rect': { fill: tint, stroke: teal, strokeWidth: 2 },
     '& .db.warm path, & .db.warm ellipse': { fill: 'var(--app-amber-light)', stroke: 'var(--pro-warm)' },
@@ -645,8 +722,8 @@ const useStyles = createStyles((_theme, _params, u) => ({
     '& .db .code': { fill: 'none', stroke: 'var(--pro-muted)', strokeWidth: 3 },
     // Only for a system that allows motion. What loops stops within 5 s, at its resting look, as
     // motion that starts by itself beside the page's text must end then or offer a pause: the
-    // wires flow three times (two dash periods each, so they end as they began), the chips pulse
-    // twice, and the chip slides in once
+    // wires flow three times (two dash periods each, so they end as they began), what pulses
+    // pulses twice, and the rest plays once
     '@media (prefers-reduced-motion: no-preference)': {
       '& .flow': { strokeDasharray: '6 8', animation: `${flow} 1.6s linear 3` },
       '& .rise': { animation: `${rise} 0.7s ease-out both` },
@@ -657,6 +734,7 @@ const useStyles = createStyles((_theme, _params, u) => ({
       '& .draw': { strokeDasharray: 200, animation: `${draw} 1.4s 0.6s ease-out both` },
       '& .pulse': { transformBox: 'fill-box', transformOrigin: 'center', animation: `${pulse} 2.4s ease-in-out 2` },
       '& .grow': { transformBox: 'fill-box', transformOrigin: 'left center', animation: `${grow} 1.2s ease-out both` },
+      '& .grow.two': { animationDelay: '0.9s' },
       '& .slide': { animation: `${slide} 2.8s ease-in-out` },
     },
   },
