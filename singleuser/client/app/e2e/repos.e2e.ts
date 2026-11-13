@@ -1079,9 +1079,10 @@ test("a git library's brick, edited in the workspace's copy of its dagboard, goe
   const [pinned] = JSON.parse(kept.text(repo, REPO_LOCK)!).commits;
   expect(pinned).toEqual({
     repo: 'github.com/ada/dagboards', commit: expect.stringMatching(/^[0-9a-f]{40}$/), tree: expect.stringMatching(/^[0-9a-f]{40}$/), local: true,
-    branch: BRANCH, base: { commit: COMMIT, tree: expect.stringMatching(/^[0-9a-f]{40}$/) },
+    branch: BRANCH, base: { commit: COMMIT, tree: expect.stringMatching(/^[0-9a-f]{40}$/) }, library: 'workspace',
   });
-  expect(kept.text(repo, DGB)).toContain(`github.com/ada/dagboards@${pinned.commit}/prices`);
+  // The dagboard names the brick by the library the lock gives that commit
+  expect(kept.text(repo, DGB)).toContain('"workspace/prices"');
 
   // Another context, with the token, opens the repo, and computes with the user's change, which
   // nothing read from the library's repo
