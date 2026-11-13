@@ -495,7 +495,6 @@ const benefits = (): { title: string; text: string; picture: ReactNode }[] => [
   },
 ];
 
-/** Bricks feeding bricks feeding a dagboard, which a team shares. */
 /**
  * What Pro and Enterprise are for: a company that runs dagboard.ai inside its own walls. Its edge,
  * with a building on it and a lock, holds its data, a database, another and a server, its teams'
