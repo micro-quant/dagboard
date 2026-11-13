@@ -15,6 +15,7 @@ import { REPO_FILE_LIMIT, type StorageRepo } from '@microquant/contracts/storage
 import { blobSha } from '../../bundles/git-push.ts';
 import type { SyncedFile } from '../folder/device.ts';
 import type { FileHandle, FileState, FolderHandle } from '../folder/handles.ts';
+import type { ForkRefs } from '../folder/sync.ts';
 import type { RepoApi, RepoChanges, RepoHead, RepoSession } from './api.ts';
 
 /** What a branch's folder needs beside its repo: what the last syncs recorded, and the clock for the files it writes. */
@@ -166,6 +167,12 @@ export class RepoFolder implements FolderHandle {
   /** The branch's commit as the sync read it, or as its commit left it: none before the sync reads it, or in an empty repo. */
   get head(): string | undefined {
     return this.branch.head?.commit;
+  }
+
+  /** The refs that keep the workspace's forks beside the branch, where its host keeps them, or undefined. */
+  get forks(): ForkRefs | undefined {
+    const { api, repo } = this.branch;
+    return api.forks?.(repo);
   }
 
   async *values(): AsyncIterable<FolderHandle | FileHandle> {

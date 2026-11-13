@@ -5,7 +5,7 @@
 // a test change a repo between its requests, as another device's push would.
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, symlinkSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { GitServer, StorageRepo } from '@microquant/contracts/storage';
@@ -58,7 +58,7 @@ export class FakeGitServer {
    * Commits these files, or removes those that are null, and these symbolic links, each to the
    * path it points to, on the repo's branch, as another device's push does.
    */
-  commit(repo: StorageRepo, message: string, files: Record<string, string | null>, links: Record<string, string> = {}): string {
+  commit(repo: StorageRepo, message: string, files: Record<string, string | Uint8Array | null>, links: Record<string, string> = {}): string {
     const work = mkdtempSync(join(tmpdir(), 'git-work-'));
     try {
       git(['clone', '--quiet', this.dir(repo.path), work]);
@@ -112,6 +112,25 @@ export class FakeGitServer {
   /** The branch's files' paths, sorted. */
   paths(repo: StorageRepo): string[] {
     return git(['--git-dir', this.dir(repo.path), 'ls-tree', '-r', '--name-only', repo.branch]).toString().split('\n').filter(Boolean).sort();
+  }
+
+  /** The branch's files, by path. */
+  files(repo: StorageRepo): Map<string, Uint8Array> {
+    return new Map(this.paths(repo).map((path) => [path, new Uint8Array(git(['--git-dir', this.dir(repo.path), 'show', `${repo.branch}:${path}`]))]));
+  }
+
+  /** The repo's refs under `prefix`, with their commits. */
+  refs(repo: StorageRepo, prefix: string): Record<string, string> {
+    const lines = git(['--git-dir', this.dir(repo.path), 'for-each-ref', '--format=%(refname) %(objectname)', prefix]).toString().split('\n').filter(Boolean);
+    return Object.fromEntries(lines.map((line) => line.split(' ') as [string, string]));
+  }
+
+  /** Refuses each push that moves a ref under `prefix`, as a server whose hook allows only branches and tags does. */
+  refuse(repo: StorageRepo, prefix: string): void {
+    const hook = join(this.dir(repo.path), 'hooks', 'pre-receive');
+    mkdirSync(dirname(hook), { recursive: true });
+    writeFileSync(hook, `#!/bin/sh\nwhile read old new ref; do case "$ref" in ${prefix}*) echo "only branches and tags" >&2; exit 1;; esac; done\n`);
+    chmodSync(hook, 0o755);
   }
 
   /** The branch's commits' subjects, newest first. */

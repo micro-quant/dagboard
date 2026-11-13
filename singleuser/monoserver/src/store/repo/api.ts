@@ -18,6 +18,7 @@ import { base64Decode, base64Encode } from '@bufbuild/protobuf/wire';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { RepoHost, StorageRepo } from '@microquant/contracts/storage';
 import { DriveError } from '../drive/api.ts';
+import type { ForkRefs } from '../folder/sync.ts';
 import { githubCantWrite, githubRefusedRef, pathOf, rateLimited, type Fetch } from '../../bundles/git-hosts.ts';
 import { messageOf } from '../../errors.ts';
 
@@ -67,6 +68,11 @@ export interface RepoApi {
    * since that head, as GitHub says, or changed a file of `changes` since, as GitLab says.
    */
   commit(repo: StorageRepo, parent: RepoHead, changes: RepoChanges, message: string): Promise<RepoCommit>;
+  /**
+   * The refs that keep the forks of the workspace kept on the repo's branch, beside it, where the
+   * host keeps them. Default: none, so the branch carries them in a pack.
+   */
+  forks?(repo: StorageRepo): ForkRefs;
 }
 
 /** Where GitHub's API answers. */

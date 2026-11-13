@@ -18,6 +18,7 @@ import { isGitServer, type GitServer, type RepoHost, type StorageRepo } from '@m
 import type { Fetch } from '../../bundles/git-hosts.ts';
 import { blobSha } from '../../bundles/git-push.ts';
 import type { Fetch as ServerFetch } from '../drive/api.ts';
+import type { ForkRefs } from '../folder/sync.ts';
 import { GitHubRepos, type RepoApi, type RepoCommit, type RepoHead, type RepoSession } from './api.ts';
 import { GitLabRepos } from './gitlab.ts';
 import { repoFolder, type RepoFolder, type RepoFolderOptions } from './folder.ts';
@@ -285,5 +286,10 @@ class KeepingBlobs implements RepoApi {
       }
     }
     return commit;
+  }
+
+  get forks(): ((repo: StorageRepo) => ForkRefs) | undefined {
+    const { api } = this;
+    return api.forks === undefined ? undefined : (repo) => api.forks!(repo);
   }
 }

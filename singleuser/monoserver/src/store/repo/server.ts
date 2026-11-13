@@ -11,6 +11,10 @@
 // the commit as one pack, which the server takes only while the branch is still at that head, as
 // receive-pack checks: ABORTED, as GitHub's, when it moved.
 //
+// The workspace's forks are refs beside the branch (sources/git-fork-refs.ts): listed from the refs
+// the server advertised as the sync read the branch, read with one fetch of their whole history,
+// whose copies are all the app's, and moved with one push, each while it's still where the sync read it.
+//
 // A source on the server reads the same way: a branch's or tag's commit, or the default
 // branch's, fetched with a depth of 1, as a tree the workspace's git objects keep (tree()). A
 // commit only a full sha names is fetched where the server lets a client ask for one.
@@ -29,12 +33,14 @@ import { isCommit } from '@microquant/contracts/sources';
 import { gitServer, type GitServer, type StorageRepo } from '@microquant/contracts/storage';
 import type { GitTree } from '../../bundles/git-hosts.ts';
 import { messageOf } from '../../errors.ts';
+import { forkRefs } from '../../sources/git-fork-refs.ts';
 import { objectSha, type PackObject } from '../../sources/git-pack.ts';
+import type { ForkRefs } from '../folder/sync.ts';
 import { DriveError, type Fetch } from '../drive/api.ts';
 import { moved, type RepoApi, type RepoChanges, type RepoCommit, type RepoHead, type RepoSession } from './api.ts';
 import { defaultName, readAdvertised, type Advertised } from './server/advertised.ts';
-import { pushedCommit, pushRequest, readPushStatus } from './server/push.ts';
-import { fetchRequest, headFiles, readSnapshot, sourceEntries, type Snapshot } from './server/snapshot.ts';
+import { pushedCommit, pushRefsRequest, pushRequest, readPushStatus } from './server/push.ts';
+import { fetchRequest, headFiles, historyRequest, readSnapshot, sourceEntries, type Snapshot } from './server/snapshot.ts';
 import { emptyTree, writeTree } from './server/write-tree.ts';
 import { readServerPack } from './wire.ts';
 
@@ -59,6 +65,8 @@ export class GitServerRepos implements RepoApi {
   private readonly now: () => number;
   // The last snapshot read or pushed of each repo, by its path
   private readonly snapshots = new Map<string, Snapshot>();
+  // The refs each repo advertised last, by its path, as a sync's read of its branch found them
+  private readonly refs = new Map<string, Map<string, string>>();
 
   constructor(host: GitServer, session: RepoSession, { named, fetch = (url, init) => globalThis.fetch(url, init), now = Date.now }: GitServerOptions) {
     this.host = host;
@@ -171,6 +179,55 @@ export class GitServerRepos implements RepoApi {
     return { commit, follows: true };
   }
 
+  /**
+   * The refs that keep the forks of the workspace kept on the repo's branch, beside it
+   * (sources/git-fork-refs.ts): listed from the refs the repo advertised as the sync read its branch,
+   * read with one fetch of their whole history, and moved with one push.
+   */
+  forks(repo: StorageRepo): ForkRefs {
+    const prefix = forkRefs(repo.branch);
+    return {
+      prefix,
+      list: async () => {
+        const refs = this.refs.get(repo.path) ?? (await this.advertised(repo.path, 'git-upload-pack')).refs;
+        return new Map([...refs].flatMap(([ref, commit]) => (ref.startsWith(prefix) && !ref.slice(prefix.length).includes('/') ? [[ref.slice(prefix.length), commit]] : [])));
+      },
+      read: async (tips) => {
+        const { capabilities } = await this.advertised(repo.path, 'git-upload-pack');
+        const answer = await this.call('POST', `${this.url(repo.path)}/git-upload-pack`, repo.path, {
+          'Content-Type': 'application/x-git-upload-pack-request', Accept: 'application/x-git-upload-pack-result',
+        }, historyRequest([...new Set(tips)], capabilities));
+        return readServerPack(answer, this.name(repo.path));
+      },
+      write: async (updates, objects) => {
+        const commands = updates.map(({ name, from, to }) => ({ ref: `${prefix}${name}`, ...(from !== undefined && { from }), ...(to !== undefined && { to }) }));
+        const answer = await this.call('POST', `${this.url(repo.path)}/git-receive-pack`, repo.path, {
+          'Content-Type': 'application/x-git-receive-pack-request', Accept: 'application/x-git-receive-pack-result',
+        }, await pushRefsRequest(commands, objects));
+        const where = this.name(repo.path);
+        const known = this.refs.get(repo.path);
+        for (const { ref, from, to } of commands) {
+          const { unpackError, refused, ok } = readPushStatus(answer, ref, where);
+          if (unpackError !== undefined) {
+            throw new RpcError(Code.FAILED_PRECONDITION, `${where} didn't take the forks' commits: ${unpackError}`);
+          }
+          if (refused !== undefined || !ok) {
+            const now = (await this.advertised(repo.path, 'git-upload-pack')).refs.get(ref);
+            if (now !== from && now !== to) {
+              throw moved(repo);
+            }
+            throw new RpcError(Code.FAILED_PRECONDITION, `${where} refused the ref ${ref}${refused === undefined ? '' : `: ${refused}`}`);
+          }
+          if (to === undefined) {
+            known?.delete(ref);
+          } else {
+            known?.set(ref, to);
+          }
+        }
+      },
+    };
+  }
+
   // Whether the branch is no longer at `commit`, where a push expected it, or not there while it was
   private async movedFrom(repo: StorageRepo, commit: string | undefined): Promise<boolean> {
     try {
@@ -200,7 +257,11 @@ export class GitServerRepos implements RepoApi {
   // The refs and capabilities the repo advertises for the service
   private async advertised(path: string, service: 'git-upload-pack' | 'git-receive-pack'): Promise<Advertised> {
     const bytes = await this.call('GET', `${this.url(path)}/info/refs?service=${service}`, path, { Accept: `application/x-${service}-advertisement` });
-    return readAdvertised(bytes, service, this.name(path));
+    const advertised = readAdvertised(bytes, service, this.name(path));
+    if (service === 'git-upload-pack') {
+      this.refs.set(path, new Map(advertised.refs));
+    }
+    return advertised;
   }
 
   private async call(method: 'GET' | 'POST', url: string, path: string, headers: Record<string, string>, body?: Uint8Array): Promise<Uint8Array> {

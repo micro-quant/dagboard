@@ -21,6 +21,17 @@ export async function pushRequest(ref: string, parent: string | undefined, commi
   return concat([pktLine(`${parent ?? ZERO} ${commit} ${ref}\0report-status ${AGENT}\n`), flush(), await writePack(objects)]);
 }
 
+/**
+ * The receive-pack request that moves each ref of `commands` from `from`, or makes it where there's
+ * none, to `to`, or removes it where there's none, which the server takes for each ref only while
+ * it's still at `from`, with `objects` as one pack, which a request that only removes refs has none of.
+ */
+export async function pushRefsRequest(commands: readonly { ref: string; from?: string; to?: string }[], objects: readonly PackObject[]): Promise<Uint8Array> {
+  const lines = commands.map(({ ref, from, to }, i) => pktLine(`${from ?? ZERO} ${to ?? ZERO} ${ref}${i === 0 ? `\0report-status delete-refs ${AGENT}` : ''}\n`));
+  const removes = commands.every(({ to }) => to === undefined);
+  return concat([...lines, flush(), ...(removes ? [] : [await writePack(objects)])]);
+}
+
 /** What the status the server reports of a push to a ref says. */
 interface PushStatus {
   /** Why the server couldn't unpack the pack, where it couldn't. */

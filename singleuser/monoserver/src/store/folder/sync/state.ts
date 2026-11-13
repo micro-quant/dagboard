@@ -23,7 +23,7 @@ import { SNAPSHOTS } from './state/paths.ts';
 
 export { fatal, newer } from './state/errors.ts';
 export { alsoNaming, librariesText } from './state/libraries.ts';
-export type { RepoServices, SyncOptions, SyncReport } from './state/options.ts';
+export type { ForkRefs, ForkRefUpdate, RepoServices, SyncOptions, SyncReport } from './state/options.ts';
 export { format1Key, keyOfPart, type Local, type Outcome, type Part, type Remote } from './state/parts.ts';
 export { DAGBOARDS, DATA, fold, foldersOf, FORMAT_1, keptByFormat1, keptPlace, METADATA, PACKAGES, snapshotOf, SNAPSHOTS } from './state/paths.ts';
 

@@ -4,6 +4,7 @@ import type { Registry } from '@bufbuild/protobuf';
 import type { PackedCommit, PinnedCommit } from '@microquant/contracts/repo-layout';
 import type { Dagboard } from '@microquant/contracts/shared/dagboard';
 import type { FunctionMetadata } from '@microquant/contracts/shared/faasd';
+import type { PackObject } from '../../../../sources/git-pack.ts';
 import type { DriveFolderRef, StorageDrive, SyncReview } from '@microquant/contracts/storage';
 import type { BundleFunction } from '../../../../bundles/format.ts';
 import type { RepoLock } from '../../../../bundles/repo.ts';
@@ -58,7 +59,8 @@ export interface RepoServices {
 
 /**
  * The git objects of the commits the dagboards pin. The folder carries those of the user's own
- * commits in FORKS_PACK, and the repos' commits are fetched from their repos.
+ * commits in FORKS_PACK, or the forks' refs of the git that keeps it, and the repos' commits are
+ * fetched from their repos.
  */
 interface PinnedObjects {
   /**
@@ -75,8 +77,36 @@ interface PinnedObjects {
   pack(commits: readonly string[]): Promise<{ pack: Uint8Array; packed: Map<string, PackedCommit> }>;
 }
 
+/** A ref's move, from where the sync read it to where it goes: undefined where it isn't there, or goes. */
+export interface ForkRefUpdate {
+  /** The fork's local branch, which names its ref. */
+  name: string;
+  from?: string;
+  to?: string;
+}
+
+/**
+ * The refs of the git that keeps the folder, where the workspace's forks are kept as branches of it
+ * (sources/git-fork-refs.ts), in place of FORKS_PACK.
+ */
+export interface ForkRefs {
+  /** The forks' refs' prefix, which the sync names a ref by in what it says. */
+  readonly prefix: string;
+  /** The forks' refs, by their local branches' names, with their commits. */
+  list(): Promise<Map<string, string>>;
+  /** The objects of the commits that `tips` reach, by SHA-1. */
+  read(tips: readonly string[]): Promise<Map<string, PackObject>>;
+  /**
+   * Moves the refs as `updates` say, all of them while each is still where the sync read it, with
+   * `objects`, which the refs moved to reach. ABORTED where one moved meanwhile.
+   */
+  write(updates: readonly ForkRefUpdate[], objects: readonly PackObject[]): Promise<void>;
+}
+
 export interface SyncOptions {
   folder: FolderHandle;
+  /** The refs of the git the folder is in, where it keeps the workspace's forks as branches. Default: none, so the folder carries them in FORKS_PACK. */
+  forks?: ForkRefs;
   /** The folder in a cloud drive that `folder` opens, if it's one, whose link its README gives. */
   drive?: DriveFolderRef<StorageDrive>;
   workingCopy: StorageDriver;

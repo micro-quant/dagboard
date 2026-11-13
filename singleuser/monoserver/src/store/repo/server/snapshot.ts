@@ -40,6 +40,15 @@ export function fetchRequest(commit: string, capabilities: Set<string>): Uint8Ar
 }
 
 /**
+ * The upload-pack request for `commits` with all their history, and the capabilities of those it
+ * advertised that the app asks for.
+ */
+export function historyRequest(commits: readonly string[], capabilities: Set<string>): Uint8Array {
+  const wants = ['ofs-delta', 'no-progress'].filter((capability) => capabilities.has(capability));
+  return concat([...commits.map((commit, i) => pktLine(`want ${commit}${i === 0 ? ` ${[...wants, AGENT].join(' ')}` : ''}\n`)), flush(), pktLine('done\n')]);
+}
+
+/**
  * The snapshot of `commit` from the objects of the pack the repo `where` sent for it. UNAVAILABLE
  * where the pack lacks the commit or its tree.
  */

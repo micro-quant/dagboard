@@ -3,14 +3,17 @@
 // it in step. The sync's last step, `writeDerived`, writes them in its order with these.
 
 import { packedPin, type PackedCommit, type PinnedCommit } from '@microquant/contracts/repo-layout';
+import { Code, RpcError } from '@microquant/contracts/rpc';
 import { sha256 } from '../../../../bundles/files.ts';
 import {
   FORKS_PACK, INIT, LOCK, metadataBrick, metadataFile, metadataPath, PINNED_PACK, PYPROJECT, pyprojectText, README, readLock, readmeText, withLibraryName, type ReadmeContents,
 } from '../../../../bundles/repo.ts';
 import { sameBytes } from '../../../../bytes.ts';
+import { forkCopy, forkObjects, isForkName } from '../../../../sources/git-fork-refs.ts';
+import { objectSha, readPack, writePack, type PackObject } from '../../../../sources/git-pack.ts';
 import { findFile, listFiles, writeFile } from '../../handles.ts';
 import { SyncPlanner } from '../plan.ts';
-import { fatal, foldersOf, librariesText, METADATA } from '../state.ts';
+import { fatal, foldersOf, librariesText, METADATA, type ForkRefUpdate } from '../state.ts';
 import type { HeldBrick } from './lock.ts';
 import { deepestFirst } from './outgoing.ts';
 import { unchangedSince } from './recorded.ts';
@@ -18,14 +21,17 @@ import { unchangedSince } from './recorded.ts';
 export abstract class SyncDeriver extends SyncPlanner {
   // The pack the folder's lock's trees came from, when the workspace refused a commit it carried
   private refusedPack: string | undefined;
+  // The commits the workspace refused of those the folder's lock pins
+  private refused = new Set<string>();
 
   // The git libraries' commits the folder's lock pins, which the workspace keeps where it doesn't
   // keep them yet, each with a pin the user trusts: the user's own commits, with their trees, from
-  // the folder's pack, each object checked against its SHA-1, and a repo's commit by its pin
-  // alone, which a dagboard that opens it fetches from its repo. A folder an earlier release kept
-  // carries every commit, the repos' too, in PINNED_PACK, which this reads, once, before FORKS_PACK,
-  // as that release wrote it last, and writePinned removes. A commit refused is skipped, and the pack
-  // the sync writes then leaves it out.
+  // the forks' refs of the git that keeps the folder, where it has them, and the folder's pack, each
+  // object checked against its SHA-1, and a repo's commit by its pin alone, which a dagboard that
+  // opens it fetches from its repo. A folder an earlier release kept carries every commit, the
+  // repos' too, in PINNED_PACK, which this reads, once, before FORKS_PACK, as that release wrote it
+  // last, and writePinned removes. A commit refused is skipped, and the pack the sync writes then
+  // leaves it out.
   protected async keepPinned(): Promise<void> {
     const { pinned } = this.o.repo;
     let commits: PinnedCommit[] = [];
@@ -39,25 +45,79 @@ export abstract class SyncDeriver extends SyncPlanner {
     }
     let read: string | undefined;
     const refused = await pinned.keep(commits, async () => {
+      let pack: { pack: Uint8Array; path: string } | undefined;
       for (const path of [PINNED_PACK, FORKS_PACK]) {
         const file = await findFile(this.o.folder, path);
-        const pack = file && (await this.bytes(file));
-        if (pack !== undefined) {
-          read = path;
-          return { pack, path };
+        const bytes = file && (await this.bytes(file));
+        if (bytes !== undefined) {
+          pack = { pack: bytes, path };
+          break;
         }
       }
-      return undefined;
+      const refs = await this.readForkRefs(commits);
+      if (refs === undefined) {
+        read = pack?.path;
+        return pack;
+      }
+      // What the refs carry, with what the folder's pack carries of the forks an earlier release wrote there
+      const objects = new Map(refs.objects);
+      try {
+        for (const object of pack === undefined ? [] : await readPack(pack.pack, pack.path)) {
+          objects.set(await objectSha(object), object);
+        }
+      } catch {
+        // A pack that isn't one carries nothing
+      }
+      read = pack?.path ?? refs.where;
+      return { pack: await writePack([...objects.values()]), path: read };
     });
     this.refusedPack = refused.size > 0 ? (read ?? FORKS_PACK) : undefined;
+    this.refused = new Set(refused.keys());
   }
 
-  // The pack of the git objects the workspace keeps of the user's own commits that the lock pins,
-  // back to the repo's commit each starts on, and only those, written when it changes and removed
-  // once it carries none, as the workspace's pins are dropped. The repos' commits stay out of the
-  // folder: their pins in the lock have no tree, and each browser fetches them from their repos.
-  // An earlier release's PINNED_PACK, which keepPinned read, goes. The device records the pack's
-  // state, so a folder in a drive isn't read again while it's unchanged.
+  // The objects of the forks the lock pins, from their refs, where the git that keeps the folder
+  // has any, rebuilt as a bundle's pack carries them: undefined where it has none of them. A ref
+  // whose copy isn't one the app writes is left out, so its fork is refused.
+  private async readForkRefs(commits: readonly PinnedCommit[]): Promise<{ objects: Map<string, PackObject>; where: string } | undefined> {
+    const { forks } = this.o;
+    if (forks === undefined) {
+      return undefined;
+    }
+    let refs: Map<string, string>;
+    let tips: string[];
+    let fetched: Map<string, PackObject>;
+    try {
+      refs = await forks.list();
+      tips = [...new Set(commits.flatMap(({ local, branch }) => (local === true && branch !== undefined && refs.has(branch) ? [branch] : [])))];
+      if (tips.length === 0) {
+        return undefined;
+      }
+      fetched = await forks.read(tips.map((name) => refs.get(name)!));
+    } catch (err) {
+      // Refs the git can't give leave the forks to the folder's pack
+      fatal(err);
+      return undefined;
+    }
+    const objects = new Map<string, PackObject>();
+    for (const name of tips) {
+      try {
+        (await forkObjects(fetched, refs.get(name)!, `${forks.prefix}${name}`)).forEach((object, sha) => objects.set(sha, object));
+      } catch (err) {
+        if (!(err instanceof RpcError) || err.code !== Code.INVALID_ARGUMENT) {
+          throw err;
+        }
+      }
+    }
+    return { objects, where: `${forks.prefix}${tips[0]}` };
+  }
+
+  // The git objects the workspace keeps of the user's own commits that the lock pins, back to the
+  // repo's commit each starts on, and only those: as the forks' refs of the git that keeps the
+  // folder, where it can keep them, and else in the folder's pack, written when it changes and
+  // removed once it carries none, as the workspace's pins are dropped, or the refs carry them all.
+  // The repos' commits stay out of the folder: their pins in the lock have no tree, and each browser
+  // fetches them from their repos. An earlier release's PINNED_PACK, which keepPinned read, goes.
+  // The device records the pack's state, so a folder in a drive isn't read again while it's unchanged.
   protected async writePinned(commits: readonly PinnedCommit[]): Promise<PinnedCommit[]> {
     const { pinned } = this.o.repo;
     if (pinned === undefined) {
@@ -65,7 +125,10 @@ export abstract class SyncDeriver extends SyncPlanner {
     }
     await this.removePack(PINNED_PACK);
     const forks = commits.filter(({ local }) => local === true).map(({ commit }) => commit);
-    const { pack, packed } = forks.length === 0 ? { pack: undefined, packed: new Map<string, PackedCommit>() } : await pinned.pack(forks);
+    const all = forks.length === 0 ? { pack: undefined, packed: new Map<string, PackedCommit>() } : await pinned.pack(forks);
+    const left = this.o.forks === undefined ? forks : await this.writeForkRefs(commits, all.pack, all.packed);
+    const { pack } = left.length === forks.length ? all : left.length === 0 ? { pack: undefined } : await pinned.pack(left);
+    const packed = new Map([...all.packed].filter(([commit]) => left.includes(commit)));
     const file = await findFile(this.o.folder, FORKS_PACK);
     const blob = file && (await this.stat(file));
     const last = this.base.get(FORKS_PACK);
@@ -87,7 +150,70 @@ export abstract class SyncDeriver extends SyncPlanner {
     if (this.refusedPack !== undefined) {
       this.skip(this.refusedPack);
     }
-    return commits.map((pin) => packedPin(pin, packed));
+    return commits.map((pin) => packedPin(pin, all.packed));
+  }
+
+  // Moves the forks' refs to the copies of the forks the lock pins, and removes those of the forks
+  // it no longer pins, while each ref is still where the sync read it: answers the forks it
+  // couldn't write so, which the folder's pack carries instead, as it does all of them where the
+  // git refuses the refs. ABORTED where a ref moved meanwhile, so the next sync starts again.
+  private async writeForkRefs(commits: readonly PinnedCommit[], pack: Uint8Array | undefined, packed: ReadonlyMap<string, PackedCommit>): Promise<string[]> {
+    const forks = this.o.forks!;
+    const local = commits.filter(({ local: own }) => own === true);
+    const objects = new Map<string, PackObject>();
+    for (const object of pack === undefined ? [] : await readPack(pack, FORKS_PACK)) {
+      objects.set(await objectSha(object), object);
+    }
+    const copies = new Map<string, { tip: string; objects: Map<string, PackObject> }>();
+    const left: string[] = [];
+    for (const { repo, commit } of local) {
+      const { branch, base } = packed.get(commit) ?? {};
+      if (branch === undefined || base === undefined || !isForkName(branch) || copies.has(branch)) {
+        left.push(commit);
+        continue;
+      }
+      try {
+        copies.set(branch, await forkCopy(objects, { repo, commit, base }));
+      } catch (err) {
+        if (!(err instanceof RpcError) || err.code !== Code.INVALID_ARGUMENT) {
+          throw err;
+        }
+        left.push(commit);
+      }
+    }
+    try {
+      const refs = await forks.list();
+      const updates: ForkRefUpdate[] = [];
+      const moved = new Map<string, PackObject>();
+      for (const [name, { tip, objects: reached }] of copies) {
+        const from = refs.get(name);
+        if (from !== tip) {
+          updates.push({ name, ...(from !== undefined && { from }), to: tip });
+          reached.forEach((object, sha) => moved.set(sha, object));
+        }
+      }
+      // A fork this browser couldn't keep, or can't copy, keeps its ref, for a browser that keeps it
+      const kept = new Set([
+        ...left.map((commit) => packed.get(commit)?.branch),
+        ...this.folderPins.filter(({ commit }) => this.refused.has(commit) || left.includes(commit)).map(({ branch }) => branch),
+      ]);
+      for (const [name, from] of refs) {
+        if (!copies.has(name) && !kept.has(name)) {
+          updates.push({ name, from });
+        }
+      }
+      if (updates.length > 0) {
+        this.check();
+        await forks.write(updates, [...moved.values()]);
+      }
+    } catch (err) {
+      fatal(err);
+      if (err instanceof RpcError && err.code === Code.ABORTED) {
+        throw err;
+      }
+      return local.map(({ commit }) => commit);
+    }
+    return left;
   }
 
   // Removes a pack from the folder, and the folder `.dagboard/git/` once it's empty, and forgets its state

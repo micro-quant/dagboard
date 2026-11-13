@@ -136,8 +136,9 @@ export abstract class SyncingDriver extends WorkingCopyDriver {
   }
 
   protected syncOptions(choice: FolderChoice, folder: FolderHandle, device: DeviceStore): SyncOptions {
+    const forks = folder instanceof RepoFolder ? folder.forks : undefined;
     return {
-      folder, drive: choice.drive, workingCopy: this.copy, device, registry: this.registry, author: this.author, now: this.now,
+      folder, ...(forks !== undefined && { forks }), drive: choice.drive, workingCopy: this.copy, device, registry: this.registry, author: this.author, now: this.now,
       repo: this.repo, upgrade: choice.upgrade === 'agreed', readOnly: this.readOnly, review: this.review && !this.readOnly, first: choice.lastSync === undefined,
       ...(choice.library !== undefined && { library: choice.library }),
       commit: (prepare) => this.serially(async () => {
