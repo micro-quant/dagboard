@@ -2,7 +2,8 @@
 // workspace, so a shared or exported workspace doesn't set its reader's. The page's `lang` and
 // `dir` follow the language. Reading a saved choice back loads with it, so a visitor who never
 // chose one loads nothing for it. Each language with a catalog in the model's catalogs/ is offered,
-// and its catalog loads, as a chunk of its own, only once it's chosen. Dev and test builds offer the pseudo-locale, en-XA, which shows
+// and its catalog loads, as a chunk of its own, only once it's chosen, with the paid side's catalog
+// of it, where `#paid` gives its screens. Dev and test builds offer the pseudo-locale, en-XA, which shows
 // the text that isn't translated yet, and log each message the chosen catalog lacks; a release has
 // neither. A tab follows the choice another tab saves, so its next change doesn't put back what
 // it had before.
@@ -16,6 +17,7 @@ import {
   subscribeLocale,
   textDirection,
 } from '@microquant/model/core/i18n/locale';
+import { PAID } from '#paid';
 import { LOCALE_KEY } from './locale-key.ts';
 
 export { LOCALE_KEY };
@@ -33,13 +35,22 @@ const DAYJS_LOCALES: Readonly<Record<string, () => Promise<unknown>>> = {
   pt: () => import('dayjs/locale/pt.js'),
 };
 
-/** Offers each language that has a catalog, by its file's name, such as `it` for it.json. */
+/** The paid side's catalog of `language`, where `#paid` gives its screens and has one. */
+function paidCatalog(language: string): (() => Promise<Catalog>) | undefined {
+  const catalogs = PAID.ui?.catalogs;
+  return catalogs !== undefined && Object.hasOwn(catalogs, language) ? catalogs[language] : undefined;
+}
+
+/**
+ * Offers each language that has a catalog, by its file's name, such as `it` for it.json. The paid
+ * side's catalog of the language loads with it, and adds its screens' messages.
+ */
 function addCatalogs(): void {
   for (const [path, load] of Object.entries(CATALOGS)) {
     const language = /([^/]+)\.json$/.exec(path)![1]!;
     addLanguage(language, async () => {
-      const [catalog] = await Promise.all([load(), DAYJS_LOCALES[language]?.()]);
-      return { catalog };
+      const [catalog, paid] = await Promise.all([load(), paidCatalog(language)?.(), DAYJS_LOCALES[language]?.()]);
+      return { catalog: paid === undefined ? catalog : { ...catalog, ...paid } };
     });
   }
 }

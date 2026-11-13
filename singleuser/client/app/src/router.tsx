@@ -21,6 +21,7 @@ import NotFoundPage from '@microquant/ui-core/core/utility-pages/NotFoundPage.ts
 import { removeSplash } from '@microquant/ui-kit/core/common/common-loaders/brand-loader.ts';
 import { modals } from '@microquant/ui-kit/core/common/modals/types/ContextModals.tsx';
 import { createRoute, createRouter, lazyRouteComponent, type RouterHistory } from '@tanstack/react-router';
+import { PAID } from '#paid';
 import { reportError } from './error-reports.ts';
 import { appQueryClient as queryClient } from './query-client.ts';
 import { mainLayout, rootRoute, withSidebar } from './router/layouts.tsx';
@@ -36,6 +37,14 @@ const pro = createRoute({
   component: lazyRouteComponent(leavable(() => import('./routes/ProRoute.tsx'))),
 });
 
+// The paid side's pages, which Learn more lists, where `#paid` gives its screens, or the app's own
+const paidPages =
+  PAID.ui === undefined
+    ? [pro]
+    : PAID.ui.pages.map((page) =>
+        createRoute({ path: page.path, getParentRoute: () => withSidebar, component: lazyRouteComponent(leavable(page.load)) }),
+      );
+
 // Learn more's pages, which the shell has: About, the keyboard shortcuts and the third-party
 // licences. The docs and microQuant's legal documents are the site's pages.
 const learnMore = shellRoutes({ docs: false });
@@ -44,7 +53,7 @@ const routeTree = rootRoute.addChildren([
   // The hand-off has no page: it redirects home
   mainLayout.addChildren([
     withSidebar.addChildren([
-      index, dagboards, dagboard, bucketDagboard, preview, open, brick, bucketBrick, libraryBrick, githubPage, gitlabPage, sample, pro,
+      index, dagboards, dagboard, bucketDagboard, preview, open, brick, bucketBrick, libraryBrick, githubPage, gitlabPage, sample, ...paidPages,
       earlierDagboards, earlierDagboard, earlierBrick, ...learnMore.map((route) => route(withSidebar)), unknownPage,
     ]),
     handOff,

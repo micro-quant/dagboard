@@ -7,7 +7,7 @@
 // Monaco and the icon picker's search from its own files, which edition the first-use
 // tips are for, the outside widgets' frame, the docs, with their results in Search,
 // the site's pages of the docs and the legal documents, and its part of Learn more, and what the assistant offers when a subscriber's AI
-// credits run out, with the credit packs, and the paid side's rate card and plans' titles. Settings has Widgets only where this browser's flag turns it on.
+// credits run out, with the credit packs, or the paid side's offers where `#paid` gives its screens, and the paid side's rate card and plans' titles. Settings has Widgets only where this browser's flag turns it on.
 // There's no account, no bucket or runtime to pick when saving, no origin beside a brick other than
 // ui-core's, and no devtools. In an AI client's frame, where the client is the assistant,
 // the app has no assistant of its own, and so no AI key.
@@ -216,15 +216,19 @@ const loadMonaco = () => import('./monaco.ts').then(({ monaco }) => monaco);
  * subscription is bought, once the build offers subscribing, and the user's own key,
  * which is never charged. Billing is prepaid, so there's no usage bill to offer.
  */
-const creditsOffers = (): AssistantCreditsOffer[] => [
-  ...(BILLING === null ? [] : [{ label: t('Get a bigger plan'), to: '/pro' }]),
-  { label: t('Use your own key'), onClick: openAiSettings },
-];
-function useCreditsOffers(): AssistantCreditsOffer[] {
+function useOwnPaidOffers(): AssistantCreditsOffer[] {
   const packs = usePackOffers();
+  return BILLING === null ? packs : [...packs, { label: t('Get a bigger plan'), to: '/pro' }];
+}
+
+/** The paid side's offers, where `#paid` gives its screens, or the app's own. */
+const usePaidOffers: () => AssistantCreditsOffer[] = PAID.ui === undefined ? useOwnPaidOffers : PAID.ui.useCreditsOffers;
+
+function useCreditsOffers(): AssistantCreditsOffer[] {
+  const paid = usePaidOffers();
   // Their labels follow the language
   useLocaleChoice();
-  return [...packs, ...creditsOffers()];
+  return [...paid, { label: t('Use your own key'), onClick: openAiSettings }];
 }
 
 /** The one user owns the workspace, so they can edit its appearance. */
@@ -246,7 +250,7 @@ export const APP_SHELL_SLOTS: ShellSlots = {
   rateCard: PAID.rateCard,
   planTitles: PAID.planTitles,
   useAssistantCreditsOffers: useCreditsOffers,
-  AssistantCreditsNote: PackTermsNote,
+  AssistantCreditsNote: PAID.ui === undefined ? PackTermsNote : PAID.ui.CreditsNote,
   // The shell's events, in the app's Plausible
   track: trackShellEvent,
   // Edit, Graph, Share (with PDF) and Full screen above each dagboard

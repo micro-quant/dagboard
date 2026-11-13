@@ -1,9 +1,16 @@
-// What the paid side gives the app, and how the pages and the shell read it. The paid tiers' tables are closed
-// source: `#paid` is the module that gives them, the free build's (paid.ts) or, in a build whose
-// tree has the paid side, its own (vite/paid.ts). The pages import `PAID` from `#paid`, and these
-// types and readers from here, so they show the same either way.
+// What the paid side gives the app, and how the pages and the shell read it. The paid tiers' tables
+// and screens are closed source: `#paid` is the module that gives them, the free build's (paid.ts)
+// or, in a build whose tree has the paid side, its own (vite/paid.ts). The pages import `PAID` from
+// `#paid`, and these types and readers from here, so they show the same either way. The paid
+// side's screens, `ui`, fill the app's slots for them: its pages, its part of Settings → Account,
+// what the assistant offers once the AI credits run out, and their translations.
 
 import type { CreditsCard } from '@microquant/contracts/credits';
+import type { Catalog } from '@microquant/model/core/i18n/locale';
+import type { AssistantCreditsOffer } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
+import type { ComponentType } from 'react';
+import type { AccountConfig } from './account/config.ts';
+import type { Session } from './account/types.ts';
 
 /** How a paid tier is offered: by invitation only, or open to anyone. */
 export type OfferKind = 'invite' | 'open';
@@ -162,6 +169,42 @@ export interface BillingContract {
   errorStatus(problem: unknown): number | undefined;
 }
 
+/** A page of the paid side's, under the sidebar's layout, which Learn more lists after Docs. */
+export interface PaidPage {
+  /** Its path from the app's root, with no slash, such as `pricing`. */
+  path: string;
+  /** Its name and icon in Learn more. */
+  title: string;
+  icon: string;
+  /** What the badge on its right in Learn more says, if anything. */
+  badge?: string;
+  /** The page, loaded when it first opens. */
+  load: () => Promise<{ default: ComponentType }>;
+}
+
+/** What the paid side's part of Settings → Account takes: the account service, and the signed-in subscriber it knows. */
+export interface AccountPanelProps {
+  config: AccountConfig;
+  session: Session;
+}
+
+/** The paid side's screens, which the app shows in its slots. */
+export interface PaidUi {
+  /** Its pages. */
+  pages: readonly PaidPage[];
+  /** Its part of Settings → Account, loaded once the section shows a subscriber, or null for none. */
+  accountPanel: (() => Promise<{ default: ComponentType<AccountPanelProps> }>) | null;
+  /** What the assistant's panel offers once a subscriber's AI credits run out, before Use your own key. */
+  useCreditsOffers: () => AssistantCreditsOffer[];
+  /** What the panel says under those offers. */
+  CreditsNote: ComponentType;
+  /**
+   * Its screens' translations, by language, each loaded with the app's catalog of that language,
+   * whose entries it adds to. A language the app has no catalog of isn't offered.
+   */
+  catalogs: Readonly<Record<string, () => Promise<Catalog>>>;
+}
+
 /** What the paid side gives the app. */
 export interface PaidSlots {
   /** Each paid tier's offer, by its plan id: a tier it doesn't name starts by invitation. */
@@ -176,6 +219,22 @@ export interface PaidSlots {
   interest: InterestContract | null;
   /** Billing's calls, for subscribing, the plan and the credit packs, or null where there are none: the pages then offer no subscribing. */
   billing: BillingContract | null;
+  /** The paid side's screens. Where they're absent, the app shows its own. */
+  ui?: PaidUi;
+}
+
+/** A paid page's item in Learn more, which follows the language as the page's own words do. */
+export function learnMorePage(page: PaidPage): { title: string; icon: string; to: string; badge?: string } {
+  return {
+    get title() {
+      return page.title;
+    },
+    icon: page.icon,
+    to: `/${page.path}`,
+    get badge() {
+      return page.badge;
+    },
+  };
 }
 
 /** How the tier of plan id `tier` is offered: `invite` for one `offers` doesn't name, so no tier opens by mistake. */
