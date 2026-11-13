@@ -6,7 +6,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { blobId, openRepo, type GitRepo } from '../../src/store/folder/git.ts';
+import { blobSha } from '../../src/bundles/git-push/blobs.ts';
+import { openRepo, type GitRepo } from '../../src/store/folder/git.ts';
 import { diskFolder } from '../sharing/disk-folder.ts';
 import { commitAll, git } from '../sharing/git.ts';
 
@@ -64,8 +65,8 @@ describe('the git reader', () => {
   it("names a blob as git does", async () => {
     write('a.txt', 'hello\n');
     const bytes = readFileSync(join(tree, 'a.txt'));
-    expect(await blobId(new Uint8Array(bytes))).toBe(git(tree, 'hash-object', 'a.txt').trim());
-    expect(await blobId(new Uint8Array())).toBe('e69de29bb2d1d6434b8b29ae775ad8c2e48c5391');
+    expect(await blobSha(new Uint8Array(bytes))).toBe(git(tree, 'hash-object', 'a.txt').trim());
+    expect(await blobSha(new Uint8Array())).toBe('e69de29bb2d1d6434b8b29ae775ad8c2e48c5391');
   });
 
   it('reads a repo before its first commit as its branch alone', async () => {

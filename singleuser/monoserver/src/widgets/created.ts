@@ -10,6 +10,7 @@
 import { formatProblems } from '@microquant/contracts/json-schema';
 import { MAX_SCRIPT_BYTES, type WidgetDraft } from '@microquant/contracts/widget-packages';
 import { MANIFEST_VERSION, manifestProblems, type ManifestSetting, type ManifestWidget, type WidgetManifest, type WidgetPackage } from '@microquant/contracts/widgets';
+import { messageOf } from '../errors.ts';
 
 /** The scope of an own widget's package name, such as `@workspace/candlestick-chart`. */
 const OWN_SCOPE = '@workspace';
@@ -151,7 +152,7 @@ export async function scriptProblems(script: string): Promise<string[]> {
       },
     });
   } catch (err) {
-    return [`script: it doesn't parse as one classic script: ${err instanceof Error ? err.message : String(err)}`];
+    return [`script: it doesn't parse as one classic script: ${messageOf(err)}`];
   }
   return imports.length === 0
     ? []

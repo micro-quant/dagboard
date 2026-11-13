@@ -4,6 +4,7 @@
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { BROWSER_STORAGE_ERROR_DOMAIN, isQuotaExceeded, STORAGE_FULL } from '@microquant/contracts/storage';
+import { messageOf } from '../errors.ts';
 
 /** The object store's records, keyed by [type, id]. */
 export const OBJECTS = 'objects';
@@ -81,5 +82,5 @@ export function storageFailure(err: unknown): RpcError {
       { '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: STORAGE_FULL, domain: BROWSER_STORAGE_ERROR_DOMAIN, metadata: {} },
     ]);
   }
-  return new RpcError(Code.INTERNAL, `IndexedDB: ${err instanceof Error ? err.message : String(err)}`);
+  return new RpcError(Code.INTERNAL, `IndexedDB: ${messageOf(err)}`);
 }

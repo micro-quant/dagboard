@@ -26,6 +26,7 @@ import { webLock } from './lock.ts';
 import { folderObserver, type ObserveFolder } from './observe.ts';
 import type { FolderDriverOptions } from './options.ts';
 import { TIMERS, type Timers } from './timers.ts';
+import { messageOf } from '../../../errors.ts';
 
 export abstract class FolderDriverState {
   protected readonly copy: StorageDriver;
@@ -73,7 +74,7 @@ export abstract class FolderDriverState {
     this.exclusive = options.exclusive ?? webLock();
     this.timers = options.timers ?? TIMERS;
     this.observe = options.observe === undefined ? folderObserver() : options.observe;
-    this.onError = options.onError ?? ((err) => console.error(`The folder didn't sync: ${err instanceof Error ? err.message : String(err)}`));
+    this.onError = options.onError ?? ((err) => console.error(`The folder didn't sync: ${messageOf(err)}`));
     this.drives = options.drives;
     this.repos = options.repos;
     const { readOnly = false, review = true } = options;

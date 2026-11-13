@@ -21,6 +21,7 @@ import { declaredRequirements, readDescription, type RRequirement } from '@micro
 import { descriptionDisagreements, type DescriptionDisagreement } from '@microquant/r-bridge/workspace';
 import { decode, isFormat4, layoutTexts, LOCK, lockText, MARKER_FILES, readLock, repoLayout, type RepoLayout } from '../bundles/repo.ts';
 import { bytesOf, findFile, ignored, listFiles, named, names, type FolderHandle } from '../store/folder/handles.ts';
+import { messageOf } from '../errors.ts';
 
 /** The environment a workspace's lock says it was made in. */
 export interface LockedEnvironment {
@@ -105,7 +106,7 @@ function rLibraryNeeds(path: string, bytes: Uint8Array, format4?: RLibraryDeclar
       ...(mismatches.length > 0 && { mismatches }),
     };
   } catch (err) {
-    throw new RpcError(Code.INVALID_ARGUMENT, `${path}'s Depends or Imports: ${err instanceof Error ? err.message : String(err)}`);
+    throw new RpcError(Code.INVALID_ARGUMENT, `${path}'s Depends or Imports: ${messageOf(err)}`);
   }
 }
 

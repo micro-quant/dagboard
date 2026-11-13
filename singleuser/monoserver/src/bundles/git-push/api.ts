@@ -7,6 +7,7 @@ import type { HostedRepo } from '@microquant/contracts/bundles';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { base64Encode } from '@bufbuild/protobuf/wire';
 import { githubCantWrite, githubRefusedRef, gitlabProtected, rateLimited, type Fetch } from '../git-hosts.ts';
+import { messageOf } from '../../errors.ts';
 
 export const base64 = (bytes: Uint8Array): string => base64Encode(bytes);
 
@@ -88,7 +89,7 @@ export class PushApi {
     try {
       return await this.fetch(url, { method, headers, ...(body !== undefined && { body: JSON.stringify(body) }) });
     } catch (err) {
-      throw new RpcError(Code.UNAVAILABLE, `The app couldn't reach ${this.repo.host}: ${err instanceof Error ? err.message : String(err)}`);
+      throw new RpcError(Code.UNAVAILABLE, `The app couldn't reach ${this.repo.host}: ${messageOf(err)}`);
     }
   }
 

@@ -19,6 +19,7 @@ import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { RepoHost, StorageRepo } from '@microquant/contracts/storage';
 import { DriveError } from '../drive/api.ts';
 import { githubCantWrite, githubRefusedRef, pathOf, rateLimited, type Fetch } from '../../bundles/git-hosts.ts';
+import { messageOf } from '../../errors.ts';
 
 /** A file of a branch's tree: its blob's SHA-1 and its size, where the host gives it. */
 export interface RepoFile {
@@ -242,7 +243,7 @@ export class HostCalls {
     try {
       return (await response.json()) as T;
     } catch (err) {
-      throw new DriveError(Code.UNAVAILABLE, `${this.host} answered what the app can't read for ${this.host}/${path}: ${err instanceof Error ? err.message : String(err)}`);
+      throw new DriveError(Code.UNAVAILABLE, `${this.host} answered what the app can't read for ${this.host}/${path}: ${messageOf(err)}`);
     }
   }
 
@@ -260,7 +261,7 @@ export class HostCalls {
     try {
       response = await this.fetch(url, { method, headers, ...(body !== undefined && { body: JSON.stringify(body) }) });
     } catch (err) {
-      throw new DriveError(Code.UNAVAILABLE, `The app couldn't reach ${this.host}: ${err instanceof Error ? err.message : String(err)}`);
+      throw new DriveError(Code.UNAVAILABLE, `The app couldn't reach ${this.host}: ${messageOf(err)}`);
     }
     if (!response.ok && !allowed.includes(response.status)) {
       throw await this.failed(method, response, token, path);

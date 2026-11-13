@@ -5,6 +5,7 @@
 // at a time as zlib's puff.c does, and checks the stream's Adler-32 and the size the pack gives.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
+import { adler32, readUint32 } from '../../bytes.ts';
 
 // The lengths' and distances' bases and extra bits, by code
 const LENGTH_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
@@ -235,14 +236,3 @@ function dynamicCodes(bits: Bits, fail: (why: string) => RpcError): { lengths: H
   }
   return { lengths: huffman(lengths.subarray(0, lengthCount)), distances: huffman(lengths.subarray(lengthCount)) };
 }
-
-function adler32(bytes: Uint8Array): number {
-  let [a, b] = [1, 0];
-  for (let i = 0; i < bytes.length; i++) {
-    a = (a + bytes[i]!) % 65521;
-    b = (b + a) % 65521;
-  }
-  return ((b << 16) | a) >>> 0;
-}
-
-const readUint32 = (bytes: Uint8Array, at: number): number => (((bytes[at]! << 24) | (bytes[at + 1]! << 16) | (bytes[at + 2]! << 8) | bytes[at + 3]!) >>> 0);

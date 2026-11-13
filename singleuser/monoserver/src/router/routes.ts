@@ -4,6 +4,7 @@
 import type { DescMessage, JsonValue, MessageShape } from '@bufbuild/protobuf';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import { fromGatewayJson, toGatewayJson } from '../protojson.ts';
+import { messageOf } from '../errors.ts';
 
 export type UnaryRoute = (body: JsonValue, context: CallContext) => Promise<JsonValue> | JsonValue;
 export type StreamRoute = (body: JsonValue, context: CallContext) => AsyncIterable<JsonValue>;
@@ -14,7 +15,7 @@ export function request<Desc extends DescMessage>(schema: Desc, body: JsonValue)
   try {
     return fromGatewayJson(schema, body);
   } catch (err) {
-    throw new RpcError(Code.INVALID_ARGUMENT, err instanceof Error ? err.message : String(err));
+    throw new RpcError(Code.INVALID_ARGUMENT, messageOf(err));
   }
 }
 

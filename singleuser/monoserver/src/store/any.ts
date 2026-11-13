@@ -14,6 +14,7 @@ import { file_wire_types } from '@microquant/contracts/shared/wire_types';
 import { isObject } from '../json.ts';
 import { fromGatewayJson, toGatewayJson } from '../protojson.ts';
 import { deterministicBinary } from './hash.ts';
+import { messageOf } from '../errors.ts';
 
 /**
  * The messages of the shared protos, which are the objects the single-user edition stores,
@@ -55,7 +56,7 @@ export function readAny(json: JsonValue | undefined, registry: Registry = SHARED
   try {
     message = fromGatewayJson(schema, wrapper ? (fields.value ?? null) : fields);
   } catch (err) {
-    throw new RpcError(Code.INVALID_ARGUMENT, err instanceof Error ? err.message : String(err));
+    throw new RpcError(Code.INVALID_ARGUMENT, messageOf(err));
   }
   const written = toGatewayJson(schema, message);
   return {

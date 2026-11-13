@@ -7,6 +7,7 @@ import { EMPTY_REPO, GIT_HOSTS_ERROR_DOMAIN, type HostedRepo } from '@microquant
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { rateLimited } from './limits.ts';
 import type { Fetch } from './roots.ts';
+import { messageOf } from '../../errors.ts';
 
 // Whether `error` refuses a repo as empty (Host.emptyRepo)
 const isEmptyRepo = (error: RpcError): boolean =>
@@ -107,7 +108,7 @@ export class Host {
   }
 
   private unreachable = (err: unknown): RpcError =>
-    new RpcError(Code.UNAVAILABLE, `The app couldn't reach ${this.repo.host}: ${err instanceof Error ? err.message : String(err)}`);
+    new RpcError(Code.UNAVAILABLE, `The app couldn't reach ${this.repo.host}: ${messageOf(err)}`);
 
   private async get(url: string, missing: () => RpcError, headers?: Record<string, string>): Promise<Response> {
     const fetch = this.fetch;

@@ -6,7 +6,7 @@
 // their index, deltas too. A `.git` that's a file, as a linked worktree's or a submodule's is,
 // points outside the folder, where the browser can't read, so it reads as no repo.
 //
-// Its parts are in git/: blobs.ts, the SHA-1 git names a file's bytes by; format.ts, an object's
+// Its parts are in git/: blobs.ts, whether a file is a committed blob; format.ts, an object's
 // type and bytes, and a commit's tree and parents; config.ts, the config's sections and keys;
 // delta.ts, a pack's deltas; pack.ts, a pack and its index; objects.ts, GitObjectReader, the
 // repo's objects, loose and packed, and a tree's entries; and refs.ts, GitRefReader, which builds
@@ -22,7 +22,7 @@ import { parentsOf, treeOf } from './git/format.ts';
 import { MissingObject } from './git/objects.ts';
 import { GitRefReader } from './git/refs.ts';
 
-export { blobId, isBlob } from './git/blobs.ts';
+export { isBlob } from './git/blobs.ts';
 
 /** The file in `.git` that says the app keeps the repo's history (history.ts). */
 export const HISTORY_MARKER = 'dagboard';

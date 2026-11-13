@@ -8,6 +8,7 @@ import type { DescMessage, JsonObject, JsonValue, MessageShape } from '@bufbuild
 import { base64Decode } from '@bufbuild/protobuf/wire';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { fromGatewayJson } from './protojson.ts';
+import { messageOf } from './errors.ts';
 
 /**
  * A service's gateway methods, `<pkg.Service>/<Method>` such as
@@ -79,7 +80,7 @@ export function readMessage<Desc extends DescMessage>(schema: Desc, json: unknow
   try {
     return fromGatewayJson(schema, (json ?? {}) as JsonValue);
   } catch (err) {
-    throw invalid(err instanceof Error ? err.message : String(err));
+    throw invalid(messageOf(err));
   }
 }
 

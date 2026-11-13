@@ -4,9 +4,12 @@
 // no deltas (git-pack.ts), but reads them here, and checks the pack's SHA-1 and each object's size.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
+import { concat, hex, readUint32, sha1 } from '../../bytes.ts';
 import { objectSha, type PackObject, type PackType } from '../../sources/git-pack.ts';
 import { DriveError } from '../drive/api.ts';
 import { inflate } from './inflate.ts';
+
+export { concat } from '../../bytes.ts';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -214,18 +217,5 @@ function applyDelta(base: Uint8Array, delta: Uint8Array, fail: (why: string) => 
   if (written !== out.length) {
     throw fail("a delta that doesn't make the size it says");
   }
-  return out;
-}
-
-const readUint32 = (bytes: Uint8Array, at: number): number => (((bytes[at]! << 24) | (bytes[at + 1]! << 16) | (bytes[at + 2]! << 8) | bytes[at + 3]!) >>> 0);
-
-const sha1 = async (bytes: Uint8Array): Promise<Uint8Array> => new Uint8Array(await crypto.subtle.digest('SHA-1', new Uint8Array(bytes)));
-
-const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-
-/** The parts, one after another. */
-export function concat(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  parts.reduce((at, part) => (out.set(part, at), at + part.length), 0);
   return out;
 }

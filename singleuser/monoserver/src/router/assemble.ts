@@ -29,6 +29,7 @@ import {
 import { InstalledWidgets, PackageSources, WidgetService } from '../widgets/index.ts';
 import type { RouterOptions } from './options.ts';
 import { Router } from './port-router.ts';
+import { messageOf } from '../errors.ts';
 
 /** A draft of the workspace, whose writes stay in the draft. */
 export interface Draft {
@@ -145,7 +146,7 @@ export function assemble(
   const defaults = defaultSources !== undefined && defaultSources.length > 0 && gitSources !== undefined
     ? new DefaultSources({
       pins: defaultSources, git: gitSources, store, library, ...(code !== undefined && { code }),
-      onError: (pin, err) => console.error(`The app has no Logic Bricks of ${pin.libraries.join(', ')}: ${err instanceof Error ? err.message : String(err)}`),
+      onError: (pin, err) => console.error(`The app has no Logic Bricks of ${pin.libraries.join(', ')}: ${messageOf(err)}`),
     })
     : undefined;
   const sources: Sources = new Sources({

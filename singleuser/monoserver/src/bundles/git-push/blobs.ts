@@ -1,5 +1,7 @@
 // The bytes of a file as git sees them: the SHA-1 it names a blob by, and whether it's text.
 
+import { hex } from '../../bytes.ts';
+
 /** The SHA-1 git names a blob of these bytes by. */
 export async function blobSha(bytes: Uint8Array): Promise<string> {
   const header = new TextEncoder().encode(`blob ${bytes.length}\0`);
@@ -7,7 +9,7 @@ export async function blobSha(bytes: Uint8Array): Promise<string> {
   object.set(header);
   object.set(bytes, header.length);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', object));
-  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return hex(digest);
 }
 
 // The bytes as text, when they're UTF-8 with no NUL, which git would call binary, else undefined

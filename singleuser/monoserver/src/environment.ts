@@ -7,6 +7,7 @@
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { NoEnvironment, type EnvironmentAssets, type PythonEnvironment } from '@microquant/pyodide-host/environment';
 import { ENVIRONMENT_FILE, isREnvironment, undeclarable, type REnvironment } from '@microquant/webr-host/environment';
+import { messageOf } from './errors.ts';
 
 /**
  * The managed Python environment of `assets` as adding a source checks a library against it: none
@@ -21,7 +22,7 @@ export const sourcesEnvironment = (assets: EnvironmentAssets) => (): Promise<Pyt
     }
     throw new RpcError(
       Code.UNAVAILABLE,
-      `The app couldn't read its Python environment to check the library against: ${err instanceof Error ? err.message : String(err)}. Try again`,
+      `The app couldn't read its Python environment to check the library against: ${messageOf(err)}. Try again`,
     );
   });
 

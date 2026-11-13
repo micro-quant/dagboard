@@ -16,6 +16,7 @@ import { syncFolder, undoSync, type SyncOptions, type SyncReport } from '../sync
 import { WorkingCopyDriver } from './copy.ts';
 import type { Agreed } from './request.ts';
 import { SYNC_AFTER_COMMIT } from './timers.ts';
+import { messageOf } from '../../../errors.ts';
 
 // For a repo's branch, the commit of the copies a sync or an undo keeps in conflicts/, before it
 // changes the working copy, so they're in the branch even when its last commit fails
@@ -124,7 +125,7 @@ export abstract class SyncingDriver extends WorkingCopyDriver {
       await commitHistory(folder, { message: commitMessage, now: this.now, known: this.blobs });
     } catch (err) {
       this.blobs.clear();
-      this.onError(new Error(`The folder's git history has no commit of this sync: ${err instanceof Error ? err.message : String(err)}`));
+      this.onError(new Error(`The folder's git history has no commit of this sync: ${messageOf(err)}`));
     }
   }
 

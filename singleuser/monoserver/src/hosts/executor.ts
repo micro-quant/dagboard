@@ -14,6 +14,7 @@ import {
 } from '@microquant/contracts/shared/faasd';
 import { RuntimeEnvironmentIdSchema, type EnvironmentVariable, type RuntimeEnvironmentId } from '@microquant/contracts/shared/runtime';
 import type { ValueMap } from '@microquant/contracts/shared/wire_types';
+import { hex } from '../bytes.ts';
 import { DEFAULT_TIMEOUT_MILLISECONDS, type FunctionExecutor } from '../engine/index.ts';
 import { messageOf } from '../errors.ts';
 import { dataPathOf, dataPathsIn, namedDataFiles } from '../registry/data-files.ts';
@@ -283,5 +284,5 @@ export class BrickExecutor implements FunctionExecutor, MetadataExtractor {
 // The bytes' SHA-256, in hex
 async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
-  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  return hex(digest);
 }

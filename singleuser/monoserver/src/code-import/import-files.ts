@@ -12,6 +12,7 @@ import { shownOutput, storedArgs } from '@microquant/contracts/ai-refs';
 import type { ConvertCodeCheck, ConvertCodeReport, ConvertCodeStep, ImportFile } from '@microquant/contracts/code-import';
 import type { CodeFile } from '@microquant/contracts/runtime-worker';
 import { resourceId, type Operations } from '../assistant/operations.ts';
+import { messageOf } from '../errors.ts';
 
 /** Reads code to import without running it, such as the pool of Pyodide hosts. */
 export interface CodeAnalyser {
@@ -119,7 +120,7 @@ export class ImportFiles {
         },
       });
     } catch (err) {
-      throw new Error(`the data files of ${name} can't be unpacked: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      throw new Error(`the data files of ${name} can't be unpacked: ${messageOf(err)}`, { cause: err });
     }
     return Object.entries(unpacked).map(([entry, bytes]) => ({ path: named.get(pathInProject(entry))!, bytes }));
   }

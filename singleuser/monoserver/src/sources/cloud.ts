@@ -28,6 +28,7 @@ import { DRIVE_NAMES, DRIVE_PROVIDERS, type DriveFolderRef } from '@microquant/c
 import { unzip } from '../bundles/files.ts';
 import { SourceReader } from '../bundles/read-source.ts';
 import { PYPROJECT, readPyproject } from '../bundles/repo.ts';
+import { hex } from '../bytes.ts';
 import type { Drives } from '../store/drive/drives.ts';
 import { checkFormat } from '../store/folder/sync.ts';
 import { IndexedDBDriver } from '../store/indexeddb.ts';
@@ -270,7 +271,7 @@ const key = ({ drive, id }: DriveFolderRef): string => `${drive}/${id}`;
 // A bundle's version: the SHA-256 of its bytes, which the same files always give (files.ts's zip)
 async function versionOf(bundle: Uint8Array): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bundle as Uint8Array<ArrayBuffer>));
-  return `sha256:${[...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+  return `sha256:${hex(digest)}`;
 }
 
 // The drive's folder a cloud source's record keeps

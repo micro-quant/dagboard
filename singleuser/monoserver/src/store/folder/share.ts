@@ -18,6 +18,7 @@ import { Code, RpcError } from '@microquant/contracts/rpc';
 import { decode, dgbPath, PYPROJECT, readPyproject, resultsPath } from '../../bundles/repo.ts';
 import { isBlob, openRepo } from './git.ts';
 import { bytesOf, findFile, ignored, listFiles, type FolderHandle } from './handles.ts';
+import { messageOf } from '../../errors.ts';
 
 /** Where the dagboard titled `dagboard` lives in `folder`, which the app may read. */
 export async function checkShare(folder: FolderHandle, dagboard: string): Promise<FolderShare | GitShare> {
@@ -75,7 +76,7 @@ export async function checkShare(folder: FolderHandle, dagboard: string): Promis
     if (err instanceof RpcError) {
       throw err;
     }
-    throw new RpcError(Code.FAILED_PRECONDITION, `The git repo in the folder ${folder.name} can't be read: ${err instanceof Error ? err.message : String(err)}`);
+    throw new RpcError(Code.FAILED_PRECONDITION, `The git repo in the folder ${folder.name} can't be read: ${messageOf(err)}`);
   }
 }
 

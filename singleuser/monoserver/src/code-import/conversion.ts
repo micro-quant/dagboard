@@ -34,6 +34,7 @@ import { runToolLoop, StopLoop, ToolsFailed, Turns, type ToolOutcome } from '../
 import { Operations, resourceId, UnknownOperation, type OperationGateway } from '../assistant/operations.ts';
 import { checkImport, ImportFiles, inReview, objectOf, sizeOf, stringOf, type Args, type CodeAnalyser } from './import-files.ts';
 import { withhold } from './withhold.ts';
+import { messageOf } from '../errors.ts';
 
 export type { CodeAnalyser } from './import-files.ts';
 
@@ -156,7 +157,7 @@ class Conversion {
       return outcome;
     } catch (err) {
       if (!this.options.signal.aborted && !(err instanceof UnknownOperation) && !(err instanceof StopLoop)) {
-        this.options.onOperation({ type: 'operation', agent, operation: name, target, error: err instanceof Error ? err.message : String(err) });
+        this.options.onOperation({ type: 'operation', agent, operation: name, target, error: messageOf(err) });
       }
       throw err;
     }

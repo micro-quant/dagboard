@@ -10,6 +10,7 @@ import { clone, fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { FunctionInfoSchema } from '@microquant/contracts/shared/faasd';
 import { RuntimeEnvironmentIdSchema, type RuntimeEnvironmentId } from '@microquant/contracts/shared/runtime';
 import type { LibraryBrick } from './registry.ts';
+import { messageOf } from '../errors.ts';
 
 /** The file bridge_core.library writes for a library, keys sorted. */
 export interface LibraryFile {
@@ -56,7 +57,7 @@ export function loadLibrary(file: unknown, runtime: RuntimeEnvironmentId): Libra
     try {
       parsed = fromJson(FunctionInfoSchema, info);
     } catch (err) {
-      throw new Error(`library ${name}: ${path} isn't a FunctionInfo: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      throw new Error(`library ${name}: ${path} isn't a FunctionInfo: ${messageOf(err)}`, { cause: err });
     }
     if (parsed.metadata === undefined) {
       throw new Error(`library ${name}: ${path} has no metadata`);

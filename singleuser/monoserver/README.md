@@ -73,7 +73,7 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
     - `handles.ts`: what it uses of the File System Access API;
     - `git.ts`: a reader of the folder's `.git`, for Share: the branch, its commit, its remote and the commit the remote had of it, from loose and packed refs and objects, deltas too, and a file's blob at a commit;
     - `git/`: its parts, which `git.ts`'s `GitRepo` builds on and re-exports where the rest of the app imports them:
-      `blobs.ts`, the SHA-1 git names a file's bytes by, and whether a file is a committed blob;
+      `blobs.ts`, whether a file is a committed blob, by the SHA-1 git names its bytes by (`bundles/git-push/blobs.ts`);
       `format.ts`, an object's type and bytes, and a commit's tree and parents;
       `config.ts`, the config's sections and keys;
       `delta.ts`, a pack's deltas;
@@ -245,7 +245,7 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
 - `src/code-review/` (`@microquant/monoserver/code-review`): the checks of code from outside the workspace before the user trusts it, [below](#code-review).
   - `review.ts`: `reviewFiles`, the `review_code` feature's AI review, and the one message the model gets.
   - `service.ts`: `CodeReviewService`, the `singleuser.CodeReview/` `Scan` and `Review` methods for the router, with a `CodeScanner`, which the pool is.
-- `src/json.ts`, `src/bytes.ts` and `src/errors.ts`: the small helpers the modules share: `isObject`, `sameBytes` and `hex`, and `messageOf`. A file handle's bytes, `bytesOf`, are in `store/folder/handles.ts`.
+- `src/json.ts`, `src/bytes.ts` and `src/errors.ts`: the small helpers the modules share: `isObject`; `sameBytes`, `hex` and `hexBytes`, `concat`, and the binary fields, checksum and SHA-1 of git's formats; and `messageOf`, what went wrong, from anything thrown. A file handle's bytes, `bytesOf`, are in `store/folder/handles.ts`.
 - `src/protojson.ts` (`@microquant/monoserver/protojson`): the API gateway's JSON, with unpopulated fields emitted and unset messages written as `null`, as grpc-gateway writes them.
 - `src/request.ts`: reading a request whose proto is enterprise, and `GatewayMethods`, the methods the store's and the registry's services give the router.
 - `src/router.ts` (`@microquant/monoserver/router`): the port router. It answers gateway methods, `<pkg.Service>/<Method>`, with the gateway's JSON in and out, and the single-user Bundles, Storage, CodeImport, CodeReview and Operations methods, whose bodies and answers hold bytes or aren't the gateway's. It's served over a MessagePort by `serve()` from `@microquant/contracts/rpc`, so streams go back as async iterators and a cancelled call aborts. `createRouter()` builds it over the monoserver's services, and `createDraft()` over a draft of the workspace. With the `folder` option, and no `store`, its store is on a `FolderDriver` with those options, whose lock and bricks' metadata are the bundles'.

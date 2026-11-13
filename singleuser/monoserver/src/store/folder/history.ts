@@ -16,7 +16,7 @@
 // browser can't tell an executable. A commit's author and committer are the app.
 
 import { zlibSync } from 'fflate';
-import { hex } from '../../bytes.ts';
+import { concat, hex, hexBytes, sha1, uint32 } from '../../bytes.ts';
 import { HISTORY_MARKER, openRepo } from './git.ts';
 import { bytesOf, findFile, named, writeFile, type FileHandle, type FolderHandle } from './handles.ts';
 
@@ -338,24 +338,6 @@ async function indexFile(entries: readonly IndexEntry[]): Promise<Uint8Array> {
 
 const encoder = new TextEncoder();
 const text = (value: string): Uint8Array => encoder.encode(value);
-
-function uint32(value: number): Uint8Array {
-  const bytes = new Uint8Array(4);
-  new DataView(bytes.buffer).setUint32(0, value);
-  return bytes;
-}
-
-const hexBytes = (sha: string): Uint8Array => Uint8Array.from(sha.match(/../g) ?? [], (pair) => parseInt(pair, 16));
-
-async function sha1(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array> {
-  return new Uint8Array(await crypto.subtle.digest('SHA-1', bytes));
-}
-
-function concat(parts: readonly Uint8Array[]): Uint8Array<ArrayBuffer> {
-  const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  parts.reduce((at, part) => (bytes.set(part, at), at + part.length), 0);
-  return bytes;
-}
 
 function compareBytes(a: Uint8Array, b: Uint8Array): number {
   for (let i = 0; i < Math.min(a.length, b.length); i++) {

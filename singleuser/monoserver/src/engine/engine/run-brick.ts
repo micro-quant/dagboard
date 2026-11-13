@@ -6,6 +6,7 @@ import type { ValueMap } from '@microquant/contracts/shared/wire_types';
 import { NodeErr } from '../errors.ts';
 import { functionResults, type FunctionResults } from '../functions.ts';
 import type { FunctionExecutor } from './executor.ts';
+import { messageOf } from '../../errors.ts';
 
 /**
  * How long a brick may run when its node sets no timeout: 150 s, multi-user's cap, which is the
@@ -62,7 +63,7 @@ async function runFunction(executor: FunctionExecutor, fn: FunctionNode, inputs:
   try {
     resp = await executor.compute(fn.functionId, inputs, signal, waiting);
   } catch (e) {
-    return { error: new NodeErr('COMPUTATION_ERROR', e instanceof Error ? e.message : String(e)).wire, logs: [] };
+    return { error: new NodeErr('COMPUTATION_ERROR', messageOf(e)).wire, logs: [] };
   }
   return functionResults(resp);
 }

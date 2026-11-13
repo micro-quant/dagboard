@@ -12,6 +12,7 @@ import {
 import type { ManifestSetting, ManifestSlot, WidgetPackage } from '@microquant/contracts/widgets';
 import { packageDraft } from '../widgets/created.ts';
 import type { OperationResult } from './operations.ts';
+import { messageOf } from '../errors.ts';
 
 type Args = Record<string, unknown>;
 /** Calls one of the router's Widgets methods. */
@@ -78,7 +79,7 @@ function draftOfArguments(args: Args): { draft: WidgetDraft; problems: string[] 
     try {
       return { value: JSON.parse(source) as unknown };
     } catch (err) {
-      problems.push(`${name} isn't JSON: ${err instanceof Error ? err.message : String(err)}`);
+      problems.push(`${name} isn't JSON: ${messageOf(err)}`);
       return {};
     }
   };

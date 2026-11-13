@@ -5,6 +5,7 @@
 // where each object ends without inflating it. It reads only such packs.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
+import { adler32, concat, hex, readUint32, sha1, uint32 } from '../bytes.ts';
 
 /** The objects a pack holds, by git's type. */
 export type PackType = 'commit' | 'tree' | 'blob';
@@ -119,26 +120,3 @@ function readStoredZlib(pack: Uint8Array, start: number, end: number): { bytes: 
   const bytes = concat(parts);
   return at + 4 <= end && readUint32(pack, at) === adler32(bytes) ? { bytes, end: at + 4 } : undefined;
 }
-
-function adler32(bytes: Uint8Array): number {
-  let [a, b] = [1, 0];
-  for (const byte of bytes) {
-    a = (a + byte) % 65521;
-    b = (b + a) % 65521;
-  }
-  return ((b << 16) | a) >>> 0;
-}
-
-const uint32 = (n: number): Uint8Array => Uint8Array.of(n >>> 24, (n >>> 16) & 0xff, (n >>> 8) & 0xff, n & 0xff);
-
-const readUint32 = (bytes: Uint8Array, at: number): number => (((bytes[at]! << 24) | (bytes[at + 1]! << 16) | (bytes[at + 2]! << 8) | bytes[at + 3]!) >>> 0);
-
-function concat(parts: readonly Uint8Array[]): Uint8Array {
-  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
-  parts.reduce((at, part) => (out.set(part, at), at + part.length), 0);
-  return out;
-}
-
-const sha1 = async (bytes: Uint8Array): Promise<Uint8Array> => new Uint8Array(await crypto.subtle.digest('SHA-1', new Uint8Array(bytes)));
-
-const hex = (bytes: Uint8Array): string => [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
