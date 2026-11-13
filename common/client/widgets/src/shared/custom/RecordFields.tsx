@@ -233,6 +233,7 @@ function FieldControl({
           onChange={(e) => onChange(e.currentTarget.value)}
         />
       );
+    // A string: a line of text
     default:
       return (
         <CustomTextInput

@@ -49,6 +49,7 @@ export function columnFieldType(column: AnyColumnType): FieldType {
       return wholeDays(column.values) ? 'date' : 'datetime';
     case 'bytes':
       return 'file';
+    // A string column, and any other type, gives text
     default:
       return 'string';
   }

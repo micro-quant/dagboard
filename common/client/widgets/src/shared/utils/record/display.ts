@@ -42,6 +42,7 @@ export function formatFieldValue(field: Field, value: FieldValue): string {
       return isFile(value)
         ? `${getHumanReadableMimeType(fileMimeType(value))}, ${formatBytes(fileSize(value))}`
         : '—';
+    // Text and a choice show as they are
     default:
       return String(value);
   }

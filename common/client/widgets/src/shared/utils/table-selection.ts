@@ -118,6 +118,7 @@ export function selectedValuesOf(
     case 'single-row':
     case 'multiple-rows':
       return rowSet.size === 0 ? [] : table.map(atRows);
+    // No Selection Mode, or one that selects no values
     default:
       return [];
   }

@@ -70,6 +70,7 @@ export function headerHovered(
     case 'column':
       // Any cell of its column, unless it's an index column
       return hover.colIdx === colIdx && !col.isIndex;
+    // In the cell, range and row modes, a header doesn't light up
     default:
       return false;
   }

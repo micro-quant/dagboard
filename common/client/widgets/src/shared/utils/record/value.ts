@@ -38,6 +38,7 @@ export function fieldValue(field: Field, value: unknown): FieldValue {
     }
     case 'file':
       return isFile(value) ? value : null;
+    // Text and a choice hold a string: a date as ISO 8601, anything else as its text
     default:
       return value instanceof Date ? value.toISOString() : String(value);
   }

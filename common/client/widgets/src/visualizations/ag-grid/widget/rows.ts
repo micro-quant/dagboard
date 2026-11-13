@@ -31,6 +31,7 @@ export function rowSelectionOptions(
     case 'multiple-rows':
       mode = 'multiRow';
       break;
+    // The modes that select cells or columns, and none, still let the grid select one row
     default:
       mode = 'singleRow';
   }

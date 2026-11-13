@@ -144,6 +144,7 @@ export function formatColumnValue(
     case 'float':
     case 'int':
       return formatNumber(value, format);
+    // A format applies to numbers only: the other types show their value as it is
     default:
       return value;
   }

@@ -15,6 +15,7 @@ export function tableSelectionModeToSelectionType(
       return 'cell';
     case 'range':
       return 'range';
+    // No Selection Mode, or one this version doesn't know
     default:
       return 'default';
   }

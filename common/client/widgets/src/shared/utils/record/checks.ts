@@ -73,6 +73,7 @@ export function fieldError(
       }
       return undefined;
     }
+    // A date, a datetime or a file has no bounds or pattern to check
     default:
       return undefined;
   }
