@@ -2,8 +2,8 @@
 
 import { toJson, type JsonObject } from '@bufbuild/protobuf';
 import {
-  originName, type BundleConflicts, type BundleIds, type BundleImport, type BundleOrigin, type BundlePreview, type UntrustedBundle,
-  type UntrustedFile,
+  originName, type BundleConflicts, type BundleIds, type BundleImport, type BundleOrigin, type BundlePreview, type BundleWidget,
+  type UntrustedBundle, type UntrustedFile,
 } from '@microquant/contracts/bundles';
 import type { PinnedCommit } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
@@ -28,9 +28,78 @@ import {
 import { libraryVersion } from '../library-note.ts';
 import { readOrigin, readStoredSources, sourcesWrite, type Sources } from '../sources.ts';
 import {
-  any, BundlesContext, carried, dagboardWrite, dgbText, ids, type ImportOptions, libraryStyle, pick, pinOf, type ReadBundle, settingKey, sourceHashes, widgetsOf,
-  widgetTexts, withBrowserStyles, withLibrary, withRuntime, workspaceBricks,
+  any, BundlesContext, carried, dagboardWrite, dgbText, type Existing, ids, type ImportOptions, libraryStyle, pick, pinOf, type ReadBundle, settingKey,
+  sourceHashes, widgetsOf, widgetTexts, withBrowserStyles, withLibrary, withRuntime, workspaceBricks,
 } from './context.ts';
+
+// An import as its steps share it: the bundle read, what the workspace has before the import, how
+// it meets what exists, and what the import chooses to write, step by step, for its one write: the
+// ids it imports and skips, and the objects it saves and deletes, and the data files it writes
+interface ImportRun {
+  bundle: ReadBundle;
+  existing: Existing;
+  conflicts: BundleConflicts;
+  imported: BundleIds;
+  skipped: BundleIds;
+  save: SaveRequest[];
+  deletes: ObjectKey[];
+  data: DataFile[];
+  /**
+   * Whether the import writes an id: a new one always, and one that exists unless skipping, with
+   * how it's saved, or undefined when it's skipped. Lists it as imported or skipped.
+   */
+  write: (id: string, kind: keyof BundleIds, key?: string) => { disallowOverwrite: boolean } | undefined;
+}
+
+// Rejects an import's arguments that name no way to meet what exists, or no source
+function checkImport(conflicts: BundleConflicts, source: ImportOptions['source']): void {
+  if (conflicts !== 'replace' && conflicts !== 'skip') {
+    throw new RpcError(Code.INVALID_ARGUMENT, 'conflicts must be "replace" or "skip"');
+  }
+  if (source !== undefined && (typeof source === 'string' ? source === '' : !readOrigin(source))) {
+    throw new RpcError(Code.INVALID_ARGUMENT, 'source must be the name of the file the bundle came from, or the origin of a source');
+  }
+}
+
+// An import of `bundle` that writes nothing yet
+function importRun(bundle: ReadBundle, existing: Existing, conflicts: BundleConflicts): ImportRun {
+  const imported = ids();
+  const skipped = ids();
+  // When skipping, a new id must still be new as the import writes it: if another tab has saved
+  // it meanwhile, nothing is written. A setting is found in `existing` by its key, and listed in
+  // the answer by its type.
+  const write = (id: string, kind: keyof BundleIds, key = id): { disallowOverwrite: boolean } | undefined => {
+    if (existing[kind].has(key) && conflicts === 'skip') {
+      (skipped[kind] ??= []).push(id);
+      return undefined;
+    }
+    (imported[kind] ??= []).push(id);
+    return { disallowOverwrite: conflicts === 'skip' };
+  };
+  return { bundle, existing, conflicts, imported, skipped, save: [], deletes: [], data: [], write };
+}
+
+// The bundle's dagboards the import writes, each with its snapshot and the library it was built with
+function writeDagboards({ bundle, write, save, deletes }: ImportRun): void {
+  const library = libraryVersion(bundle.runtimes);
+  for (const dagboard of bundle.dagboards) {
+    const how = write(dagboard.id, 'dagboards');
+    if (how !== undefined) {
+      const written = dagboardWrite(dagboard, library, how);
+      save.push(...written.save);
+      deletes.push(...written.delete);
+    }
+  }
+}
+
+// The bundle's data files the import writes
+function writeData({ bundle, write, data }: ImportRun): void {
+  for (const file of bundle.data) {
+    if (write(file.path, 'data') !== undefined) {
+      data.push(file);
+    }
+  }
+}
 
 /** Preview and import, for WorkspaceBundles. */
 export class WorkspaceImport {
@@ -79,64 +148,48 @@ export class WorkspaceImport {
   }
 
   async import(bytes: Uint8Array, conflicts: BundleConflicts, { untrusted = false, source }: ImportOptions = {}): Promise<BundleImport> {
-    if (conflicts !== 'replace' && conflicts !== 'skip') {
-      throw new RpcError(Code.INVALID_ARGUMENT, 'conflicts must be "replace" or "skip"');
-    }
-    if (source !== undefined && (typeof source === 'string' ? source === '' : !readOrigin(source))) {
-      throw new RpcError(Code.INVALID_ARGUMENT, 'source must be the name of the file the bundle came from, or the origin of a source');
-    }
+    checkImport(conflicts, source);
     const bundle = await this.ctx.read(fromTopFolder(unzip(bytes)));
     // The git libraries' commits it carries, checked again against their objects, and kept once
     // the user trusts them, which runs their code
     const pins = carried(bundle);
     const objects = new GitObjects(this.ctx.store, { now: this.ctx.now });
     const pinned = pins.length === 0 ? new Map() : await objects.unpack(bundle.pack!, pins, PINNED_PACK, { keep: !untrusted });
-    const existing = await this.ctx.existing();
-    const imported = ids();
-    const skipped = ids();
-    const save: SaveRequest[] = [];
-    const deletes: ObjectKey[] = [];
-    const data: DataFile[] = [];
-    const library = libraryVersion(bundle.runtimes);
-    // Whether the import writes an id: a new one always, and one that exists unless skipping.
-    // When skipping, a new id must still be new as the import writes it: if another tab has
-    // saved it meanwhile, nothing is written. A setting is found in `existing` by its key, and
-    // listed in the answer by its type.
-    const write = (id: string, kind: keyof BundleIds, key = id): { disallowOverwrite: boolean } | undefined => {
-      if (existing[kind].has(key) && conflicts === 'skip') {
-        (skipped[kind] ??= []).push(id);
-        return undefined;
-      }
-      (imported[kind] ??= []).push(id);
-      return { disallowOverwrite: conflicts === 'skip' };
-    };
-    for (const dagboard of bundle.dagboards) {
-      const how = write(dagboard.id, 'dagboards');
-      if (how !== undefined) {
-        const written = dagboardWrite(dagboard, library, how);
-        save.push(...written.save);
-        deletes.push(...written.delete);
-      }
-    }
-    for (const { id, info } of bundle.functions) {
-      const how = write(id, 'functions');
-      if (how !== undefined) {
-        // Untrusted, the brick is checked as a save would check it, with the runtime its metadata will have
-        const read = untrusted ? withRuntime(info, this.ctx.pythonRuntime()) : info.metadata === undefined ? await this.ctx.withMetadata(id, info, bundle.library) : info;
-        save.push(this.ctx.registry.temporarySave(id, read, how.disallowOverwrite));
-      }
-    }
-    for (const file of bundle.data) {
-      if (write(file.path, 'data') !== undefined) {
-        data.push(file);
-      }
-    }
+    const run = importRun(bundle, await this.ctx.existing(), conflicts);
+    writeDagboards(run);
+    await this.writeBricks(run, untrusted);
+    writeData(run);
     // A bundle from outside brings what its trust dialog lists, and never the user settings and
     // appearance of whoever exported it: their language, their stars, the repo they push to, the
     // dagboards whose results they commit, and the app's look, its custom CSS included. The user's
     // own stay, or the app's defaults in a new workspace. A backup restores them.
-    const settings: typeof bundle.settings = untrusted || source !== undefined ? {} : bundle.settings;
-    const { user, appearance } = settings;
+    await this.writeSettings(run, untrusted || source !== undefined ? {} : bundle.settings);
+    const widgets = await this.writeWidgets(run, source);
+    const { imported, skipped } = run;
+    const missing = await this.ctx.missing(bundle, run.existing);
+    if (untrusted) {
+      return { imported, skipped, ...missing, untrusted: { ...this.untrustedBundle(bundle, pinned), ...(widgets.length > 0 && { widgets }) } };
+    }
+    await this.trustPins(run, pins);
+    await this.writeImport(run, source);
+    return { imported, skipped, ...missing };
+  }
+
+  // The bundle's bricks the import writes: untrusted, each is checked as a save would check it,
+  // with the runtime its metadata will have, and otherwise one without metadata has it read
+  private async writeBricks({ bundle, write, save }: ImportRun, untrusted: boolean): Promise<void> {
+    for (const { id, info } of bundle.functions) {
+      const how = write(id, 'functions');
+      if (how !== undefined) {
+        const read = untrusted ? withRuntime(info, this.ctx.pythonRuntime()) : info.metadata === undefined ? await this.ctx.withMetadata(id, info, bundle.library) : info;
+        save.push(this.ctx.registry.temporarySave(id, read, how.disallowOverwrite));
+      }
+    }
+  }
+
+  // The appearance and the user settings of `settings` the import writes. The user settings keep
+  // the browser's own styles and the workspace's library where the workspace has them already
+  private async writeSettings({ bundle, existing, write, save }: ImportRun, { user, appearance }: ReadBundle['settings']): Promise<void> {
     if (appearance !== undefined) {
       const how = write(APPEARANCE, 'settings', settingKey(APPEARANCE, appearance.id));
       if (how !== undefined) {
@@ -152,6 +205,12 @@ export class WorkspaceImport {
         save.push({ type: USER_SETTINGS, id: user.id, object: any(UserSettingsSchema, USER_SETTINGS, userSettings), ...how });
       }
     }
+  }
+
+  // The bundle's widgets the import writes, and skips where their type is another widget's.
+  // Answers each widget as the bundle's preview lists it
+  private async writeWidgets(run: ImportRun, source: ImportOptions['source']): Promise<BundleWidget[]> {
+    const { bundle, existing, conflicts, imported, skipped, write, save } = run;
     const widgets = bundle.widgets.length > 0 ? await this.ctx.bundleWidgets(bundle, existing, conflicts) : [];
     if (widgets.length > 0) {
       imported.widgets = [];
@@ -177,11 +236,12 @@ export class WorkspaceImport {
         save.push({ ...widgetKey(name), object: widgetObject({ record, file }), ...how });
       }
     }
-    const missing = await this.ctx.missing(bundle, existing);
-    if (untrusted) {
-      return { imported, skipped, ...missing, untrusted: { ...this.untrustedBundle(bundle, pinned), ...(widgets.length > 0 && { widgets }) } };
-    }
-    // The user trusted the commits it carries with it, as a review showed them, or it's the workspace's own
+    return widgets;
+  }
+
+  // The user trusted the commits it carries with it, as a review showed them, or it's the
+  // workspace's own: each commit's pin is written trusted now, unless the workspace trusts it already
+  private async trustPins({ save }: ImportRun, pins: ReturnType<typeof carried>): Promise<void> {
     const now = this.ctx.now().toISOString();
     for (const { repo, commit, tag, local } of pins) {
       const kept = await readPinOf(this.ctx.store, repo, commit);
@@ -190,6 +250,11 @@ export class WorkspaceImport {
         save.push({ ...pinnedKey(repo, commit), object: pinObject({ ...pin, trusted: now }) });
       }
     }
+  }
+
+  // Writes what the import chose, with the dagboards' sources, in one write, and moves the
+  // workspace's environment release where the bundle's lock pins a newer one
+  private async writeImport({ bundle, imported, save, deletes, data }: ImportRun, source: ImportOptions['source']): Promise<void> {
     const sources = await this.importedSources(bundle, imported, source);
     const written = sources === undefined ? { save: [], delete: [] } : sourcesWrite(sources);
     // The release its lock pins: the workspace's own backup's moves the workspace there, before
@@ -201,7 +266,6 @@ export class WorkspaceImport {
     if (!bundle.backup) {
       await this.ctx.environment?.brought(bundle.environment, imported.dagboards ?? []);
     }
-    return { imported, skipped, ...missing };
   }
 
   /**

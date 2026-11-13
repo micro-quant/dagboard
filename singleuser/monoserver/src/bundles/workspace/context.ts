@@ -35,7 +35,7 @@ import { PRIVATE } from './context/hashes.ts';
 import { settingKey } from './context/settings.ts';
 import { stored } from './context/stored.ts';
 
-export { carried, ids, type ReadBundle } from './context/bundle.ts';
+export { carried, type Existing, ids, type ReadBundle } from './context/bundle.ts';
 export { type Change, widgetChanges, widgetTexts } from './context/changes.ts';
 export { dagboardWrite, dgbText, topModules, withRuntime } from './context/files.ts';
 export { type BundleHashes, dagboardHash, pick, pinOf, sourceHashes, sourceOf, widgetsOf, workspaceBricks } from './context/hashes.ts';
