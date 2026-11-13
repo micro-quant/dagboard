@@ -2,8 +2,16 @@
 // dagboard's ref and without the workspace's library, which pyproject.toml names; and what else the
 // user's settings say about the repo: the dagboards whose results are kept with them, and the repo
 // the workspace is pushed to.
+//
+// The user's settings hold two kinds of setting. The workspace's are what every reader of it
+// shares: its favourite dagboards, the dagboards whose results are kept with them, the repo it's
+// pushed to and its library's name, which format 4's settings.json keeps as favourites,
+// keepResults, remote and library. The rest are this device's, such as the theme, the language,
+// the starred bricks and the tips: they stay in the browser's own copy of the settings, and the
+// workspace's files don't hold them, so two devices that keep the same workspace don't overwrite
+// each other's.
 
-import { clone, create, toJson, type JsonObject, type JsonValue } from '@bufbuild/protobuf';
+import { clone, create, fromJson, toJson, type JsonObject, type JsonValue } from '@bufbuild/protobuf';
 import { hostedRepo, type HostedRepo } from '@microquant/contracts/bundles';
 import { refOfText, refText } from '@microquant/contracts/names';
 import { SETTINGS_FILE, type WorkspaceSettings } from '@microquant/contracts/repo-layout';
@@ -15,11 +23,14 @@ import { checkId, readMessage } from './encoding.ts';
 import { LIBRARY_STYLE } from './library.ts';
 import { REPO_APPEARANCE, REPO_USER_SETTINGS } from './paths.ts';
 
-/** A setting's file, as format 1 has it, in `.dagboard/settings/`. The user's settings leave out the workspace's library, which pyproject.toml names. */
+/**
+ * A setting's file, as format 1 has it, in `.dagboard/settings/`. The user's settings keep only the
+ * workspace's (sharedSettings), and leave out its library, which pyproject.toml names.
+ */
 export function settingFile(part: { kind: 'user'; id: string; userSettings: UserSettings } | { kind: 'appearance'; id: string; appearance: Appearance }): { path: string; bytes: Uint8Array } {
   checkId(part.id, 'the repo');
   return part.kind === 'user'
-    ? { path: REPO_USER_SETTINGS, bytes: canonicalJson({ id: part.id, userSettings: toJson(UserSettingsSchema, withFavouriteRefs(withoutLibrary(part.userSettings))) }) }
+    ? { path: REPO_USER_SETTINGS, bytes: canonicalJson({ id: part.id, userSettings: toJson(UserSettingsSchema, withFavouriteRefs(sharedSettings(withoutLibrary(part.userSettings)))) }) }
     : { path: REPO_APPEARANCE, bytes: canonicalJson({ id: part.id, appearance: toJson(AppearanceSchema, part.appearance) }) };
 }
 
@@ -62,14 +73,65 @@ export function settingsOfFormat4({ favourites, keepResults, remote, appearance 
 /** The settings' style that keeps the dagboards whose results are kept with them, by id. */
 const COMMITTED_STYLE = 'committedResults';
 
+/** The settings' style that keeps the URL of the repo the user pushes the workspace to. */
+const REMOTE_STYLE = 'gitRemote';
+
+// The styles that are the workspace's, which its files keep: the rest are the device's
+const SHARED_STYLES: readonly string[] = [COMMITTED_STYLE, REMOTE_STYLE, LIBRARY_STYLE];
+
+// The device's styles that are about this browser's copies of the work, the export reminder's
+// dates, so no file's ever stands for them, even as a starting value
+const BROWSER_ONLY_STYLES: readonly string[] = ['exportReminder'];
+
+/**
+ * The workspace's part of the user's settings, which its files keep and every reader of it shares:
+ * the favourite dagboards, and the styles that keep the dagboards whose results are kept with
+ * them, the repo it's pushed to and its library's name. The rest are the device's.
+ */
+export function sharedSettings(userSettings: UserSettings): UserSettings {
+  const styles = userSettings.siteAppearance?.styles ?? {};
+  const shared: JsonObject = Object.fromEntries(SHARED_STYLES.filter((name) => Object.hasOwn(styles, name)).map((name) => [name, styles[name]!]));
+  return create(UserSettingsSchema, {
+    favourites: [...userSettings.favourites],
+    ...(Object.keys(shared).length > 0 && { siteAppearance: create(AppearanceSchema, { styles: shared }) }),
+  });
+}
+
+/**
+ * The user's settings that `settings`, from the workspace's files or a bundle, bring to a browser
+ * whose own are `own`: the workspace's part from `settings`, and the device's from `own`. Where
+ * `own` has none of one of the device's settings, as in a browser that hasn't kept the workspace
+ * before, the one `settings` has is its starting value, as a file written before the device's
+ * settings stayed out of it has them; the export reminder's state never comes from `settings`.
+ */
+export function withDeviceSettings(settings: UserSettings, own?: UserSettings): UserSettings {
+  const { siteAppearance: theirLook = {}, ...theirs } = deviceJson(settings);
+  const { siteAppearance: myLook = {}, ...mine } = own === undefined ? {} : deviceJson(own);
+  const { styles: theirStyles = {}, ...theirAppearance } = theirLook as JsonObject;
+  const { styles: myStyles = {}, ...myAppearance } = myLook as JsonObject;
+  const starting = Object.fromEntries(Object.entries(theirStyles as JsonObject).filter(([name]) => !BROWSER_ONLY_STYLES.includes(name)));
+  const styles: JsonObject = { ...starting, ...(myStyles as JsonObject), ...sharedSettings(settings).siteAppearance?.styles };
+  const look: JsonObject = { ...theirAppearance, ...myAppearance, ...(Object.keys(styles).length > 0 && { styles }) };
+  return fromJson(UserSettingsSchema, {
+    ...theirs, ...mine, favourites: [...settings.favourites], ...(Object.keys(look).length > 0 && { siteAppearance: look }),
+  });
+}
+
+// The device's part of the user's settings, in protobuf's JSON form, which leaves out what isn't
+// set: all but the favourites and the workspace's styles
+function deviceJson(userSettings: UserSettings): JsonObject {
+  const json = toJson(UserSettingsSchema, userSettings) as JsonObject;
+  delete json.favourites;
+  const styles = (json.siteAppearance as JsonObject | undefined)?.styles as JsonObject | undefined;
+  SHARED_STYLES.forEach((name) => styles !== undefined && delete styles[name]);
+  return json;
+}
+
 /** The dagboards whose results the user's settings keep with them, by id. */
 export function committedResults(userSettings: UserSettings | undefined): Set<string> {
   const ids = userSettings?.siteAppearance?.styles?.[COMMITTED_STYLE];
   return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : []);
 }
-
-/** The settings' style that keeps the URL of the repo the user pushes the workspace to. */
-const REMOTE_STYLE = 'gitRemote';
 
 /** The repo on GitHub or GitLab that the user's settings name for the workspace, or undefined when they name none. */
 export function remoteOf(userSettings: UserSettings | undefined): HostedRepo | undefined {

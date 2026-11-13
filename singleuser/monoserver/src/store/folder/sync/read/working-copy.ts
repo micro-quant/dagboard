@@ -12,7 +12,7 @@ import { invalid, sha256 } from '../../../../bundles/files.ts';
 import { APPEARANCE, USER_SETTINGS } from '../../../../bundles/format.ts';
 import { brickPath, dgbPath, refOf, REPO_APPEARANCE, REPO_USER_SETTINGS, repoSnapshotPath } from '../../../../bundles/repo.ts';
 import { REPO_SOURCES, SOURCES, storedSources } from '../../../../bundles/sources.ts';
-import { DAGBOARD, SETTINGS_ID, SNAPSHOT, stored, withBrowserStyles } from '../../../../bundles/workspace.ts';
+import { DAGBOARD, SETTINGS_ID, sharedSettings, SNAPSHOT, stored } from '../../../../bundles/workspace.ts';
 import { FUNCTION_INFO } from '../../../../registry/registry.ts';
 import { storedWidget, WIDGET_TYPE, widgetKey } from '../../../../widgets/installed.ts';
 import type { ObjectRecord } from '../../../driver.ts';
@@ -61,7 +61,7 @@ export abstract class SyncCopyReader extends SyncFolderReader {
     if (user !== undefined) {
       await this.addRecord(REPO_USER_SETTINGS, user, false, () => {
         const userSettings = stored(UserSettingsSchema, USER_SETTINGS, user.object);
-        return userSettings && { kind: 'user', id: SETTINGS_ID, userSettings: withBrowserStyles(userSettings) };
+        return userSettings && { kind: 'user', id: SETTINGS_ID, userSettings: sharedSettings(userSettings) };
       });
     }
     if (appearance !== undefined) {

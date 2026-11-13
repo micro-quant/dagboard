@@ -1,37 +1,17 @@
-// The user's settings as the workspace's bundles carry them: the styles that stay with the browser,
-// and the workspace's library the settings name.
+// The user's settings as the workspace's bundles carry them: the workspace's part of them, with the
+// device's kept by each browser, and the workspace's library the settings name.
 
 import { clone, create } from '@bufbuild/protobuf';
 import { AppearanceSchema, UserSettingsSchema, type UserSettings } from '@microquant/contracts/shared/settings';
-import { LIBRARY_STYLE, SETTINGS_ID, WORKSPACE_LIBRARY } from '../../repo.ts';
+import { LIBRARY_STYLE, SETTINGS_ID, sharedSettings, WORKSPACE_LIBRARY, withDeviceSettings } from '../../repo.ts';
 
 /** The id the user's settings and the appearance are kept under, as ui-core saves them through backend-worker. */
 export { SETTINGS_ID };
 
-// The user settings' styles that are about this browser's copies of the work rather than the
-// user's choices: the export reminder's state. They stay with the browser, so export
-// leaves them out, and import keeps the workspace's own.
-const BROWSER_STYLES = ['exportReminder'];
-
 export const settingKey = (type: string, id: string) => `${type}\0${id}`;
 
-/** The user's settings with the browser's styles taken from `own`, the workspace's, or left out. */
-export function withBrowserStyles(settings: UserSettings, own?: UserSettings): UserSettings {
-  const result = clone(UserSettingsSchema, settings);
-  const styles = { ...result.siteAppearance?.styles };
-  const ownStyles = own?.siteAppearance?.styles ?? {};
-  for (const name of BROWSER_STYLES) {
-    delete styles[name];
-    if (Object.hasOwn(ownStyles, name)) {
-      styles[name] = ownStyles[name];
-    }
-  }
-  if (result.siteAppearance?.styles !== undefined || Object.keys(styles).length > 0) {
-    result.siteAppearance ??= create(AppearanceSchema);
-    result.siteAppearance.styles = styles;
-  }
-  return result;
-}
+/** The workspace's part of the user's settings, and the device's that a browser keeps (repo/settings.ts). */
+export { sharedSettings, withDeviceSettings };
 
 /** The workspace's library the user's settings name, when they name one. */
 export const libraryStyle = (settings: UserSettings | undefined): string | undefined => {

@@ -39,7 +39,7 @@ import { SourceUpdates } from './workspace/updates.ts';
 
 export { DAGBOARD, SNAPSHOT };
 export type { LockOptions } from './workspace/export.ts';
-export { any, packAny, PUSHES, SETTINGS_ID, stored, withBrowserStyles, withLibrary, type WorkspaceBundlesOptions } from './workspace/context.ts';
+export { any, packAny, PUSHES, SETTINGS_ID, sharedSettings, stored, withDeviceSettings, withLibrary, type WorkspaceBundlesOptions } from './workspace/context.ts';
 
 export class WorkspaceBundles {
   private readonly ctx: BundlesContext;
@@ -56,9 +56,10 @@ export class WorkspaceBundles {
 
   /**
    * The whole workspace as a bundle, in the repo layout, format 3: every dagboard, temporary brick
-   * and data file, each dagboard's snapshot, the user's settings and the appearance, without the
-   * export reminder's state, the dagboards' sources, in a backup, as its lock says, and the widget
-   * packages installed that pass their check. With `dagboardIds`, only those dagboards, with the
+   * and data file, each dagboard's snapshot, the workspace's part of the user's settings, without
+   * the device's, such as the theme and the export reminder's state, the appearance, the
+   * dagboards' sources, in a backup, as its lock says, and the widget packages installed that pass
+   * their check. With `dagboardIds`, only those dagboards, with the
    * temporary bricks they use, their snapshots, the data files their bricks name and the packages
    * of the widgets they use. A dagboard that isn't there is NOT_FOUND.
    */
@@ -163,9 +164,10 @@ export class WorkspaceBundles {
   /**
    * Imports the bundle in one write: what already exists is replaced or skipped, as `conflicts`
    * says, and a dagboard written gets the bundle's snapshot, or none. The user's settings written
-   * keep the workspace's export reminder, or have none, and take a repo's library, or keep the
-   * workspace's. A repo's bricks whose metadata `.dagboard/bricks/` doesn't have for their code are
-   * read by their runtime first. Refuses a newer format version with FAILED_PRECONDITION, and a
+   * take the bundle's part of them and keep this browser's own device settings, with the bundle's as
+   * starting values for those it has none of but the export reminder's state, and take a repo's
+   * library, or keep the workspace's. A repo's bricks whose metadata `.dagboard/bricks/` doesn't
+   * have for their code are read by their runtime first. Refuses a newer format version with FAILED_PRECONDITION, and a
    * malformed bundle, or a brick its runtime can't read, with INVALID_ARGUMENT, writing nothing. A
    * runtime or brick the app doesn't have stops nothing: it's in the answer.
    *

@@ -4,7 +4,7 @@
 // writing and reading a repo, and its README, with its link to open the repo in the app once the
 // repo the user pushes it to is known, and no dagboard in it.
 
-import { create, fromJson } from '@bufbuild/protobuf';
+import { create, fromJson, toJson, type JsonObject } from '@bufbuild/protobuf';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { DagResultsSchema } from '@microquant/contracts/shared/dag';
 import { DagboardSchema } from '@microquant/contracts/shared/dagboard';
@@ -15,7 +15,7 @@ import { describe, expect, it } from 'vitest';
 import {
   brickOfPath, dgbFile, dgbPath, fromTopFolder, gitignoreText, initPaths, isBrickFile, isLibraryName, isRepo, lockFile, metadataFile, modulePath,
   peekRepo, pyprojectText, readDgbFile, readmeText, readLock, readMetadataFile, readPyproject, readRepo, readSettingFile, readSnapshotFile, repoBrickIds, REPO_FORMAT,
-  settingFile, snapshotFile, titleFileName, titleOf, withLibraryName, writeRepo, type RepoContents,
+  settingFile, sharedSettings, snapshotFile, titleFileName, titleOf, withDeviceSettings, withLibraryName, writeRepo, type RepoContents,
 } from '../../src/bundles/repo.ts';
 import { format4Of } from '../format4.ts';
 import { PYODIDE, PYODIDE_ID, R_ID } from './fixtures.ts';
@@ -310,14 +310,25 @@ describe('the other files', () => {
     }
   });
 
-  it("keep the user's settings without the workspace's library, which pyproject.toml names", () => {
-    const userSettings = fromJson(UserSettingsSchema, { favourites: ['a'], siteAppearance: { styles: { workspaceLibrary: 'mine', radius: 'md' } } });
+  it("keep the workspace's part of the user's settings, without the device's or the workspace's library, which pyproject.toml names", () => {
+    const shared = { committedResults: ['D1'], gitRemote: 'https://github.com/ada/dagboards' };
+    const userSettings = fromJson(UserSettingsSchema, {
+      favourites: ['a'], theme: 'dark', language: 'fr',
+      siteAppearance: { colorScheme: 'dark', displayKeyboardShortcuts: true, styles: { workspaceLibrary: 'mine', radius: 'md', tipsOff: true, ...shared } },
+    });
     const { path, bytes } = settingFile({ kind: 'user', id: 'studio.settings', userSettings });
     expect(path).toBe('.dagboard/settings/user.json');
-    expect(JSON.parse(decode(bytes))).toEqual({ id: 'studio.settings', userSettings: { favourites: ['a'], siteAppearance: { styles: { radius: 'md' } } } });
-    expect(readSettingFile(path, settingFile({ kind: 'user', id: 'studio.settings', userSettings }).bytes)).toMatchObject({
-      kind: 'user', userSettings: { siteAppearance: { styles: { radius: 'md' } } },
-    });
+    expect(JSON.parse(decode(bytes))).toEqual({ id: 'studio.settings', userSettings: { favourites: ['a'], siteAppearance: { styles: shared } } });
+    expect(readSettingFile(path, bytes)).toMatchObject({ kind: 'user', userSettings: { siteAppearance: { styles: shared } } });
+    // Settings with none of the workspace's but the library write the favourites alone
+    const device = fromJson(UserSettingsSchema, { siteAppearance: { colorScheme: 'light', styles: { workspaceLibrary: 'mine', seenTips: ['home'] } } });
+    expect(JSON.parse(decode(settingFile({ kind: 'user', id: 'studio.settings', userSettings: device }).bytes))).toEqual({ id: 'studio.settings', userSettings: {} });
+  });
+
+  it("read a file's device settings back, as starting values for a browser without its own", () => {
+    const userSettings = fromJson(UserSettingsSchema, { favourites: ['a'], siteAppearance: { colorScheme: 'dark', styles: { tipsOff: true, exportReminder: { off: true } } } });
+    const bytes = new TextEncoder().encode(JSON.stringify({ id: 'studio.settings', userSettings: toJson(UserSettingsSchema, userSettings) }));
+    expect(readSettingFile('.dagboard/settings/user.json', bytes)).toMatchObject({ userSettings: { siteAppearance: { colorScheme: 'dark', styles: { tipsOff: true } } } });
   });
 
   it("name the user's favourite dagboards by their refs, the user's own by title, and read either form back", () => {
@@ -636,5 +647,46 @@ describe('the README', () => {
     for (const remote of ['https://bitbucket.org/ada/dagboards', 'https://github.com/ada/dagboards/tree/main']) {
       expect(decode((await writeRepo(contents(remote))).get('README.md'))).not.toContain('](https://dagboard.ai/open');
     }
+  });
+});
+
+describe("the user's settings, the workspace's part and the device's", () => {
+  const settings = (json: JsonObject) => fromJson(UserSettingsSchema, json);
+  const json = (userSettings: ReturnType<typeof settings>) => toJson(UserSettingsSchema, userSettings);
+  const SHARED = { committedResults: ['D1'], gitRemote: 'https://github.com/ada/dagboards', workspaceLibrary: 'mine' };
+  // Settings as a file an earlier release wrote holds them, the device's with the workspace's
+  const FILE = {
+    favourites: ['dashboard:_root._private.D1'], theme: 'dark', language: 'fr',
+    siteAppearance: { colorScheme: 'dark', displayKeyboardShortcuts: true, styles: { tipsOff: true, spotlightResults: 'contextual', exportReminder: { lastExport: 'then' }, ...SHARED } },
+  };
+
+  it("are the favourites and the styles that keep the results kept, the remote and the library, for the workspace", () => {
+    expect(json(sharedSettings(settings(FILE)))).toEqual({ favourites: FILE.favourites, siteAppearance: { styles: SHARED } });
+    expect(json(sharedSettings(settings({ siteAppearance: { colorScheme: 'dark', styles: { tipsOff: true } } })))).toEqual({});
+  });
+
+  it("brought to a browser, take the workspace's part from the file and keep the browser's own device settings", () => {
+    const own = settings({
+      favourites: ['dashboard:_root._private.D9'], language: 'de',
+      siteAppearance: { colorScheme: 'light', styles: { tipsOff: false, seenTips: ['home'], exportReminder: { lastExport: 'now' }, committedResults: ['D9'] } },
+    });
+    expect(json(withDeviceSettings(settings(FILE), own))).toEqual({
+      favourites: FILE.favourites, theme: 'dark', language: 'de',
+      siteAppearance: {
+        colorScheme: 'light', displayKeyboardShortcuts: true,
+        styles: { tipsOff: false, seenTips: ['home'], spotlightResults: 'contextual', exportReminder: { lastExport: 'now' }, ...SHARED },
+      },
+    });
+  });
+
+  it("brought to a browser without its own, take the file's device settings as starting values, but never its export reminder", () => {
+    const styles: JsonObject = { ...FILE.siteAppearance.styles };
+    delete styles.exportReminder;
+    expect(json(withDeviceSettings(settings(FILE)))).toEqual({ ...FILE, siteAppearance: { ...FILE.siteAppearance, styles } });
+  });
+
+  it("brought to a browser, drop the workspace's part the file doesn't have, and keep the device's", () => {
+    const own = settings({ favourites: ['a'], siteAppearance: { colorScheme: 'light', styles: { ...SHARED, tipsOff: true } } });
+    expect(json(withDeviceSettings(settings({}), own))).toEqual({ siteAppearance: { colorScheme: 'light', styles: { tipsOff: true } } });
   });
 });

@@ -106,7 +106,7 @@ export {
   REPO_APPEARANCE, REPO_USER_SETTINGS, repoSnapshotPath, resultsPath, titleFileName, titleOf,
 } from './repo/paths.ts';
 export { gitignoreText, IGNORED, readmeText, type ReadmeContents } from './repo/readme.ts';
-export { committedResults, readSettingFile, remoteOf, SETTINGS_ID, settingFile, settingsOfFormat4 } from './repo/settings.ts';
+export { committedResults, readSettingFile, remoteOf, SETTINGS_ID, settingFile, settingsOfFormat4, sharedSettings, withDeviceSettings } from './repo/settings.ts';
 export { ownWidgetFiles, ownWidgetFolder, readOwnWidget, repoWidgetName, type RepoWidget } from './repo/widgets.ts';
 
 /** A dagboard, with whether its last results are kept with it, in `dagboards/<title>.results.json`. */

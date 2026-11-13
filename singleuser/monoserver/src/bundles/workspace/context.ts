@@ -4,7 +4,7 @@
 //   bundle.ts, the bundle as read and what the workspace has before an import;
 //   hashes.ts, the hashes and pins of a source's dagboards, bricks and widgets;
 //   changes.ts, the files an update changes, and a widget's changed files;
-//   settings.ts, the user settings' browser styles and the workspace's library they name;
+//   settings.ts, the user settings' workspace and device parts, and the workspace's library they name;
 //   stored.ts, the store's objects as their messages;
 //   files.ts, the dagboard and brick files an import or update writes, and a dagboard's write.
 
@@ -39,7 +39,7 @@ export { carried, type Existing, ids, type ReadBundle } from './context/bundle.t
 export { type Change, widgetChanges, widgetTexts } from './context/changes.ts';
 export { dagboardWrite, dgbText, topModules, withRuntime } from './context/files.ts';
 export { type BundleHashes, dagboardHash, pick, pinOf, sourceHashes, sourceOf, widgetsOf, workspaceBricks } from './context/hashes.ts';
-export { libraryStyle, SETTINGS_ID, settingKey, withBrowserStyles, withLibrary } from './context/settings.ts';
+export { libraryStyle, SETTINGS_ID, settingKey, sharedSettings, withDeviceSettings, withLibrary } from './context/settings.ts';
 export { any, packAny, PUSHES, stored } from './context/stored.ts';
 
 export interface WorkspaceBundlesOptions {

@@ -9,7 +9,7 @@ import {
   brickOfPath, decode, readDgbFile, readOwnWidget, readSettingFile, readSnapshotFile, REPO_APPEARANCE, REPO_USER_SETTINGS, repoSnapshotPath, titleOf,
 } from '../../../../bundles/repo.ts';
 import { readSourcesFile, REPO_SOURCES } from '../../../../bundles/sources.ts';
-import { SETTINGS_ID, withBrowserStyles } from '../../../../bundles/workspace.ts';
+import { SETTINGS_ID } from '../../../../bundles/workspace.ts';
 import { sameBytes } from '../../../../bytes.ts';
 import { bytesOf } from '../../handles.ts';
 import { DAGBOARDS, DATA, fatal, type Part, type Remote, SNAPSHOTS } from '../state.ts';
@@ -84,8 +84,9 @@ export abstract class SyncFileReader extends SyncLibrary {
       if (setting.id !== SETTINGS_ID) {
         throw invalid(`${path} holds the settings kept under ${JSON.stringify(setting.id)}, and the app keeps its own under ${SETTINGS_ID}`);
       }
-      // Whatever the file says of this browser's export reminder, the browser's stays
-      return setting.kind === 'user' ? { ...setting, userSettings: withBrowserStyles(setting.userSettings) } : setting;
+      // The device's settings a file written before they stayed out of it has are kept here, as
+      // starting values for a browser without its own, and its hash, settingFile's, leaves them out
+      return setting;
     }
     return { kind: 'brick', name: brickOfPath(path.slice(this.library.length + 1))!, code: decode(path, bytes) };
   }

@@ -12,7 +12,7 @@ import { widgetFolder } from '@microquant/contracts/widget-packages';
 import { invalid } from '../../../../bundles/files.ts';
 import { APPEARANCE, USER_SETTINGS } from '../../../../bundles/format.ts';
 import { SOURCES, sourcesObject } from '../../../../bundles/sources.ts';
-import { DAGBOARD, packAny, SNAPSHOT, stored, withBrowserStyles, withLibrary } from '../../../../bundles/workspace.ts';
+import { DAGBOARD, packAny, SNAPSHOT, stored, withDeviceSettings, withLibrary } from '../../../../bundles/workspace.ts';
 import { FUNCTION_INFO } from '../../../../registry/registry.ts';
 import { widgetKey, widgetObject } from '../../../../widgets/installed.ts';
 import type { DataFile, ObjectKey, Put } from '../../../driver.ts';
@@ -93,8 +93,8 @@ export const importedPath = (path: string, remote: Remote): string => (remote.fi
 
 /**
  * The save, or the data file, that brings a folder's file into the working copy, but a brick's,
- * which takes the metadata it reads first (brickSave). The user's settings keep the working copy's
- * export reminder, and the library's name is `library`, the one the sync keeps. A widget is
+ * which takes the metadata it reads first (brickSave). The user's settings take the file's part of
+ * them and keep the working copy's device settings (withDeviceSettings), and the library's name is `library`, the one the sync keeps. A widget is
  * installed from the folder's files, as the user installs one, with the reference the lock gives
  * them, or as the workspace's own widget when it's one.
  */
@@ -108,7 +108,7 @@ export function saveOf(
       return { type: SNAPSHOT, id: part.id, object: packAny(DagResultsSchema, SNAPSHOT, part.snapshot) };
     case 'user': {
       const own = local?.record && stored(UserSettingsSchema, USER_SETTINGS, local.record.object);
-      return { type: USER_SETTINGS, id: part.id, object: packAny(UserSettingsSchema, USER_SETTINGS, withLibrary(withBrowserStyles(part.userSettings, own), library)) };
+      return { type: USER_SETTINGS, id: part.id, object: packAny(UserSettingsSchema, USER_SETTINGS, withLibrary(withDeviceSettings(part.userSettings, own), library)) };
     }
     case 'appearance':
       return { type: APPEARANCE, id: part.id, object: packAny(AppearanceSchema, APPEARANCE, part.appearance) };

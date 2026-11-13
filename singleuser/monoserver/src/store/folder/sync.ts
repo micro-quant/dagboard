@@ -96,7 +96,7 @@ import { AppearanceSchema, UserSettingsSchema } from '@microquant/contracts/shar
 import { sha256 } from '../../bundles/files.ts';
 import { APPEARANCE, MANIFEST, manifestSearchMetadata, partFile, readPart, USER_SETTINGS, type BundlePart } from '../../bundles/format.ts';
 import { decode, libraryOf, LOCK, PYPROJECT, readLock, readPyproject } from '../../bundles/repo.ts';
-import { DAGBOARD, packAny, SETTINGS_ID, SNAPSHOT, stored, withBrowserStyles, withLibrary } from '../../bundles/workspace.ts';
+import { DAGBOARD, packAny, SETTINGS_ID, SNAPSHOT, stored, withDeviceSettings, withLibrary } from '../../bundles/workspace.ts';
 import { FUNCTION_INFO } from '../../registry/registry.ts';
 import type { ObjectKey, ObjectRecord, Put } from '../driver.ts';
 import { prepareRecord, type SaveRequest } from '../object-store.ts';
@@ -393,7 +393,7 @@ class Sync extends SyncWriter {
 
   // The save that brings a part of format 1 into the working copy at `key`, over `local`, the working
   // copy's object there, if any. A dagboard takes the search metadata the manifest gives it, or else
-  // keeps the working copy's, and the user's settings keep the working copy's browser styles and
+  // keeps the working copy's, and the user's settings keep the working copy's device settings and
   // the library they name.
   private format1Save(part: Exclude<BundlePart, { kind: 'data' }>, key: ObjectKey, local: ObjectRecord | undefined, metadata: Map<string, BundleSearchMetadata | null>): SaveRequest {
     switch (part.kind) {
@@ -408,7 +408,7 @@ class Sync extends SyncWriter {
         return { type: FUNCTION_INFO, id: key.id, object: packAny(FunctionInfoSchema, FUNCTION_INFO, part.info) };
       case 'user': {
         const own = local === undefined ? undefined : stored(UserSettingsSchema, USER_SETTINGS, local.object);
-        return { type: USER_SETTINGS, id: part.id, object: packAny(UserSettingsSchema, USER_SETTINGS, withLibrary(withBrowserStyles(part.userSettings, own), libraryOf(own, this.appLibraries))) };
+        return { type: USER_SETTINGS, id: part.id, object: packAny(UserSettingsSchema, USER_SETTINGS, withLibrary(withDeviceSettings(part.userSettings, own), libraryOf(own, this.appLibraries))) };
       }
       case 'appearance':
         return { type: APPEARANCE, id: SETTINGS_ID, object: packAny(AppearanceSchema, APPEARANCE, part.appearance) };

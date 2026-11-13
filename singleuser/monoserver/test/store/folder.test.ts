@@ -29,7 +29,7 @@ import { CASELESS } from '../../src/store/drive/index.ts';
 import { IndexedDBDriver, StorageService, type FolderHandle, type FolderStatus, type ObjectChange, type StorageDriver, type SyncReport } from '../../src/store/index.ts';
 import { InstalledWidgets, PackageSources } from '../../src/widgets/index.ts';
 import {
-  APPEARANCE, DAGBOARD, dagboardUsing, FUNCTION_INFO, PYODIDE_ID, R_ID, saveBrick, saveOldBrick, saveSettings, searchMetadata, SETTINGS_ID,
+  DAGBOARD, dagboardUsing, FUNCTION_INFO, PYODIDE_ID, R_ID, saveBrick, saveOldBrick, saveSettings, searchMetadata, SETTINGS_ID,
   SNAPSHOT, snapshot, USER_SETTINGS, workspace, type Workspace,
 } from '../bundles/fixtures.ts';
 import { Clock } from './folder-fakes.ts';
@@ -385,10 +385,11 @@ describe.each(KINDS)('a folder %s', (kind: 'device' | DriveProvider) => {
       ]);
       expect(report.written).toEqual(['dagboards/D2.dgb', 'dagboards/D3.dgb']);
       expect(await tabsOf(b, 'D2')).toEqual(['Theirs']);
-      // B takes A's bricks with the metadata the folder keeps for them, and A's settings, without A's export reminder
+      // B takes A's bricks with the metadata the folder keeps for them, and the workspace's part of
+      // A's settings, A's favourites, without A's theme, search or export reminder, which are A's device's
       expect(await b.registry.temporaryBricks()).toEqual(await a.registry.temporaryBricks());
-      const theirs = (await a.store.get(USER_SETTINGS, SETTINGS_ID)).object as { siteAppearance: JsonObject };
-      expect((await b.store.get(USER_SETTINGS, SETTINGS_ID)).object).toEqual({ ...theirs, siteAppearance: { ...theirs.siteAppearance, styles: { spotlightResults: 'contextual' } } });
+      const theirs = (await a.store.get(USER_SETTINGS, SETTINGS_ID)).object as JsonObject;
+      expect((await b.store.get(USER_SETTINGS, SETTINGS_ID)).object).toEqual({ ...theirs, siteAppearance: null });
 
       clock.tick();
       const back = await a.driver.sync();
@@ -746,22 +747,79 @@ describe.each(KINDS)('a folder %s', (kind: 'device' | DriveProvider) => {
       await expect(a.driver.status()).resolves.toMatchObject({ skipped: 3 });
     });
 
-    it("keep the browser's export reminder, both ways", async () => {
+    it("keep the browser's own device settings, both ways, and take only the workspace's from the folder", async () => {
       const { a, folder } = await synced();
+      // A file as an earlier release wrote it, with another device's theme, search and reminder,
+      // and another favourite
       folder.edit('.dagboard/settings/user.json', (file) => {
-        (file.userSettings as JsonObject).siteAppearance = { colorScheme: 'light', styles: { spotlightResults: 'contextual', exportReminder: { off: true } } };
+        (file.userSettings as JsonObject).favourites = ['dagboard:D1', 'dagboard:D2'];
+        (file.userSettings as JsonObject).siteAppearance = { colorScheme: 'light', styles: { spotlightResults: 'global', exportReminder: { off: true } } };
       });
       clock.tick();
       expect(await a.driver.sync()).toMatchObject({ imported: ['.dagboard/settings/user.json'] });
       expect((await a.store.get(USER_SETTINGS, SETTINGS_ID)).object).toMatchObject({
-        siteAppearance: { colorScheme: 'light', styles: { spotlightResults: 'contextual', exportReminder: REMINDER } },
+        favourites: ['dashboard:_root._private.D1', 'dashboard:_root._private.D2'],
+        siteAppearance: { colorScheme: 'dark', styles: { spotlightResults: 'contextual', exportReminder: REMINDER } },
       });
-      // The file's reminder isn't this browser's, and it stays out of what the browser writes
-      await a.store.save({ type: APPEARANCE, id: SETTINGS_ID, object: { '@type': APPEARANCE, primaryColor: 'red' } });
+      // A change to the device's settings alone writes nothing
+      await saveSettings(a, { userSettings: { ...USER, favourites: ['dashboard:_root._private.D1', 'dashboard:_root._private.D2'], siteAppearance: { colorScheme: 'light', styles: { tipsOff: true } } } });
+      clock.tick();
+      expect(await a.driver.sync()).toEqual(NOTHING);
+      // and what the browser writes holds none of them
       await saveSettings(a, { userSettings: { ...USER, siteAppearance: { colorScheme: 'light', styles: { exportReminder: { off: false, lastExport: 'now' } } } } });
       clock.tick();
-      await a.driver.sync();
-      expect(folder.text('.dagboard/settings/user.json')).not.toContain('exportReminder');
+      expect(await a.driver.sync()).toMatchObject({ written: ['.dagboard/settings/user.json'] });
+      expect(folder.json('.dagboard/settings/user.json')).toEqual({ id: SETTINGS_ID, userSettings: { favourites: ['dagboard:D1'] } });
+    });
+
+    it("keep each device's own settings, such as its theme and tips, when two devices keep the same folder, and share the workspace's", async () => {
+      const { a, folder } = await synced();
+      const b = tab(device(), clock);
+      await use(b, folder);
+      const own = async (t: Tab) => (await t.store.get(USER_SETTINGS, SETTINGS_ID)).object as JsonObject;
+      // B takes the workspace's favourite, and none of A's theme or search
+      expect(await own(b)).toMatchObject({ favourites: ['dashboard:_root._private.D1'], siteAppearance: null });
+
+      await saveSettings(b, { userSettings: { favourites: ['dashboard:_root._private.D1'], siteAppearance: { colorScheme: 'light', styles: { tipsOff: true, seenTips: ['home'] } } } });
+      clock.tick();
+      expect(await b.driver.sync()).toEqual(NOTHING);
+      // A stars D2 and keeps D2's results with it, B names the repo the workspace is pushed to
+      await saveSettings(a, { userSettings: { ...withStyles({ exportReminder: REMINDER, committedResults: ['D2'] }), favourites: ['dashboard:_root._private.D1', 'dashboard:_root._private.D2'] } });
+      clock.tick();
+      expect(await a.driver.sync()).toMatchObject({ written: ['.dagboard/settings/user.json'] });
+      clock.tick();
+      expect(await b.driver.sync()).toMatchObject({ imported: ['.dagboard/settings/user.json'] });
+      await saveSettings(b, { userSettings: {
+        favourites: ['dashboard:_root._private.D1', 'dashboard:_root._private.D2'],
+        siteAppearance: { colorScheme: 'light', styles: { tipsOff: true, seenTips: ['home'], committedResults: ['D2'], gitRemote: 'https://github.com/ada/dagboards' } },
+      } });
+      clock.tick();
+      expect((await b.driver.sync())?.written).toEqual(['.dagboard/settings/user.json', 'README.md']);
+      clock.tick();
+      expect(await a.driver.sync()).toMatchObject({ imported: ['.dagboard/settings/user.json'] });
+
+      // Each has the workspace's settings, and its own theme, search, tips and reminder
+      const shared = { favourites: ['dashboard:_root._private.D1', 'dashboard:_root._private.D2'] };
+      const sharedStyles = { committedResults: ['D2'], gitRemote: 'https://github.com/ada/dagboards' };
+      expect(await own(a)).toMatchObject({ ...shared, siteAppearance: { colorScheme: 'dark', styles: { spotlightResults: 'contextual', exportReminder: REMINDER, ...sharedStyles } } });
+      expect(await own(b)).toMatchObject({ ...shared, siteAppearance: { colorScheme: 'light', styles: { tipsOff: true, seenTips: ['home'], ...sharedStyles } } });
+      expect((await own(b)).siteAppearance as JsonObject).not.toHaveProperty('styles.spotlightResults');
+      expect(folder.json('.dagboard/settings/user.json')).toEqual({ id: SETTINGS_ID, userSettings: { favourites: ['dagboard:D1', 'dagboard:D2'], siteAppearance: { styles: sharedStyles } } });
+    });
+
+    it("give a browser new to the folder the device settings an earlier release wrote there as its starting values, but its export reminder, and leave the file as it is", async () => {
+      const { folder } = await synced();
+      folder.edit('.dagboard/settings/user.json', (file) => {
+        (file.userSettings as JsonObject).siteAppearance = { colorScheme: 'light', styles: { tipsOff: true, exportReminder: { off: true } } };
+      });
+      const written = folder.text('.dagboard/settings/user.json');
+      clock.tick();
+      const b = tab(device(), clock);
+      await use(b, folder);
+      const { object } = await b.store.get(USER_SETTINGS, SETTINGS_ID);
+      expect(object).toMatchObject({ favourites: ['dashboard:_root._private.D1'], siteAppearance: { colorScheme: 'light', styles: { tipsOff: true } } });
+      expect((object as { siteAppearance: JsonObject }).siteAppearance).not.toHaveProperty('styles.exportReminder');
+      expect(folder.text('.dagboard/settings/user.json')).toBe(written);
     });
 
     it("sync nothing without access, say so, and catch up once it's back", async () => {

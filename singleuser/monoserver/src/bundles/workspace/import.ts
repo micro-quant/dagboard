@@ -29,7 +29,7 @@ import { libraryVersion } from '../library-note.ts';
 import { readOrigin, readStoredSources, sourcesWrite, type Sources } from '../sources.ts';
 import {
   BundlesContext, carried, dagboardWrite, dgbText, type Existing, ids, type ImportOptions, libraryStyle, packAny, pick, pinOf, type ReadBundle, settingKey,
-  sourceHashes, widgetsOf, widgetTexts, withBrowserStyles, withLibrary, withRuntime, workspaceBricks,
+  sourceHashes, widgetsOf, widgetTexts, withDeviceSettings, withLibrary, withRuntime, workspaceBricks,
 } from './context.ts';
 
 // An import as its steps share it: the bundle read, what the workspace has before the import, how
@@ -201,7 +201,7 @@ export class WorkspaceImport {
       const how = write(USER_SETTINGS, 'settings', key);
       if (how !== undefined) {
         const own = existing.settings.has(key) ? await this.ctx.stored(UserSettingsSchema, USER_SETTINGS, user.id) : undefined;
-        const userSettings = withLibrary(withBrowserStyles(user.userSettings, own), bundle.library ?? libraryStyle(own));
+        const userSettings = withLibrary(withDeviceSettings(user.userSettings, own), bundle.library ?? libraryStyle(own));
         save.push({ type: USER_SETTINGS, id: user.id, object: packAny(UserSettingsSchema, USER_SETTINGS, userSettings), ...how });
       }
     }

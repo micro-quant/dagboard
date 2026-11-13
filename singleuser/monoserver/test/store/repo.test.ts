@@ -2,7 +2,8 @@
 // workspaces in fake-indexeddb: an empty repo gets the workspace, and one that keeps a workspace
 // opens as it is in another browser; a repo with other files is refused; each sync is one commit,
 // whose message names what was saved, and a sync that finds nothing new reads the ref alone and
-// writes nothing; another device's commit comes in, and one change on both sides keeps both; a
+// writes nothing; another device's commit comes in, and one change on both sides keeps both; two
+// devices keep their own theme and tips, and share the favourites; a
 // branch that moves while the sync commits, one GitHub's rules protect, a token GitHub refuses, a
 // repo or branch that isn't there, a token that can't write, and a file over the limit, which
 // stays in the browser. Also
@@ -14,7 +15,7 @@ import { STORAGE_REPO_TOKEN, STORAGE_SHARE, STORAGE_SYNC, STORAGE_USE_REPO, type
 import { beforeEach, describe, expect, it } from 'vitest';
 import { commitMessage, Repos } from '../../src/store/repo/index.ts';
 import { StorageService } from '../../src/store/index.ts';
-import { DAGBOARD, dagboardUsing, searchMetadata, type Workspace } from '../bundles/fixtures.ts';
+import { DAGBOARD, dagboardUsing, saveSettings, searchMetadata, SETTINGS_ID, USER_SETTINGS, type Workspace } from '../bundles/fixtures.ts';
 import { Clock } from './folder-fakes.ts';
 import { device, tab, type Tab } from './folder-fixtures.ts';
 import { FakeGitHub } from './repo-fakes.ts';
@@ -155,6 +156,43 @@ describe('a workspace kept in a GitHub repo', () => {
     expect(tabsIn(repo, 'D1')).toEqual(['Here']);
     expect(github.text(repo, `conflicts/${stamp()}/dagboards/D1.dgb`)).toBe(elsewhere);
     expect(github.log(repo)[0]).toBe('Save dagboard "D1"');
+  });
+
+  it("keeps each device's own settings, such as its theme and tips, out of the repo, and shares the workspace's favourites", async () => {
+    const { a, repo } = await synced();
+    const settingsOf = async (t: Tab) => (await t.store.get(USER_SETTINGS, SETTINGS_ID)).object;
+    const favourites = (...ids: string[]) => ids.map((id) => `dashboard:_root._private.${id}`);
+    await saveSettings(a, { userSettings: { favourites: favourites('D1'), siteAppearance: { colorScheme: 'dark', styles: { tipsOff: true } } } });
+    clock.tick();
+    expect(await a.driver.sync()).toMatchObject({ written: ['.dagboard/settings/user.json'] });
+    expect(JSON.parse(github.text(repo, '.dagboard/settings/user.json')!)).toEqual({ id: SETTINGS_ID, userSettings: { favourites: ['dagboard:D1'] } });
+
+    // B takes A's favourite, and none of A's theme or tips, and picks its own, which commits nothing
+    const b = tabOver();
+    await b.useRepo(repo);
+    expect(await settingsOf(b)).toMatchObject({ favourites: favourites('D1'), siteAppearance: null });
+    const commits = github.log(repo).length;
+    await saveSettings(b, { userSettings: { favourites: favourites('D1'), siteAppearance: { colorScheme: 'light', styles: { seenTips: ['home'] } } } });
+    clock.tick();
+    expect(await b.driver.sync()).toMatchObject({ written: [] });
+    expect(github.log(repo)).toHaveLength(commits);
+
+    // A stars D2, which B takes, keeping its own theme and tips
+    await saveSettings(a, { userSettings: { favourites: favourites('D1', 'D2'), siteAppearance: { colorScheme: 'dark', styles: { tipsOff: true } } } });
+    clock.tick();
+    expect(await a.driver.sync()).toMatchObject({ written: ['.dagboard/settings/user.json'] });
+    clock.tick();
+    expect(await b.driver.sync()).toMatchObject({ imported: ['.dagboard/settings/user.json'] });
+    expect(await settingsOf(b)).toMatchObject({ favourites: favourites('D1', 'D2'), siteAppearance: { colorScheme: 'light', styles: { seenTips: ['home'] } } });
+
+    // and B's next pick stays B's
+    await saveSettings(b, { userSettings: { favourites: favourites('D1', 'D2'), siteAppearance: { colorScheme: 'dark', styles: { seenTips: ['home', 'edit'] } } } });
+    clock.tick();
+    expect(await b.driver.sync()).toMatchObject({ written: [] });
+    clock.tick();
+    expect(await a.driver.sync()).toMatchObject({ imported: [] });
+    expect(await settingsOf(a)).toMatchObject({ favourites: favourites('D1', 'D2'), siteAppearance: { colorScheme: 'dark', styles: { tipsOff: true } } });
+    expect(await settingsOf(a)).not.toHaveProperty('siteAppearance.styles.seenTips');
   });
 
   it('records nothing when the branch moves while it commits, and the next sync merges the move', async () => {
