@@ -249,7 +249,7 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
   - `service.ts`: `SourcesService`, the `singleuser.Sources/` methods for the router.
 - `src/environment.ts`: the managed Python and R environments a source's libraries are checked against when it's added, and the refusal of an R library that declares a package off R's base and allow-list.
 - `src/sandboxes.ts`: `Sandboxes`, a bundle from outside opened in a workspace of its own, in memory, with runtime hosts of its own, [below](#sandboxes).
-- `src/environments/`: the workspace's release of the managed Python environment, [below](#environment-releases): `workspace.ts`, the pin, the update's check and its apply, and `compare.ts`, a dagboard's results beside its saved ones.
+- `src/environments/`: the workspace's release of the managed Python environment, [below](#environment-releases): `workspace.ts`, the pin, the update's check and its apply, `compare.ts`, a dagboard's results beside its saved ones, and `release-pools.ts`, the worker's Python pools that run the workspace's release, and those a check of another runs in.
 - `src/assistant/` (`@microquant/monoserver/assistant`): the assistant with the user's own AI key, [below](#assistant).
   - `engine.ts`: the engine interface, an adapter for one AI vendor's API: it takes the instructions, the tools and the conversation, and gives back the model's next message, with its text and tool calls.
   - `anthropic.ts`: `AnthropicEngine`, Anthropic's Messages API over the fetch it's given, with no SDK.

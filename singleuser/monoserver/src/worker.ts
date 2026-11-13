@@ -48,7 +48,7 @@ import { Repos } from './store/repo/index.ts';
 import type { Fetch } from './registry/index.ts';
 import { createRouter } from './router.ts';
 import type { GitHostsOptions } from './bundles/git-hosts.ts';
-import type { EnvironmentReleases } from './environments/workspace.ts';
+import { ReleasePools } from './environments/release-pools.ts';
 import { sourcesEnvironment } from './environment.ts';
 import { PYODIDE_PYTHON, WEBR_R } from './runtimes.ts';
 import { GitSources, LibraryCode } from './sources/index.ts';
@@ -156,93 +156,27 @@ export function startMonoserver(
   const code = new LibraryCode();
   const libraries = () => code.packages();
   const rLibraries = () => code.rLibraries();
-  // The release the workspace runs, and the Python pools that follow it: the workspace's and its sandboxes'
-  let running = assets;
-  const following = new Set<WorkerPool>();
-  const pythonPool = (options: Partial<WorkerPoolOptions> = {}, follow = true): WorkerPool => {
-    const own: WorkerPool = poolOf({
-      assets: running, prefetch: (declared) => prefetch(own.runningAssets, declared), libraries, ...options,
-    });
-    if (follow) {
-      following.add(own);
-    }
-    return own;
-  };
-  // Only the workspace's pool takes the seats, which bound the workers of a browser's tabs: a tab's
-  // other pools, its sandboxes', its git sources', R's and a release check's, run beside it as before,
-  // since on one seat, as a 2-core device has, they would take it in turns, each new worker starting
-  // again after a 5 s yield
-  const pool = pythonPool(seats === undefined ? {} : { seats });
   const r = runtimeName(WEBR_R.id!);
   const rPoolOf = (at: string, options: Partial<WorkerPoolOptions> = {}) => poolOf({
     spawn: (from) => spawner.spawn(r, { assets: from }), assets: at, rLibraries, ...options,
   });
+  // The Python pools on the release the workspace runs, and those of a check of another
+  const releasePools = new ReleasePools({ assets, rAssets, releases, rReleases, environment, pool: poolOf, rPool: rPoolOf, prefetch, libraries });
+  // Only the workspace's pool takes the seats, which bound the workers of a browser's tabs: a tab's
+  // other pools, its sandboxes', its git sources', R's and a release check's, run beside it as before,
+  // since on one seat, as a 2-core device has, they would take it in turns, each new worker starting
+  // again after a 5 s yield
+  const pool = releasePools.pythonPool(seats === undefined ? {} : { seats });
   const rPool = rAssets === undefined ? undefined : rPoolOf(rAssets);
   // Each pool's new workers take the library code the workspace's default sources have now
   const pools = new Set<WorkerPool>([pool, ...(rPool === undefined ? [] : [rPool])]);
-  code.onChange(() => [...pools, ...following].forEach((each) => each.restart()));
-  // The webR assets of the release whose Pyodide assets are at `at`, or the app's own
-  const rAssetsOf = (at: string): string | undefined => {
-    const release = Object.entries(releases).find(([, url]) => url === at)?.[0];
-    return (release === undefined ? undefined : rReleases[release]) ?? rAssets;
-  };
+  code.onChange(() => [...pools, ...releasePools.following].forEach((each) => each.restart()));
   Object.assign(scope, {
     // Until the window's CONNECT comes, a pool's worker exits at once
     mqState: () => `${spawner.connected ? '' : 'no window is connected; '}the pool: ${pool.describe()}${rPool === undefined ? '' : `; the R pool: ${rPool.describe()}`}`,
   });
-  const sandboxHosts = (packages?: readonly PackageFile[]) => {
-    const own = pythonPool({ workerLimit: 1, ...(packages !== undefined && { packages }) });
-    return {
-      hosts: new Map([[runtimeName(runtime), own]]),
-      close: () => {
-        following.delete(own);
-        own.close();
-      },
-    };
-  };
-  const current = () => environment.environment().then(({ release }) => release, () => undefined);
-  const environmentReleases: EnvironmentReleases = {
-    current,
-    assets: async (release) => (release === (await current()) ? assets : releases[release]),
-    use: (at) => {
-      running = at;
-      following.forEach((own) => own.setAssets(at));
-      const rAt = rAssetsOf(at);
-      if (rPool !== undefined && rAt !== undefined) {
-        rPool.setAssets(rAt);
-      }
-    },
-    // A check's pools run the release: R bricks in the R pool where it runs the same webR assets, and
-    // in one of their own otherwise, and each git source and pinned commit its draft opens in a
-    // Python pool of its own on the release too, which doesn't follow use()
-    hosts: (at) => {
-      const own = pythonPool({ assets: at, workerLimit: 2 }, false);
-      const rAt = rAssetsOf(at);
-      const ownR = rPool === undefined || rAt === undefined || rAt === rPool.runningAssets ? undefined : rPoolOf(rAt, { workerLimit: 1 });
-      const checkR = ownR ?? rPool;
-      const sources = new Set<WorkerPool>();
-      return {
-        hosts: new Map([[runtimeName(runtime), own], ...(checkR === undefined ? [] : [[r, checkR] as const])]),
-        sandboxHosts: (packages?: readonly PackageFile[]) => {
-          const source = pythonPool({ assets: at, workerLimit: 1, ...(packages !== undefined && { packages }) }, false);
-          sources.add(source);
-          return {
-            hosts: new Map([[runtimeName(runtime), source]]),
-            close: () => {
-              sources.delete(source);
-              source.close();
-            },
-          };
-        },
-        close: () => {
-          own.close();
-          ownR?.close();
-          sources.forEach((source) => source.close());
-          sources.clear();
-        },
-      };
-    },
-  };
+  const sandboxHosts = (packages?: readonly PackageFile[]) => releasePools.sandboxHosts(packages);
+  const environmentReleases = releasePools.environmentReleases(rPool);
   const folder = { ...(drives !== undefined && { drives: new Drives(drives) }), repos: new Repos() };
   // The pool also reads code to import, for the conversion, and scans code from outside
   const made = createRouter({
