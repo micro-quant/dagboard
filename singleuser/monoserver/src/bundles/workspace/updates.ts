@@ -3,21 +3,30 @@
 import { originName, type BundleOrigin, type DagboardSource, type SourceUpdate } from '@microquant/contracts/bundles';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { widgetFilesSha256 } from '@microquant/contracts/widget-packages';
-import { DagResultsSchema } from '@microquant/contracts/shared/dag';
 import { DagboardSchema, type Dagboard } from '@microquant/contracts/shared/dagboard';
 import type { ObjectKey, SaveRequest } from '../../store/object-store.ts';
-import { DAGBOARD, previewKey, SNAPSHOT } from '../../store/service.ts';
+import { DAGBOARD } from '../../store/service.ts';
 import { listed, widgetKey, widgetObject } from '../../widgets/installed.ts';
 import { unifiedDiff } from '../diff.ts';
 import { compare, sha256, unzip } from '../files.ts';
 import type { BundleDagboard, BundleFunction } from '../format.ts';
-import { builtWithWrite, libraryVersion } from '../library-note.ts';
+import { libraryVersion } from '../library-note.ts';
 import { brickPath, dgbPath, fromTopFolder, repoBrickIds, ownWidgetFolder, WORKSPACE_LIBRARY, workspaceBrickName } from '../repo.ts';
-import { codeHash, dagboardSource, readOrigin, readStoredSources, sourcesWrite } from '../sources.ts';
+import { codeHash, dagboardSource, readOrigin, readStoredSources, sourcesWrite, type SourcePin, type Sources } from '../sources.ts';
 import {
-  any, BundlesContext, type Change, dagboardHash, dgbText, pick, pinOf, sourceHashes, sourceOf, stored, topModules, widgetChanges, widgetsOf,
-  workspaceBricks,
+  BundlesContext, type BundleHashes, type Change, dagboardHash, dagboardWrite, dgbText, pick, pinOf, type ReadBundle, sourceHashes, sourceOf, stored,
+  topModules, widgetChanges, widgetsOf, workspaceBricks,
 } from './context.ts';
+
+// What an update compares the source's files with: the bundle read from the source, what the
+// source had when the user trusted each of the dagboards it updates, the library the bundle's
+// bricks are in, and the hashes of the bundle's files
+interface UpdateBase {
+  bundle: ReadBundle;
+  pins: SourcePin[];
+  library: string;
+  pinned: BundleHashes;
+}
 
 /** Sources and updates of dagboards from outside, for WorkspaceBundles. */
 export class SourceUpdates {
@@ -91,9 +100,33 @@ export class SourceUpdates {
     const pins = [...own.keys()].map((id) => sources.get(id)!).map(({ pin, bricks }) => pin ?? { bricks, dagboard: '', data: {} });
     const library = bundle.library ?? WORKSPACE_LIBRARY;
     const ids = repoBrickIds(library, this.ctx.appLibraries());
-    const pinned = await sourceHashes(bundle);
+    const base: UpdateBase = { bundle, pins, library, pinned: await sourceHashes(bundle) };
+    const { dagboards, updated } = await this.changedDagboards(base, own, sources, ids);
+    const bricks = await this.changedBricks(base, updated);
+    const data = await this.changedData(base);
+    const widgets = await this.changedWidgets(base);
 
-    // The dagboards, and the ones the workspace has once updated
+    // Each of the widgets' files as a file of its own
+    const widgetFiles = widgets.flatMap(({ files = [], ...change }) => files.map((file) => ({ ...change, ...file })))
+      .sort((a, b) => compare(a.path, b.path));
+    const answer: SourceUpdate = {
+      origin,
+      files: [...bricks, ...dagboards, ...data, ...widgetFiles].map(({ path, kind, id, change, kept, text, diff, refused }) => ({
+        path, kind, id, change, kept, ...(text !== undefined && { text }), ...(diff !== undefined && { diff }), ...(refused !== undefined && { refused }),
+      })),
+      modules: topModules(bundle.functions.map(({ id }) => brickPath(library, workspaceBrickName(id)))),
+    };
+    if (!untrusted) {
+      await this.write(base, [...bricks, ...dagboards, ...data, ...widgets], updated, sources, origin);
+    }
+    return answer;
+  }
+
+  // The dagboards the source changed since the user trusted it, and each dagboard named as the
+  // workspace has it once updated: the source's version, unless the workspace changed it too
+  private async changedDagboards(
+    { bundle }: UpdateBase, own: ReadonlyMap<string, BundleDagboard>, sources: Sources, ids: ReturnType<typeof repoBrickIds>,
+  ): Promise<{ dagboards: Change[]; updated: Map<string, Dagboard> }> {
     const dagboards: Change[] = [];
     const updated = new Map<string, Dagboard>();
     for (const [id, ours] of own) {
@@ -115,8 +148,11 @@ export class SourceUpdates {
       dagboards.push({ path, kind: 'dagboard', id, change: 'changed', kept, text, diff: unifiedDiff(path, dgbText(ours, ids), text), ...(!kept && { dagboard: theirs }) });
       updated.set(id, kept ? ours.dagboard : theirs.dagboard);
     }
+    return { dagboards, updated };
+  }
 
-    // The source's bricks they use
+  // The source's bricks that the updated dagboards use and the source changed since the user trusted it
+  private async changedBricks({ bundle, pins, pinned, library }: UpdateBase, updated: ReadonlyMap<string, Dagboard>): Promise<Change[]> {
     const workspaceCode = new Map((await this.ctx.registry.temporaryBricks()).map(({ functionId, info }) => [functionId, info.code]));
     const bricks: Change[] = [];
     for (const name of [...new Set([...updated.values()].flatMap(workspaceBricks))].sort(compare)) {
@@ -137,8 +173,11 @@ export class SourceUpdates {
         diff: unifiedDiff(path, ours, theirs.info.code), ...(!kept && { brick: theirs }),
       });
     }
+    return bricks;
+  }
 
-    // The source's data files
+  // The source's data files that it changed since the user trusted it
+  private async changedData({ bundle, pins, pinned }: UpdateBase): Promise<Change[]> {
     const workspaceData = new Map(await Promise.all((await this.ctx.store.dataFiles()).map(async ({ path, bytes }) => [path, await sha256(bytes)] as const)));
     const data: Change[] = [];
     for (const file of [...bundle.data].sort((a, b) => compare(a.path, b.path))) {
@@ -151,11 +190,14 @@ export class SourceUpdates {
       const kept = ours !== undefined && !bases.has(ours);
       data.push({ path: `data/${file.path}`, kind: 'data', id: file.path, change: ours === undefined ? 'added' : 'changed', kept, ...(!kept && { data: file }) });
     }
+    return data;
+  }
 
-    // The source's widgets, by the SHA-256 of their files: those the source changed since the
-    // user trusted it, so a widget the user removed, or one that wasn't installed then, stays out. A
-    // pin from before then has the package file's SHA-256, which counts too. Each lists the files it
-    // changes, as their diffs
+  // The source's widgets, by the SHA-256 of their files: those the source changed since the
+  // user trusted it, so a widget the user removed, or one that wasn't installed then, stays out. A
+  // pin from before then has the package file's SHA-256, which counts too. Each lists the files it
+  // changes, as their diffs, and one whose widget's type another widget has is refused
+  private async changedWidgets({ bundle, pins }: UpdateBase): Promise<Change[]> {
     const installed = new Map(await Promise.all((await this.ctx.widgets.stored()).map(async (stored) => [stored.record.name, await listed(stored)] as const)));
     const widgets: Change[] = [];
     for (const widget of [...bundle.widgets].sort((a, b) => compare(a.pin.name, b.pin.name))) {
@@ -183,21 +225,14 @@ export class SourceUpdates {
         delete change.widget;
       }
     }
+    return widgets;
+  }
 
-    const changes = [...bricks, ...dagboards, ...data, ...widgets];
-    // Each of the widgets' files as a file of its own
-    const widgetFiles = widgets.flatMap(({ files = [], ...change }) => files.map((file) => ({ ...change, ...file })))
-      .sort((a, b) => compare(a.path, b.path));
-    const answer: SourceUpdate = {
-      origin,
-      files: [...bricks, ...dagboards, ...data, ...widgetFiles].map(({ path, kind, id, change, kept, text, diff, refused }) => ({
-        path, kind, id, change, kept, ...(text !== undefined && { text }), ...(diff !== undefined && { diff }), ...(refused !== undefined && { refused }),
-      })),
-      modules: topModules(bundle.functions.map(({ id }) => brickPath(library, workspaceBrickName(id)))),
-    };
-    if (untrusted) {
-      return answer;
-    }
+  // Writes what the update takes, in one write: the changes the workspace didn't keep, and each
+  // updated dagboard's source, trusted now, with the source's pin where the source still has it
+  private async write(
+    { bundle, pinned }: UpdateBase, changes: readonly Change[], updated: ReadonlyMap<string, Dagboard>, sources: Sources, origin: BundleOrigin,
+  ): Promise<void> {
     const save: SaveRequest[] = [];
     const deletes: ObjectKey[] = [];
     const written: BundleFunction[] = [];
@@ -210,16 +245,9 @@ export class SourceUpdates {
         save.push({ ...widgetKey(pin.name), object: widgetObject({ record, file }) });
       }
       if (dagboard !== undefined) {
-        save.push({ type: DAGBOARD, id: dagboard.id, object: any(DagboardSchema, DAGBOARD, dagboard.dagboard), searchMetadata: dagboard.searchMetadata });
-        if (dagboard.snapshot === undefined) {
-          deletes.push({ type: SNAPSHOT, id: dagboard.id });
-        } else {
-          save.push({ type: SNAPSHOT, id: dagboard.id, object: any(DagResultsSchema, SNAPSHOT, dagboard.snapshot) });
-        }
-        deletes.push(previewKey(dagboard.id));
-        const built = builtWithWrite(dagboard.id, libraryVersion(bundle.runtimes));
-        save.push(...built.save);
-        deletes.push(...built.delete);
+        const write = dagboardWrite(dagboard, libraryVersion(bundle.runtimes));
+        save.push(...write.save);
+        deletes.push(...write.delete);
       }
       if (brick !== undefined) {
         const info = brick.info.metadata === undefined ? await this.ctx.withMetadata(brick.id, brick.info, bundle.library) : brick.info;
@@ -248,7 +276,6 @@ export class SourceUpdates {
     await this.ctx.store.write({
       save: [...save, ...sourcesWritten.save], delete: [...deletes, ...sourcesWritten.delete], data: changes.flatMap(({ data }) => data ?? []),
     });
-    return answer;
   }
 
   // A dagboard of the workspace, with its search metadata, or undefined when it isn't there

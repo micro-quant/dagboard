@@ -1,35 +1,41 @@
-// The monoserver's Web Worker entry: the app starts a module worker that calls
-// startMonoserver, and connects to the router with backend-worker's connectWorker. Bricks run in
-// a pool of Pyodide hosts, which the window starts on the spawner port, from the Pyodide host's
-// assets, and the pool reads the code a conversion imports and scans code from
-// outside the workspace. The store is on a folder's driver,
-// which keeps the workspace in the browser alone until the user chooses where else to keep it: a
-// folder on the device, where the browser lets a page keep one, a folder in a cloud
-// drive, where the app offers them, or a repo on a git host, in any browser.
-// Each sandbox, which a bundle from outside
-// opens in, runs its bricks in a pool of its own, of one host, which closes with it, and so
-// does each git source the user adds beside the workspace, since its code came from outside too.
-// R bricks run in a pool of webR hosts of their own, from the webR host's assets, where
-// the app gives them: the pool starts a worker only when the first R brick runs, so a page
-// with no R brick loads no webR file. Sandboxes and git sources run Python only. The
-// scope's mqState() describes the pools, for a test to say where a brick stalled, and
-// whether the window has connected yet. The Python pools run the release of the managed
-// Python environment the workspace's lock pins, from the assets of that release the app keeps, and
-// a check of a newer one runs in a pool of its own. The release is R's too: the R pool runs
-// the webR assets of the release the workspace runs, where the app keeps them, and a check runs R
-// bricks in an R pool of its own on the newer release's. The pools of every tab share seats,
-// Web Locks, as many as one pool's limit, so tabs opened together don't start more workers than the
-// device runs, and fetch ahead their libraries' packages one tab at a time. The app's libraries are
-// its default sources: a new workspace starts with them, as git sources at the release tags the app
-// names, which the git sources' driver reads from their hosts, and the router lists the bricks of
-// the libraries they hold at the commits the workspace reads them at (sources/default.ts),
-// described by the files of them the repos keep. Their Python libraries run from those commits:
-// every Python pool, the workspace's, its sandboxes', its git sources' and pinned commits', and a
-// release check's, gives each worker their packages with Start, which a worker's first Start waits
-// for, whatever release of the environment the pool runs, and which it imports in place of the
-// wheels of them that the assets of earlier releases hold. Their R libraries do too: every R pool,
-// the workspace's and a release check's, gives each worker those libraries with Start. When the
-// workspace removes one, adds it back or moves it, each pool's new workers take the code it has then.
+// The monoserver's Web Worker entry: the app starts a module worker that calls startMonoserver,
+// and connects to the router with backend-worker's connectWorker.
+//
+// The store is on a folder's driver, which keeps the workspace in the browser alone until the user
+// chooses where else to keep it: a folder on the device, where the browser lets a page keep one, a
+// folder in a cloud drive, where the app offers them, or a repo on a git host, in any browser.
+//
+// Bricks run in pools of runtime workers, which the window starts on the spawner port:
+// - the workspace's bricks run in a pool of Pyodide hosts, from the Pyodide host's assets, and the
+//   pool also reads the code a conversion imports and scans code from outside the workspace;
+// - each sandbox, which a bundle from outside opens in, runs its bricks in a pool of its own, of one
+//   host, which closes with it, and so does each git source the user adds beside the workspace,
+//   since its code came from outside too. Sandboxes and git sources run Python only;
+// - R bricks run in a pool of webR hosts of their own, from the webR host's assets, where the app
+//   gives them. The pool starts a worker only when the first R brick runs, so a page with no R brick
+//   loads no webR file.
+// The pools of every tab share seats, Web Locks, as many as one pool's limit, so tabs opened
+// together don't start more workers than the device runs, and fetch ahead their libraries' packages
+// one tab at a time. The scope's mqState() describes the pools, for a test to say where a brick
+// stalled, and whether the window has connected yet.
+//
+// The Python pools run the release of the managed Python environment the workspace's lock pins,
+// from the assets of that release the app keeps, and a check of a newer one runs in a pool of its
+// own. The release is R's too: the R pool runs the webR assets of the release the workspace runs,
+// where the app keeps them, and a check runs R bricks in an R pool of its own on the newer release's.
+//
+// The app's libraries are its default sources: a new workspace starts with them, as git sources at
+// the release tags the app names, which the git sources' driver reads from their hosts, and the
+// router lists the bricks of the libraries they hold at the commits the workspace reads them at
+// (sources/default.ts), described by the files of them the repos keep. Every pool gives each
+// worker their code with Start:
+// - every Python pool, the workspace's, its sandboxes', its git sources' and pinned commits', and a
+//   release check's, gives their packages, which a worker's first Start waits for, whatever release
+//   of the environment the pool runs, and which it imports in place of the wheels of them that the
+//   assets of earlier releases hold;
+// - every R pool, the workspace's and a release check's, gives their R libraries.
+// When the workspace removes one, adds it back or moves it, each pool's new workers take the code
+// it has then.
 
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import type { DefaultSourcePin } from '@microquant/contracts/sources';
@@ -246,7 +252,7 @@ export function startMonoserver(
     sourceDrivers: [new GitSources({
       hosts: sandboxHosts, library: code, tokens: (repo) => folder.repos.sourceToken(repo), servers: folder.repos, ...(git !== undefined && { git }),
     })],
-    ...(folder !== undefined && { folder }),
+    folder,
     ...(trustedRoot !== undefined && { packageTrustedRoot: trustedRoot }),
     defaultSources, defaultLibraries: { code, describe: { runtime, languages } },
   });

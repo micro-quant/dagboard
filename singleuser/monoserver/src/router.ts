@@ -4,27 +4,28 @@
 // @microquant/contracts/rpc, so streams go back as async iterators and a cancelled call's signal
 // aborts.
 //
-// So far it serves DagService, on the engine, the runtime catalogue, SimpleObjectStore and
-// FunctionService's list, get and temporary-brick methods and DescribeCode, on the object store
-// and the function registry, and FunctionService's Compute, ComputeCode and ValidateSyntax, on
-// the runtime hosts. The
-// assistant serves AiChatService and SuggestFunctionCode with the user's own key, and runs its
-// operations through this router. It also serves the single-user edition's own Bundles methods,
-// whose bodies and answers hold bytes, its Storage methods, which say where the object
-// store's driver keeps the workspace and keep it in a folder too, over a folder's driver,
-// its Widgets methods, which install the outside widget packages the workspace keeps
-// and keep the sources they may come from, its CodeImport method, which converts
-// code into a dagboard in a draft of the workspace, streamed, its CodeReview methods, which
-// scan code from outside the workspace and review it with the user's key, and its
-// Operations method, which runs one AI operation for the app in an AI client's frame.
-// Every other method answers UNIMPLEMENTED: those the app doesn't call. createDraft() builds the
-// same router over a draft of the workspace, whose writes stay in memory. OpenSandbox builds
-// one over a workspace of its own, in memory, that holds a bundle from outside alone, with runtime
-// hosts of its own, and the router sends every call whose metadata names that sandbox to it.
-// Its Sources methods list, add and remove the sources of bricks and dagboards beside the
-// workspace, and copy and move bricks and dagboards between them; the object store's and
-// the registry's methods read each source's by its namespace, and they offer the update of the
-// workspace's release of the managed Python environment, whose pin the workspace's bricks wait for.
+// It serves:
+// - DagService, on the engine, and the runtime catalogue;
+// - SimpleObjectStore, and FunctionService's list, get and temporary-brick methods and DescribeCode,
+//   on the object store and the function registry, which read each source's by its namespace;
+// - FunctionService's Compute, ComputeCode and ValidateSyntax, on the runtime hosts;
+// - AiChatService and SuggestFunctionCode, the assistant with the user's own key, which runs its
+//   operations through this router;
+// - the single-user edition's own methods: Bundles, whose bodies and answers hold bytes; Storage,
+//   which say where the object store's driver keeps the workspace and keep it in a folder too, over
+//   a folder's driver; Widgets, which install the outside widget packages the workspace keeps and
+//   keep the sources they may come from; CodeImport, which converts code into a dagboard in a draft
+//   of the workspace, streamed; CodeReview, which scan code from outside the workspace and review
+//   it with the user's key; Operations, which runs one AI operation for the app in an AI client's
+//   frame; and Sources, which list, add and remove the sources of bricks and dagboards beside the
+//   workspace, copy and move bricks and dagboards between them, and offer the update of the
+//   workspace's release of the managed Python environment, whose pin the workspace's bricks wait for.
+// Every other method answers UNIMPLEMENTED: those the app doesn't call.
+//
+// createDraft() builds the same router over a draft of the workspace, whose writes stay in memory.
+// OpenSandbox builds one over a workspace of its own, in memory, that holds a bundle from outside
+// alone, with runtime hosts of its own, and the router sends every call whose metadata names that
+// sandbox to it.
 //
 // The router itself is in router/port-router.ts, over the routes of router/routes.ts, its options
 // are in router/options.ts, and router/assemble.ts builds it over the services, for the workspace,

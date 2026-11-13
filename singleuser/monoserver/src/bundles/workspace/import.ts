@@ -18,7 +18,6 @@ import type { DataFile, ObjectKey, SaveRequest } from '../../store/object-store.
 import { mapEveryBrick } from '../../sources/dagboard-bricks.ts';
 import { GitObjects } from '../../sources/git-objects.ts';
 import { pinnedKey, pinObject, readPinOf } from '../../sources/pinned.ts';
-import { DAGBOARD, previewKey, SNAPSHOT } from '../../store/service.ts';
 import { widgetKey, widgetObject } from '../../widgets/installed.ts';
 import { compare, unzip } from '../files.ts';
 import { APPEARANCE, bricksOf, EDITION, FORMAT_VERSION, peekBundleFiles, settingsOf, USER_SETTINGS, type BundleHeader } from '../format.ts';
@@ -26,10 +25,10 @@ import {
   brickPath, decode, dgbPath, fromTopFolder, isRepo, layoutOf, modulePath, peekRepo, PINNED_PACK, READ_FORMAT, repoBrickIds, WORKSPACE_LIBRARY,
   workspaceBrickName,
 } from '../repo.ts';
-import { builtWithWrite, libraryVersion } from '../library-note.ts';
+import { libraryVersion } from '../library-note.ts';
 import { readOrigin, readStoredSources, sourcesWrite, type Sources } from '../sources.ts';
 import {
-  any, BundlesContext, carried, dgbText, ids, type ImportOptions, libraryStyle, pick, pinOf, type ReadBundle, settingKey, sourceHashes, widgetsOf,
+  any, BundlesContext, carried, dagboardWrite, dgbText, ids, type ImportOptions, libraryStyle, pick, pinOf, type ReadBundle, settingKey, sourceHashes, widgetsOf,
   widgetTexts, withBrowserStyles, withLibrary, withRuntime, workspaceBricks,
 } from './context.ts';
 
@@ -111,21 +110,12 @@ export class WorkspaceImport {
       (imported[kind] ??= []).push(id);
       return { disallowOverwrite: conflicts === 'skip' };
     };
-    for (const { id, dagboard, searchMetadata, snapshot } of bundle.dagboards) {
-      const how = write(id, 'dagboards');
+    for (const dagboard of bundle.dagboards) {
+      const how = write(dagboard.id, 'dagboards');
       if (how !== undefined) {
-        save.push({ type: DAGBOARD, id, object: any(DagboardSchema, DAGBOARD, dagboard), searchMetadata, ...how });
-        if (snapshot === undefined) {
-          deletes.push({ type: SNAPSHOT, id });
-        } else {
-          save.push({ type: SNAPSHOT, id, object: any(DagResultsSchema, SNAPSHOT, snapshot) });
-        }
-        // The picture of the dagboard it replaces
-        deletes.push(previewKey(id));
-        // The library it was built with
-        const built = builtWithWrite(id, library);
-        save.push(...built.save);
-        deletes.push(...built.delete);
+        const written = dagboardWrite(dagboard, library, how);
+        save.push(...written.save);
+        deletes.push(...written.delete);
       }
     }
     for (const { id, info } of bundle.functions) {

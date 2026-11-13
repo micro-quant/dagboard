@@ -1,13 +1,19 @@
 // The files an import or an update writes of a repo's dagboards and bricks, as the repo layout has
-// them, and the checks that need a brick's runtime before its metadata is read.
+// them, the checks that need a brick's runtime before its metadata is read, and the objects a
+// dagboard brought in is written as.
 
 import { create, toJson } from '@bufbuild/protobuf';
+import { DagResultsSchema } from '@microquant/contracts/shared/dag';
 import { DagboardSchema } from '@microquant/contracts/shared/dagboard';
 import { FunctionInfoSchema, type FunctionInfo } from '@microquant/contracts/shared/faasd';
 import type { RuntimeEnvironmentId } from '@microquant/contracts/shared/runtime';
+import type { ObjectKey, SaveRequest } from '../../../store/object-store.ts';
+import { DAGBOARD, previewKey, SNAPSHOT } from '../../../store/service.ts';
 import { compare } from '../../files.ts';
 import type { BundleDagboard } from '../../format.ts';
+import { builtWithWrite } from '../../library-note.ts';
 import { dgbFile, type repoBrickIds } from '../../repo.ts';
+import { any } from './stored.ts';
 
 /** The top-level Python modules that files give, by their paths, as bridge_core.scan's local_modules() reads them. */
 export function topModules(paths: string[]): string[] {
@@ -36,4 +42,24 @@ export function dgbText(dagboard: BundleDagboard, ids: ReturnType<typeof repoBri
   } catch {
     return `${JSON.stringify(toJson(DagboardSchema, dagboard.dagboard), null, 2)}\n`;
   }
+}
+
+/**
+ * The objects a dagboard brought in from a bundle is written as: the dagboard, with `how` on its
+ * save, its snapshot, or the deletion of the one it replaces where it has none, the deletion of the
+ * picture of the dagboard it replaces, and the default library it was built with, `library`.
+ */
+export function dagboardWrite(
+  { id, dagboard, searchMetadata, snapshot }: BundleDagboard, library: string | undefined, how: Pick<SaveRequest, 'disallowOverwrite'> = {},
+): { save: SaveRequest[]; delete: ObjectKey[] } {
+  const save: SaveRequest[] = [{ type: DAGBOARD, id, object: any(DagboardSchema, DAGBOARD, dagboard), searchMetadata, ...how }];
+  const deletes: ObjectKey[] = [];
+  if (snapshot === undefined) {
+    deletes.push({ type: SNAPSHOT, id });
+  } else {
+    save.push({ type: SNAPSHOT, id, object: any(DagResultsSchema, SNAPSHOT, snapshot) });
+  }
+  deletes.push(previewKey(id));
+  const built = builtWithWrite(id, library);
+  return { save: [...save, ...built.save], delete: [...deletes, ...built.delete] };
 }

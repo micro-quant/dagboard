@@ -1,10 +1,10 @@
-// Sandboxes (adjusting): a bundle from outside the app, opened in a workspace of its
+// Sandboxes: a bundle from outside the app, opened in a workspace of its
 // own, in memory, that holds the bundle alone, so its dagboards compute as they open, without the
 // user trusting it first. Its bricks run in runtime hosts of their own, which close with it, so
 // what they leave behind in Python never reaches a brick of the user's own, and in the sandbox's
 // workspace they find none of the user's dagboards, bricks or data files. Like every brick, they
 // run on the hosts' opaque origin, where the user's workspace can't be reached. Trusting
-// the bundle still imports it into the user's workspace, as before.
+// the bundle imports it into the user's workspace.
 //
 // OpenSandbox answers the sandbox's id, and a call whose metadata names it in SANDBOX_METADATA
 // goes to the sandbox's router, which serves the workspace's methods on the sandbox's workspace.

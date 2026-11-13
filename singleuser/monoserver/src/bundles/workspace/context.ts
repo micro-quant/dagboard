@@ -6,7 +6,7 @@
 //   changes.ts, the files an update changes, and a widget's changed files;
 //   settings.ts, the user settings' browser styles and the workspace's library they name;
 //   stored.ts, the store's objects as their messages;
-//   files.ts, the dagboard and brick files an import or update writes.
+//   files.ts, the dagboard and brick files an import or update writes, and a dagboard's write.
 
 import { clone, create, toJson, type DescMessage, type MessageShape } from '@bufbuild/protobuf';
 import { widgetCatalog } from '@microquant/contracts/ai';
@@ -37,8 +37,8 @@ import { stored } from './context/stored.ts';
 
 export { carried, ids, type ReadBundle } from './context/bundle.ts';
 export { type Change, widgetChanges, widgetTexts } from './context/changes.ts';
-export { dgbText, topModules, withRuntime } from './context/files.ts';
-export { dagboardHash, pick, pinOf, sourceHashes, sourceOf, widgetsOf, workspaceBricks } from './context/hashes.ts';
+export { dagboardWrite, dgbText, topModules, withRuntime } from './context/files.ts';
+export { type BundleHashes, dagboardHash, pick, pinOf, sourceHashes, sourceOf, widgetsOf, workspaceBricks } from './context/hashes.ts';
 export { libraryStyle, SETTINGS_ID, settingKey, withBrowserStyles, withLibrary } from './context/settings.ts';
 export { any, PUSHES, stored } from './context/stored.ts';
 

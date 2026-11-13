@@ -1,8 +1,9 @@
-// The managed R environment, which the monoserver reads from the webR host's assets the way
-// it reads the managed Python environment from the Pyodide host's: the base, the allow-list
-// and what each of the assets' libraries declares. A source whose R library declares a package off
-// it is refused, by name, as a Python library that declares one off Python's allow-list is, unless
-// the user accepts the difference its preview shows (sources/sources.ts).
+// The managed environments a source's libraries are checked against when the user adds it: the
+// managed Python environment, read from the Pyodide host's assets, and the managed R environment,
+// read from the webR host's assets the same way: the base, the allow-list and what each of the
+// assets' libraries declares. A source whose R library declares a package off it is refused, by
+// name, as a Python library that declares one off Python's allow-list is, unless the user accepts
+// the difference its preview shows (sources/sources.ts).
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { NoEnvironment, type EnvironmentAssets, type PythonEnvironment } from '@microquant/pyodide-host/environment';

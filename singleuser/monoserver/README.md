@@ -1,6 +1,16 @@
 # Monoserver
 
-The single-user edition's TypeScript server, which runs in a Web Worker and answers studio's API calls in place of the Go services. So far it has the DAG engine, a port of dagger's on the contracts generated from the shared protos (`@microquant/contracts`), the IndexedDB object store and function registry, bundles, the assistant with the user's own AI key, the conversion of notebooks, Python modules and Excel workbooks into dagboards with that key, the executor that runs bricks on runtime hosts, the pool of runtime workers, the port router that serves them to the app over postMessage, the worker entry that runs bricks in Pyodide hosts, with the libraries' bricks, and the sources of bricks and dagboards side by side.
+The single-user edition's TypeScript server, which runs in a Web Worker and answers studio's API calls in place of the Go services.
+It has:
+- the DAG engine, a port of dagger's on the contracts generated from the shared protos (`@microquant/contracts`);
+- the IndexedDB object store and function registry;
+- bundles;
+- the assistant with the user's own AI key;
+- the conversion of notebooks, Python modules and Excel workbooks into dagboards with that key;
+- the executor that runs bricks on runtime hosts, and the pool of runtime workers;
+- the port router that serves them to the app over postMessage;
+- the worker entry that runs bricks in Pyodide and webR hosts, with the libraries' bricks;
+- the sources of bricks and dagboards side by side.
 
 ## Run
 
@@ -52,6 +62,7 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
       `request.ts`, what a sync asked for by the window says of the status's review, and the requests it refuses;
     - `sync.ts`: the sync, which compares both sides with the last sync's state;
     - `sync/`: the sync's steps, one class each, which `sync.ts`'s `Sync` builds on: `state.ts`, what the steps share; `read.ts`, the library's name and what both sides hold; `plan.ts`, what to do with each path; and `apply.ts`, doing it;
+    - `sync/undo.ts`: the undo of a sync the user confirmed, which brings back what it deleted or replaced in the working copy from the copies it kept in `conflicts/<time>/`;
     - `sync/state/`: what `state.ts` re-exports beside `SyncState`:
       `options.ts`, what the sync is given and what it reports;
       `parts.ts`, what a file holds, each side's view of a path, and the working copy's key of it;
@@ -94,16 +105,20 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
       It calls only the servers the user named, checked before each request, with no redirect to follow, since the monoserver's worker may call any host;
       Its parts are in `server/`: `advertised.ts`, the refs and capabilities a repo advertises and its default branch; `snapshot.ts`, the fetch of a commit and its snapshot's files; `write-tree.ts`, the trees a commit builds on the head's; `push.ts`, a commit's object, its push and the status the server answers;
     - `wire.ts` and `inflate.ts`: that protocol's pkt-lines, and the packs a server sends, deltas and all, with zlib's inflate, which says where each object ends;
+    - `message.ts`: the message of a sync's commit to a repo, such as `Save dagboard "Prices"`, from the paths it writes and removes;
     - `folder.ts`: `repoFolder`, a branch as a folder with the handles of `folder/handles.ts`;
     - `repos.ts`: `Repos`, the token the window gave for each host, and for a repo with a token of its own, in memory, each host's API over it, and the git servers the user named, in UseRepo or as the repo the workspace is kept in.
   - `overlay.ts`: `OverlayDriver`, a draft of the workspace: it reads through to the workspace's driver and keeps its own commits in memory, [below](#object-store).
+  - `any.ts`: objects as the store keeps them, each a `google.protobuf.Any` in the gateway's JSON, the messages it may hold (`SHARED_TYPES`), and `readAny`, which reads one from the gateway's JSON.
   - `hash.ts`: sos's hash, the SHA-256 of an object's type URL and its binary value. The value is Go's deterministic encoding, with map entries sorted by key, which protobuf-es's `toBinary` can't give.
   - `database.ts`: the schema, one migration per version, and the database's opening.
   - `service.ts`: `ObjectStoreService`, the `SimpleObjectStore` methods studio calls, in the gateway's JSON, which delete a dagboard's snapshot with it. `types.ts` declares sos's messages in that JSON, since `object_store.proto` is enterprise.
   - `storage-service.ts`: `StorageService`, the `singleuser.Storage/` methods for the router: `Status`, which answers with the driver's `status()`, over a folder's driver, `UseFolder`, `UseBrowser`, `Sync` and `Visible`, `FolderHistory`, `Share`, where a dagboard lives, and, with the cloud drives, `DriveToken`, `DriveFolders` and `UseDrive`.
-  - `storage-service/`: the class's parts beside it: `SourceFolders` and the refusal of a source's folder, the `Changes` stream, `Share`, the cloud drives' methods and the git hosts' methods.
+  - `storage-service/`: the class's parts beside it: `SourceFolders` and the refusal of a source's folder (`source-folders.ts`), the `Changes` stream, `Share`, the cloud drives' methods and the git hosts' methods.
 - `src/registry/` (`@microquant/monoserver/registry`): the function registry.
   - `registry.ts`: `FunctionRegistry`, with temporary bricks, `_private/<name>`, kept in the object store as `FunctionInfo` objects as faasd-central keeps them in sos, and library bricks, `_root.lib/<library>/<module.path>`, from the library's precomputed metadata. A `MetadataExtractor`, which the Pyodide host implements, reads a temporary brick's metadata in its runtime.
+  - `brick-id.ts`: function ids and brick names: a function id's parts in faasd-central's grammar, the browser workspace's second name for its bricks, and the names a temporary brick may have.
+  - `function-info.ts`: how a store keeps a brick, as a `FunctionInfo` object under the type sos keeps it under, and how the registry reads one back.
   - `library.ts`: `loadLibrary`, which turns the file bridge-core writes for a library into its `LibraryBrick`s, with the runtime id it's given, and `loadLibraryFile`, which gives them its language's runtime, an R library's, `"language": "r"`, webR's.
   - `service.ts`: `FunctionRegistryService`, `FunctionService`'s list, get and temporary-brick methods in the gateway's JSON.
   - `data-files.ts`: the workspace's data files a brick names, in its code or in a string it's given, which the executor gives its host and an export of chosen dagboards carries, [below](#runtime-hosts).
@@ -154,7 +169,7 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
     `changes.ts`, the files an update changes, and a widget's changed files;
     `settings.ts`, the user settings' browser styles and the workspace's library they name;
     `stored.ts`, the store's objects as their messages;
-    `files.ts`, the dagboard and brick files an import or update writes.
+    `files.ts`, the dagboard and brick files an import or update writes, and the objects a dagboard brought in is written as.
   - `library-note.ts`: the default library a dagboard was built with, as its bundle's runtime lock names it, and the note for one built with an older library than the app's, [below](#sources).
   - `read-source.ts`: `SourceReader`, which reads a source from outside the app, a repo on GitHub or GitLab at a commit or a folder the user picked, into a bundle of what the app reads of it, in the repo layout: `pyproject.toml`, the package's `.py` files, the dagboards and their results, the lock, the bricks' metadata, and `data/` files in path order while they fit, up to 20 MB and 2,000 files. `git-hosts.ts`: `readTree`, a repo's tree at the commit its ref resolves to, through GitHub's and GitLab's REST APIs, which answer any origin's CORS requests, for public repos with no token, and for a private repo the user adds as a source with their own token for its host. `git-push.ts`: `pushRepo`, one commit of the workspace as a repo to share on the default branch of the repo it's shared in, through the same APIs, with the user's token.
   - `git-hosts/`: the parts of `git-hosts.ts`, which re-exports what the rest of the app imports of them:
@@ -189,13 +204,18 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
     `dagboards.ts`, a dagboard as the app sees it and as its source stores it, the check that a source may be written, copies and moves, and Share's link;
     `pins.ts`, the git libraries' commits kept for dagboards, and their pruning;
     `git-commits.ts`, a git library's versions, the review and trust of another commit, and the user's own commits and their publishing;
-    `libraries.ts`, what a git library's bricks may import, and what a dagboard needs of the libraries.
+    `libraries.ts`, what a git library's bricks may import, and what a dagboard needs of the libraries;
+    `connections.ts`, the connections of the sources the user added, each opened once, and again after a failure, and what each tells.
   - `default.ts`: the app's default sources, the git sources a new workspace starts with, whose parts are in `default/`:
     `default-sources.ts`, `DefaultSources`, their driver, the records a workspace keeps of them, their review of a newer release, and the library code made from them;
     `layout.ts`, what a default source reads of its repo, in each layout a library repo may have;
     `metadata.ts`, its libraries' bricks' metadata at a commit;
     `r-library.ts`, an R library read from its folder;
     `code.ts`, `LibraryCode`, the library bricks, packages and R libraries the app runs, which follow the workspace's default sources.
+  - `dagboard-bricks.ts`: the brick ids of a dagboard in the gateway's JSON: reading them, mapping them, and the sources they name.
+  - `copy-plan.ts`: the data files a dagboard's copy into another source carries, each a copy, the same file or a conflict that refuses the copy.
+  - `declarations.ts`: what a source's files declare its libraries need of the managed environment, in either format, for the check when it's added.
+  - `samples.ts`: a source's sample dagboards, those its `dagboards/index.json` lists, which the gallery shows in the source's section.
   - `pinned.ts`: the pins of the git libraries' commits that dagboards pin, which the browser's store keeps.
   - `pinned-commits.ts`: `PinnedCommits`, those commits open as sources of their own, each opened once the user trusted its code.
   - `environment-differences.ts`: where the environment a source was made in differs from the workspace's, which its preview lists, and what keeps its bricks from running here.
@@ -227,14 +247,31 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
   - `git-pack.ts`: git's pack format, which an export carries the commits its dagboards pin in.
   - `bundled.ts`: `openBundle` and `changes`, a source read as a bundle, opened into a store and hosts of its own, and what a newer bundle of it changes, which git sources and cloud folders someone else made share.
   - `service.ts`: `SourcesService`, the `singleuser.Sources/` methods for the router.
+- `src/environment.ts`: the managed Python and R environments a source's libraries are checked against when it's added, and the refusal of an R library that declares a package off R's base and allow-list.
+- `src/sandboxes.ts`: `Sandboxes`, a bundle from outside opened in a workspace of its own, in memory, with runtime hosts of its own, [below](#sandboxes).
 - `src/environments/`: the workspace's release of the managed Python environment, [below](#environment-releases): `workspace.ts`, the pin, the update's check and its apply, and `compare.ts`, a dagboard's results beside its saved ones.
 - `src/assistant/` (`@microquant/monoserver/assistant`): the assistant with the user's own AI key, [below](#assistant).
   - `engine.ts`: the engine interface, an adapter for one AI vendor's API: it takes the instructions, the tools and the conversation, and gives back the model's next message, with its text and tool calls.
   - `anthropic.ts`: `AnthropicEngine`, Anthropic's Messages API over the fetch it's given, with no SDK.
+  - `openai.ts` and `gemini.ts`: the engines for OpenAI's Chat Completions API, which xAI's follows too, and Google's Gemini API, the same way.
+  - `vendor.ts`: what the vendors' engines share: one POST of JSON with the user's key, its retries, and the monoserver's own errors for the vendor's HTTP status.
+  - `managed.ts`: the engine for a subscriber's managed AI, on the account service, [below](#assistant).
   - `scripted.ts`: `ScriptedEngine`, a deterministic engine for tests, as ai-assistant's default build has a scripted model.
   - `operations.ts`: the AI operations, each calling its gateway methods through the router.
+  - `operations/`: each operation's run, which `operations.ts` picks:
+    `functions.ts`, the operations on bricks;
+    `dagboards.ts`, those on dagboards and widgets;
+    `run.ts`, what every run takes and gives;
+    `args.ts`, the model's arguments;
+    `panels.ts`, the check of a dagboard's panels;
+    `refusals.ts`, the router's refusals of a source it doesn't have.
+  - `widget-operations.ts`: the `create_widgets` feature's operations, which make, check and read the workspace's own widgets through the router's Widgets methods.
   - `threads.ts`: the threads, in memory, with ai-assistant's limits. `errors.ts`: the thread and key errors.
   - `service.ts`: `AssistantService`, AiChatService's methods and SuggestFunctionCode.
+  - `service/`: its parts:
+    `chat.ts`, the chat's system prompt and tools, and the history a request resends;
+    `suggest.ts`, Suggest Code's tools and the brick read from its reply;
+    `engines.ts`, the engine for each call, with the user's own key or the subscriber's managed AI.
   - `operation-service.ts`: `OperationService`, the `singleuser.Operations/Run` method, which runs one operation for the app in an AI client's frame.
   - `loop.ts`: the tool loop, which the chat and the conversion run: three attempts per tool, and one budget of model turns for the loops of one call.
 - `src/code-import/` (`@microquant/monoserver/code-import`): the conversion of a notebook, a Python module, a project's zip, an Excel workbook or a CSV file alone into a dagboard for the user to review, [below](#code-conversion).
@@ -254,8 +291,9 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
   `routes.ts`, the routes of the gateway's methods, which read their requests from the gateway's JSON and write their answers to it;
   `options.ts`, `RouterOptions`;
   `assemble.ts`, which builds the router over the services, for the workspace, a draft of it and a sandbox.
-- `src/runtimes.ts` (`@microquant/monoserver/runtimes`): the runtime catalogue, a list of `RuntimeDescriptor`s with language and version. v1 has one: Pyodide's Python, `_root.lib/pyodide`, whose dependencies are the packages of the Pyodide host's assets, from `@microquant/pyodide-host/packages.json`.
+- `src/runtimes.ts` (`@microquant/monoserver/runtimes`): the runtime catalogue, a list of `RuntimeDescriptor`s with language and version: Pyodide's Python, `_root.lib/pyodide`, whose dependencies are the packages of the Pyodide host's assets, from `@microquant/pyodide-host/packages.json`, and webR's R, `_root.lib/r`, whose dependencies are R's packages and brick libraries in the webR host's assets.
 - `src/node/` (`@microquant/monoserver/node`): the monoserver on Pyodide under Node, for the tests in `test/pyodide/` and the samples' recording. `pyodideMonoserver()` serves a router on the Pyodide host's assets, with one Pyodide host in a worker thread (`pyodide-worker.ts`), over a MessageChannel. It throws when the assets haven't been built.
+  R bricks run in a pool of one webR host (`webr-runtime.ts`), which runs in the caller's thread and starts webR in a worker thread of its own.
   Its workspace starts with the app's default sources, as the app's does, on a fake GitHub (`default-repos.ts`, `fake-github.ts`) that serves the default library's release laid out as their repos are, with each Python library's description (`@microquant/pyodide-host/library`'s `defaultSourceRepos()`), and passes every other request on to the git hosts in its options' `git`; `defaultSources` in its options names others, read from those hosts, and `[]` none.
   With the git hosts' roots in its options' `git`, the user adds git sources, and each of them, and each commit a dagboard pins, runs in a pool of one Pyodide host of its own, as the worker entry gives them.
   Its bricks' HTTP requests, which urllib3 can't send from Pyodide in Node, get the recorded answers the caller names, or fail (`recorded-http.ts` and `recorded_http.py`, `@microquant/monoserver/recorded-http`): with a log, a request that has none is sent once, by curl, and each answer given is logged, as the samples record theirs.

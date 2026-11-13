@@ -43,7 +43,7 @@ export function sourceOf(
 
 // The hashes of a bundle's bricks' code, by name, of its data files, by path, and of its widgets'
 // files, by name, as a pin has them
-interface BundleHashes {
+export interface BundleHashes {
   bricks: Map<string, string>;
   data: Map<string, string>;
   widgets: Map<string, string>;

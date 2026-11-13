@@ -90,13 +90,13 @@ import type { SyncChange, SyncReview } from '@microquant/contracts/storage';
 import { DagResultsSchema } from '@microquant/contracts/shared/dag';
 import { DagboardSchema } from '@microquant/contracts/shared/dagboard';
 import { FunctionInfoSchema } from '@microquant/contracts/shared/faasd';
-import { AppearanceSchema, UserSettingsSchema, type Appearance } from '@microquant/contracts/shared/settings';
+import { AppearanceSchema, UserSettingsSchema } from '@microquant/contracts/shared/settings';
 import { sha256 } from '../../bundles/files.ts';
 import { APPEARANCE, MANIFEST, manifestSearchMetadata, partFile, readPart, USER_SETTINGS, type BundlePart } from '../../bundles/format.ts';
 import { decode, libraryOf, LOCK, PYPROJECT, readLock, readPyproject } from '../../bundles/repo.ts';
 import { any, DAGBOARD, SETTINGS_ID, SNAPSHOT, stored, withBrowserStyles, withLibrary } from '../../bundles/workspace.ts';
 import { FUNCTION_INFO } from '../../registry/registry.ts';
-import type { ObjectKey, Put } from '../driver.ts';
+import type { ObjectKey, ObjectRecord, Put } from '../driver.ts';
 import { prepareRecord, type SaveRequest } from '../object-store.ts';
 import { bytesOf, findFile, listFiles, names, present, writeFile, type FolderFile, type FolderHandle } from './handles.ts';
 import type { KeptPath, KeptSync } from './device.ts';
@@ -352,7 +352,8 @@ class Sync extends SyncWriter {
     const read: { key: ObjectKey; hash?: string }[] = [];
     for (const { path, part } of parts) {
       const key = format1Key(part);
-      if (key === undefined) {
+      // A data file has no key, and isn't brought in here
+      if (key === undefined || part.kind === 'data') {
         continue;
       }
       const local = await this.o.workingCopy.get(key.type, key.id);
@@ -362,17 +363,7 @@ class Sync extends SyncWriter {
       if (!changed || changedHere) {
         continue;
       }
-      const own = part.kind === 'user' && local !== undefined ? stored(UserSettingsSchema, USER_SETTINGS, local.object) : undefined;
-      const save: SaveRequest = part.kind === 'dagboard'
-        ? {
-          type: DAGBOARD, id: part.id, object: any(DagboardSchema, DAGBOARD, part.dagboard),
-          searchMetadata: (metadata.has(part.id) ? metadata.get(part.id) : local?.metadata.searchMetadata ?? null) as SaveRequest['searchMetadata'],
-        }
-        : part.kind === 'snapshot' ? { type: SNAPSHOT, id: part.id, object: any(DagResultsSchema, SNAPSHOT, part.snapshot) }
-        : part.kind === 'function' ? { type: FUNCTION_INFO, id: key.id, object: any(FunctionInfoSchema, FUNCTION_INFO, part.info) }
-        : part.kind === 'user'
-          ? { type: USER_SETTINGS, id: part.id, object: any(UserSettingsSchema, USER_SETTINGS, withLibrary(withBrowserStyles(part.userSettings, own), libraryOf(own, this.appLibraries))) }
-          : { type: APPEARANCE, id: SETTINGS_ID, object: any(AppearanceSchema, APPEARANCE, (part as { appearance: Appearance }).appearance) };
+      const save = this.format1Save(part, key, local, metadata);
       puts.push({ record: await prepareRecord(save, { registry: this.o.registry, author: this.o.author, now: this.o.now() }), ifAbsent: local === undefined });
       read.push({ key, hash: local?.metadata.hash });
       this.report.imported.push(path);
@@ -396,5 +387,29 @@ class Sync extends SyncWriter {
     }
     result.saved.forEach((key) => this.o.heard({ event: 'update', ...key }));
     return true;
+  }
+
+  // The save that brings a part of format 1 into the working copy at `key`, over `local`, the working
+  // copy's object there, if any. A dagboard takes the search metadata the manifest gives it, or else
+  // keeps the working copy's, and the user's settings keep the working copy's browser styles and
+  // the library they name.
+  private format1Save(part: Exclude<BundlePart, { kind: 'data' }>, key: ObjectKey, local: ObjectRecord | undefined, metadata: Map<string, BundleSearchMetadata | null>): SaveRequest {
+    switch (part.kind) {
+      case 'dagboard':
+        return {
+          type: DAGBOARD, id: part.id, object: any(DagboardSchema, DAGBOARD, part.dagboard),
+          searchMetadata: (metadata.has(part.id) ? metadata.get(part.id) : local?.metadata.searchMetadata ?? null) as SaveRequest['searchMetadata'],
+        };
+      case 'snapshot':
+        return { type: SNAPSHOT, id: part.id, object: any(DagResultsSchema, SNAPSHOT, part.snapshot) };
+      case 'function':
+        return { type: FUNCTION_INFO, id: key.id, object: any(FunctionInfoSchema, FUNCTION_INFO, part.info) };
+      case 'user': {
+        const own = local === undefined ? undefined : stored(UserSettingsSchema, USER_SETTINGS, local.object);
+        return { type: USER_SETTINGS, id: part.id, object: any(UserSettingsSchema, USER_SETTINGS, withLibrary(withBrowserStyles(part.userSettings, own), libraryOf(own, this.appLibraries))) };
+      }
+      case 'appearance':
+        return { type: APPEARANCE, id: SETTINGS_ID, object: any(AppearanceSchema, APPEARANCE, part.appearance) };
+    }
   }
 }
