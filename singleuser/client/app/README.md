@@ -723,6 +723,7 @@ Until its required variables are set, a run deploys nothing, and says which are 
   A push's run deploys to the live channel, with subscribers' sign-in only when the `prod` environment's variable `RELEASE_ACCOUNTS` is `on`.
   It releases a commit in `main`, builds it with `--previous` from the newest `app/` GitHub release, deploys it with the previous release's `assets/` kept, checks that the site serves the new build, and publishes the folder it built as the next `app/` release.
   Before it builds, it checks out [the paid side](#the-paid-side) into `pro/`, at the `prod` environment's `PRO_REF`, with a read-only token from the merge manager's GitHub App for that repository alone, and runs `pro/app`'s typecheck and tests against the commit it releases.
+  Their output stays out of the run's log, which is public, so a failure there says only that they failed and with which exit code: run them against the monorepo's `pro/` to see why.
   Its first run, with no `app/` release to keep, needs `first` when run by hand; a push's run with no `app/` release is the first.
   Channel `live` deploys to the live site; any other name, to that preview channel for 7 days, publishing nothing.
   When the repo has no `firebase.json` or `.firebaserc`, it writes them: the `app` target from `npm run firebase:config`, mapped to the Hosting site.
