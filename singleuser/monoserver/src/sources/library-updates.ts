@@ -54,14 +54,18 @@ export class LibraryUpdates {
   }
 
   /**
-   * Checks each dagboard that uses `repo` at another of its commits than `to`, in id order. No
-   * dagboard changes. Throws as target() does.
+   * Checks each dagboard that uses `repo` at another of its commits than `to`, in id order, but
+   * those `except` names. No dagboard changes. Throws as target() does.
    */
   async check(request: CheckLibraryUpdateRequest, signal: AbortSignal): Promise<LibraryUpdateCheck> {
     const target = await this.target(request);
+    const except = new Set(request.except);
     const dagboards: LibraryDagboardCheck[] = [];
     for (const record of byId(await this.options.store.list(DAGBOARD))) {
       signal.throwIfAborted();
+      if (except.has(record.id)) {
+        continue;
+      }
       const from = fromCommits(record.object, target);
       if (from.length > 0) {
         dagboards.push(await this.checkDagboard(record, from, target, signal));

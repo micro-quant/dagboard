@@ -6,6 +6,9 @@
 // library, and the summary names those that need a choice, each to open and map by hand with
 // Replace brick…, since their Logic Bricks changed or their results differ. The others are left as
 // they were. When no dagboard uses another commit, it goes straight back to Settings' Sources.
+// Edit mode's libraries banner opens it too, once the open dagboard's bricks moved in its unsaved
+// changes, which saving keeps: the check then leaves that dagboard out, since what's stored of it
+// isn't what the user edits, and closing goes back to it.
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -108,6 +111,7 @@ export function LibraryUpdateDialog() {
       repo={overlay.repo}
       to={overlay.to}
       version={overlay.version}
+      editing={overlay.editing}
     />
   );
 }
@@ -117,28 +121,38 @@ function LibraryUpdate({
   repo,
   to,
   version,
+  editing,
 }: {
   sources: WorkspaceSources;
   repo: string;
   to: string;
   version: string;
+  /** From edit mode's libraries banner: the open dagboard, by its id where it's the workspace's. */
+  editing?: { dagboard?: string };
 }) {
   const { refresh } = useSourceChanges();
+  const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
   const [step, setStep] = useState<Step>({ step: 'updating' });
   // Each run starts a flow, and closing ends it: an answer for an earlier flow is dropped
   const flow = useRef(0);
 
-  // Back to Settings' Sources, which shows the version each source is at
+  // Back to the open dagboard, from its banner, or else to Settings' Sources, which shows the
+  // version each source is at
   const close = () => {
     flow.current++;
-    openSettings('sources');
+    if (editing === undefined) openSettings('sources');
+    else setActiveOverlay(null);
   };
 
   const update = async () => {
     const current = ++flow.current;
     setStep({ step: 'updating' });
     try {
-      const checked = await sources.checkLibraryUpdate!({ repo, to });
+      const checked = await sources.checkLibraryUpdate!({
+        repo,
+        to,
+        ...(editing?.dagboard !== undefined && { except: [editing.dagboard] }),
+      });
       if (current !== flow.current) return;
       if (checked.dagboards.length === 0) {
         close();
@@ -221,10 +235,15 @@ function LibraryUpdate({
           <Group gap="sm" data-testid="library-update-checking">
             <Loader size="sm" />
             <Text size="sm">
-              {t('Checking your dagboards that use {repo} at {version}…', {
-                repo,
-                version,
-              })}
+              {editing === undefined
+                ? t('Checking your dagboards that use {repo} at {version}…', {
+                    repo,
+                    version,
+                  })
+                : t(
+                    'Checking your other dagboards that use {repo} at {version}…',
+                    { repo, version }
+                  )}
             </Text>
           </Group>
         )}
@@ -258,6 +277,14 @@ function LibraryUpdate({
       )}
       {step.step === 'done' && (
         <Stack mt="sm" data-testid="library-update-done">
+          {editing !== undefined && (
+            <Text size="sm" data-testid="library-update-editing">
+              {t(
+                'This dagboard uses {version} now, in its unsaved changes: save it to keep them.',
+                { version }
+              )}
+            </Text>
+          )}
           <Text size="sm">
             {step.summary.choices.length === 0
               ? t(

@@ -2056,6 +2056,14 @@ describe("a git library's update across the workspace", () => {
     expect(await functionIds(w.client, 'Pricing')).toEqual([at(FIRST)]);
   });
 
+  it('leaves out the dagboards the check is told to, as one open in edit mode, and refuses an except that names none', async () => {
+    const w = await workspace();
+    await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: PATCHED });
+    const checked = await w.client.unary(SOURCES_CHECK_LIBRARY_UPDATE, { repo: NAMESPACE, to: PATCHED, except: ['Pricing', 'Gone'] }) as LibraryUpdateCheck;
+    expect(checked.dagboards.map(({ id }) => id)).toEqual(['Legacy', 'Sketch']);
+    expect(await errorOf(w.client.unary(SOURCES_CHECK_LIBRARY_UPDATE, { repo: NAMESPACE, to: PATCHED, except: 'Pricing' }))).toMatchObject({ code: Code.INVALID_ARGUMENT });
+  });
+
   it('says which bricks give other results at the new commit', async () => {
     const w = await workspace();
     await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: SECOND });

@@ -4,7 +4,7 @@
 // a version is reviewed and trusted before a node moves to it, a minor tag that changes an API is
 // flagged and goes through the mapping step, and the library's three nodes align on one version
 // or all move to another, reviewed from each version they're at, or only those at this one's.
-// And the library's moves as the libraries banner opens them.
+// And the library's moves as the libraries banner opens them, and its update to one version.
 import { act, forwardRef } from 'react';
 import { MantineProvider } from '@mantine/core';
 import { emotionTransform, MantineEmotionProvider } from '@mantine/emotion';
@@ -184,7 +184,10 @@ async function render(
   gitVersions: () => Promise<GitVersions> = async () => VERSIONS,
   wiring: Wiring = WIRING,
   // The library's moves as the banner opens them, rather than Replace brick… on the node
-  library?: { align?: string }
+  library?: Pick<
+    Parameters<typeof LibraryVersionsDialog>[0],
+    'align' | 'update' | 'onMoved'
+  >
 ) {
   const onReplace = vi.fn();
   const reviewGitVersion = vi.fn(
@@ -630,6 +633,56 @@ describe("a git library's moves from the libraries banner", () => {
       [[2], at(V130, 'fx.convert')],
       [[4], at(V130, 'fx.invert')],
     ]);
+  });
+
+  it('updates every node to a newer version once it is reviewed and trusted, mapping a brick whose API it changes, then says it moved', async () => {
+    const onMoved = vi.fn(() => {
+      // Each replace is made by then
+      expect(onReplace).toHaveBeenCalledTimes(2);
+    });
+    const { onReplace, reviewGitVersion, trustGitVersion } = await render(
+      2,
+      KEPT,
+      undefined,
+      WIRING,
+      { update: { commit: V200, tag: 'v2.0.0' }, onMoved }
+    );
+    // Reviewed from each version the nodes are at
+    expect(reviewGitVersion.mock.calls.map(([{ from }]) => from)).toEqual([
+      V120,
+      V130,
+    ]);
+    await click(button('Next: what changed from'));
+    await click(button('Trust and move to v2.0.0'));
+    expect(trustGitVersion).toHaveBeenCalledWith({
+      repo: REPO,
+      commit: V200,
+      tag: 'v2.0.0',
+    });
+    expect(onMoved).not.toHaveBeenCalled();
+    await click(button('Replace'));
+    expect(replaced(onReplace)).toEqual([
+      [[2, 3], at(V200, 'fx.convert')],
+      [[4], at(V200, 'fx.invert')],
+    ]);
+    expect(onMoved).toHaveBeenCalledOnce();
+  });
+
+  it('updates to a version in use as it aligns on it, with no review', async () => {
+    const onMoved = vi.fn();
+    const { onReplace, reviewGitVersion } = await render(
+      2,
+      KEPT,
+      undefined,
+      WIRING,
+      { update: { commit: V130, tag: 'v1.3.0' }, onMoved }
+    );
+    expect(reviewGitVersion).not.toHaveBeenCalled();
+    expect(replaced(onReplace)).toEqual([
+      [[2], at(V130, 'fx.convert')],
+      [[4], at(V130, 'fx.invert')],
+    ]);
+    expect(onMoved).toHaveBeenCalledOnce();
   });
 
   it('upgrades the library from its newest version in use, aligning the others', async () => {

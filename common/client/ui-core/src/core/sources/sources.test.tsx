@@ -3041,6 +3041,77 @@ describe("a git library's update across the workspace", () => {
     expect(document.activeElement).toBe(byTestId('library-update-close'));
   });
 
+  it("from edit mode's banner, leaves the open dagboard out, says it moved in its unsaved changes, and closes back to it", async () => {
+    const sources = fakeSources([WORKSPACE, REPO]);
+    sources.checkLibraryUpdate.mockResolvedValueOnce({
+      repo: REPO.namespace,
+      to: SECOND,
+      dagboards: [
+        { id: 'Cash', from: [FIRST], outcome: 'passes' },
+        { id: 'FX', from: [FIRST], outcome: 'api', bricks: ['fx.old'] },
+      ],
+    });
+    await render(sources);
+    act(() =>
+      useOverlayStore.getState().setActiveOverlay({
+        type: 'libraryUpdate',
+        repo: REPO.namespace,
+        to: SECOND,
+        version: 'v1.1.0',
+        editing: { dagboard: 'Prices' },
+      })
+    );
+    for (let i = 0; i < 20 && !byTestId('library-update-done'); i++) {
+      await settle();
+    }
+
+    expect(sources.checkLibraryUpdate).toHaveBeenCalledExactlyOnceWith({
+      repo: REPO.namespace,
+      to: SECOND,
+      except: ['Prices'],
+    });
+    expect(sources.applyLibraryUpdate).toHaveBeenCalledExactlyOnceWith({
+      repo: REPO.namespace,
+      to: SECOND,
+      dagboards: ['Cash'],
+    });
+    expect(byTestId('library-update-summary')!.textContent).toBe(
+      '1 dagboard updated, 1 needs a choice.'
+    );
+    expect(byTestId('library-update-editing')!.textContent).toBe(
+      'This dagboard uses v1.1.0 now, in its unsaved changes: save it to keep them.'
+    );
+    await click(byTestId('library-update-close'));
+    expect(useOverlayStore.getState().activeOverlay).toBeNull();
+  });
+
+  it("from edit mode's banner, goes back to the open dagboard at once when no other dagboard uses another commit", async () => {
+    const sources = fakeSources([WORKSPACE, REPO]);
+    sources.checkLibraryUpdate.mockResolvedValueOnce({
+      repo: REPO.namespace,
+      to: SECOND,
+      dagboards: [],
+    });
+    await render(sources);
+    act(() =>
+      useOverlayStore.getState().setActiveOverlay({
+        type: 'libraryUpdate',
+        repo: REPO.namespace,
+        to: SECOND,
+        version: 'v1.1.0',
+        editing: {},
+      })
+    );
+    for (let i = 0; i < 20 && useOverlayStore.getState().activeOverlay; i++) {
+      await settle();
+    }
+    expect(sources.checkLibraryUpdate).toHaveBeenCalledExactlyOnceWith({
+      repo: REPO.namespace,
+      to: SECOND,
+    });
+    expect(useOverlayStore.getState().activeOverlay).toBeNull();
+  });
+
   it('leaves a source whose version is no commit to its own update', async () => {
     const sources = fakeSources([
       WORKSPACE,

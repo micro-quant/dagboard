@@ -1,6 +1,7 @@
 // A git library's moves on the dagboard as a whole, which the libraries banner opens: an
 // upgrade, or Move them all to…, also aligns the bricks at the library's other versions
-// unless unticked, as Replace brick… moves them from one of its bricks.
+// unless unticked, as Replace brick… moves them from one of its bricks. An update moves them all
+// to one version at once, after its review where the dagboard doesn't use it yet.
 import { t } from '@microquant/model/core/i18n/locale';
 import { useState } from 'react';
 import { Button, Group, Stack, Text } from '@mantine/core';
@@ -11,6 +12,7 @@ import {
   gitVersionOptions,
   libraryNodes,
   versionsInUse,
+  type GitVersionOption,
 } from './git-versions.ts';
 import type { VersionMove } from './GitVersionMove.tsx';
 import { LibraryMoves } from './LibraryMoves.tsx';
@@ -25,7 +27,14 @@ interface LibraryVersionsDialogProps {
   wiring: Wiring;
   /** A version the dagboard uses, by its commit, to align the library's bricks on at once. */
   align?: string;
+  /**
+   * A version to move all the library's bricks to at once: aligned on, where the dagboard uses it,
+   * or else reviewed and trusted first.
+   */
+  update?: Pick<GitVersionOption, 'commit' | 'tag'>;
   onReplace: OnReplace;
+  /** Once the move made its replaces, each through `onReplace`. */
+  onMoved?: () => void;
   onCancel: () => void;
 }
 
@@ -37,7 +46,9 @@ export function LibraryVersionsDialog({
   repo,
   wiring,
   align,
+  update,
   onReplace,
+  onMoved,
   onCancel,
 }: LibraryVersionsDialogProps) {
   const library = useGitVersions(repo);
@@ -61,20 +72,41 @@ export function LibraryVersionsDialog({
           true
         );
   };
+  // Every brick of the library, but those at the user's own commits, to `to`, which the dagboard doesn't use
+  const updateMove = (
+    to: Pick<GitVersionOption, 'commit' | 'tag'>
+  ): VersionMove | undefined => {
+    const git = inUse[0]?.nodes[0]?.git;
+    return git === undefined
+      ? undefined
+      : versionMove(
+          git,
+          versions!,
+          to,
+          wiring,
+          inUse.flatMap(({ nodes }) => nodes.map(({ nodeId }) => nodeId))
+        );
+  };
   const [picked, setMove] = useState<VersionMove>();
-  // Aligning starts the move as soon as the library's versions are read
+  // Aligning and updating start the move as soon as the library's versions are read
+  const start = align ?? update?.commit;
   const move =
     picked ??
-    (align === undefined || versions === undefined
+    (start === undefined || versions === undefined
       ? undefined
-      : alignMove(align));
+      : inUse.some(({ commit }) => commit === start)
+        ? alignMove(start)
+        : update !== undefined
+          ? updateMove(update)
+          : undefined);
   if (move !== undefined) {
     return (
       <MoveFlow
         move={move}
         wiring={wiring}
         onReplace={onReplace}
-        onBack={align === undefined ? () => setMove(undefined) : onCancel}
+        {...(onMoved !== undefined && { onMoved })}
+        onBack={start === undefined ? () => setMove(undefined) : onCancel}
         onCancel={onCancel}
       />
     );

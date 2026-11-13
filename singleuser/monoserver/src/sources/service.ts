@@ -128,8 +128,11 @@ export class SourcesService {
       [SOURCES_APPLY_ENVIRONMENT]: (body) => this.updatable().apply(text(fields(body, 'ApplyEnvironmentRequest').release, 'release')),
       // The check stops with the call's signal
       [SOURCES_CHECK_LIBRARY_UPDATE]: (body, { signal }) => {
-        const { repo, to } = fields(body, 'CheckLibraryUpdateRequest');
-        return this.libraryUpdates().check({ repo: text(repo, 'repo'), to: text(to, 'to') }, signal);
+        const { repo, to, except } = fields(body, 'CheckLibraryUpdateRequest');
+        if (except !== undefined && (!Array.isArray(except) || !except.every((id) => typeof id === 'string'))) {
+          throw invalid("except must be the dagboards' ids");
+        }
+        return this.libraryUpdates().check({ repo: text(repo, 'repo'), to: text(to, 'to'), ...(except !== undefined && { except }) }, signal);
       },
       [SOURCES_APPLY_LIBRARY_UPDATE]: (body) => {
         const { repo, to, dagboards } = fields(body, 'ApplyLibraryUpdateRequest');
