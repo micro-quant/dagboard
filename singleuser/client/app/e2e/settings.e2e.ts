@@ -104,6 +104,9 @@ test('Settings keeps one height from section to section: 640 px, or the window l
   const box = (await page.locator('.mantine-Modal-content').boundingBox())!;
   expect(box.y).toBeGreaterThan(0);
   expect(box.y + box.height).toBeLessThan(600);
+  // The dialog itself doesn't scroll, its border included: the open section scrolls inside
+  const content = page.locator('.mantine-Modal-content');
+  expect(await content.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
 
   // A phone: the whole screen, the list's and each section's
   await page.setViewportSize(PHONE);

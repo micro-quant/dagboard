@@ -51,8 +51,13 @@ const NO_SECTIONS: SettingsSection[] = [];
 const useNoStatus = () => undefined;
 
 // One height for every section: 640 px, or the window's less the dialog's margins. A style, since
-// Mantine's h would scale each length in it
+// Mantine's h would scale each length in it. It's the dialog's own, its border included, which the
+// panes fill: the theme's border round every dialog then takes nothing from it, and a dialog as tall
+// as the window allows doesn't scroll by the border's width
 const HEIGHT = 'min(40rem, calc(100dvh - var(--modal-y-offset, 5dvh) * 2))';
+
+// The dialog's height, and its body's, which the panes fill, on a screen wider than a phone's
+const SIZED = { content: { height: HEIGHT }, body: { height: '100%' } };
 
 // Over the page's dialogs. Its confirmations, such as Privacy's, open over it
 const Z_INDEX = 202;
@@ -90,6 +95,7 @@ export default function SettingsDialog() {
       padding={0}
       size={880}
       fullScreen={narrow}
+      styles={narrow ? undefined : SIZED}
       zIndex={Z_INDEX}
       closeOnEscape={false}
     >
@@ -246,7 +252,7 @@ function SettingsPanes({ sections, asked, narrow }: SettingsPanesProps) {
 
   // Elsewhere, the section's heading stays above its content, which scrolls
   return (
-    <Group align="stretch" wrap="nowrap" gap={0} style={{ height: HEIGHT }}>
+    <Group align="stretch" wrap="nowrap" gap={0} h="100%">
       <ScrollArea
         type="auto"
         className={classes.list}
