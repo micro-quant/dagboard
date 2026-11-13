@@ -131,7 +131,8 @@ export function useBrickPage({
     functionId,
     code: functionNode.code,
     outputs: functionNode.metadata?.outputs,
-    isCodeDirty,
+    // Unknown until the stored brick is read, as just after a new brick's first save
+    isCodeDirty: functionInfo === undefined ? undefined : isCodeDirty,
     fnEnvironment,
     log,
   });

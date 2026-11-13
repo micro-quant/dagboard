@@ -36,7 +36,11 @@ export function useBrickRun({
   code: string | undefined;
   /** The outputs as the code that runs declares them */
   outputs: NonNullable<FunctionInfoJson['metadata']>['outputs'];
-  isCodeDirty: boolean;
+  /**
+   * Whether the editor's code differs from the stored brick's, or undefined until the page has read
+   * the stored brick, as just after a new brick's first save: a run then asks the store
+   */
+  isCodeDirty: boolean | undefined;
   fnEnvironment: string | null;
   log: ReturnType<typeof useConsoleLogs>['log'];
 }) {
@@ -67,7 +71,9 @@ export function useBrickRun({
   // Runs the editor's code: the saved brick when the code is saved, and the code as it is when it
   // isn't. A save that runs the brick says it's saved, before the page knows. A saved brick
   // whose stored code changed elsewhere, as a folder's sync brings it in, before the page shows it,
-  // runs the editor's code, as unsaved, and the page reads the stored brick again.
+  // runs the editor's code, as unsaved, and the page reads the stored brick again. A saved brick the
+  // page hasn't read yet asks the store the same way, so a run just after a first save is the saved
+  // brick's, not a preview.
   const run = useCallback(
     (values: NamedVariable[], { saved = false }: { saved?: boolean } = {}) => {
       const seq = ++runSeq.current;
@@ -86,7 +92,7 @@ export function useBrickRun({
 
       const code = editedCode ?? '';
       const dirty =
-        !saved && canRunUnsaved && (functionId === '' || isCodeDirty);
+        !saved && canRunUnsaved && (functionId === '' || isCodeDirty === true);
       const startTime = new Date().getTime();
       const checked =
         dirty || saved || !canRunUnsaved
