@@ -10,6 +10,7 @@
 // the frame runs too (account.ts).
 import { t } from '@microquant/model/core/i18n/locale';
 import type { Operation } from '@microquant/contracts/ai';
+import type { ConvertCodeReport } from '@microquant/contracts/code-import';
 import { ACCOUNT_TOOLS, accountOperation, readAccountAnswer, type AccountAnswer } from '@microquant/contracts/mcp-account';
 import { PRIVATE_BUCKET, refOfText, routeFor, type Ref } from '@microquant/contracts/names';
 import {
@@ -60,8 +61,7 @@ export function toolCallOf(args: Record<string, unknown>, result: CallToolResult
   if (operation.name === ACCOUNT_TOOLS.open && account?.opened === undefined) {
     throw new NotACall("dagboard.ai's endpoint gave no dagboard to open.");
   }
-  const clientId = context.toolInfo?.id;
-  const id = answer?.call !== undefined ? `call:${answer.call}` : clientId !== undefined ? `client:${String(clientId)}` : undefined;
+  const id = callId(answer, context);
   return {
     operation,
     arguments: args,
@@ -69,6 +69,21 @@ export function toolCallOf(args: Record<string, unknown>, result: CallToolResult
     ...(answer?.ranInTab === true && { ranInTab: true }),
     ...(account !== undefined && { account }),
   };
+}
+
+// The call's id: the endpoint's, from its answer, or else the client's, each with its own prefix
+function callId(answer: ReturnType<typeof readAnswer>, context: HostContext): string | undefined {
+  if (answer?.call !== undefined) {
+    return `call:${answer.call}`;
+  }
+  const clientId = context.toolInfo?.id;
+  return clientId === undefined ? undefined : `client:${String(clientId)}`;
+}
+
+// The model's argument `key`, where it's text that isn't empty
+function textArgument(args: Record<string, unknown>, key: string): string | undefined {
+  const value = args[key];
+  return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
 /** The app's own tools, as tools/list gives them: the operations, the import's and create_widgets', which the endpoint lists too. */
@@ -186,7 +201,7 @@ const WIDGET_BRICKS: Record<string, string> = { input: 'Input Brick', visualizat
 
 /** What a write changes, for the user to confirm. */
 export function writeSummary({ operation, arguments: args, account }: ToolCall): string {
-  const named = (key: string) => (typeof args[key] === 'string' && args[key] !== '' ? (args[key] as string) : undefined);
+  const named = (key: string) => textArgument(args, key);
   switch (operation.name) {
     case 'save_dagboard': {
       const id = named('resource_id');
@@ -260,7 +275,7 @@ export function pageOf({ operation, arguments: args }: ToolCall, result?: RunOpe
   if (result?.isError) {
     return undefined;
   }
-  const text = (key: string) => (typeof args[key] === 'string' && args[key] !== '' ? (args[key] as string) : undefined);
+  const text = (key: string) => textArgument(args, key);
   switch (operation.name) {
     case 'save_dagboard':
     case 'get_dagboard':
@@ -312,42 +327,54 @@ export function doneSummary({ operation }: ToolCall, { output, isError, report }
     return undefined;
   }
   if (operation.name === 'create_widget') {
-    try {
-      const { status, kind, type, package: { name, version } } = JSON.parse(output) as { status: string; kind: string; type: string; package: { name: string; version: string } };
-      return t('{status, select, changed {Changed the {brick} {type} ({name} {version}).} other {Created the {brick} {type} ({name} {version}).}}', {
-        status,
-        brick: WIDGET_BRICKS[kind] ?? t('widget'),
-        type,
-        name,
-        version,
-      });
-    } catch {
-      return undefined;
-    }
+    return widgetMade(output);
   }
   if (operation.name === START_IMPORT) {
-    try {
-      const { files } = JSON.parse(output) as { files: { name: string; path: string | null }[] };
-      const [code, ...data] = files;
-      const folder = data[0]?.path?.slice(0, data[0].path.lastIndexOf('/'));
-      if (code === undefined) {
-        return undefined;
-      }
-      return data.length === 0
-        ? t('Importing {name}.', { name: code.name })
-        : t('Importing {name}, with {count, plural, one {# data file} other {# data files}} in data/{folder}/.', {
-          name: code.name,
-          count: data.length,
-          folder: folder ?? '',
-        });
-    } catch {
-      return undefined;
-    }
+    return importStarted(output);
   }
-  if (report === undefined) {
+  return report === undefined ? undefined : importReported(report);
+}
+
+// The Input or Viz Brick that create_widget made or changed, from its output
+function widgetMade(output: string): string | undefined {
+  try {
+    const { status, kind, type, package: { name, version } } = JSON.parse(output) as { status: string; kind: string; type: string; package: { name: string; version: string } };
+    return t('{status, select, changed {Changed the {brick} {type} ({name} {version}).} other {Created the {brick} {type} ({name} {version}).}}', {
+      status,
+      brick: WIDGET_BRICKS[kind] ?? t('widget'),
+      type,
+      name,
+      version,
+    });
+  } catch {
     return undefined;
   }
-  const { map, checks, missingPackages } = report;
+}
+
+// The code that start_import started importing, and where its data files went, from its output
+function importStarted(output: string): string | undefined {
+  try {
+    const { files } = JSON.parse(output) as { files: { name: string; path: string | null }[] };
+    const [code, ...data] = files;
+    const folder = data[0]?.path?.slice(0, data[0].path.lastIndexOf('/'));
+    if (code === undefined) {
+      return undefined;
+    }
+    return data.length === 0
+      ? t('Importing {name}.', { name: code.name })
+      : t('Importing {name}, with {count, plural, one {# data file} other {# data files}} in data/{folder}/.', {
+        name: code.name,
+        count: data.length,
+        folder: folder ?? '',
+      });
+  } catch {
+    return undefined;
+  }
+}
+
+// import_bundle's report: the dagboard it imported, what became of the code's steps, its checks and
+// the packages no runtime has
+function importReported({ dagboard, map, checks, missingPackages }: ConvertCodeReport): string {
   const count = (status: string) => checks.filter((check) => check.status === status).length;
   const unchecked = count('unchecked');
   const leftOut = map.filter(({ bricks, widgets }) => bricks.length === 0 && widgets.length === 0).length;
@@ -367,5 +394,5 @@ export function doneSummary({ operation }: ToolCall, { output, isError, report }
       unchecked,
     });
   const packages = missingPackages.length === 0 ? undefined : t('It needs packages no runtime has: {packages}.', { packages: missingPackages.join(', ') });
-  return [t('{name} is imported.', { name: report.dagboard }), steps, checked, packages].filter((line) => line !== undefined).join(' ');
+  return [t('{name} is imported.', { name: dagboard }), steps, checked, packages].filter((line) => line !== undefined).join(' ');
 }
