@@ -117,15 +117,42 @@ export function replaceBrick(
   mapping: SlotMapping,
 ): Replaced {
   const replacing = new Set(nodeIds.filter((id) => dagboard.nodesById[id]?.type === 'function'));
-  const to = (side: keyof SlotMapping, name: string) => {
+  const to = slotOnNode(node, mapping);
+  const nodesById = replaceNodes(dagboard.nodesById, replacing, node, to);
+  const { edges, dropped: droppedEdges } = moveWires(dagboard.edges, nodesById, replacing, to);
+  const { nodeAliases, dropped: droppedAliases } = moveAliases(dagboard.nodeAliases, replacing, to);
+  return {
+    nodesById,
+    edges,
+    nodeAliases,
+    dropped: { edges: droppedEdges, aliases: droppedAliases },
+  };
+}
+
+/** Where a replaced node's slot goes on the new brick: its slot's name, or null for none. */
+type SlotOnNode = (side: keyof SlotMapping, name: string) => string | null;
+
+// The slot `mapping` gives a replaced node's slot on `node`, or null where it gives none or names
+// a slot `node` doesn't have
+function slotOnNode(node: FunctionNode, mapping: SlotMapping): SlotOnNode {
+  return (side, name) => {
     const slot = mapping[side][name];
     const slots = side === 'inputs' ? node.inputs : node.outputs;
     return slot != null && slots.some((other) => other.name === slot) ? slot : null;
   };
+}
 
-  const nodesById = { ...dagboard.nodesById };
+// The nodes with each of `replacing` given `node`'s brick: its function, doc and slots, with the
+// fixture of each of its inputs that maps to an input of a matching type
+function replaceNodes(
+  nodes: Wiring['nodesById'],
+  replacing: Set<number>,
+  node: FunctionNode,
+  to: SlotOnNode,
+): Wiring['nodesById'] {
+  const nodesById = { ...nodes };
   replacing.forEach((id) => {
-    const old = dagboard.nodesById[id] as FunctionNode;
+    const old = nodes[id] as FunctionNode;
     const fixtures = new Map(
       old.inputs
         .filter((input) => input.fixtureValue !== undefined)
@@ -145,11 +172,21 @@ export function replaceBrick(
       outputs: node.outputs,
     };
   });
+  return nodesById;
+}
 
+// The wires once the nodes are replaced, in `nodesById`: a replaced node's wires move to the slots
+// theirs map to, and the rest stay as they are. The wires that go are returned as they were
+function moveWires(
+  before: Edge[],
+  nodesById: Wiring['nodesById'],
+  replacing: Set<number>,
+  to: SlotOnNode,
+): { edges: Edge[]; dropped: Edge[] } {
   const edges: Edge[] = [];
-  const droppedEdges: Edge[] = [];
+  const dropped: Edge[] = [];
   const wired = new Set<string>();
-  dagboard.edges.forEach((edge) => {
+  before.forEach((edge) => {
     const sourceVariableName = replacing.has(edge.sourceNodeId)
       ? to('outputs', edge.sourceVariableName)
       : edge.sourceVariableName;
@@ -172,30 +209,34 @@ export function replaceBrick(
       edges.push({ ...edge, sourceVariableName, targetVariableName });
       wired.add(target);
     } else {
-      droppedEdges.push(edge);
+      dropped.push(edge);
     }
   });
+  return { edges, dropped };
+}
 
+// The aliases once the nodes are replaced: an alias of a replaced node's output moves to the
+// output it maps to, and goes where it maps to none or an alias kept before it names the same
+// output. The aliases that go are returned as they were
+function moveAliases(
+  before: Wiring['nodeAliases'],
+  replacing: Set<number>,
+  to: SlotOnNode,
+): { nodeAliases: Record<string, NodeSlot>; dropped: Record<string, NodeSlot> } {
   const nodeAliases: Record<string, NodeSlot> = {};
-  const droppedAliases: Record<string, NodeSlot> = {};
+  const dropped: Record<string, NodeSlot> = {};
   const aliased = new Set<string>();
-  Object.entries(dagboard.nodeAliases).forEach(([alias, slot]) => {
+  Object.entries(before).forEach(([alias, slot]) => {
     const slotKey = replacing.has(slot.nodeId) ? to('outputs', slot.slotKey) : slot.slotKey;
     const key = `${slot.nodeId}:${slotKey}`;
     if (slotKey === null || aliased.has(key)) {
-      droppedAliases[alias] = slot;
+      dropped[alias] = slot;
     } else {
       nodeAliases[alias] = { nodeId: slot.nodeId, slotKey };
       aliased.add(key);
     }
   });
-
-  return {
-    nodesById,
-    edges,
-    nodeAliases,
-    dropped: { edges: droppedEdges, aliases: droppedAliases },
-  };
+  return { nodeAliases, dropped };
 }
 
 /**
