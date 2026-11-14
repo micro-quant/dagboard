@@ -150,7 +150,7 @@ describe('the paid module', () => {
     await expect(built(root, paidAlias(paidModule(root)))).rejects.toThrow(/pro-contracts/);
   });
 
-  it("gives the free build every tier by invitation, no marketplace, no plan's model for AI credits, no plan's title, no invite request, no billing and no paid screens", () => {
-    expect(PAID).toEqual({ offers: {}, marketplaces: [], rateCard: { models: [] }, planTitles: {}, interest: null, billing: null, ui: null });
+  it("gives the free build no plan's model for AI credits, no plan's title, no billing and no paid screens", () => {
+    expect(PAID).toEqual({ rateCard: { models: [] }, planTitles: {}, billing: null, ui: null });
   });
 });

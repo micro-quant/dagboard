@@ -209,17 +209,18 @@ export interface PaidUi {
 export interface PaidSlots {
   /**
    * Each paid tier's offer, by its plan id: a tier it doesn't name starts by invitation. This, the
-   * marketplaces and the contract of invite requests are for the paid screens, which the app doesn't have.
+   * marketplaces and the contract of invite requests are the paid screens' own, which take them from
+   * the paid side's tables. The app reads none of the three, so a paid side needn't give them.
    */
-  offers: Record<string, OfferKind>;
+  offers?: Record<string, OfferKind>;
   /** The marketplaces that sell the paid tiers, in the order the pages list them. */
-  marketplaces: readonly Marketplace[];
+  marketplaces?: readonly Marketplace[];
   /** The rate card of managed AI credits, which the shell's `rateCard` slot takes: the models each plan offers. */
   rateCard: CreditsCard;
   /** The plans' titles, by plan id, which the shell's `planTitles` slot takes. */
   planTitles: Readonly<Record<string, string>>;
   /** How the page asks for an invite to a tier at `invite`, or null where it can't: it then offers no request. */
-  interest: InterestContract | null;
+  interest?: InterestContract | null;
   /** Billing's calls, for the subscriber's plan, which Your data reads, or null where there are none. */
   billing: BillingContract | null;
   /** The paid side's screens, or null where there are none: the app then has no page, part or offer of the paid side's. */

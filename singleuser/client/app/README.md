@@ -245,7 +245,7 @@ microQuant's Terms of Service, Privacy Policy, Cookie Policy and Disclaimer, kep
 ## The paid side
 
 The paid tiers' tables and screens are closed source, so the app reads them through one import, `#paid`, and never names where they live.
-- **The free build's,** `src/paid.ts`, which the app's `package.json` maps `#paid` to: every paid tier starts by invitation, no marketplace sells one, no plan offers a model for AI credits, a plan is named by its id, no invite can be asked for, nothing can be bought, and there are no paid screens.
+- **The free build's,** `src/paid.ts`, which the app's `package.json` maps `#paid` to: no plan offers a model for AI credits, a plan is named by its id, nothing can be bought, and there are no paid screens.
   The open-source tree and the app's own tests have only this one.
 - **The paid side's,** in a tree that has it, in a `pro/` folder at the repo's root: `vite/paid.ts` makes `#paid` that side's module, `pro/app/src/paid.ts`, so a build of that tree reads its tables and shows its screens.
   `appConfig({ paid })` names another module, or `null` for the free build's.
@@ -254,6 +254,7 @@ The paid tiers' tables and screens are closed source, so the app reads them thro
   `appConfig({ paidContracts })` names another folder, or `null` for none.
 - **With no `pro/` folder,** a build is the free one, as the open-source tree's is.
 - `src/paid-slots.ts` types what both modules export, `PAID`.
+- `offers`, `marketplaces` and `interest` are optional, and the app reads none of them: the paid screens take them from the paid side's tables.
 - `PAID.billing`, billing's calls, makes the account service's billing calls, which Your data reads ([below](#your-data)), and reads a refusal's status.
 - The shell's slots take the rate card of managed AI credits and the plans' titles from it, `rateCard` and `planTitles` (`src/shell-slots.ts`), for the assistant's model picker and Settings → AI.
 - **The paid screens,** `PAID.ui`, fill the app's slots for them, and the free build's is `null`:

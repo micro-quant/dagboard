@@ -30,7 +30,7 @@ vi.mock('../src/account/firebase.ts', async () => ({ accountAuth: (await import(
 vi.mock('../src/paid.ts', async () => {
   const { FAKE_PLAN_TITLES, FAKE_RATE_CARD } = await import('@microquant/contracts/managed-ai-testing');
   const { FAKE_BILLING } = await import('./fake-billing.ts');
-  return { PAID: { offers: {}, marketplaces: [], rateCard: FAKE_RATE_CARD, planTitles: FAKE_PLAN_TITLES, interest: null, billing: FAKE_BILLING, ui: null } };
+  return { PAID: { rateCard: FAKE_RATE_CARD, planTitles: FAKE_PLAN_TITLES, billing: FAKE_BILLING, ui: null } };
 });
 
 /** Settings → AI's part with the sources and the model. */
