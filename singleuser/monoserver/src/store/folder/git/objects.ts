@@ -12,7 +12,7 @@ import { Pack } from './pack.ts';
 
 export abstract class GitObjectReader {
   protected readonly dir: FolderHandle;
-  private packs?: Promise<Pack[]>;
+  private packs?: Promise<{ name: string; pack: Pack }[]>;
 
   constructor(dir: FolderHandle) {
     this.dir = dir;
@@ -72,7 +72,7 @@ export abstract class GitObjectReader {
       const [type] = new TextDecoder().decode(raw.subarray(0, nul)).split(' ');
       return { type: type as GitObject['type'], bytes: raw.subarray(nul + 1) };
     }
-    for (const pack of await this.loadPacks()) {
+    for (const { pack } of await this.loadPacks()) {
       const offset = pack.offsetOf(id);
       if (offset !== undefined) {
         return pack.read(offset, (base) => this.read(base));
@@ -81,9 +81,14 @@ export abstract class GitObjectReader {
     throw new MissingObject(id);
   }
 
-  private loadPacks(): Promise<Pack[]> {
+  /** The repo's packs, each by its name, `pack-<checksum>`, with the ids of the objects it holds. */
+  async packIds(): Promise<{ name: string; ids: string[] }[]> {
+    return (await this.loadPacks()).map(({ name, pack }) => ({ name, ids: pack.ids() }));
+  }
+
+  private loadPacks(): Promise<{ name: string; pack: Pack }[]> {
     this.packs ??= (async () => {
-      const packs: Pack[] = [];
+      const packs: { name: string; pack: Pack }[] = [];
       let dir: FolderHandle;
       try {
         dir = await (await this.dir.getDirectoryHandle('objects')).getDirectoryHandle('pack');
@@ -98,7 +103,7 @@ export abstract class GitObjectReader {
         const index = await bytesOf(handle);
         // A drive's folder gives a file's bytes only as a whole
         const file = await pack.handle.getFile();
-        packs.push(new Pack(index, file instanceof Blob ? file : new Blob([await file.arrayBuffer()])));
+        packs.push({ name: handle.name.slice(0, -'.idx'.length), pack: new Pack(index, file instanceof Blob ? file : new Blob([await file.arrayBuffer()])) });
       }
       return packs;
     })();

@@ -17,7 +17,7 @@
 
 import 'fake-indexeddb/auto';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { IDBFactory } from 'fake-indexeddb';
@@ -1722,6 +1722,177 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
       await keptBy(own, ownMade);
     });
 
+  });
+
+  // A drive's folder and the account's keep each fork as a ref of a `.git` the app writes there
+  // with packs alone: the copies in one pack and its index, and the refs in packed-refs
+  describe.each([
+    { name: 'Google Drive', provider: 'google-drive' }, { name: 'OneDrive', provider: 'onedrive' }, { name: 'Dropbox', provider: 'dropbox' },
+    { name: 'the account', provider: 'dagboard' },
+  ] as const)('kept in $name', ({ provider }) => {
+    const FORK_REF = 'refs/dagboard/forks/main/rates-pricing';
+    const roots: string[] = [];
+    afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
+
+    // The workspace's folder in the drive, which the first browser makes, with what a test reads and writes of it
+    const inThisDrive = (): Place & { folder: () => FakeDriveFolder | FakeAccountFolder; storage?: FakeAccountStorage } => {
+      if (provider === 'dagboard') {
+        const storage = new FakeAccountStorage();
+        const folder = () => new FakeAccountFolder(storage, storage.children('root')[0]!.id);
+        return {
+          storage, folder, drives: new Drives({ fetch: storage.fetch, account: storage.service }), files: () => folder().files(),
+          use: async (call) => {
+            await call(STORAGE_DRIVE_TOKEN, { drive: 'dagboard', token: storage.token });
+            return continued(call, call(STORAGE_USE_DRIVE, { drive: 'dagboard', name: 'workspace' }));
+          },
+        };
+      }
+      const drive = new FakeDrive(provider);
+      const folder = () => new FakeDriveFolder(drive, drive.child(drive.appFolder().id, 'workspace')!.id);
+      return {
+        folder, drives: new Drives({ fetch: drive.fetch }), files: () => folder().files(),
+        use: async (call) => {
+          await call(STORAGE_DRIVE_TOKEN, { drive: provider, token: drive.token });
+          return continued(call, call(STORAGE_USE_DRIVE, { drive: provider, name: 'workspace' }));
+        },
+      };
+    };
+    const gitFiles = (place: Place) => [...place.files().keys()].filter((path) => path.startsWith('.git/'));
+    const packedOf = (place: Place) => decode(place.files().get('.git/packed-refs') ?? new Uint8Array());
+    // The folder as the user downloads it, its empty folders too, on disk
+    const downloaded = (place: ReturnType<typeof inThisDrive>): string => {
+      const tree = mkdtempSync(join(tmpdir(), 'mq-drive-forks-'));
+      roots.push(tree);
+      place.folder().folders().forEach((path) => mkdirSync(join(tree, path), { recursive: true }));
+      place.files().forEach((bytes, path) => writeFileSync(join(tree, path), bytes));
+      return tree;
+    };
+
+    it("keeps a fork as a ref of the folder's packs-only git, which git reads once downloaded, and a second browser keeps it from there", async () => {
+      const place = inThisDrive();
+      const made = await forked(await pinnedIn(place));
+      expect(lockOf(place.files()).commits).toEqual([{
+        repo: NAMESPACE, commit: made.commit, tree: expect.any(String), local: true, branch: 'rates-pricing', base: { commit: FIRST, tree: expect.any(String) }, library: 'rates',
+      }]);
+      expect(gitPaths(place.files())).toEqual([]);
+      // Packs, packed-refs, HEAD and the app's marker, and no loose object or ref
+      expect(gitFiles(place)).toEqual([
+        '.git/HEAD', '.git/dagboard', expect.stringMatching(/^\.git\/objects\/pack\/pack-[0-9a-f]{40}\.idx$/), expect.stringMatching(/^\.git\/objects\/pack\/pack-[0-9a-f]{40}\.pack$/),
+        '.git/packed-refs',
+      ]);
+      expect(packedOf(place)).toMatch(new RegExp(`^# pack-refs with: .*\\n[0-9a-f]{40} ${FORK_REF}\\n$`));
+
+      const tree = downloaded(place);
+      git(tree, 'fsck', '--strict', '--no-dangling');
+      expect(git(tree, 'for-each-ref', '--format=%(refname)').trim()).toBe(FORK_REF);
+      expect(git(tree, 'show', `${FORK_REF}:rates/fx/convert.py`)).toBe(FORKED);
+      expect(git(tree, 'log', '--format=%s', FORK_REF).trim().split('\n')).toEqual(['Change fx.convert', `${NAMESPACE} at ${FIRST}`]);
+      const copied = JSON.parse(git(tree, 'show', `${FORK_REF}:.dagboard-fork.json`)) as { commit: string; tree: string[][] };
+      expect(copied.commit).toBe(made.commit);
+      expect(copied.tree.map(([path]) => path)).toContain('README.md');
+
+      const files = gitFiles(place);
+      const packed = packedOf(place);
+      const second = await keptBy(place, made);
+      // Its sync writes the same copy, so the ref and the pack stay as they are
+      await second.call(STORAGE_SYNC);
+      expect(gitFiles(place)).toEqual(files);
+      expect(packedOf(place)).toBe(packed);
+      expect(gitPaths(place.files())).toEqual([]);
+    });
+
+    it('moves the ref as the fork grows, in one pack, and removes it and the pack once no dagboard pins the fork', async () => {
+      const place = inThisDrive();
+      const first = await pinnedIn(place);
+      const made = await forked(first);
+      const pack = gitFiles(place).find((path) => path.endsWith('.pack'));
+      const again = await first.client.unary(SOURCES_COMMIT_GIT_BRICK, {
+        dagboard: 'Pricing', brick: made.brick, code: FORKED.replace('* 3', '* 4'), message: 'Four times',
+      }) as CommitGitBrickResponse;
+      await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: { ...pricing, dag: { nodes: { 1: fn(again.brick, { x: t.float }, { '': t.float }) } } } });
+      await first.call(STORAGE_SYNC);
+      const packs = gitFiles(place).filter((path) => path.endsWith('.pack'));
+      expect(packs).toHaveLength(1);
+      expect(packs).not.toContain(pack);
+      const tree = downloaded(place);
+      git(tree, 'fsck', '--strict', '--no-dangling');
+      expect(git(tree, 'log', '--format=%s', FORK_REF).trim().split('\n')).toEqual(['Four times', 'Change fx.convert', `${NAMESPACE} at ${FIRST}`]);
+
+      await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: pricing });
+      await first.call(STORAGE_SYNC);
+      expect(lockOf(place.files()).commits).toEqual([{ repo: NAMESPACE, commit: FIRST, library: 'rates' }]);
+      expect(gitFiles(place)).toEqual(['.git/HEAD', '.git/dagboard', '.git/packed-refs']);
+      expect(packedOf(place)).not.toContain('refs/dagboard/');
+      expect(gitPaths(place.files())).toEqual([]);
+      git(downloaded(place), 'fsck', '--strict');
+    });
+
+    it('reads a fork from the forks.pack an earlier release kept in the folder, and moves it to a ref', async () => {
+      // The workspace as that release kept it, the pack among its files
+      const kept = onDevice({ history: false });
+      const made = await forked(await pinnedIn(kept));
+      expect(gitPaths(kept.files())).toEqual([FORKS]);
+      const place = inThisDrive();
+      await pinnedIn(place);
+      for (const [path, bytes] of kept.files()) {
+        place.folder().put(path, bytes);
+      }
+      expect(gitPaths(place.files())).toEqual([FORKS]);
+
+      await keptBy(place, made);
+      expect(gitPaths(place.files())).toEqual([]);
+      expect(packedOf(place)).toContain(FORK_REF);
+      git(downloaded(place), 'fsck', '--strict', '--no-dangling');
+      // And a browser that starts from the ref keeps it too
+      await keptBy(place, made);
+    });
+
+    it("leaves a ref it can't read for the browser that keeps the fork, whose next sync writes it again", async () => {
+      const place = inThisDrive();
+      const first = await pinnedIn(place);
+      const made = await forked(first);
+      const packed = packedOf(place);
+      // The ref moved back to the copy of the library's commit, which isn't the fork
+      const elsewhere = git(downloaded(place), 'rev-parse', `${FORK_REF}^`).trim();
+      const copy = /^([0-9a-f]{40}) /m.exec(packed)![1]!;
+      place.folder().put('.git/packed-refs', packed.replace(copy, elsewhere));
+
+      const second = browser(place, { online: false });
+      await expect(place.use(second.call)).resolves.toMatchObject({ location: 'folder', skipped: 1 });
+      expect(await errorOf(computed(second.client, made.brick))).toMatchObject({ code: Code.NOT_FOUND });
+      expect(packedOf(place)).toBe(packed.replace(copy, elsewhere));
+
+      await first.call(STORAGE_SYNC);
+      expect(packedOf(place)).toBe(packed);
+      await keptBy(place, made);
+    });
+
+    it("keeps a fork in forks.pack in a folder whose git is the user's own, which it leaves alone", async () => {
+      const place = inThisDrive();
+      const first = await pinnedIn(place);
+      // The user's own repo, with a config and no marker of the app's
+      place.folder().put('.git/config', '[core]\n\trepositoryformatversion = 0\n');
+      place.folder().put('.git/HEAD', 'ref: refs/heads/main\n');
+      const made = await forked(first);
+      expect(gitPaths(place.files())).toEqual([FORKS]);
+      expect(gitFiles(place)).toEqual(['.git/HEAD', '.git/config']);
+      await keptBy(place, made);
+    });
+
+    if (provider === 'dagboard') {
+      it("keeps a fork in forks.pack where the account refuses the git's pack, as one larger than a file may be", async () => {
+        const place = inThisDrive();
+        place.storage!.fail = (request) => (request.method === 'PUT' && /name=pack-[0-9a-f]+\.pack/.test(request.url)
+          ? new Response(JSON.stringify({ error: 'The pack is larger than a file may be', code: 'STORAGE_FILE_TOO_LARGE' }), { status: 413 })
+          : undefined);
+        const made = await forked(await pinnedIn(place));
+        expect(gitPaths(place.files())).toEqual([FORKS]);
+        // The repo the app made, without a pack or a ref
+        expect(gitFiles(place)).toEqual(['.git/HEAD', '.git/dagboard']);
+        expect(place.storage!.requests.some((request) => /^PUT .*name=pack-[0-9a-f]+\.pack/.test(request))).toBe(true);
+        await keptBy(place, made);
+      });
+    }
   });
 
   // GitHub keeps each fork as a ref, refs/dagboard/forks/<branch>/<local branch>, of the copy as a

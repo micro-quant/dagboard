@@ -9,7 +9,8 @@
 // before Chromium refused a page's writes to `.git/config`. The app writes no config,
 // which git doesn't need. A `.git` with a config and neither is the user's own, which the app leaves
 // alone, and so it does while git holds a lock in the repo, or HEAD names no branch. A folder in a cloud drive gets
-// no repo, since drive sync clients corrupt `.git`'s many small files under concurrent writes.
+// no history, since drive sync clients corrupt `.git`'s many small files under concurrent writes:
+// its `.git`, which the app makes the same way, holds only packs, of the workspace's forks (drive/forks.ts).
 //
 // A commit holds the folder's files but `.git`, those the root's .gitignore leaves out, and the
 // system's own, such as .DS_Store, which the sync leaves alone too. Each is mode 100644, since the

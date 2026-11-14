@@ -34,7 +34,7 @@
 // back to the repo's commit each starts on, with each commit's tree in the lock, written from the
 // workspace's git objects with the lock, so a commit no dagboard pins leaves it. Where the git that
 // keeps the folder keeps the forks as refs beside its branch, as a repo on a git server, on GitHub
-// or on GitLab does, each fork is its ref instead (sources/git-fork-refs.ts), moved before the
+// or on GitLab does, and the `.git` of a folder on the device or in a drive, each fork is its ref instead (sources/git-fork-refs.ts), moved before the
 // branch's commit and removed once no dagboard pins it, and the pack goes: the forks it carried
 // come in first, as at a first sync with the refs. A fork the refs can't keep, as where the server
 // refuses them, or an empty repo can't hold one yet, stays in the pack. Each commit the

@@ -30,6 +30,12 @@ export class Pack {
     this.count = view.getUint32(8 + 255 * 4);
   }
 
+  /** The ids of the objects the pack holds, in order. */
+  ids(): string[] {
+    const names = 8 + 256 * 4;
+    return Array.from({ length: this.count }, (_, i) => hex(this.index.subarray(names + i * 20, names + i * 20 + 20)));
+  }
+
   offsetOf(id: string): number | undefined {
     const view = new DataView(this.index.buffer, this.index.byteOffset, this.index.byteLength);
     const first = parseInt(id.slice(0, 2), 16);

@@ -725,6 +725,19 @@ export class FakeDriveFolder {
     return [...this.files().keys()];
   }
 
+  /** Every folder in it, by path, in path order, the empty ones too. */
+  folders(): string[] {
+    const folders: string[] = [];
+    const walk = (id: string, prefix: string) => {
+      for (const item of this.drive.children(id).filter(({ kind }) => kind === 'folder')) {
+        folders.push(`${prefix}${item.name}`);
+        walk(item.id, `${prefix}${item.name}/`);
+      }
+    };
+    walk(this.id, '');
+    return folders.sort();
+  }
+
   text(path: string): string | undefined {
     const bytes = this.files().get(path);
     return bytes && new TextDecoder().decode(bytes);

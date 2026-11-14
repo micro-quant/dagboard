@@ -276,6 +276,37 @@ export class FakeAccountFolder {
     return [...this.files().keys()];
   }
 
+  /** Every folder in it, by path, in path order, the empty ones too. */
+  folders(): string[] {
+    const folders: string[] = [];
+    const walk = (id: string, prefix: string) => {
+      for (const item of this.storage.children(id).filter(({ kind }) => kind === 'folder')) {
+        folders.push(`${prefix}${item.name}`);
+        walk(item.id, `${prefix}${item.name}/`);
+      }
+    };
+    walk(this.id, '');
+    return folders.sort();
+  }
+
+  /** Writes a file by hand, making its folders, as another browser would. */
+  put(path: string, contents: string | Uint8Array): void {
+    const parts = path.split('/');
+    const name = parts.pop()!;
+    let parent = this.id;
+    for (const part of parts) {
+      parent = (this.storage.children(parent).find((item) => item.name === part) ?? this.storage.add({ name: part, kind: 'folder', parent })).id;
+    }
+    const bytes = typeof contents === 'string' ? new TextEncoder().encode(contents) : contents;
+    const there = this.storage.children(parent).find((item) => item.name === name);
+    if (there?.kind === 'file') {
+      there.bytes = bytes;
+      there.modified = this.storage.clock();
+    } else {
+      this.storage.add({ name, kind: 'file', parent, bytes });
+    }
+  }
+
   /** A file's JSON. */
   json(path: string): unknown {
     const bytes = this.files().get(path);
