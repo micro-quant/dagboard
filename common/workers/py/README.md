@@ -17,7 +17,7 @@ The Python bridge between microQuant's DAG engines and Python bricks: it imports
 | `bridge_core.analysis` | Analyses a notebook, a module or a project's zip to import, without running it, and an Excel workbook or a CSV file to convert, without evaluating it: `python -m bridge_core.analysis` |
 | `bridge_core.scan` | Finds what code from outside the workspace does, before the user trusts it, without running it: `python -m bridge_core.scan` |
 
-faasd-worker runs bricks on this package: its `faasd_worker.importer`, `meta` and `encoder` are these modules under their old names, for the code that imports them, and its gRPC servicer calls `runner` and `syntax`. It installs the `bridge-core` package: from this folder in the monorepo, and in its own repository from `bridge-core/`, a submodule of the repository this folder syncs to.
+faasd-worker runs bricks on this package: its `faasd_worker.importer`, `meta` and `encoder` are these modules under their old names, for the code that imports them, and its gRPC servicer calls `runner` and `syntax`. It installs the `bridge-core` package from a copy of this folder.
 
 ## For a host
 
@@ -49,11 +49,13 @@ It runs on numpy 2, pandas 2.3 and 3, and protobuf 6 and 7, and its tests pin Py
 
 ## A library's bricks, at build time
 
-The single-user app lists the bricks of its libraries, `userlibs/py/brickutils` and `userlibs/examples/py`, from metadata computed when the app is built, so no Pyodide worker imports a library to list it. From the repo root, in a venv with the library's requirements and protobuf 6.31:
+The single-user app lists a Python library's bricks from metadata computed outside the browser, so no Pyodide worker imports a library to list it.
+A library's release writes it at each tag, as `.dagboard/libraries/<name>.json`, and the Pyodide host's build writes it for a library whose release has none.
+From the repo root, in a venv with the library's requirements and protobuf 6.31, for the tests' library:
 
 ```bash
 PYTHONPATH=common/workers/py:common/contracts/shared/py \
-  python -m bridge_core.library userlibs/py/brickutils --browser -o brickutils.json
+  python -m bridge_core.library common/workers/py/tests/library --browser -o singleuser/monoserver/test/registry/shapes.json
 ```
 
 - **The library** is a workspace's folder, in format 3 or 4:

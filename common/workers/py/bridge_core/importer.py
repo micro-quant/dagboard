@@ -24,7 +24,7 @@ from bridge_core.meta import extract_metadata
 
 log = logging.getLogger(__name__)
 
-# _modules_store = map[module.__name__, (module, meta, code, has_context)]
+# The imported library bricks, by module path: {module path: (module, metadata, code or None)}
 _modules_store = {}
 
 ENTRYPOINT_NAME = "handle"
@@ -260,7 +260,6 @@ def import_modules_from_directory(
 ) -> dict[str, tuple[types.ModuleType, faasd_pb2.FunctionMetadata, str | None]]:
     """Imports the library bricks in the folder at path."""
     log.info("importing functions from directory `%s`", path)
-    # TODO with current set-up modules within same package cannot import from each other
     if not os.path.isdir(path):
         raise Exception(f"Directory '{path}' does not exist")
     files = list_files_with_pattern(path, ENTRYPOINT_PATTERN)

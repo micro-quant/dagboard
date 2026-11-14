@@ -50,6 +50,7 @@ __all__ = [
     "TYPE_TO_CONTAINER",
     "InconsistentDataType",
     "UnknownAnnotation",
+    "add_fixtures",
     "annotation_to_data_type",
     "args_to_typelists",
     "brick_cache",
@@ -59,6 +60,7 @@ __all__ = [
     "extract_metadata",
     "is_timeseries",
     "naming_parameter",
+    "parameter_specs",
     "parameter_to_spec",
     "parse_str_annotation",
     "return_annotation_to_specs",
@@ -85,46 +87,20 @@ def extract_metadata(module: types.ModuleType | None, entry_point: str) -> faasd
 
 def extract_fnmeta(fn: Callable[..., Any], module: types.ModuleType) -> faasdpb.FunctionMetadata:
     """Describes fn, its inputs, outputs and docstring, with its module's fixtures, kind, secrets and cache."""
-    if fn.__doc__ is not None:
-        doc = fn.__doc__
-    else:
-        doc = None
     try:
         hints = typing.get_type_hints(fn)
     except BaseException:
         hints = {}
     signature = inspect.signature(fn)
-    input_specs = {}
-    for _, [k, param] in enumerate(signature.parameters.items()):
-        annotation = hints.get(k, param.annotation)
-        try:
-            input_specs[k] = parameter_to_spec(param, annotation)
-        except Exception as err:
-            raise naming_parameter(err, k)
+    input_specs = parameter_specs(signature, hints)
     ret_annotation = hints.get("return", signature.return_annotation)
     if ret_annotation:
         output_specs = return_annotation_to_specs(ret_annotation, getattr(fn, "__globals__", None))
     else:
         output_specs = None
-    input_fixtures = module.__dict__.get("input_fixtures", None)
-    if input_fixtures is not None:
-        for k, spec in input_specs.items():
-            dt = spec.data_type
-            fixture = input_fixtures.get(k)
-            if fixture is not None:
-                try:
-                    fixture_value, dt = obj_to_value(fixture, dt, "the fixture")
-                    if fixture_value is not None:
-                        spec.fixture.CopyFrom(fixture_value)
-                except Exception as err:
-                    log.warning(
-                        "Cannot encode input_fixtures[%r] of %s: %s",
-                        k,
-                        fn.__name__,
-                        err,
-                    )
+    add_fixtures(input_specs, module.__dict__.get("input_fixtures", None), fn.__name__)
     fnmeta = faasdpb.FunctionMetadata(
-        doc=doc,
+        doc=fn.__doc__,
         inputs=[
             dagpb.NamedInputSpec(name=k, spec=spec) for k, spec in input_specs.items()
         ],
@@ -137,6 +113,43 @@ def extract_fnmeta(fn: Callable[..., Any], module: types.ModuleType) -> faasdpb.
         cache=brick_cache(module),
     )
     return fnmeta
+
+
+def parameter_specs(signature: inspect.Signature, hints: dict[str, Any]) -> dict[str, dagpb.InputSpec]:
+    """The input spec of each of a brick's parameters, by name, from its resolved type hint in hints, else the
+    annotation as written. An error names the parameter it is about."""
+    specs = {}
+    for name, param in signature.parameters.items():
+        annotation = hints.get(name, param.annotation)
+        try:
+            specs[name] = parameter_to_spec(param, annotation)
+        except Exception as err:
+            raise naming_parameter(err, name)
+    return specs
+
+
+def add_fixtures(
+    input_specs: dict[str, dagpb.InputSpec], input_fixtures: dict[str, Any] | None, fn_name: str
+) -> None:
+    """Sets each input's fixture from input_fixtures, the brick's module's, encoded by the input's data type. A
+    fixture that can't be encoded is logged and left out, so that the brick is still described."""
+    if input_fixtures is None:
+        return
+    for name, spec in input_specs.items():
+        fixture = input_fixtures.get(name)
+        if fixture is None:
+            continue
+        try:
+            fixture_value, _ = obj_to_value(fixture, spec.data_type, "the fixture")
+            if fixture_value is not None:
+                spec.fixture.CopyFrom(fixture_value)
+        except Exception as err:
+            log.warning(
+                "Cannot encode input_fixtures[%r] of %s: %s",
+                name,
+                fn_name,
+                err,
+            )
 
 
 def naming_parameter(err: Exception, name: str) -> Exception:
