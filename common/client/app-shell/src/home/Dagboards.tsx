@@ -1,13 +1,17 @@
-// The home's dagboards once the workspace has one: All dagboards, with their count, a
-// sort and a Cards or List view, or Recent dagboards, from the sidebar's record of what was opened, when
-// Settings → Home says so. All dagboards groups them by source, under each source's title, once
-// they're in more than one: the workspace's and those of the sources the user added. Export
-// and import stay in Settings' Your data. Each card and row links its dagboard, with its
-// title, which shows in full on hover where it's cut, a line of when it was updated and how many
-// bricks it has, and its favourite star. The
-// cards are picture cards (cards.tsx): the picture a save after a compute kept
-// (previews.ts), or the dagboard's icon on a tinted tile; the star shows on a favourite, and on
-// the others while the pointer or the focus is on them.
+// The home's dagboards once the workspace has one: All dagboards, with their count, a sort and a
+// Cards or List view, or Recent dagboards, from the sidebar's record of what was opened, when
+// Settings → Home says so.
+//
+// All dagboards groups them by source, under each source's title, once they're in more than one:
+// the workspace's and those of the sources the user added. Export and import stay in Settings'
+// Your data.
+//
+// Each card and row links its dagboard, with its title, which shows in full on hover where it's
+// cut, a line of when it was updated and how many bricks it has, and its favourite star.
+//
+// The cards are picture cards (cards.tsx): the picture a save after a compute kept (previews.ts),
+// or the dagboard's icon on a tinted tile. The star shows on a favourite, and on the others while
+// the pointer or the focus is on them.
 import { useMemo, type ReactNode } from 'react';
 import { Alert, Anchor, Box, Button, Group, NativeSelect, Paper, rem, Skeleton, Stack, Text, Title, Tooltip, UnstyledButton } from '@mantine/core';
 import { createStyles } from '@mantine/emotion';

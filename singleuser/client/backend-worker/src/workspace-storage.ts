@@ -1,35 +1,44 @@
 // Where the workspace is kept: where the monoserver's storage driver keeps it, which
-// singleuser.Storage/Status says, and whether the browser keeps the origin's data,
-// which the window's StorageManager reports on and asks the browser to do. The monoserver's worker
-// can't ask, since only a window has StorageManager.persist(), and the origin's data is the same
-// whichever side reads it, so persisting calls the monoserver for nothing.
+// singleuser.Storage/Status says, and whether the browser keeps the origin's data, which the
+// window's StorageManager reports on and asks the browser to do.
 //
-// Where the window has the File System Access API's folder picker, as Chromium on desktop does, the
-// workspace can be kept in a folder on the device too. Only a window can show the
-// picker, or ask for access to a folder again, which needs a click: the window does both, and
-// hands the folder's handle to the monoserver, which syncs it, and upgrades it first when it keeps
-// the workspace in the earlier releases' layout and the user agrees. The window also tells
-// it whether the tab is shown, since the syncs follow that, and a worker can't see it. Where a
-// dagboard lives, for Share, is the monoserver's to say, in any browser.
+// The monoserver's worker can't ask, since only a window has StorageManager.persist(), and the
+// origin's data is the same whichever side reads it, so persisting calls the monoserver for
+// nothing.
 //
-// Where the app offers cloud drives, in any browser, the workspace can be kept in a
-// folder in one too: the window keeps the user's sign-in (drive-sign-in.ts), which only a click
-// may open, and the monoserver lists the folders in the app's own folder in the drive, makes one
-// and syncs it. A folder in a drive whose sign-in expired is allowed again by signing in again.
+// Where the window has the File System Access API's folder picker, as Chromium on desktop does,
+// the workspace can be kept in a folder on the device too. Only a window can show the picker, or
+// ask for access to a folder again, which needs a click: the window does both, and hands the
+// folder's handle to the monoserver, which syncs it, and upgrades it first when it keeps the
+// workspace in the earlier releases' layout and the user agrees.
+//
+// The window also tells the monoserver whether the tab is shown, since the syncs follow that, and
+// a worker can't see it. Where a dagboard lives, for Share, is the monoserver's to say, in any
+// browser.
+//
+// Where the app offers cloud drives, in any browser, the workspace can be kept in a folder in one
+// too: the window keeps the user's sign-in (drive-sign-in.ts), which only a click may open, and
+// the monoserver lists the folders in the app's own folder in the drive, makes one and syncs it.
+// A folder in a drive whose sign-in expired is allowed again by signing in again.
+//
 // Where the app offers accounts, the subscriber's dagboard.ai account is one more such place,
 // after the drives, whose sign-in is the account's (account-drive.ts).
 //
-// In any browser, the workspace can be kept in a branch of a repo on GitHub too, with the
-// user's own token for the host, which the window keeps (host-tokens.ts) and hands the monoserver
-// as it changes. A repo whose token the host refused is allowed again with a new token. So can a
-// repo on a git server the user names by its URL, with the server's own token, or none.
-// Share names such a repo as a folder, by its URL, since no link opens a dagboard from one.
+// In any browser, the workspace can be kept in a branch of a repo on GitHub too, with the user's
+// own token for the host, which the window keeps (host-tokens.ts) and hands the monoserver as it
+// changes. So can a repo on a git server the user names by its URL, with the server's own token,
+// or none.
 //
-// Settings' Sync now syncs whichever of them keeps the workspace at once, in any browser. A sync
-// that would delete or replace the user's work in the browser stops for their word, which the
-// status's review asks for, as the first sync with a target just chosen does, with what it adds to
-// each side, and confirmSync gives it, or keepSync keeps the browser's versions
-// instead, which it writes back to the target. Until the next one confirmed, undoSync takes it back.
+// A repo whose token the host refused is allowed again with a new token. Share names such a repo
+// as a folder, by its URL, since no link opens a dagboard from one.
+//
+// Settings' Sync now syncs whichever of them keeps the workspace at once, in any browser.
+//
+// A sync that would delete or replace the user's work in the browser stops for their word, which
+// the status's review asks for, as the first sync with a target just chosen does, with what it
+// adds to each side. confirmSync gives it, or keepSync keeps the browser's versions instead, which
+// it writes back to the target. Until the next one confirmed, undoSync takes it back.
+//
 // The monoserver's Changes stream tells the window which bricks a sync brought in, or another tab
 // saved, so the pages read them again, and when the status changed, as a sync stopped to ask.
 

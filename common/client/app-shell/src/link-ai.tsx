@@ -1,18 +1,25 @@
-// The assistant's AI: where it comes from, a subscriber's AI credits or the user's own key,
-// and one model choice, whose list follows the source and which is kept per source. The own key is
-// a provider, a model from the contracts' list, and the key, which backend-worker's AssistantKey
-// keeps in the window and the form never shows back. The credits need sign-in and a plan:
-// their model is one of the plan's on the rate card, which the managed AI's calls
-// name. The chosen source is used, and the other stays saved; without a choice, the key once it's
-// set, else the credits. Settings → AI shows the form in its "Use AI in dagboard.ai" tab, which
-// saves in place; the conversion's modal, Make and the prompt's Go show it as a dialog, which then
-// goes on. The assistant's panel shows a card that opens Settings there until an AI is set
-// up. The form says how a change went itself, since ui-kit's notifications load their icons from
+// The assistant's AI: where it comes from, a subscriber's AI credits or the user's own key, and
+// one model choice, whose list follows the source and which is kept per source.
+//
+// The own key is a provider, a model from the contracts' list, and the key, which backend-worker's
+// AssistantKey keeps in the window and the form never shows back.
+//
+// The credits need sign-in and a plan: their model is one of the plan's on the rate card, which
+// the managed AI's calls name.
+//
+// The chosen source is used, and the other stays saved; without a choice, the key once it's set,
+// else the credits.
+//
+// Settings → AI shows the form in its "Use AI in dagboard.ai" tab, which saves in place; the
+// conversion's modal, Make and the prompt's Go show it as a dialog, which then goes on. The
+// assistant's panel shows a card that opens Settings there until an AI is set up.
+//
+// The form says how a change went itself, since ui-kit's notifications load their icons from
 // Iconify.
 //
-// Its parts are in link-ai/ beside it: whether an AI is set up (ai-linked.ts and useAiLinked.ts), the
-// key's status and the credits it reads, the form's state (useAiSourceForm.ts and source-form.ts),
-// and the form's, the dialog's and the panel's views.
+// Its parts are in link-ai/ beside it: whether an AI is set up (ai-linked.ts and useAiLinked.ts),
+// the key's status and the credits it reads, the form's state (useAiSourceForm.ts and
+// source-form.ts), and the form's, the dialog's and the panel's views.
 import { Text } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import type { AiVendor } from '@microquant/contracts/assistant';

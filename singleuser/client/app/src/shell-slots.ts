@@ -1,16 +1,28 @@
-// The app's parts of ui-core's shell: its parts of the sidebar, the one menu, which has
-// what the header's main menu had, and its keyboard shortcuts, and the spotlight's Make…;
-// its home's headline and samples; the Set up AI card the
-// assistant shows until an AI is set up, its sections of the Settings dialog,
-// the dagboard toolbar, with Start over in a sample's ⋯, and its widgets as cards, the spotlight's words,
-// its version and its third-party licences, and the editors'
-// Monaco and the icon picker's search from its own files, which edition the first-use
-// tips are for, the outside widgets' frame, the docs, with their results in Search,
-// the site's pages of the docs and the legal documents, and its part of Learn more, and what the assistant offers when a subscriber's AI
-// credits run out, with the paid side's offers where the paid build fills the slot (`#paid`), and the paid side's rate card and plans' titles. Settings has Widgets only where this browser's flag turns it on.
-// There's no account, no bucket or runtime to pick when saving, no origin beside a brick other than
-// ui-core's, and no devtools. In an AI client's frame, where the client is the assistant,
-// the app has no assistant of its own, and so no AI key.
+// The app's parts of ui-core's shell:
+// - its parts of the sidebar, the one menu, which has what the header's main menu had, and its
+//   keyboard shortcuts, and the spotlight's Make…;
+// - its home's headline and samples;
+// - the Set up AI card the assistant shows until an AI is set up;
+// - its sections of the Settings dialog;
+// - the dagboard toolbar, with Start over in a sample's ⋯, and its widgets as cards;
+// - the spotlight's words;
+// - its version and its third-party licences;
+// - the editors' Monaco and the icon picker's search, from its own files;
+// - which edition the first-use tips are for;
+// - the outside widgets' frame;
+// - the docs, with their results in Search;
+// - the site's pages of the docs and the legal documents, and its part of Learn more;
+// - what the assistant offers when a subscriber's AI credits run out, with the paid side's offers
+//   where the paid build fills the slot (`#paid`);
+// - and the paid side's rate card and plans' titles.
+//
+// Settings has Widgets only where this browser's flag turns it on.
+//
+// There's no account, no bucket or runtime to pick when saving, no origin beside a brick other
+// than ui-core's, and no devtools.
+//
+// In an AI client's frame, where the client is the assistant, the app has no assistant of its
+// own, and so no AI key.
 import { PAID } from '#paid';
 import { DocsResults } from '@microquant/app-shell/docs/DocsResults.tsx';
 import { ASSISTANT_SETUP, openAiSettings, useAiLinked } from '@microquant/app-shell/link-ai.tsx';

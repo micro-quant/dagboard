@@ -1,12 +1,18 @@
-// The subscriber's dagboard.ai account as a place to keep the workspace, from the
-// window. Its sign-in is the account's, which the app keeps (AccountSignIn), so the window gives the
+// The subscriber's dagboard.ai account as a place to keep the workspace, from the window.
+//
+// Its sign-in is the account's, which the app keeps (AccountSignIn), so the window gives the
 // monoserver the subscriber's Firebase ID token over Storage/DriveToken, as it gives a drive's
 // access token: once the subscriber signs in from Your data, and again five minutes before each
-// token expires, renewed. A token's expiry is Firebase's clock, which the browser's may be ahead
-// of or behind, by hours on a misset clock, so the window times a renewal from the token's lifetime. Free use calls nothing: where the browser remembers a session, the window
-// asks the monoserver at start whether the workspace is kept in the account, and gets a token only
-// then, or once the user chooses the account. Signing out forgets the token, and the workspace
-// stays in this browser.
+// token expires, renewed.
+//
+// A token's expiry is Firebase's clock, which the browser's may be ahead of or behind, by hours on
+// a misset clock, so the window times a renewal from the token's lifetime.
+//
+// Free use calls nothing: where the browser remembers a session, the window asks the monoserver
+// at start whether the workspace is kept in the account, and gets a token only then, or once the
+// user chooses the account.
+//
+// Signing out forgets the token, and the workspace stays in this browser.
 
 import { ACCOUNT_DRIVE, STORAGE_STATUS, type StorageStatus, type StorageStatusRequest } from '@microquant/contracts/storage';
 import { RENEW_BEFORE_MS, RENEW_RETRY_MS, type Timers } from './drive-sign-in.ts';

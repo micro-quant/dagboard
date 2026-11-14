@@ -1,14 +1,18 @@
-// The folder's notice: while the workspace is kept in a folder too and the browser
-// wants the user's permission again, as it does on a later visit, a card offers to allow access
-// to the folder, which needs a click. Once the app may use the folder, and it keeps the workspace
-// in the earlier releases' layout, which doesn't sync until it's upgraded, the card offers
-// to upgrade it. A tab shows each until the user does it or closes it, once per visit, and the
-// Settings drawer's "Kept in" offers the same. For a folder in a cloud drive, the
-// access the card asks for is a sign-in to the drive again, which also needs a click. For a repo
-// on a git host, it's a token for the host, which the card asks for in Storage. Once a sync,
-// a scheduled one too, stops for the user's word, since it would delete or replace their work in
-// this browser, or since it's the first sync with a place just chosen, the card says so and opens
-// Storage, whose sync row shows what it would do.
+// The folder's notice: while the workspace is kept in a folder too and the browser wants the
+// user's permission again, as it does on a later visit, a card offers to allow access to the
+// folder, which needs a click. Once the app may use the folder, and it keeps the workspace in the
+// earlier releases' layout, which doesn't sync until it's upgraded, the card offers to upgrade it.
+//
+// A tab shows each until the user does it or closes it, once per visit, and the Settings drawer's
+// "Kept in" offers the same.
+//
+// For a folder in a cloud drive, the access the card asks for is a sign-in to the drive again,
+// which also needs a click. For a repo on a git host, it's a token for the host, which the card
+// asks for in Storage.
+//
+// Once a sync, a scheduled one too, stops for the user's word, since it would delete or replace
+// their work in this browser, or since it's the first sync with a place just chosen, the card
+// says so and opens Storage, whose sync row shows what it would do.
 import { useState } from 'react';
 import { Button, CloseButton, Group, Paper, Text } from '@mantine/core';
 import type { WorkspaceFolder, WorkspaceStorage } from '@microquant/api-core';

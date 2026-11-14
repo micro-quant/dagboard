@@ -1,13 +1,15 @@
-// The home's first visit, while the workspace has no dagboard, or when the app opens
-// at the home and Settings → Home's start page is Welcome: the edition's headline and the
-// line under it, such as dagboard.ai's; the prompt, large, and the chips under
-// it; one row of the edition's samples to open, when it has some, with "See all
-// N samples", the gallery, at its right, and the samples of the sources the user added; and "New
-// here?", what a dagboard is in four steps, always. Make, for a new dagboard or brick, is in the sidebar,
-// and the AI is its Link AI. Its sizes and spacing:
-// a large headline with room above it, the chips as pills, and "New
-// here?" as a tinted panel with the steps as cards. The prompt types out suggestions while it's
-// empty.
+// The home's first visit, while the workspace has no dagboard, or when the app opens at the home
+// and Settings → Home's start page is Welcome.
+//
+// It shows the edition's headline and the line under it, such as dagboard.ai's; the prompt, large,
+// and the chips under it; one row of the edition's samples to open, when it has some, with "See
+// all N samples", the gallery, at its right, and the samples of the sources the user added; and
+// "New here?", what a dagboard is in four steps, always.
+//
+// Make, for a new dagboard or brick, is in the sidebar, and the AI is its Link AI.
+//
+// Its sizes and spacing: a large headline with room above it, the chips as pills, and "New here?"
+// as a tinted panel with the steps as cards. The prompt types out suggestions while it's empty.
 import { t } from '@microquant/model/core/i18n/locale';
 import { useMemo } from 'react';
 import { Anchor, Box, Button, Group, Paper, ScrollArea, SimpleGrid, Stack, Text, Title } from '@mantine/core';

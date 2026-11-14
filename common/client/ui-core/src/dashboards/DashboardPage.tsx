@@ -234,14 +234,19 @@ function NewDagboardStart() {
 const NO_HIDDEN_NODES: number[] = [];
 
 // A dagboard from outside whose bricks another import has changed since the user trusted it runs
-// nothing, and only shows it, until the user trusts it again. A dagboard of a source the
-// app may not write to, where the backend has sources side by side, only shows it, and computes,
-// with a banner that saves a copy to a source it may write to. One built with an older
-// default library than the app's says so in a banner of its own, once the backend answers.
-// One that pins git libraries the user hasn't trusted only shows them too, with a banner that names
-// them for the user to vet, until the user trusts them all.
-// The page shows the dagboard as it was read until the stored one changes, as the assistant, a sync
-// or another tab saves it, and then follows it unless that drops unsaved changes.
+// nothing, and only shows it, until the user trusts it again.
+//
+// A dagboard of a source the app may not write to, where the backend has sources side by side,
+// only shows it, and computes, with a banner that saves a copy to a source it may write to.
+//
+// One built with an older default library than the app's says so in a banner of its own, once
+// the backend answers.
+//
+// One that pins git libraries the user hasn't trusted only shows them too, with a banner that
+// names them for the user to vet, until the user trusts them all.
+//
+// The page shows the dagboard as it was read until the stored one changes, as the assistant, a
+// sync or another tab saves it, and then follows it unless that drops unsaved changes.
 function DagboardProviderWrap({
   org: dashboardOrg,
   bucket,

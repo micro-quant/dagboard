@@ -1,13 +1,21 @@
-// The sidebar's Learn more: a menu, which opens upwards inside the sidebar's width,
-// or beside the rail's icon, with About and the edition's name, the docs when the edition
-// has them, its own pages, such as the single-user app's Pro & Enterprise with its Upcoming
-// badge, Keyboard shortcuts, Hide tips or Show tips again, which the header's main menu had
-// and which says whether tips are on and what they are, the app's one
-// tutorial, which builds a first app on a new dagboard where edit mode is offered, its links out, such as Discord and GitHub, the Terms of Service and Privacy
-// Policy among its legal documents, and the third-party licences it ships. The
-// shell has its pages; the edition gives the rest through the `learnMore` and `docs` slots.
-// The docs and the legal documents are the host's pages, which their items load, when the edition's
-// `sitePages` names them.
+// The sidebar's Learn more: a menu, which opens upwards inside the sidebar's width, or beside the
+// rail's icon.
+//
+// It has:
+// - About and the edition's name;
+// - the docs, when the edition has them;
+// - its own pages, such as the single-user app's Pro & Enterprise with its Upcoming badge;
+// - Keyboard shortcuts;
+// - Hide tips or Show tips again, which the header's main menu had, and which says whether tips
+//   are on and what they are;
+// - the app's one tutorial, which builds a first app on a new dagboard where edit mode is offered;
+// - its links out, such as Discord and GitHub;
+// - the Terms of Service and Privacy Policy, among its legal documents;
+// - and the third-party licences it ships.
+//
+// The shell has its pages; the edition gives the rest through the `learnMore` and `docs` slots.
+// The docs and the legal documents are the host's pages, which their items load, when the
+// edition's `sitePages` names them.
 import type { ReactElement } from 'react';
 import { Menu, Text, type MenuProps } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';

@@ -1,21 +1,28 @@
 // A git library's update across the workspace, which opens once the user trusted a newer commit of
-// the library, as Check for updates in Settings' Sources does for a git source. One step checks
-// every dagboard of the workspace that uses the library at another commit, at the new one: its
-// Logic Bricks' inputs and outputs, then its results recomputed beside its saved ones. The
-// dagboards that pass move to the new commit at once, so the workspace keeps one version of the
-// library, and the summary names those that need a choice, each to open and map by hand with
+// the library, as Check for updates in Settings' Sources does for a git source.
+//
+// One step checks every dagboard of the workspace that uses the library at another commit, at the
+// new one: its Logic Bricks' inputs and outputs, then its results recomputed beside its saved ones.
+// The dagboards that pass move to the new commit at once, so the workspace keeps one version of
+// the library, and the summary names those that need a choice, each to open and map by hand with
 // Replace brick…, since their Logic Bricks changed or their results differ. The others are left as
 // they were. When no dagboard uses another commit, it goes straight back to Settings' Sources.
+//
 // Edit mode's libraries banner opens it too, once the open dagboard's bricks moved in its unsaved
 // changes, which saving keeps: the check then leaves that dagboard out, since what's stored of it
-// isn't what the user edits, and closing goes back to it. A dagboard brought into the workspace at
-// another version opens it too, once the user chose its version, and closing goes back to it.
+// isn't what the user edits, and closing goes back to it.
+//
+// A dagboard brought into the workspace at another version opens it too, once the user chose its
+// version, and closing goes back to it.
+//
 // Settings' Previous versions opens it to roll the workspace's lock back to an earlier state, for
 // each library whose version differs in turn, which the same check moves back, off the forks that
-// replaced the library since too. Edit this brick opens it once it made a fork, a commit of the
-// user's own on the library, which then replaces the library across the workspace, as npm's
-// `overrides` replaces a package: the other dagboards that use the library, at its repo's commits
-// or the fork's earlier ones, are checked with the fork, and those that pass move to it.
+// replaced the library since too.
+//
+// Edit this brick opens it once it made a fork, a commit of the user's own on the library, which
+// then replaces the library across the workspace, as npm's `overrides` replaces a package: the
+// other dagboards that use the library, at its repo's commits or the fork's earlier ones, are
+// checked with the fork, and those that pass move to it.
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {

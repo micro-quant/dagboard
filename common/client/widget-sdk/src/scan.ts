@@ -1,9 +1,14 @@
-// The static checks of an outside widget's code, as bridge_core.scan's are of Python:
-// its script and stylesheet, read without running them, with code-scan.json's rules, for
-// the single-user monoserver's CodeReview Scan, where the user decides whether to trust them, and
-// for the extensions registry's automated checks (multi-user's publisher). A widget runs in a sandboxed frame whose policy
-// refuses text run as code and every connection (widget-sdk's frame-document.ts), so most findings
-// are code trying what the frame won't let it do, which is worth knowing all the same. The rules:
+// The static checks of an outside widget's code, as bridge_core.scan's are of Python: its script
+// and stylesheet, read without running them, with code-scan.json's rules.
+//
+// They serve the single-user monoserver's CodeReview Scan, where the user decides whether to trust
+// them, and the automated checks of a registry that publishes extensions.
+//
+// A widget runs in a sandboxed frame whose policy refuses text run as code and every connection
+// (widget-sdk's frame-document.ts), so most findings are code trying what the frame won't let it
+// do, which is worth knowing all the same.
+//
+// The rules:
 // - dynamic-code: eval, Function, a timer given text, a function made through `.constructor`, and
 //   a global looked up by a name the scan can't read;
 // - network: fetch, XMLHttpRequest, WebSocket, EventSource, WebTransport, sendBeacon and import(),
@@ -12,10 +17,12 @@
 //   from the data: and blob: URLs the frame allows;
 // - unreadable: a script that doesn't parse, and code a person can't read: minified, obfuscated,
 //   or a long base64 or hex literal.
+//
 // The script is parsed with acorn, which the caller passes, so the SDK depends on no parser, as an
-// own widget's is (the monoserver's widgets/created.ts), and never run. A
-// name declared once, as a const of literal text, reads as its text, as a bundler leaves the SDK's
-// own names: `globalThis[PORT_GLOBAL]` is a lookup the scan can read.
+// own widget's is (the monoserver's widgets/created.ts), and never run.
+//
+// A name declared once, as a const of literal text, reads as its text, as a bundler leaves the
+// SDK's own names: `globalThis[PORT_GLOBAL]` is a lookup the scan can read.
 
 import type { ReviewFile, ScannedFile } from '@microquant/contracts/code-review';
 
