@@ -334,7 +334,8 @@ describe('a save into a git source the user may push to', () => {
     expect(files['README.md']).toBe(FILES['README.md']);
     await expect.poll(async () => (await sourceOf(w.client)).status.version).toBe(pushed);
     expect((await sourceOf(w.client)).status).not.toHaveProperty('error');
-    expect(await readPinOf(w.store, NAMESPACE, pushed)).toMatchObject({ commit: pushed, trusted: expect.any(String) });
+    // The source's record moves to the commit before its pin is saved, so the pin is waited for too
+    await expect.poll(() => readPinOf(w.store, NAMESPACE, pushed)).toMatchObject({ commit: pushed, trusted: expect.any(String) });
 
     const other = w.again();
     expect(await tabOf(other)).toBe('Main');
