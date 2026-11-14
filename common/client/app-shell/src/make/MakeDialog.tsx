@@ -1,19 +1,27 @@
 // Make's dialog, "Make a…": a row of five choices, each an icon card with its one line, the
-// one made last picked, then the prompt, whose placeholder fits the choice, and Go. Go builds a
-// dagboard from the prompt as the home's prompt does, or opens the new brick's editor, where
-// the assistant writes the code from the prompt, a Link Brick's starting from its template; with no
-// prompt, it opens the new dagboard or the editor. Input and Viz Bricks ask the assistant for the
-// widget in its panel, where the edition's assistant makes widgets, as a dagboard's
-// picker does; with no prompt, or where it doesn't, they open the docs on widget packages, in a
-// tab of their own where they're the host's pages, and Settings → Widgets where the edition shows
-// it, which is why Go says Install a widget there and Widget docs elsewhere. A card that can't
-// start blank says so before it's picked: From a prompt where the assistant can make it now, and
-// otherwise what Go opens. With no AI linked, the prompt is disabled with Set up AI beside it, which
-// comes back here once set up, and Go is Start blank, with a plus. Under the prompt are the shell's other things to make, such as the conversion of a notebook
-// or code. Enter goes, Esc closes, and ←/→ move between the choices. On a phone it fills the screen,
-// with the choices one under another. In an AI client's frame, where the client is the assistant,
-// it has no prompt.
-import { useRef, useState, type KeyboardEvent } from 'react';
+// one made last picked, then the prompt, whose placeholder fits the choice, and Go.
+//
+// Go builds a dagboard from the prompt as the home's prompt does, or opens the new brick's editor,
+// where the assistant writes the code from the prompt, a Link Brick's starting from its template;
+// with no prompt, it opens the new dagboard or the editor.
+//
+// Input and Viz Bricks ask the assistant for the widget in its panel, where the edition's assistant
+// makes widgets, as a dagboard's picker does; with no prompt, or where it doesn't, they open the
+// docs on widget packages, in a tab of their own where they're the host's pages, and Settings →
+// Widgets where the edition shows it, which is why Go says Install a widget there and Widget docs
+// elsewhere. A card that can't start blank says so before it's picked: From a prompt where the
+// assistant can make it now, and otherwise what Go opens.
+//
+// With no AI linked, the prompt is disabled with Set up AI beside it, which comes back here once
+// set up, and Go is Start blank, with a plus.
+//
+// Under the prompt are the shell's other things to make, such as the conversion of a notebook or
+// code.
+//
+// Enter goes, Esc closes, and ←/→ move between the choices. On a phone it fills the screen, with
+// the choices one under another. In an AI client's frame, where the client is the assistant, it
+// has no prompt.
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Badge, Button, Group, Modal, Paper, rem, SimpleGrid, Stack, Text, Textarea, ThemeIcon, Title, UnstyledButton } from '@mantine/core';
 import { createStyles } from '@mantine/emotion';
 import { useLocalStorage, useMediaQuery } from '@mantine/hooks';
@@ -118,13 +126,8 @@ function MakeForm() {
   const cards = useRef<(HTMLButtonElement | null)[]>([]);
   const hasAssistant = useHasAssistant();
   const makesWidgets = useAssistantMakesWidgets();
-  const ask = useAskAssistant();
   const linked = useAiLinked();
-  const buildDagboard = useBuildDagboard();
-  const navigate = useNavigate();
-  const openBeside = useOpenBeside();
-  const scope = useScope();
-  const { sidebarNew, sitePages, widgetsSettings = true } = useShellSlots();
+  const { sidebarNew, widgetsSettings = true } = useShellSlots();
   const others = useShownItems(sidebarNew);
   // Settings → Widgets, where the edition shows it for a backend that installs widget packages
   const installs = useBackend().widgets !== undefined && widgetsSettings;
@@ -135,19 +138,10 @@ function MakeForm() {
   const assistantMakes = hasAssistant && choice.placeholder !== undefined && (!widget || makesWidgets);
   const canPrompt = assistantMakes && linked?.linked === true;
   const question = canPrompt ? text.trim() : '';
-  // Without a prompt, a choice that can't start blank, an Input or a Viz Brick, opens the docs on
-  // widget packages, and Settings → Widgets where there's one, so Go says which, with the docs' book
-  // where they're all it opens, and Start blank has a plus
-  const docsOnly = question === '' && !choice.blank && !installs;
-  const goLabel = question !== '' ? t('Go') : !choice.blank ? (installs ? t('Install a widget') : t('Widget docs')) : t('Start blank');
-  const goIcon = docsOnly ? 'tabler:book' : question === '' && choice.blank ? 'tabler:plus' : undefined;
-  // What a card that can't start blank makes or opens, which it says before it's picked: made from
-  // a prompt where the assistant can make it now, or else what Go opens without one
-  const markOf = (each: MakeChoice): string | undefined => {
-    if (each.blank) return undefined;
-    if (hasAssistant && makesWidgets && linked?.linked === true) return t('From a prompt');
-    return installs ? t('Install a widget') : t('Opens docs');
-  };
+  const go = useMakeGo(choice, question, installs);
+  const goButton = goButtonOf(question, choice, installs);
+  // Whether the assistant can make a widget from a prompt now, which the cards that can't start blank say
+  const widgetsFromPrompt = hasAssistant && makesWidgets && linked?.linked === true;
 
   // The next choice or the one before, round the row, focused when the keys moved between the cards
   const move = (step: number, focus: boolean) => {
@@ -155,51 +149,6 @@ function MakeForm() {
     setKind(MAKE_CHOICES[index]!.kind);
     if (focus) {
       cards.current[index]?.focus();
-    }
-  };
-
-  // A new brick's page, whose URL names its kind, so a reload keeps its template; the
-  // prompt is asked once, so it goes in the draft, which a reload drops. The page the user is on
-  // asks first where it has unsaved changes, a new brick's too, which the draft would replace,
-  // and the draft goes only once the user leaves, so Cancel keeps their work and leaves no draft.
-  // Without a prompt, the draft is empty: on a new brick's own page, which the navigation keeps,
-  // it starts the brick again from its template, as the user agreed to discard their code
-  const openBrick = (kind: NewBrickKind | undefined, prompt: string) => {
-    leaveThen(() => {
-      setBrickDraft(prompt !== '' ? { prompt } : {});
-      void navigate({ to: scope.links.function(newFunctionPage(scope)), search: kind === undefined ? {} : { kind }, ignoreBlocker: true });
-    });
-  };
-
-  const go = () => {
-    closeMakeDialog();
-    switch (choice.kind) {
-      case 'dagboard':
-        if (question !== '') {
-          void buildDagboard(question);
-        } else {
-          // Asked first where the page has unsaved changes, a new dagboard's too, which starts blank
-          startNewDagboard(() => void navigate({ to: scope.links.storedDashboard(scope.rootOrg, scope.privateBucket, NEW_PAGE_ID), ignoreBlocker: true }));
-        }
-        return;
-      case 'logic':
-        openBrick(undefined, question);
-        return;
-      case 'link':
-        openBrick('link', question !== '' ? linkBrickPrompt(question) : '');
-        return;
-      case 'input':
-      case 'viz':
-        // The assistant makes the widget, which its panel shows, as a dagboard's picker asks it
-        if (question !== '') {
-          ask(newWidgetQuestion(choice.kind === 'input' ? 'input' : 'visualization', question));
-          return;
-        }
-        // The docs on widget packages, under Settings' Widgets where there's one
-        openBeside(docsLink(sitePages, WIDGET_DOCS));
-        if (installs) {
-          openSettings('widgets');
-        }
     }
   };
 
@@ -232,9 +181,9 @@ function MakeForm() {
     }
   };
 
-  const goButton = (
-    <Button radius={10} onClick={go} leftSection={goIcon && <CustomIconWrapper icon={goIcon} size="sm" />} data-testid="make-go">
-      {goLabel}
+  const goButtonElement = (
+    <Button radius={10} onClick={go} leftSection={goButton.icon && <CustomIconWrapper icon={goButton.icon} size="sm" />} data-testid="make-go">
+      {goButton.label}
     </Button>
   );
 
@@ -248,7 +197,7 @@ function MakeForm() {
               cards.current[i] = card;
             }}
             choice={each}
-            mark={markOf(each)}
+            mark={cardMark(each, widgetsFromPrompt, installs)}
             checked={each === choice}
             // The focus starts here when there's no prompt to type in
             autoFocus={each === choice && !canPrompt}
@@ -259,41 +208,19 @@ function MakeForm() {
       </SimpleGrid>
 
       {hasAssistant ? (
-        <Paper radius={16} px={10} py={8} style={{ border: '1px solid var(--app-control-border)' }} data-prompt="make">
-          <Textarea
-            aria-label={t('Describe the {kind, select, dagboard {dagboard} logic {Logic Brick} link {Link Brick} input {Input Brick} other {Viz Brick}}', { kind: choice.kind })}
-            // What the prompt says for a choice the assistant doesn't make yet
-            placeholder={assistantMakes ? choice.placeholder : t("The assistant can't make Input and Viz Bricks yet")}
-            variant="unstyled"
-            autosize
-            minRows={2}
-            maxRows={6}
-            size="md"
-            value={canPrompt ? text : ''}
-            onChange={(event) => setText(event.currentTarget.value)}
-            onKeyDown={onPromptKeyDown}
-            disabled={!canPrompt}
-            data-autofocus={canPrompt || undefined}
-            styles={{ input: { outline: 'none', border: 0, fontSize: rem(15.5), lineHeight: 1.5, paddingInline: 4, background: 'transparent' } }}
-          />
-          <Group justify="space-between" wrap="nowrap" mt={4} gap="xs">
-            {assistantMakes && linked?.linked === false ? (
-              <Group gap={8} wrap="nowrap">
-                <Button variant="light" size="compact-sm" radius={8} leftSection={<CustomIconWrapper icon="tabler:cpu" size="sm" />} onClick={linkAi}>
-                  {t('Set up AI')}
-                </Button>
-                <Text size="xs" c="dimmed" visibleFrom="xs">
-                  {t('to make it from a prompt')}
-                </Text>
-              </Group>
-            ) : (
-              <span />
-            )}
-            {goButton}
-          </Group>
-        </Paper>
+        <PromptBox
+          choice={choice}
+          assistantMakes={assistantMakes}
+          canPrompt={canPrompt}
+          offersAiSetup={assistantMakes && linked?.linked === false}
+          text={text}
+          onText={setText}
+          onKeyDown={onPromptKeyDown}
+          onLinkAi={linkAi}
+          goButton={goButtonElement}
+        />
       ) : (
-        <Group justify="flex-end">{goButton}</Group>
+        <Group justify="flex-end">{goButtonElement}</Group>
       )}
 
       {others.length > 0 && (
@@ -304,6 +231,141 @@ function MakeForm() {
         </Group>
       )}
     </Stack>
+  );
+}
+
+/**
+ * What Go says, and its icon. With a prompt, Go. Without one, Start blank with a plus for a
+ * choice that can start blank; for one that can't, an Input or a Viz Brick, what it opens: the
+ * docs on widget packages, and Settings → Widgets where there's one, so Go says which, with the
+ * docs' book where they're all it opens.
+ */
+function goButtonOf(question: string, choice: MakeChoice, installs: boolean): { label: string; icon?: string } {
+  if (question !== '') {
+    return { label: t('Go') };
+  }
+  if (choice.blank) {
+    return { label: t('Start blank'), icon: 'tabler:plus' };
+  }
+  return installs ? { label: t('Install a widget') } : { label: t('Widget docs'), icon: 'tabler:book' };
+}
+
+/**
+ * What a card that can't start blank makes or opens, which it says before it's picked: made from
+ * a prompt where the assistant can make it now, or else what Go opens without one.
+ */
+function cardMark(choice: MakeChoice, fromPrompt: boolean, installs: boolean): string | undefined {
+  if (choice.blank) return undefined;
+  if (fromPrompt) return t('From a prompt');
+  return installs ? t('Install a widget') : t('Opens docs');
+}
+
+/** Go, which closes the dialog and makes the choice picked, from the prompt's question where there's one. */
+function useMakeGo(choice: MakeChoice, question: string, installs: boolean): () => void {
+  const ask = useAskAssistant();
+  const buildDagboard = useBuildDagboard();
+  const navigate = useNavigate();
+  const openBeside = useOpenBeside();
+  const scope = useScope();
+  const { sitePages } = useShellSlots();
+
+  // A new brick's page, whose URL names its kind, so a reload keeps its template; the
+  // prompt is asked once, so it goes in the draft, which a reload drops. The page the user is on
+  // asks first where it has unsaved changes, a new brick's too, which the draft would replace,
+  // and the draft goes only once the user leaves, so Cancel keeps their work and leaves no draft.
+  // Without a prompt, the draft is empty: on a new brick's own page, which the navigation keeps,
+  // it starts the brick again from its template, as the user agreed to discard their code
+  const openBrick = (kind: NewBrickKind | undefined, prompt: string) => {
+    leaveThen(() => {
+      setBrickDraft(prompt !== '' ? { prompt } : {});
+      void navigate({ to: scope.links.function(newFunctionPage(scope)), search: kind === undefined ? {} : { kind }, ignoreBlocker: true });
+    });
+  };
+
+  return () => {
+    closeMakeDialog();
+    switch (choice.kind) {
+      case 'dagboard':
+        if (question !== '') {
+          void buildDagboard(question);
+        } else {
+          // Asked first where the page has unsaved changes, a new dagboard's too, which starts blank
+          startNewDagboard(() => void navigate({ to: scope.links.storedDashboard(scope.rootOrg, scope.privateBucket, NEW_PAGE_ID), ignoreBlocker: true }));
+        }
+        return;
+      case 'logic':
+        openBrick(undefined, question);
+        return;
+      case 'link':
+        openBrick('link', question !== '' ? linkBrickPrompt(question) : '');
+        return;
+      case 'input':
+      case 'viz':
+        // The assistant makes the widget, which its panel shows, as a dagboard's picker asks it
+        if (question !== '') {
+          ask(newWidgetQuestion(choice.kind === 'input' ? 'input' : 'visualization', question));
+          return;
+        }
+        // The docs on widget packages, under Settings' Widgets where there's one
+        openBeside(docsLink(sitePages, WIDGET_DOCS));
+        if (installs) {
+          openSettings('widgets');
+        }
+    }
+  };
+}
+
+interface PromptBoxProps {
+  choice: MakeChoice;
+  /** Whether the assistant makes the choice, so the prompt says what to describe. */
+  assistantMakes: boolean;
+  /** Whether the prompt takes text: the assistant makes the choice, and an AI is linked. */
+  canPrompt: boolean;
+  /** Whether Set up AI shows beside Go: the assistant makes the choice, and no AI is linked. */
+  offersAiSetup: boolean;
+  text: string;
+  onText: (text: string) => void;
+  onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+  onLinkAi: () => void;
+  goButton: ReactNode;
+}
+
+/** The prompt, with Set up AI under it while no AI is linked, and Go. */
+function PromptBox({ choice, assistantMakes, canPrompt, offersAiSetup, text, onText, onKeyDown, onLinkAi, goButton }: PromptBoxProps) {
+  return (
+    <Paper radius={16} px={10} py={8} style={{ border: '1px solid var(--app-control-border)' }} data-prompt="make">
+      <Textarea
+        aria-label={t('Describe the {kind, select, dagboard {dagboard} logic {Logic Brick} link {Link Brick} input {Input Brick} other {Viz Brick}}', { kind: choice.kind })}
+        // What the prompt says for a choice the assistant doesn't make yet
+        placeholder={assistantMakes ? choice.placeholder : t("The assistant can't make Input and Viz Bricks yet")}
+        variant="unstyled"
+        autosize
+        minRows={2}
+        maxRows={6}
+        size="md"
+        value={canPrompt ? text : ''}
+        onChange={(event) => onText(event.currentTarget.value)}
+        onKeyDown={onKeyDown}
+        disabled={!canPrompt}
+        data-autofocus={canPrompt || undefined}
+        styles={{ input: { outline: 'none', border: 0, fontSize: rem(15.5), lineHeight: 1.5, paddingInline: 4, background: 'transparent' } }}
+      />
+      <Group justify="space-between" wrap="nowrap" mt={4} gap="xs">
+        {offersAiSetup ? (
+          <Group gap={8} wrap="nowrap">
+            <Button variant="light" size="compact-sm" radius={8} leftSection={<CustomIconWrapper icon="tabler:cpu" size="sm" />} onClick={onLinkAi}>
+              {t('Set up AI')}
+            </Button>
+            <Text size="xs" c="dimmed" visibleFrom="xs">
+              {t('to make it from a prompt')}
+            </Text>
+          </Group>
+        ) : (
+          <span />
+        )}
+        {goButton}
+      </Group>
+    </Paper>
   );
 }
 

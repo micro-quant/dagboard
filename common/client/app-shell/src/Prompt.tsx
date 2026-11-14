@@ -1,26 +1,35 @@
-// The prompt: what the user wants to dagboard, which Go hands to the assistant. It
-// comes in two sizes, large on the first visit's welcome and one line above the dagboards' list,
-// with a bare + that adds a file, and an up arrow, which is Go. Enter is Go too, and Shift+Enter
-// starts a new line. Go before the AI's status is read sends once it's read, unless the prompt
-// changed meanwhile. Go opens a new dagboard, a draft until it's saved, with the assistant's panel
-// open, and asks the assistant there, which builds and saves it. With a file, added from
-// the + or dropped on the prompt, Go converts it there instead, as ui-core's conversion does, with
-// the text as its prompt: the panel shows the question with its files, the conversion's steps, then
-// its summary, whose Review and import opens the conversion's review. The prompt takes what the
-// conversion takes, a notebook, a module, a project's zip, a workbook or a CSV file alone,
-// and the data files the code reads, and says why under it when the conversion wouldn't, along with
-// what the AI vendor gets. A public GitHub repo's URL, or a folder's, pasted or dropped on its own,
-// becomes the code to convert in the same way, beside the files as their data.
+// The prompt: what the user wants to dagboard, which Go hands to the assistant. It comes in two
+// sizes, large on the first visit's welcome and one line above the dagboards' list, with a bare +
+// that adds a file, and an up arrow, which is Go. Enter is Go too, and Shift+Enter starts a new
+// line.
+//
+// Go before the AI's status is read sends once it's read, unless the prompt changed meanwhile. Go
+// opens a new dagboard, a draft until it's saved, with the assistant's panel open, and asks the
+// assistant there, which builds and saves it.
+//
+// With a file, added from the + or dropped on the prompt, Go converts it there instead, as
+// ui-core's conversion does, with the text as its prompt: the panel shows the question with its
+// files, the conversion's steps, then its summary, whose Review and import opens the conversion's
+// review. The prompt takes what the conversion takes, a notebook, a module, a project's zip, a
+// workbook or a CSV file alone, and the data files the code reads, and says why under it when the
+// conversion wouldn't, along with what the AI vendor gets. A public GitHub repo's URL, or a
+// folder's, pasted or dropped on its own, becomes the code to convert in the same way, beside the
+// files as their data.
+//
 // With no AI set up, Go opens the draft all the same, its question waiting in the panel, and Set
-// up AI over it: Start building sets one up, which starts the build, and Explore
-// samples first opens the edition's gallery, in a tab of its own where it's the host's page,
-// while the question waits in the panel and the prompt keeps its text. Text that a hand-off gives the home (the single-user app's handoff.ts) waits for Go too:
-// with no AI set up, Set up AI opens at once, over the home, on the provider it names, and
-// with one linked, the prompt takes the focus. It's
-// rounder, with a soft shadow when large, the bare + and Go in the primary button's colour. In an
-// AI client's frame, where the client is the assistant, there's no prompt. On the
-// welcome, the empty prompt types out suggestions (home/Suggestions.tsx), whose ↵, Tab
-// or Enter puts the one shown in the prompt, focused with the caret at the end, to edit or send.
+// up AI over it: Start building sets one up, which starts the build, and Explore samples first
+// opens the edition's gallery, in a tab of its own where it's the host's page, while the
+// question waits in the panel and the prompt keeps its text.
+//
+// Text that a hand-off gives the home (the single-user app's handoff.ts) waits for Go too: with no
+// AI set up, Set up AI opens at once, over the home, on the provider it names, and with one
+// linked, the prompt takes the focus.
+//
+// It's rounder, with a soft shadow when large, the bare + and Go in the primary button's colour.
+// In an AI client's frame, where the client is the assistant, there's no prompt.
+//
+// On the welcome, the empty prompt types out suggestions (home/Suggestions.tsx), whose ↵, Tab or
+// Enter puts the one shown in the prompt, focused with the caret at the end, to edit or send.
 //
 // Its parts are in prompt/ beside it: what it holds (store.ts), Go's build (useBuildDagboard.ts),
 // Go itself with the hand-off's text (useSend.ts), the files and repo it takes (useAddFiles.ts),
