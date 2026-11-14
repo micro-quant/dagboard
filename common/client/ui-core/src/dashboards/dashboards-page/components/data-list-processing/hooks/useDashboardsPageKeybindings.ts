@@ -27,25 +27,102 @@ function typesACharacter(e: KeyboardEvent): boolean {
   return !e.metaKey && (altGraph || (!e.ctrlKey && !e.altKey));
 }
 
+/** The arrow keys, which move the focus between the dagboards' cards. */
+const ARROWS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'] as const;
+type Arrow = (typeof ARROWS)[number];
+
+const isArrow = (key: string): key is Arrow =>
+  (ARROWS as readonly string[]).includes(key);
+
+/** Each list's dagboards, at the list's index, as the page shows them in lists of cards. */
+function cardsOfEachList(processed: GroupedDBMDNode[]): DashboardSearchData[][] {
+  const lists: DashboardSearchData[][] = [];
+  function walk(nodes: GroupedDBMDNode[]) {
+    for (const n of nodes) {
+      if (n.type === 'leaf') {
+        lists[n.leafIndex] = n.items;
+      } else {
+        walk(n.children);
+      }
+    }
+  }
+  walk(processed);
+  return lists;
+}
+
+/** Whether the focus is in an input, a text area or an editable element, which keys type into. */
+function typesInAField(active: HTMLElement | null): boolean {
+  return (
+    active !== null &&
+    (active.tagName === 'INPUT' ||
+      active.tagName === 'TEXTAREA' ||
+      active.isContentEditable)
+  );
+}
+
+/** A card's place: its list's index and its own index in the list. */
+interface CardPlace {
+  list: number;
+  card: number;
+}
+
+/**
+ * The card an arrow key moves to from the card at `{ list, card }`. Left and Right move along its
+ * list, and wrap around it; Up and Down move to the first card of the list before or after, and wrap
+ * around the lists.
+ * Undefined for Left or Right where the page has no such list.
+ */
+function nextCard(
+  key: Arrow,
+  { list, card }: CardPlace,
+  lists: readonly DashboardSearchData[][]
+): CardPlace | undefined {
+  switch (key) {
+    case 'ArrowLeft': {
+      const count = lists[list]?.length;
+      if (count === undefined) return undefined;
+      return { list, card: card > 0 ? card - 1 : count - 1 };
+    }
+    case 'ArrowRight': {
+      const count = lists[list]?.length;
+      if (count === undefined) return undefined;
+      return { list, card: card < count - 1 ? card + 1 : 0 };
+    }
+    case 'ArrowUp':
+      return { list: list > 0 ? list - 1 : lists.length - 1, card: 0 };
+    case 'ArrowDown':
+      return { list: list < lists.length - 1 ? list + 1 : 0, card: 0 };
+  }
+}
+
+/** Moves the focus from the dagboard's card `active` to the card the arrow key moves to. */
+function focusNextCard(
+  key: Arrow,
+  e: KeyboardEvent,
+  active: HTMLElement | null,
+  lists: readonly DashboardSearchData[][]
+): void {
+  // With Ctrl, ⌘ or Alt, an arrow is the browser's Back or Forward
+  if (!active?.classList.contains('dashboard-card') || withBrowserModifier(e)) return;
+  e.preventDefault();
+
+  const from = {
+    list: Number(active.dataset.listIndex),
+    card: Number(active.dataset.cardIndex),
+  };
+  if (isNaN(from.list) || isNaN(from.card)) return;
+  const to = nextCard(key, from, lists);
+  if (to === undefined) return;
+  const sel = `[data-list-index="${to.list}"][data-card-index="${to.card}"]`;
+  document.querySelector<HTMLElement>(sel)?.focus();
+}
+
 export function useDashboardsPageKeybindings(
   processed: GroupedDBMDNode[],
   searchTerm: string,
   onSearchChange: (value: string) => void
 ): void {
-  const leafItems = useMemo<DashboardSearchData[][]>(() => {
-    const arr: DashboardSearchData[][] = [];
-    function walk(nodes: GroupedDBMDNode[]) {
-      for (const n of nodes) {
-        if (n.type === 'leaf') {
-          arr[n.leafIndex] = n.items;
-        } else {
-          walk(n.children);
-        }
-      }
-    }
-    walk(processed);
-    return arr;
-  }, [processed]);
+  const leafItems = useMemo(() => cardsOfEachList(processed), [processed]);
 
   useEffect(() => {
     typingPages += 1;
@@ -63,82 +140,27 @@ export function useDashboardsPageKeybindings(
       }
       const active = document.activeElement as HTMLElement | null;
 
+      // Escape clears the search, from its box too, so it comes before the check for a field
       if (e.key === 'Escape') {
-        // handle escape before excluding inputs (so the user can still use escape to clear search if the input is focused)
         if (searchTerm) {
           onSearchChange('');
         }
         return;
       }
+      if (typesInAField(active)) return;
 
-      // ignore hotkeys when typing into inputs/textareas/contenteditable
-      if (
-        active &&
-        (active.tagName === 'INPUT' ||
-          active.tagName === 'TEXTAREA' ||
-          active.isContentEditable)
-      ) {
+      if (e.key === 'Backspace') {
+        onSearchChange(searchTerm.slice(0, -1));
         return;
       }
-
-      switch (e.key) {
-        case 'Escape':
-          return;
-
-        case 'Backspace':
-          onSearchChange(searchTerm.slice(0, -1));
-          return;
-
-        case 'ArrowLeft':
-        case 'ArrowRight':
-        case 'ArrowUp':
-        case 'ArrowDown': {
-          // With Ctrl, ⌘ or Alt, an arrow is the browser's Back or Forward
-          if (!active?.classList.contains('dashboard-card') || withBrowserModifier(e)) return;
-          e.preventDefault();
-
-          const totalLists = leafItems.length;
-          const listIndex = Number(active.dataset.listIndex);
-          const cardIndex = Number(active.dataset.cardIndex);
-          if (isNaN(listIndex) || isNaN(cardIndex)) return;
-
-          let newListIndex = listIndex;
-          let newCardIndex = cardIndex;
-
-          switch (e.key) {
-            case 'ArrowLeft': {
-              const count = leafItems[listIndex]?.length;
-              if (count === undefined) return;
-              newCardIndex = cardIndex > 0 ? cardIndex - 1 : count - 1;
-              break;
-            }
-            case 'ArrowRight': {
-              const count = leafItems[listIndex]?.length;
-              if (count === undefined) return;
-              newCardIndex = cardIndex < count - 1 ? cardIndex + 1 : 0;
-              break;
-            }
-            case 'ArrowUp':
-              newListIndex = listIndex > 0 ? listIndex - 1 : totalLists - 1;
-              newCardIndex = 0;
-              break;
-            case 'ArrowDown':
-              newListIndex = listIndex < totalLists - 1 ? listIndex + 1 : 0;
-              newCardIndex = 0;
-              break;
-          }
-
-          const sel = `[data-list-index="${newListIndex}"][data-card-index="${newCardIndex}"]`;
-          document.querySelector<HTMLElement>(sel)?.focus();
-          return;
-        }
-
-        default:
-          // Space presses a focused button, such as a tag's chip, rather than typing
-          if (e.key === ' ' && active?.tagName === 'BUTTON') return;
-          if (typesACharacter(e)) {
-            onSearchChange(searchTerm + e.key);
-          }
+      if (isArrow(e.key)) {
+        focusNextCard(e.key, e, active, leafItems);
+        return;
+      }
+      // Space presses a focused button, such as a tag's chip, rather than typing
+      if (e.key === ' ' && active?.tagName === 'BUTTON') return;
+      if (typesACharacter(e)) {
+        onSearchChange(searchTerm + e.key);
       }
     };
 
