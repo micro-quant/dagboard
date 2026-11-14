@@ -4,6 +4,7 @@ import {
   useCallback,
   useState,
   type FocusEventHandler,
+  type ReactNode,
 } from 'react';
 import {
   Box,
@@ -81,6 +82,129 @@ function summaryOf(description: string): string {
   return (description.trim().split(/\n\s*\n/)[0] ?? '').replace(/\s+/g, ' ');
 }
 
+/** An item's option: its label, with its description's summary under it, its own right section, and a check where it's picked. */
+function optionOf(item: CustomComboboxItem, picked: boolean) {
+  return (
+    <Combobox.Option value={item.value} key={item.value}>
+      <CustomGroup gap="sm" justify="space-between" clamped wrap="nowrap">
+        {item.description ? (
+          <Stack gap={0} miw={0}>
+            {item.label}
+            <Text
+              size="xs"
+              c="dimmed"
+              lineClamp={2}
+              data-testid="custom-select-option-description"
+            >
+              {summaryOf(item.description)}
+            </Text>
+          </Stack>
+        ) : (
+          item.label
+        )}
+        <Box>
+          {item.rightSection && item.rightSection}
+          {picked && (
+            <CustomIconWrapper
+              icon="tabler:check"
+              size="sm"
+              style={{ marginRight: '8px' }}
+            />
+          )}
+        </Box>
+      </CustomGroup>
+    </Combobox.Option>
+  );
+}
+
+/** The items in runs of consecutive items of the same group, which go under its name. */
+function groupRuns(
+  items: CustomComboboxItem[]
+): { group?: string; items: CustomComboboxItem[] }[] {
+  return items.reduce<{ group?: string; items: CustomComboboxItem[] }[]>(
+    (all, item) => {
+      const last = all.at(-1);
+      if (last !== undefined && last.group === item.group) {
+        last.items.push(item);
+      } else {
+        all.push({ group: item.group, items: [item] });
+      }
+      return all;
+    },
+    []
+  );
+}
+
+/**
+ * The field's right section: nothing while the field is disabled, the caller's own, a chevron where
+ * the value can't be cleared or the field is read-only, and otherwise a button that clears the
+ * value. Where the field is disabled or the value can't be cleared, the pointer goes through it.
+ */
+function rightSectionOf({
+  disabled,
+  custom,
+  clearable,
+  readOnly,
+  onClear,
+}: {
+  disabled: boolean | undefined;
+  custom: ReactNode;
+  clearable: boolean;
+  readOnly: boolean;
+  onClear: () => void;
+}): Pick<InputBaseProps, 'rightSection' | 'rightSectionPointerEvents'> {
+  if (disabled) {
+    return { rightSection: null, rightSectionPointerEvents: 'none' };
+  }
+  if (custom) {
+    return { rightSection: custom, rightSectionPointerEvents: undefined };
+  }
+  if (!clearable) {
+    return { rightSection: <Combobox.Chevron />, rightSectionPointerEvents: 'none' };
+  }
+  if (readOnly) {
+    return { rightSection: <Combobox.Chevron />, rightSectionPointerEvents: undefined };
+  }
+  return {
+    rightSection: (
+      <CloseButton
+        onClick={onClear}
+        disabled={disabled}
+        aria-label={t('Clear value')}
+      ></CloseButton>
+    ),
+    rightSectionPointerEvents: undefined,
+  };
+}
+
+/**
+ * The select's value and the text in its field. With onChange, the value is the caller's, else the
+ * select's own. A value that changes from outside shows its label in the field, in place of what
+ * was typed.
+ */
+function useSelectValue(
+  initValue: string | null | undefined,
+  onChange: ((value: string | null) => void) | undefined,
+  getLabel: (value: string | null | undefined) => string
+) {
+  // The select stays mounted as the value changes, so a pick leaves the focus on its input rather
+  // than on the page
+  const [uncontrolledValue, setUncontrolledValue] = useState<string | null>(
+    initValue || null
+  );
+  const value = onChange ? initValue || null : uncontrolledValue;
+
+  const setValue = onChange || setUncontrolledValue;
+  const [search, setSearch] = useState(getLabel(initValue) || '');
+  const [shownValue, setShownValue] = useState(initValue);
+  if (shownValue !== initValue) {
+    setShownValue(initValue);
+    setUncontrolledValue(initValue || null);
+    setSearch(getLabel(initValue) || '');
+  }
+  return { value, setValue, search, setSearch };
+}
+
 const CustomSelectContents = forwardRef<HTMLInputElement, CustomSelectProps>(
   (
     {
@@ -110,23 +234,11 @@ const CustomSelectContents = forwardRef<HTMLInputElement, CustomSelectProps>(
     const combobox = useCombobox({
       onDropdownClose: () => combobox.resetSelectedOption(),
     });
-
-    // With onChange, the value is the caller's, else the select's own. The select stays mounted
-    // as the value changes, so a pick leaves the focus on its input rather than on the page.
-    const [uncontrolledValue, setUncontrolledValue] = useState<string | null>(
-      initValue || null
+    const { value, setValue, search, setSearch } = useSelectValue(
+      initValue,
+      onChange,
+      getLabel
     );
-    const value = onChange ? initValue || null : uncontrolledValue;
-
-    const setValue = onChange || setUncontrolledValue;
-    const [search, setSearch] = useState(getLabel(initValue) || '');
-    // A value that changes from outside shows its label in the field, in place of what was typed
-    const [shownValue, setShownValue] = useState(initValue);
-    if (shownValue !== initValue) {
-      setShownValue(initValue);
-      setUncontrolledValue(initValue || null);
-      setSearch(getLabel(initValue) || '');
-    }
 
     // What Create picks: the text typed, without the spaces around it, which isn't offered when an
     // option has it already, whatever its case (for CustomMultiSelect)
@@ -134,119 +246,63 @@ const CustomSelectContents = forwardRef<HTMLInputElement, CustomSelectProps>(
     const exactOptionMatch = data.some(
       (item) => item.label.toLowerCase() === created.toLowerCase()
     );
+    const offersCreate = (onCreate !== undefined || creatable) && !exactOptionMatch;
     const filteredOptions =
       getLabel(value) === search && data.some((item) => item.label === search)
         ? data
         : matching(data, search);
-
-    const optionOf = (item: CustomComboboxItem) => (
-      <Combobox.Option value={item.value} key={item.value}>
-        <CustomGroup gap="sm" justify="space-between" clamped wrap="nowrap">
-          {item.description ? (
-            <Stack gap={0} miw={0}>
-              {item.label}
-              <Text
-                size="xs"
-                c="dimmed"
-                lineClamp={2}
-                data-testid="custom-select-option-description"
-              >
-                {summaryOf(item.description)}
-              </Text>
-            </Stack>
-          ) : (
-            item.label
-          )}
-          <Box>
-            {item.rightSection && item.rightSection}
-            {item.value === value && (
-              <CustomIconWrapper
-                icon="tabler:check"
-                size="sm"
-                style={{ marginRight: '8px' }}
-              />
-            )}
-          </Box>
-        </CustomGroup>
-      </Combobox.Option>
-    );
-    // Consecutive items of a group go under its name
-    const runs = filteredOptions.reduce<
-      { group?: string; items: CustomComboboxItem[] }[]
-    >((all, item) => {
-      const last = all.at(-1);
-      if (last !== undefined && last.group === item.group) {
-        last.items.push(item);
-      } else {
-        all.push({ group: item.group, items: [item] });
-      }
-      return all;
-    }, []);
     // What the list says when the typed search finds nothing to pick or to create: the list
     // would be empty otherwise, and a screen reader hears it from the status region below the
     // field, as the field keeps the focus while its list changes
     const nothingFound =
-      filteredOptions.length === 0 &&
-      search.trim() !== '' &&
-      !((onCreate !== undefined || creatable) && !exactOptionMatch);
-    const options = runs.map(({ group, items }, i) =>
+      filteredOptions.length === 0 && search.trim() !== '' && !offersCreate;
+    const options = groupRuns(filteredOptions).map(({ group, items }, i) =>
       group === undefined ? (
-        items.map(optionOf)
+        items.map((item) => optionOf(item, item.value === value))
       ) : (
         <Combobox.Group key={`${i}:${group}`} label={group}>
-          {items.map(optionOf)}
+          {items.map((item) => optionOf(item, item.value === value))}
         </Combobox.Group>
       )
     );
+
+    // An option picked, or Create, which picks the text typed and tells the caller
+    const pick = (val: string) => {
+      if (val === '$create') {
+        if (created === '') return;
+        setValue(created);
+        setSearch(created);
+        onCreate?.(created);
+      } else {
+        setValue(val);
+        setSearch(getLabel(val));
+      }
+
+      combobox.closeDropdown();
+    };
+
     return (
       <Combobox
         store={combobox}
         withinPortal={!withoutPortal}
         position="bottom"
-        onOptionSubmit={(val) => {
-          if (val === '$create') {
-            if (created === '') return;
-            setValue(created);
-            setSearch(created);
-            onCreate?.(created);
-          } else {
-            setValue(val);
-            setSearch(getLabel(val));
-          }
-
-          combobox.closeDropdown();
-        }}
+        onOptionSubmit={pick}
       >
         {/* A combobox, whose aria-expanded says whether its list is open */}
         <Combobox.Target withExpandedAttribute>
           <InputBase
             ref={ref}
             {...props}
-            rightSectionPointerEvents={
-              disabled
-                ? 'none'
-                : rightSection
-                  ? undefined
-                  : preventDeselect || value === null
-                    ? 'none'
-                    : undefined
-            }
-            rightSection={
-              disabled ? null : rightSection ? (
-                rightSection
-              ) : preventDeselect || value === null || readOnly ? (
-                <Combobox.Chevron />
-              ) : (
-                <CloseButton
-                  onClick={() => {
-                    setValue(null);
-                    setSearch('');
-                  }}
-                  disabled={disabled}
-                  aria-label={t('Clear value')}
-                ></CloseButton>
-              )
-            }
+            {...rightSectionOf({
+              disabled,
+              custom: rightSection,
+              clearable: !preventDeselect && value !== null,
+              readOnly,
+              onClear: () => {
+                setValue(null);
+                setSearch('');
+              },
+            })}
             value={search}
             onChange={(event) => {
               if (readOnly) return;
@@ -288,13 +344,11 @@ const CustomSelectContents = forwardRef<HTMLInputElement, CustomSelectProps>(
               style={{ overflow: 'hidden' }}
             >
               {options}
-              {(onCreate !== undefined || creatable) &&
-                !exactOptionMatch &&
-                created.length > 0 && (
-                  <Combobox.Option value="$create">
-                    {t('+ Create {search}', { search: created })}
-                  </Combobox.Option>
-                )}
+              {offersCreate && created.length > 0 && (
+                <Combobox.Option value="$create">
+                  {t('+ Create {search}', { search: created })}
+                </Combobox.Option>
+              )}
               {nothingFound && <Combobox.Empty>{t('No results')}</Combobox.Empty>}
             </ScrollArea.Autosize>
           </Combobox.Options>
