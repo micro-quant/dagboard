@@ -24,7 +24,7 @@ import keyword
 import re
 import shlex
 from collections.abc import Container
-from typing import Any
+from typing import Any, NamedTuple
 
 # Cell magics whose cell is Python that runs as written
 PYTHON_CELL_MAGICS = {"time", "timeit", "capture"}
@@ -80,83 +80,116 @@ class Cell:
         self.unsupported = unsupported
 
 
+class LineSyntax(NamedTuple):
+    """IPython's syntax at the start of a statement: its kind, "line-magic", "shell" or "help", what
+    follows its % or !, or help's subject, and the assignment the line makes from it, if any."""
+
+    kind: str
+    rest: str
+    assigned: re.Match[str] | None
+
+
 def blank(source: str) -> Cell:
     """The Cell for a code cell's source."""
     lines = clean_up(source.split("\n"))
-    magics: list[dict[str, Any]]
-    packages: list[dict[str, Any]]
-    magics, packages = [], []
+    magics: list[dict[str, Any]] = []
+    packages: list[dict[str, Any]] = []
+    start, unsupported = blank_cell_magics(lines, magics)
+    if unsupported is not None:
+        return Cell("", magics, packages, unsupported)
+    scanner = Scanner()
+    i = start
+    while i < len(lines):
+        syntax = line_syntax(lines[i], scanner)
+        if syntax is None:
+            scanner.scan(lines[i])
+            i += 1
+        else:
+            i = blank_line_syntax(lines, i, syntax, scanner, magics, packages)
+    return Cell("\n".join(lines), magics, packages, None)
+
+
+def blank_cell_magics(lines: list[str], magics: list[dict[str, Any]]) -> tuple[int, str | None]:
+    """Blanks the cell magics on the cell's first lines, after any blank ones, and adds each to
+    magics. Returns the line its Python starts on, and the name of the cell magic that makes the
+    cell unsupported, or None when every one runs the rest of the cell as Python."""
     start = 0
     while True:
         while start < len(lines) and not lines[start].strip():
             start += 1
         if start == len(lines) or not lines[start].lstrip().startswith("%%"):
-            break
+            return start, None
         text = lines[start].strip()
         words = text[2:].split()
         name = words[0] if words else ""
         magics.append(magic(start + 1, "cell-magic", name, text))
         if name not in PYTHON_CELL_MAGICS:
-            return Cell("", magics, packages, name)
+            return start, name
         # %%capture [--no-stderr] [--no-stdout] [--no-display] [name]
         target = words[-1] if name == "capture" and len(words) > 1 and not words[-1].startswith("-") else None
         lines[start] = f"{target} = ..." if target and target.isidentifier() else ""
         start += 1
 
-    scanner = Scanner()
-    i = start
-    while i < len(lines):
-        line = lines[i]
-        if not scanner.at_statement_start():
-            scanner.scan(line)
-            i += 1
-            continue
-        stripped = line.lstrip()
-        indent = line[: len(line) - len(stripped)]
-        code_part = scanner.code_part(line).rstrip()
-        found = None
-        assigned = ASSIGNED.match(stripped)
-        if stripped.startswith("%"):
-            found = "line-magic", stripped.lstrip("%")
-        elif stripped.startswith("!"):
-            found = "shell", stripped.lstrip("!")
-        elif assigned:
-            kind = "line-magic" if assigned.group(2) == "%" else "shell"
-            found = kind, stripped[assigned.end() :].lstrip("%!")
-        elif code_part.lstrip().startswith("?") or (code_part.endswith("?") and code_part.strip()):
-            found = "help", code_part.strip().strip("?").strip()
-        if not found:
-            scanner.scan(line)
-            i += 1
-            continue
 
-        # A magic continues on the next line after a backslash, as IPython joins them
-        last = i
-        while lines[last].rstrip().endswith("\\") and last + 1 < len(lines):
-            last += 1
-        text = " ".join(lines[n].strip().removesuffix("\\").strip() for n in range(i, last + 1))
-        kind, rest = found
-        rest = " ".join(part.strip().removesuffix("\\").strip() for part in [rest, *lines[i + 1 : last + 1]])
-        words = rest.split()
-        name = rest if kind == "help" else (words[0] if words else "")
-        magics.append(magic(i + 1, kind, name, text))
-        if kind in ("line-magic", "shell"):
-            packages += installs(i + 1, rest)
+def line_syntax(line: str, scanner: Scanner) -> LineSyntax | None:
+    """The IPython syntax the line starts with, or None for Python, or for a line that doesn't start
+    a statement, where IPython doesn't read its own syntax."""
+    if not scanner.at_statement_start():
+        return None
+    stripped = line.lstrip()
+    code_part = scanner.code_part(line).rstrip()
+    assigned = ASSIGNED.match(stripped)
+    if stripped.startswith("%"):
+        return LineSyntax("line-magic", stripped.lstrip("%"), assigned)
+    if stripped.startswith("!"):
+        return LineSyntax("shell", stripped.lstrip("!"), assigned)
+    if assigned:
+        kind = "line-magic" if assigned.group(2) == "%" else "shell"
+        return LineSyntax(kind, stripped[assigned.end() :].lstrip("%!"), assigned)
+    if code_part.lstrip().startswith("?") or (code_part.endswith("?") and code_part.strip()):
+        return LineSyntax("help", code_part.strip().strip("?").strip(), assigned)
+    return None
 
-        if kind == "line-magic" and name == "time" and not assigned and len(words) > 1:
-            # %time <statement>: IPython runs the statement, so keep it, at the line's indent
-            lines[i] = indent + stripped.lstrip("%").removeprefix("time").lstrip()
-            scanner.scan(lines[i])
-            i += 1
-            continue
-        if assigned:
-            lines[i] = f"{indent}{assigned.group(1)} = ..."
-        else:
-            lines[i] = f"{indent}pass" if indent else ""
-        for n in range(i + 1, last + 1):
-            lines[n] = ""
-        i = last + 1
-    return Cell("\n".join(lines), magics, packages, None)
+
+def blank_line_syntax(
+    lines: list[str],
+    i: int,
+    syntax: LineSyntax,
+    scanner: Scanner,
+    magics: list[dict[str, Any]],
+    packages: list[dict[str, Any]],
+) -> int:
+    """Blanks the IPython syntax that line i starts with, and the lines a backslash continues it on,
+    as IPython joins them, adding it to magics and what it installs to packages. Returns the line
+    after it. `%time <statement>` keeps its statement, which IPython runs, and the scanner moves
+    past it."""
+    line = lines[i]
+    stripped = line.lstrip()
+    indent = line[: len(line) - len(stripped)]
+    last = i
+    while lines[last].rstrip().endswith("\\") and last + 1 < len(lines):
+        last += 1
+    text = " ".join(lines[n].strip().removesuffix("\\").strip() for n in range(i, last + 1))
+    kind, rest, assigned = syntax
+    rest = " ".join(part.strip().removesuffix("\\").strip() for part in [rest, *lines[i + 1 : last + 1]])
+    words = rest.split()
+    name = rest if kind == "help" else (words[0] if words else "")
+    magics.append(magic(i + 1, kind, name, text))
+    if kind in ("line-magic", "shell"):
+        packages += installs(i + 1, rest)
+
+    if kind == "line-magic" and name == "time" and not assigned and len(words) > 1:
+        # %time <statement>: keep the statement, at the line's indent
+        lines[i] = indent + stripped.lstrip("%").removeprefix("time").lstrip()
+        scanner.scan(lines[i])
+        return i + 1
+    if assigned:
+        lines[i] = f"{indent}{assigned.group(1)} = ..."
+    else:
+        lines[i] = f"{indent}pass" if indent else ""
+    for n in range(i + 1, last + 1):
+        lines[n] = ""
+    return last + 1
 
 
 def clean_up(lines: list[str]) -> list[str]:
