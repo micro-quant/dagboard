@@ -64,3 +64,10 @@ export async function expectRejection(call: Promise<unknown>, status: RpcStatus)
   expect(response.error).toEqual(status);
   expect(await statusOfRejection(reason)).toEqual(status);
 }
+
+/** The gRPC code a port's call rejected with, as statusOfRejection reads it. A call that resolves fails the test. */
+export const rejectionCode = (call: Promise<unknown>): Promise<number | undefined> =>
+  call.then(
+    () => expect.unreachable('the call should have failed'),
+    async (reason: unknown) => (await statusOfRejection(reason))?.code,
+  );

@@ -13,21 +13,15 @@ import { Code } from '@microquant/contracts/rpc';
 import { SOURCES_PUBLISH_GIT_BRANCH } from '@microquant/contracts/sources';
 import { STORAGE_REPO_TOKEN } from '@microquant/contracts/storage';
 import { describe, expect, it } from 'vitest';
-import { statusOfRejection } from '../errors.ts';
 import type { GitHost, RepoHost } from '../ports.ts';
 import { harness, type Connect } from './gateway.ts';
+import { rejectionCode } from './values.ts';
 
 const GITHUB_TOKEN = 'contract-test-token-for-github-0123456789';
 const GITLAB_TOKEN = 'contract-test-token-for-gitlab-0123456789';
 const ADA: HostedRepo = { host: 'github.com', path: 'ada/dagboards' };
 const TEAM: HostedRepo = { host: 'gitlab.com', path: 'team/finance/dagboards' };
 const PUSHED: RepoPush = { kind: 'pushed', branch: 'main', commit: 'a'.repeat(40), changed: 3 };
-
-const rejectionCode = (call: Promise<unknown>): Promise<number | undefined> =>
-  call.then(
-    () => expect.unreachable('the call should have failed'),
-    async (reason: unknown) => (await statusOfRejection(reason))?.code,
-  );
 
 export function hostTokensContract(connect: Connect): void {
   describe('HostTokens', () => {

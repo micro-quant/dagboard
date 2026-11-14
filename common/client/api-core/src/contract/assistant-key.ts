@@ -12,10 +12,9 @@ import { Code } from '@microquant/contracts/rpc';
 import type { ChatMessageJson, ChatThreadJson } from '@microquant/contracts/shared/ai_chat_subset';
 import type { RuntimeEnvironmentDetailsListJson, RuntimeEnvironmentIdsJson } from '@microquant/contracts/shared/cluster_interface_subset';
 import { describe, expect, it } from 'vitest';
-import { statusOfRejection } from '../errors.ts';
 import type { Backend } from '../ports.ts';
 import { harness, type Connect, type FakeGateway } from './gateway.ts';
-import { DAG, failWith } from './values.ts';
+import { DAG, failWith, rejectionCode } from './values.ts';
 
 const KEY = 'sk-ant-api03-contract-test-key-0123456789';
 const RUNTIME = { org: '_root', bucket: 'lib', name: 'pyodide' };
@@ -67,12 +66,6 @@ async function useEveryPort(backend: Backend): Promise<void> {
   await backend.codeReview?.scan(files);
   await backend.codeReview?.review({ title: 'report', description: '', files, findings: SCAN });
 }
-
-const rejectionCode = (call: Promise<unknown>): Promise<number | undefined> =>
-  call.then(
-    () => expect.unreachable('the call should have failed'),
-    async (reason: unknown) => (await statusOfRejection(reason))?.code,
-  );
 
 export function assistantKeyContract(connect: Connect): void {
   describe('AssistantKey', () => {

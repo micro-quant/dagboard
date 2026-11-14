@@ -7,18 +7,32 @@ export { cleanDagboard } from './dagboard.ts';
 export {
   Code, errorInfoOfRejection, errorResponse, httpStatusFromCode, statusOfRejection, type ErrorInfo, type ErrorResponse, type RpcStatus,
 } from './errors.ts';
+// The ports and the types of their calls, a line for each module in ports/, in the order
+// ports.ts lists them
 export type {
-  AiSource, ApplicationDependency, Assistant, AssistantCredits, AssistantKey, AssistantKeyStatus, AssistantKeyUpdate, AssistantPackCredits, Backend, BundleImportOptions, Bundles, CodeImport, CodeImportCheck,
-  CodeImportFile, CodeImportLimits, CodeImportOperation, CodeImportRepoRequest, CodeImportReport, CodeImportRequest, CodeImportResult, CodeImportSaved, CodeImportSource,
-  CodeImportStep, CodeReview, CodeReviewBrick,
-  CodeReviewConcern, CodeReviewFile, CodeReviewRequest, CodeReviewResult, CodeReviewUpdate, CodeScan, CodeScanFile, CodeScanFinding, CodeScanRule,
-  DagboardRef,
-  DagboardRepository, DagboardShare, DagCompute, FunctionCatalog, GitAccess, GitHost, HostSignIn, HostTokens, HostTokenStatus, HostTokenUpdate, RepoHost, RuntimeCatalog, RuntimeDescriptor, TokenRepo,
-  RuntimeEnvironmentId, Sandbox, SettingsRepository, Snapshots,
-  AllowedPublishers, ListedPackageSource, PackageSources, SourceDrive, Sources, UnsavedCode, Widgets,
-  CloudDriveId, WorkspaceChanges, WorkspaceDrive, WorkspaceDriveFolder, WorkspaceDriveId, WorkspaceFolder, WorkspaceLocation, WorkspaceRepo, WorkspaceSources, WorkspaceStorage,
-  WorkspaceStorageStatus, WorkspaceSyncChange, WorkspaceSyncFirst, WorkspaceSyncReview, WorkspaceSyncUndo,
+  ApplicationDependency, RuntimeCatalog, RuntimeDescriptor, RuntimeEnvironmentId,
+  DagboardRef, DagboardRepository,
+  DagCompute,
+  FunctionCatalog, UnsavedCode,
+  SettingsRepository,
+  AiSource, Assistant, AssistantKey, AssistantKeyStatus, AssistantKeyUpdate,
+  AssistantCredits, AssistantPackCredits,
+  BundleImportOptions, Bundles, Sandbox,
+  Sources,
+  WorkspaceSources,
+  Snapshots,
+  GitAccess, GitHost, HostSignIn, HostTokenStatus, HostTokenUpdate, HostTokens, RepoHost, TokenRepo,
+  CloudDriveId, SourceDrive, WorkspaceDrive, WorkspaceDriveFolder, WorkspaceDriveId,
+  DagboardShare, WorkspaceChanges, WorkspaceFolder, WorkspaceLocation, WorkspaceRepo, WorkspaceStorage,
+    WorkspaceStorageStatus, WorkspaceSyncChange, WorkspaceSyncFirst, WorkspaceSyncReview, WorkspaceSyncUndo,
+  CodeImport, CodeImportCheck, CodeImportFile, CodeImportLimits, CodeImportOperation, CodeImportRepoRequest,
+    CodeImportReport, CodeImportRequest, CodeImportResult, CodeImportSaved, CodeImportSource, CodeImportStep,
+  CodeReview, CodeReviewBrick, CodeReviewConcern, CodeReviewFile, CodeReviewRequest, CodeReviewResult, CodeReviewUpdate,
+    CodeScan, CodeScanFile, CodeScanFinding, CodeScanRule,
+  AllowedPublishers, ListedPackageSource, PackageSources, Widgets,
+  Backend,
 } from './ports.ts';
+// The contracts' types that the ports' calls take and give
 export type { AiVendor } from '@microquant/contracts/assistant';
 export type {
   BundleConflicts, BundleIds, BundleImport, BundleOrigin, BundlePreview, BundleSearchMetadata, BundleWidget, DagboardSource, HostedRepo, PushRepoRequest,
