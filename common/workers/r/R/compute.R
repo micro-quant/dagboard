@@ -8,42 +8,45 @@ MAX_ERROR_TEXT_LENGTH <- 300
 # A brick's error as the node's: its message, with where it was raised, and the stack trace, as
 # bridge-core's format_error_message and format_stacktrace (running/errors.py) give them
 error_json <- function(e, frames, brick, fn_name, secrets) {
+  text <- error_text(e, secrets)
+  line <- if (length(frames) > 0) frames[[1]]$line else 0L
+  trace <- stack_trace(frames, brick, text)
+  json_object(
+    code = json_string("2"),
+    message = json_string(sprintf("%s (line %d in %s)", text, line, fn_name)),
+    details = json_object(stacktrace = json_string(mask_secrets(trace, secrets)), error_on_line = json_string(as.character(line)))
+  )
+}
+
+# The error's message, after the call it was raised in, with the call's secrets masked, cut to
+# MAX_ERROR_TEXT_LENGTH
+error_text <- function(e, secrets) {
   call <- conditionCall(e)
   text <- utf8_text(conditionMessage(e))
   text <- if (is.null(call)) paste("Error:", text) else sprintf("Error in %s: %s", utf8_text(deparse(call, nlines = 1)[[1]]), text)
   text <- mask_secrets(text, secrets)
   if (nchar(text) > MAX_ERROR_TEXT_LENGTH) text <- paste0(substr(text, 1, MAX_ERROR_TEXT_LENGTH - 3), "...")
-  line <- if (length(frames) > 0) frames[[1]]$line else 0L
+  text
+}
+
+# The stack trace in Python's format: each of the brick's own frames, with its line of code, then
+# the error's text
+stack_trace <- function(frames, brick, text) {
   trace <- "Traceback (most recent call last):"
   for (frame in frames) {
     trace <- c(trace, sprintf("  File \"%s\", Line %d, in %s", brick$srcfile$filename, frame$line, frame$fn), paste0("    ", trimws(brick$lines[[frame$line]])))
   }
   trace <- c(trace, text)
-  json_object(
-    code = json_string("2"),
-    message = json_string(sprintf("%s (line %d in %s)", text, line, fn_name)),
-    details = json_object(stacktrace = json_string(mask_secrets(paste0(paste(trace, collapse = "\n"), "\n"), secrets)), error_on_line = json_string(as.character(line)))
-  )
+  paste0(paste(trace, collapse = "\n"), "\n")
 }
 
 # Its results as the outputs: a named list gives named outputs, unless it declares one output
 encode_results <- function(results, returns) {
   # a POSIXlt is a list, which names() gives its times' names, so a named one would be taken for
   # a named list of results
-  results <- as_ct(results)
-  single <- !is.null(returns) && (is.null(names(returns)) || identical(names(returns), ""))
-  if (single) {
-    values <- list(results)
-    names(values) <- ""
-    types <- list(returns[[1]])
-  } else if (is.list(results) && !is.data.frame(results) && !is.null(names(results)) && all(names(results) != "")) {
-    values <- results
-    types <- lapply(names(values), function(name) returns[[name]])
-  } else {
-    values <- list(results)
-    names(values) <- ""
-    types <- list(NULL)
-  }
+  outputs <- result_outputs(as_ct(results), returns)
+  values <- outputs$values
+  types <- outputs$types
   # Text that isn't UTF-8 is refused, rather than sent with its bytes as <e9>: it most often comes
   # from a file read in another encoding, which the hint names
   items <- withCallingHandlers(
@@ -58,6 +61,24 @@ encode_results <- function(results, returns) {
     }
   )
   json_object(items = json_array(items))
+}
+
+# The outputs a result gives, with the types they're declared as: list(values, types). Where the
+# brick declares one output, the result is that output, unnamed; else a named list is an output per
+# name, and anything else one unnamed output, of R's own type.
+result_outputs <- function(results, returns) {
+  single <- !is.null(returns) && (is.null(names(returns)) || identical(names(returns), ""))
+  if (single) {
+    values <- list(results)
+    names(values) <- ""
+    return(list(values = values, types = list(returns[[1]])))
+  }
+  if (is.list(results) && !is.data.frame(results) && !is.null(names(results)) && all(names(results) != "")) {
+    return(list(values = results, types = lapply(names(results), function(name) returns[[name]])))
+  }
+  values <- list(results)
+  names(values) <- ""
+  list(values = values, types = list(NULL))
 }
 
 # ComputeTmpFn: runs the brick in code on its inputs, values as decode.R reads them, with the
@@ -77,33 +98,38 @@ compute <- function(code, fn_name, inputs, env_names, env_values, env_secure, wi
     return(answer_failure("import", mask_secrets(conditionMessage(loaded$error), secrets)))
   }
   brick <- loaded$value
-  outcome <- tryCatch(
-    {
-      types <- input_types(brick)
-      args <- Map(function(value, name) decode_value(value, input_type(brick, types, name, value)), inputs, names(inputs))
-      # None for a parameter with a default leaves its argument out, so that R evaluates the
-      # default as written: an engine sends a None default, as described for one computed from
-      # another parameter (default_of). A NULL default still gives NULL.
-      left_out <- vapply(names(args), function(name) is.null(args[[name]]) && has_default(brick, name), TRUE)
-      list(args = args[!left_out])
-    },
-    error = function(e) list(failure = conditionMessage(e))
-  )
-  if (!is.null(outcome$failure)) {
-    return(answer_failure("internal", outcome$failure))
+  decoded <- tryCatch(list(args = brick_args(brick, inputs)), error = function(e) list(failure = conditionMessage(e)))
+  if (!is.null(decoded$failure)) {
+    return(answer_failure("internal", decoded$failure))
   }
-  # the call names its arguments, so that a stack trace shows handle(x = x), not their values
-  frame <- list2env(outcome$args, parent = brick$env)
-  call <- as.call(c(as.name(ENTRY_POINT), lapply(stats::setNames(names(outcome$args), names(outcome$args)), as.name)))
+  frame <- list2env(decoded$args, parent = brick$env)
+  call <- brick_call(decoded$args)
   run <- with_log(log, brick$srcfile, function() eval(call, frame))
   logs <- json_array(log_json(log, secrets))
   if (!is.null(run$error)) {
     error <- error_json(run$error, run$frames, brick, fn_name, secrets)
     return(answer_ok(json_object(logs = if (with_stdouterr) logs, error = error)))
   }
-  outputs <- tryCatch(encode_results(run$value, brick$tags$returns), error = function(e) answer_failure("internal", conditionMessage(e)))
-  if (startsWith(outputs, "{\"failure\"")) {
-    return(outputs)
+  outputs <- tryCatch(encode_results(run$value, brick$tags$returns), error = function(e) e)
+  if (inherits(outputs, "error")) {
+    return(answer_failure("internal", conditionMessage(outputs)))
   }
   answer_ok(json_object(logs = logs, outputs = outputs))
+}
+
+# The brick's arguments, by name: its inputs' values, as decode.R reads them by each input's type.
+# None for a parameter with a default leaves its argument out, so that R evaluates the default as
+# written: an engine sends a None default, as described for one computed from another parameter
+# (default_of). A NULL default still gives NULL.
+brick_args <- function(brick, inputs) {
+  types <- input_types(brick)
+  args <- Map(function(value, name) decode_value(value, input_type(brick, types, name, value)), inputs, names(inputs))
+  left_out <- vapply(names(args), function(name) is.null(args[[name]]) && has_default(brick, name), TRUE)
+  args[!left_out]
+}
+
+# The call of the brick's function on its arguments, which names them, so that a stack trace shows
+# handle(x = x), not their values
+brick_call <- function(args) {
+  as.call(c(as.name(ENTRY_POINT), lapply(stats::setNames(names(args), names(args)), as.name)))
 }

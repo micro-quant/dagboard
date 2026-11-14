@@ -36,34 +36,8 @@ json_type <- function(type) {
 describe_brick <- function(brick) {
   types <- input_types(brick)
   fixtures <- get0("input_fixtures", envir = brick$env, inherits = FALSE)
-  inputs <- vapply(names(types), function(name) {
-    type <- types[[name]]
-    default <- default_of(brick, name)
-    default_value <- NULL
-    if (length(default) == 1) {
-      # an error names the parameter, as meta.py's does, so that a brick with several says which
-      default_value <- tryCatch(encode_value(default[[1]], type), error = function(e) {
-        stop(sprintf("parameter %s: the default can't be sent: %s", name, conditionMessage(e)), call. = FALSE)
-      })
-      type <- type %||% inferred_type(default[[1]])
-    }
-    fixture <- NULL
-    if (!is.null(fixtures[[name]])) {
-      fixture <- tryCatch(encode_value(fixtures[[name]], type), error = function(e) NULL)
-    }
-    spec <- json_object(
-      dataType = if (!is.null(type)) json_type(type),
-      defaultValue = default_value,
-      fixture = fixture
-    )
-    json_object(name = json_string(name), spec = spec)
-  }, "")
-  returns <- brick$tags$returns
-  if (!is.null(returns) && is.null(names(returns))) names(returns) <- ""
-  # By position, since [[""]] finds nothing
-  outputs <- vapply(seq_along(returns), function(i) {
-    json_object(name = json_string(names(returns)[[i]]), dataType = json_type(returns[[i]]))
-  }, "")
+  inputs <- vapply(names(types), function(name) input_spec(brick, name, types[[name]], fixtures), "")
+  outputs <- output_specs(brick$tags$returns)
   json_object(
     inputs = json_array(inputs),
     outputs = json_array(outputs),
@@ -72,6 +46,39 @@ describe_brick <- function(brick) {
     secrets = if (length(secrets <- brick_secrets(brick$env)) > 0) json_array(json_string(secrets)),
     cache = if ((cache <- brick_cache(brick$env)) != "") json_string(cache)
   )
+}
+
+# An input's name and spec: its type, from its tag, or else the type its default gives, its
+# default's value, and its fixture's, from the brick's input_fixtures
+input_spec <- function(brick, name, type, fixtures) {
+  default <- default_of(brick, name)
+  default_value <- NULL
+  if (length(default) == 1) {
+    # an error names the parameter, as meta.py's does, so that a brick with several says which
+    default_value <- tryCatch(encode_value(default[[1]], type), error = function(e) {
+      stop(sprintf("parameter %s: the default can't be sent: %s", name, conditionMessage(e)), call. = FALSE)
+    })
+    type <- type %||% inferred_type(default[[1]])
+  }
+  fixture <- NULL
+  if (!is.null(fixtures[[name]])) {
+    fixture <- tryCatch(encode_value(fixtures[[name]], type), error = function(e) NULL)
+  }
+  spec <- json_object(
+    dataType = if (!is.null(type)) json_type(type),
+    defaultValue = default_value,
+    fixture = fixture
+  )
+  json_object(name = json_string(name), spec = spec)
+}
+
+# The outputs' names and types, from the brick's @return: one unnamed output for a single type
+output_specs <- function(returns) {
+  if (!is.null(returns) && is.null(names(returns))) names(returns) <- ""
+  # By position, since [[""]] finds nothing
+  vapply(seq_along(returns), function(i) {
+    json_object(name = json_string(names(returns)[[i]]), dataType = json_type(returns[[i]]))
+  }, "")
 }
 
 brick_kind <- function(env) {
