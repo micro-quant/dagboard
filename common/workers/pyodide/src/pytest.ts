@@ -5,7 +5,7 @@
 // The options go to bridge-core's run. It exits with 1 when either run fails.
 
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { BRIDGE_CORE_PATH, loadBridgeCore, versions } from './boot.ts';
+import { BRIDGE_CORE_PATH, loadBridgeCore, versions, writeThrough } from './boot.ts';
 import { PLUGIN_DIR } from './library.ts';
 import { TEST_PACKAGES } from './packages.ts';
 
@@ -29,9 +29,7 @@ interface TestRun {
 /** Runs pytest with `args` in `run.folder`, and resolves to its exit code. */
 async function runTests(args: string[], run: TestRun = {}): Promise<number> {
   const py = await loadBridgeCore({ packages: run.packages ?? TEST_PACKAGES });
-  const write = (out: NodeJS.WriteStream) => ({ write: (buffer: Uint8Array) => (out.write(buffer), buffer.length) });
-  py.setStdout(write(process.stdout));
-  py.setStderr(write(process.stderr));
+  writeThrough(py);
   console.log(`Pyodide ${py.version}: ${versions(py)}`);
   // No .pytest_cache, which the CPython runs keep in the same folder
   return py.runPython(`

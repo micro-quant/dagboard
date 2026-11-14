@@ -59,6 +59,13 @@ sys.path[:0] = ${JSON.stringify(BRIDGE_CORE_PATH)}
   return py;
 }
 
+/** Writes Python's stdout and stderr to this process's, byte for byte, as Python writes them. */
+export function writeThrough(py: PyodideAPI): void {
+  const write = (out: NodeJS.WriteStream) => ({ write: (buffer: Uint8Array) => (out.write(buffer), buffer.length) });
+  py.setStdout(write(process.stdout));
+  py.setStderr(write(process.stderr));
+}
+
 /** The versions Pyodide runs bridge_core with, for a log. */
 export function versions(py: PyodideAPI): string {
   return py.runPython(`
