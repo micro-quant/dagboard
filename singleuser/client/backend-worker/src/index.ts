@@ -1,18 +1,24 @@
-// The single-user app's backend: the api-core ports over postMessage to the
-// monoserver, which runs in a Web Worker and answers the gateway methods backend-http calls, in
-// the gateway's JSON. Streams arrive as async iterators, and an AbortSignal cancels a call in the
-// monoserver too. The window also starts the runtime workers the monoserver runs bricks in, asks
-// the browser to keep the workspace, and, where it has a folder picker, picks the folder the
-// workspace is kept in too and allows it again, the folder of a source from outside, and
-// those of the sources side by side, which only a window can. The widgets port has the
-// sources packages may be downloaded from, and the publishers they may come from, only
-// where the app asks for them. The window keeps the
-// user's AI key and git host tokens, and, where the app offers it, the user's one-click
-// sign-in to each git host (host-tokens.ts). Where the app offers cloud drives, the
-// window keeps the user's sign-in to each, and gives the monoserver its access token
-// (drive-sign-in.ts), and opens a drive's own picker, for a source in a folder there. Where the app
-// offers sign-in, a subscriber with no key of their own asks on their managed AI credits, and the
-// assistant port reads them (managed-ai.ts). The workspace can be kept in the
+// The single-user app's backend: the api-core ports over postMessage to the monoserver, which runs
+// in a Web Worker and answers the gateway methods backend-http calls, in the gateway's JSON. Streams
+// arrive as async iterators, and an AbortSignal cancels a call in the monoserver too.
+//
+// The window also starts the runtime workers the monoserver runs bricks in, and asks the browser to
+// keep the workspace. Where it has a folder picker, it picks the folder the workspace is kept in too
+// and allows it again, the folder of a source from outside, and those of the sources side by side,
+// which only a window can.
+//
+// The widgets port has the sources packages may be downloaded from, and the publishers they may come
+// from, only where the app asks for them.
+//
+// The window keeps the user's AI key and git host tokens, and, where the app offers it, the user's
+// one-click sign-in to each git host (host-tokens.ts).
+//
+// Where the app offers cloud drives, the window keeps the user's sign-in to each, and gives the
+// monoserver its access token (drive-sign-in.ts), and opens a drive's own picker, for a source in a
+// folder there.
+//
+// Where the app offers sign-in, a subscriber with no key of their own asks on their managed AI
+// credits, and the assistant port reads them (managed-ai.ts). The workspace can be kept in the
 // subscriber's dagboard.ai account too, which the window gives the monoserver the subscriber's ID
 // token for (account-drive.ts).
 

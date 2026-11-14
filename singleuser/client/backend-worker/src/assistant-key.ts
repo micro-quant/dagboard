@@ -73,56 +73,23 @@ export class WindowAssistantKey implements AssistantKey {
     return statusOf(settings, storage !== undefined && keyOf(storage, settings!.vendor) !== undefined);
   }
 
-  async set({ key, vendor, model, remember, source, creditsModel }: AssistantKeyUpdate): Promise<AssistantKeyStatus> {
-    if (key !== undefined && key.trim() === '') {
-      throw failure(Code.INVALID_ARGUMENT, 'The AI key is empty');
-    }
-    if (vendor !== undefined && !AI_VENDORS.includes(vendor)) {
-      throw failure(Code.INVALID_ARGUMENT, `The assistant doesn't know the AI vendor ${JSON.stringify(vendor)}`);
-    }
-    if ((model !== undefined && model.trim() === '') || creditsModel?.trim() === '') {
-      throw failure(Code.INVALID_ARGUMENT, 'The model is empty');
-    }
-    if (source !== undefined && !SOURCES.includes(source)) {
-      throw failure(Code.INVALID_ARGUMENT, `The assistant doesn't know the AI source ${JSON.stringify(source)}`);
-    }
+  async set(update: AssistantKeyUpdate): Promise<AssistantKeyStatus> {
+    checkUpdate(update);
     const storage = this.stores();
     if (storage === undefined) {
       throw failure(Code.FAILED_PRECONDITION, "The browser doesn't let the app keep your AI key. Allow this site to store data, and try again.");
     }
+    const { key, vendor } = update;
     const settings = readSettings(storage.local);
     const switched = vendor !== undefined && vendor !== settings.vendor;
-    const next: Settings = {
-      vendor: vendor ?? settings.vendor,
-      // Another vendor's model is the one named, or its default
-      model: model?.trim() ?? (switched ? undefined : settings.model),
-      remember: remember ?? settings.remember,
-      source: source ?? settings.source,
-      creditsModel: creditsModel === null ? undefined : creditsModel?.trim() ?? settings.creditsModel,
-    };
+    const next = nextSettings(settings, update, switched);
     // A key is its vendor's: another vendor without a key of its own drops it, so it never goes to
     // that vendor, and the other tabs drop their session's copy too
     const kept = key?.trim() ?? (switched ? undefined : keyOf(storage, settings.vendor));
     // A new key has a new id, which the other tabs' copies of the one it replaces then lack
     const id = key !== undefined ? newKeyId() : storage.local.getItem(KEY_ID);
     try {
-      storage.local.setItem(SETTINGS, JSON.stringify(next));
-      if (switched) {
-        drop(storage.session);
-        drop(storage.local);
-        storage.local.setItem(CLEARED, '1');
-        storage.local.removeItem(CLEARED);
-      }
-      if (kept !== undefined) {
-        setId(storage.local, id);
-        keep(storage.session, kept, next.vendor, id);
-      }
-      if (kept !== undefined && next.remember) {
-        keep(storage.local, kept, next.vendor, id);
-      } else {
-        // The id stays, so the tabs that kept this key for their session keep it
-        dropCopy(storage.local);
-      }
+      write(storage, next, kept, id, switched);
     } catch {
       throw failure(Code.FAILED_PRECONDITION, "The browser didn't let the app keep your AI key. Allow this site to store data, and try again.");
     }
@@ -134,10 +101,7 @@ export class WindowAssistantKey implements AssistantKey {
     if (storage === undefined) {
       return;
     }
-    drop(storage.session);
-    drop(storage.local);
-    storage.local.setItem(CLEARED, '1');
-    storage.local.removeItem(CLEARED);
+    dropEverywhere(storage);
   }
 
   /** The metadata that carries the key, its vendor and its model to the monoserver: none without a key. */
@@ -184,6 +148,62 @@ export class WindowAssistantKey implements AssistantKey {
   private stores(): KeyStorage | undefined {
     return this.storage ?? windowStorage();
   }
+}
+
+// Refuses an update with an empty key or model, or a vendor or a source the assistant doesn't know
+function checkUpdate({ key, vendor, model, source, creditsModel }: AssistantKeyUpdate): void {
+  if (key !== undefined && key.trim() === '') {
+    throw failure(Code.INVALID_ARGUMENT, 'The AI key is empty');
+  }
+  if (vendor !== undefined && !AI_VENDORS.includes(vendor)) {
+    throw failure(Code.INVALID_ARGUMENT, `The assistant doesn't know the AI vendor ${JSON.stringify(vendor)}`);
+  }
+  if ((model !== undefined && model.trim() === '') || creditsModel?.trim() === '') {
+    throw failure(Code.INVALID_ARGUMENT, 'The model is empty');
+  }
+  if (source !== undefined && !SOURCES.includes(source)) {
+    throw failure(Code.INVALID_ARGUMENT, `The assistant doesn't know the AI source ${JSON.stringify(source)}`);
+  }
+}
+
+// The settings after the update: what it names, and the rest as they were
+function nextSettings(settings: Settings, { vendor, model, remember, source, creditsModel }: AssistantKeyUpdate, switched: boolean): Settings {
+  return {
+    vendor: vendor ?? settings.vendor,
+    // Another vendor's model is the one named, or its default
+    model: model?.trim() ?? (switched ? undefined : settings.model),
+    remember: remember ?? settings.remember,
+    source: source ?? settings.source,
+    creditsModel: creditsModel === null ? undefined : creditsModel?.trim() ?? settings.creditsModel,
+  };
+}
+
+// Writes the settings, and the key with its id: in this tab's session, and on the device too
+// while Remember is on. Another vendor drops every copy of the old key first
+function write(storage: KeyStorage, next: Settings, kept: string | undefined, id: string | null, switched: boolean): void {
+  storage.local.setItem(SETTINGS, JSON.stringify(next));
+  if (switched) {
+    dropEverywhere(storage);
+  }
+  if (kept !== undefined) {
+    setId(storage.local, id);
+    keep(storage.session, kept, next.vendor, id);
+  }
+  if (kept !== undefined && next.remember) {
+    keep(storage.local, kept, next.vendor, id);
+  } else {
+    // The id stays, so the tabs that kept this key for their session keep it
+    dropCopy(storage.local);
+  }
+}
+
+// Drops the key from this tab's session and the device, and marks it cleared, so that the other
+// tabs drop their session's copy: with Remember off, no change to the device's copy tells them
+function dropEverywhere({ session, local }: KeyStorage): void {
+  drop(session);
+  drop(local);
+  local.setItem(CLEARED, '1');
+  local.removeItem(CLEARED);
 }
 
 // The window's storage, looked up at each use: a browser that blocks the site's storage throws
