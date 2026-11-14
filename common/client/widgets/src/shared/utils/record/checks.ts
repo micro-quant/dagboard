@@ -22,61 +22,77 @@ export function fieldError(
   if (isEmpty(value)) {
     return field.required ? t('This field is required') : undefined;
   }
-  const { min, max } = field;
   switch (field.type) {
     case 'number':
-    case 'int': {
-      const number = value as number;
-      if (field.type === 'int' && !Number.isInteger(number)) {
-        return t('Must be a whole number');
-      }
-      if (min !== undefined && number < min)
-        return t('Must be at least {min}', { min });
-      if (max !== undefined && number > max)
-        return t('Must be at most {max}', { max });
-      return undefined;
-    }
-    case 'multiselect': {
-      const count = (value as string[]).length;
-      if (min !== undefined && count < min) {
-        return t('Choose at least {min}', { min });
-      }
-      if (max !== undefined && count > max)
-        return t('Choose at most {max}', { max });
-      return undefined;
-    }
+    case 'int':
+      return numberError(field, value as number);
+    case 'multiselect':
+      return choicesError(field, (value as string[]).length);
     case 'string':
     case 'textarea':
-    case 'select': {
-      const text = value as string;
-      if (min !== undefined && text.length < min) {
-        return t(
-          'Must be at least {count, plural, one {# character} other {# characters}}',
-          { count: min }
-        );
-      }
-      if (max !== undefined && text.length > max) {
-        return t(
-          'Must be at most {count, plural, one {# character} other {# characters}}',
-          { count: max }
-        );
-      }
-      if (field.pattern !== undefined) {
-        const pattern = compilePattern(field.pattern);
-        if (pattern === null) {
-          return t("The pattern {pattern} isn't a regular expression", {
-            pattern: field.pattern,
-          });
-        }
-        if (!pattern.test(text))
-          return t('Must match {pattern}', { pattern: field.pattern });
-      }
-      return undefined;
-    }
+    case 'select':
+      return textError(field, value as string);
     // A date, a datetime or a file has no bounds or pattern to check
     default:
       return undefined;
   }
+}
+
+/** Why a number isn't valid: an `int` field's that isn't whole, or one out of the field's limits. */
+function numberError(
+  { type, min, max }: Field,
+  number: number
+): string | undefined {
+  if (type === 'int' && !Number.isInteger(number)) {
+    return t('Must be a whole number');
+  }
+  if (min !== undefined && number < min)
+    return t('Must be at least {min}', { min });
+  if (max !== undefined && number > max)
+    return t('Must be at most {max}', { max });
+  return undefined;
+}
+
+/** Why a multiselect's choices aren't valid: fewer or more of them than the field's limits. */
+function choicesError({ min, max }: Field, count: number): string | undefined {
+  if (min !== undefined && count < min) {
+    return t('Choose at least {min}', { min });
+  }
+  if (max !== undefined && count > max)
+    return t('Choose at most {max}', { max });
+  return undefined;
+}
+
+/**
+ * Why a text isn't valid: shorter or longer than the field's limits, or not
+ * matching its pattern, or a pattern that isn't a regular expression.
+ */
+function textError(
+  { min, max, pattern }: Field,
+  text: string
+): string | undefined {
+  if (min !== undefined && text.length < min) {
+    return t(
+      'Must be at least {count, plural, one {# character} other {# characters}}',
+      { count: min }
+    );
+  }
+  if (max !== undefined && text.length > max) {
+    return t(
+      'Must be at most {count, plural, one {# character} other {# characters}}',
+      { count: max }
+    );
+  }
+  if (pattern !== undefined) {
+    const compiled = compilePattern(pattern);
+    if (compiled === null) {
+      return t("The pattern {pattern} isn't a regular expression", {
+        pattern,
+      });
+    }
+    if (!compiled.test(text)) return t('Must match {pattern}', { pattern });
+  }
+  return undefined;
 }
 
 /**
