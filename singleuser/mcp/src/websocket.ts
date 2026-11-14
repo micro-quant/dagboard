@@ -26,6 +26,13 @@ const CloseCode = {
   TOO_BIG: 1009,
 } as const;
 
+/** XORs `bytes` with the four bytes of `key`, in place: a frame's masking, which the same again undoes. */
+function applyMask(bytes: Buffer, key: Buffer): void {
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i]! ^= key[i & 3]!;
+  }
+}
+
 /** One frame, masked when a client sends it. */
 function encodeFrame(opcode: number, payload: Buffer, mask: boolean): Buffer {
   const length = payload.length;
@@ -44,10 +51,103 @@ function encodeFrame(opcode: number, payload: Buffer, mask: boolean): Buffer {
   const key = randomBytes(4);
   key.copy(head, 2 + lengthBytes);
   const masked = Buffer.from(payload);
-  for (let i = 0; i < masked.length; i++) {
-    masked[i]! ^= key[i & 3]!;
-  }
+  applyMask(masked, key);
   return Buffer.concat([head, masked]);
+}
+
+/** A close frame's payload: the code, then the reason in UTF-8, cut to fit a control frame's 125 bytes. */
+function closePayload(code: number, reason: string): Buffer {
+  const text = Buffer.from(reason, 'utf8').subarray(0, 123);
+  const payload = Buffer.alloc(2 + text.length);
+  payload.writeUInt16BE(code, 0);
+  text.copy(payload, 2);
+  return payload;
+}
+
+/** A frame read from the start of the bytes received. */
+interface Frame {
+  fin: boolean;
+  opcode: number;
+  /** Unmasked, and a copy, so the bytes received can go. */
+  payload: Buffer;
+  /** How many of the bytes received it took, where the next frame starts. */
+  size: number;
+}
+
+/** Why the connection closes, with the code it sends. */
+interface Fault {
+  code: number;
+  reason: string;
+}
+
+/**
+ * A frame's payload length, from its second byte, or the 2 or 8 bytes after it that a longer one
+ * takes, and the offset where its mask or payload starts; or undefined until those have come, or
+ * the fault for an 8-byte length over `maxMessageBytes`, which may be too large to be a number.
+ */
+function readLength(buffered: Buffer, maxMessageBytes: number): { length: number; offset: number } | Fault | undefined {
+  const length = buffered[1]! & 0x7f;
+  if (length === 126) {
+    return buffered.length < 4 ? undefined : { length: buffered.readUInt16BE(2), offset: 4 };
+  }
+  if (length === 127) {
+    if (buffered.length < 10) {
+      return undefined;
+    }
+    const long = buffered.readBigUInt64BE(2);
+    if (long > BigInt(maxMessageBytes)) {
+      return { code: CloseCode.TOO_BIG, reason: 'A message is too large' };
+    }
+    return { length: Number(long), offset: 10 };
+  }
+  return { length, offset: 2 };
+}
+
+/**
+ * The frame at the start of `buffered`, or undefined until all of it has come, or the fault that
+ * closes the connection: an extension's bit, a mask where `client` reads none or none where a
+ * server needs one, or a length over `maxMessageBytes`, which it refuses as soon as the length is read.
+ */
+function readFrame(buffered: Buffer, client: boolean, maxMessageBytes: number): Frame | Fault | undefined {
+  if (buffered.length < 2) {
+    return undefined;
+  }
+  const [b0, b1] = [buffered[0]!, buffered[1]!];
+  if ((b0 & 0x70) !== 0) {
+    return { code: CloseCode.PROTOCOL_ERROR, reason: 'No extension is spoken' };
+  }
+  const masked = (b1 & 0x80) !== 0;
+  if (masked === client) {
+    return { code: CloseCode.PROTOCOL_ERROR, reason: client ? 'A server frame is masked' : 'A client frame is not masked' };
+  }
+  const read = readLength(buffered, maxMessageBytes);
+  if (read === undefined || 'reason' in read) {
+    return read;
+  }
+  const { length, offset } = read;
+  if (length > maxMessageBytes) {
+    return { code: CloseCode.TOO_BIG, reason: 'A message is too large' };
+  }
+  const size = offset + (masked ? 4 : 0) + length;
+  if (buffered.length < size) {
+    return undefined;
+  }
+  const payload = Buffer.from(buffered.subarray(size - length, size));
+  if (masked) {
+    applyMask(payload, buffered.subarray(offset, offset + 4));
+  }
+  return { fin: (b0 & 0x80) !== 0, opcode: b0 & 0x0f, payload, size };
+}
+
+/**
+ * Whether a data frame comes out of order: a continuation with no message begun, or, while one
+ * is, a frame that begins another; or an opcode that's neither text, binary nor a continuation.
+ */
+function outOfOrder(opcode: number, inMessage: boolean): boolean {
+  if (opcode === Opcode.Continuation) {
+    return !inMessage;
+  }
+  return inMessage || (opcode !== Opcode.Text && opcode !== Opcode.Binary);
 }
 
 interface WebSocketOptions {
@@ -100,17 +200,16 @@ export function webSocket(socket: Duplex, head: Buffer, { client = false, maxMes
     connection.onClose(code, reason);
   };
 
+  // The socket ended with no close frame from the peer: the one this end sent, if any, says why
+  const ended = () => finish(sent?.code ?? CloseCode.ABNORMAL, sent?.reason ?? '');
+
   const close = (code: number, reason: string) => {
     if (closing || over) {
       return;
     }
     closing = true;
     sent = { code, reason };
-    const text = Buffer.from(reason, 'utf8').subarray(0, 123);
-    const payload = Buffer.alloc(2 + text.length);
-    payload.writeUInt16BE(code, 0);
-    text.copy(payload, 2);
-    write(Opcode.Close, payload);
+    write(Opcode.Close, closePayload(code, reason));
     // The server ends the TCP connection once its close frame is out; a client waits for the peer's
     if (client) {
       setTimeout(() => finish(code, reason), 1000).unref();
@@ -132,36 +231,37 @@ export function webSocket(socket: Duplex, head: Buffer, { client = false, maxMes
     connection.onMessage(text);
   };
 
-  const frame = (fin: boolean, opcode: number, payload: Buffer) => {
-    if (opcode >= Opcode.Close) {
-      if (!fin || payload.length > 125) {
-        return close(CloseCode.PROTOCOL_ERROR, 'A control frame is fragmented or too long');
-      }
-      if (opcode === Opcode.Ping) {
-        return write(Opcode.Pong, payload);
-      }
-      if (opcode === Opcode.Pong) {
-        ponged = true;
-        return;
-      }
-      if (opcode === Opcode.Close) {
-        const code = payload.length >= 2 ? payload.readUInt16BE(0) : CloseCode.NO_STATUS;
-        const reason = payload.subarray(2).toString('utf8');
-        if (!closing) {
-          // Echo the peer's code, as the closing handshake asks
-          closing = true;
-          write(Opcode.Close, payload.subarray(0, 2));
-        }
-        socket.end();
-        return finish(code, reason);
-      }
-      return close(CloseCode.PROTOCOL_ERROR, 'An unknown control frame');
+  // The peer's close frame, which this end echoes unless it sent its own, and which ends the connection
+  const peerClosed = (payload: Buffer) => {
+    const code = payload.length >= 2 ? payload.readUInt16BE(0) : CloseCode.NO_STATUS;
+    const reason = payload.subarray(2).toString('utf8');
+    if (!closing) {
+      // Echo the peer's code, as the closing handshake asks
+      closing = true;
+      write(Opcode.Close, payload.subarray(0, 2));
     }
-    if (closing) {
-      // Data after this end's close frame
+    socket.end();
+    finish(code, reason);
+  };
+
+  // A control frame, whole and short: a ping, a pong or a close
+  const control = (opcode: number, payload: Buffer) => {
+    if (opcode === Opcode.Ping) {
+      return write(Opcode.Pong, payload);
+    }
+    if (opcode === Opcode.Pong) {
+      ponged = true;
       return;
     }
-    if (opcode === Opcode.Continuation ? fragments.length === 0 : fragments.length > 0 || (opcode !== Opcode.Text && opcode !== Opcode.Binary)) {
+    if (opcode === Opcode.Close) {
+      return peerClosed(payload);
+    }
+    return close(CloseCode.PROTOCOL_ERROR, 'An unknown control frame');
+  };
+
+  // A data frame, a whole message or a fragment of one, which the message's last frame completes
+  const data = (fin: boolean, opcode: number, payload: Buffer) => {
+    if (outOfOrder(opcode, fragments.length > 0)) {
       return close(CloseCode.PROTOCOL_ERROR, 'An unexpected frame');
     }
     fragments.push(payload);
@@ -180,55 +280,32 @@ export function webSocket(socket: Duplex, head: Buffer, { client = false, maxMes
     }
   };
 
+  const frame = ({ fin, opcode, payload }: Frame) => {
+    if (opcode >= Opcode.Close) {
+      if (!fin || payload.length > 125) {
+        return close(CloseCode.PROTOCOL_ERROR, 'A control frame is fragmented or too long');
+      }
+      return control(opcode, payload);
+    }
+    if (closing) {
+      // Data after this end's close frame
+      return;
+    }
+    data(fin, opcode, payload);
+  };
+
   // Reads every whole frame in what's buffered
   const read = () => {
     while (!over) {
-      if (buffered.length < 2) {
+      const next = readFrame(buffered, client, maxMessageBytes);
+      if (next === undefined) {
         return;
       }
-      const [b0, b1] = [buffered[0]!, buffered[1]!];
-      if ((b0 & 0x70) !== 0) {
-        return close(CloseCode.PROTOCOL_ERROR, 'No extension is spoken');
+      if ('reason' in next) {
+        return close(next.code, next.reason);
       }
-      const masked = (b1 & 0x80) !== 0;
-      if (masked === client) {
-        return close(CloseCode.PROTOCOL_ERROR, client ? 'A server frame is masked' : 'A client frame is not masked');
-      }
-      let length = b1 & 0x7f;
-      let offset = 2;
-      if (length === 126) {
-        if (buffered.length < 4) {
-          return;
-        }
-        length = buffered.readUInt16BE(2);
-        offset = 4;
-      } else if (length === 127) {
-        if (buffered.length < 10) {
-          return;
-        }
-        const long = buffered.readBigUInt64BE(2);
-        if (long > BigInt(maxMessageBytes)) {
-          return close(CloseCode.TOO_BIG, 'A message is too large');
-        }
-        length = Number(long);
-        offset = 10;
-      }
-      if (length > maxMessageBytes) {
-        return close(CloseCode.TOO_BIG, 'A message is too large');
-      }
-      const end = offset + (masked ? 4 : 0) + length;
-      if (buffered.length < end) {
-        return;
-      }
-      const payload = Buffer.from(buffered.subarray(end - length, end));
-      if (masked) {
-        const key = buffered.subarray(offset, offset + 4);
-        for (let i = 0; i < payload.length; i++) {
-          payload[i]! ^= key[i & 3]!;
-        }
-      }
-      buffered = buffered.subarray(end);
-      frame((b0 & 0x80) !== 0, b0 & 0x0f, payload);
+      buffered = buffered.subarray(next.size);
+      frame(next);
     }
   };
 
@@ -237,9 +314,9 @@ export function webSocket(socket: Duplex, head: Buffer, { client = false, maxMes
     read();
   });
   // An HTTP server's sockets stay half open when the peer ends its side, so the end is the close
-  socket.on('end', () => finish(sent?.code ?? CloseCode.ABNORMAL, sent?.reason ?? ''));
-  socket.on('close', () => finish(sent?.code ?? CloseCode.ABNORMAL, sent?.reason ?? ''));
-  socket.on('error', () => finish(sent?.code ?? CloseCode.ABNORMAL, sent?.reason ?? ''));
+  socket.on('end', ended);
+  socket.on('close', ended);
+  socket.on('error', ended);
 
   const pinger = pingIntervalMs > 0
     ? setInterval(() => {
