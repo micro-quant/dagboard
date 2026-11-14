@@ -158,22 +158,7 @@ export async function main<O>(argv: string[], command: Command<O>,
   try {
     const options = command.read?.(values, { smoke: request.smoke, cwd }) ?? ({} as O);
     made = request.factory({ ...options, log });
-    const summary = request.vectors
-      ? await request.vectors(made, {
-        vectors: request.vectorsDir === undefined ? undefined : resolve(cwd, request.vectorsDir),
-        only: positionals,
-        runs: request.runs,
-        record: values.record === true,
-        known: request.known === undefined ? undefined : resolve(cwd, request.known),
-        log,
-      })
-      : await run(made, {
-        fixtures: request.fixtures === undefined ? command.fixtures : resolve(cwd, request.fixtures),
-        only: positionals,
-        skipEnterpriseOnly: values['skip-enterprise-only'] === true || undefined,
-        smoke: request.smoke || undefined,
-        log,
-      });
+    const summary = await runRequest(made, request, command, values, positionals, cwd, log);
     return summary.ok ? 0 : 1;
   } catch (err) {
     log(err instanceof Error ? err.message : String(err));
@@ -181,6 +166,30 @@ export async function main<O>(argv: string[], command: Command<O>,
   } finally {
     await made?.close?.();
   }
+}
+
+// Runs what the arguments ask for against the target: a vector set, or the fixtures, with the
+// fixture numbers or vector names in `only`, and their paths taken from `cwd`
+function runRequest<O>(target: Target, request: Request<O>, command: Command<O>, values: OptionValues, only: string[],
+  cwd: string, log: (line: string) => void): Promise<{ ok: boolean }> {
+  const path = (p: string | undefined) => (p === undefined ? undefined : resolve(cwd, p));
+  if (request.vectors) {
+    return request.vectors(target, {
+      vectors: path(request.vectorsDir),
+      only,
+      runs: request.runs,
+      record: values.record === true,
+      known: path(request.known),
+      log,
+    });
+  }
+  return run(target, {
+    fixtures: path(request.fixtures) ?? command.fixtures,
+    only,
+    skipEnterpriseOnly: values['skip-enterprise-only'] === true || undefined,
+    smoke: request.smoke || undefined,
+    log,
+  });
 }
 
 // The options parseArgs reads: the command's own, then the runner's
