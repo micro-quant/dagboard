@@ -1,22 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActionIcon,
-  Alert,
-  Box,
-  Button,
-  Group,
-  Image,
-  SimpleGrid,
-  Stack,
-  Text,
-  Title,
-} from '@mantine/core';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Box, SimpleGrid, Stack, Text } from '@mantine/core';
 import { localeTimeZone, t } from '@microquant/model/core/i18n/locale';
-import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import { useLocaleChoice } from '@microquant/ui-kit/core/i18n/useT.ts';
 import { isEqual } from 'lodash-es';
 
-import { RecordFields } from '../../shared/custom/RecordFields.tsx';
 import {
   fieldLabel,
   formatFieldValue,
@@ -25,26 +12,18 @@ import {
   recordErrors,
   recordFields,
   recordTable,
-  rowCount,
   rowRecord,
-  tableRow,
   type Field,
   type FieldValue,
   type FormRecord,
 } from '../../shared/utils/record.ts';
 import { useViewState } from '../../shared/view-state.ts';
-import {
-  dataUrlBytes,
-  PauseAnimationButton,
-  usePausableImage,
-} from '../image/pausable-image.tsx';
+import { dataUrlBytes, usePausableImage } from '../image/pausable-image.tsx';
 import type { CardVizWidgetProps } from './config.ts';
-
-/** A record saved from a row, which the card shows for that row until its table changes. */
-interface Saved {
-  row: number;
-  record: FormRecord;
-}
+import { CardForm } from './widget/CardForm.tsx';
+import { CardHeader } from './widget/CardHeader.tsx';
+import { CardImage } from './widget/CardImage.tsx';
+import { useShownRow } from './widget/useShownRow.ts';
 
 /**
  * The image a field shows: a bytes column's file, as a data: URL of its media type and data, as
@@ -65,6 +44,10 @@ function imageSource(value: FieldValue | undefined): string | null {
  * a title, an image and highlighted fields. A table of several rows shows its first, with a row
  * picker that sends the row it shows as Picked Row. An editable card, or a read-only one that
  * allows editing, shows the record in the Form's fields, whose Save sends it as Record.
+ *
+ * Its parts are in `widget/` beside it: the row it shows (`useShownRow.ts`), its header with the
+ * row picker and the pencil (`CardHeader.tsx`), its picture (`CardImage.tsx`) and its edit form
+ * (`CardForm.tsx`).
  */
 export default function CardWidget({
   inputs: { '': table },
@@ -91,31 +74,13 @@ export default function CardWidget({
     () => recordFields(parsed.fields, table),
     [parsed.fields, table]
   );
-  const rows = rowCount(table);
-  const [picked, setPicked] = useViewState('row', () => 0);
-  const row = Math.max(0, Math.min(picked, rows - 1));
-  const [saved, setSaved] = useViewState<Saved | null>('saved', () => null);
+  const { rows, row, setPicked, saved, setSaved } = useShownRow(
+    table,
+    outputs,
+    onWidgetUpdate
+  );
   const [opened, setOpened] = useViewState('editing', () => false);
   const editing = mode === 'editable' || (!!allowEdit && opened);
-
-  // A new table forgets what was saved from the last, and starts at its first row. Picked Row is
-  // the row the card shows, sent once it draws and whenever that row changes, but not
-  // again for the row it already holds, so redrawing the same table starts no run.
-  const lastTable = useRef(table);
-  const lastPicked = useRef(outputs['Picked Row']);
-  useEffect(() => {
-    let showing = row;
-    if (!isEqual(lastTable.current, table)) {
-      lastTable.current = table;
-      setSaved(null);
-      setPicked(0);
-      showing = 0;
-    }
-    const pickedRow = rows === 0 ? [] : tableRow(table, showing);
-    if (isEqual(lastPicked.current, pickedRow)) return;
-    lastPicked.current = pickedRow;
-    onWidgetUpdate({ ...outputs, 'Picked Row': pickedRow });
-  }, [table, rows, row, outputs, onWidgetUpdate, setSaved, setPicked]);
 
   const record = useMemo(
     () =>
@@ -140,6 +105,11 @@ export default function CardWidget({
     setSaved({ row, record: draft });
     setOpened(false);
     onWidgetUpdate({ ...outputs, Record: recordTable(fields, draft) });
+  };
+  const cancel = () => {
+    setDraft(record);
+    setShowErrors(false);
+    setOpened(false);
   };
 
   const image = imageField ? imageSource(record[imageField]) : null;
@@ -169,124 +139,54 @@ export default function CardWidget({
   const body = shown.filter(
     ({ name }) => name !== titleField && name !== imageField
   );
+  const columnCount = columns === '2' ? 2 : 1;
 
   return (
     <Stack h="100%" gap="sm" style={{ overflow: 'auto' }} data-row={row}>
-      <Group justify="space-between" wrap="nowrap" gap="xs">
-        <Title order={5} lineClamp={1}>
-          {title ? formatFieldValue(title, record[title.name] ?? null) : ''}
-        </Title>
-        {/* Its arrows and pencil are buttons, which a PDF leaves out */}
-        <Group gap={4} wrap="nowrap">
-          {rows > 1 && (
-            <>
-              <ActionIcon
-                className="report-screen-only"
-                variant="subtle"
-                size="sm"
-                aria-label={t('Previous row')}
-                disabled={row === 0}
-                onClick={() => setPicked(row - 1)}
-              >
-                <CustomIcon icon="tabler:chevron-left" size="sm" />
-              </ActionIcon>
-              {/* In words, so that one row doesn't read as the whole table */}
-              <Text size="xs" c="dimmed" data-testid="card-row">
-                {t('Row {row} of {rows}', { row: row + 1, rows })}
-              </Text>
-              <ActionIcon
-                className="report-screen-only"
-                variant="subtle"
-                size="sm"
-                aria-label={t('Next row')}
-                disabled={row === rows - 1}
-                onClick={() => setPicked(row + 1)}
-              >
-                <CustomIcon icon="tabler:chevron-right" size="sm" />
-              </ActionIcon>
-            </>
-          )}
-          {mode !== 'editable' && allowEdit && !opened && (
-            <ActionIcon
-              className="report-screen-only"
-              variant="subtle"
-              size="sm"
-              aria-label={t('Edit')}
-              onClick={() => setOpened(true)}
-            >
-              <CustomIcon icon="tabler:pencil" size="sm" />
-            </ActionIcon>
-          )}
-        </Group>
-      </Group>
+      <CardHeader
+        title={title ? formatFieldValue(title, record[title.name] ?? null) : ''}
+        row={row}
+        rows={rows}
+        onPick={setPicked}
+        onEdit={
+          mode !== 'editable' && allowEdit && !opened
+            ? () => setOpened(true)
+            : undefined
+        }
+      />
       {parsed.error && (
         <Alert color="red" variant="light" p="xs">
           {parsed.error}
         </Alert>
       )}
-      {image !== null && (
-        <Box pos="relative">
-          <Image
-            src={pausable.shown}
-            alt={imageAlt}
-            mah={160}
-            fit="contain"
-            style={pausable.hidden ? { opacity: 0 } : undefined}
-          />
-          {pausable.animated && <PauseAnimationButton image={pausable} />}
-        </Box>
-      )}
+      {image !== null && <CardImage image={pausable} alt={imageAlt} />}
       {editing ? (
-        <form
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            save();
-          }}
-        >
-          <Stack gap="sm">
-            <RecordFields
-              fields={shown}
-              record={draft}
-              errors={showErrors ? errors : {}}
-              onChange={(name: string, value: FieldValue) =>
-                setDraft({ ...draft, [name]: value })
-              }
-              disabled={false}
-              columns={columns === '2' ? 2 : 1}
-              timeZone={timeZone}
-            />
-            <Group justify="flex-end" gap="xs">
-              <Button
-                variant="default"
-                size="xs"
-                onClick={() => {
-                  setDraft(record);
-                  setShowErrors(false);
-                  setOpened(false);
-                }}
-                disabled={mode === 'editable' && isEqual(draft, record)}
-              >
-                {mode === 'editable' ? t('Reset') : t('Cancel')}
-              </Button>
-              <Button type="submit" size="xs">
-                {t('Save')}
-              </Button>
-            </Group>
-          </Stack>
-        </form>
+        <CardForm
+          fields={shown}
+          draft={draft}
+          errors={showErrors ? errors : {}}
+          onChange={(name: string, value: FieldValue) =>
+            setDraft({ ...draft, [name]: value })
+          }
+          onSave={save}
+          onCancel={cancel}
+          resets={mode === 'editable'}
+          unchanged={isEqual(draft, record)}
+          columns={columnCount}
+          timeZone={timeZone}
+        />
       ) : (
         <>
           <Values
             fields={body.filter(({ name }) => highlighted.has(name))}
             record={record}
-            columns={columns === '2' ? 2 : 1}
+            columns={columnCount}
             highlight
           />
           <Values
             fields={body.filter(({ name }) => !highlighted.has(name))}
             record={record}
-            columns={columns === '2' ? 2 : 1}
+            columns={columnCount}
           />
         </>
       )}
