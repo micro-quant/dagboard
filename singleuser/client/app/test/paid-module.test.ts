@@ -22,7 +22,7 @@ function tree(paid: boolean): string {
   roots.push(root);
   if (paid) {
     mkdirSync(join(root, 'pro/app/src'), { recursive: true });
-    writeFileSync(join(root, 'pro/app/src/paid.ts'), 'export const PAID = { offers: {}, marketplaces: [] };\n');
+    writeFileSync(join(root, 'pro/app/src/paid.ts'), 'export const PAID = { ui: null };\n');
   }
   return root;
 }

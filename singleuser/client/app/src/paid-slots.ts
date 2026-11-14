@@ -12,66 +12,6 @@ import type { ComponentType } from 'react';
 import type { AccountConfig } from './account/config.ts';
 import type { Session } from './account/types.ts';
 
-/** How a paid tier is offered: by invitation only, or open to anyone. */
-export type OfferKind = 'invite' | 'open';
-
-/** A cloud marketplace that sells the paid tiers: its id, its name, and its listing's address, or null while there's none. */
-export interface Marketplace {
-  id: string;
-  title: string;
-  url: string | null;
-}
-
-/** A paid tier that starts by invitation, whose invite the Pro & Enterprise page asks for. */
-export type InterestTier = 'pro' | 'enterprise';
-/** How many people would use it, as buckets. */
-export type TeamSize = '1-10' | '11-50' | '51-250' | '251+';
-/** Where they'd run it: hosted for them, on premise, either, or bought through a cloud's marketplace. */
-export type Hosting = 'hosted' | 'on_premise' | 'either' | 'gcp' | 'aws';
-/** Where a request is: new, or marked once the requester was invited or declined. */
-export type InterestState = 'new' | 'invited' | 'declined';
-
-/** A request for an invite, as the page sends it. */
-export interface InviteRequest {
-  tier: InterestTier;
-  company: string;
-  size: TeamSize;
-  hosting: Hosting;
-  useCase?: string;
-  contact: true;
-}
-
-/** A request as the account service keeps it, as the page reads it back. */
-export interface InterestRequest extends Omit<InviteRequest, 'contact'> {
-  /** The verified email the invite goes to. */
-  email: string;
-  state: InterestState;
-  /** When it was first asked for, and last changed, as RFC 3339 text. */
-  requested: string;
-  updated: string;
-}
-
-/**
- * How the page asks for an invite, which the account service's contract defines: its route for the
- * user's own requests, the choices the form offers, the limits on its texts, and the readers that
- * check a request and the service's answers.
- */
-export interface InterestContract {
-  /** The route of the signed-in user's own requests: GET lists them, POST sends one. */
-  route: string;
-  teamSizes: readonly TeamSize[];
-  hosting: readonly Hosting[];
-  /** The most characters of the company's name, and of what they'd build. */
-  maxCompany: number;
-  maxUseCase: number;
-  /** `value` as a request, trimmed, or why it isn't one, in English. */
-  readInviteRequest(value: unknown): InviteRequest | { problem: string };
-  /** `value` as a request the service kept, or undefined when it isn't one. */
-  readInterestRequest(value: unknown): InterestRequest | undefined;
-  /** `value` as the service's list of the user's requests, or undefined when it isn't one. */
-  readInterestRequests(value: unknown): { requests: InterestRequest[] } | undefined;
-}
-
 /** A plan, as the backend's GetPlan answers it in JSON: enums by name, an int64 as a string, a time in RFC 3339. */
 export interface BillingPlan {
   /** The plan's id in the plans table, such as `pro`. */
@@ -207,20 +147,10 @@ export interface PaidUi {
 
 /** What the paid side gives the app. */
 export interface PaidSlots {
-  /**
-   * Each paid tier's offer, by its plan id: a tier it doesn't name starts by invitation. This, the
-   * marketplaces and the contract of invite requests are the paid screens' own, which take them from
-   * the paid side's tables. The app reads none of the three, so a paid side needn't give them.
-   */
-  offers?: Record<string, OfferKind>;
-  /** The marketplaces that sell the paid tiers, in the order the pages list them. */
-  marketplaces?: readonly Marketplace[];
   /** The rate card of managed AI credits, which the shell's `rateCard` slot takes: the models each plan offers. */
   rateCard: CreditsCard;
   /** The plans' titles, by plan id, which the shell's `planTitles` slot takes. */
   planTitles: Readonly<Record<string, string>>;
-  /** How the page asks for an invite to a tier at `invite`, or null where it can't: it then offers no request. */
-  interest?: InterestContract | null;
   /** Billing's calls, for the subscriber's plan, which Your data reads, or null where there are none. */
   billing: BillingContract | null;
   /** The paid side's screens, or null where there are none: the app then has no page, part or offer of the paid side's. */
