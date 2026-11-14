@@ -7,13 +7,16 @@
 // Service Worker controls yet and whose home hasn't shown dagboards, in English, since the copy is,
 // removes the other scheme's,
 // and shows it once its fonts have loaded, so its text doesn't move when they swap in, or after
-// FONTS_WAIT. Until then nothing shows: the page's background, not the splash. Enter in its prompt,
+// FONTS_WAIT. Until then nothing shows: the page's background, not the splash. The copy is hidden
+// from its markup until the script shows it, since the parser can paint a long copy before it
+// reaches the script, as on a busy device: a page the script then removes it from would show a
+// frame of the welcome. Enter in its prompt,
 // without Shift, adds no line, as in the app's, and marks the copy with data-go when the prompt has
 // text, until the text changes again, so the app sends it once it takes over. A press on the copy
 // marks it with data-pressed until its release, so the app takes over after the click. Elsewhere, the copy
 // goes and the splash shows, as before. The copy covers the app, which stays hidden behind it,
 // until the app takes over (src/prerendered-home.ts). Without JavaScript, the copy shows in the
-// light scheme.
+// light scheme, from a style in the head's noscript.
 // A build whose index.html has no placeholder, such as a test's fixture, has no copy.
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -89,8 +92,7 @@ export const PRERENDER_SCRIPT = `(function () {
   var splash = document.getElementById('${SPLASH_ID}');
   if (splash) splash.remove();
   var show = function () { copy.removeAttribute('data-waiting'); };
-  if (!document.fonts) return;
-  copy.setAttribute('data-waiting', '');
+  if (!document.fonts) return show();
   Promise.all([document.fonts.load("1em 'Geist'"), document.fonts.load("1em 'Geist Mono'")]).then(show, show);
   setTimeout(show, ${FONTS_WAIT});
 })();`;
@@ -98,7 +100,7 @@ export const PRERENDER_SCRIPT = `(function () {
 /** The inline script's hash, as the page's CSP names it. */
 export const PRERENDER_SCRIPT_HASH = `'sha256-${createHash('sha256').update(PRERENDER_SCRIPT).digest('base64')}'`;
 
-/** The copy's own styles: where it shows, in which scheme, and the app hidden behind it. */
+/** The copy's own styles: where it shows, in which scheme, hidden until the script shows it, and the app hidden behind it. */
 const COPY_CSS = `#${PRERENDERED_HOME_ID} > [data-scheme] { position: fixed; inset: 0; z-index: 10001; background-color: var(--mantine-color-body); }
 #${PRERENDERED_HOME_ID} > [data-scheme="dark"], :root[data-mantine-color-scheme="dark"] #${PRERENDERED_HOME_ID} > [data-scheme="light"] { display: none; }
 :root[data-mantine-color-scheme="dark"] #${PRERENDERED_HOME_ID} > [data-scheme="dark"] { display: block; }
@@ -115,7 +117,7 @@ export function withPrerenderedHome(html: string, home: PrerenderedHome, { base 
     return html;
   }
   const copy = [
-    `<div id="${PRERENDERED_HOME_ID}" data-path="${base}">`,
+    `<div id="${PRERENDERED_HOME_ID}" data-path="${base}" data-waiting>`,
     `<div data-scheme="light" data-mantine-color-scheme="light">${home.markup.light}</div>`,
     `<div data-scheme="dark" data-mantine-color-scheme="dark">${home.markup.dark}</div>`,
     '</div>',
@@ -123,10 +125,12 @@ export function withPrerenderedHome(html: string, home: PrerenderedHome, { base 
   ].join('');
   const preloads = fonts.map((font) => `<link rel="preload" href="${base}${font}" as="font" type="font/woff2" crossorigin>`).join('');
   const styles = `<style data-prerendered-home>${COPY_CSS}\n${home.css}</style>`;
+  // Without JavaScript, nothing would show the copy
+  const noScript = `<noscript><style>#${PRERENDERED_HOME_ID}[data-waiting] { visibility: visible; }</style></noscript>`;
   return html
     .replace(PLACEHOLDER, () => copy)
     .replace(/<html\b/, '<html data-mantine-color-scheme="light"')
-    .replace('</head>', () => `${preloads}${styles}</head>`);
+    .replace('</head>', () => `${preloads}${styles}${noScript}</head>`);
 }
 
 const RENDERER = fileURLToPath(new URL('../build/prerender-home.ts', import.meta.url));

@@ -2,8 +2,8 @@
 // placeholder, a copy for each colour scheme, with their styles and the fonts preloaded, and leaves
 // a page without the placeholder as it is; the page's inline script keeps the copy only at the
 // app's home on a first visit, in the system's scheme, without the splash, and shows it once its
-// fonts have loaded, or after a while; Enter in its prompt adds no line, and marks it to be sent
-// when the prompt has text; a press on it marks it until its release. The app's takeover is test/prerendered-home.test.ts's.
+// fonts have loaded, or after a while, the copy hidden from its markup until then; Enter in its
+// prompt adds no line, and marks it to be sent when the prompt has text; a press on it marks it until its release. The app's takeover is test/prerendered-home.test.ts's.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -46,6 +46,17 @@ describe('the page with the home', () => {
     expect(html).not.toContain(PLACEHOLDER);
   });
 
+  it('hides the copy from its markup, until the script shows it, and shows it without JavaScript', () => {
+    // A browser can paint a long copy before the parser reaches the script that removes it
+    const { window } = new JSDOM(withPrerenderedHome(PAGE, HOME));
+    const copy = window.document.getElementById(PRERENDERED_HOME_ID)!;
+    expect(copy.hasAttribute('data-waiting')).toBe(true);
+    // jsdom parses as a browser without JavaScript does, which reads the head's noscript
+    expect(window.getComputedStyle(copy).visibility).toBe('visible');
+    window.document.head.querySelector('noscript')!.remove();
+    expect(window.getComputedStyle(copy).visibility).toBe('hidden');
+  });
+
   it('is left as it is without the placeholder', () => {
     const page = PAGE.replace(PLACEHOLDER, '');
     expect(withPrerenderedHome(page, HOME)).toBe(page);
@@ -53,14 +64,16 @@ describe('the page with the home', () => {
 });
 
 /** The page with the home, loaded in jsdom at `path`, with its script run, as a browser with these settings has it. */
-async function load(path: string, { dark = false, controlled = false, fonts = 'load', stored = {} }: { dark?: boolean; controlled?: boolean; fonts?: 'load' | 'never'; stored?: Record<string, string> } = {}) {
+async function load(path: string, { dark = false, controlled = false, fonts = 'load', stored = {} }: { dark?: boolean; controlled?: boolean; fonts?: 'load' | 'never' | 'none'; stored?: Record<string, string> } = {}) {
   const dom = new JSDOM(withPrerenderedHome(PAGE, HOME), {
     url: `https://dagboard.ai${path}`,
     runScripts: 'dangerously',
     beforeParse(window) {
       window.matchMedia = ((query: string) => ({ matches: dark && query === '(prefers-color-scheme: dark)' })) as never;
       Object.defineProperty(window.navigator, 'serviceWorker', { value: { controller: controlled ? {} : null } });
-      Object.defineProperty(window.document, 'fonts', { value: { load: () => (fonts === 'load' ? Promise.resolve([]) : new Promise(() => {})) } });
+      if (fonts !== 'none') {
+        Object.defineProperty(window.document, 'fonts', { value: { load: () => (fonts === 'load' ? Promise.resolve([]) : new Promise(() => {})) } });
+      }
       for (const [key, value] of Object.entries(stored)) {
         window.localStorage.setItem(key, value);
       }
@@ -96,6 +109,11 @@ describe("the page's script", () => {
     const page = await load('/', { fonts: 'never' });
     expect(page.copy()!.hasAttribute('data-waiting')).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, FONTS_WAIT + 100));
+    expect(page.copy()!.hasAttribute('data-waiting')).toBe(false);
+  });
+
+  it('shows it at once in a browser without the font loading API', async () => {
+    const page = await load('/', { fonts: 'none' });
     expect(page.copy()!.hasAttribute('data-waiting')).toBe(false);
   });
 
@@ -168,7 +186,7 @@ describe('the plugin', () => {
     await buildWith(render);
     expect(render).toHaveBeenCalledWith({ root: join(root, 'app'), outDir: join(root, 'dist'), base: '/', define: { __THING__: '"it"' } });
     const html = readFileSync(join(root, 'dist', 'index.html'), 'utf8');
-    expect(html).toContain(`<div id="${PRERENDERED_HOME_ID}" data-path="/">`);
+    expect(html).toContain(`<div id="${PRERENDERED_HOME_ID}" data-path="/" data-waiting>`);
     expect(html).not.toContain(PLACEHOLDER);
   });
 

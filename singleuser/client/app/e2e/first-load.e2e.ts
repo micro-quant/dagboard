@@ -197,9 +197,13 @@ test('the first load shows only the app’s layout, with no white frame in dark 
     }
   }
 
-  // The home once the workspace has a dagboard, with the samples' row over the dagboards
+  // The home once the workspace has a dagboard, with the samples' row over the dagboards, on a
+  // repeat visit: its page loads once the Service Worker controls the sample's, so it controls this
+  // one too, and index.html's script removes the copy of the first visit's welcome
   const context = await newContext({ viewport: VIEWPORT });
-  await openSample(await context.newPage(), 'prices-and-indicators');
+  const sample = await context.newPage();
+  await openSample(sample, 'prices-and-indicators');
+  await sample.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 120_000 });
   await watchFirstLoad(context);
   const page = await context.newPage();
   await page.goto('/');
