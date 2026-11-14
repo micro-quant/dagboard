@@ -14,7 +14,7 @@
 // no sign-in, and a folder moved or deleted is one in the drive's bin.
 
 import type { JsonObject } from '@bufbuild/protobuf';
-import { linkProvider, type HostedRepo } from '@microquant/contracts/bundles';
+import { linkProvider } from '@microquant/contracts/bundles';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { DRIVE_PROVIDERS, type DriveProvider } from '@microquant/contracts/storage';
 import {
@@ -24,7 +24,7 @@ import type { WidgetPackage } from '@microquant/contracts/widgets';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { sha256, unzip, zip } from '../../src/bundles/files.ts';
 import { writeBundle } from '../../src/bundles/format.ts';
-import { LOCK, lockFile, README, readLock, readmeText } from '../../src/bundles/repo.ts';
+import { earlierReadmeTexts, LOCK, lockFile, readLock, readmeText } from '../../src/bundles/repo.ts';
 import { CASELESS } from '../../src/store/drive/index.ts';
 import { IndexedDBDriver, StorageService, type FolderHandle, type FolderStatus, type ObjectChange, type StorageDriver, type SyncReport } from '../../src/store/index.ts';
 import { InstalledWidgets, PackageSources } from '../../src/widgets/index.ts';
@@ -102,24 +102,11 @@ describe.each(KINDS)('a folder %s', (kind: 'device' | DriveProvider) => {
   // them, and with the lock of a whole workspace's export, which says it's a backup
   const bundleOf = (folder: Folder) => zip(new Map([...folder.files()]
     .filter(([path]) => !path.startsWith('conflicts/') && path !== '.DS_Store')
-    .map(([path, bytes]) => [path, path === LOCK ? asBackup(bytes) : path === README ? asExported(folder, bytes) : bytes])));
+    .map(([path, bytes]) => [path, path === LOCK ? asBackup(bytes) : bytes])));
 
   function asBackup(bytes: Uint8Array): Uint8Array {
     const { edition, libraries, runtimes, widgets } = readLock(bytes);
     return lockFile({ libraries, runtimes, widgets }, edition, true);
-  }
-
-  // The README the sync writes in a drive's folder has the folder's link, which the export,
-  // kept in no folder, leaves out
-  function asExported(folder: Folder, bytes: Uint8Array): Uint8Array {
-    if (!(folder instanceof FakeDriveFolder)) {
-      return bytes;
-    }
-    const text = new TextDecoder().decode(bytes);
-    const library = /^# (.*)\n/.exec(text)?.[1] ?? '';
-    const git = /\(https:\/\/dagboard\.ai\/open\?src=git:([^/]+)\/([^)]+)\)/.exec(text);
-    const repo = git === null ? undefined : ({ host: git[1], path: git[2] } as HostedRepo);
-    return text === readmeText({ library, repo, drive: folder.ref }) ? new TextEncoder().encode(readmeText({ library, repo })) : bytes;
   }
 
   const tabsOf = async (ws: Workspace, id: string) => ((await ws.store.get(DAGBOARD, id)).object as { tabs: { name: string }[] }).tabs.map(({ name }) => name);
@@ -953,20 +940,17 @@ describe.each(KINDS)('a folder %s', (kind: 'device' | DriveProvider) => {
   describe('the README', () => {
     const GIT_REMOTE = 'git@github.com:ada/dagboards.git';
     const LINK = '(https://dagboard.ai/open?src=git:github.com/ada/dagboards)';
-    // In a drive, the folder's link too
-    const inDrive = (folder: Folder) => (folder instanceof FakeDriveFolder ? { drive: folder.ref } : {});
 
     it("is written at a first sync, and kept in step while it's the sync's, with its link once the user's settings name the repo, but not for a dagboard", async () => {
       const { a, folder } = await synced();
-      expect(folder.text('README.md')).toBe(readmeText({ library: 'workspace', ...inDrive(folder) }));
-      if (folder instanceof FakeDriveFolder) {
-        expect(folder.text('README.md')).toContain(`[Open in dagboard.ai](https://dagboard.ai/open?src=drive:${linkProvider(folder.ref.drive)}/${encodeURIComponent(folder.ref.id)})`);
-      }
+      // The same as in every other place the workspace is kept: nothing of the folder's own
+      expect(folder.text('README.md')).toBe(readmeText({ library: 'workspace' }));
+      expect(folder.text('README.md')).not.toContain('src=drive:');
       await saveSettings(a, { userSettings: withStyles({ exportReminder: REMINDER, gitRemote: GIT_REMOTE }) });
       clock.tick();
 
       expect(await a.driver.sync()).toMatchObject({ written: ['.dagboard/settings/user.json', 'README.md'] });
-      expect(folder.text('README.md')).toBe(readmeText({ library: 'workspace', repo: { host: 'github.com', path: 'ada/dagboards' }, ...inDrive(folder) }));
+      expect(folder.text('README.md')).toBe(readmeText({ library: 'workspace', repo: { host: 'github.com', path: 'ada/dagboards' } }));
       expect(folder.text('README.md')).toContain(LINK);
       // The URL is kept in .dagboard/, with the user's settings
       expect(folder.json('.dagboard/settings/user.json')).toMatchObject({ userSettings: { siteAppearance: { styles: { gitRemote: GIT_REMOTE } } } });
@@ -1008,6 +992,19 @@ describe.each(KINDS)('a folder %s', (kind: 'device' | DriveProvider) => {
 
       expect(await b.driver.sync()).toMatchObject({ written: ['.dagboard/settings/user.json', 'README.md'] });
       expect(folder.text('README.md')).toContain(LINK);
+    });
+
+    it.skipIf(kind === 'device')("comes in line on any device where an earlier release wrote it with the drive folder's own link", async () => {
+      const { folder } = await synced();
+      const [earlier] = earlierReadmeTexts({ library: 'workspace' }, (folder as FakeDriveFolder).ref);
+      expect(earlier).toContain(`[Open in dagboard.ai](https://dagboard.ai/open?src=drive:${linkProvider(drive!.provider)}/`);
+      folder.put('README.md', earlier!);
+      const b = tab(device(), clock);
+      await use(b, folder);
+      clock.tick();
+      await b.driver.sync();
+
+      expect(folder.text('README.md')).toBe(readmeText({ library: 'workspace' }));
     });
   });
 

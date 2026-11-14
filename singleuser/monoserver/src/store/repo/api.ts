@@ -9,7 +9,8 @@
 // head's, the commit, and the ref moved to it, which GitHub refuses, as ABORTED here, unless it
 // follows that head, and as PERMISSION_DENIED where a branch protection rule or a ruleset refuses
 // it. An empty repo first gets the README, through the contents API, since its git API refuses to
-// write anything until the repo has a commit.
+// write anything until the repo has a commit. The workspace's forks are refs beside the branch,
+// written through the same git API (forks/github.ts).
 //
 // The host can't be reached, refused the token or takes no more requests for now: a DriveError,
 // which stops a sync rather than skip a file, as a drive's does.
@@ -21,6 +22,7 @@ import { DriveError } from '../drive/api.ts';
 import type { ForkRefs } from '../folder/sync.ts';
 import { githubCantWrite, githubRefusedRef, pathOf, rateLimited, type Fetch } from '../../bundles/git-hosts.ts';
 import { messageOf } from '../../errors.ts';
+import { GitHubForks } from './forks/github.ts';
 
 /** A file of a branch's tree: its blob's SHA-1 and its size, where the host gives it. */
 export interface RepoFile {
@@ -209,6 +211,11 @@ export class GitHubRepos implements RepoApi {
       throw moved(repo);
     }
     return { commit: sha(commit.sha, repo), follows: true };
+  }
+
+  /** The refs that keep the forks of the workspace kept on the repo's branch, beside it (forks/github.ts). */
+  forks(repo: StorageRepo): ForkRefs {
+    return new GitHubForks(this.calls, this.base(repo.path), repo);
   }
 
   private base(path: string): string {

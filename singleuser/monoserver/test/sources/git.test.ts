@@ -1190,6 +1190,28 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
     return { online, wrap };
   };
 
+  // The first browser's fork of fx.convert, which Pricing uses, synced
+  const forked = async (first: Awaited<ReturnType<typeof pinnedIn>>) => {
+    const made = await first.client.unary(SOURCES_COMMIT_GIT_BRICK, { dagboard: 'Pricing', brick: PINNED, code: FORKED }) as CommitGitBrickResponse;
+    await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: { ...pricing, dag: { nodes: { 1: fn(made.brick, { x: t.float }, { '': t.float }) } } } });
+    await first.call(STORAGE_SYNC);
+    return made;
+  };
+  // What a second browser that can't reach the library's repo has of the fork
+  const keptBy = async (place: Place, made: CommitGitBrickResponse) => {
+    const second = browser(place, { online: false });
+    await expect(place.use(second.call)).resolves.toMatchObject({ location: 'folder', skipped: 0 });
+    expect(await pinnedBy(second.call)).toBe(made.brick);
+    expect(await code(second.client, made.brick)).toBe(FORKED);
+    expect(await computed(second.client, made.brick)).toBe(5);
+    expect(second.asked).toEqual([]);
+    // On its local branch, as the first browser made it
+    expect(await second.client.unary(SOURCES_PUBLISH_GIT_BRANCH, { brick: made.brick, to: FORK, dryRun: true })).toMatchObject({
+      branch: 'rates-pricing', base: FIRST, commits: ['Change fx.convert'],
+    });
+    return second;
+  };
+
   it.each([
     ['a folder on the device', onDevice], ['Google Drive', inDrive], ['the account', inAccount], ['a GitHub repo', inRepo()], ['a GitLab repo', inRepo(new FakeGitLab())],
   ] as const)(
@@ -1306,7 +1328,7 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
 
   it.each([['a folder on the device', onDevice], ['a GitHub repo', inRepo()]] as const)(
     "carries the user's own commit on a local branch too, in %s, which the second browser keeps as local",
-    async (_, where) => {
+    async (name, where) => {
       const place = where();
       const first = await pinnedIn(place);
       const made = await first.client.unary(SOURCES_COMMIT_GIT_BRICK, { dagboard: 'Pricing', brick: PINNED, code: FORKED }) as CommitGitBrickResponse;
@@ -1316,7 +1338,8 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
       expect(lockOf(place.files()).commits).toEqual([{
         repo: NAMESPACE, commit: made.commit, tree: expect.any(String), local: true, branch: 'rates-pricing', base: { commit: FIRST, tree: expect.any(String) }, library: 'rates',
       }]);
-      expect(gitPaths(place.files())).toEqual([FORKS]);
+      // A GitHub repo keeps it as a ref beside the branch instead
+      expect(gitPaths(place.files())).toEqual(name === 'a folder on the device' ? [FORKS] : []);
 
       const second = browser(place, { online: false });
       await expect(place.use(second.call)).resolves.toMatchObject({ location: 'folder', skipped: 0 });
@@ -1462,27 +1485,6 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
         files: () => (server.head(repo) === undefined ? new Map() : server.files(repo)),
       };
     };
-    // The first browser's fork of fx.convert, which Pricing uses, synced
-    const forked = async (first: Awaited<ReturnType<typeof pinnedIn>>) => {
-      const made = await first.client.unary(SOURCES_COMMIT_GIT_BRICK, { dagboard: 'Pricing', brick: PINNED, code: FORKED }) as CommitGitBrickResponse;
-      await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: { ...pricing, dag: { nodes: { 1: fn(made.brick, { x: t.float }, { '': t.float }) } } } });
-      await first.call(STORAGE_SYNC);
-      return made;
-    };
-    // What a second browser that can't reach the library's repo has of the fork
-    const keptBy = async (place: Place, made: CommitGitBrickResponse) => {
-      const second = browser(place, { online: false });
-      await expect(place.use(second.call)).resolves.toMatchObject({ location: 'folder', skipped: 0 });
-      expect(await pinnedBy(second.call)).toBe(made.brick);
-      expect(await code(second.client, made.brick)).toBe(FORKED);
-      expect(await computed(second.client, made.brick)).toBe(5);
-      expect(second.asked).toEqual([]);
-      // On its local branch, as the first browser made it
-      expect(await second.client.unary(SOURCES_PUBLISH_GIT_BRANCH, { brick: made.brick, to: FORK, dryRun: true })).toMatchObject({
-        branch: 'rates-pricing', base: FIRST, commits: ['Change fx.convert'],
-      });
-      return second;
-    };
 
     it("keeps a fork as a ref of the workspace's repo, with the library's history copied, and a second browser keeps it from there", async () => {
       const place = onServer();
@@ -1562,6 +1564,161 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
       place.server.refuse(place.repo, 'refs/dagboard/');
       const made = await forked(await pinnedIn(place));
       expect(place.server.refs(place.repo, 'refs/dagboard/')).toEqual({});
+      expect(gitPaths(place.files())).toEqual([FORKS]);
+      await keptBy(place, made);
+    });
+  });
+
+  // GitHub keeps each fork as a ref, refs/dagboard/forks/<branch>/<local branch>, of the copy as a
+  // git server keeps it. GitLab keeps it as the branch dagboard/forks/<branch>/<local branch>, each
+  // copy a commit of GitLab's on the workspace's branch, with FORK_FILE at the top, the copy's files
+  // under .dagboard-fork/, and the copy it stands for named in its message
+  describe.each([
+    { name: 'GitHub', make: () => new FakeGitHub({ clock: () => Date.parse(NOW) }), ref: 'refs/dagboard/forks/main/rates-pricing', refused: 'refs/dagboard/', folder: '' },
+    { name: 'GitLab', make: () => new FakeGitLab({ clock: () => Date.parse(NOW) }), ref: 'refs/heads/dagboard/forks/main/rates-pricing', refused: 'dagboard/', folder: '.dagboard-fork/' },
+  ])('kept in a repo on $name', ({ name, make, ref: FORK_REF, refused, folder }) => {
+    const PREFIX = FORK_REF.slice(0, FORK_REF.indexOf('/forks/'));
+    const onHost = () => inRepo(make())();
+    // The copy the ref stands for: its commit on GitHub, and the one its commit's message names on GitLab
+    const copyAt = ({ host, repo }: ReturnType<typeof onHost>) => {
+      const at = host.refs(repo, PREFIX)[FORK_REF];
+      return name === 'GitHub' ? at : /^Dagboard-Fork-Copy: ([0-9a-f]{40})$/m.exec(host.logOf(repo, FORK_REF)[0] ?? '')?.[1];
+    };
+
+    it(`keeps a fork as a ref of the workspace's repo on ${name}, with the library's history copied, and a second browser keeps it from there`, async () => {
+      const place = onHost();
+      const { host, repo } = place;
+      const made = await forked(await pinnedIn(place));
+      expect(lockOf(place.files()).commits).toEqual([{
+        repo: NAMESPACE, commit: made.commit, tree: expect.any(String), local: true, branch: 'rates-pricing', base: { commit: FIRST, tree: expect.any(String) }, library: 'rates',
+      }]);
+      expect(gitPaths(place.files())).toEqual([]);
+      const refs = host.refs(repo, PREFIX);
+      expect(Object.keys(refs)).toEqual([FORK_REF]);
+      expect(host.fileAt(repo, FORK_REF, `${folder}rates/fx/convert.py`)).toBe(FORKED);
+      expect(host.logOf(repo, FORK_REF).slice(0, 2).map((message) => message.split('\n')[0])).toEqual(['Change fx.convert', `${NAMESPACE} at ${FIRST}`]);
+      // Each copy names the commit it copies, with its whole tree, the files the browser doesn't keep too
+      const copied = JSON.parse(host.fileAt(repo, FORK_REF, '.dagboard-fork.json')!) as { commit: string; tree: string[][] };
+      expect(copied.commit).toBe(made.commit);
+      expect(copied.tree.map(([path]) => path)).toContain('README.md');
+      expect(host.pathsAt(repo, FORK_REF)).not.toContain(`${folder}README.md`);
+      if (name === 'GitHub') {
+        // The copy as a git server keeps it, of the library's files alone
+        expect(host.pathsAt(repo, FORK_REF)).toEqual(expect.arrayContaining(['.dagboard-fork.json', 'rates/fx/convert.py']));
+        expect(host.pathsAt(repo, FORK_REF)).not.toContain('.dagboard/lock.json');
+      } else {
+        // Each of GitLab's commits names its copy, and runs no pipeline
+        expect(host.logOf(repo, FORK_REF)[0]).toMatch(/\n\n\[skip ci\]\nDagboard-Fork-Copy: [0-9a-f]{40}\n$/);
+      }
+
+      const second = await keptBy(place, made);
+      // Its sync writes the same copy, so the ref stays where it is
+      await second.call(STORAGE_SYNC);
+      expect(host.refs(repo, PREFIX)).toEqual(refs);
+      expect(gitPaths(place.files())).toEqual([]);
+    });
+
+    it('moves the ref as the fork grows, writing only the new copy', async () => {
+      const place = onHost();
+      const { host, repo } = place;
+      const first = await pinnedIn(place);
+      const made = await forked(first);
+      const again = await first.client.unary(SOURCES_COMMIT_GIT_BRICK, {
+        dagboard: 'Pricing', brick: made.brick, code: FORKED.replace('* 3', '* 4'), message: 'Four times',
+      }) as CommitGitBrickResponse;
+      await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: { ...pricing, dag: { nodes: { 1: fn(again.brick, { x: t.float }, { '': t.float }) } } } });
+      const asked = host.requests.length;
+      await first.call(STORAGE_SYNC);
+      // Beside the branch's own commit: on GitHub, the copy's tree, on the one before, and its
+      // commit, and on GitLab its commit
+      const writes = host.requests.slice(asked).filter((request) => /^POST .*\/(git\/(trees|commits|blobs)|repository\/commits)$/.test(request));
+      expect(writes.length).toBe(name === 'GitHub' ? 2 + 2 : 1 + 1);
+      expect(host.logOf(repo, FORK_REF).slice(0, 3).map((message) => message.split('\n')[0])).toEqual(['Four times', 'Change fx.convert', `${NAMESPACE} at ${FIRST}`]);
+      expect(host.fileAt(repo, FORK_REF, `${folder}rates/fx/convert.py`)).toBe(FORKED.replace('* 3', '* 4'));
+
+      const second = browser(place, { online: false });
+      await expect(place.use(second.call)).resolves.toMatchObject({ location: 'folder', skipped: 0 });
+      expect(await code(second.client, again.brick)).toBe(FORKED.replace('* 3', '* 4'));
+      expect(await second.client.unary(SOURCES_PUBLISH_GIT_BRANCH, { brick: again.brick, to: FORK, dryRun: true })).toMatchObject({
+        branch: 'rates-pricing', base: FIRST, commits: ['Change fx.convert', 'Four times'],
+      });
+      expect(second.asked).toEqual([]);
+    });
+
+    it("keeps a fork in forks.pack at an empty repo's first sync, which can't hold a ref yet, and moves it to a ref at the next", async () => {
+      const place = onHost();
+      const first = browser(place);
+      await add(first.client);
+      await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: pricing });
+      const made = await first.client.unary(SOURCES_COMMIT_GIT_BRICK, { dagboard: 'Pricing', brick: PINNED, code: FORKED }) as CommitGitBrickResponse;
+      await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: { ...pricing, dag: { nodes: { 1: fn(made.brick, { x: t.float }, { '': t.float }) } } } });
+      await place.use(first.call);
+      expect(gitPaths(place.files())).toEqual([FORKS]);
+      expect(place.host.refs(place.repo, PREFIX)).toEqual({});
+
+      await first.call(STORAGE_SYNC);
+      expect(gitPaths(place.files())).toEqual([]);
+      expect(Object.keys(place.host.refs(place.repo, PREFIX))).toEqual([FORK_REF]);
+      await keptBy(place, made);
+    });
+
+    it('removes the ref once no dagboard pins the fork', async () => {
+      const place = onHost();
+      const first = await pinnedIn(place);
+      await forked(first);
+      expect(Object.keys(place.host.refs(place.repo, PREFIX))).toEqual([FORK_REF]);
+      await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: pricing });
+      await first.call(STORAGE_SYNC);
+      expect(place.host.refs(place.repo, PREFIX)).toEqual({});
+      expect(lockOf(place.files()).commits).toEqual([{ repo: NAMESPACE, commit: FIRST, library: 'rates' }]);
+      // A sync whose locks pin no fork asks nothing of the refs
+      const asked = place.host.requests.length;
+      await first.call(STORAGE_SYNC);
+      expect(place.host.requests.slice(asked).filter((request) => /matching-refs|branches\?/.test(request))).toEqual([]);
+    });
+
+    it('reads a fork from the forks.pack an earlier release kept in the branch, and moves it to a ref', async () => {
+      // The workspace as that release kept it: the folder's files, the pack among them, without the folder's own git
+      const folder = onDevice();
+      const made = await forked(await pinnedIn(folder));
+      expect(gitPaths(folder.files())).toEqual([FORKS]);
+      const place = onHost();
+      await place.host.commit(place.repo, 'Kept by an earlier release', Object.fromEntries([...folder.files()].filter(([path]) => !path.startsWith('.git/'))));
+      expect(gitPaths(place.files())).toEqual([FORKS]);
+
+      await keptBy(place, made);
+      expect(gitPaths(place.files())).toEqual([]);
+      expect(Object.keys(place.host.refs(place.repo, PREFIX))).toEqual([FORK_REF]);
+      // And a browser that starts from the ref keeps it too
+      await keptBy(place, made);
+    });
+
+    it("leaves a ref it can't read for the browser that keeps the fork, whose next sync writes it again", async () => {
+      const place = onHost();
+      const first = await pinnedIn(place);
+      const made = await forked(first);
+      const { host, repo } = place;
+      const copy = copyAt(place);
+      expect(copy).toMatch(/^[0-9a-f]{40}$/);
+      // The ref moved elsewhere, to a commit that isn't a copy of the fork
+      const elsewhere = host.head(repo)!;
+      host.setRef(repo, FORK_REF, elsewhere);
+
+      const second = browser(place, { online: false });
+      await expect(place.use(second.call)).resolves.toMatchObject({ location: 'folder', skipped: 1 });
+      expect(await errorOf(computed(second.client, made.brick))).toMatchObject({ code: Code.NOT_FOUND });
+      expect(host.refs(repo, PREFIX)).toEqual({ [FORK_REF]: elsewhere });
+
+      await first.call(STORAGE_SYNC);
+      expect(copyAt(place)).toBe(copy);
+      await keptBy(place, made);
+    });
+
+    it(`keeps a fork in forks.pack where ${name} refuses its ref`, async () => {
+      const place = onHost();
+      place.host.refuse(place.repo, refused);
+      const made = await forked(await pinnedIn(place));
+      expect(place.host.refs(place.repo, PREFIX)).toEqual({});
       expect(gitPaths(place.files())).toEqual([FORKS]);
       await keptBy(place, made);
     });

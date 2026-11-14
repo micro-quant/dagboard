@@ -120,7 +120,7 @@ test("Storage's Workspace storage keeps the workspace in a new folder in a drive
   expect(fakeDrives.signIns).toEqual(['onedrive authorize', 'onedrive code', 'onedrive authorize', 'onedrive code']);
 });
 
-test("Share via git's cloud option keeps the workspace in a folder in a drive, with its README and the folder's link, and says how to share it there", async ({ newContext, fakeDrives }) => {
+test("Share via git's cloud option keeps the workspace in a new folder there, dagboard.workspace, with the README every place has, and says how to share it there", async ({ newContext, fakeDrives }) => {
   const page = await (await newContext(FAKE_DRIVES_CONTEXT)).newPage();
   await openSample(page, 'prices-and-indicators');
   const dialog = await openShareViaGit(page);
@@ -130,18 +130,18 @@ test("Share via git's cloud option keeps the workspace in a folder in a drive, w
   await dialog.getByTestId('drive-folders').getByRole('button', { name: 'Use this folder' }).click();
   await continueFirstSync(page);
 
-  await expect(dialog.getByTestId('share-drive-location')).toHaveText('The folder Dagboard workspace in Dropbox');
+  await expect(dialog.getByTestId('share-drive-location')).toHaveText('The folder dagboard.workspace in Dropbox');
   await expect(dialog.getByTestId('share-drive-steps')).toHaveText(
-    'In Dropbox, open Apps, then dagboard.ai, select Dagboard workspace and choose Share. Others find it in their own Dropbox.',
+    'In Dropbox, open Apps, then dagboard.ai, select dagboard.workspace and choose Share. Others find it in their own Dropbox.',
   );
   const drive = fakeDrives.drives.dropbox;
-  const made = drive.child(drive.appFolder().id, 'Dagboard workspace');
+  const made = drive.child(drive.appFolder().id, 'dagboard.workspace');
   expect(made?.kind).toBe('folder');
   const folder = new FakeDriveFolder(drive, made!.id);
   await expect.poll(() => folder.paths()).toEqual(expect.arrayContaining(['README.md', 'dagboards/Prices and indicators.dgb', 'pyproject.toml']));
   expect(folder.text('README.md')).toContain('Dagboards, and the Logic Bricks they run');
-  // Its link opens the folder in the app for the people it's shared with in Dropbox
-  expect(folder.text('README.md')).toContain(`[Open in dagboard.ai](${openLink({ source: { kind: 'drive', provider: 'dropbox', item: made!.id } })}) opens this folder's dagboards`);
+  // The same README as in a folder or a repo: nothing in it names the drive's folder, so moving the workspace changes none of its files
+  expect(folder.text('README.md')).not.toContain(openLink({ source: { kind: 'drive', provider: 'dropbox', item: made!.id } }));
 });
 
 test("a subscriber signed in to dagboard.ai gets their account preselected in Google Drive's sign-in", async ({ newContext, fakeDrives, fakeAccount }) => {

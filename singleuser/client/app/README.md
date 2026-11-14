@@ -254,6 +254,7 @@ The paid tiers' tables and screens are closed source, so the app reads them thro
   `appConfig({ paidContracts })` names another folder, or `null` for none.
 - **With no `pro/` folder,** a build is the free one, as the open-source tree's is.
 - `src/paid-slots.ts` types what both modules export, `PAID`.
+- `offers`, `marketplaces` and `interest` are optional, and the app reads none of them: the paid screens take them from the paid side's tables.
 - `PAID.billing`, billing's calls, makes the account service's billing calls, which Your data reads ([below](#your-data)), and reads a refusal's status.
 - The shell's slots take the rate card of managed AI credits and the plans' titles from it, `rateCard` and `planTitles` (`src/shell-slots.ts`), for the assistant's model picker and Settings → AI.
 - **The paid screens,** `PAID.ui`, fill the app's slots for them, and the free build's is `null`:

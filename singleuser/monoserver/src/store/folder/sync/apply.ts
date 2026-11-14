@@ -13,7 +13,7 @@ import { UserSettingsSchema } from '@microquant/contracts/shared/settings';
 import { MANIFEST_FILE, widgetFolderFiles } from '@microquant/contracts/widget-packages';
 import { compare, invalid, sha256 } from '../../../bundles/files.ts';
 import { USER_SETTINGS } from '../../../bundles/format.ts';
-import { GITIGNORE, gitignoreText, initPaths, LOCK, lockedWidget, lockFile, metadataPath, readMetadataFile, REPO_USER_SETTINGS, type LockedWidget } from '../../../bundles/repo.ts';
+import { earlierReadmeTexts, GITIGNORE, gitignoreText, initPaths, LOCK, lockedWidget, lockFile, metadataPath, readMetadataFile, REPO_USER_SETTINGS, type LockedWidget } from '../../../bundles/repo.ts';
 import { packAny, SETTINGS_ID, stored, withLibrary } from '../../../bundles/workspace.ts';
 import { sameBytes } from '../../../bytes.ts';
 import type { DataFile, ObjectKey, Put } from '../../driver.ts';
@@ -344,7 +344,7 @@ export abstract class SyncWriter extends SyncDeriver {
     await this.derive(LOCK, lockFile({ ...lock, ...(commits.length > 0 && { commits }), widgets, ...(environment !== undefined && { environment }) }), this.lock);
     await this.recordLibraries(commits);
     await this.writePyproject();
-    await this.writeReadme({ library: this.library, repo: this.repo, drive: this.o.drive });
+    await this.writeReadme({ library: this.library, repo: this.repo }, earlierReadmeTexts({ library: this.library, repo: this.repo }, this.o.drive));
     const gitignore = await findFile(this.o.folder, GITIGNORE);
     const ignoredText = gitignore === undefined ? '' : await this.text(gitignore);
     if (ignoredText !== undefined) {

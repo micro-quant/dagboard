@@ -18,6 +18,11 @@
 // which the reader checks. A copy's commit is the commit it copies, on the copy before it and with
 // its own tree, so the ref's history reads as the user's, with their messages and times, and two
 // browsers that keep the same fork write the same copies.
+//
+// A reader reads the copies back from the tip to the copy of the repo's commit, the one whose
+// FORK_FILE gives no commit object, and no further. So a host whose API can't write a commit with
+// no parent, or a tree as it is, can keep each copy as a commit of its own on whatever commit it
+// starts from, with more files in its tree: the reader reads only FORK_FILE and the blobs it lists.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { compare } from '../bundles/files.ts';
@@ -159,16 +164,32 @@ export async function forkObjects(objects: ReadonlyMap<string, PackObject>, tip:
         out.set(sha, blob);
       }
     }
-    if (listed.object !== undefined) {
-      const object: PackObject = { type: 'commit', bytes: encoder.encode(listed.object) };
-      if ((await objectSha(object)) !== listed.commit || commitHeaders(listed.object).tree !== root) {
-        throw fail(`its copy of ${listed.commit} isn't that commit`);
-      }
-      out.set(listed.commit, object);
+    if (listed.object === undefined) {
+      // The copy of the repo's commit, which the user's first follows: the fork starts there
+      break;
     }
+    const object: PackObject = { type: 'commit', bytes: encoder.encode(listed.object) };
+    if ((await objectSha(object)) !== listed.commit || commitHeaders(listed.object).tree !== root) {
+      throw fail(`its copy of ${listed.commit} isn't that commit`);
+    }
+    out.set(listed.commit, object);
     at = parents[0];
   }
   return out;
+}
+
+/**
+ * Whether `bytes`, a copy's FORK_FILE, is that of a copy of one of the user's commits, which the
+ * copy of the commit it follows comes before: false for the copy of the repo's commit the fork
+ * starts on, and for a file that isn't one.
+ */
+export function copiesOwnCommit(bytes: Uint8Array): boolean {
+  try {
+    const { object } = JSON.parse(decoder.decode(bytes)) as { object?: unknown };
+    return typeof object === 'string';
+  } catch {
+    return false;
+  }
 }
 
 // FORK_FILE's contents, checked to be its shape

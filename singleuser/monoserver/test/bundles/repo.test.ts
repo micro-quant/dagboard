@@ -13,7 +13,7 @@ import { RuntimeDescriptorSchema } from '@microquant/contracts/shared/runtime';
 import { AppearanceSchema, UserSettingsSchema } from '@microquant/contracts/shared/settings';
 import { describe, expect, it } from 'vitest';
 import {
-  brickOfPath, dgbFile, dgbPath, fromTopFolder, gitignoreText, initPaths, isBrickFile, isLibraryName, isRepo, lockFile, metadataFile, modulePath,
+  brickOfPath, dgbFile, dgbPath, earlierReadmeTexts, fromTopFolder, gitignoreText, initPaths, isBrickFile, isLibraryName, isRepo, lockFile, metadataFile, modulePath,
   peekRepo, pyprojectText, readDgbFile, readmeText, readLock, readMetadataFile, readPyproject, readRepo, readSettingFile, readSnapshotFile, repoBrickIds, REPO_FORMAT,
   settingFile, sharedSettings, snapshotFile, titleFileName, titleOf, withDeviceSettings, withLibraryName, writeRepo, type RepoContents,
 } from '../../src/bundles/repo.ts';
@@ -619,18 +619,20 @@ describe('the README', () => {
     expect(text).not.toContain('once the URL of the repo');
   });
 
-  it("links to the folder for the people it's shared with in a cloud drive, and to the repo too once it's known", () => {
-    const drive = { drive: 'google-drive', id: 'f1', name: 'Dagboard workspace' } as const;
-    const text = readmeText({ library: 'mine', drive });
+  it("knows the README an earlier release wrote in a cloud drive's folder, with the folder's link, and in the account", () => {
+    const drive = { drive: 'google-drive', id: 'f1', name: 'dagboard.workspace' } as const;
+    expect(earlierReadmeTexts({ library: 'mine' }, undefined)).toEqual([]);
+    const [text] = earlierReadmeTexts({ library: 'mine' }, drive);
     expect(text).toContain(
       "[Open in dagboard.ai](https://dagboard.ai/open?src=drive:gdrive/f1) opens this folder's dagboards in the app for the people it's shared with in Google Drive, once they sign in to Google Drive. Opening them runs this folder's Python code");
-    expect(text).not.toContain('once the URL of the repo');
     expect(text).not.toContain('git:');
-
-    expect(readmeText({ library: 'mine', drive: { ...drive, drive: 'dropbox', id: 'id:a/b' } }))
+    expect(earlierReadmeTexts({ library: 'mine' }, { ...drive, drive: 'dropbox', id: 'id:a/b' })[0])
       .toContain('(https://dagboard.ai/open?src=drive:dropbox/id%3Aa%2Fb) opens this folder\'s dagboards in the app for the people it\'s shared with in Dropbox, once they sign in to Dropbox.');
-    expect(readmeText({ library: 'mine', drive, repo: REPO })).toContain(
+    expect(earlierReadmeTexts({ library: 'mine', repo: REPO }, drive)[0]).toContain(
       "once they sign in to Google Drive. [This link](https://dagboard.ai/open?src=git:github.com/ada/dagboards) opens them from the default branch of the repo they're pushed to. Opening them runs this folder's Python code");
+    // The account's named the repo, and its code the folder's
+    const [account] = earlierReadmeTexts({ library: 'mine' }, { drive: 'dagboard', id: 'a1', name: 'dagboard.workspace' });
+    expect(account).toBe(readmeText({ library: 'mine' }).replace("runs this repo's Python code", "runs this folder's Python code"));
   });
 
   it("is written with the link to the repo that the user's settings name, on GitHub or GitLab, whatever its dagboards", async () => {

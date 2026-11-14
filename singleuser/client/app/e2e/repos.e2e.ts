@@ -52,8 +52,10 @@ const LIBRARY = 'e2e4'.repeat(10);
 const TOKEN = 'e2e-token-of-ada-0123456789';
 /** The API of the repo the workspace is kept in, on a fake GitHub of the monoserver's. */
 const KEPT_API = `${GIT_HOSTS[0]}/repos/ada/workspace`;
-/** The git objects of the user's own commits that the workspace's dagboards pin, in the repo it's kept in. */
+/** The git objects of the user's own commits that the workspace's dagboards pin, in the repo it's kept in, until it can hold refs. */
 const FORKS_PACK = '.dagboard/git/forks.pack';
+/** The refs of the user's own commits that the workspace's dagboards pin, in the repo it's kept in, beside its branch main. */
+const FORK_REFS = 'refs/dagboard/forks/main/';
 /** The branch the user's commits on the Prices dagboard's brick are published to. */
 const BRANCH = 'workspace-prices-and-indicators';
 // The SHA-1 git names a blob by
@@ -1068,7 +1070,8 @@ test("a git library's brick, edited in the workspace's copy of its dagboard, goe
   const repo = kept.repo('ada/workspace');
   const { other, before } = await editedCopy(page, newContext, fakeHosts, testInfo, kept);
 
-  // Kept in the repo, whose sync commits the user's commit's git objects, with its tree in the lock
+  // Kept in the repo, empty until its first sync, which commits the user's commit's git objects in a
+  // pack, since an empty repo holds no ref, with its tree in the lock
   await other.goto('/dagboards');
   await openSettings(other, 'sidebar');
   await keepInRepo(other, 'ada/workspace', TOKEN);
@@ -1076,9 +1079,10 @@ test("a git library's brick, edited in the workspace's copy of its dagboard, goe
   const [pinned] = JSON.parse(kept.text(repo, REPO_LOCK)!).commits;
   expect(pinned).toEqual({
     repo: 'github.com/ada/dagboards', commit: expect.stringMatching(/^[0-9a-f]{40}$/), tree: expect.stringMatching(/^[0-9a-f]{40}$/), local: true,
-    branch: BRANCH, base: { commit: COMMIT, tree: expect.stringMatching(/^[0-9a-f]{40}$/) },
+    branch: BRANCH, base: { commit: COMMIT, tree: expect.stringMatching(/^[0-9a-f]{40}$/) }, library: 'workspace',
   });
-  expect(kept.text(repo, DGB)).toContain(`github.com/ada/dagboards@${pinned.commit}/prices`);
+  // The dagboard names the brick by the library the lock gives that commit
+  expect(kept.text(repo, DGB)).toContain('"workspace/prices"');
 
   // Another context, with the token, opens the repo, and computes with the user's change, which
   // nothing read from the library's repo
@@ -1096,6 +1100,9 @@ test("a git library's brick, edited in the workspace's copy of its dagboard, goe
   await computed(third);
   await expect.poll(() => firstClose(third)).toBeCloseTo(before * 2, 1);
   expect(asked).toEqual([]);
+  // Whose sync moved the user's commit to a ref beside the branch, and removed the pack
+  expect(kept.paths(repo)).not.toContain(FORKS_PACK);
+  expect(Object.keys(kept.refs(repo, FORK_REFS))).toEqual([`${FORK_REFS}${BRANCH}`]);
 });
 
 // The Prices sample's dagboard, in a repo shared from the workspace

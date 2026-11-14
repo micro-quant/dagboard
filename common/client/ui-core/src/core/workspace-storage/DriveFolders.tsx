@@ -27,8 +27,11 @@ import type { FolderAction } from './workspace-storage.ts';
 export const ACCOUNT = 'dagboard' satisfies WorkspaceDriveId;
 /** The app's own folder in each drive: Google Drive's in My Drive, and OneDrive's and Dropbox's app folder, under Apps. */
 export const APP_FOLDER = 'dagboard.ai';
-/** The name a new folder gets unless the user gives another. */
-const NEW_FOLDER = 'Dagboard workspace';
+/**
+ * The name a new folder gets unless the user gives another, the same in every drive and as the
+ * name suggested for a new repo, which its library is named from (dagboard_workspace).
+ */
+const NEW_FOLDER = 'dagboard.workspace';
 
 /**
  * A drive's values for a message that names it with `{drive, select, dagboard {your dagboard.ai

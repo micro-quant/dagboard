@@ -118,7 +118,7 @@ export async function chooseSourcePlace(page: Page, place: string): Promise<void
 const REPO_CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'accept, authorization, content-type',
-  'access-control-allow-methods': 'GET, POST, PATCH, PUT',
+  'access-control-allow-methods': 'GET, POST, PATCH, PUT, DELETE',
 };
 
 /**

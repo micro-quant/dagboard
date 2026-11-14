@@ -34,7 +34,7 @@ export function device(): Device {
   return { indexedDB: new IDBFactory(), name: `device-${++devices}`, store: new MemoryDeviceStore(), lock: new Lock() };
 }
 
-/** A tab of the device: a workspace over a folder's driver, with the lock and bricks' metadata of the workspace's bundles. */
+/** A tab of the device: a workspace over a folder's driver, with the lock, the pinned commits and bricks' metadata of the workspace's bundles, as the app's router gives them. */
 export interface Tab extends Workspace {
   driver: FolderDriver;
   timers: ManualTimers;
@@ -63,6 +63,7 @@ export function tab(on: Device, clock: Clock, options: Partial<FolderDriverOptio
     repo: {
       appLibraries: () => ws.bundles.appLibraries(), lock: (d, f, o) => ws.bundles.lock(d, f, o), pinnedCommits: (d, o) => ws.bundles.pinnedCommits(d, o),
       readMetadata: (code) => ws.bundles.readMetadata(code),
+      pinned: { keep: (pins, pack) => ws.bundles.keepPinned(pins, pack), pack: (commits) => ws.bundles.pack(commits) },
     },
     onError: () => {}, drives: drive?.drives(), ...options,
   });

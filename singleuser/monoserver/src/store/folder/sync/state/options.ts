@@ -94,7 +94,11 @@ export interface ForkRefs {
   readonly prefix: string;
   /** The forks' refs, by their local branches' names, with their commits. */
   list(): Promise<Map<string, string>>;
-  /** The objects of the commits that `tips` reach, by SHA-1. */
+  /**
+   * The objects of the commits that `tips` reach, by SHA-1, as the reader reads them: a host whose
+   * API can't give the copies' own objects gives each copy's commit with its tree and parent alone,
+   * and the blobs its tree holds (store/repo/forks/copies.ts).
+   */
   read(tips: readonly string[]): Promise<Map<string, PackObject>>;
   /**
    * Moves the refs as `updates` say, all of them while each is still where the sync read it, with
@@ -107,7 +111,7 @@ export interface SyncOptions {
   folder: FolderHandle;
   /** The refs of the git the folder is in, where it keeps the workspace's forks as branches. Default: none, so the folder carries them in FORKS_PACK. */
   forks?: ForkRefs;
-  /** The folder in a cloud drive that `folder` opens, if it's one, whose link its README gives. */
+  /** The folder in a cloud drive that `folder` opens, if it's one, whose README an earlier release wrote with its link. */
   drive?: DriveFolderRef<StorageDrive>;
   workingCopy: StorageDriver;
   device: DeviceStore;
