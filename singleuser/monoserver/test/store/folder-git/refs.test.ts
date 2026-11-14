@@ -1,5 +1,6 @@
 // The repo's refs on their own, over a `.git` folder in memory: HEAD on a branch, detached or
-// naming neither, refs loose, packed or symbolic, and the remote and upstream the config gives.
+// naming neither, refs loose, packed or symbolic, those under a prefix, and the remote and upstream
+// the config gives.
 
 import { describe, expect, it } from 'vitest';
 import { GitRefReader } from '../../../src/store/folder/git/refs.ts';
@@ -76,5 +77,22 @@ describe("the folder's git refs", () => {
     await git.write('config', '[remote "origin"]\n\turl = o\n[branch "main"]\n\tmerge = refs/tags/v1\n');
     await git.write('refs/remotes/origin/main', `${id('b')}\n`);
     expect(await state(git)).toEqual({ branch: 'main', remote: { name: 'origin', url: 'o' } });
+  });
+
+  it('lists the refs under a prefix, loose and packed, a loose ref first, and none of a prefix it has no ref under', async () => {
+    const git = await new GitFolder().write('HEAD', 'ref: refs/heads/main\n');
+    expect(await new Probe(git.dir).refsUnder('refs/dagboard/forks/main/')).toEqual(new Map());
+    await git.write('packed-refs', [
+      '# pack-refs with: peeled fully-peeled sorted', `${id('a')} refs/dagboard/forks/main/one`, `${id('b')} refs/dagboard/forks/main/two`,
+      `${id('c')} refs/dagboard/forks/other/three`, `${id('d')} refs/heads/main`, '',
+    ].join('\n'));
+    await git.write('refs/dagboard/forks/main/two', `${id('e')}\n`);
+    await git.write('refs/dagboard/forks/main/deep/four', `${id('f')}\n`);
+    // A lock git holds while it writes a ref, and a symbolic ref, aren't refs of a commit
+    await git.write('refs/dagboard/forks/main/five.lock', `${id('a')}\n`);
+    await git.write('refs/dagboard/forks/main/six', 'ref: refs/heads/main\n');
+    expect(await new Probe(git.dir).refsUnder('refs/dagboard/forks/main/')).toEqual(new Map([
+      ['one', id('a')], ['two', id('e')], ['deep/four', id('f')],
+    ]));
   });
 });

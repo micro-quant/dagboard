@@ -1,18 +1,21 @@
 // One sync of a folder's driver, once the lock is held and the folder opened: the sync itself
 // (../sync.ts), on the working copy, with this tab's commits, over what the device keeps; for a
 // repo's branch, the commit of what it wrote, with the device's records deferred until that commit
-// is in; for a folder on the device whose history the app keeps, the commit in its own `.git`. Then
-// the folder watched, a sync scheduled where this one deferred, a folder gone recorded as missing,
-// and the status's listeners told when its review changed or the folder went or came back. An undo
-// brings back what the last confirmed sync deleted or replaced, and then syncs.
+// is in; for a folder on the device whose history the app keeps, the commit in its own `.git`, which
+// keeps the workspace's forks as refs too (../forks.ts). Then the folder watched, a sync scheduled
+// where this one deferred, a folder gone recorded as missing, and the status's listeners told when
+// its review changed or the folder went or came back. An undo brings back what the last confirmed
+// sync deleted or replaced, and then syncs.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { commitMessage } from '../../repo/message.ts';
 import { RepoFolder } from '../../repo/folder.ts';
 import { DeferredDeviceStore, type DeviceStore, type FolderChoice } from '../device.ts';
 import type { FolderHandle } from '../handles.ts';
+import { FolderForks } from '../forks.ts';
 import { commitHistory } from '../history.ts';
 import { syncFolder, undoSync, type SyncOptions, type SyncReport } from '../sync.ts';
+import { onDevice } from './choice.ts';
 import { WorkingCopyDriver } from './copy.ts';
 import type { Agreed } from './request.ts';
 import { SYNC_AFTER_COMMIT } from './timers.ts';
@@ -136,7 +139,8 @@ export abstract class SyncingDriver extends WorkingCopyDriver {
   }
 
   protected syncOptions(choice: FolderChoice, folder: FolderHandle, device: DeviceStore): SyncOptions {
-    const forks = folder instanceof RepoFolder ? folder.forks : undefined;
+    const forks = folder instanceof RepoFolder ? folder.forks
+      : onDevice(choice) ? new FolderForks(folder, { make: choice.history === true && !this.readOnly }) : undefined;
     return {
       folder, ...(forks !== undefined && { forks }), drive: choice.drive, workingCopy: this.copy, device, registry: this.registry, author: this.author, now: this.now,
       repo: this.repo, upgrade: choice.upgrade === 'agreed', readOnly: this.readOnly, review: this.review && !this.readOnly, first: choice.lastSync === undefined,

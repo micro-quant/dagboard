@@ -11,7 +11,7 @@ import type { GitObject } from './format.ts';
 import { Pack } from './pack.ts';
 
 export abstract class GitObjectReader {
-  private readonly dir: FolderHandle;
+  protected readonly dir: FolderHandle;
   private packs?: Promise<Pack[]>;
 
   constructor(dir: FolderHandle) {
@@ -50,6 +50,18 @@ export abstract class GitObjectReader {
       throw new Error(`${id} is a ${object.type}, not a ${type}`);
     }
     return object;
+  }
+
+  /** An object, loose or packed, as git stores it, or undefined where the repo hasn't it. */
+  async load(id: string): Promise<GitObject | undefined> {
+    try {
+      return await this.read(id);
+    } catch (err) {
+      if (err instanceof MissingObject) {
+        return undefined;
+      }
+      throw err;
+    }
   }
 
   private async read(id: string): Promise<GitObject> {

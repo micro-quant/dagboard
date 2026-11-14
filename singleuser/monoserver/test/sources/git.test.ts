@@ -17,6 +17,9 @@
 
 import 'fake-indexeddb/auto';
 import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { IDBFactory } from 'fake-indexeddb';
 import { create } from '@bufbuild/protobuf';
 import {
@@ -54,6 +57,8 @@ import { Lock, ManualTimers, MemoryDeviceStore } from '../store/folder-fakes.ts'
 import { MemoryFolder } from '../store/memory-folder.ts';
 import { FakeGitServer } from '../store/git-server-fake.ts';
 import { FakeGitHub, FakeGitLab } from '../store/repo-fakes.ts';
+import { diskFolder } from '../sharing/disk-folder.ts';
+import { git } from '../sharing/git.ts';
 import { FakeFolders, handle } from './fake-drivers.ts';
 
 const BRICK = brickMeta({ x: t.float }, { '': t.float });
@@ -1104,9 +1109,10 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
     return status.review?.first === undefined ? status : call(STORAGE_SYNC, { confirm: true });
   };
 
-  const onDevice = (): Place & { folder: MemoryFolder } => {
+  // A folder on the device, a git repo too whose history the app keeps, unless it's chosen without
+  const onDevice = ({ history = true } = {}): Place & { folder: MemoryFolder } => {
     const folder = new MemoryFolder();
-    return { folder, use: (call) => continued(call, call(STORAGE_USE_FOLDER, { folder })), files: () => folder.files() };
+    return { folder, use: (call) => continued(call, call(STORAGE_USE_FOLDER, { folder, history })), files: () => folder.files() };
   };
   const inDrive = (): Place => {
     const drive = new FakeDrive('google-drive');
@@ -1303,7 +1309,8 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
   });
 
   it("refuses a fork whose objects fail their SHA-1 check, and the next sync of a browser that keeps it writes them again", async () => {
-    const place = onDevice();
+    // A folder without a git repo, which keeps the forks in its pack
+    const place = onDevice({ history: false });
     const first = await pinnedIn(place);
     const made = await first.client.unary(SOURCES_COMMIT_GIT_BRICK, { dagboard: 'Pricing', brick: PINNED, code: FORKED }) as CommitGitBrickResponse;
     await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: { ...pricing, dag: { nodes: { 1: fn(made.brick, { x: t.float }, { '': t.float }) } } } });
@@ -1328,7 +1335,7 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
 
   it.each([['a folder on the device', onDevice], ['a GitHub repo', inRepo()]] as const)(
     "carries the user's own commit on a local branch too, in %s, which the second browser keeps as local",
-    async (name, where) => {
+    async (_, where) => {
       const place = where();
       const first = await pinnedIn(place);
       const made = await first.client.unary(SOURCES_COMMIT_GIT_BRICK, { dagboard: 'Pricing', brick: PINNED, code: FORKED }) as CommitGitBrickResponse;
@@ -1338,8 +1345,8 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
       expect(lockOf(place.files()).commits).toEqual([{
         repo: NAMESPACE, commit: made.commit, tree: expect.any(String), local: true, branch: 'rates-pricing', base: { commit: FIRST, tree: expect.any(String) }, library: 'rates',
       }]);
-      // A GitHub repo keeps it as a ref beside the branch instead
-      expect(gitPaths(place.files())).toEqual(name === 'a folder on the device' ? [FORKS] : []);
+      // Each keeps it as a ref beside its branch instead: the folder in its own git's
+      expect(gitPaths(place.files())).toEqual([]);
 
       const second = browser(place, { online: false });
       await expect(place.use(second.call)).resolves.toMatchObject({ location: 'folder', skipped: 0 });
@@ -1447,7 +1454,7 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
   });
 
   it("removes a fork's objects from the folder once no dagboard pins it", async () => {
-    const place = onDevice();
+    const place = onDevice({ history: false });
     const first = await pinnedIn(place);
     const made = await first.client.unary(SOURCES_COMMIT_GIT_BRICK, { dagboard: 'Pricing', brick: PINNED, code: FORKED }) as CommitGitBrickResponse;
     await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: { ...pricing, dag: { nodes: { 1: fn(made.brick, { x: t.float }, { '': t.float }) } } } });
@@ -1524,8 +1531,8 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
     });
 
     it("reads a fork from the forks.pack an earlier release kept in the branch, and moves it to a ref", async () => {
-      // The workspace as that release kept it: the folder's files, the pack among them, without the folder's own git
-      const folder = onDevice();
+      // The workspace as that release kept it: the folder's files, the pack among them
+      const folder = onDevice({ history: false });
       const made = await forked(await pinnedIn(folder));
       expect(gitPaths(folder.files())).toEqual([FORKS]);
       const place = onServer();
@@ -1567,6 +1574,154 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
       expect(gitPaths(place.files())).toEqual([FORKS]);
       await keptBy(place, made);
     });
+  });
+
+  // A folder on the device whose git the app keeps keeps each fork as a ref of that git, with its
+  // copies as loose objects, which the git command line reads as its own
+  describe('kept in a folder on the device with a git repo', () => {
+    const FORK_REF = 'refs/dagboard/forks/main/rates-pricing';
+    const roots: string[] = [];
+    afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
+
+    // A browser's handle on the folder on disk at `tree`, a git repo too whose history the app keeps, unless it's chosen without
+    const onDiskAt = (tree: string, { history = true } = {}): Place => ({
+      use: (call) => continued(call, call(STORAGE_USE_FOLDER, { folder: diskFolder(tree), history })),
+      files: () => new Map(),
+    });
+    // A new folder on disk, which each browser opens a handle of its own on
+    const onDisk = ({ history = true } = {}): Place & { tree: string } => {
+      const tree = mkdtempSync(join(tmpdir(), 'mq-forks-'));
+      roots.push(tree);
+      const files = () => {
+        const all = new Map<string, Uint8Array>();
+        const walk = (dir: string, prefix: string) => {
+          for (const entry of readdirSync(dir, { withFileTypes: true })) {
+            if (entry.isDirectory()) {
+              walk(join(dir, entry.name), `${prefix}${entry.name}/`);
+            } else {
+              all.set(`${prefix}${entry.name}`, new Uint8Array(readFileSync(join(dir, entry.name))));
+            }
+          }
+        };
+        walk(tree, '');
+        return all;
+      };
+      return { ...onDiskAt(tree, { history }), tree, files };
+    };
+    const forkRefsOf = (tree: string) => Object.fromEntries(
+      git(tree, 'for-each-ref', '--format=%(refname) %(objectname)', 'refs/dagboard/').split('\n').filter(Boolean).map((line) => line.split(' ')),
+    ) as Record<string, string>;
+
+    it("keeps a fork as a ref of the folder's git, with the library's history copied, and a second browser keeps it from there", async () => {
+      const place = onDisk();
+      const { tree } = place;
+      const made = await forked(await pinnedIn(place));
+      expect(lockOf(place.files()).commits).toEqual([{
+        repo: NAMESPACE, commit: made.commit, tree: expect.any(String), local: true, branch: 'rates-pricing', base: { commit: FIRST, tree: expect.any(String) }, library: 'rates',
+      }]);
+      expect(gitPaths(place.files())).toEqual([]);
+      // A loose ref, which git lists, and the copies as loose objects, which git finds sound
+      const refs = forkRefsOf(tree);
+      expect(Object.keys(refs)).toEqual([FORK_REF]);
+      expect(readFileSync(join(tree, '.git', FORK_REF), 'utf8')).toBe(`${refs[FORK_REF]}\n`);
+      expect(existsSync(join(tree, '.git', 'objects', refs[FORK_REF]!.slice(0, 2), refs[FORK_REF]!.slice(2)))).toBe(true);
+      expect(git(tree, 'show', `${FORK_REF}:rates/fx/convert.py`)).toBe(FORKED);
+      expect(git(tree, 'log', '--format=%s', FORK_REF).trim().split('\n')).toEqual(['Change fx.convert', `${NAMESPACE} at ${FIRST}`]);
+      git(tree, 'fsck', '--strict', '--no-dangling');
+      // Each copy names the commit it copies, with its whole tree, the files the browser doesn't keep too
+      const copied = JSON.parse(git(tree, 'show', `${FORK_REF}:.dagboard-fork.json`)) as { commit: string; tree: string[][] };
+      expect(copied.commit).toBe(made.commit);
+      expect(copied.tree.map(([path]) => path)).toContain('README.md');
+      expect(git(tree, 'ls-tree', '-r', '--name-only', FORK_REF).split('\n')).not.toContain('README.md');
+      // The folder's own history is as it was: the branch, and the folder's files committed
+      expect(git(tree, 'branch', '--show-current').trim()).toBe('main');
+      expect(git(tree, 'status', '--porcelain', '--untracked-files=all')).toBe('');
+
+      const second = await keptBy(place, made);
+      // Its sync writes the same copy, so the ref stays where it is
+      await second.call(STORAGE_SYNC);
+      expect(forkRefsOf(tree)).toEqual(refs);
+      expect(gitPaths(place.files())).toEqual([]);
+      // And so does a browser that doesn't keep the folder's history, which reads and writes the forks in the app's git all the same
+      const third = await keptBy(onDiskAt(tree, { history: false }), made);
+      await third.call(STORAGE_SYNC);
+      expect(forkRefsOf(tree)).toEqual(refs);
+      expect(gitPaths(place.files())).toEqual([]);
+    });
+
+    it('removes the ref once no dagboard pins the fork, from packed-refs too once git packed it', async () => {
+      const place = onDisk();
+      const { tree } = place;
+      const first = await pinnedIn(place);
+      const made = await forked(first);
+      // git packs the refs and the objects, as `git gc` does, and a browser reads them from there
+      git(tree, 'gc', '--quiet');
+      expect(existsSync(join(tree, '.git', FORK_REF))).toBe(false);
+      expect(git(tree, 'count-objects', '-v')).toMatch(/^count: 0$/m);
+      await keptBy(place, made);
+
+      await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: pricing });
+      await first.call(STORAGE_SYNC);
+      expect(forkRefsOf(tree)).toEqual({});
+      expect(readFileSync(join(tree, '.git', 'packed-refs'), 'utf8')).not.toContain('refs/dagboard/');
+      expect(existsSync(join(tree, '.git', 'refs', 'dagboard'))).toBe(false);
+      expect(lockOf(place.files()).commits).toEqual([{ repo: NAMESPACE, commit: FIRST, library: 'rates' }]);
+      git(tree, 'fsck', '--strict');
+    });
+
+    it('reads a fork from the forks.pack an earlier release kept in the folder, and moves it to a ref', async () => {
+      // The workspace as that release kept it: the folder's files, the pack among them, and the folder's own git
+      const place = onDisk({ history: false });
+      const made = await forked(await pinnedIn(place));
+      expect(gitPaths(place.files())).toEqual([FORKS]);
+      expect(existsSync(join(place.tree, '.git'))).toBe(false);
+      const kept = onDiskAt(place.tree);
+
+      await keptBy(kept, made);
+      expect(gitPaths(place.files())).toEqual([]);
+      expect(Object.keys(forkRefsOf(place.tree))).toEqual([FORK_REF]);
+      git(place.tree, 'fsck', '--strict', '--no-dangling');
+      // And a browser that starts from the ref keeps it too
+      await keptBy(kept, made);
+    });
+
+    it("leaves a ref it can't read for the browser that keeps the fork, whose next sync writes it again", async () => {
+      const place = onDisk();
+      const { tree } = place;
+      const first = await pinnedIn(place);
+      const made = await forked(first);
+      const copy = forkRefsOf(tree)[FORK_REF]!;
+      // The ref moved elsewhere, to a commit that isn't a copy of the fork
+      const elsewhere = git(tree, 'rev-parse', 'HEAD').trim();
+      git(tree, 'update-ref', FORK_REF, elsewhere);
+
+      const second = browser(place, { online: false });
+      await expect(place.use(second.call)).resolves.toMatchObject({ location: 'folder', skipped: 1 });
+      expect(await errorOf(computed(second.client, made.brick))).toMatchObject({ code: Code.NOT_FOUND });
+      expect(forkRefsOf(tree)).toEqual({ [FORK_REF]: elsewhere });
+
+      await first.call(STORAGE_SYNC);
+      expect(forkRefsOf(tree)).toEqual({ [FORK_REF]: copy });
+      await keptBy(place, made);
+    });
+
+    it("keeps a fork in forks.pack in a folder without a git repo, and in one whose git is the user's own, which it leaves alone", async () => {
+      const place = onDisk({ history: false });
+      const made = await forked(await pinnedIn(place));
+      expect(gitPaths(place.files())).toEqual([FORKS]);
+      expect(existsSync(join(place.tree, '.git'))).toBe(false);
+      await keptBy(place, made);
+
+      // The user's own repo, with a config and no marker of the app's
+      const own = onDisk();
+      git(own.tree, 'init', '--quiet');
+      const ownMade = await forked(await pinnedIn(own));
+      expect(gitPaths(own.files())).toEqual([FORKS]);
+      expect(forkRefsOf(own.tree)).toEqual({});
+      expect(existsSync(join(own.tree, '.git', 'dagboard'))).toBe(false);
+      await keptBy(own, ownMade);
+    });
+
   });
 
   // GitHub keeps each fork as a ref, refs/dagboard/forks/<branch>/<local branch>, of the copy as a
@@ -1678,8 +1833,8 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
     });
 
     it('reads a fork from the forks.pack an earlier release kept in the branch, and moves it to a ref', async () => {
-      // The workspace as that release kept it: the folder's files, the pack among them, without the folder's own git
-      const folder = onDevice();
+      // The workspace as that release kept it: the folder's files, the pack among them
+      const folder = onDevice({ history: false });
       const made = await forked(await pinnedIn(folder));
       expect(gitPaths(folder.files())).toEqual([FORKS]);
       const place = onHost();

@@ -23,7 +23,7 @@ import { bytesOf, findFile, named, writeFile, type FileHandle, type FolderHandle
 /** The folder git keeps a repo in. */
 const GIT_DIR = '.git';
 /** The branch a repo the app makes starts on. */
-const HISTORY_BRANCH = 'main';
+export const HISTORY_BRANCH = 'main';
 /** Who the app's commits are by. */
 const HISTORY_AUTHOR = 'dagboard.ai <noreply@dagboard.ai>';
 
@@ -64,25 +64,11 @@ export async function canKeepHistory(folder: FolderHandle): Promise<boolean> {
  * or the repo is the user's, busy or on no branch, which the next sync tries again.
  */
 export async function commitHistory(folder: FolderHandle, { message, now, known = new Map() }: HistoryOptions): Promise<string | undefined> {
-  let dir = await gitDir(folder);
-  if (dir === 'own') {
+  const dir = await makeAppRepo(folder);
+  if (dir === undefined || (await gitBusy(dir))) {
     return undefined;
   }
-  dir ??= await folder.getDirectoryHandle(GIT_DIR, { create: true });
   const repo = (await openRepo(folder))!;
-  if ((await findFile(dir, HISTORY_MARKER)) === undefined) {
-    if ((await findFile(dir, 'config')) !== undefined && !(await repo.keptByApp())) {
-      return undefined;
-    }
-    // The marker first, which says the repo is the app's, so a repo half made is finished next time
-    await writeFile(dir, HISTORY_MARKER, text(MARKER));
-  }
-  await makeRepo(dir);
-  for (const lock of LOCKS) {
-    if ((await findFile(dir, lock)) !== undefined) {
-      return undefined;
-    }
-  }
   const { branch, head } = await repo.state();
   if (branch === undefined || (await findFile(dir, `refs/heads/${branch}.lock`)) !== undefined) {
     return undefined;
@@ -119,6 +105,46 @@ export async function commitHistory(folder: FolderHandle, { message, now, known 
   await writeFile(dir, 'index', await indexFile(entries));
   await writeFile(dir, `refs/heads/${branch}`, text(`${commit}\n`));
   return commit;
+}
+
+/**
+ * The folder's `.git` where the repo is the app's, as its marker or its config says, without
+ * writing anything: undefined where the folder has no `.git`, or one of the user's own.
+ */
+export async function appRepo(folder: FolderHandle): Promise<FolderHandle | undefined> {
+  const dir = await gitDir(folder);
+  return dir === undefined || dir === 'own' || !(await (await openRepo(folder))!.keptByApp()) ? undefined : dir;
+}
+
+/**
+ * The folder's `.git` once the repo is the app's, which it makes where the folder has no `.git`,
+ * and finishes where it began to make it: undefined for a `.git` of the user's own.
+ */
+export async function makeAppRepo(folder: FolderHandle): Promise<FolderHandle | undefined> {
+  let dir = await gitDir(folder);
+  if (dir === 'own') {
+    return undefined;
+  }
+  dir ??= await folder.getDirectoryHandle(GIT_DIR, { create: true });
+  if ((await findFile(dir, HISTORY_MARKER)) === undefined) {
+    if ((await findFile(dir, 'config')) !== undefined && !(await (await openRepo(folder))!.keptByApp())) {
+      return undefined;
+    }
+    // The marker first, which says the repo is the app's, so a repo half made is finished next time
+    await writeFile(dir, HISTORY_MARKER, text(MARKER));
+  }
+  await makeRepo(dir);
+  return dir;
+}
+
+/** Whether git holds a lock in the repo whose `.git` is `dir`, on the index, HEAD, the config or the packed refs, as it does while it changes them. */
+export async function gitBusy(dir: FolderHandle): Promise<boolean> {
+  for (const lock of LOCKS) {
+    if ((await findFile(dir, lock)) !== undefined) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The folder's `.git` folder, `own` for a `.git` that's a file, or undefined when it has none
@@ -255,8 +281,8 @@ const escape = (char: string): string => char.replace(/[.*+?^${}()|[\]\\/]/gu, '
 
 type ObjectType = 'blob' | 'tree' | 'commit';
 
-// The repo's objects, written loose, each once
-class Objects {
+/** The repo's objects, written loose, each once, in the `.git` folder it's made with. */
+export class Objects {
   private readonly dir: FolderHandle;
 
   constructor(dir: FolderHandle) {

@@ -1,8 +1,10 @@
 // The repo's refs, as git last left them: the branch HEAD names, or the commit a detached HEAD is
-// at, the commit each ref names, loose or packed, and, from the config (config.ts), the remote the
+// at, the commit each ref names, loose or packed, the refs under a prefix, such as the forks' that
+// the app keeps beside the branch (../forks.ts), and, from the config (config.ts), the remote the
 // branch pushes to and the commit that remote had of it when git last pushed or fetched.
 // GitRefReader builds on GitObjectReader (objects.ts), for its reads of the `.git` folder's files.
 
+import { bytesOf, named, type FolderHandle } from '../handles.ts';
 import { parseConfig } from './config.ts';
 import { GitObjectReader } from './objects.ts';
 
@@ -55,8 +57,47 @@ export abstract class GitRefReader extends GitObjectReader {
     };
   }
 
-  // The commit or ref a ref names, loose or packed, following symbolic refs
-  private async resolve(ref: string, depth = 0): Promise<string | undefined> {
+  /**
+   * The refs whose names start with `prefix`, which ends with `/`, each by the rest of its name,
+   * with the object it names: loose, under the folder of that name, and packed, a loose ref first.
+   */
+  async refsUnder(prefix: string): Promise<Map<string, string>> {
+    const refs = new Map<string, string>();
+    for (const line of ((await this.text('packed-refs')) ?? '').split('\n')) {
+      const [id, name] = line.trim().split(/\s+/);
+      if (name?.startsWith(prefix) === true && id !== undefined && HEX.test(id)) {
+        refs.set(name.slice(prefix.length), id);
+      }
+    }
+    const walk = async (dir: FolderHandle, path: string) => {
+      for await (const handle of dir.values()) {
+        if (handle.kind === 'directory') {
+          await walk(handle, `${path}${handle.name}/`);
+        } else if (!handle.name.endsWith('.lock')) {
+          const id = new TextDecoder().decode(await bytesOf(handle)).trim();
+          if (HEX.test(id)) {
+            refs.set(`${path}${handle.name}`, id);
+          }
+        }
+      }
+    };
+    let dir = this.dir;
+    try {
+      for (const part of prefix.split('/').slice(0, -1)) {
+        dir = await dir.getDirectoryHandle(part);
+      }
+    } catch (err) {
+      if (named(err, 'NotFoundError') || named(err, 'TypeMismatchError')) {
+        return refs;
+      }
+      throw err;
+    }
+    await walk(dir, '');
+    return refs;
+  }
+
+  /** The commit or ref a ref names, loose or packed, following symbolic refs, or undefined where there's no such ref. */
+  async resolve(ref: string, depth = 0): Promise<string | undefined> {
     const loose = (await this.text(ref))?.trim();
     if (loose !== undefined) {
       if (HEX.test(loose)) {
