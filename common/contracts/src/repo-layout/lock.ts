@@ -88,23 +88,31 @@ export function pinnedCommitsJson(pins: readonly PinnedCommit[]): PinnedCommit[]
 export function readPinnedCommits(value: unknown = []): PinnedCommit[] {
   if (!Array.isArray(value)) throw new RepoLayoutError('the lock\'s "commits" must be a list');
   const pins = value.map((entry: unknown, i): PinnedCommit => {
-    const where = `the lock's commits[${i}]`;
-    const shape = `${where} must be {"repo", "commit", "tag"?, "tree"?, "local"?: true, "branch"?, "base"?: {"commit", "tree"}, "library"?}`;
-    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) throw new RepoLayoutError(shape);
-    const { repo, commit, tag, tree, local, branch, base, library } = entry as Record<string, unknown>;
-    const { commit: baseCommit, tree: baseTree } = (typeof base === 'object' && base !== null ? base : {}) as Record<string, unknown>;
-    if (typeof repo !== 'string' || typeof commit !== 'string' || (tag !== undefined && typeof tag !== 'string') || (tree !== undefined && typeof tree !== 'string')
-      || (local !== undefined && local !== true) || (branch !== undefined && typeof branch !== 'string')
-      || (base !== undefined && (typeof baseCommit !== 'string' || typeof baseTree !== 'string')) || (library !== undefined && typeof library !== 'string')) {
-      throw new RepoLayoutError(shape);
+    if (!isPinShape(entry)) {
+      throw new RepoLayoutError(`the lock's commits[${i}] must be {"repo", "commit", "tag"?, "tree"?, "local"?: true, "branch"?, "base"?: {"commit", "tree"}, "library"?}`);
     }
-    return {
-      repo, commit, ...(tag !== undefined && { tag }), ...(tree !== undefined && { tree }), ...(local === true && { local }),
-      ...(branch !== undefined && { branch }), ...(base !== undefined && { base: { commit: baseCommit as string, tree: baseTree as string } }),
-      ...(library !== undefined && { library }),
-    };
+    return entry;
   });
+  // pinnedCommitsJson checks each pin's values, and keeps only a pin's own fields
   return pinnedCommitsJson(pins);
+}
+
+// Whether a lock's entry has a pin's fields, each of its type: text, `local` only true, and
+// `base` a commit and its tree. Other fields are allowed, and pinnedCommitsJson leaves them out
+// and checks the values.
+function isPinShape(entry: unknown): entry is PinnedCommit {
+  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) return false;
+  const { repo, commit, tag, tree, local, branch, base, library } = entry as Record<string, unknown>;
+  return typeof repo === 'string' && typeof commit === 'string' && [tag, tree, branch, library].every(isOptionalText)
+    && (local === undefined || local === true) && (base === undefined || isBaseShape(base));
+}
+
+const isOptionalText = (value: unknown): boolean => value === undefined || typeof value === 'string';
+
+function isBaseShape(base: unknown): boolean {
+  if (typeof base !== 'object' || base === null) return false;
+  const { commit, tree } = base as Record<string, unknown>;
+  return typeof commit === 'string' && typeof tree === 'string';
 }
 
 function checkPin({ repo, commit, tag, tree, local, branch, base, library }: PinnedCommit, where: string): void {
@@ -136,30 +144,46 @@ const LIBRARY_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/u;
 export function withLibraries<T extends PinnedCommit>(
   pins: readonly T[], names: ReadonlyMap<string, string>, { previous = [], taken = [] }: { previous?: readonly PinnedCommit[]; taken?: Iterable<string> } = {},
 ): T[] {
-  const key = ({ repo, commit }: PinnedCommit) => `${repo}@${commit}`;
   const unavailable = new Set(taken);
-  const chosen = new Map<string, string>();
-  for (const pin of previous) {
-    if (pin.library !== undefined && !unavailable.has(pin.library) && !chosen.has(pin.library) && ![...chosen.values()].includes(key(pin))
-      && pins.some((other) => key(other) === key(pin))) {
-      chosen.set(pin.library, key(pin));
-    }
-  }
-  const byName = new Map<string, string[]>();
-  for (const pin of pins) {
-    const name = names.get(key(pin));
-    if (name !== undefined && LIBRARY_NAME.test(name) && !unavailable.has(name)) byName.set(name, [...(byName.get(name) ?? []), key(pin)]);
-  }
-  for (const [name, keys] of byName) {
-    if (!chosen.has(name) && keys.length === 1 && ![...chosen.values()].includes(keys[0]!)) chosen.set(name, keys[0]!);
-  }
+  const chosen = previousChoices(previous, pins, unavailable);
+  addOnlyCommits(chosen, pins, names, unavailable);
   const libraryOf = new Map([...chosen].map(([name, pin]) => [pin, name]));
   return pins.map((given) => {
     const pin: T = { ...given };
     delete pin.library;
-    const library = libraryOf.get(key(pin));
+    const library = libraryOf.get(pinKey(pin));
     return library === undefined ? pin : { ...pin, library };
   });
+}
+
+// A pin's commit as `<repo>@<commit>`, which withLibraries' names are keyed by
+const pinKey = ({ repo, commit }: PinnedCommit): string => `${repo}@${commit}`;
+
+// The commit, by pinKey, that each library keeps from the previous lock: one the pins still have,
+// for a library whose name isn't taken, where no library before it in that lock has the commit
+function previousChoices(previous: readonly PinnedCommit[], pins: readonly PinnedCommit[], unavailable: ReadonlySet<string>): Map<string, string> {
+  const chosen = new Map<string, string>();
+  for (const pin of previous) {
+    if (pin.library !== undefined && !unavailable.has(pin.library) && !chosen.has(pin.library) && ![...chosen.values()].includes(pinKey(pin))
+      && pins.some((other) => pinKey(other) === pinKey(pin))) {
+      chosen.set(pin.library, pinKey(pin));
+    }
+  }
+  return chosen;
+}
+
+// Adds to `chosen` each library that `names` gives one, and only one, of the pins' commits, where
+// the library has no commit yet, its name is a Python identifier that isn't taken, and that
+// commit isn't another library's
+function addOnlyCommits(chosen: Map<string, string>, pins: readonly PinnedCommit[], names: ReadonlyMap<string, string>, unavailable: ReadonlySet<string>): void {
+  const byName = new Map<string, string[]>();
+  for (const pin of pins) {
+    const name = names.get(pinKey(pin));
+    if (name !== undefined && LIBRARY_NAME.test(name) && !unavailable.has(name)) byName.set(name, [...(byName.get(name) ?? []), pinKey(pin)]);
+  }
+  for (const [name, keys] of byName) {
+    if (!chosen.has(name) && keys.length === 1 && ![...chosen.values()].includes(keys[0]!)) chosen.set(name, keys[0]!);
+  }
 }
 
 /** Code-unit order, as the lock sorts its other lists. */
