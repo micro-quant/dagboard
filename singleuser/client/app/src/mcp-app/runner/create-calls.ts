@@ -32,20 +32,47 @@ export function createCalls({ operations, navigate, ran = ranCalls(), kept = kep
   const entry = (key: number) => store.getState().entries.find((it) => it.key === key);
   const { run, answer, pick } = createRuns({ operations, kept, side, navigate, ran, update });
 
-  // Runs the shown call, and hands the model what came of it
-  const runAndTell = async (key: number, call: ToolCall, bridge: HostBridge) => {
-    const result = await run(key, call);
+  // The call the client shows the app for, in entry `key`, once the client has given its arguments
+  // and the endpoint's answer; or undefined, with the entry saying why, for what isn't a call, and
+  // for a call that ran in the user's own app tab
+  const shownCall = async (key: number, bridge: HostBridge): Promise<ToolCall | undefined> => {
+    let call: ToolCall;
+    let answer: CallToolResult;
     try {
-      if (result === undefined) {
-        await bridge.updateModelContext({ text: declinedContext(call) });
-        await bridge.sendMessage(followUp(call, 'declined'));
-      } else {
-        await bridge.updateModelContext({ text: ranContext(call, result) });
-        await bridge.sendMessage(followUp(call, result.isError ? 'failed' : 'ran'));
-      }
+      const [args, result] = await Promise.all([bridge.toolArguments, bridge.toolResult]);
+      answer = result;
+      call = toolCallOf(args, result, bridge.context());
+    } catch (error) {
+      update(key, { state: { step: 'not-a-call', reason: messageOf(error) } });
+      return undefined;
+    }
+    if (call.ranInTab) {
+      // The model has its outcome, and the frame's workspace isn't the one it ran on
+      update(key, { call, state: inTab(answer) });
+      return undefined;
+    }
+    return call;
+  };
+
+  // Hands the model what came of the call in entry `key`: `context`, then the `line` that starts its
+  // next turn, and marks whether the client took them
+  const tell = async (key: number, bridge: HostBridge, context: string, line: string) => {
+    try {
+      await bridge.updateModelContext({ text: context });
+      await bridge.sendMessage(line);
       update(key, { told: { ok: true } });
     } catch (error) {
       update(key, { told: { ok: false, reason: messageOf(error) } });
+    }
+  };
+
+  // Runs the shown call, and hands the model what came of it
+  const runAndTell = async (key: number, call: ToolCall, bridge: HostBridge) => {
+    const result = await run(key, call);
+    if (result === undefined) {
+      await tell(key, bridge, declinedContext(call), followUp(call, 'declined'));
+    } else {
+      await tell(key, bridge, ranContext(call, result), followUp(call, result.isError ? 'failed' : 'ran'));
     }
   };
 
@@ -71,19 +98,8 @@ export function createCalls({ operations, navigate, ran = ranCalls(), kept = kep
     runShown: async (bridge) => {
       shownBridge = bridge;
       const key = add({ shown: true, state: { step: 'waiting' } });
-      let call: ToolCall;
-      let answer: CallToolResult;
-      try {
-        const [args, result] = await Promise.all([bridge.toolArguments, bridge.toolResult]);
-        answer = result;
-        call = toolCallOf(args, result, bridge.context());
-      } catch (error) {
-        update(key, { state: { step: 'not-a-call', reason: messageOf(error) } });
-        return;
-      }
-      if (call.ranInTab) {
-        // The model has its outcome, and the frame's workspace isn't the one it ran on
-        update(key, { call, state: inTab(answer) });
+      const call = await shownCall(key, bridge);
+      if (call === undefined) {
         return;
       }
       if (call.id !== undefined && ran.has(call.id)) {
@@ -99,29 +115,13 @@ export function createCalls({ operations, navigate, ran = ranCalls(), kept = kep
     cantRun: async (bridge, reason) => {
       cantRunReason = reason;
       const key = add({ shown: true, state: { step: 'cant-run', reason, link: appLink(undefined, appBase) } });
-      let call: ToolCall;
-      let answer: CallToolResult;
-      try {
-        const [args, result] = await Promise.all([bridge.toolArguments, bridge.toolResult]);
-        answer = result;
-        call = toolCallOf(args, result, bridge.context());
-      } catch (error) {
-        update(key, { state: { step: 'not-a-call', reason: messageOf(error) } });
-        return;
-      }
-      if (call.ranInTab) {
-        update(key, { call, state: inTab(answer) });
+      const call = await shownCall(key, bridge);
+      if (call === undefined) {
         return;
       }
       const link = appLink(call, appBase);
       update(key, { call, state: { step: 'cant-run', reason, link } });
-      try {
-        await bridge.updateModelContext({ text: cantRunContext(call, reason, link) });
-        await bridge.sendMessage(followUp(call, 'cant-run', link));
-        update(key, { told: { ok: true } });
-      } catch (error) {
-        update(key, { told: { ok: false, reason: messageOf(error) } });
-      }
+      await tell(key, bridge, cantRunContext(call, reason, link), followUp(call, 'cant-run', link));
     },
     answer,
     pick,
