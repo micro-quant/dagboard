@@ -113,6 +113,11 @@ export function RepoChooser({
   const [pasted, setPasted] = useState('');
   const path = repoPath(host, repo);
   const example = host === 'gitlab.com' ? t('group/name') : t('owner/name');
+  // The name the app suggests for a new repo, as it names a new folder in a drive
+  const suggested =
+    host === 'gitlab.com'
+      ? t('group/dagboard.workspace')
+      : t('owner/dagboard.workspace');
   const repoError =
     repo.trim() !== '' && !isRepoPath(host, path)
       ? t("That's not a {host} repo. Type it as {example}, or paste its URL.", {
@@ -153,7 +158,7 @@ export function RepoChooser({
       <TextInput
         size="xs"
         label={t('Repo')}
-        placeholder={example}
+        placeholder={suggested}
         value={repo}
         required
         error={repoError}
@@ -264,8 +269,8 @@ export function ServerRepoChooser({
         }
         placeholder={
           kind === 'local'
-            ? 'http://localhost:3000/ada/dagboards.git'
-            : 'https://git.example.com/ada/dagboards.git'
+            ? 'http://localhost:3000/ada/dagboard.workspace.git'
+            : 'https://git.example.com/ada/dagboard.workspace.git'
         }
         value={url}
         required

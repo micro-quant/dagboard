@@ -1693,7 +1693,7 @@ describe("the Settings dialog's cloud drives", () => {
     expect(newFolderName()).toBeNull();
 
     await click(radio('New folder'));
-    expect(newFolderName()?.value).toBe('Dagboard workspace');
+    expect(newFolderName()?.value).toBe('dagboard.workspace');
     await type(newFolderName(), ' ');
     expect(button('Use this folder')?.disabled).toBe(true);
     await type(newFolderName(), ' team ');
@@ -1869,6 +1869,8 @@ describe("the Settings dialog's git repos", () => {
 
     await pick('GitHub');
     expect(row('repo-chooser')).toContain('Keep in a GitHub repo');
+    // The name it suggests for a new repo, as a drive's new folder has it
+    expect(repoPath()?.placeholder).toBe('owner/dagboard.workspace');
     expect(button('Use this repo')?.disabled).toBe(true);
     await type(repoPath(), 'https://github.com/ada/dagboards.git');
     // No token yet
@@ -2081,7 +2083,7 @@ describe("the Settings dialog's git repos", () => {
     expect(options()).toEqual(['This browser', 'GitHub', 'GitLab']);
 
     await pick('GitLab');
-    expect(repoPath()?.placeholder).toBe('group/name');
+    expect(repoPath()?.placeholder).toBe('group/dagboard.workspace');
     await type(repoPath(), 'dagboards');
     expect(fieldError(repoPath())).toBe(
       "That's not a GitLab repo. Type it as group/name, or paste its URL."
@@ -2201,7 +2203,7 @@ describe("the Settings dialog's git servers by URL", () => {
     await pick('Git server by URL');
     expect(row('repo-chooser')).toContain('Keep in a repo on a git server');
     expect(repoUrl()?.placeholder).toBe(
-      'https://git.example.com/ada/dagboards.git'
+      'https://git.example.com/ada/dagboard.workspace.git'
     );
     // Plain HTTP reaches only this device, and a URL names a repo
     for (const typed of [

@@ -264,8 +264,9 @@ export abstract class SyncDeriver extends SyncPlanner {
   // The README, the sync's own while it's the file the sync last wrote, whose state the
   // device keeps, or the one it would write: it writes it in a folder that has none at its first
   // sync, and keeps it in step with the library and the repo the folder is pushed to. A folder's
-  // own README, and one the user changed or removed, is theirs.
-  protected async writeReadme(contents: ReadmeContents): Promise<void> {
+  // own README, and one the user changed or removed, is theirs. One that an earlier release wrote
+  // in a drive's folder, `earlier`, is the sync's too, so it comes in line on every device.
+  protected async writeReadme(contents: ReadmeContents, earlier: readonly string[] = []): Promise<void> {
     const { folder } = this.o;
     const bytes = new TextEncoder().encode(readmeText(contents));
     const hash = await sha256(bytes);
@@ -284,7 +285,7 @@ export abstract class SyncDeriver extends SyncPlanner {
         }
         return;
       }
-      if (found !== last?.hash) {
+      if (found !== last?.hash && !(await Promise.all(earlier.map((text) => sha256(new TextEncoder().encode(text))))).includes(found)) {
         return;
       }
     }

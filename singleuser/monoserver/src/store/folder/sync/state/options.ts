@@ -107,7 +107,7 @@ export interface SyncOptions {
   folder: FolderHandle;
   /** The refs of the git the folder is in, where it keeps the workspace's forks as branches. Default: none, so the folder carries them in FORKS_PACK. */
   forks?: ForkRefs;
-  /** The folder in a cloud drive that `folder` opens, if it's one, whose link its README gives. */
+  /** The folder in a cloud drive that `folder` opens, if it's one, whose README an earlier release wrote with its link. */
   drive?: DriveFolderRef<StorageDrive>;
   workingCopy: StorageDriver;
   device: DeviceStore;

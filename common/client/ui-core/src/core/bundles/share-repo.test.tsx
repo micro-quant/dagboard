@@ -510,13 +510,13 @@ describe('Share via git', () => {
     await click(button('Use this folder'));
 
     expect(useDriveFolder).toHaveBeenCalledWith('dropbox', {
-      name: 'Dagboard workspace',
+      name: 'dagboard.workspace',
     });
     expect(byTestId('share-drive-location')?.textContent).toBe(
-      'The folder Dagboard workspace in Dropbox'
+      'The folder dagboard.workspace in Dropbox'
     );
     expect(byTestId('share-drive-steps')?.textContent).toBe(
-      'In Dropbox, open Apps, then dagboard.ai, select Dagboard workspace and choose Share. Others find it in their own Dropbox.'
+      'In Dropbox, open Apps, then dagboard.ai, select dagboard.workspace and choose Share. Others find it in their own Dropbox.'
     );
     expect(button('Keep in Dropbox')).toBeUndefined();
   });

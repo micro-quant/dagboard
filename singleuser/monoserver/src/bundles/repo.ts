@@ -107,7 +107,7 @@ export {
   brickOfPath, brickPath, dgbPath, FORKS_PACK, GITIGNORE, INIT, LOCK, metadataBrick, metadataPath, modulePath, ownedPath, PINNED_PACK, PYPROJECT, README,
   REPO_APPEARANCE, REPO_USER_SETTINGS, repoSnapshotPath, resultsPath, titleFileName, titleOf,
 } from './repo/paths.ts';
-export { gitignoreText, IGNORED, readmeText, type ReadmeContents } from './repo/readme.ts';
+export { earlierReadmeTexts, gitignoreText, IGNORED, readmeText, type ReadmeContents } from './repo/readme.ts';
 export {
   committedResults, readSettingFile, remoteOf, SETTINGS_ID, settingFile, settingsOfFormat4, sharedSettings, sharesNothing, withDeviceSettings,
 } from './repo/settings.ts';
