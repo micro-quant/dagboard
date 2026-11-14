@@ -2,7 +2,7 @@
 
 The dagboard.ai website's pages, as the `@microquant/site` workspace package: the docs, the sample gallery, and the legal pages, which show microQuant's Termly documents, as static HTML whose only script, in a build that counts page views, is its own analytics file ([below](#analytics)).
 The app's release holds them, beside the app's files, at the app's origin ([below](#in-the-apps-release)), and the app is `@microquant/app` ([its README](../client/app/README.md)).
-The landing and its prompt went when the site merged into the app, whose home is the one landing and the one prompt, and the site has no Hosting site of its own.
+The app's home is the one landing and the one prompt, and the site has no Hosting site of its own.
 
 ## Run
 

@@ -1,14 +1,18 @@
-// The dagboard.ai site's Vite build: its docs, legal pages and gallery, every HTML file
-// in src/, which the app's release holds beside the app's files, with one hashed stylesheet,
-// the app's logos and favicons, and their own files in site/. The landing went with the merge of the
-// site into the app, whose home is the one landing. The pages plugin gives the pages their
-// layout and gallery and checks their links; the headers plugin sends the site's headers in
-// `vite dev` and `vite preview`. SITE_APP_URL names the app whose host the docs name, and
-// SITE_PLAUSIBLE_DOMAIN the Plausible site that its page views count for: with
-// it, each page loads the site's analytics script, from site/, its only script. SITE_PRIVACY_EMAIL
-// names the address that the Your data page gives for privacy requests. The gallery shows the
-// samples of @microquant/samples' index, or those the app's release build gives, which are the
-// samples' default source's when the app has default sources.
+// The dagboard.ai site's Vite build: its docs, legal pages and gallery, every HTML file in src/,
+// which the app's release holds beside the app's files, with one hashed stylesheet, the app's logos
+// and favicons, and their own files in site/.
+//
+// The pages plugin gives the pages their layout and gallery and checks their links; the headers
+// plugin sends the site's headers in `vite dev` and `vite preview`.
+//
+// From the environment:
+// - SITE_APP_URL names the app whose host the docs name;
+// - SITE_PLAUSIBLE_DOMAIN names the Plausible site that its page views count for: with it, each
+//   page loads the site's analytics script, from site/, its only script;
+// - SITE_PRIVACY_EMAIL names the address that the Your data page gives for privacy requests.
+//
+// The gallery shows the samples of @microquant/samples' index, or those the app's release build
+// gives, which are the samples' default source's when the app has default sources.
 import { readdirSync } from 'node:fs';
 import type { Sample } from '@microquant/samples';
 import { fileURLToPath } from 'node:url';

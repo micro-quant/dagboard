@@ -1,14 +1,19 @@
-// A Vite plugin for the site's pages: the docs, the legal pages and the gallery, which
-// the app's release holds and which link the app on their own origin. Each page in
-// src/ has its <title>, its description and one <main>. The plugin gives every page the shared head
-// (the stylesheet and the favicons), header (the logo, NAV's links and Open the app) and footer (the legal pages and Your data, and the community's Discord),
-// fills the gallery from @microquant/samples' index, or the samples it's given, the docs' menu from
-// DOCS, each docs page from the app's file of it and each legal page's Termly
-// document from LEGAL, and puts the app at / for %APP_URL%, its host for %APP_HOST%, and the
-// address for privacy requests for %PRIVACY_EMAIL%. When the build counts page views,
-// the head loads the site's analytics script, src/analytics.ts. Then it checks the
-// build: every internal link of its own and file resolves, and the placeholders that a human fills
-// are listed, or fail the build in `vite build --mode release`.
+// A Vite plugin for the site's pages: the docs, the legal pages and the gallery, which the app's
+// release holds and which link the app on their own origin.
+//
+// Each page in src/ has its <title>, its description and one <main>. The plugin gives every page
+// the shared layout: the head, with the stylesheet and the favicons; the header, with the logo,
+// NAV's links and Open the app; and the footer, with the legal pages, Your data and the community's
+// Discord. When the build counts page views, the head also loads the site's analytics script,
+// src/analytics.ts.
+//
+// It fills the gallery from @microquant/samples' index, or the samples it's given; the docs' menu
+// from DOCS; each docs page from the app's file of it; and each legal page's Termly document from
+// LEGAL. It puts the app at / for %APP_URL%, its host for %APP_HOST%, and the address for privacy
+// requests for %PRIVACY_EMAIL%.
+//
+// Then it checks the build: every internal link of its own and file resolves, and the
+// placeholders that a human fills are listed, or fail the build in `vite build --mode release`.
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -242,17 +247,23 @@ export function legalFrame(page: string): string {
 <p class="legal-link">If the document doesn't show, <a href="${href}">open it on Termly</a>.</p>`;
 }
 
-/** The page's head, header and footer around its <main>. Brand files are given as URLs. */
-function layout(html: string, brand: (file: string) => string, analytics: boolean): string {
-  if ((html.match(/<main[\s>]/g) ?? []).length !== 1) throw new Error('a page needs exactly one <main>');
-  const head = `<meta charset="utf-8">
+/** Links as `<a>` elements, one to a line, at the layout's indent. */
+const links = (items: readonly { href: string; title: string }[], attributes = ''): string =>
+  items.map(({ href, title }) => `<a href="${escape(href)}"${attributes}>${escape(title)}</a>`).join('\n        ');
+
+/** The shared head: the stylesheet, the favicons, and the analytics script when the build counts page views. */
+function siteHead(brand: (file: string) => string, analytics: boolean): string {
+  const script = analytics ? `\n    <script type="module" src="${ANALYTICS_SCRIPT}"></script>` : '';
+  return `<meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="/site.css">
     <link rel="icon" href="${brand('favicon-light.ico')}" media="(prefers-color-scheme: dark)">
-    <link rel="icon" href="${brand('favicon-dark.ico')}" media="(prefers-color-scheme: light)">${
-      analytics ? `\n    <script type="module" src="${ANALYTICS_SCRIPT}"></script>` : ''
-    }`;
-  const header = `<header class="site-header">
+    <link rel="icon" href="${brand('favicon-dark.ico')}" media="(prefers-color-scheme: light)">${script}`;
+}
+
+/** The header: the logo, light or dark with the system's scheme, NAV's links and Open the app. */
+function siteHeader(brand: (file: string) => string): string {
+  return `<header class="site-header">
       <a class="brand" href="/">
         <picture>
           <source srcset="${brand('logo-dark.svg')}" media="(prefers-color-scheme: dark)">
@@ -260,29 +271,61 @@ function layout(html: string, brand: (file: string) => string, analytics: boolea
         </picture>
       </a>
       <nav aria-label="Site">
-        ${NAV.map(({ href, title }) => `<a href="${href}">${escape(title)}</a>`).join('\n        ')}
+        ${links(NAV)}
         <a class="button" href="/">Open the app</a>
       </nav>
     </header>`;
-  const footer = `<footer class="site-footer">
-      <nav aria-label="Legal">
-        ${FOOTER.map(({ href, title }) => `<a href="${href}">${escape(title)}</a>`).join('\n        ')}
-      </nav>${
-        COMMUNITY.length === 0
-          ? ''
-          : `
+}
+
+/** The footer: the legal pages and Your data, then the community's links, in a new tab, where there are any. */
+function siteFooter(): string {
+  const community = COMMUNITY.length === 0
+    ? ''
+    : `
       <nav aria-label="Community">
-        ${COMMUNITY.map(({ href, title }) => `<a href="${escape(href)}" target="_blank" rel="noopener noreferrer">${escape(title)}</a>`).join('\n        ')}
-      </nav>`
-      }
+        ${links(COMMUNITY, ' target="_blank" rel="noopener noreferrer"')}
+      </nav>`;
+  return `<footer class="site-footer">
+      <nav aria-label="Legal">
+        ${links(FOOTER)}
+      </nav>${community}
     </footer>`;
+}
+
+/** The page's head, header and footer around its <main>. Brand files are given as URLs. */
+function layout(html: string, brand: (file: string) => string, analytics: boolean): string {
+  if ((html.match(/<main[\s>]/g) ?? []).length !== 1) throw new Error('a page needs exactly one <main>');
   return html
-    .replace(/<head>/, `<head>\n    ${head}`)
-    .replace(/<body>/, `<body>\n    ${header}`)
-    .replace(/<\/body>/, `  ${footer}\n  </body>`);
+    .replace(/<head>/, `<head>\n    ${siteHead(brand, analytics)}`)
+    .replace(/<body>/, `<body>\n    ${siteHeader(brand)}`)
+    .replace(/<\/body>/, `  ${siteFooter()}\n  </body>`);
 }
 
 const ATTRIBUTE = /\s(href|src|srcset)="([^"]*)"/g;
+
+/** The URLs in a link's attribute: a srcset's candidates, without their sizes, or the one URL of the others. */
+const attributeUrls = (attribute: string, value: string): string[] =>
+  attribute === 'srcset' ? value.split(',').map((candidate) => candidate.trim().split(/\s+/)[0]!) : [value];
+
+/**
+ * Why `url`, a link on `page`, is broken: it points at no file of `bundle`, or at no id in it. Undefined
+ * for a link that resolves, a link out, and a path that `own` leaves to the app.
+ */
+function brokenLink(page: string, url: string, bundle: Record<string, string>, own: (path: string) => boolean): string | undefined {
+  // Links out, such as to the app, are the tests' to check
+  if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(url)) return undefined;
+  const target = new URL(url, `https://site.invalid/${page}`);
+  const path = decodeURIComponent(target.pathname).slice(1);
+  if (!own(`/${path}`)) return undefined;
+  const file = path === '' || path.endsWith('/') ? `${path}index.html` : path;
+  const id = decodeURIComponent(target.hash.slice(1));
+  if (!(file in bundle)) {
+    const name = file.slice(file.lastIndexOf('/') + 1);
+    return `${page}: ${url}${name.includes('.') ? '' : ' (a page ends in /)'}`;
+  }
+  if (id && !bundle[file]!.includes(`id="${id}"`)) return `${page}: ${url} (no element with that id)`;
+  return undefined;
+}
 
 /**
  * The internal links of the built pages that point at no file, or at no id in it. `bundle` has
@@ -294,21 +337,9 @@ export function brokenLinks(bundle: Record<string, string>, own: (path: string) 
   for (const [page, html] of Object.entries(bundle)) {
     if (!page.endsWith('.html')) continue;
     for (const [, attribute, value] of html.matchAll(ATTRIBUTE)) {
-      const urls = attribute === 'srcset' ? value!.split(',').map((candidate) => candidate.trim().split(/\s+/)[0]!) : [value!];
-      for (const url of urls) {
-        // Links out, such as to the app, are the tests' to check
-        if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(url)) continue;
-        const target = new URL(url, `https://site.invalid/${page}`);
-        const path = decodeURIComponent(target.pathname).slice(1);
-        if (!own(`/${path}`)) continue;
-        const file = path === '' || path.endsWith('/') ? `${path}index.html` : path;
-        const id = decodeURIComponent(target.hash.slice(1));
-        if (!(file in bundle)) {
-          const name = file.slice(file.lastIndexOf('/') + 1);
-          broken.push(`${page}: ${url}${name.includes('.') ? '' : ' (a page ends in /)'}`);
-        } else if (id && !bundle[file]!.includes(`id="${id}"`)) {
-          broken.push(`${page}: ${url} (no element with that id)`);
-        }
+      for (const url of attributeUrls(attribute!, value!)) {
+        const why = brokenLink(page, url, bundle, own);
+        if (why !== undefined) broken.push(why);
       }
     }
   }
