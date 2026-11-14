@@ -173,6 +173,7 @@ It has two kinds, and `LIBRARY_RELEASE` is the tree's:
 | File | What |
 |---|---|
 | `src/host.ts` | `pyodideHost`, the worker's handler, and `serveConnections` |
+| `src/host/requests.ts` | Each method's request to the handler, checked |
 | `src/utc.ts` | `utcDate` and `useUtcDate`, the worker's UTC `Date` |
 | `src/wasm.ts` | `boundWebAssembly`, the worker's bounded WebAssembly compile and instantiate |
 | `src/assets.ts` | `loadFromAssets`, which starts Pyodide from the app's assets, or its core from jsDelivr, and loads the host's package with what it depends on; and the messages between the worker and the window, `PYODIDE_LOADED` and `Prestart` |
