@@ -10,8 +10,9 @@
 // the forks in its pack instead. Then each ref moves, while it's still where the sync read it, as
 // read again: GitHub's API moves one ref at a time, and checks no ref's place but a new one's.
 //
-// A repo that refuses the refs, as an empty one, or one whose ruleset takes only branches and tags,
-// answers FAILED_PRECONDITION, so the folder keeps the forks in its pack.
+// An empty repo takes no ref, so the sync gives its branch the README first (../folder.ts). A repo
+// that refuses the refs still, as one whose ruleset takes only branches and tags, answers
+// FAILED_PRECONDITION, so the folder keeps the forks in its pack.
 
 import { base64Decode, base64Encode } from '@bufbuild/protobuf/wire';
 import { Code, RpcError } from '@microquant/contracts/rpc';

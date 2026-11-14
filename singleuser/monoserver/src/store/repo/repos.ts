@@ -255,6 +255,10 @@ class KeepingBlobs implements RepoApi {
     return this.api.host;
   }
 
+  get refsNeedCommit(): boolean {
+    return this.api.refsNeedCommit === true;
+  }
+
   defaultBranch(repo: Pick<StorageRepo, 'path'>): Promise<string> {
     return this.api.defaultBranch(repo);
   }

@@ -209,6 +209,8 @@ export abstract class SyncDeriver extends SyncPlanner {
       }
       if (updates.length > 0) {
         this.check();
+        // An empty repo on a host takes refs once its branch has a commit: the README the sync writes
+        await forks.startBranch?.(new TextEncoder().encode(readmeText({ library: this.library, repo: this.repo })));
         await forks.write(updates, [...moved.values()]);
       }
     } catch (err) {

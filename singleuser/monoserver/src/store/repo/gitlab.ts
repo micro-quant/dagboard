@@ -12,7 +12,8 @@
 // and the commit says it doesn't follow the head the sync read, so the next sync reads the branch.
 // An empty repo takes its first commit as any other. A protected branch, as GitLab makes a project's
 // default branch, refuses a Developer's commit, which says so, since the role may push elsewhere.
-// The workspace's forks are branches beside it, under a prefix of their own (forks/gitlab.ts).
+// The workspace's forks are branches beside it, under a prefix of their own (forks/gitlab.ts), which
+// start from the workspace's branch, so an empty repo takes them once the README is in.
 
 import { Code } from '@microquant/contracts/rpc';
 import type { StorageRepo } from '@microquant/contracts/storage';
@@ -40,6 +41,7 @@ interface Project {
 /** GitLab's REST API, with the session's token. */
 export class GitLabRepos implements RepoApi {
   readonly host = 'gitlab.com' as const;
+  readonly refsNeedCommit = true;
   private readonly calls: HostCalls;
   private readonly root: string;
 

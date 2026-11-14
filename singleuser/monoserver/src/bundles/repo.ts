@@ -29,12 +29,13 @@
 //                                     commits, their trees and the files the app reads
 //                                     (git-pack.ts), so the dagboards open offline, and after the
 //                                     repo is gone
-//   .dagboard/git/forks.pack          in a folder, drive, account or repo the workspace is kept in,
-//                                     the git objects of the user's own commits alone, back to the
-//                                     repo's commit each starts on: the repo's commits are fetched
-//                                     from their repos, and kept in the browser. A repo, a folder
-//                                     or a drive whose git keeps them as refs beside the branch
-//                                     has none (sources/git-fork-refs.ts)
+//   .dagboard/git/forks.pack          in a folder, drive, account or repo the workspace is kept in
+//                                     whose git can't keep the user's own commits as refs beside
+//                                     the branch (sources/git-fork-refs.ts), as where it refuses
+//                                     them, or a folder on the device has no `.git` the app keeps:
+//                                     the git objects of those commits alone, back to the repo's
+//                                     commit each starts on. The repos' commits are fetched from
+//                                     their repos, and kept in the browser
 //   .dagboard/sources.json            where the dagboards imported from outside came from, as the
 //                                     user trusted them (sources.ts), when there's one
 //   widgets/<type>/widget.json        each widget, the workspace's own and those from

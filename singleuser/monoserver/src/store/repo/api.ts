@@ -10,7 +10,7 @@
 // follows that head, and as PERMISSION_DENIED where a branch protection rule or a ruleset refuses
 // it. An empty repo first gets the README, through the contents API, since its git API refuses to
 // write anything until the repo has a commit. The workspace's forks are refs beside the branch,
-// written through the same git API (forks/github.ts).
+// written through the same git API (forks/github.ts), which an empty repo takes once the README is in.
 //
 // The host can't be reached, refused the token or takes no more requests for now: a DriveError,
 // which stops a sync rather than skip a file, as a drive's does.
@@ -75,6 +75,12 @@ export interface RepoApi {
    * host keeps them. Default: none, so the branch carries them in a pack.
    */
   forks?(repo: StorageRepo): ForkRefs;
+  /**
+   * Whether the host takes no ref beside the branch until the repo has a commit, as GitHub's git
+   * API and GitLab's branches in an empty repo: the sync then commits the README first, and writes
+   * the forks' refs before the rest (folder.ts). Default: false.
+   */
+  readonly refsNeedCommit?: boolean;
 }
 
 /** Where GitHub's API answers. */
@@ -100,6 +106,7 @@ export interface RepoSession {
 /** GitHub's REST API, with the session's token. */
 export class GitHubRepos implements RepoApi {
   readonly host = 'github.com' as const;
+  readonly refsNeedCommit = true;
   private readonly calls: HostCalls;
   private readonly root: string;
 

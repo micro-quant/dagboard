@@ -52,8 +52,8 @@ const LIBRARY = 'e2e4'.repeat(10);
 const TOKEN = 'e2e-token-of-ada-0123456789';
 /** The API of the repo the workspace is kept in, on a fake GitHub of the monoserver's. */
 const KEPT_API = `${GIT_HOSTS[0]}/repos/ada/workspace`;
-/** The git objects of the user's own commits that the workspace's dagboards pin, in the repo it's kept in, until it can hold refs. */
-const FORKS_PACK = '.dagboard/git/forks.pack';
+/** The folder of the git objects that an earlier release kept of the user's own commits in the repo the workspace is kept in, which refs keep now. */
+const GIT_FOLDER = '.dagboard/git/';
 /** The refs of the user's own commits that the workspace's dagboards pin, in the repo it's kept in, beside its branch main. */
 const FORK_REFS = 'refs/dagboard/forks/main/';
 /** The branch the user's commits on the Prices dagboard's brick are published to. */
@@ -1070,17 +1070,23 @@ test("a git library's brick, edited in the workspace's copy of its dagboard, goe
   const repo = kept.repo('ada/workspace');
   const { other, before } = await editedCopy(page, newContext, fakeHosts, testInfo, kept);
 
-  // Kept in the repo, empty until its first sync, which commits the user's commit's git objects in a
-  // pack, since an empty repo holds no ref, with its tree in the lock
+  // Kept in the repo, empty until its first sync, which gives the branch its README first, so the
+  // repo holds the user's commit as a ref beside the branch, and then the rest, with the commit's
+  // tree in the lock, and no pack of its git objects
   await other.goto('/dagboards');
   await openSettings(other, 'sidebar');
   await keepInRepo(other, 'ada/workspace', TOKEN);
-  expect(kept.paths(repo)).toEqual(expect.arrayContaining([DGB, FORKS_PACK]));
+  expect(kept.paths(repo)).toContain(DGB);
+  expect(kept.paths(repo).filter((path) => path.startsWith(GIT_FOLDER))).toEqual([]);
   const [pinned] = JSON.parse(kept.text(repo, REPO_LOCK)!).commits;
   expect(pinned).toEqual({
     repo: 'github.com/ada/dagboards', commit: expect.stringMatching(/^[0-9a-f]{40}$/), tree: expect.stringMatching(/^[0-9a-f]{40}$/), local: true,
     branch: BRANCH, base: { commit: COMMIT, tree: expect.stringMatching(/^[0-9a-f]{40}$/) }, library: 'workspace',
   });
+  const refs = kept.refs(repo, FORK_REFS);
+  expect(Object.keys(refs)).toEqual([`${FORK_REFS}${BRANCH}`]);
+  // The ref's copy names the commit the lock pins
+  expect(JSON.parse(kept.fileAt(repo, `${FORK_REFS}${BRANCH}`, '.dagboard-fork.json')!)).toMatchObject({ commit: pinned.commit });
   // The dagboard names the brick by the library the lock gives that commit
   expect(kept.text(repo, DGB)).toContain('"workspace/prices"');
 
@@ -1100,9 +1106,9 @@ test("a git library's brick, edited in the workspace's copy of its dagboard, goe
   await computed(third);
   await expect.poll(() => firstClose(third)).toBeCloseTo(before * 2, 1);
   expect(asked).toEqual([]);
-  // Whose sync moved the user's commit to a ref beside the branch, and removed the pack
-  expect(kept.paths(repo)).not.toContain(FORKS_PACK);
-  expect(Object.keys(kept.refs(repo, FORK_REFS))).toEqual([`${FORK_REFS}${BRANCH}`]);
+  // Whose sync, which read the user's commit from its ref, left the ref where it was, and wrote no pack
+  expect(kept.refs(repo, FORK_REFS)).toEqual(refs);
+  expect(kept.paths(repo).filter((path) => path.startsWith(GIT_FOLDER))).toEqual([]);
 });
 
 // The Prices sample's dagboard, in a repo shared from the workspace

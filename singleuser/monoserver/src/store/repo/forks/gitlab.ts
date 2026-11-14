@@ -19,7 +19,8 @@
 // where a new branch is refused where it's there now, and a branch that moves is read first. A
 // branch that goes is read first too, then removed.
 //
-// A project that refuses the branches, as an empty one, or one that protects them, answers
+// An empty project has no branch to start one from, so the sync gives its branch the README first
+// (../folder.ts). A project that refuses the branches still, as one that protects them, answers
 // FAILED_PRECONDITION, so the folder keeps the forks in its pack.
 
 import { base64Encode } from '@bufbuild/protobuf/wire';

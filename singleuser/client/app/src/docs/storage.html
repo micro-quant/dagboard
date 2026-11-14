@@ -93,6 +93,15 @@
     Only what belongs to the place stays there: the git history the app keeps in a folder on your device, and,
     in <strong>Download workspace</strong>, the libraries' code that lets the download run on its own.
   </li>
+  <li>
+    A change you make to a git library's Logic Brick, with <strong>Edit this brick…</strong>, is a commit of your
+    own, which goes with the workspace as a branch of the place's own git: a ref under
+    <code>refs/dagboard/forks/</code> beside the workspace's branch in a git repo (on GitLab, a branch under
+    <code>dagboard/forks/</code>), and the same ref in the <code>.git</code> folder the app keeps in a folder on
+    your device, a cloud drive or your account. Where the place can't hold it, such as a folder on
+    your device whose git history the app doesn't keep, or a repo that takes only branches and tags, the commit is
+    in <code>.dagboard/git/forks.pack</code> instead.
+  </li>
 </ul>
 
 <h2 id="library-name">Your library's name</h2>

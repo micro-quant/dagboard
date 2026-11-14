@@ -58,9 +58,9 @@ export interface RepoServices {
 }
 
 /**
- * The git objects of the commits the dagboards pin. The folder carries those of the user's own
- * commits in FORKS_PACK, or the forks' refs of the git that keeps it, and the repos' commits are
- * fetched from their repos.
+ * The git objects of the commits the dagboards pin. The forks' refs of the git that keeps the
+ * folder carry those of the user's own commits, or FORKS_PACK where no ref can, and the repos'
+ * commits are fetched from their repos.
  */
 interface PinnedObjects {
   /**
@@ -105,6 +105,13 @@ export interface ForkRefs {
    * `objects`, which the refs moved to reach. ABORTED where one moved meanwhile.
    */
   write(updates: readonly ForkRefUpdate[], objects: readonly PackObject[]): Promise<void>;
+  /**
+   * Where the git takes no ref until the workspace's branch has a commit, as a host's API in an
+   * empty repo: gives the branch its first commit, of `readme` alone, the README the sync writes,
+   * so the refs can be written before the rest, which pins them. Nothing where the branch has a
+   * commit. Default: none, as for a git that takes refs anyway.
+   */
+  startBranch?(readme: Uint8Array): Promise<void>;
 }
 
 export interface SyncOptions {

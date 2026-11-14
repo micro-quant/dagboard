@@ -1530,6 +1530,21 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
       expect(lockOf(place.files()).commits).toEqual([{ repo: NAMESPACE, commit: FIRST, library: 'rates' }]);
     });
 
+    it("keeps a fork as a ref at an empty repo's first sync", async () => {
+      const place = onServer();
+      const first = browser(place);
+      await add(first.client);
+      await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: pricing });
+      const made = await first.client.unary(SOURCES_COMMIT_GIT_BRICK, { dagboard: 'Pricing', brick: PINNED, code: FORKED }) as CommitGitBrickResponse;
+      await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: { ...pricing, dag: { nodes: { 1: fn(made.brick, { x: t.float }, { '': t.float }) } } } });
+      expect(place.server.head(place.repo)).toBeUndefined();
+      await place.use(first.call);
+      expect(gitPaths(place.files())).toEqual([]);
+      expect(Object.keys(place.server.refs(place.repo, 'refs/dagboard/'))).toEqual([FORK_REF]);
+      expect(place.server.fsck(place.repo)).toBe('');
+      await keptBy(place, made);
+    });
+
     it("reads a fork from the forks.pack an earlier release kept in the branch, and moves it to a ref", async () => {
       // The workspace as that release kept it: the folder's files, the pack among them
       const folder = onDevice({ history: false });
@@ -1971,21 +1986,30 @@ describe("a workspace kept in a folder, a drive, the account or a repo, whose da
       expect(second.asked).toEqual([]);
     });
 
-    it("keeps a fork in forks.pack at an empty repo's first sync, which can't hold a ref yet, and moves it to a ref at the next", async () => {
+    it("keeps a fork as a ref at an empty repo's first sync, whose first commit holds the README alone, before the ref and the lock", async () => {
       const place = onHost();
+      const { host, repo } = place;
       const first = browser(place);
       await add(first.client);
       await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: pricing });
       const made = await first.client.unary(SOURCES_COMMIT_GIT_BRICK, { dagboard: 'Pricing', brick: PINNED, code: FORKED }) as CommitGitBrickResponse;
       await first.call('mq.object_store.SimpleObjectStore/PutObject', { bucket: dagboards, objectId: 'Pricing', object: { ...pricing, dag: { nodes: { 1: fn(made.brick, { x: t.float }, { '': t.float }) } } } });
+      expect(host.head(repo)).toBeUndefined();
       await place.use(first.call);
-      expect(gitPaths(place.files())).toEqual([FORKS]);
-      expect(place.host.refs(place.repo, PREFIX)).toEqual({});
-
-      await first.call(STORAGE_SYNC);
       expect(gitPaths(place.files())).toEqual([]);
-      expect(Object.keys(place.host.refs(place.repo, PREFIX))).toEqual([FORK_REF]);
+      expect(Object.keys(host.refs(repo, PREFIX))).toEqual([FORK_REF]);
+      expect(host.fileAt(repo, FORK_REF, `${folder}rates/fx/convert.py`)).toBe(FORKED);
+      // The README alone, then the rest, with the lock that pins the fork
+      expect(host.log(repo)).toEqual([expect.stringMatching(/^Save /), 'Update the workspace']);
+      expect(host.pathsAt(repo, `refs/heads/${repo.branch}`)).toEqual(expect.arrayContaining(['README.md', '.dagboard/lock.json']));
+      expect(lockOf(place.files()).commits).toEqual([expect.objectContaining({ commit: made.commit, local: true, branch: 'rates-pricing' })]);
+
+      // The next sync finds the README the sync's own, and writes nothing
+      const commits = host.log(repo).length;
+      await first.call(STORAGE_SYNC);
+      expect(host.log(repo)).toHaveLength(commits);
       await keptBy(place, made);
+      expect(gitPaths(place.files())).toEqual([]);
     });
 
     it('removes the ref once no dagboard pins the fork', async () => {
