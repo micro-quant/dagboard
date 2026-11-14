@@ -33,12 +33,14 @@
 // The monoserver's Changes stream tells the window which bricks a sync brought in, or another tab
 // saved, so the pages read them again, and when the status changed, as a sync stopped to ask.
 
-import type { DagboardShare, GitHost, WorkspaceDriveFolder, WorkspaceStorage, WorkspaceStorageStatus } from '@microquant/api-core';
+import type {
+  DagboardShare, GitHost, WorkspaceDriveFolder, WorkspaceFolder, WorkspaceStorage, WorkspaceStorageStatus, WorkspaceSyncChange, WorkspaceSyncReview,
+} from '@microquant/api-core';
 import {
   ACCOUNT_DRIVE, DRIVE_NAMES, isGitServer, STORAGE_CHANGES, STORAGE_DRIVE_FOLDERS, STORAGE_FOLDER_HISTORY, STORAGE_SHARE, STORAGE_STATUS, STORAGE_SYNC, STORAGE_USE_BROWSER,
   STORAGE_USE_DRIVE, STORAGE_USE_FOLDER, STORAGE_USE_REPO, STORAGE_VISIBLE, type DriveFolders, type DriveFoldersRequest, type FolderHistoryRequest,
-  type ShareCheck, type StorageChanges, type StorageChangesRequest, type StorageDrive, type ShareRequest, type StorageStatus, type StorageStatusRequest, type SyncFolderRequest, type TabVisibility,
-  type UseBrowserRequest, type UseDriveRequest, type UseFolderRequest, type UseRepoRequest,
+  type FolderStorageStatus, type ShareCheck, type StorageChanges, type StorageChangesRequest, type StorageDrive, type ShareRequest, type StorageStatus, type StorageStatusRequest,
+  type SyncChange, type SyncFolderRequest, type SyncReview, type TabVisibility, type UseBrowserRequest, type UseDriveRequest, type UseFolderRequest, type UseRepoRequest,
 } from '@microquant/contracts/storage';
 import type { WindowAccountDrive } from './account-drive.ts';
 import type { WindowDriveSignIn } from './drive-sign-in.ts';
@@ -126,54 +128,15 @@ export function windowStorage(
     if (chosenDrive === ACCOUNT_DRIVE) {
       void account?.use();
     }
-    return {
-      location: answer.location,
-      ...(answer.location === 'folder' && {
-        folder: {
-          name: answer.folder,
-          ...(answer.drive !== undefined && { drive: { id: answer.drive, name: DRIVE_NAMES[answer.drive] } }),
-          ...(answer.repo !== undefined && { repo: answer.repo }),
-          access: answer.access,
-          ...(answer.lastSync !== undefined && { lastSync: answer.lastSync }),
-          conflicts: answer.conflicts,
-          skipped: answer.skipped,
-          ...(answer.missing && { missing: true }),
-          ...(answer.upgrade && { upgrade: true }),
-          ...(answer.review !== undefined && {
-            review: {
-              deleted: answer.review.deleted.map(({ kind, name }) => ({ kind, name })),
-              replaced: answer.review.replaced.map(({ kind, name }) => ({ kind, name })),
-              ...(answer.review.first !== undefined && {
-                first: {
-                  toFolder: answer.review.first.toFolder.map(({ kind, name }) => ({ kind, name })),
-                  toBrowser: answer.review.first.toBrowser.map(({ kind, name }) => ({ kind, name })),
-                  ...(answer.review.first.another && { another: true as const }),
-                },
-              }),
-            },
-          }),
-          ...(answer.undo !== undefined && {
-            undo: {
-              at: answer.undo.at,
-              deleted: answer.undo.deleted.map(({ kind, name }) => ({ kind, name })),
-              replaced: answer.undo.replaced.map(({ kind, name }) => ({ kind, name })),
-            },
-          }),
-          ...(answer.history && { history: true }),
-          ...(answer.ownGit && { ownGit: true }),
-        },
-      }),
-      persisted: isPersisted,
-      ...(answer.unnamedLibrary && { unnamedLibrary: true }),
-      ...(estimate?.usage !== undefined && { usage: estimate.usage }),
-      ...(estimate?.quota !== undefined && { quota: estimate.quota }),
-    };
+    return portStatus(answer, isPersisted, estimate);
   };
   // Once the window has the account's token, where the workspace is kept there, for a while at most
   const status = async () => {
     await account?.whenReady();
     return withBrowser(gateway.call<StorageStatus>(STORAGE_STATUS, {} satisfies StorageStatusRequest));
   };
+  // A sync of whichever keeps the workspace, with the request's word
+  const sync = (request: SyncFolderRequest = {}) => withBrowser(gateway.call<StorageStatus>(STORAGE_SYNC, request));
 
   return {
     status,
@@ -225,24 +188,24 @@ export function windowStorage(
           await status();
         }
         if (chosenDrive !== undefined && offered.includes(chosenDrive)) {
-          return (await signIn(chosenDrive)) ? withBrowser(gateway.call<StorageStatus>(STORAGE_SYNC, {} satisfies SyncFolderRequest)) : status();
+          return (await signIn(chosenDrive)) ? sync() : status();
         }
         if (chosen?.requestPermission === undefined || (await chosen.requestPermission({ mode: 'readwrite' })) !== 'granted') {
           return status();
         }
-        return withBrowser(gateway.call<StorageStatus>(STORAGE_SYNC, {} satisfies SyncFolderRequest));
+        return sync();
       },
       // A folder in the earlier releases' layout, which the monoserver upgrades before it syncs it
-      upgradeFolder: () => withBrowser(gateway.call<StorageStatus>(STORAGE_SYNC, { upgrade: true } satisfies SyncFolderRequest)),
+      upgradeFolder: () => sync({ upgrade: true }),
     }),
     // A repo syncs as a folder does, in any browser
-    sync: () => withBrowser(gateway.call<StorageStatus>(STORAGE_SYNC, {} satisfies SyncFolderRequest)),
+    sync: () => sync(),
     // What the status's review says the sync would delete and replace, which the user agreed to
-    confirmSync: () => withBrowser(gateway.call<StorageStatus>(STORAGE_SYNC, { confirm: true } satisfies SyncFolderRequest)),
+    confirmSync: () => sync({ confirm: true }),
     // This browser's versions of what the status's review names, which the user chose to keep
-    keepSync: () => withBrowser(gateway.call<StorageStatus>(STORAGE_SYNC, { keep: true } satisfies SyncFolderRequest)),
+    keepSync: () => sync({ keep: true }),
     // The last sync the user confirmed, taken back
-    undoSync: () => withBrowser(gateway.call<StorageStatus>(STORAGE_SYNC, { undo: true } satisfies SyncFolderRequest)),
+    undoSync: () => sync({ undo: true }),
     onChange: (changed) => {
       const listening = new AbortController();
       void (async () => {
@@ -280,6 +243,56 @@ export function windowStorage(
       },
     }),
   };
+}
+
+/**
+ * The port's status: the monoserver's answer, with the folder's as `folderOf` gives it, and the
+ * browser's side, whether it keeps the origin's data and the sizes it reports.
+ */
+function portStatus(answer: StorageStatus, persisted: boolean, estimate: StorageEstimate | undefined): WorkspaceStorageStatus {
+  return {
+    location: answer.location,
+    ...(answer.location === 'folder' && { folder: folderOf(answer) }),
+    persisted,
+    ...(answer.unnamedLibrary && { unnamedLibrary: true }),
+    ...(estimate?.usage !== undefined && { usage: estimate.usage }),
+    ...(estimate?.quota !== undefined && { quota: estimate.quota }),
+  };
+}
+
+/** The folder as the port says it: its drive with the drive's name, its changes without their paths, and without its handle. */
+function folderOf(answer: FolderStorageStatus): WorkspaceFolder {
+  return {
+    name: answer.folder,
+    ...(answer.drive !== undefined && { drive: { id: answer.drive, name: DRIVE_NAMES[answer.drive] } }),
+    ...(answer.repo !== undefined && { repo: answer.repo }),
+    access: answer.access,
+    ...(answer.lastSync !== undefined && { lastSync: answer.lastSync }),
+    conflicts: answer.conflicts,
+    skipped: answer.skipped,
+    ...(answer.missing && { missing: true }),
+    ...(answer.upgrade && { upgrade: true }),
+    ...(answer.review !== undefined && { review: reviewOf(answer.review) }),
+    ...(answer.undo !== undefined && { undo: { at: answer.undo.at, deleted: changesOf(answer.undo.deleted), replaced: changesOf(answer.undo.replaced) } }),
+    ...(answer.history && { history: true }),
+    ...(answer.ownGit && { ownGit: true }),
+  };
+}
+
+/** What a sync that stopped would delete, replace, or add to each side on a first sync. */
+function reviewOf({ deleted, replaced, first }: SyncReview): WorkspaceSyncReview {
+  return {
+    deleted: changesOf(deleted),
+    replaced: changesOf(replaced),
+    ...(first !== undefined && {
+      first: { toFolder: changesOf(first.toFolder), toBrowser: changesOf(first.toBrowser), ...(first.another && { another: true as const }) },
+    }),
+  };
+}
+
+/** Each change by its kind and name, without its path in the folder. */
+function changesOf(changes: SyncChange[]): WorkspaceSyncChange[] {
+  return changes.map(({ kind, name }) => ({ kind, name }));
 }
 
 /** How long the tab, shown again, waits for the sign-ins due to be renewed before it tells the monoserver, in ms. */
