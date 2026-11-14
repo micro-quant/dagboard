@@ -162,51 +162,74 @@ export function workspaceLayout(paths: Iterable<string>, format: 3 | 4, librarie
   const layout: WorkspaceLayout = {
     format, settings: [], python: { name: libraries.python, folder: '', files: [] }, r: [], workspace: [], reserved: [], otherLibraries: [], other: [],
   };
-  const rLibraries = new Map<string, RLibraryLayout>();
-  // Adds a file of the R library in `folder`, which format 4 keeps in `format4Folder`
-  const addR = (path: string, folder: string, name: string | undefined, format4Folder: string | undefined) => {
-    let library = rLibraries.get(folder);
+  const rLibraries = new RLibraryFiles();
+  if (format === 4) placeFormat4(layout, listed, libraries, rLibraries);
+  else placeFormat3(layout, listed, libraries, rLibraries);
+  layout.r = rLibraries.layouts();
+  return layout;
+}
+
+// The libraries' names that workspaceLayout takes
+type LibraryNames = { python: string; r?: string };
+
+// Places each of a format-4 listing's files: settings.json and the declarations, the libraries'
+// files in their folders in logicbricks/, which settings.json names, the other folders there, and
+// the rest
+function placeFormat4(layout: WorkspaceLayout, listed: readonly string[], libraries: LibraryNames, rLibraries: RLibraryFiles): void {
+  layout.python.folder = pythonLibraryFolder(libraries.python);
+  const rFolder = libraries.r === undefined ? undefined : rLibraryFolder(libraries.r);
+  for (const path of listed) {
+    const otherLibrary = inLibraryFolder(path, PYTHON_BRICKS_FOLDER) ?? inLibraryFolder(path, R_BRICKS_FOLDER);
+    if (path === SETTINGS_FILE) layout.settings.push(path);
+    else if (path === PYENV_FILE) layout.pythonEnvironment = path;
+    else if (path === RENV_FILE) layout.rEnvironment = path;
+    else if (path.startsWith(layout.python.folder)) layout.python.files.push({ path, format4: path });
+    else if (rFolder !== undefined && path.startsWith(rFolder)) rLibraries.add(path, rFolder, libraries.r, rFolder);
+    else if (otherLibrary !== undefined) {
+      if (!layout.otherLibraries.includes(otherLibrary)) layout.otherLibraries.push(otherLibrary);
+    } else classifyShared(layout, path);
+  }
+}
+
+// Places each of a format-3 listing's files: the settings files and pyproject.toml, the Python
+// library's package at the root, `r/` as one R package or each `r/<name>/`, and the rest, each
+// library's file with the path format 4 keeps it at
+function placeFormat3(layout: WorkspaceLayout, listed: readonly string[], libraries: LibraryNames, rLibraries: RLibraryFiles): void {
+  layout.python.folder = `${libraries.python}/`;
+  const pythonFolder4 = pythonLibraryFolder(libraries.python);
+  // `r/` is one R package when it has a DESCRIPTION itself, whose name the caller gives, if any
+  const single = listed.includes(`${FORMAT3_R_FOLDER}/${DESCRIPTION}`);
+  const singleFolder4 = libraries.r === undefined ? undefined : rLibraryFolder(libraries.r);
+  for (const path of listed) {
+    const rName = format3RLibrary(path, listed);
+    if (FORMAT3_SETTINGS_FILES.includes(path)) layout.settings.push(path);
+    else if (path === PYPROJECT) layout.pythonEnvironment = path;
+    else if (path.startsWith(layout.python.folder)) layout.python.files.push({ path, format4: `${pythonFolder4}${path.slice(layout.python.folder.length)}` });
+    else if (single && path.startsWith(`${FORMAT3_R_FOLDER}/`)) rLibraries.add(path, `${FORMAT3_R_FOLDER}/`, libraries.r, singleFolder4);
+    else if (rName !== undefined) rLibraries.add(path, `${FORMAT3_R_FOLDER}/${rName}/`, rName, rLibraryFolder(rName));
+    else classifyShared(layout, path);
+  }
+}
+
+// The R libraries' files, by the library's folder in the listing, in the order their first files come
+class RLibraryFiles {
+  private readonly byFolder = new Map<string, RLibraryLayout>();
+
+  // Adds a file of the R library in `folder`, which format 4 keeps in `format4Folder`, or
+  // nowhere when it's undefined, for a library whose name the caller didn't give
+  add(path: string, folder: string, name: string | undefined, format4Folder: string | undefined): void {
+    let library = this.byFolder.get(folder);
     if (library === undefined) {
       library = { ...(name !== undefined && { name }), folder, files: [] };
-      rLibraries.set(folder, library);
+      this.byFolder.set(folder, library);
     }
     library.files.push({ path, ...(format4Folder !== undefined && { format4: `${format4Folder}${path.slice(folder.length)}` }) });
     if (path === `${folder}${DESCRIPTION}`) library.description = path;
-  };
-  const otherLibraries = new Set<string>();
-
-  if (format === 4) {
-    layout.python.folder = pythonLibraryFolder(libraries.python);
-    const rFolder = libraries.r === undefined ? undefined : rLibraryFolder(libraries.r);
-    for (const path of listed) {
-      if (path === SETTINGS_FILE) layout.settings.push(path);
-      else if (path === PYENV_FILE) layout.pythonEnvironment = path;
-      else if (path === RENV_FILE) layout.rEnvironment = path;
-      else if (path.startsWith(layout.python.folder)) layout.python.files.push({ path, format4: path });
-      else if (rFolder !== undefined && path.startsWith(rFolder)) addR(path, rFolder, libraries.r, rFolder);
-      else if (inLibraryFolder(path, PYTHON_BRICKS_FOLDER) ?? inLibraryFolder(path, R_BRICKS_FOLDER)) {
-        otherLibraries.add(inLibraryFolder(path, PYTHON_BRICKS_FOLDER) ?? inLibraryFolder(path, R_BRICKS_FOLDER)!);
-      } else classifyShared(layout, path);
-    }
-  } else {
-    layout.python.folder = `${libraries.python}/`;
-    const single = listed.includes(`${FORMAT3_R_FOLDER}/${DESCRIPTION}`);
-    for (const path of listed) {
-      if (FORMAT3_SETTINGS_FILES.includes(path)) layout.settings.push(path);
-      else if (path === PYPROJECT) layout.pythonEnvironment = path;
-      else if (path.startsWith(layout.python.folder)) {
-        layout.python.files.push({ path, format4: `${pythonLibraryFolder(libraries.python)}${path.slice(layout.python.folder.length)}` });
-      } else if (single && path.startsWith(`${FORMAT3_R_FOLDER}/`)) {
-        addR(path, `${FORMAT3_R_FOLDER}/`, libraries.r, libraries.r === undefined ? undefined : rLibraryFolder(libraries.r));
-      } else if (format3RLibrary(path, listed) !== undefined) {
-        const name = format3RLibrary(path, listed)!;
-        addR(path, `${FORMAT3_R_FOLDER}/${name}/`, name, rLibraryFolder(name));
-      } else classifyShared(layout, path);
-    }
   }
-  layout.r = [...rLibraries.values()];
-  layout.otherLibraries = [...otherLibraries];
-  return layout;
+
+  layouts(): RLibraryLayout[] {
+    return [...this.byFolder.values()];
+  }
 }
 
 // The folder in a format-4 libraries' folder that a path is in, with its `/`, or undefined
