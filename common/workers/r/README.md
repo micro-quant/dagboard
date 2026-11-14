@@ -105,7 +105,7 @@ A container's arguments are optional: `vector` is a list of anything.
 
 ## Libraries
 
-An R library of bricks is an R package, such as `rexamples`, in `userlibs/examples/r`:
+An R library of bricks is an R package, such as the example bricks' `rexamples`:
 - its `DESCRIPTION` gives its name, which the app calls it, and its version;
 - its `DESCRIPTION`'s `Depends` and `Imports` declare the packages its bricks load, as `RLibrary`'s `packages`, which the webR host's managed R environment bounds;
 - its `R/` files are its package code, which R collates as the `Collate` field says, or else in the C locale's order;

@@ -1,4 +1,4 @@
-// An R library of bricks: an R package, such as rexamples in userlibs/examples/r, whose bricks are
+// An R library of bricks: an R package, such as the example bricks' rexamples, whose bricks are
 // files under inst/bricks/, each defining handle() with roxygen tags, and whose package code in R/
 // they call. A host attaches the package code once per worker (RBridge.attachLibrary) and runs a
 // brick's code as a temporary brick's. The app lists the bricks from the library's file, which
