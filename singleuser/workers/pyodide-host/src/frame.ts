@@ -121,11 +121,17 @@ export function hostWorkers(port: MessagePort, names: FrameNames): void {
     return `data:text/javascript;base64,${btoa(binary)}`;
   };
 
-  const exit = (id: number, message: string): void => {
+  // Stops a host's worker, closes its ports and forgets it
+  const stop = (id: number): void => {
     const started = workers.get(id);
     started?.worker?.terminate();
     started?.ports.forEach((p) => p.close());
     workers.delete(id);
+  };
+
+  // Stops a host whose worker, or its start, failed, and tells the window why
+  const exit = (id: number, message: string): void => {
+    stop(id);
     port.postMessage({ type: 'exit', id, message } satisfies FromFrame);
   };
 
@@ -135,20 +141,26 @@ export function hostWorkers(port: MessagePort, names: FrameNames): void {
       ? [value.buffer]
       : [];
 
+  // Answers Interrupt on the monoserver's port: SIGINT written to the buffer while a call runs,
+  // or UNIMPLEMENTED where the frame has no buffer
+  const answerInterrupt = (outer: MessagePort, id: number | undefined, buffer: Uint8Array | undefined, running: boolean): void => {
+    if (buffer === undefined) {
+      const message = "this browser can't interrupt a brick in the Pyodide hosts' frame";
+      outer.postMessage({ kind: 'error', id, status: { code: names.unimplemented, message, details: [] } });
+      return;
+    }
+    if (running) {
+      Atomics.store(buffer, 0, names.sigint);
+    }
+    outer.postMessage({ kind: 'result', id, value: {} });
+  };
+
   // Relays the RPC between the monoserver's port and the worker's, and answers Interrupt
   const relay = (outer: MessagePort, inner: MessagePort, buffer: Uint8Array | undefined): void => {
     const running = new Set<number>();
     outer.onmessage = ({ data }: MessageEvent<RpcMessage | null>) => {
       if (data?.kind === 'call' && data.method === names.interrupt) {
-        if (buffer === undefined) {
-          const message = "this browser can't interrupt a brick in the Pyodide hosts' frame";
-          outer.postMessage({ kind: 'error', id: data.id, status: { code: names.unimplemented, message, details: [] } });
-          return;
-        }
-        if (running.size > 0) {
-          Atomics.store(buffer, 0, names.sigint);
-        }
-        outer.postMessage({ kind: 'result', id: data.id, value: {} });
+        answerInterrupt(outer, data.id, buffer, running.size > 0);
         return;
       }
       if (data?.kind === 'call' && typeof data.id === 'number') {
@@ -178,6 +190,31 @@ export function hostWorkers(port: MessagePort, names: FrameNames): void {
     worker.postMessage(names.connect, [inner.port2]);
   };
 
+  // A host's worker: a classic one from the bootstrap, which imports the hosts' script, or, where no
+  // worker starts from a blob: URL, a module worker from the script as a data: URL
+  const newWorker = (blob: boolean, classic: string, text: string): Worker => {
+    if (blob) {
+      return new Worker(classic, { name: 'pyodide' });
+    }
+    dataModule ??= dataURL(text);
+    return new Worker(dataModule, { type: 'module', name: 'pyodide' });
+  };
+
+  // Stops the host when its worker fails, and tells the window once Pyodide has loaded in it
+  const listen = (id: number, worker: Worker): void => {
+    worker.addEventListener('error', (event) => {
+      event.preventDefault();
+      exit(id, event.message || "the Pyodide host's worker failed");
+    });
+    worker.addEventListener('message', ({ data }) => {
+      if (data === names.loaded) {
+        port.postMessage({ type: 'loaded', id } satisfies FromFrame);
+      }
+    });
+  };
+
+  // Starts a host's worker, and gives it RELAY with the port its files come on, its Prestart where
+  // the window prestarts it, and the monoserver's port where that came first
   const start = async (id: number, assets: string, files: MessagePort, prestart: string | undefined, core: string | undefined): Promise<void> => {
     workers.set(id, { ports: [files] });
     if (!opaque || script === undefined || bootstrap === undefined) {
@@ -191,26 +228,13 @@ export function hostWorkers(port: MessagePort, names: FrameNames): void {
     }
     let worker: Worker;
     try {
-      if (blob) {
-        worker = new Worker(bootstrap, { name: 'pyodide' });
-      } else {
-        dataModule ??= dataURL(script);
-        worker = new Worker(dataModule, { type: 'module', name: 'pyodide' });
-      }
+      worker = newWorker(blob, bootstrap, script);
     } catch (err) {
       exit(id, err instanceof Error ? err.message : String(err));
       return;
     }
     started.worker = worker;
-    worker.addEventListener('error', (event) => {
-      event.preventDefault();
-      exit(id, event.message || "the Pyodide host's worker failed");
-    });
-    worker.addEventListener('message', ({ data }) => {
-      if (data === names.loaded) {
-        port.postMessage({ type: 'loaded', id } satisfies FromFrame);
-      }
-    });
+    listen(id, worker);
     worker.postMessage({ type: names.relay, assets, ...(!blob && { scripts: 'data' }), ...(typeof core === 'string' && { core }) }, [files]);
     if (prestart !== undefined) {
       worker.postMessage({ kind: names.prestart, assets: prestart });
@@ -221,15 +245,11 @@ export function hostWorkers(port: MessagePort, names: FrameNames): void {
     }
   };
 
-  port.onmessage = (event: MessageEvent<ToFrame | null>) => {
-    const data = event.data;
-    if (data?.type === 'script' && bootstrap === undefined) {
-      script = data.text;
-      const module = URL.createObjectURL(new Blob([data.text], { type: 'text/javascript' }));
-      // Holds the messages that come before the module has loaded, and then gives them to it. It
-      // also hides importScripts, which Chromium's workers inherit, since Pyodide 314 tells a
-      // classic worker by it and refuses to start in one: the host imports only modules.
-      const source = `'use strict';
+  // The classic worker's source, which imports the hosts' script from `module`, a blob: URL. It
+  // holds the messages that come before the module has loaded, and then gives them to it. It also
+  // hides importScripts, which Chromium's workers inherit, since Pyodide 314 tells a classic worker
+  // by it and refuses to start in one: the host imports only modules.
+  const bootstrapSource = (module: string): string => `'use strict';
 self.importScripts = undefined;
 const held = [];
 const hold = (event) => held.push(event);
@@ -243,26 +263,39 @@ import(${JSON.stringify(module)}).then(() => {
   throw error;
 }));
 `;
-      bootstrap = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+
+  // The hosts' script, which the window sends once, and the classic worker that imports it
+  const takeScript = (text: string): void => {
+    script = text;
+    const module = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
+    bootstrap = URL.createObjectURL(new Blob([bootstrapSource(module)], { type: 'text/javascript' }));
+  };
+
+  // Gives a host the monoserver's port: now where its worker has started, once it starts where
+  // it's starting, and never for a host the frame doesn't have, whose port it closes
+  const connectHost = (id: number, rpc: MessagePort): void => {
+    const started = workers.get(id);
+    if (started === undefined) {
+      rpc.close();
+    } else if (started.worker === undefined) {
+      started.ports.push(rpc);
+      started.rpc = rpc;
+    } else {
+      started.ports.push(rpc);
+      connect(started, started.worker, rpc);
+    }
+  };
+
+  port.onmessage = (event: MessageEvent<ToFrame | null>) => {
+    const data = event.data;
+    if (data?.type === 'script' && bootstrap === undefined) {
+      takeScript(data.text);
     } else if (data?.type === 'start' && event.ports.length === 1) {
       void start(data.id, data.assets, event.ports[0]!, data.prestart, data.core);
     } else if (data?.type === 'connect' && event.ports.length === 1) {
-      const rpc = event.ports[0]!;
-      const started = workers.get(data.id);
-      if (started === undefined) {
-        rpc.close();
-      } else if (started.worker === undefined) {
-        started.ports.push(rpc);
-        started.rpc = rpc;
-      } else {
-        started.ports.push(rpc);
-        connect(started, started.worker, rpc);
-      }
+      connectHost(data.id, event.ports[0]!);
     } else if (data?.type === 'terminate') {
-      const started = workers.get(data.id);
-      started?.worker?.terminate();
-      started?.ports.forEach((p) => p.close());
-      workers.delete(data.id);
+      stop(data.id);
     }
   };
   port.postMessage({ type: 'ready', opaque, isolated } satisfies FromFrame);
