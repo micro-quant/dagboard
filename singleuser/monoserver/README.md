@@ -127,8 +127,9 @@ The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the h
   - `host.ts`: `RuntimeHost`, the interface a host for one runtime implements: faasd-worker's `Compute`, `ComputeTmpFn`, `ExtractTmpFnMetadata` and `ValidateSyntax`, on faasd.proto's messages, each with a signal that cancels it, and a brick's call with the data files it reads (`BrickFile`).
   - `executor.ts`: `BrickExecutor`, the engine's `FunctionExecutor` and the registry's `MetadataExtractor`, which reads each brick from the registry and sends it to its runtime's host, with the data files it names. The router's Compute, ComputeCode and ValidateSyntax run on it.
   - `pool.ts`: `WorkerPool`, a host over runtime workers, one brick per worker, [below](#the-pool).
-    It keeps the pool's state, its queue, its workers and its timers.
+    It extends `pool/scheduler.ts`' `WorkerScheduler` with the calls a worker answers: a brick's, the analyser's and the scan's.
   - `pool/`: its parts, each a decision or the bookkeeping of one part of the pool; `pool.ts` re-exports the limits, so the rest of the app imports the pool from it alone:
+    `scheduler.ts`, `WorkerScheduler`, which keeps the pool's state, its queue, its workers and its timers, gives waiting calls workers, and runs each call in its worker;
     `choice.ts`, which idle worker a call gets, whether it may start another, which worker gives up its seat, and which failures run a call again;
     `call.ts`, a call to the pool and what it tells the engine of its wait;
     `slot.ts`, a worker and what the pool knows of it;
