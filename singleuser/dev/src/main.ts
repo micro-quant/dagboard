@@ -122,7 +122,11 @@ async function run(steps: Plan): Promise<number> {
   return 0;
 }
 
-async function main(argv: string[]): Promise<number> {
+/** What the command line asks for: a mode with its options, or the help. */
+type CommandLine = { help: true } | { help: false; mode: Mode; options: Options; dryRun: boolean };
+
+/** Reads the command line, refusing with the usage, or with what's wrong, where it doesn't parse. */
+function commandLine(argv: string[]): CommandLine {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
@@ -141,18 +145,15 @@ async function main(argv: string[]): Promise<number> {
     },
   });
   if (values.help) {
-    console.log(USAGE);
-    return 0;
+    return { help: true };
   }
   const mode = (positionals[0] ?? 'dev') as Mode;
   const port = values.port === undefined ? undefined : Number(values.port);
   if (!MODES.includes(mode) || positionals.length > 1 || (port !== undefined && !(Number.isInteger(port) && port > 0 && port < 65536))) {
-    console.error(USAGE);
-    return 2;
+    throw new Refused(USAGE);
   }
   if (values.browser !== undefined && !['chromium', 'firefox', 'webkit'].includes(values.browser)) {
-    console.error('--browser is chromium, firefox or webkit');
-    return 2;
+    throw new Refused('--browser is chromium, firefox or webkit');
   }
   const options: Options = {
     noPython: values['no-python'],
@@ -165,19 +166,41 @@ async function main(argv: string[]): Promise<number> {
     e2e: values.e2e,
     browser: values.browser,
   };
-  const machine = facts(options);
-  if (machine.changes?.length && !values['dry-run'] && existsSync(join(ROOT, APP_VITE_CACHE))) {
-    // Its pre-bundles of the packages would outlive the install: Vite makes them again only when the lockfile or its config changes
+  return { help: false, mode, options, dryRun: Boolean(values['dry-run']) };
+}
+
+/** Clears the app's Vite cache, when there's one: its pre-bundles of the packages would outlive a changed install. */
+function clearViteCache(): void {
+  if (existsSync(join(ROOT, APP_VITE_CACHE))) {
+    // Vite makes them again only when the lockfile or its config changes
     rmSync(join(ROOT, APP_VITE_CACHE), { recursive: true, force: true });
     console.log(`The install changed, so the app's Vite cache is cleared: ${APP_VITE_CACHE}`);
   }
-  const steps = plan(mode, options, machine);
-  if (values['dry-run']) {
-    for (const item of steps) {
-      for (const step of Array.isArray(item) ? item : [item]) {
-        console.log(`${Array.isArray(item) ? '& ' : '+ '}${shown(step)}`);
-      }
+}
+
+/** Prints the steps as shell lines, with `&` before the servers that run side by side. */
+function printSteps(steps: Plan): void {
+  for (const item of steps) {
+    for (const step of Array.isArray(item) ? item : [item]) {
+      console.log(`${Array.isArray(item) ? '& ' : '+ '}${shown(step)}`);
     }
+  }
+}
+
+async function main(argv: string[]): Promise<number> {
+  const line = commandLine(argv);
+  if (line.help) {
+    console.log(USAGE);
+    return 0;
+  }
+  const { mode, options, dryRun } = line;
+  const machine = facts(options);
+  if (machine.changes?.length && !dryRun) {
+    clearViteCache();
+  }
+  const steps = plan(mode, options, machine);
+  if (dryRun) {
+    printSteps(steps);
     return 0;
   }
   return run(steps);

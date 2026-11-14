@@ -114,6 +114,22 @@ function assetsSteps(options: Options, facts: Facts, stale: boolean): Step[] {
 
 /** The steps of `mode`, from the workspace's install to the server or the last check. */
 export function plan(mode: Mode, options: Options = {}, facts: Facts): Plan {
+  refuseOptions(mode, options);
+  refuseChangedInstall(options, facts);
+  const steps: Plan = [];
+  if (options.install || !facts.installed) {
+    steps.push({ label: 'Installing the workspace', command: ['npm', 'ci'] });
+  }
+  const assets = assetsFor(mode, options, facts);
+  if (mode !== 'test') {
+    steps.push(...assets);
+  }
+  steps.push(...modeSteps(mode, options, assets));
+  return steps;
+}
+
+/** Refuses the options that don't go together, or don't go with `mode`. */
+function refuseOptions(mode: Mode, options: Options): void {
   if (mode === 'release' && options.noPython) {
     throw new Refused('The release holds the Pyodide host\'s assets, so it needs them: drop --no-python.');
   }
@@ -123,6 +139,10 @@ export function plan(mode: Mode, options: Options = {}, facts: Facts): Plan {
   if (options.browser !== undefined && !options.e2e) {
     throw new Refused('--browser picks the browser of the e2e tests: add --e2e.');
   }
+}
+
+/** Refuses an install that package-lock.json doesn't record, naming what differs, unless --install installs again. */
+function refuseChangedInstall(options: Options, facts: Facts): void {
   const changes = facts.changes ?? [];
   if (facts.installed && changes.length > 0 && !options.install) {
     const more = changes.length > SHOWN_CHANGES ? [`and ${changes.length - SHOWN_CHANGES} more`] : [];
@@ -131,80 +151,85 @@ export function plan(mode: Mode, options: Options = {}, facts: Facts): Plan {
         [...changes.slice(0, SHOWN_CHANGES), ...more].map((change) => `  ${change}`).join('\n'),
     );
   }
-  const steps: Plan = [];
-  if (options.install || !facts.installed) {
-    steps.push({ label: 'Installing the workspace', command: ['npm', 'ci'] });
-  }
-  // The assets, when this mode serves them and they're missing, stale or asked for again: before
-  // the server, or before the browser tests. The suites on Pyodide build them themselves.
+}
+
+/**
+ * The assets' steps, when this mode serves them and they're missing, stale or asked for again:
+ * before the server, or before the browser tests. The suites on Pyodide build them themselves.
+ */
+function assetsFor(mode: Mode, options: Options, facts: Facts): Step[] {
   const serves = mode === 'test' ? Boolean(options.e2e) && !options.pyodide : mode !== 'assets' && !options.noPython;
   const stale = facts.assets && Boolean(facts.assetsStale) && !options.rebuildAssets;
-  const assets = mode === 'assets' || (serves && (options.rebuildAssets || !facts.assets || stale))
+  return mode === 'assets' || (serves && (options.rebuildAssets || !facts.assets || stale))
     ? assetsSteps(options, facts, mode !== 'assets' && stale)
     : [];
-  if (mode !== 'test') {
-    steps.push(...assets);
-  }
+}
+
+/** The mode's own steps, after the install and the assets: its server, or its checks. */
+function modeSteps(mode: Mode, options: Options, assets: Step[]): Plan {
   const { host } = options;
   switch (mode) {
     case 'dev':
-      steps.push({
+      return [{
         label: `The app in Vite's dev server, on ${url(options.port ?? PORTS.dev)}`,
         command: script('@microquant/app', 'dev', serverArgs(options.port, host)),
-      });
-      break;
+      }];
     case 'preview':
-      steps.push(
+      return [
         { label: "Building the app's static files", command: script('@microquant/app', 'build') },
         {
           label: `The app's build, with the host's headers, on ${url(options.port ?? PORTS.preview)}`,
           command: script('@microquant/app', 'preview', serverArgs(options.port, host)),
         },
-      );
-      break;
+      ];
     case 'release':
       // Brotli at quality 1, as the browser tests build it: Vite's preview serves the files, not their .br
-      steps.push(
+      return [
         { label: 'Building the release', command: script('@microquant/app', 'build:release', ['--assets', ASSETS, '--quality', '1']) },
         {
           label: `The release, with its Service Worker, on ${url(options.port ?? PORTS.release)}`,
           command: script('@microquant/app', 'preview', serverArgs(options.port, host)),
         },
-      );
-      break;
-    case 'site': {
-      const port = options.port ?? PORTS.site;
-      steps.push([
-        {
-          label: `The app in Vite's dev server, on ${url(PORTS.dev)}`,
-          command: script('@microquant/app', 'dev', serverArgs(PORTS.dev, host)),
-        },
-        {
-          label: `The site's pages in Vite's dev server, on ${url(port)}docs/, naming the app on ${url(PORTS.dev)}`,
-          command: script('@microquant/site', 'dev', serverArgs(port, host)),
-          env: { SITE_APP_URL: url(PORTS.dev) },
-        },
-      ]);
-      break;
-    }
+      ];
+    case 'site':
+      return [siteServers(options)];
     case 'assets':
-      break;
+      return [];
     case 'test':
-      steps.push(
-        { label: 'Typechecking the workspace', command: ['npm', 'run', 'typecheck'] },
-        { label: 'Linting the workspace, and its boundary and manifest checks', command: ['npm', 'run', 'lint'] },
-        { label: "Running the workspace's tests", command: ['npm', 'test'] },
-      );
-      if (options.pyodide) {
-        steps.push({ label: 'Running the suites on Pyodide, after building its assets', command: ['npm', 'run', 'test:pyodide'] });
-      }
-      if (options.e2e) {
-        steps.push(...assets, {
-          label: `Running the app's browser tests in ${options.browser ?? 'Chromium, Firefox and WebKit'}`,
-          command: script('@microquant/app', 'e2e', options.browser === undefined ? [] : ['--project', options.browser]),
-        });
-      }
-      break;
+      return testSteps(options, assets);
+  }
+}
+
+/** The app's dev server and the site's, side by side, the site naming the app. */
+function siteServers({ port = PORTS.site, host }: Options): Step[] {
+  return [
+    {
+      label: `The app in Vite's dev server, on ${url(PORTS.dev)}`,
+      command: script('@microquant/app', 'dev', serverArgs(PORTS.dev, host)),
+    },
+    {
+      label: `The site's pages in Vite's dev server, on ${url(port)}docs/, naming the app on ${url(PORTS.dev)}`,
+      command: script('@microquant/site', 'dev', serverArgs(port, host)),
+      env: { SITE_APP_URL: url(PORTS.dev) },
+    },
+  ];
+}
+
+/** The test mode's checks, then the suites on Pyodide and the browser tests where asked, the assets before the browser tests. */
+function testSteps(options: Options, assets: Step[]): Step[] {
+  const steps: Step[] = [
+    { label: 'Typechecking the workspace', command: ['npm', 'run', 'typecheck'] },
+    { label: 'Linting the workspace, and its boundary and manifest checks', command: ['npm', 'run', 'lint'] },
+    { label: "Running the workspace's tests", command: ['npm', 'test'] },
+  ];
+  if (options.pyodide) {
+    steps.push({ label: 'Running the suites on Pyodide, after building its assets', command: ['npm', 'run', 'test:pyodide'] });
+  }
+  if (options.e2e) {
+    steps.push(...assets, {
+      label: `Running the app's browser tests in ${options.browser ?? 'Chromium, Firefox and WebKit'}`,
+      command: script('@microquant/app', 'e2e', options.browser === undefined ? [] : ['--project', options.browser]),
+    });
   }
   return steps;
 }
