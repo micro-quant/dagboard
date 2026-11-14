@@ -2557,5 +2557,17 @@
   "Couldn't list the previous versions.": "Die früheren Versionen konnten nicht aufgelistet werden.",
   "None yet: the versions show here once your dagboards use a git library.": "Noch keine: Die Versionen erscheinen hier, sobald Ihre Dagboards eine Git-Bibliothek verwenden.",
   "{date}, now": "{date}, aktuell",
-  "Roll back": "Zurücksetzen"
+  "Roll back": "Zurücksetzen",
+  "{repo} is forked: your change {commit} replaces it in your dagboards.": "{repo} ist geforkt: Ihre Änderung {commit} ersetzt es in Ihren Dagboards.",
+  "{repo} is forked: your change {commit}, on {base}, replaces it in your dagboards.": "{repo} ist geforkt: Ihre Änderung {commit}, auf {base}, ersetzt es in Ihren Dagboards.",
+  "{tag}{major, select, yes {, a new major version,} other {}} is available, after {base}: the app doesn't merge your change into it, so your change stays on {base}.": "{tag}{major, select, yes {, eine neue Hauptversion,} other {}} ist verfügbar, nach {base}: Die App führt Ihre Änderung nicht damit zusammen, also bleibt Ihre Änderung auf {base}.",
+  "A forked library": "Eine geforkte Bibliothek",
+  "Forked libraries": "Geforkte Bibliotheken",
+  "Each was checked with your change {version}, its Logic Bricks and then its results. Those that passed use it now; the others stay on the library as they were until you choose.": "Jedes wurde mit Ihrer Änderung {version} geprüft, zuerst seine Logic Bricks, dann seine Ergebnisse. Die erfolgreich geprüften verwenden sie jetzt; die anderen bleiben bei der Bibliothek, wie sie waren, bis Sie entscheiden.",
+  "Each was checked with your change {version}, its Logic Bricks and then its results, and now uses it.": "Jedes wurde mit Ihrer Änderung {version} geprüft, zuerst seine Logic Bricks, dann seine Ergebnisse, und verwendet sie jetzt.",
+  "Use your change to {repo} across your dagboards": "Ihre Änderung an {repo} in Ihren Dagboards verwenden",
+  "Checking your other dagboards that use {repo} with your change {version}…": "Ihre anderen Dagboards, die {repo} verwenden, werden mit Ihrer Änderung {version} geprüft…",
+  "Couldn't use your change {version} to {repo} across your dagboards": "Ihre Änderung {version} an {repo} konnte nicht in Ihren Dagboards verwendet werden",
+  "This dagboard uses your change {version} now, in its unsaved changes: save it to keep them.": "Dieses Dagboard verwendet jetzt Ihre Änderung {version}, in seinen ungespeicherten Änderungen: Speichern Sie es, um sie zu behalten.",
+  "{repo}, your change {commit}": "{repo}, Ihre Änderung {commit}"
 }

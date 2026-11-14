@@ -7,6 +7,12 @@
 // passed move, and the workspace's lock, which pins the commits its dagboards pin, follows them.
 // The user's own commits on the library stay as they are, as do their bricks.
 //
+// A fork, the user's own commit on the library, replaces the library across the workspace the same
+// way, as npm's `overrides` replaces a package: as the user makes it, or a later commit on it, every
+// dagboard at one of the library's commits from its repo, or at one of the fork's earlier commits,
+// is checked at the fork, and those that pass move to it. A dagboard at another fork stays as it is.
+// A rollback names the forks it moves the dagboards back from.
+//
 // A dagboard brought into the workspace, from a source, is aligned by the same check: each git
 // library it uses at another commit than the workspace runs, the commit its other dagboards pin,
 // is checked at that commit, and the dagboard moves there where it passes. Where one fails,
@@ -39,6 +45,7 @@ import type { ObjectStore } from '../store/object-store.ts';
 import { isObject } from '../json.ts';
 import { DAGBOARD, SNAPSHOT } from '../store/service.ts';
 import { mapBricks, pinnedBricksOf } from './dagboard-bricks.ts';
+import { GitStore } from './git-store.ts';
 import { LockVersions } from './lock-history.ts';
 import { latestTrustedCommit, localCommits, readPinOf, readTrustedPin } from './pinned.ts';
 
@@ -138,21 +145,41 @@ export class LibraryUpdates {
   }
 
   // The library's namespace, the commit, which the workspace keeps and the user trusted, and their
-  // own commits. Throws INVALID_ARGUMENT for a commit that isn't a full sha, and FAILED_PRECONDITION
-  // for one the workspace doesn't keep, one the user hasn't trusted, with UNTRUSTED_SOURCE, or one of their own
-  private async target({ repo, to }: { repo: string; to: string }): Promise<Target> {
-    if (!isCommit(to)) {
-      throw new RpcError(Code.INVALID_ARGUMENT, `${JSON.stringify(to)} isn't a commit's full sha`);
+  // own commits that stay as they are: all but `forks` and, for a fork, its own earlier commits.
+  // Throws INVALID_ARGUMENT for a commit that isn't a full sha, and FAILED_PRECONDITION for one the
+  // workspace doesn't keep, or one the user hasn't trusted, with UNTRUSTED_SOURCE
+  private async target({ repo, to, forks = [] }: { repo: string; to: string; forks?: string[] }): Promise<Target> {
+    for (const commit of [to, ...forks]) {
+      if (!isCommit(commit)) {
+        throw new RpcError(Code.INVALID_ARGUMENT, `${JSON.stringify(commit)} isn't a commit's full sha`);
+      }
     }
     const namespace = repo.toLowerCase();
     const pin = await readTrustedPin(this.options.store, namespace, to);
     if (pin === undefined) {
       throw new RpcError(Code.FAILED_PRECONDITION, `Review ${namespace} at ${to} and trust it first: the workspace doesn't keep it`);
     }
-    if (pin.local === true) {
-      throw new RpcError(Code.FAILED_PRECONDITION, `${namespace} at ${to} is a change of your own, which the workspace's dagboards don't move to together`);
+    const local = new Set(await localCommits(this.options.store, namespace));
+    for (const commit of [...(pin.local === true ? await this.earlierCommits(to) : []), ...forks]) {
+      local.delete(commit);
     }
-    return { repo: namespace, to, local: new Set(await localCommits(this.options.store, namespace)) };
+    return { repo: namespace, to, local };
+  }
+
+  // The user's own commits that `fork`, one of theirs, follows, back to the library's commit it
+  // starts on, the newest first: none where the workspace doesn't keep its commit
+  private async earlierCommits(fork: string): Promise<string[]> {
+    const git = new GitStore(this.options.store, this.options.now ?? (() => new Date()));
+    const earlier: string[] = [];
+    for (let at = (await git.commit(fork))?.local?.parent; at !== undefined && !earlier.includes(at);) {
+      const kept = await git.commit(at);
+      if (kept?.local === undefined) {
+        break;
+      }
+      earlier.push(at);
+      at = kept.local.parent;
+    }
+    return earlier;
   }
 
   /**

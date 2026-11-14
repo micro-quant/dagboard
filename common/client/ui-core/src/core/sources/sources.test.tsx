@@ -3247,6 +3247,60 @@ describe("a git library's update across the workspace", () => {
     expect(useOverlayStore.getState().activeOverlay).toBeNull();
   });
 
+  it("from Edit this brick, uses the user's fork across the other dagboards, leaving the open one out, in a fork's words", async () => {
+    const FORK = 'e'.repeat(40);
+    const sources = fakeSources([WORKSPACE, REPO]);
+    sources.checkLibraryUpdate.mockResolvedValueOnce({
+      repo: REPO.namespace,
+      to: FORK,
+      dagboards: [
+        { id: 'Cash', from: [FIRST], outcome: 'passes' },
+        { id: 'FX', from: [FIRST], outcome: 'differs', bricks: ['convert'] },
+      ],
+    });
+    await render(sources);
+    act(() =>
+      useOverlayStore.getState().setActiveOverlay({
+        type: 'libraryUpdate',
+        repo: REPO.namespace,
+        to: FORK,
+        version: 'eeeeeee',
+        fork: true,
+        editing: { dagboard: 'Prices' },
+      })
+    );
+    for (let i = 0; i < 20 && !byTestId('library-update-done'); i++) {
+      await settle();
+    }
+
+    expect(sources.checkLibraryUpdate).toHaveBeenCalledExactlyOnceWith({
+      repo: REPO.namespace,
+      to: FORK,
+      except: ['Prices'],
+    });
+    expect(sources.applyLibraryUpdate).toHaveBeenCalledExactlyOnceWith({
+      repo: REPO.namespace,
+      to: FORK,
+      dagboards: ['Cash'],
+    });
+    expect(
+      [...document.querySelectorAll('.mantine-Modal-title')].map(
+        (title) => title.textContent
+      )
+    ).toContain('Use your change to github.com/acme/rates across your dagboards');
+    expect(byTestId('library-update-summary')!.textContent).toBe(
+      '1 dagboard updated, 1 needs a choice.'
+    );
+    expect(byTestId('library-update-editing')!.textContent).toBe(
+      'This dagboard uses your change eeeeeee now, in its unsaved changes: save it to keep them.'
+    );
+    expect(byTestId('library-update-done')!.textContent).toContain(
+      'Each was checked with your change eeeeeee, its Logic Bricks and then its results. Those that passed use it now; the others stay on the library as they were until you choose.'
+    );
+    await click(byTestId('library-update-close'));
+    expect(useOverlayStore.getState().activeOverlay).toBeNull();
+  });
+
   it('leaves a source whose version is no commit to its own update', async () => {
     const sources = fakeSources([
       WORKSPACE,
@@ -3404,6 +3458,51 @@ describe("Settings' Previous versions", () => {
       type: 'settings',
       section: 'sources',
     });
+  });
+
+  it("lists a state's forks, and a rollback moves the dagboards off the forks it names too", async () => {
+    const FORK = 'e'.repeat(40);
+    const sources = fakeSources([WORKSPACE, REPO]);
+    sources.lockHistory.mockResolvedValue({
+      versions: [
+        { ...HISTORY.versions[0]!, forks: [{ repo: REPO.namespace, commit: FORK }] },
+        HISTORY.versions[1]!,
+      ],
+    });
+    sources.rollBackLock.mockResolvedValueOnce({
+      version: EARLIER,
+      libraries: [{ repo: REPO.namespace, to: FIRST, tag: 'v1.0.0', forks: [FORK] }],
+    });
+    sources.checkLibraryUpdate.mockResolvedValueOnce({
+      repo: REPO.namespace,
+      to: FIRST,
+      dagboards: [{ id: 'Cash', from: [FORK], outcome: 'passes' }],
+    });
+    await render(sources);
+    await openSources();
+    expect(
+      versionRows()[0]!.querySelector('[data-testid="lock-version-libraries"]')
+        ?.textContent
+    ).toBe('github.com/acme/rates v1.1.0, github.com/acme/rates, your change eeeeeee');
+
+    await click(rollBackButton(1));
+    for (let i = 0; i < 20 && !byTestId('library-update-done'); i++) {
+      await settle();
+    }
+    expect(sources.checkLibraryUpdate).toHaveBeenCalledExactlyOnceWith({
+      repo: REPO.namespace,
+      to: FIRST,
+      forks: [FORK],
+    });
+    expect(sources.applyLibraryUpdate).toHaveBeenCalledExactlyOnceWith({
+      repo: REPO.namespace,
+      to: FIRST,
+      dagboards: ['Cash'],
+      forks: [FORK],
+    });
+    expect(byTestId('library-update-summary')!.textContent).toBe(
+      '1 dagboard updated.'
+    );
   });
 
   it('says when the dagboards use those versions already, and why a rollback failed', async () => {

@@ -4,17 +4,29 @@
 // library. The others stay as they are, for the user to choose what to do with each. A dagboard
 // brought into the workspace at another version of a library is checked the same way, at the
 // workspace's version (CopyDagboardRequest's `align`).
+//
+// The commit may be one of the user's own, a fork made by editing one of the library's bricks,
+// which then replaces the library across the workspace, as npm's `overrides` replaces a package:
+// the dagboards at any of the library's commits from its repo, and at the fork's own earlier
+// commits, are checked at the fork, and those that pass move to it. Dagboards at another fork of the
+// library stay as they are.
 
 /** A git library, by its repo, `<host>/<owner>/<repo>`, and the commit of its to check every dagboard at. */
 export interface CheckLibraryUpdateRequest {
   repo: string;
-  /** The commit's full sha, which the user reviewed and trusted. */
+  /** The commit's full sha, which the user reviewed and trusted, or one of their own, a fork. */
   to: string;
   /**
    * The dagboards, by id, to leave out of the check, such as one open in edit mode, whose bricks
    * move in its unsaved changes instead. Default: none.
    */
   except?: string[];
+  /**
+   * The user's own commits on the library whose dagboards are checked too, which an update
+   * otherwise leaves as they are, such as the forks a rollback moves the workspace back from
+   * (LibraryRollback's `forks`). Default: none.
+   */
+  forks?: string[];
 }
 
 /** A library's update checked: each of the workspace's dagboards that uses it at another commit, by id. */
@@ -37,7 +49,11 @@ export interface LibraryUpdateCheck {
  */
 export interface LibraryDagboardCheck {
   id: string;
-  /** The library's commits it uses now, but for the user's own, each once, in the order its nodes name them. */
+  /**
+   * The library's commits it uses now that the update moves from, each once, in the order its
+   * nodes name them: all but the user's own, which only a fork's own earlier commits and the
+   * request's `forks` are.
+   */
   from: string[];
   outcome: 'passes' | 'api' | 'differs' | 'failed';
   /**
@@ -54,6 +70,8 @@ export interface ApplyLibraryUpdateRequest {
   repo: string;
   to: string;
   dagboards: string[];
+  /** As CheckLibraryUpdateRequest's: the user's own commits the dagboards move from too. Default: none. */
+  forks?: string[];
 }
 
 /** The dagboards that moved to the library's new commit, by id, in the request's order. */

@@ -131,18 +131,18 @@ export class SourcesService {
       [SOURCES_APPLY_ENVIRONMENT]: (body) => this.updatable().apply(text(fields(body, 'ApplyEnvironmentRequest').release, 'release')),
       // The check stops with the call's signal
       [SOURCES_CHECK_LIBRARY_UPDATE]: (body, { signal }) => {
-        const { repo, to, except } = fields(body, 'CheckLibraryUpdateRequest');
+        const { repo, to, except, forks } = fields(body, 'CheckLibraryUpdateRequest');
         if (except !== undefined && (!Array.isArray(except) || !except.every((id) => typeof id === 'string'))) {
           throw invalid("except must be the dagboards' ids");
         }
-        return this.libraryUpdates().check({ repo: text(repo, 'repo'), to: text(to, 'to'), ...(except !== undefined && { except }) }, signal);
+        return this.libraryUpdates().check({ repo: text(repo, 'repo'), to: text(to, 'to'), ...(except !== undefined && { except }), ...forksOf(forks) }, signal);
       },
       [SOURCES_APPLY_LIBRARY_UPDATE]: (body) => {
-        const { repo, to, dagboards } = fields(body, 'ApplyLibraryUpdateRequest');
+        const { repo, to, dagboards, forks } = fields(body, 'ApplyLibraryUpdateRequest');
         if (!Array.isArray(dagboards) || !dagboards.every((id) => typeof id === 'string' && id !== '')) {
           throw invalid("dagboards must be the dagboards' ids");
         }
-        return this.libraryUpdates().apply({ repo: text(repo, 'repo'), to: text(to, 'to'), dagboards });
+        return this.libraryUpdates().apply({ repo: text(repo, 'repo'), to: text(to, 'to'), dagboards, ...forksOf(forks) });
       },
       [SOURCES_LOCK_HISTORY]: () => this.libraryUpdates().lock.history(),
       [SOURCES_ROLL_BACK_LOCK]: (body) => this.libraryUpdates().lock.rollBack(text(fields(body, 'RollBackLockRequest').version, 'version')),
@@ -227,3 +227,14 @@ const optional = <T extends Record<string, string | undefined>>(values: T): Part
   Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as Partial<Record<keyof T, string>>;
 
 const invalid = (text: string): RpcError => new RpcError(Code.INVALID_ARGUMENT, text);
+
+// A library update's `forks`, the user's own commits it moves from too, where it names any
+function forksOf(value: unknown): { forks?: string[] } {
+  if (value === undefined) {
+    return {};
+  }
+  if (!Array.isArray(value) || !value.every((commit) => typeof commit === 'string')) {
+    throw invalid("forks must be the commits' full shas");
+  }
+  return { forks: value };
+}

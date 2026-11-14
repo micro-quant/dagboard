@@ -66,8 +66,9 @@ export const SOURCES_TRUST_GIT_VERSION = `${SERVICE}/TrustGitVersion`;
 export const SOURCES_PUBLISH_GIT_BRANCH = `${SERVICE}/PublishGitBranch`;
 /**
  * CheckLibraryUpdateRequest → LibraryUpdateCheck: checks each dagboard of the workspace that uses a
- * git library at another commit at the commit the user reviewed and trusted: its bricks' API there,
- * and its results recomputed there beside its saved ones. No dagboard changes.
+ * git library at another commit at the commit the user reviewed and trusted, or at their own
+ * fork of it: its bricks' API there, and its results recomputed there beside its saved ones. No
+ * dagboard changes.
  */
 export const SOURCES_CHECK_LIBRARY_UPDATE = `${SERVICE}/CheckLibraryUpdate`;
 /**

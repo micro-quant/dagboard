@@ -91,3 +91,32 @@ export function useGitVersions(repo: string | undefined) {
     enabled: sources !== undefined && editing && repo !== undefined,
   });
 }
+
+/**
+ * Keeps a commit the user just made on a git library, `commit` on top of `parent`, in this editing
+ * session's check of the library's versions, as one of their own with the repo's commit it starts
+ * on, so what the dagboard shows of the library, such as the libraries banner, names it as theirs
+ * without asking the host again. A library not checked yet is left to its check.
+ */
+export function useKeepLocalCommit() {
+  const client = useQueryClient();
+  return (repo: string, commit: string, parent: string) =>
+    client.setQueryData<GitVersions>(
+      [GIT_VERSIONS, repo.toLowerCase()],
+      (versions) => {
+        if (versions === undefined) return undefined;
+        const local = versions.local ?? [];
+        // The fork's base: the parent's, where the parent is the user's own too
+        const base = local.includes(parent)
+          ? versions.bases?.[parent]
+          : parent;
+        return {
+          ...versions,
+          local: [...local.filter((kept) => kept !== commit), commit],
+          ...(base !== undefined && {
+            bases: { ...versions.bases, [commit]: base },
+          }),
+        };
+      }
+    );
+}

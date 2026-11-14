@@ -9,6 +9,12 @@
 // change, then checks the workspace's other dagboards that use the library, and moves those that
 // pass. Bricks at the user's own commits stay as they are. It shows only once a library's check
 // answers, and closes until the dagboard opens again.
+//
+// A library the dagboard runs at a fork, a commit of the user's own that Edit this brick… made, is
+// named too: the fork replaces the library across the workspace's dagboards, as npm's `overrides`
+// replaces a package, and the banner says so, with the version the fork starts on. Where the
+// library has a newer tag than that, the banner says the fork is behind it: the app doesn't merge
+// the user's change into a newer version, so the fork stays where it starts.
 import { useMemo, useState } from 'react';
 import { Alert, Button, Group, Stack, Text } from '@mantine/core';
 import type { GitVersions } from '@microquant/contracts/sources';
@@ -18,8 +24,10 @@ import type { NodeType } from '@microquant/model/dashboards/types/DashboardWrapp
 import {
   libraryNodes,
   libraryUpgrade,
+  tagAt,
   versionsInUse,
   type GitVersionOption,
+  type LibraryNode,
   type VersionInUse,
 } from '../../dashboards/edit-mode/node/replace/git-versions.ts';
 import {
@@ -40,6 +48,40 @@ interface LibraryRow {
   own: string[];
   /** The tag past the newest version it uses, to upgrade to. */
   upgrade?: GitVersionOption;
+  /** The forks it runs, the user's own commits, which replace the library across the workspace. */
+  forks?: ForkInUse[];
+}
+
+/** A fork of a git library that the dagboard runs: one of the user's own commits on it. */
+interface ForkInUse {
+  commit: string;
+  /** The library's version it starts on, its tag or short commit, where the workspace knows it. */
+  base?: string;
+  /** The library's tag past its base, which the fork is behind. */
+  behind?: GitVersionOption;
+}
+
+// The forks `nodes`, the dagboard's of one library at the user's own commits, run, each once, in
+// the order the nodes first use them
+function forksInUse(
+  nodes: readonly LibraryNode[],
+  versions: GitVersions
+): ForkInUse[] {
+  const forks = new Map<string, LibraryNode[]>();
+  for (const node of nodes) {
+    forks.set(node.git.commit, [...(forks.get(node.git.commit) ?? []), node]);
+  }
+  return [...forks].map(([commit, at]) => {
+    const base = versions.bases?.[commit];
+    if (base === undefined) return { commit };
+    const tag = tagAt(at[0]!.git.path, base, versions);
+    const name = tag ?? base.slice(0, 7);
+    const behind = libraryUpgrade(
+      { commit: base, ...(tag !== undefined && { tag }), name, nodes: at },
+      versions
+    );
+    return { commit, base: name, ...(behind !== undefined && { behind }) };
+  });
 }
 
 /**
@@ -66,8 +108,22 @@ export function libraryRows(
       ),
     ];
     const upgrade = inUse[0] && libraryUpgrade(inUse[0], versions);
-    return inUse.length > 1 || upgrade !== undefined
-      ? [{ repo, inUse, own, ...(upgrade !== undefined && { upgrade }) }]
+    const forks = forksInUse(
+      libraryNodes(nodesById, repo).filter(({ git }) =>
+        versions.local?.includes(git.commit)
+      ),
+      versions
+    );
+    return inUse.length > 1 || upgrade !== undefined || forks.length > 0
+      ? [
+          {
+            repo,
+            inUse,
+            own,
+            ...(upgrade !== undefined && { upgrade }),
+            ...(forks.length > 0 && { forks }),
+          },
+        ]
       : [];
   });
 }
@@ -82,6 +138,7 @@ export function libraryRowText({
   inUse,
   own,
   upgrade,
+  forks = [],
 }: LibraryRow): string {
   const said: string[] = [];
   if (inUse.length > 1) {
@@ -119,7 +176,8 @@ export function libraryRowText({
           )
     );
   }
-  if (own.length > 0) {
+  for (const fork of forks) said.push(forkText(repo, fork));
+  if (own.length > 0 && forks.length === 0) {
     said.push(
       t(
         '{bricks} {count, plural, one {runs} other {run}} a change of your own, which stays as it is.',
@@ -130,19 +188,52 @@ export function libraryRowText({
   return said.join(' ');
 }
 
+// What the banner says of a fork: that it replaces its library, on the version it starts on, and a newer tag it's behind
+function forkText(repo: string, { commit, base, behind }: ForkInUse): string {
+  const values = { repo, commit: commit.slice(0, 7) };
+  if (base === undefined) {
+    return t(
+      '{repo} is forked: your change {commit} replaces it in your dagboards.',
+      values
+    );
+  }
+  const forked = t(
+    '{repo} is forked: your change {commit}, on {base}, replaces it in your dagboards.',
+    { ...values, base }
+  );
+  if (behind === undefined) return forked;
+  const later = t(
+    "{tag}{major, select, yes {, a new major version,} other {}} is available, after {base}: the app doesn't merge your change into it, so your change stays on {base}.",
+    {
+      // A fork is behind a tag, so it has one
+      tag: behind.tag ?? behind.label,
+      major: behind.kind === 'major' ? 'yes' : 'no',
+      base,
+    }
+  );
+  return `${forked} ${later}`;
+}
+
 /**
- * The banner's heading, by what its rows name: libraries used at several versions only, or an
- * update of one or more.
+ * The banner's heading, by what its rows name: an update of one or more, else libraries used at
+ * several versions, else forks.
  */
 export function librariesTitle(rows: LibraryRow[]): string {
   const one = rows.length === 1;
-  if (rows.every(({ upgrade }) => upgrade === undefined)) {
+  if (rows.some(({ upgrade }) => upgrade !== undefined)) {
+    return one ? t('Update available') : t('Updates available');
+  }
+  if (rows.some(({ inUse }) => inUse.length > 1)) {
     return one
       ? t('A library at several versions')
       : t('Libraries at several versions');
   }
-  return one ? t('Update available') : t('Updates available');
+  return one ? t('A forked library') : t('Forked libraries');
 }
+
+/** Whether a row offers an update: to a newer tag, or onto one of the versions it uses. */
+const offersUpdate = ({ inUse, upgrade }: LibraryRow) =>
+  upgrade !== undefined || inUse.length > 1;
 
 /** The version a library's update goes to: its newer tag, or else the newest version the dagboard uses. */
 export function updateTo({ inUse, upgrade }: LibraryRow): LibraryUpdateTo {
@@ -211,7 +302,7 @@ export function LibrariesBanner() {
             data-repo={row.repo}
           >
             <Text size="sm">{libraryRowText(row)}</Text>
-            <LibraryRowActions row={row} open={open} />
+            {offersUpdate(row) && <LibraryRowActions row={row} open={open} />}
           </Stack>
         ))}
         {misaligned && (

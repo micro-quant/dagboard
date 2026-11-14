@@ -2557,5 +2557,17 @@
   "Couldn't list the previous versions.": "Não foi possível listar as versões anteriores.",
   "None yet: the versions show here once your dagboards use a git library.": "Ainda nenhuma: as versões aparecem aqui quando os seus dagboards usam uma biblioteca git.",
   "{date}, now": "{date}, atual",
-  "Roll back": "Reverter"
+  "Roll back": "Reverter",
+  "{repo} is forked: your change {commit} replaces it in your dagboards.": "{repo} tem um fork: sua alteração {commit} o substitui nos seus dagboards.",
+  "{repo} is forked: your change {commit}, on {base}, replaces it in your dagboards.": "{repo} tem um fork: sua alteração {commit}, sobre {base}, o substitui nos seus dagboards.",
+  "{tag}{major, select, yes {, a new major version,} other {}} is available, after {base}: the app doesn't merge your change into it, so your change stays on {base}.": "{tag}{major, select, yes {, uma nova versão principal,} other {}} está disponível, depois de {base}: o app não mescla sua alteração nela, então sua alteração fica em {base}.",
+  "A forked library": "Uma biblioteca com fork",
+  "Forked libraries": "Bibliotecas com fork",
+  "Each was checked with your change {version}, its Logic Bricks and then its results. Those that passed use it now; the others stay on the library as they were until you choose.": "Cada um foi verificado com sua alteração {version}, seus Logic Bricks e depois seus resultados. Os aprovados agora a usam; os outros ficam na biblioteca como estavam até você escolher.",
+  "Each was checked with your change {version}, its Logic Bricks and then its results, and now uses it.": "Cada um foi verificado com sua alteração {version}, seus Logic Bricks e depois seus resultados, e agora a usa.",
+  "Use your change to {repo} across your dagboards": "Usar sua alteração em {repo} nos seus dagboards",
+  "Checking your other dagboards that use {repo} with your change {version}…": "Verificando seus outros dagboards que usam {repo} com sua alteração {version}…",
+  "Couldn't use your change {version} to {repo} across your dagboards": "Não foi possível usar sua alteração {version} em {repo} nos seus dagboards",
+  "This dagboard uses your change {version} now, in its unsaved changes: save it to keep them.": "Este dagboard agora usa sua alteração {version}, nas suas alterações não salvas: salve-o para mantê-las.",
+  "{repo}, your change {commit}": "{repo}, sua alteração {commit}"
 }

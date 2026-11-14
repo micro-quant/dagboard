@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The libraries banner over a dagboard in edit mode: which git libraries it
-// names, used at several versions or with a newer tag, and that it shows in edit mode only, once
+// names, used at several versions, with a newer tag, or at a fork of the user's, which replaces the
+// library across the workspace, and that it shows in edit mode only, once
 // their check answers; its update, which opens the library's move to one version; and the check of the git
 // libraries' versions it makes as the dagboard enters edit mode, once per repo per session.
 import { act, forwardRef } from 'react';
@@ -120,15 +121,43 @@ describe('libraryRows', () => {
     );
   });
 
-  it("names both in one row, and the bricks at the user's own commits, which stay out", () => {
+  it("names both in one row, and the user's fork, whose bricks stay out of them", () => {
     const versions = tagged(RATES, 'v1.2.0', D);
     versions[RATES] = { ...versions[RATES]!, local: [MINE] };
     const nodes = { ...NODES, 7: node(`${RATES}@${MINE}/fx.invert`) };
     const [row] = libraryRows(nodes, checked(versions));
     expect(row!.inUse.map(({ name }) => name)).toEqual(['v1.1.0', 'v1.0.0']);
+    expect(row!.own).toEqual(['fx.invert']);
     expect(libraryRowText(row!)).toBe(
-      `Uses ${RATES} at 2 versions: v1.1.0 for fx.convert and fx.invert; v1.0.0 for fx.convert. v1.2.0 is available, after v1.1.0. fx.invert runs a change of your own, which stays as it is.`
+      `Uses ${RATES} at 2 versions: v1.1.0 for fx.convert and fx.invert; v1.0.0 for fx.convert. v1.2.0 is available, after v1.1.0. ${RATES} is forked: your change eeeeeee replaces it in your dagboards.`
     );
+    // A row of its own commits only, as one made by hand, says they stay
+    expect(libraryRowText({ ...row!, forks: [] })).toContain(
+      'fx.invert runs a change of your own, which stays as it is.'
+    );
+  });
+
+  it("names a library the dagboard runs at the user's fork, with the version it starts on, and a newer tag it's behind", () => {
+    const forked = { 1: node(`${RATES}@${MINE}/fx.convert`), 4: NODES[4]! };
+    const at = (base?: string) =>
+      checked({
+        ...VERSIONS,
+        [RATES]: {
+          ...VERSIONS[RATES]!,
+          local: [MINE],
+          ...(base !== undefined && { bases: { [MINE]: base } }),
+        },
+      });
+    expect(libraryRows(forked, at(A)).map(libraryRowText)).toEqual([
+      `${RATES} is forked: your change eeeeeee, on v1.0.0, replaces it in your dagboards. v1.1.0 is available, after v1.0.0: the app doesn't merge your change into it, so your change stays on v1.0.0.`,
+    ]);
+    expect(libraryRows(forked, at(B)).map(libraryRowText)).toEqual([
+      `${RATES} is forked: your change eeeeeee, on v1.1.0, replaces it in your dagboards.`,
+    ]);
+    expect(libraryRows(forked, at()).map(libraryRowText)).toEqual([
+      `${RATES} is forked: your change eeeeeee replaces it in your dagboards.`,
+    ]);
+    expect(libraryRows(forked, at(A))[0]!.inUse).toEqual([]);
   });
 
   it('names none whose check has not answered, or that is used at one version with no newer tag', () => {
@@ -148,6 +177,22 @@ describe('librariesTitle', () => {
     expect(title(VERSIONS)).toBe('A library at several versions');
     const nodes = { ...NODES, 7: node(`${MODELS}@${D}/ols`) };
     expect(title(VERSIONS, nodes)).toBe('Libraries at several versions');
+  });
+
+  it('names forks where no row has a newer version or several', () => {
+    const versions = {
+      ...VERSIONS,
+      [RATES]: { ...VERSIONS[RATES]!, local: [MINE] },
+      [MODELS]: { ...VERSIONS[MODELS]!, local: [D] },
+    };
+    const forked = { 1: node(`${RATES}@${MINE}/fx.convert`) };
+    expect(title(versions, forked)).toBe('A forked library');
+    expect(title(versions, { ...forked, 4: node(`${MODELS}@${D}/ols`) })).toBe(
+      'Forked libraries'
+    );
+    expect(title(versions, { ...NODES, 7: forked[1] })).toBe(
+      'A library at several versions'
+    );
   });
 
   it('names an update when a row has a newer version, whether or not others use several', () => {
@@ -289,6 +334,26 @@ describe('LibrariesBanner', () => {
     render();
     await settle();
     expect(banner()).toBeNull();
+  });
+
+  it("says a library is forked, in blue, with no update to offer", async () => {
+    gitVersions.mockImplementation(async (repo: string) => ({
+      ...VERSIONS[repo]!,
+      ...(repo === RATES && { local: [MINE], bases: { [MINE]: B } }),
+    }));
+    dagboard.state = {
+      nodesById: { 1: node(`${RATES}@${MINE}/fx.convert`), 4: NODES[4]! },
+    };
+    act(() => useLayoutStore.getState().setDashboardEditMode('layout'));
+    render();
+    for (let i = 0; i < 50 && !banner(); i++) await settle();
+    expect(banner()?.textContent).toContain('A forked library');
+    expect(banner()?.textContent).toContain(
+      `${RATES} is forked: your change eeeeeee, on v1.1.0, replaces it in your dagboards.`
+    );
+    expect(button('libraries-update')).toBeNull();
+    expect(banner()?.textContent).not.toContain('Each version runs');
+    gitVersions.mockImplementation(async (repo: string) => VERSIONS[repo]!);
   });
 
   it("checks each git library's versions once as the dagboard enters edit mode, and never outside it", async () => {

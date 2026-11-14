@@ -4,22 +4,26 @@
 // drive and the account, and a repo on a git server is read at its branch's head alone, so the
 // workspace records the history itself, in its store, the same wherever it's kept:
 //
-//   workspace.lock-history   {"versions": [{"at", "libraries": [{"repo", "commit", "tag"?, "kept", "trusted"?}]}]}
+//   workspace.lock-history   {"versions": [{"at", "libraries": [{"repo", "commit", "tag"?, "kept", "trusted"?, "local"?}]}]}
 //
 // A state is recorded as the lock leaves it and as it comes to it, where the workspace changes its
 // dagboards, and as the history is read, which catches what a sync or a copy changed. Each state is
 // kept once, at the last time the lock was in it, the newest first, and only the latest
 // KEPT_VERSIONS. A state with no git library isn't recorded, since there's nothing to roll back to.
-// The user's own commits on a library aren't recorded: a rollback leaves them alone, as an update
-// does. A workspace's export and its folder leave the history out, as they do the pins.
+// The user's own commits on a library, its forks, are recorded too, marked `local`, so the state a
+// fork leaves the workspace in, once it replaced its library, is a state of its own. A workspace's
+// export and its folder leave the history out, as they do the pins.
 //
 // A rollback keeps the state's commits again, each pinned anew, so the workspace fetches it from its
 // repo where its files were dropped, and trusted only where it was when it was recorded, and names
 // the libraries to move back, which the library's update then checks and applies (library-updates.ts).
+// It names, too, the forks the workspace's dagboards pin now that the state didn't have, which the
+// update moves them back from. It never moves a dagboard onto a fork: forks the state had and the
+// dagboards pin now stay, and so do the dagboards on them.
 
 import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import type { LockHistory, LockRollback, LockVersion, LibraryRollback } from '@microquant/contracts/sources';
+import type { LibraryRollback, LockedLibraryVersion, LockHistory, LockRollback, LockVersion } from '@microquant/contracts/sources';
 import { hex, sha1 } from '../bytes.ts';
 import { isObject } from '../json.ts';
 import type { ObjectKey, ObjectStore } from '../store/object-store.ts';
@@ -33,13 +37,17 @@ export const LOCK_HISTORY: ObjectKey = { type: 'google.protobuf.Struct', id: 'wo
 /** How many of the lock's states the history keeps. */
 export const KEPT_VERSIONS = 50;
 
-/** A git library's commit in a recorded state: its pin's tag, when it was kept, and when the user trusted it, if they had. */
+/**
+ * A git library's commit in a recorded state: its pin's tag, when it was kept, when the user
+ * trusted it, if they had, and whether it's one of their own, a fork.
+ */
 interface RecordedLibrary {
   repo: string;
   commit: string;
   tag?: string;
   kept: string;
   trusted?: string;
+  local?: true;
 }
 
 /** A recorded state of the lock, and when it was last in it. */
@@ -77,9 +85,11 @@ export class LockVersions {
     const listed: LockVersion[] = [];
     for (const version of versions) {
       const key = keyOf(version.libraries);
+      const forks = version.libraries.filter(({ local }) => local === true);
       listed.push({
         id: await idOf(key), at: version.at, ...(key === now && { current: true }),
-        libraries: version.libraries.map(({ repo, commit, tag }) => ({ repo, commit, ...(tag !== undefined && { tag }) })),
+        libraries: listedOf(version.libraries.filter(({ local }) => local !== true)),
+        ...(forks.length > 0 && { forks: listedOf(forks) }),
       });
     }
     return { versions: listed };
@@ -88,8 +98,9 @@ export class LockVersions {
   /**
    * Prepares the rollback to the state `id` names: records the state now first, so the rollback can
    * be undone, keeps each of its commits that differs from what the workspace's dagboards pin now,
-   * and names those libraries. A library that no dagboard uses now is left out, as is one the
-   * state didn't have. Of a library the state pinned at several commits, it's the one kept last.
+   * and names those libraries, each with the forks the dagboards pin now that the state didn't
+   * have. A library that no dagboard uses now is left out, as is one the state had only forks of,
+   * or didn't have. Of a library the state pinned at several commits, it's the one kept last.
    * Throws NOT_FOUND for a state the history doesn't have.
    */
   async rollBack(id: string): Promise<LockRollback> {
@@ -105,15 +116,17 @@ export class LockVersions {
       throw new RpcError(Code.NOT_FOUND, `The lock's history has no version ${JSON.stringify(id)}`);
     }
     const now = await this.state();
+    const had = new Set(version.libraries.map(({ repo, commit }) => `${repo}@${commit}`));
     const libraries: LibraryRollback[] = [];
-    for (const [repo, recorded] of byRepo(version.libraries)) {
-      const pinned = now.filter((library) => library.repo === repo).map(({ commit }) => commit);
+    for (const [repo, recorded] of byRepo(version.libraries.filter(({ local }) => local !== true))) {
+      const pinned = now.filter((library) => library.repo === repo && library.local !== true).map(({ commit }) => commit);
+      const forks = now.filter((library) => library.repo === repo && library.local === true && !had.has(`${repo}@${library.commit}`)).map(({ commit }) => commit);
       const target = keptLast(recorded);
-      if (pinned.length === 0 || pinned.every((commit) => commit === target.commit)) {
+      if (forks.length === 0 && pinned.every((commit) => commit === target.commit)) {
         continue;
       }
       await this.keep(target);
-      libraries.push({ repo, to: target.commit, ...(target.tag !== undefined && { tag: target.tag }) });
+      libraries.push({ repo, to: target.commit, ...(target.tag !== undefined && { tag: target.tag }), ...(forks.length > 0 && { forks }) });
     }
     return { version: id, libraries };
   }
@@ -143,8 +156,8 @@ export class LockVersions {
     return recorded;
   }
 
-  // The lock's state now: each git library's commit the workspace's dagboards pin, but the user's
-  // own, by repo, then commit, with its pin's tag, kept and trusted times
+  // The lock's state now: each git library's commit the workspace's dagboards pin, the user's own
+  // marked local, by repo, then commit, with its pin's tag, kept and trusted times
   private async state(): Promise<RecordedLibrary[]> {
     const used = new Set<string>();
     for (const { object } of await this.store.list(DAGBOARD)) {
@@ -159,11 +172,9 @@ export class LockVersions {
       const repo = pinned.slice(0, at);
       const commit = pinned.slice(at + 1);
       const pin = pins.get(pinned);
-      if (pin?.local === true) {
-        continue;
-      }
       libraries.push({
         repo, commit, ...(pin?.tag !== undefined && { tag: pin.tag }), kept: pin?.kept ?? '', ...(pin?.trusted !== undefined && { trusted: pin.trusted }),
+        ...(pin?.local === true && { local: true as const }),
       });
     }
     return libraries;
@@ -189,8 +200,8 @@ export class LockVersions {
 function versionJson({ at, libraries }: RecordedVersion): JsonObject {
   return {
     at,
-    libraries: libraries.map(({ repo, commit, tag, kept, trusted }) => ({
-      repo, commit, ...(tag !== undefined && { tag }), kept, ...(trusted !== undefined && { trusted }),
+    libraries: libraries.map(({ repo, commit, tag, kept, trusted, local }) => ({
+      repo, commit, ...(tag !== undefined && { tag }), kept, ...(trusted !== undefined && { trusted }), ...(local === true && { local }),
     })),
   };
 }
@@ -205,15 +216,19 @@ function readVersion(json: JsonValue): RecordedVersion[] {
     if (!isObject(library)) {
       return [];
     }
-    const { repo, commit, tag, kept, trusted } = library;
+    const { repo, commit, tag, kept, trusted, local } = library;
     if (typeof repo !== 'string' || typeof commit !== 'string' || typeof kept !== 'string'
-      || (tag !== undefined && typeof tag !== 'string') || (trusted !== undefined && typeof trusted !== 'string')) {
+      || (tag !== undefined && typeof tag !== 'string') || (trusted !== undefined && typeof trusted !== 'string') || (local !== undefined && local !== true)) {
       return [];
     }
-    libraries.push({ repo, commit, ...(tag !== undefined && { tag }), kept, ...(trusted !== undefined && { trusted }) });
+    libraries.push({ repo, commit, ...(tag !== undefined && { tag }), kept, ...(trusted !== undefined && { trusted }), ...(local === true && { local }) });
   }
   return libraries.length === 0 ? [] : [{ at: json.at, libraries }];
 }
+
+// A state's commits as the history lists them
+const listedOf = (libraries: readonly RecordedLibrary[]): LockedLibraryVersion[] =>
+  libraries.map(({ repo, commit, tag }) => ({ repo, commit, ...(tag !== undefined && { tag }) }));
 
 // What tells two states apart: their commits, by repo
 const keyOf = (libraries: readonly RecordedLibrary[]): string => libraries.map(({ repo, commit }) => `${repo}@${commit}`).sort().join('\n');

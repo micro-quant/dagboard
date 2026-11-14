@@ -5,7 +5,9 @@
 // it as a library's update moves it forward: the backend keeps that state's commits again, then
 // each library whose version differs is checked across the workspace's dagboards, one library after
 // the other, and only the dagboards that pass move back (LibraryUpdate.tsx), so the lock follows
-// them. The state before the rollback stays in the list, to go forward to again.
+// them. The state before the rollback stays in the list, to go forward to again. A state names the
+// forks its dagboards used too, the user's own commits that replaced a library, and a rollback moves
+// the dagboards off the forks the state didn't have, but never onto one.
 import { useState } from 'react';
 import { Box, Group, ScrollArea, Stack, Text } from '@mantine/core';
 import type { LockVersion } from '@microquant/contracts/sources';
@@ -55,6 +57,20 @@ export function libraryVersionText({
   });
 }
 
+/** A fork, as a state lists it: the user's change, by its short commit. */
+export function forkVersionText({
+  repo,
+  commit,
+}: LockVersion['libraries'][number]): string {
+  return t('{repo}, your change {commit}', { repo, commit: commit.slice(0, 7) });
+}
+
+/** What a state lists: its libraries' versions, then its forks. */
+export const lockVersionText = ({ libraries, forks = [] }: LockVersion) =>
+  [...libraries.map(libraryVersionText), ...forks.map(forkVersionText)].join(
+    ', '
+  );
+
 /** Sources' Previous versions: a ruled group, for a backend that keeps the lock's history and can update a library across the workspace. */
 export function PreviousVersions() {
   const { workspaceSources } = useBackend();
@@ -81,10 +97,11 @@ export function PreviousVersions() {
     setSaid(undefined);
     try {
       const { libraries } = await rollBackLock({ version: version.id });
-      const [first, ...rest] = libraries.map(({ repo, to, tag }) => ({
+      const [first, ...rest] = libraries.map(({ repo, to, tag, forks }) => ({
         repo,
         to,
         version: tag ?? versionText(to) ?? to,
+        ...(forks !== undefined && { forks }),
       }));
       if (first === undefined) {
         setSaid({
@@ -174,7 +191,7 @@ export function PreviousVersions() {
                         : formatDate(new Date(version.at), true)}
                     </Text>
                     <Text size="xs" c="dimmed" data-testid="lock-version-libraries">
-                      {version.libraries.map(libraryVersionText).join(', ')}
+                      {lockVersionText(version)}
                     </Text>
                   </Box>
                   {version.current !== true && (

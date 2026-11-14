@@ -25,6 +25,11 @@ export interface LockVersion {
   current?: boolean;
   /** Its git libraries' commits, by repo, then commit. The user's own commits on a library aren't listed. */
   libraries: LockedLibraryVersion[];
+  /**
+   * The user's own commits on its libraries, its forks, by repo, then commit, which replace their
+   * library in the dagboards that pin them. None where it has none.
+   */
+  forks?: LockedLibraryVersion[];
 }
 
 /** The lock's states, the one it was in last first, each once. */
@@ -55,4 +60,10 @@ export interface LibraryRollback {
   to: string;
   /** The version tag `to` was kept with, if any. */
   tag?: string;
+  /**
+   * The user's own commits on the library that the workspace's dagboards pin now and the state
+   * didn't, the forks that replaced it since, which the update moves off too (CheckLibraryUpdateRequest's
+   * `forks`). None where there are none. A rollback never moves a dagboard onto a fork.
+   */
+  forks?: string[];
 }

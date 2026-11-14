@@ -2750,15 +2750,16 @@ describe("a git library's update across the workspace", () => {
     expect((await check(w.client, PATCHED)).dagboards.map(({ id }) => id)).toEqual(['Legacy']);
   });
 
-  it("refuses a commit the user hasn't reviewed and trusted, one the workspace doesn't keep, the user's own, and a name that isn't a commit's", async () => {
+  it("refuses a commit the user hasn't reviewed and trusted, one the workspace doesn't keep, and a name that isn't a commit's", async () => {
     const w = await workspace();
     const untrusted = pinnedKey(NAMESPACE, SECOND);
     await w.store.save({ type: untrusted.type, id: untrusted.id, object: pinObject({ repo: NAMESPACE, commit: SECOND, kept: NOW }) });
     expect(infoOf(await errorOf(check(w.client, SECOND)))).toMatchObject({ reason: UNTRUSTED_SOURCE });
     expect(await errorOf(apply(w.client, SECOND, ['Pricing']))).toMatchObject({ code: Code.FAILED_PRECONDITION });
     expect(await errorOf(check(w.client, PATCHED))).toMatchObject({ code: Code.FAILED_PRECONDITION, message: expect.stringContaining('trust it first') });
-    expect(await errorOf(check(w.client, 'c'.repeat(40)))).toMatchObject({ code: Code.FAILED_PRECONDITION, message: expect.stringContaining('of your own') });
     expect(await errorOf(check(w.client, 'main'))).toMatchObject({ code: Code.INVALID_ARGUMENT });
+    expect(await errorOf(w.client.unary(SOURCES_CHECK_LIBRARY_UPDATE, { repo: NAMESPACE, to: FIRST, forks: ['main'] }))).toMatchObject({ code: Code.INVALID_ARGUMENT });
+    expect(await errorOf(w.client.unary(SOURCES_CHECK_LIBRARY_UPDATE, { repo: NAMESPACE, to: FIRST, forks: 'main' }))).toMatchObject({ code: Code.INVALID_ARGUMENT });
     expect(await errorOf(w.client.unary(SOURCES_APPLY_LIBRARY_UPDATE, { repo: NAMESPACE, to: PATCHED, dagboards: 'Pricing' }))).toMatchObject({ code: Code.INVALID_ARGUMENT });
     expect(await functionIds(w.client, 'Pricing')).toEqual([at(FIRST)]);
   });
@@ -2803,15 +2804,19 @@ describe("the workspace's lock's history, and a rollback to one of its states", 
   }
   const LOCAL = 'c'.repeat(40);
 
-  it("lists the lock's states, the newest first, each once, with the one it's in now, and leaves out the user's own commits", async () => {
+  it("lists the lock's states, the newest first, each once, with the one it's in now, and the user's own commits apart, as its forks", async () => {
     const w = await workspace();
-    const [first] = await history(w.client);
-    expect(await history(w.client)).toEqual([{ id: first!.id, at: expect.any(String), current: true, libraries: [{ repo: NAMESPACE, commit: FIRST }] }]);
+    const [first, earlier] = await history(w.client);
+    expect(await history(w.client)).toEqual([
+      { id: first!.id, at: expect.any(String), current: true, libraries: [{ repo: NAMESPACE, commit: FIRST }], forks: [{ repo: NAMESPACE, commit: LOCAL }] },
+      // Before Forked was saved at the user's own commit
+      { id: earlier!.id, at: expect.any(String), libraries: [{ repo: NAMESPACE, commit: FIRST }] },
+    ]);
     await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: PATCHED });
     expect((await update(w.client, PATCHED)).updated).toEqual(['Pricing', 'Sketch']);
     const versions = await history(w.client);
-    expect(versions.map(({ libraries, current }) => ({ commits: libraries.map(({ commit }) => commit), current }))).toEqual([
-      { commits: [PATCHED], current: true }, { commits: [FIRST], current: undefined },
+    expect(versions.map(({ libraries, forks = [], current }) => ({ commits: [...libraries, ...forks].map(({ commit }) => commit), current }))).toEqual([
+      { commits: [PATCHED, LOCAL], current: true }, { commits: [FIRST, LOCAL], current: undefined }, { commits: [FIRST], current: undefined },
     ]);
     // A state keeps its id as it moves in the history
     expect(versions[1]!.id).toBe(first!.id);
@@ -2821,10 +2826,10 @@ describe("the workspace's lock's history, and a rollback to one of its states", 
     const w = await workspace();
     await w.client.unary(SOURCES_TRUST_GIT_VERSION, { repo: NAMESPACE, commit: SECOND });
     await put(w.client, 'Newer', dagboardUsing(at(SECOND)));
-    const commits = async () => (await history(w.client)).map(({ libraries }) => libraries.map(({ commit }) => commit));
-    expect(await commits()).toEqual([[FIRST, SECOND], [FIRST]]);
+    const commits = async () => (await history(w.client)).map(({ libraries, forks = [] }) => [...libraries, ...forks].map(({ commit }) => commit));
+    expect(await commits()).toEqual([[FIRST, SECOND, LOCAL], [FIRST, LOCAL], [FIRST]]);
     await remove(w.client, 'Newer');
-    expect(await commits()).toEqual([[FIRST], [FIRST, SECOND]]);
+    expect(await commits()).toEqual([[FIRST, LOCAL], [FIRST, SECOND, LOCAL], [FIRST]]);
   });
 
   it("rolls back: keeps the state's commits again, trusted, and the update moves the dagboards that pass back to them", async () => {
@@ -2842,7 +2847,7 @@ describe("the workspace's lock's history, and a rollback to one of its states", 
     expect(await functionIds(w.client, 'Forked')).toEqual([at(LOCAL)]);
     expect(await computed(w.client, at(FIRST))).toBe(1);
     // The lock is back in the earlier state, and the rollback can be undone
-    expect((await history(w.client)).map(({ id, current }) => ({ id, current }))).toEqual([{ id: before!.id, current: true }, { id: after!.id, current: undefined }]);
+    expect((await history(w.client)).slice(0, 2).map(({ id, current }) => ({ id, current }))).toEqual([{ id: before!.id, current: true }, { id: after!.id, current: undefined }]);
     // The state it's in names nothing to move
     expect(await rollBack(w.client, before!.id)).toEqual({ version: before!.id, libraries: [] });
   });
@@ -2862,6 +2867,121 @@ describe("the workspace's lock's history, and a rollback to one of its states", 
     expect((await w.store.get(untrusted.type, untrusted.id)).object).not.toHaveProperty('trusted');
     expect(infoOf(await errorOf(w.client.unary(SOURCES_CHECK_LIBRARY_UPDATE, { repo: NAMESPACE, to: SECOND })))).toMatchObject({ reason: UNTRUSTED_SOURCE });
     expect(await errorOf(rollBack(w.client, 'f'.repeat(16)))).toMatchObject({ code: Code.NOT_FOUND });
+  });
+});
+
+describe("the user's fork of a git library, which replaces it across the workspace", () => {
+  const at = (commit: string, path = 'fx.convert') => `${NAMESPACE}@${commit}/${path}`;
+  // A dagboard of the workspace whose nodes take x = 1
+  const dagboardUsing = (...ids: string[]) => ({
+    '@type': 'mq.dagboard.Dagboard',
+    dag: { nodes: Object.fromEntries(ids.map((id, i) => [i + 1, fn(id, { x: { type: t.float, fixture: v.float(1) } }, { '': t.float })])) },
+    tabs: [{ name: 'Main' }],
+  });
+  const put = (client: Client, objectId: string, object: object, objectType = 'mq.dagboard.Dagboard') =>
+    client.unary('mq.object_store.SimpleObjectStore/PutObject', { bucket: { ...bucket, name: '_private', objectType }, objectId, object });
+  const saveResults = (client: Client, objectId: string, ...outputs: number[]) => put(client, objectId, {
+    '@type': 'mq.dag.DagResults', results: outputs.map((n, i) => ({ id: i + 1, results: { items: [{ name: '', value: v.float(n) }] } })),
+  }, 'mq.dag.DagResults');
+  const functionIds = async (client: Client, objectId: string) => {
+    const { object } = await client.unary('mq.object_store.SimpleObjectStore/GetObject', {
+      objectRef: { bucket: { ...bucket, name: '_private' }, ref: { objectId } },
+    }) as { object: { dag: { nodes: Record<string, { function: { functionId: string } }> } } };
+    return Object.values(object.dag.nodes).map((node) => node.function.functionId);
+  };
+  const fork = (client: Client, brick: string, code: string) =>
+    client.unary(SOURCES_COMMIT_GIT_BRICK, { brick, code, dagboard: 'Mine' }) as Promise<CommitGitBrickResponse>;
+  // The library's update, as the app runs it once the user makes a fork, from the dagboard open in
+  // edit mode: the check, then the dagboards that pass
+  const update = async (client: Client, request: { to: string; except?: string[]; forks?: string[] }) => {
+    const checked = await client.unary(SOURCES_CHECK_LIBRARY_UPDATE, { repo: NAMESPACE, ...request }) as LibraryUpdateCheck;
+    const passed = checked.dagboards.filter(({ outcome }) => outcome === 'passes').map(({ id }) => id);
+    const applied = await client.unary(SOURCES_APPLY_LIBRARY_UPDATE, {
+      repo: NAMESPACE, to: request.to, dagboards: passed, ...(request.forks !== undefined && { forks: request.forks }),
+    }) as LibraryUpdateResult;
+    return { checked: checked.dagboards, updated: applied.updated };
+  };
+  const LOCAL = 'c'.repeat(40);
+
+  // The workspace runs the library at FIRST: Mine, open in edit mode, where the user forks old;
+  // Pricing, with its results saved, and Sketch, with none, which use fx.convert alone; Legacy,
+  // which uses old too; and Forked, at another fork of the user's
+  async function workspace(): Promise<World> {
+    const w = world();
+    await add(w.client);
+    await put(w.client, 'Mine', dagboardUsing(at(FIRST, 'old')));
+    await put(w.client, 'Pricing', dagboardUsing(at(FIRST)));
+    await saveResults(w.client, 'Pricing', 1);
+    await put(w.client, 'Sketch', dagboardUsing(at(FIRST)));
+    await put(w.client, 'Legacy', dagboardUsing(at(FIRST), at(FIRST, 'old')));
+    const local = pinnedKey(NAMESPACE, LOCAL);
+    await w.store.save({ type: local.type, id: local.id, object: pinObject({ repo: NAMESPACE, commit: LOCAL, local: true, kept: NOW, trusted: NOW }) });
+    await put(w.client, 'Forked', dagboardUsing(at(LOCAL)));
+    return w;
+  }
+
+  it('moves the dagboards that pass at the fork to it, leaves the one that needs a choice, and carries them on as the fork grows', async () => {
+    const w = await workspace();
+    // old computes 5 at the fork, and 4 before it
+    const made = await fork(w.client, at(FIRST, 'old'), FORKED);
+    const forked = await update(w.client, { to: made.commit, except: ['Mine'] });
+    expect(forked.checked).toEqual([
+      { id: 'Legacy', from: [FIRST], outcome: 'differs', bricks: [at(FIRST, 'old')] },
+      { id: 'Pricing', from: [FIRST], outcome: 'passes' },
+      { id: 'Sketch', from: [FIRST], outcome: 'passes' },
+    ]);
+    expect(forked.updated).toEqual(['Pricing', 'Sketch']);
+    expect(await functionIds(w.client, 'Pricing')).toEqual([at(made.commit)]);
+    expect(await functionIds(w.client, 'Sketch')).toEqual([at(made.commit)]);
+    expect(await functionIds(w.client, 'Legacy')).toEqual([at(FIRST), at(FIRST, 'old')]);
+    expect(await functionIds(w.client, 'Forked')).toEqual([at(LOCAL)]);
+    // Its saved results stay, which the check found the same
+    expect(await w.store.get('mq.dag.DagResults', 'Pricing')).toMatchObject({ object: { results: [{ id: 1 }] } });
+
+    // A later commit on the fork, which gives old back its code, moves the fork's dagboards on,
+    // and the one that needed a choice passes now
+    const again = await fork(w.client, at(made.commit, 'old'), OLD);
+    const grown = await update(w.client, { to: again.commit, except: ['Mine'] });
+    expect(grown.checked).toEqual([
+      { id: 'Legacy', from: [FIRST], outcome: 'passes' },
+      { id: 'Pricing', from: [made.commit], outcome: 'passes' },
+      { id: 'Sketch', from: [made.commit], outcome: 'passes' },
+    ]);
+    expect(grown.updated).toEqual(['Legacy', 'Pricing', 'Sketch']);
+    expect(await functionIds(w.client, 'Legacy')).toEqual([at(again.commit), at(again.commit, 'old')]);
+    expect(await functionIds(w.client, 'Forked')).toEqual([at(LOCAL)]);
+    expect(await computed(w.client, at(again.commit, 'old'))).toBe(4);
+  });
+
+  it("is a state of the lock's history, which a rollback undoes, moving the fork's dagboards back to the library's commit", async () => {
+    const w = await workspace();
+    const history = async () => (await w.client.unary(SOURCES_LOCK_HISTORY, {}) as LockHistory).versions;
+    const [before] = await history();
+    const made = await fork(w.client, at(FIRST, 'old'), FORKED);
+    await update(w.client, { to: made.commit, except: ['Mine'] });
+    const [after] = await history();
+    expect(after).toMatchObject({
+      current: true, libraries: [{ repo: NAMESPACE, commit: FIRST }],
+      forks: [{ repo: NAMESPACE, commit: made.commit }, { repo: NAMESPACE, commit: LOCAL }].sort((a, b) => (a.commit < b.commit ? -1 : 1)),
+    });
+    expect(after!.id).not.toBe(before!.id);
+
+    const rolled = await w.client.unary(SOURCES_ROLL_BACK_LOCK, { version: before!.id }) as LockRollback;
+    // The fork the state didn't have is moved off; the one it had stays
+    expect(rolled).toEqual({ version: before!.id, libraries: [{ repo: NAMESPACE, to: FIRST, forks: [made.commit] }] });
+    const back = await update(w.client, { to: FIRST, forks: rolled.libraries[0]!.forks! });
+    expect(back.checked).toEqual([
+      { id: 'Pricing', from: [made.commit], outcome: 'passes' },
+      { id: 'Sketch', from: [made.commit], outcome: 'passes' },
+    ]);
+    expect(back.updated).toEqual(['Pricing', 'Sketch']);
+    expect(await functionIds(w.client, 'Pricing')).toEqual([at(FIRST)]);
+    expect(await functionIds(w.client, 'Forked')).toEqual([at(LOCAL)]);
+    expect((await history()).find(({ current }) => current)?.id).toBe(before!.id);
+    // Without forks, an update to the library's commit leaves the fork's dagboards as they are
+    await update(w.client, { to: made.commit, except: ['Mine'] });
+    expect((await update(w.client, { to: FIRST })).updated).toEqual([]);
+    expect(await functionIds(w.client, 'Pricing')).toEqual([at(made.commit)]);
   });
 });
 

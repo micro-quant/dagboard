@@ -11,7 +11,11 @@
 // isn't what the user edits, and closing goes back to it. A dagboard brought into the workspace at
 // another version opens it too, once the user chose its version, and closing goes back to it.
 // Settings' Previous versions opens it to roll the workspace's lock back to an earlier state, for
-// each library whose version differs in turn, which the same check moves back.
+// each library whose version differs in turn, which the same check moves back, off the forks that
+// replaced the library since too. Edit this brick opens it once it made a fork, a commit of the
+// user's own on the library, which then replaces the library across the workspace, as npm's
+// `overrides` replaces a package: the other dagboards that use the library, at its repo's commits
+// or the fork's earlier ones, are checked with the fork, and those that pass move to it.
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import {
@@ -92,6 +96,19 @@ export function choiceText({
   }
 }
 
+/** What the summary says of the check with the user's change `version`, a fork, by whether some dagboards need a choice. */
+export function checkedWithFork(version: string, choices: boolean): string {
+  return choices
+    ? t(
+        'Each was checked with your change {version}, its Logic Bricks and then its results. Those that passed use it now; the others stay on the library as they were until you choose.',
+        { version }
+      )
+    : t(
+        'Each was checked with your change {version}, its Logic Bricks and then its results, and now uses it.',
+        { version }
+      );
+}
+
 /** The update of a git library across the workspace, which the libraryUpdate overlay opens. */
 export function LibraryUpdateDialog() {
   const { workspaceSources } = useBackend();
@@ -118,6 +135,8 @@ export function LibraryUpdateDialog() {
       broughtIn={overlay.broughtIn}
       next={overlay.next}
       rollBack={overlay.rollBack}
+      forks={overlay.forks}
+      fork={overlay.fork}
     />
   );
 }
@@ -131,6 +150,8 @@ function LibraryUpdate({
   broughtIn,
   next = [],
   rollBack = false,
+  forks,
+  fork = false,
 }: {
   sources: WorkspaceSources;
   repo: string;
@@ -140,10 +161,14 @@ function LibraryUpdate({
   editing?: { dagboard?: string };
   /** The id of the dagboard brought into the workspace whose version the user chose, which is open. */
   broughtIn?: string;
-  /** The libraries to update next, for the dagboard brought in. */
-  next?: { repo: string; to: string; version: string }[];
+  /** The libraries to update next, for the dagboard brought in, or rolled back. */
+  next?: { repo: string; to: string; version: string; forks?: string[] }[];
   /** Whether it moves the library back to an earlier version, from Settings' Previous versions. */
   rollBack?: boolean;
+  /** The user's own commits on the library the dagboards move off too, as a rollback names them. */
+  forks?: string[];
+  /** Whether `to` is the user's own commit, a fork, which Edit this brick made. */
+  fork?: boolean;
 }) {
   const { refresh } = useSourceChanges();
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
@@ -179,6 +204,7 @@ function LibraryUpdate({
         repo,
         to,
         ...(editing?.dagboard !== undefined && { except: [editing.dagboard] }),
+        ...(forks !== undefined && { forks }),
       });
       if (current !== flow.current) return;
       if (checked.dagboards.length === 0) {
@@ -191,7 +217,12 @@ function LibraryUpdate({
       const { updated } =
         passed.length === 0
           ? { updated: [] }
-          : await sources.applyLibraryUpdate!({ repo, to, dagboards: passed });
+          : await sources.applyLibraryUpdate!({
+              repo,
+              to,
+              dagboards: passed,
+              ...(forks !== undefined && { forks }),
+            });
       if (current !== flow.current) return;
       if (updated.length > 0) refresh();
       setStep({
@@ -255,7 +286,9 @@ function LibraryUpdate({
               repo,
               version,
             })
-          : t('Update {repo} across your dagboards', { repo })
+          : fork
+            ? t('Use your change to {repo} across your dagboards', { repo })
+            : t('Update {repo} across your dagboards', { repo })
       }
       size="lg"
     >
@@ -269,15 +302,20 @@ function LibraryUpdate({
           <Group gap="sm" data-testid="library-update-checking">
             <Loader size="sm" />
             <Text size="sm">
-              {!others
-                ? t('Checking your dagboards that use {repo} at {version}…', {
-                    repo,
-                    version,
-                  })
-                : t(
-                    'Checking your other dagboards that use {repo} at {version}…',
+              {fork
+                ? t(
+                    'Checking your other dagboards that use {repo} with your change {version}…',
                     { repo, version }
-                  )}
+                  )
+                : !others
+                  ? t('Checking your dagboards that use {repo} at {version}…', {
+                      repo,
+                      version,
+                    })
+                  : t(
+                      'Checking your other dagboards that use {repo} at {version}…',
+                      { repo, version }
+                    )}
             </Text>
           </Group>
         )}
@@ -291,7 +329,14 @@ function LibraryUpdate({
         <Stack>
           <Alert
             color="red"
-            title={t("Couldn't update {repo} to {version}", { repo, version })}
+            title={
+              fork
+                ? t("Couldn't use your change {version} to {repo} across your dagboards", {
+                    repo,
+                    version,
+                  })
+                : t("Couldn't update {repo} to {version}", { repo, version })
+            }
           >
             {step.message}
           </Alert>
@@ -321,22 +366,29 @@ function LibraryUpdate({
           )}
           {editing !== undefined && (
             <Text size="sm" data-testid="library-update-editing">
-              {t(
-                'This dagboard uses {version} now, in its unsaved changes: save it to keep them.',
-                { version }
-              )}
+              {fork
+                ? t(
+                    'This dagboard uses your change {version} now, in its unsaved changes: save it to keep them.',
+                    { version }
+                  )
+                : t(
+                    'This dagboard uses {version} now, in its unsaved changes: save it to keep them.',
+                    { version }
+                  )}
             </Text>
           )}
           <Text size="sm">
-            {step.summary.choices.length === 0
-              ? t(
-                  'Each was checked at {version}, its Logic Bricks and then its results, and now uses it.',
-                  { version }
-                )
-              : t(
-                  'Each was checked at {version}, its Logic Bricks and then its results. Those that passed use it now; the others stay as they were until you choose.',
-                  { version }
-                )}
+            {fork
+              ? checkedWithFork(version, step.summary.choices.length > 0)
+              : step.summary.choices.length === 0
+                ? t(
+                    'Each was checked at {version}, its Logic Bricks and then its results, and now uses it.',
+                    { version }
+                  )
+                : t(
+                    'Each was checked at {version}, its Logic Bricks and then its results. Those that passed use it now; the others stay as they were until you choose.',
+                    { version }
+                  )}
           </Text>
           {step.summary.choices.length > 0 && (
             <ScrollArea.Autosize mah={320}>

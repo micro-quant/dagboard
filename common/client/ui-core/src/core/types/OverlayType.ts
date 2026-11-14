@@ -31,7 +31,9 @@ export type OverlayType =
   // dagboard brought into the workspace, which is open, with the dagboard's id: closing goes back
   // to it, or on to the `next` library's update, where it chose several. With `rollBack`, Settings'
   // Previous versions started it, to move the workspace's lock back to an earlier state, one
-  // library after the other
+  // library after the other, each moving the dagboards off `forks`, the user's own commits that
+  // replaced it since, too. With `fork`, Edit this brick started it, once it made `to`, a commit of
+  // the user's own, which replaces the library across the workspace's dagboards that pass
   | {
       type: 'libraryUpdate';
       repo: string;
@@ -39,8 +41,10 @@ export type OverlayType =
       version: string;
       editing?: { dagboard?: string };
       broughtIn?: string;
-      next?: { repo: string; to: string; version: string }[];
+      next?: { repo: string; to: string; version: string; forks?: string[] }[];
       rollBack?: boolean;
+      forks?: string[];
+      fork?: boolean;
     }
   // Only for a backend with bundles and the conversion of code. `handedOff` is a file and a prompt
   // the user gave elsewhere, such as on the dagboard.ai site's landing, to start from:
