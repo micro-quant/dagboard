@@ -18,7 +18,7 @@ npm run test:pyodide --workspace @microquant/bridge-core-pyodide [-- <pytest opt
 npm run conformance --workspace @microquant/conformance -- --vectors encoder --target bridge-core-pyodide
 ```
 
-A Python brick library, such as `userlibs/py/brickutils` or `userlibs/examples/py`, runs under Pyodide with the command in [A brick library's tests](#a-brick-librarys-tests).
+A Python brick library, such as a checkout of `micro-quant/brickutils` or `micro-quant/samples`, runs under Pyodide with the command in [A brick library's tests](#a-brick-librarys-tests).
 
 The root `npm test` runs only this package's unit tests, which need no Pyodide packages.
 
@@ -38,11 +38,12 @@ The unit tests check that the release's protobuf can import every module in `com
 
 ## A brick library's tests
 
-From a library's folder, such as `userlibs/examples/py`, with a venv of its `requirements.txt` and the protobuf that the contracts' codegen pins in it, the workers' version:
+From the repo root, for a library's `<folder>`, with a venv outside the repo, `<venv>`, of the library's `requirements.txt` and the protobuf that the contracts' codegen pins, the workers' version:
 
 ```bash
-.venv/bin/pip install "$(grep -E '^protobuf==' ../../../common/contracts/codegen/requirements.txt)"
-npm run test:pyodide:library --workspace @microquant/bridge-core-pyodide -- . --python .venv/bin/python [<pytest options>]
+python3 -m venv <venv>
+<venv>/bin/pip install -r <folder>/requirements.txt "$(grep -E '^protobuf==' common/contracts/codegen/requirements.txt)"
+npm run test:pyodide:library --workspace @microquant/bridge-core-pyodide -- <folder> --python <venv>/bin/python [<pytest options>]
 ```
 
 The folder holds a workspace with the library, in format 3 or 4, and the python is a CPython with the library's requirements and protobuf. Relative paths are from where npm runs.
@@ -50,7 +51,9 @@ The folder holds a workspace with the library, in format 3 or 4, and the python 
 - **Format 4:** the folder holds `settings.json`, whose `library.python` names the library, and `pyenv.json`, whose `packages` and `browserExclude` it declares, and the package is in `logicbricks/python/<library>/`. There is no wheel: the runner puts `logicbricks/python` on `sys.path`, as the app gives a worker a library's package, and micropip installs `pyenv.json`'s packages, each with its floor.
 - **The format** is format 4 when the folder has a lock of format 4, or a file only format 4 has, as `bridge_core.workspace` tells it (`src/workspace.ts`).
 
- The runner names no library itself, and the slow suite (`npm run test:slow`) runs it for each Python library's folder that changed, `userlibs/py/<name>` or `userlibs/<name>/py`. It:
+The runner names no library itself.
+CI's slow suite runs it on each Python library that the app pins (`singleuser/client/app/default-sources.json`), when the pins or the runner change.
+It:
 - builds the library's wheel with that python's `pip wheel --no-deps`, in format 3, and the wheels of the `SDISTS` the library depends on, or in format 4 that `pyenv.json` names, with `--require-hashes`. This step reads PyPI, for hatchling and the sdists;
 - describes the bricks with `python -m bridge_core.library <folder> --browser` in that python;
 - boots Pyodide as below and installs the wheels with micropip, and in format 4 `pyenv.json`'s packages, with no index it can reach (`index_urls=[]`), so a dependency that neither Pyodide's lock nor those wheels meet fails the run. micropip loads the library's other dependencies from `.pyodide/`;
@@ -62,7 +65,7 @@ It exits with pytest's exit code, or 1 when the brick metadata differs.
 
 ### What skips
 
-- **Modules a browser can't run.** A test file whose imports reach a module under a `browser-exclude` prefix in the library's `pyproject.toml`, or a `browserExclude` one in a format-4 workspace's `pyenv.json`, maybe through other modules, skips, naming that module and the line of the test file that reached it. A running test that imports one fails. The tests don't change for it, and CPython runs don't load the plugin. In examples, the 6 test files that import its yfinance or bls feeds skip.
+- **Modules a browser can't run.** A test file whose imports reach a module under a `browser-exclude` prefix in the library's `pyproject.toml`, or a `browserExclude` one in a format-4 workspace's `pyenv.json`, maybe through other modules, skips, naming that module and the line of the test file that reached it. A running test that imports one fails. The tests don't change for it, and CPython runs don't load the plugin. In the examples library, the test files that import a feed, a database driver or a web API that its `browserExclude` lists, such as its yfinance feed, skip.
 - **Processes.** Tests that start a process skip on `sys.platform == "emscripten"`, such as examples' `test_two_processes_give_the_same_numbers`.
 
 Each library's run lists its skips at the end (`-rs`).

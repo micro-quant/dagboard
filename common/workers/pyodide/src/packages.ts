@@ -28,8 +28,8 @@ export const TEST_PACKAGES = ['pytest'];
 
 /**
  * What the brick libraries' runner (library.ts) needs besides: micropip, which installs a library's
- * wheel, and the Pyodide builds of the dependencies that each Python library's pyproject.toml
- * in userlibs/ names, other than bridge-core's. networkx comes with matplotlib, as the lock says.
+ * wheel, and the Pyodide builds of the dependencies that the default library's Python libraries
+ * name, other than bridge-core's. networkx comes with matplotlib, as the lock says.
  * The examples' SQLite bricks need no package: Pyodide 314's standard library has sqlite3.
  */
 export const LIBRARY_PACKAGES = ['cachetools', 'micropip', 'networkx', 'pyarrow', 'python-calamine', 'requests', 'scipy', 'tzdata'];
