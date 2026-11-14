@@ -7,10 +7,10 @@ import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
 import { isStoredLibraryBrick, storedLibraryBrickId } from '@microquant/contracts/sources';
 import type { BrickIds } from '@microquant/contracts/dgb';
 import { readDagboard, SAMPLE_BRICKS } from './dagboards.ts';
-
-export { sampleBricks } from './dagboards.ts';
 import { LIBRARY_FOLDER } from './files.ts';
 import { SAMPLES, type Sample } from './index.ts';
+
+export { sampleBricks } from './dagboards.ts';
 
 /** The library bricks a dagboard's nodes name, as `_root.lib/<library>/<path>`, sorted. */
 export function libraryBricks(dagboard: DagboardJson | JsonValue): string[] {

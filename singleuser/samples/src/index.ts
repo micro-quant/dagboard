@@ -68,7 +68,40 @@ export const SYNTHETIC = 'None needed: the data is made up.';
 /** The samples, in the order the gallery shows each category's (sampleSections) and the welcome shows them: the library's index. */
 export const SAMPLES: Sample[] = index.samples as Sample[];
 
-const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === 'string');
+const isString = (value: unknown): value is string => typeof value === 'string';
+const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every(isString);
+
+/** Each field of a sample in an index, in the order an error names them, and the check of its value. */
+const SAMPLE_FIELDS: [keyof Sample, (value: unknown) => boolean][] = [
+  ['id', isString], ['file', isString], ['line', isString], ['tags', isStrings], ['credit', isString], ['licence', isString],
+  ['category', (value) => CATEGORIES.includes(value as SampleCategory)],
+  ['featured', (value) => value === undefined || Number.isInteger(value)],
+];
+
+/** The entries of an index's "samples" array. Throws, naming `where`, when it has none. */
+function indexEntries(value: unknown, where: string): unknown[] {
+  const listed = typeof value === 'object' && value !== null ? (value as { samples?: unknown }).samples : undefined;
+  if (!Array.isArray(listed)) {
+    throw new Error(`${where} lists no samples: it has no "samples" array`);
+  }
+  return listed;
+}
+
+/**
+ * The sample an index's entry gives, the `at`th of `where`, without any other field the entry has.
+ * Throws, naming the entry and every field that's missing or of the wrong type.
+ */
+function sampleOf(entry: unknown, at: number, where: string): Sample {
+  const fields = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>;
+  const wrong = SAMPLE_FIELDS.filter(([name, check]) => !check(fields[name])).map(([name]) => name);
+  const { id, file, line, tags, credit, licence, category, featured } = fields;
+  if (wrong.length > 0) {
+    throw new Error(`The sample ${at + 1}${typeof id === 'string' ? `, "${id}",` : ''} of ${where} has a missing or wrong ${wrong.join(', ')}`);
+  }
+  return {
+    id, file, line, tags, credit, licence, category, ...(featured !== undefined && { featured }),
+  } as Sample;
+}
 
 /**
  * The samples of an index in the library's format, such as a default source's `dagboards/index.json`,
@@ -76,30 +109,15 @@ const isStrings = (value: unknown): value is string[] => Array.isArray(value) &&
  * type, an unknown category, or a file or id another entry has, naming `where` and the entry.
  */
 export function parseSampleIndex(value: unknown, where: string): Sample[] {
-  const listed = typeof value === 'object' && value !== null && Array.isArray((value as { samples?: unknown }).samples) ? (value as { samples: unknown[] }).samples : undefined;
-  if (listed === undefined) {
-    throw new Error(`${where} lists no samples: it has no "samples" array`);
-  }
   const ids = new Set<string>();
   const files = new Set<string>();
-  return listed.map((entry, at) => {
-    const fields = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>;
-    const { id, file, line, tags, credit, licence, category, featured } = fields;
-    const wrong = [
-      typeof id !== 'string' && 'id', typeof file !== 'string' && 'file', typeof line !== 'string' && 'line', !isStrings(tags) && 'tags',
-      typeof credit !== 'string' && 'credit', typeof licence !== 'string' && 'licence',
-      !CATEGORIES.includes(category as SampleCategory) && 'category', featured !== undefined && !Number.isInteger(featured) && 'featured',
-    ].filter((name) => name !== false);
-    if (wrong.length > 0) {
-      throw new Error(`The sample ${at + 1}${typeof id === 'string' ? `, "${id}",` : ''} of ${where} has a missing or wrong ${wrong.join(', ')}`);
+  return indexEntries(value, where).map((entry, at) => {
+    const sample = sampleOf(entry, at, where);
+    if (ids.has(sample.id) || files.has(sample.file)) {
+      throw new Error(`${where} lists the sample "${sample.id}", or its file ${sample.file}, twice`);
     }
-    if (ids.has(id as string) || files.has(file as string)) {
-      throw new Error(`${where} lists the sample "${String(id)}", or its file ${String(file)}, twice`);
-    }
-    ids.add(id as string);
-    files.add(file as string);
-    return {
-      id, file, line, tags, credit, licence, category, ...(featured !== undefined && { featured }),
-    } as Sample;
+    ids.add(sample.id);
+    files.add(sample.file);
+    return sample;
   });
 }
