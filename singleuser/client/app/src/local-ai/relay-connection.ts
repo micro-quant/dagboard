@@ -74,201 +74,241 @@ const CLOSED_HERE = 1000;
 
 const windowSocket = (url: string, protocol: string): RelaySocket => new WebSocket(url, protocol);
 
-export function relayConnection({
-  settings, run, open = windowSocket, timers = globalThis, backoff: { firstMs = 1_000, maxMs = 30_000 } = {},
-}: RelayConnectionOptions): RelayConnection {
-  let current: RelayState = { state: 'off' };
-  const listeners = new Set<() => void>();
-  let socket: RelaySocket | undefined;
-  let retry: unknown;
+const send = (to: RelaySocket, message: TabMessage) => to.send(JSON.stringify(message));
+
+export function relayConnection(options: RelayConnectionOptions): RelayConnection {
+  const tab = new RelayTab(options);
+  const unfollow = options.settings.subscribe(() => tab.follow());
+  tab.follow();
+  return {
+    state: () => tab.state(),
+    subscribe: (listener) => tab.subscribe(listener),
+    pair: (code) => tab.pair(code),
+    close() {
+      unfollow();
+      tab.close();
+    },
+  };
+}
+
+// The tab's side of the connection: its state, its socket or the timer of its next try, and the
+// calls that run on it
+class RelayTab {
+  private current: RelayState = { state: 'off' };
+  private readonly listeners = new Set<() => void>();
+  private socket: RelaySocket | undefined;
+  private retry: unknown;
   // The port of the socket, or of the next try
-  let target: number | undefined;
-  let tries = 0;
-  const running = new Map<string, AbortController>();
+  private target: number | undefined;
+  private tries = 0;
+  // Whether the socket pairs the tab with a code, until the server has paired it: a connection
+  // that drops after that tries again with the token
+  private pairing = false;
+  private readonly running = new Map<string, AbortController>();
+  private readonly settings: LocalAiStore;
+  private readonly run: RelayConnectionOptions['run'];
+  private readonly open: (url: string, protocol: string) => RelaySocket;
+  private readonly timers: Timers;
+  private readonly firstMs: number;
+  private readonly maxMs: number;
 
-  const set = (next: RelayState) => {
-    current = next;
-    listeners.forEach((listener) => listener());
-  };
+  constructor({ settings, run, open = windowSocket, timers = globalThis, backoff: { firstMs = 1_000, maxMs = 30_000 } = {} }: RelayConnectionOptions) {
+    this.settings = settings;
+    this.run = run;
+    this.open = open;
+    this.timers = timers;
+    this.firstMs = firstMs;
+    this.maxMs = maxMs;
+  }
 
-  const stopCalls = () => {
-    running.forEach((controller) => controller.abort('disconnected'));
-    running.clear();
-  };
+  state(): RelayState {
+    return this.current;
+  }
 
-  // Drops the socket and the next try, and the calls that run
-  const drop = () => {
-    if (retry !== undefined) {
-      timers.clearTimeout(retry);
-      retry = undefined;
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
+
+  pair(code: string): void {
+    const trimmed = code.trim();
+    if (this.settings.read().on && trimmed !== '' && (this.current.state === 'unpaired' || this.current.state === 'waiting')) {
+      this.tries = 0;
+      this.connect(trimmed);
     }
-    const dropped = socket;
-    socket = undefined;
-    target = undefined;
-    stopCalls();
-    dropped?.close(CLOSED_HERE, 'Local AI apps are off in this tab');
-  };
+  }
 
-  const unpaired = (problem?: string) => {
-    drop();
-    set(problem === undefined ? { state: 'unpaired' } : { state: 'unpaired', problem });
-  };
+  close(): void {
+    this.drop();
+    this.set({ state: 'off' });
+  }
 
-  const tryAgain = (busy: boolean) => {
-    const retryMs = Math.min(maxMs, firstMs * 2 ** tries);
-    tries += 1;
-    target = settings.read().port;
-    retry = timers.setTimeout(() => {
-      retry = undefined;
-      connect();
-    }, retryMs);
-    set({ state: 'waiting', busy, retryMs });
-  };
-
-  const send = (to: RelaySocket, message: TabMessage) => to.send(JSON.stringify(message));
-
-  const call = (to: RelaySocket, message: CallMessage) => {
-    if (running.has(message.id)) {
-      return;
-    }
-    const controller = new AbortController();
-    running.set(message.id, controller);
-    void run(message, controller.signal)
-      .catch((error: unknown): RelayResult => ({ text: `${message.name} failed: ${messageOf(error)}`, isError: true }))
-      .then(({ text, isError }) => {
-        if (running.get(message.id) !== controller) {
-          // Cancelled, or the connection dropped
-          return;
-        }
-        running.delete(message.id);
-        if (socket === to) {
-          send(to, { type: 'result', id: message.id, text, isError });
-        }
-      });
-  };
-
-  // Connects, and pairs with `code` or says hello with the kept token
-  const connect = (code?: string) => {
-    drop();
-    const { port, token } = settings.read();
-    if (code === undefined && token === undefined) {
-      return unpaired();
-    }
-    let opened: RelaySocket;
-    try {
-      opened = open(relayUrl(port), RELAY_SUBPROTOCOL);
-    } catch (error) {
-      // Such as a browser that refuses it outright
-      return code === undefined ? tryAgain(false) : unpaired(t("The tab can't reach dagboard.ai's MCP server: {error}", { error: messageOf(error) }));
-    }
-    socket = opened;
-    target = port;
-    // Until the server pairs the tab: a connection that drops after that tries again with the token
-    let pairing = code !== undefined;
-    set({ state: 'connecting', pairing });
-    opened.onopen = () => {
-      if (socket === opened) {
-        send(opened, code !== undefined ? { type: 'pair', code } : { type: 'hello', token: token! });
-      }
-    };
-    opened.onmessage = ({ data }) => {
-      const message = socket === opened && typeof data === 'string' ? readServerMessage(data) : undefined;
-      switch (message?.type) {
-        case 'paired':
-          pairing = false;
-          tries = 0;
-          set({ state: 'connected' });
-          // After the state, so the settings' change finds the tab connected on its port
-          settings.set({ token: message.token });
-          return;
-        case 'ready':
-          tries = 0;
-          set({ state: 'connected' });
-          return;
-        case 'call':
-          if (current.state === 'connected') {
-            call(opened, message);
-          }
-          return;
-        case 'cancel':
-          running.get(message.id)?.abort(message.reason);
-          running.delete(message.id);
-          return;
-        case undefined:
-          // A message for a socket since replaced, or not one the relay sends
-          return;
-      }
-    };
-    opened.onclose = ({ code: closed }) => {
-      if (socket !== opened) {
-        return;
-      }
-      socket = undefined;
-      stopCalls();
-      if (closed === RelayClose.UNPAIRED) {
-        settings.set({ token: null });
-        return unpaired(t("dagboard.ai's MCP server has been paired again since, maybe with another browser: enter the code it printed last."));
-      }
-      if (closed === RelayClose.BAD_CODE) {
-        return unpaired(t("That isn't the server's pairing code: enter the code it printed last."));
-      }
-      if (!pairing) {
-        return tryAgain(closed === RelayClose.BUSY);
-      }
-      unpaired(
-        closed === RelayClose.BUSY
-          ? t('Another dagboard.ai tab is connected to the server: disconnect it there first.')
-          : t("dagboard.ai's MCP server didn't answer on port {port}: check that your AI app has started it, and that your browser lets this site reach apps on your device.", { port: String(port) }),
-      );
-    };
-  };
-
-  // Follows the settings
-  const follow = () => {
-    const { on, port, token } = settings.read();
+  /** Follows the settings: off drops the connection, and on connects with the token, or asks for the code. */
+  follow(): void {
+    const { on, port, token } = this.settings.read();
     if (!on) {
-      if (current.state !== 'off') {
-        drop();
-        tries = 0;
-        set({ state: 'off' });
+      if (this.current.state !== 'off') {
+        this.drop();
+        this.tries = 0;
+        this.set({ state: 'off' });
       }
       return;
     }
-    if (target === port && (socket !== undefined || retry !== undefined)) {
+    if (this.target === port && (this.socket !== undefined || this.retry !== undefined)) {
       return;
     }
     if (token === undefined) {
-      if (current.state !== 'unpaired') {
-        unpaired();
+      if (this.current.state !== 'unpaired') {
+        this.unpaired();
       }
       return;
     }
-    tries = 0;
-    connect();
-  };
+    this.tries = 0;
+    this.connect();
+  }
 
-  const unfollow = settings.subscribe(follow);
-  follow();
+  private set(next: RelayState): void {
+    this.current = next;
+    this.listeners.forEach((listener) => listener());
+  }
 
-  return {
-    state: () => current,
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
-    },
-    pair(code) {
-      const trimmed = code.trim();
-      if (settings.read().on && trimmed !== '' && (current.state === 'unpaired' || current.state === 'waiting')) {
-        tries = 0;
-        connect(trimmed);
+  private stopCalls(): void {
+    this.running.forEach((controller) => controller.abort('disconnected'));
+    this.running.clear();
+  }
+
+  // Drops the socket and the next try, and the calls that run
+  private drop(): void {
+    if (this.retry !== undefined) {
+      this.timers.clearTimeout(this.retry);
+      this.retry = undefined;
+    }
+    const dropped = this.socket;
+    this.socket = undefined;
+    this.target = undefined;
+    this.stopCalls();
+    dropped?.close(CLOSED_HERE, 'Local AI apps are off in this tab');
+  }
+
+  private unpaired(problem?: string): void {
+    this.drop();
+    this.set(problem === undefined ? { state: 'unpaired' } : { state: 'unpaired', problem });
+  }
+
+  private tryAgain(busy: boolean): void {
+    const retryMs = Math.min(this.maxMs, this.firstMs * 2 ** this.tries);
+    this.tries += 1;
+    this.target = this.settings.read().port;
+    this.retry = this.timers.setTimeout(() => {
+      this.retry = undefined;
+      this.connect();
+    }, retryMs);
+    this.set({ state: 'waiting', busy, retryMs });
+  }
+
+  // Connects, and pairs with `code` or says hello with the kept token
+  private connect(code?: string): void {
+    this.drop();
+    const { port, token } = this.settings.read();
+    if (code === undefined && token === undefined) {
+      return this.unpaired();
+    }
+    let opened: RelaySocket;
+    try {
+      opened = this.open(relayUrl(port), RELAY_SUBPROTOCOL);
+    } catch (error) {
+      // Such as a browser that refuses it outright
+      return code === undefined ? this.tryAgain(false) : this.unpaired(t("The tab can't reach dagboard.ai's MCP server: {error}", { error: messageOf(error) }));
+    }
+    this.socket = opened;
+    this.target = port;
+    this.pairing = code !== undefined;
+    this.set({ state: 'connecting', pairing: this.pairing });
+    opened.onopen = () => {
+      if (this.socket === opened) {
+        send(opened, code !== undefined ? { type: 'pair', code } : { type: 'hello', token: token! });
       }
-    },
-    close() {
-      unfollow();
-      drop();
-      set({ state: 'off' });
-    },
-  };
+    };
+    opened.onmessage = ({ data }) => this.heard(opened, data);
+    opened.onclose = ({ code: closed }) => this.closed(opened, closed, port);
+  }
+
+  // A message from the server on `opened`: the tab is paired or ready, a call to run, or a call's cancel
+  private heard(opened: RelaySocket, data: unknown): void {
+    const message = this.socket === opened && typeof data === 'string' ? readServerMessage(data) : undefined;
+    switch (message?.type) {
+      case 'paired':
+        this.pairing = false;
+        this.tries = 0;
+        this.set({ state: 'connected' });
+        // After the state, so the settings' change finds the tab connected on its port
+        this.settings.set({ token: message.token });
+        return;
+      case 'ready':
+        this.tries = 0;
+        this.set({ state: 'connected' });
+        return;
+      case 'call':
+        if (this.current.state === 'connected') {
+          this.call(opened, message);
+        }
+        return;
+      case 'cancel':
+        this.running.get(message.id)?.abort(message.reason);
+        this.running.delete(message.id);
+        return;
+      case undefined:
+        // A message for a socket since replaced, or not one the relay sends
+        return;
+    }
+  }
+
+  // `opened` closed, on `port`: a pairing the server ended or a wrong code asks for the code again, a
+  // paired connection tries again, and a pairing that didn't connect says why
+  private closed(opened: RelaySocket, closed: number, port: number): void {
+    if (this.socket !== opened) {
+      return;
+    }
+    this.socket = undefined;
+    this.stopCalls();
+    if (closed === RelayClose.UNPAIRED) {
+      this.settings.set({ token: null });
+      return this.unpaired(t("dagboard.ai's MCP server has been paired again since, maybe with another browser: enter the code it printed last."));
+    }
+    if (closed === RelayClose.BAD_CODE) {
+      return this.unpaired(t("That isn't the server's pairing code: enter the code it printed last."));
+    }
+    if (!this.pairing) {
+      return this.tryAgain(closed === RelayClose.BUSY);
+    }
+    this.unpaired(
+      closed === RelayClose.BUSY
+        ? t('Another dagboard.ai tab is connected to the server: disconnect it there first.')
+        : t("dagboard.ai's MCP server didn't answer on port {port}: check that your AI app has started it, and that your browser lets this site reach apps on your device.", { port: String(port) }),
+    );
+  }
+
+  // Runs a call the server passed on `to`, once, and sends its result back on it, unless the
+  // server cancelled it or the connection dropped
+  private call(to: RelaySocket, message: CallMessage): void {
+    if (this.running.has(message.id)) {
+      return;
+    }
+    const controller = new AbortController();
+    this.running.set(message.id, controller);
+    void this.run(message, controller.signal)
+      .catch((error: unknown): RelayResult => ({ text: `${message.name} failed: ${messageOf(error)}`, isError: true }))
+      .then(({ text, isError }) => {
+        if (this.running.get(message.id) !== controller) {
+          // Cancelled, or the connection dropped
+          return;
+        }
+        this.running.delete(message.id);
+        if (this.socket === to) {
+          send(to, { type: 'result', id: message.id, text, isError });
+        }
+      });
+  }
 }
 
 /** The connection's state, which renders again when it changes. */
