@@ -97,18 +97,42 @@ export interface ChannelCheck {
 /**
  * Downloads the package `name` at `version`, or its latest, from the registry, and checks the
  * tarball against the registry's SHA-512. Rejects with an NpmRegistryError.
+ *
+ * In turn: the name and version are checked before anything is asked; the version's document
+ * names the tarball and its SHA-512; the channel check, where there is one, and the attestations,
+ * where they're asked for, are read from the registry before the tarball; and the tarball is
+ * downloaded and checked against the SHA-512.
  */
 export async function downloadPackage(
   { name, version }: PackageSpec,
   { fetch = (url, init) => globalThis.fetch(url, init), registry = NPM_REGISTRY, check, attestations: withAttestations = false }: DownloadOptions = {},
 ): Promise<DownloadedPackage> {
+  checkSpec(name, version);
+  const host = new URL(registry).host;
+  const { document, found } = await readVersion(fetch, registry, host, name, version);
+  const what = `${name}@${found}`;
+  const { tarball, sha512 } = tarballOf(document, registry, host, what);
+  const checked = check === undefined ? {} : await checkChannel(document, { name, version: found, sha512 }, check, fetch, registry);
+  const attested = withAttestations ? { attestations: await attestations(document, what, fetch, registry) } : {};
+  const file = await downloadTarball(fetch, tarball, host, what, sha512);
+  return { name, version: found, tarball, file, sha512, ...checked, ...attested };
+}
+
+// Refuses a name or version npm doesn't spell so, before anything is asked of the registry
+function checkSpec(name: string, version: string | undefined): void {
   if (!isPackageName(name)) {
     throw new NpmRegistryError('invalid', `${JSON.stringify(name)} isn't a package's name, such as @acme/candlestick`);
   }
   if (version !== undefined && !isExactVersion(version)) {
     throw new NpmRegistryError('invalid', `${JSON.stringify(version)} isn't an exact version, such as 1.2.0`);
   }
-  const host = new URL(registry).host;
+}
+
+// The document of the version asked for, or of the `latest` tag's, with the version it's of,
+// once it's checked to be that package's and, where one was asked for, that version's
+async function readVersion(
+  fetch: Fetch, registry: string, host: string, name: string, version: string | undefined,
+): Promise<{ document: VersionDocument; found: string }> {
   const asked = version === undefined ? name : `${name}@${version}`;
   const response = await get(fetch, `${registry}/${name}/${encodeURIComponent(version ?? 'latest')}`, host, { Accept: 'application/json' });
   if (response.status === 404) {
@@ -119,29 +143,39 @@ export async function downloadPackage(
   if (document.name !== name || typeof found !== 'string' || (version !== undefined && found !== version)) {
     throw new NpmRegistryError('unavailable', `${host} answered another package than ${asked}`);
   }
+  return { document, found };
+}
+
+// The tarball's URL, which must be on the registry, and its SHA-512 in base64, from the
+// document's integrity hashes, which may list other hashes too
+function tarballOf(document: VersionDocument, registry: string, host: string, what: string): { tarball: string; sha512: string } {
   const { tarball, integrity } = document.dist ?? {};
   if (typeof tarball !== 'string' || !tarball.startsWith(`${registry}/`)) {
-    throw new NpmRegistryError('refused', `${name}@${found}'s tarball isn't on ${host}, so the app doesn't download it`);
+    throw new NpmRegistryError('refused', `${what}'s tarball isn't on ${host}, so the app doesn't download it`);
   }
   const sha512 = typeof integrity === 'string' ? integrity.split(/\s+/).find((hash) => hash.startsWith('sha512-'))?.slice('sha512-'.length) : undefined;
   if (sha512 === undefined) {
-    throw new NpmRegistryError('refused', `${host} gives no SHA-512 for ${name}@${found}'s tarball, so the app can't check it`);
+    throw new NpmRegistryError('refused', `${host} gives no SHA-512 for ${what}'s tarball, so the app can't check it`);
   }
-  const checked = check === undefined ? {} : await checkChannel(document, { name, version: found, sha512 }, check, fetch, registry);
-  const attested = withAttestations ? { attestations: await attestations(document, `${name}@${found}`, fetch, registry) } : {};
+  return { tarball, sha512 };
+}
+
+// The tarball's bytes, refused when there are more than a package may have or when they aren't
+// the ones its SHA-512 names
+async function downloadTarball(fetch: Fetch, tarball: string, host: string, what: string, sha512: string): Promise<Uint8Array> {
   const download = await get(fetch, tarball, host);
   if (download.status === 404) {
-    throw new NpmRegistryError('missing', `${host} has no tarball for ${name}@${found}`);
+    throw new NpmRegistryError('missing', `${host} has no tarball for ${what}`);
   }
   const file = await body(host, () => read(download));
   if (file === undefined) {
-    throw new NpmRegistryError('refused', `${name}@${found}'s tarball has more than the ${MAX_PACKAGE_BYTES} bytes a package may have`);
+    throw new NpmRegistryError('refused', `${what}'s tarball has more than the ${MAX_PACKAGE_BYTES} bytes a package may have`);
   }
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-512', file as Uint8Array<ArrayBuffer>));
   if (base64(digest) !== sha512) {
-    throw new NpmRegistryError('refused', `${name}@${found}'s tarball isn't the one ${host}'s SHA-512 names, so the app doesn't install it`);
+    throw new NpmRegistryError('refused', `${what}'s tarball isn't the one ${host}'s SHA-512 names, so the app doesn't install it`);
   }
-  return { name, version: found, tarball, file, sha512, ...checked, ...attested };
+  return file;
 }
 
 /** The parts of a version's document the download reads. */
