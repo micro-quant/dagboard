@@ -7,6 +7,7 @@
 // which can, and not from the command line.
 
 import type { JsonValue } from '@bufbuild/protobuf';
+import { errorMessage } from '../guards.ts';
 import { TargetFailure } from '../target.ts';
 import { type BridgeCoreHost, BridgeCoreTarget, type HostReply } from './bridge-core-target.ts';
 import type { Checker } from './checker.ts';
@@ -21,8 +22,6 @@ interface RBridgeTargetOptions {
   /** Where webR's package is. Default: @microquant/r-bridge's WEBR_DIR. */
   webrDir?: string;
 }
-
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** The R bridge in webR, with protojson's readers and writers for the worker's messages. */
 async function start(webrDir?: string) {
@@ -69,7 +68,7 @@ class WebRHost implements BridgeCoreHost {
     try {
       ({ methods } = await this.started);
     } catch (err) {
-      throw new TargetFailure(`couldn't start the R bridge in webR: ${message(err)}`);
+      throw new TargetFailure(`couldn't start the R bridge in webR: ${errorMessage(err)}`);
     }
     if (!Object.hasOwn(methods, method)) {
       return { error: { code: UNIMPLEMENTED, message: `no method ${method}` } };
@@ -78,7 +77,7 @@ class WebRHost implements BridgeCoreHost {
     try {
       run = methods[method](request);
     } catch (err) {
-      return { error: { code: INVALID_ARGUMENT, message: message(err) } };
+      return { error: { code: INVALID_ARGUMENT, message: errorMessage(err) } };
     }
     try {
       return { response: await run() };

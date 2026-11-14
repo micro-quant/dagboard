@@ -4,6 +4,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { errorMessage, isObject } from '../guards.ts';
 import type { Direction } from './checker.ts';
 import { canonicalNative } from './description.ts';
 import { canonicalDataType, canonicalValue } from './protojson.ts';
@@ -28,9 +29,6 @@ export interface EncoderVector {
 
 const KEYS = ['name', 'about', 'dataType', 'wire', 'native', 'only'];
 
-const isObject = (x: unknown): x is Record<string, unknown> =>
-  x !== null && typeof x === 'object' && !Array.isArray(x);
-
 function vector(file: string, raw: unknown, i: number): EncoderVector {
   const where = `${file}[${i}]`;
   if (!isObject(raw) || typeof raw.name !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(raw.name)) {
@@ -54,7 +52,7 @@ function vector(file: string, raw: unknown, i: number): EncoderVector {
     try {
       return f(x);
     } catch (err) {
-      throw new Error(`${id}: ${what}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+      throw new Error(`${id}: ${what}: ${errorMessage(err)}`, { cause: err });
     }
   };
   const directions: Direction[] = raw.wire === undefined ? ['encode'] : raw.only ? [raw.only] : ['decode', 'encode'];

@@ -5,6 +5,7 @@
 // script puts in place; it downloads nothing itself.
 
 import { fileURLToPath } from 'node:url';
+import { errorMessage } from '../guards.ts';
 import { TargetFailure } from '../target.ts';
 import { type BridgeCoreHost, BridgeCoreTarget, type HostReply } from './bridge-core-target.ts';
 
@@ -14,8 +15,6 @@ interface BridgeCorePyodideTargetOptions {
   /** Where Pyodide's packages are. Default: @microquant/bridge-core-pyodide's PACKAGE_DIR. */
   packageDir?: string;
 }
-
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** bridge_core_host.answer in Pyodide, which takes a request's line and gives its reply's. */
 async function startPyodide(packageDir?: string): Promise<(line: string) => string> {
@@ -45,12 +44,12 @@ class PyodideHost implements BridgeCoreHost {
     try {
       answer = await this.answer;
     } catch (err) {
-      throw new TargetFailure(`couldn't start bridge-core in Pyodide: ${message(err)}`);
+      throw new TargetFailure(`couldn't start bridge-core in Pyodide: ${errorMessage(err)}`);
     }
     try {
       return JSON.parse(answer(JSON.stringify({ method, request }))) as HostReply;
     } catch (err) {
-      throw new TargetFailure(`bridge-core in Pyodide failed: ${message(err)}`);
+      throw new TargetFailure(`bridge-core in Pyodide failed: ${errorMessage(err)}`);
     }
   }
 

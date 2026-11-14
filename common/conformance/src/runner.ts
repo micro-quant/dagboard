@@ -11,6 +11,7 @@ import {
   DEFAULT_FIXTURES, enterpriseOnly, type Fixture, loadFixture, namesUser, parseRequestName, requestFiles, smokeFixtures,
 } from './fixtures.ts';
 import { applyFilter } from './filter.ts';
+import { errorMessage } from './guards.ts';
 import { ADMIN, type Target } from './target.ts';
 
 interface RunOptions {
@@ -45,8 +46,6 @@ export interface RunSummary {
   ok: boolean;
 }
 
-const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
 const mismatch = (what: string, differences: string[]): string =>
   `${what}\n\n${differences.map((d) => `  ${d}`).join('\n')}`;
 
@@ -57,7 +56,7 @@ async function runFixture(target: Target, fixture: Fixture, log: (line: string) 
   try {
     reply = await target.call(fixture.method, fixture.request, user, { first: true });
   } catch (err) {
-    return `The request failed: ${message(err)}`;
+    return `The request failed: ${errorMessage(err)}`;
   }
   if (!reply.ok) {
     if (fixture.error === undefined) {
@@ -76,7 +75,7 @@ async function runFixture(target: Target, fixture: Fixture, log: (line: string) 
       try {
         response = applyFilter(fixture.filter, response);
       } catch (err) {
-        return message(err);
+        return errorMessage(err);
       }
     }
     const differences = responseDifferences(fixture.response, response);
@@ -167,7 +166,7 @@ async function runEntry(target: Target, dir: string, { file, n, method }: Entry,
   try {
     fixture = loadFixture(dir, file);
   } catch (err) {
-    failure = `Can't load the fixture: ${message(err)}`;
+    failure = `Can't load the fixture: ${errorMessage(err)}`;
   }
   log(`> ${n}: testing ${method}@${target.name}${fixture ? ` as ${target.caller ?? (fixture.user ?? ADMIN).email}` : ''}`);
   if (fixture) {

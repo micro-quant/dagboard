@@ -3,8 +3,7 @@
 // and detail keys, not by message text. Nothing else is normalised: unpopulated fields such as
 // "version": "" stay, and floats get no tolerance.
 
-const isObject = (x: unknown): x is Record<string, unknown> =>
-  x !== null && typeof x === 'object' && !Array.isArray(x);
+import { isObject } from './guards.ts';
 
 // jq compares strings by their UTF-8 bytes
 const compareStrings = (a: string, b: string): number => Buffer.compare(Buffer.from(a), Buffer.from(b));

@@ -15,6 +15,7 @@ import { runEncoderVectors } from './encoder/run.ts';
 import { DEFAULT_ENCODER_VECTORS, knownFailuresFile } from './encoder/vectors.ts';
 import { runEngineVectors } from './engine-vectors.ts';
 import { DEFAULT_FIXTURES } from './fixtures.ts';
+import { errorMessage } from './guards.ts';
 import { run } from './runner.ts';
 import type { Target } from './target.ts';
 
@@ -140,7 +141,7 @@ export async function main<O>(argv: string[], command: Command<O>,
   try {
     args = parseArgs({ args: argv, allowPositionals: true, options: commandOptions(command) });
   } catch (err) {
-    log(`${err instanceof Error ? err.message : String(err)}\n\n${usage(command, cwd)}`);
+    log(`${errorMessage(err)}\n\n${usage(command, cwd)}`);
     return 2;
   }
   const values = args.values as OptionValues;
@@ -161,7 +162,7 @@ export async function main<O>(argv: string[], command: Command<O>,
     const summary = await runRequest(made, request, command, values, positionals, cwd, log);
     return summary.ok ? 0 : 1;
   } catch (err) {
-    log(err instanceof Error ? err.message : String(err));
+    log(errorMessage(err));
     return err instanceof UsageError ? 2 : 1;
   } finally {
     await made?.close?.();

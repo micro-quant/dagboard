@@ -3,14 +3,10 @@
 // FunctionService/GetFunction gives for its brick. Nodes whose brick the target doesn't have
 // are skipped.
 
+import { errorMessage, isObject } from './guards.ts';
 import type { Target, User } from './target.ts';
 
 export const PUT_OBJECT = 'mq.object_store.SimpleObjectStore/PutObject';
-
-const isObject = (x: unknown): x is Record<string, unknown> =>
-  x !== null && typeof x === 'object' && !Array.isArray(x);
-
-const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 // jq's [.list[]?.name]: the names of a list's (or an object's) entries, null where one has none
 const names = (list: unknown): unknown[] =>
@@ -103,7 +99,7 @@ async function whyInvalid(target: Target, dag: unknown, user: User): Promise<str
     const items = response === null ? false : isObject(response) ? response.items ?? false : undefined;
     return items === false || (isObject(items) && Object.keys(items).length === 0) ? undefined : JSON.stringify(reply.response);
   } catch (err) {
-    return message(err);
+    return errorMessage(err);
   }
 }
 

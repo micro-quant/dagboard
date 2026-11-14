@@ -9,6 +9,8 @@
 //   strings, timestamps are UTC with 0, 3, 6 or 9 fractional digits, and bytes are base64.
 // A field the schema doesn't have throws, so a typo in a vector fails loudly.
 
+import { isObject } from '../guards.ts';
+
 type FieldType =
   | 'double' | 'float' | 'int64' | 'int32' | 'string' | 'bool' | 'bytes' | 'Timestamp'
   | { message: string } | { enum: string } | { map: 'int64' | 'string'; value: FieldType };
@@ -89,9 +91,6 @@ const ENUMS: Record<string, Record<number, string>> = {
   SeriesContainerType: { 0: 'SERIES', 1: 'LIST', 2: 'NDARRAY', 3: 'TIMESERIES' },
   MultiMapContainerType: { 0: 'MAP', 1: 'ORDEREDMAP', 2: 'MULTIMAP', 3: 'ORDEREDMULTIMAP' },
 };
-
-const isObject = (x: unknown): x is Record<string, unknown> =>
-  x !== null && typeof x === 'object' && !Array.isArray(x);
 
 const camel = (key: string): string => key.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase());
 

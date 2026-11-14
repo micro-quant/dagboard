@@ -6,6 +6,7 @@
 
 import { basename } from 'node:path';
 import { canonical, valueDifferences } from '../compare.ts';
+import { errorMessage } from '../guards.ts';
 import type { EncoderBridge } from './bridge.ts';
 import type { Direction } from './checker.ts';
 import { canonicalNative } from './description.ts';
@@ -45,8 +46,6 @@ interface EncoderRunSummary {
   ok: boolean;
 }
 
-const message = (err: unknown): string => (err instanceof Error ? err.message : String(err));
-
 const mismatch = (what: string, differences: string[]): string =>
   `${what}\n\n${differences.map((d) => `  ${d}`).join('\n')}`;
 
@@ -61,7 +60,7 @@ async function check(bridge: EncoderBridge, v: EncoderVector, direction: Directi
     try {
       native = canonicalNative(answer.value);
     } catch (err) {
-      return { failure: `The checker brick's answer isn't a description: ${message(err)}` };
+      return { failure: `The checker brick's answer isn't a description: ${errorMessage(err)}` };
     }
     const differences = valueDifferences(v.native, native);
     return differences.length > 0 ? { failure: mismatch('Mismatching native value', differences) } : {};
@@ -80,7 +79,7 @@ async function check(bridge: EncoderBridge, v: EncoderVector, direction: Directi
   try {
     wire = canonicalValue(answer.value);
   } catch (err) {
-    return { failure: `The answer isn't a wire_types.Value: ${message(err)}` };
+    return { failure: `The answer isn't a wire_types.Value: ${errorMessage(err)}` };
   }
   const differences = valueDifferences(v.wire, wire);
   return differences.length > 0 ? { failure: mismatch('Mismatching wire value', differences) } : {};
@@ -129,7 +128,7 @@ async function runCheck(bridge: EncoderBridge, v: EncoderVector, direction: Dire
   try {
     outcome = await check(bridge, v, direction);
   } catch (err) {
-    outcome = { failure: `The check failed: ${message(err)}` };
+    outcome = { failure: `The check failed: ${errorMessage(err)}` };
   }
   if (outcome.failure !== undefined) {
     log(issue ? `Known failure, ${issue}: ${outcome.failure}` : `\n${outcome.failure}\n`);
