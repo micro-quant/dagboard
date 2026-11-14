@@ -8,7 +8,7 @@ The contracts both editions share, as the `@microquant/contracts` workspace pack
 | `subsets/` | The parts of enterprise protos that the single-user edition serves too: see [below](#the-subsets) |
 | `shared/` | Code generated from the shared protos and the subsets, committed: never edit it by hand |
 | `codegen/` | The generator for `shared/` and its pinned tools |
-| `ai/` | The AI operations, instructions and widget catalogue ([README](ai/README.md)), with a typed loader in `src/ai.ts` |
+| `ai/` | The AI operations, instructions and widget catalogue ([README](ai/README.md)), with a typed loader in `src/ai/`, one module per area, re-exported by `src/ai.ts` |
 | `widgets/widget.schema.json` | The JSON Schema of a widget package's manifest, `widget.json`, typed and checked by `src/widgets.ts`: see [below](#widget-packages) |
 | `src/dgb.ts`, `src/dgb/`, `dgb/dgb.schema.json` | The dagboard file, `.dgb`, in format `dgb/1`: its reader, writer and brick references, and its JSON Schema, generated from the shared protos: see [below](#dagboard-files) |
 | `src/widget-packages.ts`, `src/widget-packages/` | A widget package as a file, `.tgz`, with its pin, a widget as a folder of readable files in a dagboard repo, and the single-user Widgets methods over the postMessage RPC, declared in `src/widget-packages/`, one module per area, and re-exported by `src/widget-packages.ts`: see [below](#package-files) |
