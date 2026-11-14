@@ -190,37 +190,54 @@ const PREPARE_DATA = `{
 
 const strings = (values: readonly string[]): RData => ({ type: 'character', names: null, values: [...values] });
 
+const byName = (a: RLibrary, b: RLibrary): number => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+
+// Start's start: webR started and prepared, and the host that answers the calls on it
 async function start(load: WebRHostOptions['load'], request: StartRuntimeWorker, poll: number): Promise<Started> {
-  let webR: WebRSession;
-  let bridge: RBridge;
-  let libraries: RLibrary[];
-  // Whose code the shims load packages for: a library's, by its name, or the workspace's own, ""
-  let scope = '';
-  let loadable = new Map<string, string[]>();
-  const use = async (library: string): Promise<void> => {
-    if (library !== scope) {
-      await webR.evalRString(USE_PACKAGES, { env: { library, allowed: strings(loadable.get(library) ?? []) } });
-      scope = library;
+  const webR = await startWebR(load, request);
+  return new StartedHost(webR, request.interrupt, poll);
+}
+
+// Says whose code the shims load packages for: a library's, by its name, or the workspace's own, ""
+class PackageScope {
+  private readonly webR: WebRSession;
+  // The assets' packages each library's code may load, by the library's name
+  private readonly loadable: Map<string, string[]>;
+  private scope = '';
+
+  constructor(webR: WebRSession, libraries: readonly RLibrary[]) {
+    this.webR = webR;
+    this.loadable = new Map(libraries.map(({ name, packages }) => [name, loadablePackages(packages)]));
+  }
+
+  async use(library: string): Promise<void> {
+    if (library !== this.scope) {
+      await this.webR.evalRString(USE_PACKAGES, { env: { library, allowed: strings(this.loadable.get(library) ?? []) } });
+      this.scope = library;
     }
-  };
+  }
+}
+
+// webR, started and prepared for bricks
+interface StartedWebR {
+  webR: WebRSession;
+  bridge: RBridge;
+  // Start's R libraries, by name
+  libraries: RLibrary[];
+  packages: PackageScope;
+}
+
+// Starts webR from Start's assets and prepares it (prepareR). A failure is UNAVAILABLE, and closes
+// the webR that started.
+async function startWebR(load: WebRHostOptions['load'], request: StartRuntimeWorker): Promise<StartedWebR> {
   try {
     const loaded = await load(request);
-    webR = loaded.webR;
-    libraries = [...(request.rLibraries ?? [])].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    loadable = new Map(libraries.map(({ name, packages }) => [name, loadablePackages(packages)]));
+    const { webR } = loaded;
+    const libraries = [...(request.rLibraries ?? [])].sort(byName);
+    const packages = new PackageScope(webR, libraries);
     try {
-      // Bricks see UTC, as on the servers, whatever the device's zone
-      await webR.evalRString('{ Sys.setenv(TZ = "UTC"); "" }');
-      bridge = await RBridge.start(webR, loaded.bridge);
-      // R's recommended packages, which a brick's first library() mounts from the assets
-      await webR.evalRString(packagesShim(loaded.packages ?? request.assets));
-      // quit() and q() fail the brick instead of ending R, before the libraries' code runs
-      await webR.evalRString(QUIT_SHIM);
-      for (const library of libraries) {
-        await use(library.name);
-        await bridge.attachLibrary(library);
-      }
-      await use('');
+      const bridge = await prepareR(loaded, request.assets, libraries, packages);
+      return { webR, bridge, libraries, packages };
     } catch (err) {
       webR.close();
       throw err;
@@ -228,14 +245,60 @@ async function start(load: WebRHostOptions['load'], request: StartRuntimeWorker,
   } catch (err) {
     throw new RpcError(Code.UNAVAILABLE, `webR failed while starting: ${messageOf(err)}`);
   }
+}
+
+// Sets R's zone to UTC, starts the bridge, puts the shims on R's search path, and attaches each R
+// library's package code, loading only the packages it declares, before the workspace's own code
+async function prepareR(loaded: LoadedWebR, assets: string, libraries: readonly RLibrary[], packages: PackageScope): Promise<RBridge> {
+  const { webR } = loaded;
+  // Bricks see UTC, as on the servers, whatever the device's zone
+  await webR.evalRString('{ Sys.setenv(TZ = "UTC"); "" }');
+  const bridge = await RBridge.start(webR, loaded.bridge);
+  // R's recommended packages, which a brick's first library() mounts from the assets
+  await webR.evalRString(packagesShim(loaded.packages ?? assets));
+  // quit() and q() fail the brick instead of ending R, before the libraries' code runs
+  await webR.evalRString(QUIT_SHIM);
+  for (const library of libraries) {
+    await packages.use(library.name);
+    await bridge.attachLibrary(library);
+  }
+  await packages.use('');
+  return bridge;
+}
+
+// A started host: each call runs on webR, unless webR has failed
+class StartedHost implements Started {
+  private readonly webR: WebRSession;
+  private readonly bridge: RBridge;
+  private readonly packages: PackageScope;
   // Each library brick's library and code, by its id in Compute, <library>.<module.path>
-  const bricks = new Map<string, { library: string; code: string }>(libraries.flatMap(({ name, bricks }) => bricks.map(({ path, code }) => [`${name}.${path}`, { library: name, code }] as const)));
-  const buffer = request.interrupt;
-  let failed: string | undefined;
+  private readonly bricks: Map<string, { library: string; code: string }>;
+  private readonly buffer: Uint8Array | undefined;
+  private readonly poll: number;
+  // Why webR failed, once it has
+  private failed: string | undefined;
+
+  constructor({ webR, bridge, libraries, packages }: StartedWebR, buffer: Uint8Array | undefined, poll: number) {
+    this.webR = webR;
+    this.bridge = bridge;
+    this.packages = packages;
+    this.bricks = new Map(libraries.flatMap(({ name, bricks }) => bricks.map(({ path, code }) => [`${name}.${path}`, { library: name, code }] as const)));
+    this.buffer = buffer;
+    this.poll = poll;
+  }
+
+  brick(method: string, body: Uint8Array): Promise<Uint8Array> {
+    return this.onWebR(() => (method === WORKER_COMPUTE ? this.compute(body) : this.temporaryBrick(method, body)));
+  }
+
+  put(files: DataFiles): Promise<void> {
+    return this.onWebR(() => putDataFiles(this.webR, files));
+  }
+
   // Runs a call on webR: a failure of webR itself, as when its worker stopped, fails the runtime
-  const onWebR = async <T>(call: () => Promise<T>): Promise<T> => {
-    if (failed !== undefined) {
-      throw new RpcError(Code.UNAVAILABLE, `webR failed in this worker before: ${failed}`);
+  private async onWebR<T>(call: () => Promise<T>): Promise<T> {
+    if (this.failed !== undefined) {
+      throw new RpcError(Code.UNAVAILABLE, `webR failed in this worker before: ${this.failed}`);
     }
     try {
       return await call();
@@ -246,15 +309,51 @@ async function start(load: WebRHostOptions['load'], request: StartRuntimeWorker,
       if (err instanceof BrickImportError || err instanceof BridgeError || err instanceof InvalidSyntax || err instanceof Interrupted) {
         throw new RpcError(Code.INTERNAL, err.message);
       }
-      failed = messageOf(err);
-      throw new RpcError(Code.UNAVAILABLE, `webR failed: ${failed}`);
+      this.failed = messageOf(err);
+      throw new RpcError(Code.UNAVAILABLE, `webR failed: ${this.failed}`);
     }
-  };
+  }
+
+  // A library brick's Compute: its code from the library, run as the bridge runs a temporary brick's,
+  // loading only the packages its library declares
+  private async compute(body: Uint8Array): Promise<Uint8Array> {
+    const { request: call, envVars, withStdouterr } = fromBinary(ComputeWorkerRequestSchema, body);
+    const functionId = call?.functionId ?? '';
+    const found = this.bricks.get(functionId);
+    if (found === undefined) {
+      throw new RpcError(Code.NOT_FOUND, `R's libraries have no brick ${functionId}`);
+    }
+    const { library, code } = found;
+    await this.packages.use(library);
+    const tmp = create(ComputeTmpFnRequestSchema, { code, functionName: functionId, inputs: call?.inputs, envVars, withStdouterr });
+    return toBinary(FunctionResponseSchema, await this.interruptible(() => this.bridge.computeTmpFn(tmp)));
+  }
+
+  // A temporary brick's three methods. Its code, its top level as its metadata is read too, is the
+  // workspace's own, which loads any package.
+  private async temporaryBrick(method: string, body: Uint8Array): Promise<Uint8Array> {
+    await this.packages.use('');
+    if (method === WORKER_COMPUTE_TMP_FN) {
+      const response = await this.interruptible(() => this.bridge.computeTmpFn(fromBinary(ComputeTmpFnRequestSchema, body)));
+      return toBinary(FunctionResponseSchema, response);
+    }
+    const request = fromBinary(ExtractTmpFnMetadataRequestSchema, body);
+    if (method === WORKER_EXTRACT_TMP_FN_METADATA) {
+      return toBinary(FunctionMetadataSchema, await this.bridge.extractTmpFnMetadata(request));
+    }
+    if (method === WORKER_VALIDATE_SYNTAX) {
+      await this.bridge.validateSyntax(request);
+      return new Uint8Array(0);
+    }
+    throw new RpcError(Code.UNIMPLEMENTED, `${method} is not served`);
+  }
+
   // Interrupts R when the buffer says so, while `call` runs, once: webR keeps each interrupt until
   // R takes it, and the pool writes SIGINT again until the brick ends, as Pyodide can lose one. A
   // second interrupt would reach R while the bridge answers the first, or in the next call, where
   // nothing catches it and webR's session fails.
-  const interruptible = async <T>(call: () => Promise<T>): Promise<T> => {
+  private async interruptible<T>(call: () => Promise<T>): Promise<T> {
+    const { buffer, webR } = this;
     if (buffer === undefined) {
       return call();
     }
@@ -265,66 +364,36 @@ async function start(load: WebRHostOptions['load'], request: StartRuntimeWorker,
         interrupted = true;
         webR.interrupt();
       }
-    }, poll);
+    }, this.poll);
     try {
       return await call();
     } finally {
       clearInterval(timer);
       Atomics.store(buffer, 0, 0);
     }
-  };
-  const brick = async (method: string, body: Uint8Array): Promise<Uint8Array> => {
-    if (method === WORKER_COMPUTE) {
-      const { request: call, envVars, withStdouterr } = fromBinary(ComputeWorkerRequestSchema, body);
-      const functionId = call?.functionId ?? '';
-      const found = bricks.get(functionId);
-      if (found === undefined) {
-        throw new RpcError(Code.NOT_FOUND, `R's libraries have no brick ${functionId}`);
-      }
-      const { library, code } = found;
-      await use(library);
-      const tmp = create(ComputeTmpFnRequestSchema, { code, functionName: functionId, inputs: call?.inputs, envVars, withStdouterr });
-      return toBinary(FunctionResponseSchema, await interruptible(() => bridge.computeTmpFn(tmp)));
-    }
-    // A temporary brick's code, its top level as its metadata is read too, is the workspace's own
-    await use('');
-    if (method === WORKER_COMPUTE_TMP_FN) {
-      const response = await interruptible(() => bridge.computeTmpFn(fromBinary(ComputeTmpFnRequestSchema, body)));
-      return toBinary(FunctionResponseSchema, response);
-    }
-    const request = fromBinary(ExtractTmpFnMetadataRequestSchema, body);
-    if (method === WORKER_EXTRACT_TMP_FN_METADATA) {
-      return toBinary(FunctionMetadataSchema, await bridge.extractTmpFnMetadata(request));
-    }
-    if (method === WORKER_VALIDATE_SYNTAX) {
-      await bridge.validateSyntax(request);
-      return new Uint8Array(0);
-    }
-    throw new RpcError(Code.UNIMPLEMENTED, `${method} is not served`);
-  };
-  const put = async ({ files, remove = [] }: DataFiles): Promise<void> => {
-    const bad = [...files.map(({ path }) => path), ...remove].find((path) => path.split('/').some((part) => part === '' || part === '.' || part === '..'));
-    if (bad !== undefined) {
-      throw new RpcError(Code.INVALID_ARGUMENT, `${bad} isn't a data file's path: it has an empty part, "." or ".."`);
-    }
-    let cwd: string;
+  }
+}
+
+// Writes the data files where R's working directory has them, at data/<path>, after removing those
+// `remove` names. A path with an empty part, "." or ".." is refused, with nothing written.
+async function putDataFiles(webR: WebRSession, { files, remove = [] }: DataFiles): Promise<void> {
+  const bad = [...files.map(({ path }) => path), ...remove].find((path) => path.split('/').some((part) => part === '' || part === '.' || part === '..'));
+  if (bad !== undefined) {
+    throw new RpcError(Code.INVALID_ARGUMENT, `${bad} isn't a data file's path: it has an empty part, "." or ".."`);
+  }
+  let cwd: string;
+  try {
+    cwd = await webR.evalRString(PREPARE_DATA, { env: { remove: strings(remove), write: strings(files.map(({ path }) => path)) } });
+  } catch (err) {
+    throw new RpcError(Code.INTERNAL, `could not write the data files: ${messageOf(err)}`);
+  }
+  for (const { path, data } of files) {
     try {
-      cwd = await webR.evalRString(PREPARE_DATA, { env: { remove: strings(remove), write: strings(files.map(({ path }) => path)) } });
+      await webR.FS.writeFile(`${cwd}/data/${path}`, data);
     } catch (err) {
-      throw new RpcError(Code.INTERNAL, `could not write the data files: ${messageOf(err)}`);
+      throw new RpcError(Code.INTERNAL, `could not write data/${path}: ${messageOf(err)}`);
     }
-    for (const { path, data } of files) {
-      try {
-        await webR.FS.writeFile(`${cwd}/data/${path}`, data);
-      } catch (err) {
-        throw new RpcError(Code.INTERNAL, `could not write data/${path}: ${messageOf(err)}`);
-      }
-    }
-  };
-  return {
-    brick: (method, body) => onWebR(() => brick(method, body)),
-    put: (files) => onWebR(() => put(files)),
-  };
+  }
 }
 
 /** A worker's global scope, or anything that receives messages with ports like it. */
