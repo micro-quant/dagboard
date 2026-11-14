@@ -11,7 +11,7 @@
 // Storage, whose sync row shows what it would do.
 import { useState } from 'react';
 import { Button, CloseButton, Group, Paper, Text } from '@mantine/core';
-import type { WorkspaceStorage } from '@microquant/api-core';
+import type { WorkspaceFolder, WorkspaceStorage } from '@microquant/api-core';
 import { t } from '@microquant/model/core/i18n/locale';
 
 import { useBackend } from '../backend/BackendProvider.tsx';
@@ -31,6 +31,111 @@ const answered: Record<Ask, WeakSet<WorkspaceStorage>> = {
   review: new WeakSet(),
 };
 
+/** What the notice asks of the user, as the folder and the port stand, if anything. */
+function askOf(
+  folder: WorkspaceFolder | undefined,
+  storage: WorkspaceStorage | undefined
+): Ask | undefined {
+  if (!folder || folder.missing) return undefined;
+  if (folder.access === 'prompt' && (folder.repo || storage?.allowFolder)) {
+    return 'access';
+  }
+  if (folder.access !== 'granted') return undefined;
+  if (folder.upgrade && storage?.upgradeFolder) return 'upgrade';
+  if (folder.review && storage?.confirmSync) return 'review';
+  return undefined;
+}
+
+/** What the notice says: the card's name, its title, its text and its button. */
+interface NoticeWords {
+  label: string;
+  title: string;
+  text: string;
+  accept: string;
+}
+
+/** The notice's words for what it asks of the user about `folder`. */
+function noticeWords(ask: Ask, folder: WorkspaceFolder): NoticeWords {
+  switch (ask) {
+    case 'access':
+      return accessWords(folder);
+    case 'upgrade':
+      return {
+        label: t('Folder upgrade'),
+        title: t('Upgrade {folder}', { folder: folder.name }),
+        text: t(
+          "The folder {folder} uses an older layout, so it doesn't sync, and until it's upgraded changes stay only in this browser. Its old files move to its conflicts folder.",
+          { folder: folder.name }
+        ),
+        accept: t('Upgrade folder'),
+      };
+    case 'review':
+      return {
+        label: t('Sync review'),
+        title: t('Sync paused'),
+        text: reviewText(folder),
+        accept: t('Review sync'),
+      };
+  }
+}
+
+/** Access to the folder: a token for its repo's host, a sign-in to its drive, or the browser's permission. */
+function accessWords(folder: WorkspaceFolder): NoticeWords {
+  const { drive, repo } = folder;
+  const label = t('Folder access');
+  if (repo) {
+    return {
+      label,
+      title: t('Add a {host} token', { host: hostName(repo.host) }),
+      text: t(
+        'The workspace is kept in the repo {repo} on {host} too. This browser has no {host} token, or it was refused, so until you add one changes stay only in this browser.',
+        { repo: repo.path, host: hostName(repo.host) }
+      ),
+      accept: t('Add token'),
+    };
+  }
+  if (drive) {
+    return {
+      label,
+      title: t('Sign in to {drive, select, dagboard {your dagboard.ai account} other {{name}}}', driveOf(drive)),
+      text: t(
+        'The workspace is kept in the folder {folder} in {drive, select, dagboard {your dagboard.ai account} other {{name}}} too. Until you sign in to {drive, select, dagboard {your dagboard.ai account} other {{name}}} in this browser, changes stay only in this browser.',
+        { ...driveOf(drive), folder: folder.name }
+      ),
+      accept: t('Sign in'),
+    };
+  }
+  return {
+    label,
+    title: t('Allow access to {folder}', { folder: folder.name }),
+    text: t(
+      'The workspace is kept in the folder {folder} too. The browser asks for access on each visit, and until you allow it changes stay only in this browser.',
+      { folder: folder.name }
+    ),
+    accept: t('Allow access'),
+  };
+}
+
+/** Why the sync stopped for the user's word: the first sync with a place that keeps another workspace, or with a place just chosen, or work it would delete or replace. */
+function reviewText(folder: WorkspaceFolder): string {
+  if (folder.review?.first?.another) {
+    return t(
+      "The workspace doesn't sync with {folder}, which keeps another workspace, until you choose which one to keep.",
+      { folder: folder.name }
+    );
+  }
+  if (folder.review?.first) {
+    return t(
+      "The workspace doesn't sync with {folder} until you review what its first sync adds to it and to this browser.",
+      { folder: folder.name }
+    );
+  }
+  return t(
+    "A sync would delete or replace work in this browser, so the workspace doesn't sync with {folder} until you review it.",
+    { folder: folder.name }
+  );
+}
+
 export function FolderAccessNotice() {
   const { storage } = useBackend();
   const { data } = useStorageStatus();
@@ -38,23 +143,10 @@ export function FolderAccessNotice() {
   const [, setAnswered] = useState<Ask>();
 
   const folder = data?.location === 'folder' ? data.folder : undefined;
-  const drive = folder?.drive;
-  const repo = folder?.repo;
-  const ask: Ask | undefined =
-    !folder || folder.missing
-      ? undefined
-      : folder.access === 'prompt' && (repo || storage?.allowFolder)
-        ? 'access'
-        : folder.access === 'granted' &&
-            folder.upgrade &&
-            storage?.upgradeFolder
-          ? 'upgrade'
-          : folder.access === 'granted' &&
-              folder.review &&
-              storage?.confirmSync
-            ? 'review'
-            : undefined;
+  const ask = askOf(folder, storage);
   if (!storage || !folder || !ask || answered[ask].has(storage)) return null;
+  const repo = folder.repo;
+  const words = noticeWords(ask, folder);
 
   const answer = () => {
     answered[ask].add(storage);
@@ -80,65 +172,16 @@ export function FolderAccessNotice() {
       w={360}
       maw="calc(100vw - 2 * var(--mantine-spacing-md))"
       role="dialog"
-      aria-label={
-        ask === 'access'
-          ? t('Folder access')
-          : ask === 'review'
-            ? t('Sync review')
-            : t('Folder upgrade')
-      }
+      aria-label={words.label}
       // Beside the page, so N and Escape still work while it shows
       {...{ [BESIDE_THE_PAGE]: true }}
     >
       <Group justify="space-between" align="flex-start" wrap="nowrap">
-        <Text fw={500}>
-          {ask === 'review'
-            ? t('Sync paused')
-            : ask === 'upgrade'
-            ? t('Upgrade {folder}', { folder: folder.name })
-            : repo
-              ? t('Add a {host} token', { host: hostName(repo.host) })
-              : drive
-                ? t('Sign in to {drive, select, dagboard {your dagboard.ai account} other {{name}}}', driveOf(drive))
-                : t('Allow access to {folder}', { folder: folder.name })}
-        </Text>
+        <Text fw={500}>{words.title}</Text>
         <CloseButton aria-label={t('Not now')} onClick={answer} />
       </Group>
       <Text size="sm" c="dimmed" mt={4}>
-        {ask === 'review' && folder.review?.first?.another
-          ? t(
-              "The workspace doesn't sync with {folder}, which keeps another workspace, until you choose which one to keep.",
-              { folder: folder.name }
-            )
-          : ask === 'review' && folder.review?.first
-          ? t(
-              "The workspace doesn't sync with {folder} until you review what its first sync adds to it and to this browser.",
-              { folder: folder.name }
-            )
-          : ask === 'review'
-          ? t(
-              "A sync would delete or replace work in this browser, so the workspace doesn't sync with {folder} until you review it.",
-              { folder: folder.name }
-            )
-          : ask === 'upgrade'
-          ? t(
-              "The folder {folder} uses an older layout, so it doesn't sync, and until it's upgraded changes stay only in this browser. Its old files move to its conflicts folder.",
-              { folder: folder.name }
-            )
-          : repo
-            ? t(
-                'The workspace is kept in the repo {repo} on {host} too. This browser has no {host} token, or it was refused, so until you add one changes stay only in this browser.',
-                { repo: repo.path, host: hostName(repo.host) }
-              )
-            : drive
-              ? t(
-                  'The workspace is kept in the folder {folder} in {drive, select, dagboard {your dagboard.ai account} other {{name}}} too. Until you sign in to {drive, select, dagboard {your dagboard.ai account} other {{name}}} in this browser, changes stay only in this browser.',
-                  { ...driveOf(drive), folder: folder.name }
-                )
-              : t(
-                  'The workspace is kept in the folder {folder} too. The browser asks for access on each visit, and until you allow it changes stay only in this browser.',
-                  { folder: folder.name }
-                )}
+        {words.text}
       </Text>
       {failed && (
         <Text size="xs" c="red" mt={4}>
@@ -147,15 +190,7 @@ export function FolderAccessNotice() {
       )}
       <Group gap="xs" mt="md">
         <Button size="xs" loading={working} onClick={accept}>
-          {ask === 'review'
-            ? t('Review sync')
-            : ask === 'upgrade'
-            ? t('Upgrade folder')
-            : repo
-              ? t('Add token')
-              : drive
-                ? t('Sign in')
-                : t('Allow access')}
+          {words.accept}
         </Button>
         <Button size="xs" variant="default" onClick={answer}>
           {t('Not now')}

@@ -75,189 +75,287 @@ export function offeredUndo(
 }
 
 /** The folder's buttons, in their order, without the ones the card and the port don't offer. */
-export function folderButtons({
-  offers,
-  storage,
-  status: data,
-  action,
-  drives,
-  hosts,
-  review,
-  reviews,
-  onKeepInDrive: chooseIn,
-  onKeepInRepo: setNaming,
-  leaveTo,
-  keepFocus,
-  say,
-}: FolderButtonsInput): ReactNode[] {
-  const { run, working } = action;
-  const { reviewHidden, setReviewHidden } = review;
-  const folder = data?.location === 'folder' ? data.folder : undefined;
-  const drive = folder?.drive;
-  const repo = folder?.repo;
-  const choose = offers.device && storage?.chooseFolder && (
-    <CardButton
-      key="choose"
-      loading={working}
-      onClick={() => void run((port) => port.chooseFolder!())}
-    >
-      {folder ? t('Choose a folder') : t('Keep in a folder')}
-    </CardButton>
+export function folderButtons(input: FolderButtonsInput): ReactNode[] {
+  const { status } = input;
+  const folder = status?.location === 'folder' ? status.folder : undefined;
+  const buttons = folder
+    ? conditionButtons(input, folder)
+    : status
+      ? placeButtons(input)
+      : [];
+  buttons.push(signOutButton(input, folder), browserButton(input, folder));
+  return buttons.filter(Boolean);
+}
+
+/** The buttons that the folder's condition calls for. */
+function conditionButtons(
+  input: FolderButtonsInput,
+  folder: WorkspaceFolder
+): ReactNode[] {
+  switch (folderCondition(folder)) {
+    case 'missing':
+      return [missingButton(input, folder)];
+    case 'token':
+      // The repo's token prompt is among the folder's lines
+      return [];
+    case 'prompt':
+      return [allowButton(input, folder)];
+    case 'denied':
+      return [chooseButton(input, folder)];
+    case 'upgrade':
+      return [upgradeButton(input)];
+    case 'syncs':
+      return [
+        syncButton(input),
+        undoButton(input, folder),
+        reviewButton(input, folder),
+      ];
+  }
+}
+
+/** Where the workspace is kept in this browser alone: a folder, then each drive and git host offered. */
+function placeButtons(input: FolderButtonsInput): ReactNode[] {
+  return [
+    chooseButton(input, undefined),
+    ...input.drives.map((toward) => keepInDriveButton(input, toward)),
+    ...input.hosts.map((host) =>
+      keepInRepoButton(
+        input,
+        host,
+        t('Keep in a {host} repo', { host: hostName(host) })
+      )
+    ),
+  ];
+}
+
+/** A folder on the device, another one where `folder` is kept there already. */
+function chooseButton(
+  { offers, storage, action: { run, working } }: FolderButtonsInput,
+  folder: WorkspaceFolder | undefined
+): ReactNode {
+  return (
+    offers.device &&
+    storage?.chooseFolder && (
+      <CardButton
+        key="choose"
+        loading={working}
+        onClick={() => void run((port) => port.chooseFolder!())}
+      >
+        {folder ? t('Choose a folder') : t('Keep in a folder')}
+      </CardButton>
+    )
   );
-  const keepIn = (
-    toward: WorkspaceDrive,
-    label = t('Keep in {drive, select, dagboard {your dagboard.ai account} other {{name}}}', driveOf(toward))
-  ) => (
+}
+
+/** A folder in the cloud drive `toward`, chosen once signed in to it. */
+function keepInDriveButton(
+  { action: { working }, onKeepInDrive }: FolderButtonsInput,
+  toward: WorkspaceDrive,
+  label = t('Keep in {drive, select, dagboard {your dagboard.ai account} other {{name}}}', driveOf(toward))
+): ReactNode {
+  return (
     <CardButton
       key={`drive-${toward.id}`}
       loading={working}
-      onClick={() => chooseIn(toward)}
+      onClick={() => onKeepInDrive(toward)}
     >
       {label}
     </CardButton>
   );
+}
 
-  const keepInRepo = (host: GitHost | ServerKind, label: string) => (
+/** A repo on the git host, or on a git server by its URL, which the user names next. */
+function keepInRepoButton(
+  { action: { working }, onKeepInRepo }: FolderButtonsInput,
+  host: GitHost | ServerKind,
+  label: string
+): ReactNode {
+  return (
     <CardButton
       key={`repo-${host}`}
       disabled={working}
-      onClick={() => setNaming(host)}
+      onClick={() => onKeepInRepo(host)}
     >
       {label}
     </CardButton>
   );
+}
 
-  const buttons: ReactNode[] = [];
-  if (folder) {
-    switch (folderCondition(folder)) {
-      case 'missing':
-        buttons.push(
-          drive
-            ? offers.drives &&
-              keepIn(drive, t('Choose a folder in {drive, select, dagboard {your dagboard.ai account} other {{name}}}', driveOf(drive)))
-            : repo
-              ? isServer(repo.host)
-                ? offers.repos &&
-                  storage?.gitServers &&
-                  storage.useRepo &&
-                  keepInRepo(
-                    serverKind(repo.host),
-                    t('Choose a {host} repo', { host: hostName(repo.host) })
-                  )
-                : hosts.includes(repo.host) &&
-                  keepInRepo(
-                    repo.host,
-                    t('Choose a {host} repo', { host: hostName(repo.host) })
-                  )
-              : choose
-        );
-        break;
-      case 'token':
-        // The repo's token prompt is among the folder's lines
-        break;
-      case 'prompt':
-        if (storage?.allowFolder) {
-          buttons.push(
-            <CardButton
-              key="allow"
-              loading={working}
-              onClick={() => void run((port) => port.allowFolder!())}
-            >
-              {drive
-                ? t('Sign in to {drive, select, dagboard {your dagboard.ai account} other {{name}}}', driveOf(drive))
-                : t('Allow access to {folder}', { folder: folder.name })}
-            </CardButton>
-          );
-        }
-        break;
-      case 'denied':
-        buttons.push(choose);
-        break;
-      case 'upgrade':
-        if (storage?.upgradeFolder) {
-          buttons.push(
-            <CardButton
-              key="upgrade"
-              loading={working}
-              onClick={() => void run((port) => port.upgradeFolder!())}
-            >
-              {t('Upgrade folder')}
-            </CardButton>
-          );
-        }
-        break;
-      case 'syncs':
-        if (offers.sync && storage?.sync) {
-          buttons.push(
-            <CardButton
-              key="sync"
-              loading={working}
-              // A sync that stops for the user's word shows what it would do, and one that fails
-              // says so in its alert. One that ends well only changes the folder's line, which a
-              // screen reader isn't told of, so the line is said as the sync ends, and nothing else is.
-              onClick={() => {
-                let synced: string | undefined;
-                void run(async (port) => {
-                  const status = await port.sync!();
-                  const now = status.folder;
-                  if (now?.review) setReviewHidden(false);
-                  else if (now?.lastSync && folderCondition(now) === 'syncs') {
-                    synced = t('Last synced {date}', {
-                      date: formatDate(new Date(now.lastSync), true),
-                    });
-                  }
-                  return status;
-                }).then((done) => say(done ? (synced ?? '') : ''));
-              }}
-              data-testid="storage-sync"
-            >
-              {t('Sync now')}
-            </CardButton>
-          );
-        }
-        // Until the next sync the user confirms, the last one can be taken back
-        if (offeredUndo(offers, storage, folder)) {
-          buttons.push(
-            <CardButton
-              key="undo"
-              loading={working}
-              // The undo, done or failed, is forgotten, so the button goes with the focus, which
-              // would fall to the page: a screen reader would hear nothing of what happened
-              onClick={() =>
-                void run((port) => port.undoSync!()).then(() =>
-                  keepFocus(() => refocusIfLost(() => [leaveTo.current]))
-                )
-              }
-              data-testid="storage-undo-sync"
-            >
-              {t('Undo last sync')}
-            </CardButton>
-          );
-        }
-        if (reviews && folder.review && reviewHidden && storage?.confirmSync) {
-          buttons.push(
-            <CardButton
-              key="review"
-              disabled={working}
-              onClick={() => setReviewHidden(false)}
-            >
-              {t('Review sync')}
-            </CardButton>
-          );
-        }
-        break;
-    }
-  } else if (data) {
-    buttons.push(
-      choose,
-      ...drives.map((toward) => keepIn(toward)),
-      ...hosts.map((host) =>
-        keepInRepo(host, t('Keep in a {host} repo', { host: hostName(host) }))
+/** Where the folder is missing: another folder in its drive, another repo on its host, or another folder on the device. */
+function missingButton(
+  input: FolderButtonsInput,
+  folder: WorkspaceFolder
+): ReactNode {
+  const { offers, storage, hosts } = input;
+  const { drive, repo } = folder;
+  if (drive) {
+    return (
+      offers.drives &&
+      keepInDriveButton(
+        input,
+        drive,
+        t('Choose a folder in {drive, select, dagboard {your dagboard.ai account} other {{name}}}', driveOf(drive))
       )
     );
   }
-  if (drive && folder?.access === 'granted' && storage?.signOutDrive) {
-    buttons.push(
+  if (!repo) return chooseButton(input, folder);
+  const label = t('Choose a {host} repo', { host: hostName(repo.host) });
+  if (isServer(repo.host)) {
+    return (
+      offers.repos &&
+      storage?.gitServers &&
+      storage.useRepo &&
+      keepInRepoButton(input, serverKind(repo.host), label)
+    );
+  }
+  return hosts.includes(repo.host) && keepInRepoButton(input, repo.host, label);
+}
+
+/** Where the browser asks again: the click that lets the app use the folder, or signs in to its drive. */
+function allowButton(
+  { storage, action: { run, working } }: FolderButtonsInput,
+  folder: WorkspaceFolder
+): ReactNode {
+  const { drive } = folder;
+  return (
+    storage?.allowFolder && (
+      <CardButton
+        key="allow"
+        loading={working}
+        onClick={() => void run((port) => port.allowFolder!())}
+      >
+        {drive
+          ? t('Sign in to {drive, select, dagboard {your dagboard.ai account} other {{name}}}', driveOf(drive))
+          : t('Allow access to {folder}', { folder: folder.name })}
+      </CardButton>
+    )
+  );
+}
+
+/** Where the folder keeps the earlier releases' layout, which doesn't sync until it's upgraded. */
+function upgradeButton({
+  storage,
+  action: { run, working },
+}: FolderButtonsInput): ReactNode {
+  return (
+    storage?.upgradeFolder && (
+      <CardButton
+        key="upgrade"
+        loading={working}
+        onClick={() => void run((port) => port.upgradeFolder!())}
+      >
+        {t('Upgrade folder')}
+      </CardButton>
+    )
+  );
+}
+
+/** Sync now, where the card offers it and the port syncs on demand. */
+function syncButton({
+  offers,
+  storage,
+  action: { run, working },
+  review: { setReviewHidden },
+  say,
+}: FolderButtonsInput): ReactNode {
+  return (
+    offers.sync &&
+    storage?.sync && (
+      <CardButton
+        key="sync"
+        loading={working}
+        // A sync that stops for the user's word shows what it would do, and one that fails
+        // says so in its alert. One that ends well only changes the folder's line, which a
+        // screen reader isn't told of, so the line is said as the sync ends, and nothing else is.
+        onClick={() => {
+          let synced: string | undefined;
+          void run(async (port) => {
+            const status = await port.sync!();
+            const now = status.folder;
+            if (now?.review) setReviewHidden(false);
+            else if (now?.lastSync && folderCondition(now) === 'syncs') {
+              synced = t('Last synced {date}', {
+                date: formatDate(new Date(now.lastSync), true),
+              });
+            }
+            return status;
+          }).then((done) => say(done ? (synced ?? '') : ''));
+        }}
+        data-testid="storage-sync"
+      >
+        {t('Sync now')}
+      </CardButton>
+    )
+  );
+}
+
+/** Undo last sync: until the next sync the user confirms, the last one can be taken back. */
+function undoButton(
+  {
+    offers,
+    storage,
+    action: { run, working },
+    leaveTo,
+    keepFocus,
+  }: FolderButtonsInput,
+  folder: WorkspaceFolder
+): ReactNode {
+  return (
+    offeredUndo(offers, storage, folder) && (
+      <CardButton
+        key="undo"
+        loading={working}
+        // The undo, done or failed, is forgotten, so the button goes with the focus, which
+        // would fall to the page: a screen reader would hear nothing of what happened
+        onClick={() =>
+          void run((port) => port.undoSync!()).then(() =>
+            keepFocus(() => refocusIfLost(() => [leaveTo.current]))
+          )
+        }
+        data-testid="storage-undo-sync"
+      >
+        {t('Undo last sync')}
+      </CardButton>
+    )
+  );
+}
+
+/** Review sync, which shows again the review of a sync that stopped for the user's word, once hidden. */
+function reviewButton(
+  {
+    storage,
+    action: { working },
+    review: { reviewHidden, setReviewHidden },
+    reviews,
+  }: FolderButtonsInput,
+  folder: WorkspaceFolder
+): ReactNode {
+  return (
+    reviews &&
+    folder.review &&
+    reviewHidden &&
+    storage?.confirmSync && (
+      <CardButton
+        key="review"
+        disabled={working}
+        onClick={() => setReviewHidden(false)}
+      >
+        {t('Review sync')}
+      </CardButton>
+    )
+  );
+}
+
+/** Sign-out of the folder's drive, while the app may use it. */
+function signOutButton(
+  { storage, action: { run, working } }: FolderButtonsInput,
+  folder: WorkspaceFolder | undefined
+): ReactNode {
+  const drive = folder?.drive;
+  return (
+    drive &&
+    folder?.access === 'granted' &&
+    storage?.signOutDrive && (
       <CardButton
         key="sign-out"
         disabled={working}
@@ -265,10 +363,19 @@ export function folderButtons({
       >
         {t('Sign out of {drive, select, dagboard {your dagboard.ai account} other {{name}}}', driveOf(drive))}
       </CardButton>
-    );
-  }
-  if (folder && storage?.useBrowser && offers.browser !== false) {
-    buttons.push(
+    )
+  );
+}
+
+/** Back to keeping the workspace in this browser only, where the card offers it. */
+function browserButton(
+  { offers, storage, action: { run, working } }: FolderButtonsInput,
+  folder: WorkspaceFolder | undefined
+): ReactNode {
+  return (
+    folder &&
+    storage?.useBrowser &&
+    offers.browser !== false && (
       <CardButton
         key="browser"
         disabled={working}
@@ -276,7 +383,6 @@ export function folderButtons({
       >
         {t('Keep in this browser only')}
       </CardButton>
-    );
-  }
-  return buttons.filter(Boolean);
+    )
+  );
 }
