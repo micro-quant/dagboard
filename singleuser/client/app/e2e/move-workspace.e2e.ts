@@ -129,7 +129,9 @@ test('in Chromium, the same workspace moves from this browser to a folder and th
   await shouts(page, 'Shouting');
   await shouts(page, PINNED);
 
-  // Then in a repo on GitHub, which holds the same
+  // Then in a repo on GitHub, which holds the same. Settings is in the sidebar of the dagboards'
+  // list, as a dagboard's page has the rail in its place
+  await page.goto('/dagboards');
   await openSettings(page, 'sidebar');
   await keepInRepo(page, MOVED, TOKEN);
   await page.keyboard.press('Escape');

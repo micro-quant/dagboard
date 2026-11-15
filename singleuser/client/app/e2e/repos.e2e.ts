@@ -844,6 +844,9 @@ async function copiedRepo(
   await (await opened(other.getByTestId('save-copy-dialog'))).getByRole('button', { name: 'Trust and save a copy' }).click();
   await expect(other).toHaveURL(/^[^?]*\/dagboards\/Prices%20and%20indicators(\?|$)/);
   await computed(other);
+  // The view's tips show on the first dagboard the user opens. Turned off, no tip of edit mode or
+  // the graph lies over a box that a test clicks there
+  await other.locator('[data-tip-set="dagboard-view"]').getByRole('button', { name: "Don't show tips" }).click();
   return { other, github, before: await firstClose(other) };
 }
 
