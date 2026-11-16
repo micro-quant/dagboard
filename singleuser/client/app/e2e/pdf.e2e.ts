@@ -235,7 +235,7 @@ test.describe("the report's layout", () => {
     await computed(page);
 
     await page.locator('#dashboard-root').click({ button: 'right' });
-    await page.getByRole('button', { name: 'Share…' }).click();
+    await page.getByRole('menuitem', { name: 'Share…' }).click();
     // On PDF, though the dialog has Link too
     await expect(page.locator('[data-tour="share-dialog-link"]')).toBeVisible();
     await expect(page.locator('[data-tour="share-dialog-pdf"]')).toHaveAttribute('aria-selected', 'true');

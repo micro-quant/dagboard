@@ -1143,7 +1143,7 @@ async function selectAll(page: Page): Promise<void> {
 async function replaceBrick(page: Page, name: string) {
   await showView(page, 'Graph');
   await page.locator('[data-tour="dagboard-graph-pane"] [data-box-place]').filter({ hasText: name }).first().click({ button: 'right' });
-  await page.getByRole('button', { name: 'Replace brick…' }).click();
+  await page.getByRole('menuitem', { name: 'Replace brick…' }).click();
   return opened(page.getByRole('dialog', { name: 'Replace brick' }));
 }
 

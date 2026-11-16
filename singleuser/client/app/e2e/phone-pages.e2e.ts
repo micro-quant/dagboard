@@ -125,9 +125,9 @@ test('at 390 px a dagboard has no way into edit mode: no Edit, none on a long-pr
   // The dagboard's own menu, as a long-press opens it, has Share… and no Edit Dashboard. At its
   // corner, off its fields: a text field's own menu is the browser's
   await page.locator('#dashboard-root').click({ button: 'right', position: { x: 2, y: 2 } });
-  const share = page.getByRole('button', { name: 'Share…' });
+  const share = page.getByRole('menuitem', { name: 'Share…' });
   await expect(share).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Edit Dashboard' })).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Edit Dashboard' })).toHaveCount(0);
 
   // Its Share… opens the PDF tab, which lays out the report but doesn't edit its layout
   await share.click();
