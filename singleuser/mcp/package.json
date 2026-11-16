@@ -42,6 +42,6 @@
     "@anthropic-ai/mcpb": "2.1.2",
     "@microquant/contracts": "*",
     "@microquant/workspace": "*",
-    "vite": "8.3.7"
+    "vite": "8.3.8"
   }
 }
