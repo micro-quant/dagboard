@@ -45,6 +45,9 @@ test("at 390 px a brick's code, inputs and outputs stack, each the screen's widt
   const code = page.locator('[data-panel-id="code-panel"]');
   const inputs = page.locator('[data-panel-id="inputs-panel"]');
   const outputs = page.locator('[data-panel-id="outputs-panel"]');
+  // The brick is a default source's, so the page puts its panels under the read-only banner once
+  // it has read the sources, and lays them out again there: measured before, a panel can be gone
+  await expect(page.getByRole('alert', { name: 'brickutils is read-only' })).toBeVisible();
   await expect(page.locator('[data-tour="monaco-editor"]')).toBeVisible();
   await expect(inputs).toBeVisible();
 

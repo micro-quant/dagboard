@@ -95,9 +95,13 @@ test("a new visitor builds a first app with the tutorial on their first new dagb
   await plus.click();
   await page.locator('[data-tour="dagboard-add-logic"]').click();
   await expect(tooltip).toContainText(`pick ${PRICES_BRICK}`);
-  // and in the brick picker's search, without picking
+  // and in the brick picker's search, without picking. Once the picker has given its search the
+  // focus, as it does on a timer as it opens: the search puts back what's picked, nothing, as it
+  // loses the focus, so a focus that came to it after Fill in, and went on, would empty it
+  const searchField = picker.getByPlaceholder('Logic Brick ID');
+  await expect(searchField).toBeFocused();
   await tooltip.getByRole('button', { name: 'Fill in pseudorandom_hloc' }).click();
-  await expect(picker.getByPlaceholder('Logic Brick ID')).toHaveValue('pseudorandom_hloc');
+  await expect(searchField).toHaveValue('pseudorandom_hloc');
   await page.getByRole('option', { name: new RegExp(PRICES_BRICK.replaceAll('.', '\\.')) }).click();
 
   // 3. Wired to the input there, with its dates
