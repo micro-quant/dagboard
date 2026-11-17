@@ -1,6 +1,6 @@
 // The pages plugin on fixture pages: the gallery's cards, the docs' menu,
 // the docs pages from the app's files, the legal pages' frames, the app on the pages'
-// origin, the address for privacy requests, the layout, the link check, which leaves the app's paths to it, the placeholders'
+// origin, the address for privacy requests, the press kit's parts, the layout, the link check, which leaves the app's paths to it, the placeholders'
 // list and the release build's placeholder check.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,9 +9,10 @@ import type { Sample } from '@microquant/samples';
 import { build } from 'vite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  appUrl, brokenLinks, docArticle, DOCS, docsMenu, focusableCode, FOOTER, gallery, isSitePath, LEGAL, legalFrame, NAV, pages, placeholders, PRIVACY_EMAIL,
+  ABOUT, appUrl, brokenLinks, docArticle, DOCS, docsMenu, focusableCode, FOOTER, gallery, isSitePath, LEGAL, legalFrame, NAV, pages, placeholders, PRIVACY_EMAIL,
   privacyEmail, siteLink, YOUR_DATA,
 } from '../vite/pages.ts';
+import { PRESS_FOLDER, PRESS_LOGOS, pressContact, pressFacts, pressScreenshots, type PressKit } from '../vite/press.ts';
 
 const APP = 'https://app.example.test/';
 
@@ -41,7 +42,7 @@ function write(path: string, contents: string) {
 const page = (main: string) => `<!doctype html><html lang="en"><head><title>T</title></head><body>${main}</body></html>`;
 
 /** Builds the fixture pages, by their paths under src/, with the pages and files the layout links to, and gives the first one built. */
-async function buildPages(input: string[], mode = 'production', privacy?: string) {
+async function buildPages(input: string[], mode = 'production', privacy?: string, press?: PressKit) {
   write('src/site.css', 'body { margin: 0; }');
   // The footer's legal pages and Your data, unless the test has its own
   for (const { path } of [...LEGAL, YOUR_DATA]) {
@@ -58,10 +59,15 @@ async function buildPages(input: string[], mode = 'production', privacy?: string
     write('src/samples/index.html', page('<main><p>Samples</p></main>'));
     input.push('samples/index.html');
   }
+  // and the footer's press kit
+  if (!input.includes('press/index.html')) {
+    write('src/press/index.html', page('<main><p>Press</p></main>'));
+    input.push('press/index.html');
+  }
   const outDir = join(root, 'dist');
   await build({
     root: join(root, 'src'), configFile: false, logLevel: 'silent', mode, publicDir: false,
-    plugins: [pages({ app: APP, samples: [SAMPLE], ...(privacy !== undefined && { privacy }) })],
+    plugins: [pages({ app: APP, samples: [SAMPLE], ...(privacy !== undefined && { privacy }), ...(press !== undefined && { press }) })],
     build: { outDir, assetsInlineLimit: 0, rolldownOptions: { input: input.map((path) => join(root, 'src', path)) } },
   });
   return readFileSync(join(outDir, input[0]!), 'utf8');
@@ -171,6 +177,52 @@ describe('the legal frame', () => {
   });
 });
 
+describe("the press kit's parts", () => {
+  it('state the facts, with the samples\' count and the app\'s host, and the source only once the config has the repo', () => {
+    const without = pressFacts({ samples: 7, host: 'app.example.test' });
+    expect(without).toContain('<a href="/samples/">7 sample dagboards</a>');
+    expect(without).toContain('<th scope="row">Website</th><td><a href="/">app.example.test</a></td>');
+    expect(without).not.toContain('<th scope="row">Source</th>');
+    expect(pressFacts({ samples: 7, host: 'app.example.test', repo: 'https://github.com/example/app' })).toContain(
+      '<th scope="row">Source</th><td><a href="https://github.com/example/app">github.com/example/app</a></td>',
+    );
+  });
+
+  it('show screenshots only once there are some, each with its text and caption', () => {
+    expect(pressScreenshots([])).toBe('');
+    const html = pressScreenshots([{ file: 'welcome.png', alt: 'The <welcome>', caption: 'The "welcome"' }]);
+    expect(html).toContain('<h2 id="screenshots">Screenshots</h2>');
+    expect(html).toContain('<img src="./welcome.png" alt="The &lt;welcome&gt;" loading="lazy">');
+    expect(html).toContain('<figcaption>The &quot;welcome&quot;</figcaption>');
+  });
+
+  it("give the press contact's address, or else the community's links, or nothing", () => {
+    expect(pressContact('press@example.test', [])).toBe('<p>For press questions, email <a href="mailto:press@example.test">press@example.test</a>.</p>');
+    const community = [{ href: 'https://github.com/example/app', title: 'GitHub' }, { href: 'https://discord.gg/x', title: 'Discord' }];
+    expect(pressContact(undefined, community)).toBe(
+      '<p>For press questions, reach the team on <a href="https://github.com/example/app">GitHub</a> or <a href="https://discord.gg/x">Discord</a>.</p>',
+    );
+    expect(pressContact(undefined, [])).toBe('');
+    expect(() => pressContact('the press desk', [])).toThrow(/must be an email address/);
+  });
+
+  it('build into the page, with the logos to download in press/ and the screenshots among the site\'s files', async () => {
+    write('src/press/welcome.png', 'a picture');
+    write(
+      'src/press/index.html',
+      page('<main><table data-press-facts></table><div data-press-logos></div><div data-press-screenshots></div><div data-press-contact></div></main>'),
+    );
+    const html = await buildPages(['press/index.html'], 'production', undefined, {
+      contact: 'press@example.test',
+      screenshots: [{ file: 'welcome.png', alt: 'The welcome', caption: 'The welcome.' }],
+    });
+    expect(html).toContain('<a href="/samples/">1 sample dagboard</a>');
+    expect(html).toMatch(/<img src="\/assets\/welcome-[\w-]{8}\.png" alt="The welcome" loading="lazy">/);
+    expect(html).toContain('href="mailto:press@example.test"');
+    for (const { name } of PRESS_LOGOS) expect(readFileSync(join(root, 'dist', PRESS_FOLDER, name)).length, name).toBeGreaterThan(0);
+  });
+});
+
 describe('the pages plugin', () => {
   it("puts each page's <main> in the header, with its docs and gallery and the app at /, and the footer, with the gallery, the app at / and its host, and leaves the app's paths to it", async () => {
     write('src/samples/index.html', page('<main><div data-gallery></div><a href="/settings">Settings</a><a href="%APP_URL%">%APP_HOST%</a></main>'));
@@ -218,7 +270,7 @@ describe('the pages plugin', () => {
     const html = await buildPages(['legal/terms/index.html']);
     expect(html).toContain(legalFrame('/legal/terms/'));
     const footer = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(html)![1]!;
-    expect([...footer.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => ({ href, title }))).toEqual(FOOTER);
+    expect([...footer.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => ({ href, title }))).toEqual([...FOOTER, ...ABOUT]);
     expect(FOOTER.at(-1)).toEqual({ href: '/legal/your-data/', title: 'Your data' });
   });
 
@@ -267,8 +319,8 @@ describe('the pages plugin', () => {
   });
 
   it("takes as the site's only its folders and its gallery's page, and leaves the other paths to the app", () => {
-    for (const path of ['/docs/', '/docs/bricks/', '/legal/privacy/', '/site/site-1.css', '/samples/', '/samples/index.html']) expect(isSitePath(path), path).toBe(true);
-    for (const path of ['/', '/docs', '/samples', '/samples/co2-at-mauna-loa', '/samples/a.zip', '/docsx/', '/legal', '/new']) expect(isSitePath(path), path).toBe(false);
+    for (const path of ['/docs/', '/docs/bricks/', '/legal/privacy/', '/press/', '/press/dagboard-logo-light.svg', '/site/site-1.css', '/samples/', '/samples/index.html']) expect(isSitePath(path), path).toBe(true);
+    for (const path of ['/', '/docs', '/samples', '/samples/co2-at-mauna-loa', '/samples/a.zip', '/docsx/', '/legal', '/press', '/pressx/', '/new']) expect(isSitePath(path), path).toBe(false);
     expect(brokenLinks({ 'docs/index.html': '<a href="/settings"></a><a href="/samples/x"></a><a href="/docs/x/"></a>' }, isSitePath)).toEqual(['docs/index.html: /docs/x/']);
   });
 

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Press kit · dagboard.ai</title>
+    <meta name="description" content="Facts, logos and screenshots of dagboard.ai, and whom to ask, for writing about it.">
+  </head>
+  <body>
+    <main class="prose press">
+      <h1>Press kit</h1>
+      <p>
+        What to know for writing about dagboard.ai, its logos, and whom to ask.
+      </p>
+
+      <h2 id="what-it-is">What dagboard.ai is</h2>
+      <p>
+        dagboard.ai is a web app for building data apps, called dagboards, by assembling code bricks. A Logic
+        Brick is a plain Python or R function that anyone can open, read and change. Input Bricks take values,
+        Logic Bricks compute, and charts and tables show the results.
+      </p>
+      <p>
+        Under the hood, every dagboard is a graph of bricks, a DAG. When an input changes, only the bricks
+        downstream of it run again, and the others keep their results.
+      </p>
+      <p>
+        It all runs in the browser, with nothing to install. Python runs in the page with Pyodide, with pandas,
+        NumPy, SciPy, statsmodels and scikit-learn, and R with webR. The work stays in the browser's storage
+        until the user exports it, or keeps it in a folder or a Git repo they pick.
+      </p>
+      <p>
+        The assistant builds a dagboard from what the user describes, or from a notebook, a Python script or a
+        spreadsheet they bring, with their own key from the AI provider they pick. Using the app needs no
+        account.
+      </p>
+
+      <h2 id="fact-sheet">Fact sheet</h2>
+      <table data-press-facts></table>
+
+      <h2 id="logos">Logos</h2>
+      <p>
+        The logos are microQuant's artwork: they aren't under the Apache License that the source is under.
+      </p>
+      <div data-press-logos></div>
+
+      <div data-press-screenshots></div>
+
+      <h2 id="contact">Press contact</h2>
+      <div data-press-contact></div>
+    </main>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 # dagboard.ai
 
-The dagboard.ai website's pages, as the `@microquant/site` workspace package: the docs, the sample gallery, and the legal pages, which show microQuant's Termly documents, as static HTML whose only script, in a build that counts page views, is its own analytics file ([below](#analytics)).
+The dagboard.ai website's pages, as the `@microquant/site` workspace package: the docs, the sample gallery, the press kit, and the legal pages, which show microQuant's Termly documents, as static HTML whose only script, in a build that counts page views, is its own analytics file ([below](#analytics)).
 The app's release holds them, beside the app's files, at the app's origin ([below](#in-the-apps-release)), and the app is `@microquant/app` ([its README](../client/app/README.md)).
 The app's home is the one landing and the one prompt, and the site has no Hosting site of its own.
 
@@ -24,8 +24,8 @@ The docs name the app's host, `dagboard.ai`; `SITE_APP_URL` names another app, e
 
 ## Pages
 
-Each HTML file in `src/` is a page, built to the same path: the docs in `docs/` (`/docs/`, [below](#the-docs)), the legal pages `legal/terms/`, `legal/privacy/`, `legal/cookies/` and `legal/disclaimer/`, and `legal/your-data/` ([below](#the-legal-pages)), and the gallery, `samples/` (`/samples/`). A page has its `<title>`, its description and one `<main>`. `vite/pages.ts`, a Vite plugin, does the rest:
-- **The layout.** It adds the shared head, with the stylesheet (`src/site.css`), the favicons and, in a build that counts page views, the analytics script, the header, with the logo, `NAV`'s Docs and Samples, and Open the app, at `/`, and the footer, with the legal pages and Your data, and the Discord that the app's Learn more links too (`COMMUNITY`, from the app's config), in a new tab. On a phone, the header shows only the logo and Open the app.
+Each HTML file in `src/` is a page, built to the same path: the docs in `docs/` (`/docs/`, [below](#the-docs)), the legal pages `legal/terms/`, `legal/privacy/`, `legal/cookies/` and `legal/disclaimer/`, and `legal/your-data/` ([below](#the-legal-pages)), the gallery, `samples/` (`/samples/`), and the press kit, `press/` (`/press/`, [below](#the-press-kit)). A page has its `<title>`, its description and one `<main>`. `vite/pages.ts`, a Vite plugin, does the rest:
+- **The layout.** It adds the shared head, with the stylesheet (`src/site.css`), the favicons and, in a build that counts page views, the analytics script, the header, with the logo, `NAV`'s Docs and Samples, and Open the app, at `/`, and the footer, with the legal pages and Your data, the press kit (`ABOUT`), and the Discord that the app's Learn more links too (`COMMUNITY`, from the app's config), in a new tab. On a phone, the header shows only the logo and Open the app.
 - **Brand.** The logos and favicons are the app's own files, read from `singleuser/client/app/public/`, so a new brand replaces one set. The light or dark one shows by the system's `prefers-color-scheme`. The build hashes them into `site/` and inlines none (`assetsInlineLimit: 0`).
 - **Fonts.** The site uses the app's fonts, Geist and Geist Mono, from the same Fontsource packages' Latin files as the app's (`src/site.css`), which the build hashes into `site/`, so its policy allows fonts from its own origin only (`vite/headers.ts`).
   The system's fonts show text outside Latin.
@@ -63,11 +63,24 @@ It's the site's own page, with no Termly document and no script, and the footer 
 It says what dagboard.ai keeps without an account, links Settings → Account, at `/?settings=account`, which the app opens at that section, to download one's data or delete the account, gives the address for anything else, and says how long an answer takes.
 The address is `privacy@dagboard.ai`, on `dagboard.ai` like Dagboard.ai's other addresses, unless `SITE_PRIVACY_EMAIL` names another. It can't be on `microquant.io`, which the app's release refuses.
 
+## The press kit
+
+`/press/` is the page for writing about dagboard.ai, which only the footer links: what it is, a fact sheet, the logos to download, screenshots and the press contact.
+- **The facts** are the app's and the libraries' own, as the docs' are: the fact sheet's samples count is the gallery's, and its Source row is the app's config's public repo, which shows once the config has it (`pressFacts` in `vite/press.ts`).
+  No number but those, no quote and no claim the code doesn't support.
+- **The logos** are the app's brand files, which the build copies into `press/` under names that say what they are, `dagboard-logo-light.svg`, `dagboard-logo-dark.svg` and `dagboard-icon-512.png`, for the page's download links, and `vite dev` serves there too (`PRESS_LOGOS`).
+  The page says that they're microQuant's artwork, outside the Apache License, as the repository's `NOTICE` does.
+- **What a person fills in** is `PRESS` in `vite/press.ts`:
+  - `contact`, the address for press questions; without it, the page sends the press to the community's links;
+  - `screenshots`, each a file in `src/press/`, such as `welcome.png`, with its alternative text and its caption, which the build hashes into `site/`; without any, the page has no Screenshots section.
+
+  So the page never shows an empty slot, and a release builds whether or not they're filled.
+
 ## In the app's release
 
 The app's release build holds the site's pages, so they're served from the app's origin as static pages, with no script but the analytics one.
 `siteConfig({ outDir })` builds them into the app's folder, which it doesn't empty:
-- **Pages:** those under `docs/` and `legal/`, and the gallery's `samples/index.html` (`IN_APP_FOLDERS` and `IN_APP_PAGES` in `vite/pages.ts`), with no 404 page, since the app answers every other path.
+- **Pages:** those under `docs/`, `legal/` and `press/`, with the press kit's logos, and the gallery's `samples/index.html` (`IN_APP_FOLDERS` and `IN_APP_PAGES` in `vite/pages.ts`), with no 404 page, since the app answers every other path.
 - **Their files** go in `site/` (`IN_APP_ASSETS`), never in the app's `assets/`.
 - **Links:** every link to the app is on the same origin: `/` and `/samples/<file>`.
 
@@ -88,7 +101,7 @@ The site sets no cookie, keeps nothing in the browser's storage and loads only i
 - each legal page's frame, which loads its document from `app.termly.io` (what the frame loads is Termly's);
 - with analytics, the counts the script sends to `plausible.io` ([above](#analytics)).
 
-Without `SITE_PLAUSIBLE_DOMAIN`, no page runs a script. Its only links out are from each legal page to its Termly document and from Your data to its email, and the rest are on its origin, the app's included, as are the gallery's pictures, which are the app's files. It registers no Service Worker; the app's leaves its pages to the network.
+Without `SITE_PLAUSIBLE_DOMAIN`, no page runs a script. Its only links out are the footer's community links, from each legal page to its Termly document, from Your data to its email, and from the press kit to its contact, and the rest are on its origin, the app's included, as are the gallery's pictures, which are the app's files. It registers no Service Worker; the app's leaves its pages to the network.
 
 ## Hosting it
 
@@ -106,7 +119,7 @@ The app's host serves the site's pages and files in the release ([the app's READ
 ## Tests
 
 `npm test --workspace @microquant/site` runs:
-- `test/site.test.ts`, on a build of the site into a temporary folder that holds the app's files, with the app at another URL: only the docs, the legal pages and the gallery, beside the app's files, with their own in `site/`, the layout, with the header's Docs, Samples and Open the app at `/`, the footer's legal pages, a card per sample, one link into the app with its picture, the docs' menu on each docs page with that page marked, their titles and descriptions, and no size, timing or link to the source on them, the app's host in the docs, links out only from each legal page, to its Termly document, and from Your data, every link of its own resolving, no script, inline style or form, one frame on each legal page, of its Termly document, and nothing loaded but the site's files and the gallery's pictures, the links' teal against the page, no placeholder left, and a release build that passes. Then a build with a Plausible site: the site's own `site/analytics-<hash>.js` on every page, with no inline script, which counts for that site and names no host but `plausible.io`;
+- `test/site.test.ts`, on a build of the site into a temporary folder that holds the app's files, with the app at another URL: only the docs, the legal pages, the gallery and the press kit, beside the app's files, with their own in `site/` and the press kit's logos in `press/`, the press kit's facts, logos and contact, the layout, with the header's Docs, Samples and Open the app at `/`, the footer's legal pages, a card per sample, one link into the app with its picture, the docs' menu on each docs page with that page marked, their titles and descriptions, and no size, timing or link to the source on them, the app's host in the docs, links out only from each legal page, to its Termly document, and from Your data, every link of its own resolving, no script, inline style or form, one frame on each legal page, of its Termly document, and nothing loaded but the site's files and the gallery's pictures, the links' teal against the page, no placeholder left, and a release build that passes. Then a build with a Plausible site: the site's own `site/analytics-<hash>.js` on every page, with no inline script, which counts for that site and names no host but `plausible.io`;
 - `test/pages.test.ts`: the plugin on fixture pages, with the gallery's escaping, card and facts, the docs' links and menu, the legal frame, the app at `/` and its host, the layout, a broken link of its own, a page without its `/` and a missing id, the paths it leaves to the app, and the release build with and without a placeholder;
 - `test/headers.test.ts`: the headers from `vite preview` on a page, its stylesheet and a logo, and from `vite dev`, with the nonce on Vite's client, and what a build that counts page views adds to them;
 - `test/analytics.test.ts`, in jsdom with Plausible's endpoint stubbed: the script's page view, with its URL's hash, other parameters and the referrer's path dropped, and no cookie or storage.

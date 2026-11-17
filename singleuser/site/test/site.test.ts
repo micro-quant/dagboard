@@ -1,7 +1,8 @@
 // The site's build into a folder that holds the app's build, as the app's release does,
-// with the app at another URL: only the docs, the legal pages and the gallery, beside the
-// app's files, with their own in site/, the gallery's cards, the docs' menu, the legal
-// pages, from the shared list, and their Termly frames, the Your data page,
+// with the app at another URL: only the docs, the legal pages, the gallery and the press kit, beside
+// the app's files, with their own in site/ and the press kit's logos in press/, the gallery's cards,
+// the docs' menu, the legal pages, from the shared list, and their Termly frames, the Your data page,
+// the press kit's facts, logos and contact,
 // the links, the app on
 // the pages' origin, what the pages load and the placeholders. Then a release build, and a build that
 // counts page views, whose pages load the site's analytics script.
@@ -15,8 +16,9 @@ import { build, createLogger } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { siteConfig } from '../vite.config.ts';
 import {
-  brokenLinks, COMMUNITY, DOCS, FOOTER, IN_APP_ASSETS, isSitePath, LEGAL, NAV, PRIVACY_EMAIL, sampleData, sampleLanguage, TERMLY, YOUR_DATA,
+  ABOUT, brokenLinks, COMMUNITY, DOCS, FOOTER, IN_APP_ASSETS, isSitePath, LEGAL, NAV, PRIVACY_EMAIL, sampleData, sampleLanguage, TERMLY, YOUR_DATA,
 } from '../vite/pages.ts';
+import { PRESS, PRESS_FOLDER, PRESS_LOGOS, PRESS_PAGE } from '../vite/press.ts';
 
 const APP = 'https://app.example.test/';
 
@@ -62,6 +64,9 @@ const pages = () => Object.entries(texts).filter(([path]) => path.endsWith('.htm
 /** The Your data page, which has no Termly document. */
 const YOUR_DATA_PAGE = `legal/${YOUR_DATA.path}/index.html`;
 
+/** The press kit's page. */
+const PRESS_KIT_PAGE = 'press/index.html';
+
 /** The legal document that the page at `path`, such as `legal/privacy/index.html`, shows, if it's a legal page. */
 const legal = (path: string) => LEGAL.find((page) => path === `legal/${page.path}/index.html`);
 
@@ -82,24 +87,28 @@ beforeAll(async () => {
 afterAll(() => rmSync(out, { recursive: true, force: true }));
 
 describe('the site', () => {
-  it("has only the docs, the legal pages and the gallery, as folders with an index.html, beside the app's files, with its own in site/", () => {
+  it("has only the docs, the legal pages, the gallery and the press kit, as folders with an index.html, beside the app's files, with its own in site/ and the press kit's logos in press/", () => {
     expect(pages().map(([path]) => path).sort()).toEqual(
-      ['docs/index.html', ...DOCS.map(({ path }) => `docs/${path}/index.html`), ...LEGAL.map(({ path }) => `legal/${path}/index.html`), YOUR_DATA_PAGE, 'samples/index.html'].sort(),
+      ['docs/index.html', ...DOCS.map(({ path }) => `docs/${path}/index.html`), ...LEGAL.map(({ path }) => `legal/${path}/index.html`), YOUR_DATA_PAGE, 'samples/index.html', PRESS_KIT_PAGE].sort(),
     );
     expect(texts['index.html']).toBe('the app');
     expect(files['assets/index-0123abcd.js']!.toString('utf8')).toBe('the app');
     const own = Object.keys(files).filter((path) => !path.endsWith('.html') && !path.startsWith('assets/'));
-    expect(own.map((path) => path.replace(/-[\w-]{8}\./, '.')).sort())
+    expect(own.map((path) => (path.startsWith(IN_APP_ASSETS) ? path.replace(/-[\w-]{8}\./, '.') : path)).sort())
       .toEqual(
         [
-          'favicon-dark.ico',
-          'favicon-light.ico',
-          'geist-latin-wght-normal.woff2',
-          'geist-mono-latin-wght-normal.woff2',
-          'logo-dark.svg',
-          'logo-light.svg',
-          'site.css',
-        ].map((file) => `${IN_APP_ASSETS}${file}`),
+          ...[
+            'favicon-dark.ico',
+            'favicon-light.ico',
+            'geist-latin-wght-normal.woff2',
+            'geist-mono-latin-wght-normal.woff2',
+            'icon-512.png',
+            'logo-dark.svg',
+            'logo-light.svg',
+            'site.css',
+          ].map((file) => `${IN_APP_ASSETS}${file}`),
+          ...PRESS_LOGOS.map(({ name }) => `${PRESS_FOLDER}${name}`),
+        ].sort(),
       );
     for (const path of Object.keys(files).filter((path) => path !== 'index.html' && !path.startsWith('assets/'))) expect(isSitePath(`/${path}`), path).toBe(true);
   });
@@ -114,7 +123,8 @@ describe('the site', () => {
     }
   });
 
-  it('gives every page the header, with the logos, Docs, Samples and Open the app at /, and the footer with the legal pages, Your data and Discord', () => {
+  it('gives every page the header, with the logos, Docs, Samples and Open the app at /, and the footer with the legal pages, Your data, the press kit and Discord', () => {
+    expect(ABOUT).toEqual([{ href: '/press/', title: 'Press' }]);
     expect(COMMUNITY).toEqual([{ href: 'https://discord.gg/JAra84ZFuR', title: 'Discord' }]);
     expect(FOOTER).toEqual([...LEGAL.map(({ path, title }) => ({ href: `/legal/${path}/`, title })), { href: '/legal/your-data/', title: 'Your data' }]);
     expect(NAV).toEqual([{ href: '/docs/', title: 'Docs' }, { href: '/samples/', title: 'Samples' }]);
@@ -130,7 +140,7 @@ describe('the site', () => {
       ]);
       const footer = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(html)?.[1];
       expect([...footer!.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => [href, title]), path)
-        .toEqual(FOOTER.map(({ href, title }) => [href, title]));
+        .toEqual([...FOOTER, ...ABOUT].map(({ href, title }) => [href, title]));
       // The community's Discord, in a new tab
       const community = /<nav aria-label="Community">([\s\S]*?)<\/nav>/.exec(footer!)?.[1];
       expect([...community!.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer">([^<]+)<\/a>/g)].map(([, href, title]) => [href, title]), path)
@@ -217,13 +227,46 @@ describe('the site', () => {
     for (const [path, html] of pages()) {
       expect(html, path).not.toContain(APP);
       const links = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(([, href]) => href!).filter((href) => /^[a-z]+:/.test(href));
-      // The footer's Discord, on discord.gg, from every page
-      expect(links.filter((href) => /^https:\/\/discord\.gg\//.test(href)), path).toEqual(['https://discord.gg/JAra84ZFuR']);
+      // The footer's Discord, on discord.gg, from every page, and the press kit's contact, without an address of its own
+      const discord = links.filter((href) => /^https:\/\/discord\.gg\//.test(href));
+      expect(discord, path).toEqual(path === PRESS_KIT_PAGE && PRESS.contact === undefined ? ['https://discord.gg/JAra84ZFuR', 'https://discord.gg/JAra84ZFuR'] : ['https://discord.gg/JAra84ZFuR']);
       const outside = links.filter((href) => !COMMUNITY.some((link) => link.href === href));
       if (legal(path)) expect(outside, path).toEqual([legal(path)!.document]);
       else if (path === YOUR_DATA_PAGE) expect(outside, path).toEqual([`mailto:${PRIVACY_EMAIL}`]);
+      else if (path === PRESS_KIT_PAGE) expect(outside, path).toEqual(PRESS.contact === undefined ? [] : [`mailto:${PRESS.contact}`]);
       else expect(outside, path).toEqual([]);
     }
+  });
+
+  it("has the press kit, linked from the footer only, with the gallery's count of samples, the logos to download, and a contact", () => {
+    const html = texts[PRESS_KIT_PAGE]!;
+    expect(PRESS_PAGE).toEqual({ href: '/press/', title: 'Press' });
+    // Linked from the footer, and from no page's text
+    for (const [path, page] of pages()) {
+      const main = /<main[\s>][\s\S]*<\/main>/.exec(page)![0];
+      expect(main, path).not.toContain('href="/press/"');
+    }
+    const facts = text(/<table class="press-facts">[\s\S]*?<\/table>/.exec(html)![0]);
+    expect(facts).toContain(`${SAMPLES.length} sample dagboards`);
+    expect(facts).toContain('Apache License 2.0');
+    expect(facts).toContain('app.example.test');
+    expect(html).toContain('<a href="/samples/">');
+    // Each logo to download is the app's own file, under a name that says what it is
+    for (const { source, name } of PRESS_LOGOS) {
+      expect(html).toContain(`<a href="/${PRESS_FOLDER}${name}" download="${name}">`);
+      expect(files[`${PRESS_FOLDER}${name}`]!.equals(readFileSync(new URL(`../../client/app/public/${source}`, import.meta.url))), name).toBe(true);
+    }
+    // Their pictures are the site's hashed files
+    expect([...html.matchAll(/<span class="press-logo-tile [a-z]+"><img src="([^"]+)"/g)].map(([, src]) => src!.replace(/-[\w-]{8}\./, '.'))).toEqual(
+      PRESS_LOGOS.map(({ source }) => `/${IN_APP_ASSETS}${source}`),
+    );
+    // No screenshot or contact yet: no Screenshots section, and the community's links for the press
+    expect(PRESS).toEqual({ screenshots: [] });
+    expect(html).not.toContain('id="screenshots"');
+    expect(text(html)).toContain('For press questions, reach the team on Discord.');
+    // No number but the samples' count, and no quote
+    expect(text(/<main[\s>][\s\S]*<\/main>/.exec(html)![0]).match(/\d+/g)).toEqual([String(SAMPLES.length), '2', '0', '512', '512']);
+    expect(html).not.toMatch(/<blockquote|&quot;|“/);
   });
 
   it("names the app's host in the docs, and links its gallery's page", () => {
