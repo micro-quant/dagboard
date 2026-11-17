@@ -234,16 +234,29 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: microquant
           permission-contents: read
-      - if: steps.settings.outputs.ready == 'true' && steps.settings.outputs.paid == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: micro-quant/microquant
-          ref: ${{ vars.PRO_REF }}
-          token: ${{ steps.pro-token.outputs.token }}
-          path: .pro-checkout
-          sparse-checkout: /pro/
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
+      # pro/ alone, at PRO_REF, a branch, a tag or a full commit, with git itself: that repository
+      # has gitlinks and no .gitmodules, and actions/checkout's cleanup always runs git submodule
+      # foreach, which fails on them. So this step fetches one commit, without its files' contents,
+      # checks out pro/ alone, which fetches pro/'s files only, and runs no submodule command.
+      # The token reaches git only as a header in .pro-checkout's own config, masked, and removed
+      # when the step ends, and the step prints nothing from pro/.
+      - name: Check out the paid side
+        if: steps.settings.outputs.ready == 'true' && steps.settings.outputs.paid == 'true'
+        env:
+          PRO_TOKEN: ${{ steps.pro-token.outputs.token }}
+          PRO_REPOSITORY: ${{ github.repository_owner }}/microquant
+        run: |
+          header="http.$GITHUB_SERVER_URL/.extraheader"
+          basic=$(printf 'x-access-token:%s' "$PRO_TOKEN" | base64 -w0)
+          echo "::add-mask::$basic"
+          git init -q .pro-checkout
+          trap 'git -C .pro-checkout config --local --unset-all "$header" || true' EXIT
+          git -C .pro-checkout config --local "$header" "AUTHORIZATION: basic $basic"
+          git -C .pro-checkout remote add origin "$GITHUB_SERVER_URL/$PRO_REPOSITORY.git"
+          git -C .pro-checkout sparse-checkout set --no-cone /pro/
+          git -C .pro-checkout fetch -q --depth=1 --filter=blob:none --no-tags \
+            --no-recurse-submodules origin "$PRO_REF"
+          git -C .pro-checkout -c submodule.recurse=false checkout -q --detach FETCH_HEAD
       # pro/app's typecheck and tests against this commit's app. This repo's npm workspace doesn't
       # list pro/, so its contracts package is linked into node_modules for them, and unlinked
       # before the build, which resolves it from pro/ itself (vite/paid.ts).
