@@ -25,7 +25,7 @@ export type DefaultTreeEntry = [path: string, mode: string, sha: string, size?: 
 export interface DefaultTree {
   /** The default source's name, as default-sources.json names it. */
   name: string;
-  /** Its repo, such as github.com/micro-quant/brickutils. */
+  /** Its repo, such as github.com/example/brickutils. */
   repo: string;
   /** The tag it was listed at. */
   ref: string;
