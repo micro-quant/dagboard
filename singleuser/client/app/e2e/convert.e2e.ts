@@ -3,7 +3,7 @@
 // holds it, on a fake GitHub, a notebook and its data from the home's prompt, and a
 // CSV file alone from it. The fixtures check that no request leaves the origin.
 import { readFileSync } from 'node:fs';
-import type { BrowserContextOptions } from '@playwright/test';
+import type { BrowserContextOptions, Page } from '@playwright/test';
 import { CONVERSION, CSV_CONVERSION, CSV_DAGBOARD, CSV_PROMPT, CSV_REVENUE, DAGBOARD, fakeVendor, NOTEBOOK, REGIONAL, REPO, REPO_CONVERSION, SALES, UNITS, WEEK_REVENUE } from './conversion.ts';
 import { computed, expect, GIT_HOSTS, test, widgets, type FakeAnswer, type FakeHosts } from './fixtures.ts';
 import { KEY } from './helpers.ts';
@@ -106,6 +106,18 @@ test("a public GitHub repo's folder converts with the vendor as a project, whose
   await expect(widgets(page)).toContainText(UNITS);
 });
 
+/**
+ * Picks `files` with the home's prompt's +, again until the prompt's chips show `first`: a pick
+ * whose change event doesn't reach the app's prompt, as in Firefox, leaves the prompt with no file,
+ * and the prompt keeps one file a name, so a pick that did reach it adds nothing the second time.
+ */
+async function pickFiles(page: Page, files: string[], first: string): Promise<void> {
+  await expect(async () => {
+    await page.locator('[data-prompt] input[type="file"]').setInputFiles(files);
+    await expect(page.getByTestId('prompt-files')).toContainText(first, { timeout: 5_000 });
+  }).toPass({ timeout: 60_000 });
+}
+
 test("the home's prompt with a notebook and its data converts them in the assistant's panel on the draft, whose Review and import imports the dagboard", async ({
   page,
   browserName,
@@ -117,8 +129,7 @@ test("the home's prompt with a notebook and its data converts them in the assist
   const prompt = page.getByRole('textbox', { name: 'What do you want to dagboard?' });
   await prompt.fill('The weekly totals of one region');
   // The prompt's + picks the notebook and the data it reads
-  await page.locator('[data-prompt] input[type="file"]').setInputFiles([NOTEBOOK, SALES]);
-  await expect(page.getByTestId('prompt-files')).toContainText('sales_report.ipynb');
+  await pickFiles(page, [NOTEBOOK, SALES], 'sales_report.ipynb');
   await expect(page.getByTestId('prompt-files')).toContainText('sales.csv');
   await prompt.press('Enter');
 
@@ -154,8 +165,7 @@ test("the home's prompt with a CSV file alone converts it as one table with the 
   await page.goto('/');
   const prompt = page.getByRole('textbox', { name: 'What do you want to dagboard?' });
   await prompt.fill(CSV_PROMPT);
-  await page.locator('[data-prompt] input[type="file"]').setInputFiles(REGIONAL);
-  await expect(page.getByTestId('prompt-files')).toContainText('regional_sales.csv');
+  await pickFiles(page, [REGIONAL], 'regional_sales.csv');
   await expect(page.getByTestId('prompt-vendor')).toContainText("gets the CSV file's columns and first 10 rows");
   await prompt.press('Enter');
 

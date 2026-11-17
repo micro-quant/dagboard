@@ -196,9 +196,15 @@ for (let start = 0; start < SAMPLES.length; start += GROUP_SIZE) {
       await expect(edit).toHaveAttribute('aria-pressed', 'true');
       // Dropped where it was, the grid writes every widget's place back. In the middle of the page
       // first: below a tall widget, as Personal health's Form, the chart's top is at the page's bottom
-      // edge, where the grid scrolls the page as it drags and drops the chart lower down
-      await chart.evaluate((element) => element.scrollIntoView({ block: 'center' }));
-      const box = (await chart.boundingBox())!;
+      // edge, where the grid scrolls the page as it drags and drops the chart lower down. Its box
+      // comes from the same call that scrolls it into view: Edit mounts the dagboard's tab again,
+      // under the tab list it shows, and WebKit's boundingBox() can find no box for the chart just
+      // after that, though it's in view
+      const box = await chart.evaluate((element) => {
+        element.scrollIntoView({ block: 'center' });
+        const { x, y, width } = element.getBoundingClientRect();
+        return { x, y, width };
+      });
       const [x, y] = [box.x + box.width / 2, box.y + 40];
       await page.mouse.move(x, y);
       await page.mouse.down();
