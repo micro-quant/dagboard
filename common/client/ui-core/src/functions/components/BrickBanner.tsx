@@ -42,45 +42,35 @@ export function WithBrickBanner({
   onKeepEdits: () => void;
   children: ReactNode;
 }) {
-  if (pinned) {
-    return (
-      <UnderBanner banner={<PinnedBrickBanner brick={functionId} code={code} />}>
-        {children}
-      </UnderBanner>
-    );
-  }
-  if (readOnlySource) {
-    return (
-      <UnderBanner
-        banner={
+  return (
+    <UnderBanner
+      banner={
+        pinned ? (
+          <PinnedBrickBanner brick={functionId} code={code} />
+        ) : readOnlySource ? (
           <ReadOnlySourceBanner
             source={readOnlySource}
             org={fnInfo.org}
             copied={{ kind: 'brick', name: fnInfo.name, code }}
           />
-        }
-      >
-        {children}
-      </UnderBanner>
-    );
-  }
-  if (changedElsewhere) {
-    return (
-      <UnderBanner
-        banner={
+        ) : changedElsewhere ? (
           <Suspense>
             <ChangedElsewhereBanner onLoad={onLoadChanged} onKeep={onKeepEdits} />
           </Suspense>
-        }
-      >
-        {children}
-      </UnderBanner>
-    );
-  }
-  return children;
+        ) : null
+      }
+    >
+      {children}
+    </UnderBanner>
+  );
 }
 
-/** The page under a banner, which takes the height it needs and leaves the page the rest. */
+/**
+ * The page under a banner, which takes the height it needs and leaves the page the rest, or the
+ * page alone, with the whole height, for no banner. The page keeps its place in the tree either
+ * way, so a banner that shows or goes, as when the workspace's sources load after the page, doesn't
+ * mount the page and its editor again.
+ */
 function UnderBanner({
   banner,
   children,
