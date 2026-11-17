@@ -118,7 +118,7 @@ describe('the first visit', () => {
     ]);
     await find('[data-prompt="large"]');
     const chips = [...main().querySelectorAll('[data-prompt="large"] ~ div button, [data-prompt="large"] ~ div a')].map((it) => it.textContent);
-    expect(chips).toEqual(['Open a sample', 'Upgrade a notebook', 'Port a Python app', 'Upgrade a spreadsheet', 'DIY from scratch']);
+    expect(chips).toEqual(['Upgrade a notebook', 'Port a Python app', 'Upgrade a spreadsheet', 'DIY from scratch']);
 
     await find('h2', 'Or open a sample');
     await eventually(() => expect(main().querySelectorAll('[data-testid="sample-tile"]')).toHaveLength(2));
@@ -174,15 +174,6 @@ describe('the first visit', () => {
     }
     // Empty, in edit mode, and stored only on Save
     expect(hrefOf(await find('main a', 'DIY from scratch'))).toBe('/dagboards/_new');
-  });
-
-  it('leads its chips with Open a sample, the one filled, which opens the featured sample of the index the app was built with', async () => {
-    await openApp('/');
-    const open = await find('main a', 'Open a sample');
-    const featured = [...BUILT_SAMPLES].sort((a, b) => (a.featured ?? Infinity) - (b.featured ?? Infinity))[0]!;
-    expect(hrefOf(open)).toBe(`/samples/${featured.file}`);
-    const variants = [...main().querySelectorAll('[data-prompt="large"] ~ div :is(button, a)')].map((chip) => [chip.textContent, chip.getAttribute('data-variant')]);
-    expect(variants.filter(([, variant]) => variant === 'filled')).toEqual([['Open a sample', 'filled']]);
   });
 
   it('always shows "New here?" on the welcome, with no × to close it', async () => {
