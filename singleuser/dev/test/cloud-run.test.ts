@@ -98,6 +98,14 @@ function dryRun(args: string[], env: Record<string, string> = {}) {
   return { ...result, commands };
 }
 
+/** Expects a mask of `value` among `lines`, before any other line that names it. */
+function expectMaskedFirst(lines: string[], value: string) {
+  const mask = lines.indexOf(`::add-mask::${value}`);
+  expect(mask, `the mask of ${value}`).toBeGreaterThanOrEqual(0);
+  const printed = lines.findIndex((line) => line.includes(value) && !line.startsWith('::add-mask::'));
+  if (printed >= 0) expect(mask, `the mask of ${value}, before it's printed`).toBeLessThan(printed);
+}
+
 describe.skipIf(!hasTools)('cloud-run.sh --dry-run', () => {
   it('names every setting that the environment lacks, and runs nothing', () => {
     const { status, stderr } = dryRun([], { PROJECT: '', BUCKET: '', SMOKE_ACCOUNT: '' });
@@ -175,6 +183,93 @@ describe.skipIf(!hasTools)('cloud-run.sh --dry-run', () => {
     const { status, stdout } = dryRun(['live']);
     expect(status).toBe(0);
     expect(stdout).toBe('');
+  });
+
+  it('masks nothing outside GitHub Actions', () => {
+    const { status, stdout, stderr } = dryRun([]);
+    expect(status, stderr).toBe(0);
+    expect(`${stdout}${stderr}`).not.toContain('::add-mask::');
+  });
+
+  it("in GitHub Actions, masks every setting but the region, and the accounts' project, before it prints them", () => {
+    const { status, stdout, stderr } = dryRun([], { GITHUB_ACTIONS: 'true', SMOKE_LOG: 'example-log' });
+    expect(status, stderr).toBe(0);
+    const lines = stdout.split('\n');
+    const masked = [
+      SETTINGS.PROJECT, SETTINGS.BUCKET, SETTINGS.REGISTRY, SETTINGS.SERVICE, 'example-log',
+      SETTINGS.STATIC_ACCOUNT, SETTINGS.SMOKE_ACCOUNT,
+    ];
+    for (const value of masked) {
+      expectMaskedFirst(lines, value);
+    }
+    // The region names no project
+    expect(lines).not.toContain(`::add-mask::${SETTINGS.REGION}`);
+  });
+
+  it("in GitHub Actions, masks the tag that serves' settings on stderr, keeping stdout for the tag", () => {
+    const { status, stdout, stderr } = dryRun(['live'], { GITHUB_ACTIONS: 'true' });
+    expect(status).toBe(0);
+    expect(stdout).toBe('');
+    expect(stderr).toContain(`::add-mask::${SETTINGS.PROJECT}\n`);
+  });
+});
+
+// The names gcloud reads, outside a dry run, from a fake gcloud that answers as Google Cloud would
+// for a service that serves t-live1 and has no revision for the tag a rollback asks for. Its hosts
+// are on a reserved domain, in place of Cloud Run's.
+describe.skipIf(!hasTools)('cloud-run.sh in GitHub Actions', () => {
+  const NUMBER = '123456789012';
+  const DEPLOYER = 'deployer@example-other.iam.gserviceaccount.com';
+  const HOST = 'example-app-abcdefghij-ex.example.invalid';
+  const TAG_HOST = `t-live1---${HOST}`;
+  const NEW_HOST = `example-app-${NUMBER}.example-region1.example.invalid`;
+
+  function rollback(env: Record<string, string>) {
+    const bin = join(scratch, 'gcloud-bin');
+    const service = join(scratch, 'service.json');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(service, JSON.stringify({
+      metadata: { annotations: { 'run.googleapis.com/urls': JSON.stringify([`https://${NEW_HOST}`, `https://${HOST}`]) } },
+      status: {
+        url: `https://${HOST}`,
+        traffic: [{ percent: 100, revisionName: 'example-app-t-live1', tag: 't-live1', url: `https://${TAG_HOST}` }],
+      },
+    }));
+    writeFileSync(join(bin, 'gcloud'), [
+      '#!/bin/sh',
+      'case "$*" in',
+      `  "config get-value account") echo ${DEPLOYER} ;;`,
+      `  "projects describe "*) echo ${NUMBER} ;;`,
+      '  "run services list "*) echo example-app ;;',
+      `  "run services describe "*) cat "${service}" ;;`,
+      `  "run revisions describe example-app-t-live1 "*) echo '{"spec":{"containers":[{"env":[{"name":"RELEASE","value":"t-live1"}]}]}}' ;;`,
+      '  *) exit 1 ;;',
+      'esac',
+      '',
+    ].join('\n'));
+    chmodSync(join(bin, 'gcloud'), 0o755);
+    return spawnSync('bash', [join(checkout, SCRIPT), 'rollback', 'def5678'], {
+      encoding: 'utf8',
+      env: { PATH: `${bin}:${process.env.PATH ?? ''}`, HOME: scratch, OUT_DIR: join(scratch, 'out'), ASSUME_YES: '1', ...SETTINGS, ...env },
+    });
+  }
+
+  it("masks the account, the project's number and every URL of the service as soon as it reads them", () => {
+    const { status, stdout, stderr } = rollback({ GITHUB_ACTIONS: 'true' });
+    expect(status).toBe(1);
+    expect(stderr).toContain('no revision example-app-t-def5678: nothing moved');
+    const lines = stdout.split('\n');
+    for (const value of [DEPLOYER, 'example-other', NUMBER, HOST, TAG_HOST, NEW_HOST]) {
+      expectMaskedFirst(lines, value);
+    }
+    expect(lines.indexOf(`::add-mask::${DEPLOYER}`)).toBeLessThan(lines.indexOf(`   gcloud account: ${DEPLOYER}`));
+  });
+
+  it('masks none of them outside GitHub Actions', () => {
+    const { status, stdout, stderr } = rollback({});
+    expect(status).toBe(1);
+    expect(stdout).toContain(`gcloud account: ${DEPLOYER}`);
+    expect(`${stdout}${stderr}`).not.toContain('::add-mask::');
   });
 });
 

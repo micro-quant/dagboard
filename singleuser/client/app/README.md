@@ -688,9 +688,11 @@ They go with the release, not in the image, so a change to the headers needs no 
 
 ### Deploying it
 
-The public repo deploys the app from its own workflows, in `.github/workflows/`, with every project, host and account from its variables, so none is written in the repo.
+The public repo deploys the app from its own workflows, in `.github/workflows/`, with every project, host and account from its secrets, so none is written in the repo.
+Their logs are public too, and GitHub Actions masks secrets in logs, but not variables: so each private setting is a secret, and each workflow, and `cloud-run.sh`, masks what it reads from them, such as a service account's project, the provider's project number and the service's URLs, before anything prints it.
+A variable of the same name still works where a setting's secret is missing, though the log shows its value in the job's first step.
 Each signs in to Google Cloud through Workload Identity Federation, with no stored key.
-Until its required variables are set, a run deploys nothing, and says which are missing.
+Until its required settings are set, a run deploys nothing, and says which are missing.
 
 - **`deploy-test.yml`: the test deployment,** on Cloud Run behind IAP, on each push to `aimain` that changes what the release holds or how it's deployed, and by hand from `aimain`.
   It builds the release, then runs `singleuser/dev/deploy/cloud-run.sh`, which uploads it to the bucket the static server mounts ([its README](../release/static-server/README.md)), deploys a revision with no traffic, runs the smoke run on that revision's tag URL through IAP, and only then moves the traffic.
@@ -710,43 +712,42 @@ Until its required variables are set, a run deploys nothing, and says which are 
 `cloud-run.sh` runs by hand too, with `gcloud` signed in and its settings in the environment, as its header says.
 `./cloud-run.sh --dry-run` prints each command that would change something, and changes nothing.
 
-**`deploy-test.yml`'s repository variables:**
+**`deploy-test.yml`'s repository secrets and variables:**
 
-| Variable | What |
+| Secret or variable | What |
 |---|---|
-| `TEST_WIF_PROVIDER` | The Workload Identity provider, as `projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`, which should accept only this workflow on `aimain` in this repo. Required |
-| `TEST_DEPLOYER` | The service account the workflow deploys as, by its email. Required |
-| `TEST_PROJECT` | The Google Cloud project's ID. Required |
-| `TEST_REGION` | The region of the service, the registry and the bucket. Required |
-| `TEST_BUCKET` | The bucket of the releases, without `gs://`. Required |
-| `TEST_REGISTRY` | The Artifact Registry repository of the static server's image, as `<region>-docker.pkg.dev/<project>/<repository>`. Required |
-| `TEST_SERVICE` | The Cloud Run service. Required |
-| `TEST_STATIC_ACCOUNT` | The static server's service account, by its email. Required |
-| `TEST_SMOKE_ACCOUNT` | The smoke run's service account, by its email, which IAP lets in and which signs its own JWTs. Required |
-| `TEST_PYODIDE` | `mounted`, the default, serves Pyodide's files from the bucket; `baked` puts them in the image |
-| `TEST_SMOKE_TARGET` | `tag`, the default, runs the smoke run before traffic moves; `live`, after, moving it back on a failure, for a project whose IAP doesn't cover tag URLs |
-| `TEST_SMOKE_LOG` | A Cloud Logging log that a failed smoke run is written to, for an alert; none by default |
-| `SMOKE_SKIP` | The smoke run's checks to skip, comma-separated, such as `compute`, each reported as skipped; none by default. A name that's no check's stops the deploy before anything changes |
+| `TEST_WIF_PROVIDER` | A secret: the Workload Identity provider, as `projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>`, which should accept only this workflow on `aimain` in this repo. Required |
+| `TEST_DEPLOYER` | A secret: the service account the workflow deploys as, by its email. Required |
+| `TEST_PROJECT` | A secret: the Google Cloud project's ID. Required |
+| `TEST_REGION` | A variable: the region of the service, the registry and the bucket, which names no project. Required |
+| `TEST_BUCKET` | A secret: the bucket of the releases, without `gs://`. Required |
+| `TEST_REGISTRY` | A secret: the Artifact Registry repository of the static server's image, as `<region>-docker.pkg.dev/<project>/<repository>`. Required |
+| `TEST_SERVICE` | A secret: the Cloud Run service. Required |
+| `TEST_STATIC_ACCOUNT` | A secret: the static server's service account, by its email. Required |
+| `TEST_SMOKE_ACCOUNT` | A secret: the smoke run's service account, by its email, which IAP lets in and which signs its own JWTs. Required |
+| `TEST_PYODIDE` | A variable: `mounted`, the default, serves Pyodide's files from the bucket; `baked` puts them in the image |
+| `TEST_SMOKE_TARGET` | A variable: `tag`, the default, runs the smoke run before traffic moves; `live`, after, moving it back on a failure, for a project whose IAP doesn't cover tag URLs |
+| `TEST_SMOKE_LOG` | A secret: a Cloud Logging log that a failed smoke run is written to, for an alert; none by default |
+| `SMOKE_SKIP` | A variable: the smoke run's checks to skip, comma-separated, such as `compute`, each reported as skipped; none by default. A name that's no check's stops the deploy before anything changes |
+| `ARTIFACT_SCAN_TERMS` | A secret, optional: the terms [the artifact scan](#the-artifact-scan) looks for |
 
-Its one secret, optional, is `ARTIFACT_SCAN_TERMS`, the terms [the artifact scan](#the-artifact-scan) looks for.
+**`release.yml`'s secrets and variables, in the `prod` environment:**
 
-**`release.yml`'s variables and secrets, in the `prod` environment:**
-
-| Variable or secret | What |
+| Secret or variable | What |
 |---|---|
-| `FIREBASE_PROJECT` | The Firebase project's ID. Required |
-| `GCP_WIF_PROVIDER` | The Workload Identity provider, which should accept only the `prod` environment of this repo. Required |
-| `GCP_DEPLOY_SA` | The service account the workflow deploys as, by its email. Required |
-| `PRO_REF` | The branch, tag or commit of the paid side that the release builds with, or `none` for the free build. Required |
+| `FIREBASE_PROJECT` | A secret: the Firebase project's ID. Required |
+| `GCP_WIF_PROVIDER` | A secret: the Workload Identity provider, which should accept only the `prod` environment of this repo. Required |
+| `GCP_DEPLOY_SA` | A secret: the service account the workflow deploys as, by its email. Required |
+| `PRO_REF` | A secret: the branch, tag or commit of the paid side that the release builds with; or a variable, `none`, for the free build. Required |
 | `MERGE_APP_ID`, `MERGE_APP_PRIVATE_KEY` | The merge manager's GitHub App's ID, a variable, and its private key, a secret, as the repository has them: the release reads the paid side with a token from it |
-| `FIREBASE_SITE` | The Hosting site, by default the project's own, whose ID is the project's |
-| `SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` | [Error reports](#error-reports-and-analytics), and where the source maps go |
+| `FIREBASE_SITE` | A secret: the Hosting site, by default the project's own, whose ID is the project's |
+| `SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT` | Variables: [error reports](#error-reports-and-analytics), whose DSN the page holds anyway, and where the source maps go, which only the token below opens |
 | `SENTRY_AUTH_TOKEN` | A secret: the token that uploads the source maps |
-| `PLAUSIBLE_DOMAIN`, `SITE_PLAUSIBLE_DOMAIN` | The app's and the site's Plausible sites |
-| `PYODIDE_SOURCE`, `PYODIDE_FALLBACK_URL` | Where Pyodide's own files come from ([above](#the-release-build)) |
-| `APP_GITLAB_CLIENT_ID` | GitLab's one-click sign-in |
-| `APP_FIREBASE_API_KEY`, `APP_FIREBASE_PROJECT_ID`, `APP_ACCOUNT_SERVICE`, `APP_GITHUB_CLIENT_ID`, `APP_GITHUB_APP` | [Subscribers' accounts](#subscribers-accounts) and GitHub's one-click sign-in, which go into the build only when the run's `accounts` is on |
-| `RELEASE_ACCOUNTS` | `on` puts subscribers' accounts into the builds that a push to `main` runs, as `accounts` does in a run by hand |
+| `PLAUSIBLE_DOMAIN`, `SITE_PLAUSIBLE_DOMAIN` | Variables: the app's and the site's Plausible sites |
+| `PYODIDE_SOURCE`, `PYODIDE_FALLBACK_URL` | Variables: where Pyodide's own files come from ([above](#the-release-build)) |
+| `APP_GITLAB_CLIENT_ID` | A variable: GitLab's one-click sign-in |
+| `APP_FIREBASE_API_KEY`, `APP_FIREBASE_PROJECT_ID`, `APP_ACCOUNT_SERVICE`, `APP_GITHUB_CLIENT_ID`, `APP_GITHUB_APP` | Variables: [subscribers' accounts](#subscribers-accounts) and GitHub's one-click sign-in, which go into the build, and so the page, only when the run's `accounts` is on |
+| `RELEASE_ACCOUNTS` | A variable: `on` puts subscribers' accounts into the builds that a push to `main` runs, as `accounts` does in a run by hand |
 | `ARTIFACT_SCAN_TERMS` | A secret, optional: the terms the artifact scan looks for |
 
 ## Tests
