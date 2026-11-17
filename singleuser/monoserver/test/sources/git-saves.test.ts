@@ -22,7 +22,9 @@ import { createRouter } from '../../src/router.ts';
 import { ACCESS_FOR } from '../../src/sources/git-saves.ts';
 import { GitSources } from '../../src/sources/index.ts';
 import { readPinOf } from '../../src/sources/pinned.ts';
+import { SOURCE_RECORDS } from '../../src/sources/records.ts';
 import { ObjectStore } from '../../src/store/index.ts';
+import type { SaveRequest, WriteBatch } from '../../src/store/object-store.ts';
 import { brickMeta, fn, t } from '../engine/builders.ts';
 import { FakeHost } from '../hosts/fake-host.ts';
 
@@ -274,6 +276,30 @@ const tabOf = async (client: Client, objectId = 'Pricing') => {
 };
 const DGB = 'dagboards/Pricing.dgb';
 
+// Has a tab's store fail every write after the one that moves the git source's record to a commit
+// pushed other than `from`, as though the tab closed right after it. A commit not pushed yet has a
+// base, the commit it's on top of. `stopped` says whether the tab has stopped
+function stopAfterMove(store: ObjectStore, from: string): { stopped: () => boolean } {
+  let stopped = false;
+  type Records = { sources: { namespace: string; details?: { commit?: string; base?: string } }[] };
+  const moves = (saves: SaveRequest[]) =>
+    saves.some(({ id, object }) => id === SOURCE_RECORDS.id && (object as Records).sources.some(
+      ({ namespace, details }) => namespace === NAMESPACE && details?.commit !== undefined && details.commit !== from && details.base === undefined,
+    ));
+  const until = async <T>(saves: SaveRequest[], write: () => Promise<T>): Promise<T> => {
+    if (stopped) {
+      throw new Error('The tab closed');
+    }
+    const done = await write();
+    stopped = moves(saves);
+    return done;
+  };
+  const [save, write] = [store.save.bind(store), store.write.bind(store)];
+  store.save = (request, alsoDelete) => until([request], () => save(request, alsoDelete));
+  store.write = (batch: WriteBatch) => until(batch.save ?? [], () => write(batch));
+  return { stopped: () => stopped };
+}
+
 describe("a git source's access", () => {
   it('is read-write at a branch the user may push to, which its saves are pushed to', async () => {
     const w = world();
@@ -334,8 +360,8 @@ describe('a save into a git source the user may push to', () => {
     expect(files['README.md']).toBe(FILES['README.md']);
     await expect.poll(async () => (await sourceOf(w.client)).status.version).toBe(pushed);
     expect((await sourceOf(w.client)).status).not.toHaveProperty('error');
-    // The source's record moves to the commit before its pin is saved, so the pin is waited for too
-    await expect.poll(() => readPinOf(w.store, NAMESPACE, pushed)).toMatchObject({ commit: pushed, trusted: expect.any(String) });
+    // The pin is written with the record that moves the source to the commit
+    expect(await readPinOf(w.store, NAMESPACE, pushed)).toMatchObject({ commit: pushed, trusted: expect.any(String) });
 
     const other = w.again();
     expect(await tabOf(other)).toBe('Main');
@@ -345,6 +371,21 @@ describe('a save into a git source the user may push to', () => {
     await save(w.client, 'Second');
     await expect.poll(() => w.hub.commits.get(w.hub.branches.main!)?.parent).toBe(pushed);
     expect(w.hub.files(w.hub.branches.main!)[DGB]).toContain('Second');
+  });
+
+  it('moves the source to the commit pushed only with its trusted pin, even where the tab stops right after the move', async () => {
+    const w = world();
+    await add(w.client);
+    const tab = stopAfterMove(w.store, w.first);
+
+    await save(w.client);
+
+    await expect.poll(tab.stopped).toBe(true);
+    const pushed = w.hub.branches.main!;
+    expect(pushed).not.toBe(w.first);
+    const other = w.again();
+    expect((await sourceOf(other)).status.version).toBe(pushed);
+    expect(await readPinOf(w.store, NAMESPACE, pushed)).toMatchObject({ commit: pushed, trusted: expect.any(String) });
   });
 
   it('is kept when its push fails, which the status says, opens there after a reload, and is pushed on a later read', async () => {

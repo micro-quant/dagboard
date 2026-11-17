@@ -16,7 +16,7 @@ import type { JsonObject, JsonValue } from '@bufbuild/protobuf';
 import { readPinnedCommits, RepoLayoutError, type PinnedCommit } from '@microquant/contracts/repo-layout';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { isObject } from '../json.ts';
-import type { ObjectKey, ObjectStore } from '../store/object-store.ts';
+import type { ObjectKey, ObjectStore, SaveRequest } from '../store/object-store.ts';
 import { untrustedCommit } from './refusals.ts';
 
 /** The type of the objects the pins are kept in. */
@@ -94,7 +94,12 @@ export function versionTag(ref: string): string | undefined {
 
 /** Keeps a pin in the store, under its repo's namespace and its commit, or under `key`, where it was read. */
 export async function savePin(store: ObjectStore, pin: Pin, key: ObjectKey = pinnedKey(pin.repo, pin.commit)): Promise<void> {
-  await store.save({ type: key.type, id: key.id, object: pinObject(pin) });
+  await store.save(pinSave(pin, key));
+}
+
+/** The save that keeps a pin, as savePin() keeps it, for a batch that writes it with other objects in the same commit. */
+export function pinSave(pin: Pin, key: ObjectKey = pinnedKey(pin.repo, pin.commit)): SaveRequest {
+  return { type: key.type, id: key.id, object: pinObject(pin) };
 }
 
 /** The commits of a repo's namespace that only the workspace has, the user's own, as the store's pins say. */

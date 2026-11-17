@@ -11,12 +11,13 @@ import {
 } from '@microquant/contracts/sources';
 import { R_ALLOWED, R_BASE } from '@microquant/webr-host/environment';
 import { LIBRARY_RELEASES, type LibraryReleases } from '../../bundles/library-note.ts';
+import type { SaveRequest } from '../../store/object-store.ts';
 import { isDefaultRecord, type DefaultSources } from '../default.ts';
 import type { AddedKind, ConnectionStatus, SourceDriver, SourceRecord } from '../driver.ts';
 import type { AppEnvironments } from '../environment-differences.ts';
 import { PinnedCommits } from '../pinned-commits.ts';
-import { readPinOf, savePin } from '../pinned.ts';
-import { readRecords, SOURCE_RECORDS, writeRecords } from '../records.ts';
+import { pinSave, readPinOf } from '../pinned.ts';
+import { readRecords, recordsWrite, SOURCE_RECORDS, writeRecords } from '../records.ts';
 import { browserWorkspace, builtIn, defaultSource, unknownSource } from '../refusals.ts';
 import { SourceConnections } from './connections.ts';
 import { BROWSER_TITLE, type OpenSource, type SourcesChange, type SourcesOptions } from './options.ts';
@@ -229,7 +230,9 @@ export class SourcesContext {
   /**
    * Keeps a source's details as its connection says they are now, as a git source's commit moves
    * with each save, and the connection stays open. A git source's commit that its saves were
-   * pushed as is the user's own code, so the workspace keeps it trusted.
+   * pushed as is the user's own code, so the workspace keeps it trusted. Its pin is written in the
+   * same commit as the record that moves the source to it, so no tab, and no later start after one
+   * that stopped in between, finds the source at a commit of the user's own that isn't trusted.
    */
   private async keepDetails(namespace: string, details: JsonObject): Promise<void> {
     const records = await this.all();
@@ -237,12 +240,13 @@ export class SourcesContext {
     if (index < 0 || JSON.stringify(records[index].details) === JSON.stringify(details)) {
       return;
     }
-    await this.saveAll(records.map((record, i) => (i === index ? { ...record, details } : record)));
+    const pins: SaveRequest[] = [];
     const { commit } = details;
     if (records[index].kind === 'git' && !isDefaultRecord(records[index]) && typeof commit === 'string' && details.base === undefined && (await readPinOf(this.browser.store, namespace, commit)) === undefined) {
       const now = this.now().toISOString();
-      await savePin(this.browser.store, { repo: namespace, commit, kept: now, trusted: now });
+      pins.push(pinSave({ repo: namespace, commit, kept: now, trusted: now }));
     }
+    await this.saveAll(records.map((record, i) => (i === index ? { ...record, details } : record)), pins);
   }
 
   // Has the kind's driver drop what it keeps in the workspace that no source needs now, if it can
@@ -298,8 +302,10 @@ export class SourcesContext {
     await this.saveAll([...(await this.added()), ...records]);
   }
 
-  private async saveAll(records: SourceRecord[]): Promise<void> {
-    await writeRecords(this.browser.store, records);
+  // Keeps every record, and saves the objects `alsoSave` in the same commit, so all are written or none are
+  private async saveAll(records: SourceRecord[], alsoSave: SaveRequest[] = []): Promise<void> {
+    const write = recordsWrite(records);
+    await this.browser.store.write({ ...write, save: [...(write.save ?? []), ...alsoSave] });
     this.records = Promise.resolve(records);
     this.known = records;
     void this.defaults?.refresh(records.filter((record) => isDefaultRecord(record) && this.defaults!.has(record.namespace)));
