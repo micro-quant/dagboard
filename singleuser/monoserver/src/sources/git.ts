@@ -44,7 +44,7 @@ import {
   parseVersionTag, publishedNamespace, type AddSourceRequest, type GitVersionReview, type GitVersions, type SourceAccess, type SourceTokenAsk,
 } from '@microquant/contracts/sources';
 import { unzip, zip } from '../bundles/files.ts';
-import { readTree, readVersions, type GitHostsOptions } from '../bundles/git-hosts.ts';
+import { readTree, readVersions, type GitHostsOptions, type ListedTree } from '../bundles/git-hosts.ts';
 import type { RepoVersions } from '../bundles/git-hosts/trees.ts';
 import { layoutOf } from '../bundles/repo.ts';
 import { ObjectStore } from '../store/object-store.ts';
@@ -345,11 +345,14 @@ export class GitSources implements SourceDriver {
    * The files of a repo's commit at `ref` that `pick` picks, as the app's default sources read
    * theirs (default/), from the workspace's git objects where a picked read kept them, and else from
    * the host, with the user's token where the token rule says (readWithToken), and whether the token
-   * read it. Rejects as reading the repo does.
+   * read it. Where `listed`, the listing of a commit the app's build made, is of `ref`, the host's
+   * API isn't asked for one (GitObjects.fetchPicked). Rejects as reading the repo does.
    */
-  async readPicked(repo: HostedRepo, ref: string, hidden: boolean | undefined, pick: PickRead, workspace?: ObjectStore): Promise<PickedRead & { private: boolean }> {
+  async readPicked(
+    repo: HostedRepo, ref: string, hidden: boolean | undefined, pick: PickRead, workspace?: ObjectStore, listed?: ListedTree,
+  ): Promise<PickedRead & { private: boolean }> {
     const objects = this.objectsOf(workspace);
-    const { value, token } = await this.readable(repo, hidden, (given) => objects.fetchPicked(repo, ref, pick, given));
+    const { value, token } = await this.readable(repo, hidden, (given) => objects.fetchPicked(repo, ref, pick, given, listed));
     return { ...value, private: token !== undefined };
   }
 

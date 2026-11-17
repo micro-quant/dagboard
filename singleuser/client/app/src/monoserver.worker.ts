@@ -12,8 +12,10 @@
 // default sources, which hold them, take a newer release from Settings. A workspace whose lock pins
 // an earlier environment release runs it from the folders the release build keeps it in, Python's
 // and R's. The build gives the monoserver the default sources' repos and release tags, which a new
-// workspace starts with as git sources.
+// workspace starts with as git sources, with the listing of each repo's tree at its tag, so a new
+// workspace asks GitHub's API for none of them.
 import type { TrustedRoot } from '@microquant/contracts/provenance';
+import type { ListedDefaultSource } from '@microquant/monoserver/sources';
 import { startMonoserver } from '@microquant/monoserver/worker';
 import { accountServiceOf } from './account/service-origin.ts';
 import { appBaseUrl } from './app-origin.ts';
@@ -27,8 +29,13 @@ declare const self: DedicatedWorkerGlobalScope;
 declare const __PROVENANCE_TRUSTED_ROOT__: TrustedRoot | null;
 /** Subscribers' accounts, or null where the build offers no sign-in, which Vite defines (vite/account.ts). */
 declare const __ACCOUNT__: { service: string; fake?: true } | null;
+/** The listings of the default sources' trees at the tags they pin, by name, which Vite defines here alone (vite/default-sources.ts). */
+declare const __DEFAULT_SOURCE_TREES__: Record<string, NonNullable<ListedDefaultSource['tree']>>;
 
-const pins = defaultSourcePins();
+const pins: ListedDefaultSource[] = defaultSourcePins().map((pin) => {
+  const tree = __DEFAULT_SOURCE_TREES__[pin.name];
+  return tree === undefined ? pin : { ...pin, tree };
+});
 // From the app's base, not the worker's location, which is a blob: URL in an AI client's frame
 const drives = __ACCOUNT__ === null ? driveRoots(appBaseUrl()) : { ...driveRoots(appBaseUrl()), account: accountServiceOf(__ACCOUNT__) };
 startMonoserver(self, {

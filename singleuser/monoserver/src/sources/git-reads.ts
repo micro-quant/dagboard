@@ -10,7 +10,7 @@ import { SOURCE_LIMIT_BYTES, SOURCE_LIMIT_FILES, type HostedRepo, type SourceRea
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { isCommit, publishedNamespace } from '@microquant/contracts/sources';
 import { compare, zip } from '../bundles/files.ts';
-import { readTree, type GitHostsOptions, type GitTree } from '../bundles/git-hosts.ts';
+import { listedTree, readTree, type GitHostsOptions, type GitTree, type ListedTree } from '../bundles/git-hosts.ts';
 import { blobSha } from '../bundles/git-push.ts';
 import { commitsSince, readSourceFiles, sourcePart } from '../bundles/read-source.ts';
 import { isFormat4, LAYOUT_PATHS, layoutOf, LOCK, lockText, PYPROJECT } from '../bundles/repo.ts';
@@ -170,12 +170,15 @@ export interface PickedRead {
  * The files of a repo's commit at `ref` that `pick` picks, from the workspace where it keeps them
  * from an earlier read with a pick, and else from its host, checked against the SHA-1s the listing
  * gives them, and kept, with the commit and its trees, and the paths picked, so that the next read
- * of that commit needs no host (GitObjects.fetchPicked). Rejects as readTree() does,
+ * of that commit needs no host (GitObjects.fetchPicked). Where `listed`, a listing the app's build
+ * made, is of `ref` or of its commit, it's the listing, so the host's API isn't asked for one, and
+ * only the files picked are read; where the host has none of them at that commit, as when the repo
+ * isn't public, the host's own listing is read instead. Rejects as readTree() does,
  * RESOURCE_EXHAUSTED for more files or bytes than the app reads from a source, and UNAVAILABLE when
  * the host answers other files than its listing names.
  */
 export async function fetchPicked(
-  workspace: GitStore, git: GitHostsOptions, repo: HostedRepo, ref: string, pick: PickRead, token?: string,
+  workspace: GitStore, git: GitHostsOptions, repo: HostedRepo, ref: string, pick: PickRead, token?: string, listed?: ListedTree,
 ): Promise<PickedRead> {
   if (isCommit(ref)) {
     const kept = await keptPicked(workspace, ref);
@@ -183,8 +186,22 @@ export async function fetchPicked(
       return { ref, commit: ref, files: kept };
     }
   }
+  const given = listed !== undefined && (ref === listed.ref || ref === listed.commit) ? listedTree(repo, listed, git, token) : undefined;
+  if (given !== undefined) {
+    try {
+      return await pickFrom(workspace, repo, given, pick);
+    } catch (err) {
+      if (!(err instanceof RpcError && err.code === Code.NOT_FOUND)) {
+        throw err;
+      }
+    }
+  }
+  return pickFrom(workspace, repo, await readTree(repo, ref, git, token), pick);
+}
+
+// The files of `tree` that `pick` picks, as fetchPicked() reads and keeps them
+async function pickFrom(workspace: GitStore, repo: HostedRepo, tree: GitTree, pick: PickRead): Promise<PickedRead> {
   const name = `${repo.host}/${repo.path}`;
-  const tree = await readTree(repo, ref, git, token);
   const kept = await keptPicked(workspace, tree.commit);
   if (kept !== undefined) {
     return { ref: tree.ref, commit: tree.commit, files: kept };

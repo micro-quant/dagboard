@@ -8,11 +8,15 @@
 //
 // A library's versions take 3 more: the repo, for its default branch, that branch's commit, and
 // the newest 100 tags, each with its commit.
+//
+// A tree the app's build already lists, as it lists each default source's at the release tag it
+// pins (githubListedTree), takes no API request: its listing names the commit and every file's
+// SHA-1, so only the files are read, from raw.githubusercontent.com, or through the API with a token.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { Host } from './host.ts';
 import { pathOf, type HostRoots } from './roots.ts';
-import { entriesOf, fileOf, tagsOf, type GitTree, type RepoVersions } from './trees.ts';
+import { entriesOf, fileOf, listedEntries, tagsOf, type GitTree, type Listed, type ListedTree, type RepoVersions } from './trees.ts';
 
 /** The API's URL of the host's repo. */
 export const githubRepoApi = (host: Host, roots: HostRoots): string => `${roots.githubApi}/repos/${host.repo.path}`;
@@ -37,7 +41,20 @@ export async function githubTree(host: Host, ref: string | undefined, roots: Hos
   if (tree.truncated) {
     throw new RpcError(Code.RESOURCE_EXHAUSTED, `${host.name} has more files than GitHub lists at once, so the app can't read it`);
   }
-  const listed = tree.tree ?? [];
+  return listingTree(host, roots, name, commit, tree.tree ?? []);
+}
+
+/**
+ * The repo's tree at a commit the app's build listed, `listed`, as githubTree() answers it, with
+ * no API request: its files are read as githubTree()'s are.
+ */
+export function githubListedTree(host: Host, listed: ListedTree, roots: HostRoots): GitTree {
+  return listingTree(host, roots, listed.ref, listed.commit, listedEntries(listed));
+}
+
+// A tree from GitHub's recursive listing of the commit `commit`, whose files are read by commit
+function listingTree(host: Host, roots: HostRoots, name: string, commit: string, listed: Listed[]): GitTree {
+  const api = githubRepoApi(host, roots);
   return {
     ref: name, commit,
     files: listed.filter(({ type }) => type === 'blob').map((file) => fileOf(file)),

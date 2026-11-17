@@ -26,6 +26,6 @@
 
 export { LibraryCode, type DefaultLibraryCode } from './default/code.ts';
 export {
-  DefaultSources, GIVEN_DEFAULTS, isDefaultRecord, type DefaultSourcesDescriptions, type DefaultSourcesOptions,
+  DefaultSources, GIVEN_DEFAULTS, isDefaultRecord, type DefaultSourcesDescriptions, type DefaultSourcesOptions, type ListedDefaultSource,
 } from './default/default-sources.ts';
 export { LIBRARIES_FOLDER, libraryFilePath, pickDefaultFiles } from './default/layout.ts';

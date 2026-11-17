@@ -3,7 +3,9 @@
 // library at its top and the samples' Python library in py/, its R library in r/ and its dagboards
 // in dagboards/, with each Python library's description in .dagboard/libraries/, as the libraries'
 // release scripts commit it, each at one commit, which the release tag default-sources.json names,
-// answered as GitHub's REST API and raw files answer any origin.
+// answered as GitHub's REST API and raw files answer any origin. The repos' other commits have no
+// files, so the listings of the published releases' trees that the app's build gives the worker,
+// default-trees.json, find none of theirs here, and the worker reads these through the API.
 import { createHash } from 'node:crypto';
 import { defaultSourceRepos, readPins } from '@microquant/pyodide-host/library';
 import { NOT_FAKED, serveFakeHosts, type FakeAnswer, type ServedHosts } from './fake-hosts.ts';
@@ -52,6 +54,9 @@ export function defaultReposAnswer(url: URL, request: { method?: string }): Fake
     // test keeps the workspace in and writes to, gets the test's own answer, with the methods it allows
     const at = url.origin === RAW ? `/${name}/${commit}` : `/repos/${name}`;
     const path = url.pathname.toLowerCase();
+    if (url.origin === RAW && path.startsWith(`/${name}/`) && !path.startsWith(`${at}/`) && request.method !== 'OPTIONS') {
+      return { status: 404, headers: CORS, body: '404: Not Found' };
+    }
     if (path !== at && !path.startsWith(`${at}/`)) continue;
     if (request.method === 'OPTIONS') {
       return { status: 204, headers: CORS, body: '' };
