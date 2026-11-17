@@ -38,7 +38,6 @@
 // it has then.
 
 import type { TrustedRoot } from '@microquant/contracts/provenance';
-import type { DefaultSourcePin } from '@microquant/contracts/sources';
 import { RuntimeSpawner, type PackageFile } from '@microquant/contracts/runtime-worker';
 import { environmentAssets, type EnvironmentAssets } from '@microquant/pyodide-host/environment';
 import { browserSeats, defaultWorkerLimit, runtimeName, WorkerPool, type Locks, type WorkerPoolOptions } from './hosts/index.ts';
@@ -51,7 +50,7 @@ import type { GitHostsOptions } from './bundles/git-hosts.ts';
 import { ReleasePools } from './environments/release-pools.ts';
 import { sourcesEnvironment } from './environment.ts';
 import { PYODIDE_PYTHON, WEBR_R } from './runtimes.ts';
-import { GitSources, LibraryCode } from './sources/index.ts';
+import { GitSources, LibraryCode, type ListedDefaultSource } from './sources/index.ts';
 
 /** The Web Lock a tab holds while it fetches ahead its libraries' packages, so tabs take turns. */
 export const PREFETCH_LOCK = 'mq-runtime-prefetch';
@@ -102,9 +101,10 @@ export interface MonoserverOptions {
   rReleases?: Record<string, string>;
   /**
    * The app's default sources, which a new workspace starts with, as git sources at the release
-   * tags they name, and whose libraries are the app's.
+   * tags they name, and whose libraries are the app's, each with the listing of its repo's tree at
+   * that tag where the build has one, so a new workspace asks the host's API for none of them.
    */
-  defaultSources: readonly DefaultSourcePin[];
+  defaultSources: readonly ListedDefaultSource[];
   /** The git hosts' fetch and API roots, which git sources and default sources are read with. Default: the global fetch, and the hosts' own APIs. */
   git?: GitHostsOptions;
 }

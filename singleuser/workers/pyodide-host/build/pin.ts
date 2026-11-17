@@ -5,7 +5,10 @@
 // - the source's entry in the app's default-sources.json: its tag, `ref`, which a new workspace
 //   reads it at, and the archive's SHA-256, which the builds and tests that read the release check;
 // - where it holds the samples, the copy of their index that @microquant/samples keeps,
-//   singleuser/samples/src/index.json, which the app's pages read without the archive.
+//   singleuser/samples/src/index.json, which the app's pages read without the archive;
+// - the source's listing in default-trees.json: the commit the tag names and the commit's tree, as
+//   GitHub's REST API lists them, which the app's build gives the monoserver, so that a new
+//   workspace reads the source's files with no request to GitHub's API.
 // A release whose libraries don't carry its tag's version is refused. The runtimes' assets hold no
 // library, so a pin changes nothing of them. When the samples changed, their snapshots are recorded again after the pin, with
 // npm run record --workspace @microquant/samples.
@@ -17,8 +20,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { libraryTagVersion, type DefaultSourceEntry } from '@microquant/contracts/sources';
 import { readDescription } from '@microquant/r-bridge/read-library';
 import {
-  cachedArchive, DEFAULT_SOURCES_CACHE, DEFAULT_SOURCES_FILE, downloadArchive, type FetchOptions, keepArchive, projectValue, readPins, readZip,
-  sourceArchiveUrl,
+  cachedArchive, DEFAULT_SOURCES_CACHE, DEFAULT_SOURCES_FILE, DEFAULT_TREES_FILE, downloadArchive, fetchDefaultTree, type FetchOptions, formatDefaultTrees,
+  keepArchive, projectValue, readDefaultTrees, readPins, readZip, sourceArchiveUrl,
 } from './library.ts';
 
 const ROOT = fileURLToPath(new URL('../../../..', import.meta.url)).replace(/\/$/, '');
@@ -31,10 +34,13 @@ export interface PinFiles {
   pins: string;
   /** The samples' copy of their index, which @microquant/samples reads */
   samplesIndex: string;
+  /** The listings of the default sources' trees, default-trees.json */
+  trees: string;
 }
 
 export const PIN_FILES: PinFiles = {
   pins: DEFAULT_SOURCES_FILE,
+  trees: DEFAULT_TREES_FILE,
   samplesIndex: join(ROOT, 'singleuser', 'samples', 'src', 'index.json'),
 };
 
@@ -73,9 +79,9 @@ export function formatPins(file: { format: string; sources: unknown[] }): string
 
 /**
  * Pins the default source `name` to its repo's release `ref`: fetches its archive, keeps it in
- * the cache, and sets `files` from it. Rejects a name default-sources.json doesn't list, a release
- * that can't be fetched or holds no Python library, and one whose libraries don't carry its tag's
- * version.
+ * the cache, and sets `files` from it, and from GitHub's listing of the tag's tree. Rejects a name
+ * default-sources.json doesn't list, a release that can't be fetched or holds no Python library,
+ * one whose libraries don't carry its tag's version, and a tag whose tree GitHub doesn't list.
  */
 export async function pinRelease(name: string, ref: string, { files = PIN_FILES, cache = DEFAULT_SOURCES_CACHE, ...options }: PinOptions = {}): Promise<Pinned> {
   const raw = JSON.parse(readFileSync(files.pins, 'utf8')) as { format: string; sources: Record<string, unknown>[] };
@@ -105,11 +111,16 @@ export async function pinRelease(name: string, ref: string, { files = PIN_FILES,
   if (other.length > 0) {
     throw new Error(`${repo}'s release ${ref} holds ${other.map((library) => `${library.name || 'a package with no name'} ${library.version}`).join(', ')}: a release's libraries carry its tag's version`);
   }
+  const tree = await fetchDefaultTree({ name, repo, ref }, options.fetch);
   keepArchive(bytes, cachedArchive({ sha256 }, cache));
   const entry = { name, title, repo, ref, libraries, sha256 };
   // The entry's other keys stay, in their order
   const sources = raw.sources.map((source, i) => (i === index ? { ...source, ref, sha256 } : source));
   writeFileSync(files.pins, formatPins({ ...raw, sources }));
+  // The other sources' listings stay, in the pins' order, and one of a source no longer pinned goes
+  const trees = new Map(readDefaultTrees(files.trees).map((listed) => [listed.name, listed]));
+  trees.set(name, tree);
+  writeFileSync(files.trees, formatDefaultTrees(listed.flatMap((entry) => trees.get(entry.name) ?? [])));
   const samples = paths.has('dagboards/index.json');
   if (samples) {
     writeFileSync(files.samplesIndex, zip.find((file) => file.path === 'dagboards/index.json')!.bytes);

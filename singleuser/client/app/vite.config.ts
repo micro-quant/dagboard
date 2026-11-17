@@ -46,7 +46,7 @@ import { accountSettings, accountSignInPage, type AccountSettings } from './vite
 import { ALIASES } from './vite/aliases.ts';
 import { artifactScan } from './vite/artifact-scan.ts';
 import { brandSplash } from './vite/brand-splash.ts';
-import { defaultSamples, defaultSourcePins, fetchDefaultSources } from './vite/default-sources.ts';
+import { defaultSamples, defaultSourcePins, defaultSourceTrees, fetchDefaultSources } from './vite/default-sources.ts';
 import { docs } from './vite/docs.ts';
 import { driveMode, driveSignInPage, type DriveMode } from './vite/drives.ts';
 import { entryChunks } from './vite/entry-chunks.ts';
@@ -180,6 +180,8 @@ export function appConfig({
       __PROVENANCE_TRUSTED_ROOT__: JSON.stringify(trustedRoot ?? null),
       // In src/default-sources.ts, for the monoserver's worker
       __DEFAULT_SOURCES__: JSON.stringify(defaultSourcePins()),
+      // In src/monoserver.worker.ts alone, so the pages' bundles don't carry them
+      __DEFAULT_SOURCE_TREES__: JSON.stringify(defaultSourceTrees()),
     },
     plugins: [
       headers(reports, release?.pyodideCdn, account),

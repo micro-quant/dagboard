@@ -12,7 +12,7 @@ import { build, resolveConfig } from 'vite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defaultSourcePins as workerPins } from '../src/default-sources.ts';
 import {
-  DEFAULT_SOURCES_CACHE, defaultSamples, defaultSourcePins, defaultSourcesLibraries, readDefaultSources, SAMPLES_PICTURE,
+  DEFAULT_SOURCES_CACHE, defaultSamples, defaultSourcePins, defaultSourcesLibraries, defaultSourceTrees, readDefaultSources, SAMPLES_PICTURE,
 } from '../vite/default-sources.ts';
 
 const APP = new URL('..', import.meta.url).pathname;
@@ -48,6 +48,10 @@ describe("the app's config", () => {
     const pins = readDefaultSources().sources.map(({ name, title, repo, ref, libraries }) => ({ name, title, repo, ref, libraries }));
     expect(pins.map(({ name }) => name)).toEqual(['brickutils', 'examples']);
     expect(JSON.parse(config.define!.__DEFAULT_SOURCES__ as string)).toEqual(pins);
+    // With the listing of each one's tree at that tag, so a new workspace asks GitHub's API nothing
+    const trees = JSON.parse(config.define!.__DEFAULT_SOURCE_TREES__ as string) as Record<string, { ref: string; commit: string; entries: unknown[] }>;
+    expect(Object.keys(trees)).toEqual(['brickutils', 'examples']);
+    expect(pins.map(({ name, ref }) => trees[name]!.ref === ref && /^[0-9a-f]{40}$/.test(trees[name]!.commit) && trees[name]!.entries.length > 0)).toEqual([true, true]);
     expect(config.plugins.map(({ name }) => name)).not.toContain('default-sources');
   });
 
@@ -62,6 +66,22 @@ describe('default-sources.json', () => {
     const file = pinsFile([{ ...ENTRY, sha256: 'ab'.repeat(32) }]);
     expect(readDefaultSources(file).sources[0]).toHaveProperty('sha256');
     expect(defaultSourcePins(file)).toEqual([ENTRY]);
+  });
+});
+
+describe('default-trees.json', () => {
+  const TREE = { name: 'examples', repo: 'github.com/example/samples', ref: 'v1.4.3', commit: 'a'.repeat(40), entries: [['README.md', '100644', 'b'.repeat(40), 9]] };
+  const treesFile = (trees: unknown[]) => {
+    write({ 'default-trees.json': JSON.stringify({ format: 'default-trees/1', trees }) });
+    return join(root, 'default-trees.json');
+  };
+
+  it("gives the worker a source's listing only where it's of the source's repo at the tag it pins", () => {
+    const file = pinsFile([ENTRY]);
+    expect(defaultSourceTrees(file, treesFile([TREE]))).toEqual({ examples: { ref: 'v1.4.3', commit: TREE.commit, entries: TREE.entries } });
+    expect(defaultSourceTrees(file, treesFile([{ ...TREE, ref: 'v1.4.2' }]))).toEqual({});
+    expect(defaultSourceTrees(file, treesFile([{ ...TREE, repo: 'github.com/example/other' }]))).toEqual({});
+    expect(defaultSourceTrees(file, join(root, 'none.json'))).toEqual({});
   });
 });
 

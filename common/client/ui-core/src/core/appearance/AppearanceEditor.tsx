@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Anchor, Box, Group, Text } from '@mantine/core';
 import { openContextModal } from '@mantine/modals';
 import type {
@@ -127,14 +127,22 @@ export function AppearanceEditor() {
     return () => useSettingsLeaveStore.setState({ leave: undefined });
   }, [leave]);
 
-  // Closed with Settings, by any way, it keeps no changes, and Appearance opens at its own settings
-  useEffect(
-    () => () => {
+  // Closed with Settings, by any way, it keeps no changes, and Appearance opens at its own settings.
+  // In development, React's StrictMode runs this cleanup once right after the editor mounts, then
+  // mounts the same editor again, with its refs: that second mount puts back whether it was open,
+  // so the editor stays open. A real unmount never mounts the same editor again, so it closes.
+  const closedOpen = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (closedOpen.current !== undefined) {
+      useAppearanceEditorStore.setState({ editing: closedOpen.current });
+      closedOpen.current = undefined;
+    }
+    return () => {
+      closedOpen.current = useAppearanceEditorStore.getState().editing;
       resetAppearance();
       useAppearanceEditorStore.setState({ editing: false });
-    },
-    [resetAppearance]
-  );
+    };
+  }, [resetAppearance]);
 
   return (
     <Box data-testid="appearance-editor">
