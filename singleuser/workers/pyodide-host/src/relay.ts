@@ -125,6 +125,29 @@ async function pinnedFile(id: number, name: string, pinned: PinnedFiles, fetch: 
 }
 
 /**
+ * Why a fetch of `url` with an integrity failed, or undefined where the network failed. A fetch
+ * with an integrity fails as the network does, with no response, whatever the host answered: a
+ * missing file's 404, a sign-in's redirect to another origin, or another file under the name. So
+ * it asks again, without the integrity and without following a redirect, and says which it was.
+ */
+async function integrityFailure(url: string, fetch: Fetch): Promise<string | undefined> {
+  let response: Response;
+  try {
+    response = await fetch(url, { redirect: 'manual', cache: 'no-store' });
+    await response.arrayBuffer();
+  } catch {
+    return undefined;
+  }
+  if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+    return 'the host redirects it elsewhere, as a sign-in in front of the app does: reload the app, or sign in to it again';
+  }
+  if (!response.ok) {
+    return `the host answers HTTP ${response.status} ${response.statusText}`.trimEnd();
+  }
+  return "the host serves another file under its name, whose bytes don't match the integrity the release's lock gives";
+}
+
+/**
  * The window's end: answers each request on `port` for a file under `assets`, with `fetch`, and
  * for one of `pinned`'s files, checked, where Pyodide's own files come from outside the app.
  */
@@ -145,7 +168,8 @@ export function serveFiles(
       const body = await response.arrayBuffer();
       return { id, status: response.status, statusText: response.statusText, contentType: response.headers.get('content-type'), body };
     } catch (err) {
-      return { id, error: messageOf(err) };
+      const why = integrity === undefined ? undefined : await integrityFailure(url, fetch);
+      return { id, error: why === undefined ? messageOf(err) : `${messageOf(err)}: ${why}` };
     }
   };
   port.addEventListener('message', (event) => {
