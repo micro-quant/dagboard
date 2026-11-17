@@ -83,6 +83,9 @@ export function createEditsSlice({
       set((state) => {
         state.previewShown = true;
       });
+      if (get().changeCount > 0) {
+        engine.edited();
+      }
       get().forceDagRecompute();
     },
     discardChanges: () => {

@@ -85,6 +85,10 @@ export function createComputeRun(
         takeStreamItem(run, item);
       }
       endDone(run, outputNodes);
+      if (ctx.editPending) {
+        ctx.editPending = false;
+        ctx.onRunAfterEdit?.();
+      }
       // the view may have changed while the run went on
       readViewNodes();
     } catch (e) {

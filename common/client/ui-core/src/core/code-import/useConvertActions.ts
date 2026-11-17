@@ -17,9 +17,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { isAiKeyRefused, rejectionMessage } from '../backend/errors.ts';
 import { refreshImported } from '../bundles/imported-queries.ts';
 import useAppRouter from '../hooks/useAppRouter.tsx';
+import { useShellSlotsIfAny } from '../layouts/main-layout/ShellSlots.tsx';
 import { useScope } from '../tenant/TenantProvider.tsx';
 import { usePersistenceRequest } from '../workspace-storage/workspace-storage.ts';
 import {
+  conversionKind,
   convertedName,
   convertibleOf,
   convertPicked,
@@ -57,6 +59,7 @@ export function useConvertActions({
   const scope = useScope();
   const { push } = useAppRouter();
   const requestPersistence = usePersistenceRequest();
+  const { track } = useShellSlotsIfAny();
   // The review's choice for what the bundle has that the workspace has already
   const [conflicts, setConflicts] = useState<BundleConflicts>('skip');
   const { step, setStep, picked, stop, close, inFlow, begin, accepted } = flow;
@@ -130,6 +133,7 @@ export function useConvertActions({
   const keep = () => {
     if (step.step !== 'saved') return;
     accepted(step);
+    track?.('Conversion done', { kind: conversionKind(picked) });
     close();
     openDagboard(step.report.dagboard);
   };
@@ -168,6 +172,7 @@ export function useConvertActions({
       requestPersistence();
       if (result.imported.dagboards.includes(dagboard)) {
         accepted(step);
+        track?.('Conversion done', { kind: conversionKind(picked) });
         close();
         openDagboard(dagboard);
         return;

@@ -7,7 +7,7 @@
 // download doesn't share the link with the page's own, and neither does WebKit. A build
 // that names a Sentry DSN or a Plausible site starts the error reports first, so they see the
 // start too, though Sentry's SDK loads after the page's scripts (error-reports.ts), and counts the
-// router's page views. The app's fonts are its own files
+// router's page views, and the dagboards' saves (analytics.ts). The app's fonts are its own files
 // (fonts.css), which start loading before Pyodide does, and the app renders once they have,
 // for at most 3 s, so the text doesn't move when they swap in, and theme.css has its theme's colours for each scheme. A save after a
 // compute keeps the dagboard's picture (app-shell's home/previews.ts). Settings → Widgets' Package registries,
@@ -40,7 +40,7 @@ import { openSettingsFromAddress } from '@microquant/ui-core/core/user-settings/
 import { subscriberAccess, subscriberEmail } from './account/access.ts';
 import { accountSignIn } from './account/account-drive.ts';
 import { ACCOUNT } from './account/config.ts';
-import { startAnalytics } from './analytics.ts';
+import { startAnalytics, withSaveEvents } from './analytics.ts';
 import { AppProviders } from './AppProviders.tsx';
 import { appBaseUrl } from './app-origin.ts';
 import { driveSignIns } from './drives.ts';
@@ -91,13 +91,13 @@ if (navigator.serviceWorker?.controller && prestartPays(navigator) && runsBricks
 const drives = driveSignIns(appBaseUrl(), subscriberEmail());
 const git = gitSignIns(appBaseUrl());
 const account = subscriberAccess();
-const backend = withPreviews(
+const backend = withSaveEvents(withPreviews(
   connectWorker(startMonoserverWorker(), {
     runtimes: RUNTIMES, packageSources: npmSourcesOn(), ...(drives && { drives }), ...(git && { gitSignIns: git }), ...(account && { account }),
     ...(ACCOUNT !== null && { accountDrive: accountSignIn(ACCOUNT) }),
     language: () => localeChoice().language,
   }),
-);
+));
 openSettingsFromAddress();
 const router = createAppRouter({ backend });
 takeOverOnOtherPages(router, import.meta.env.BASE_URL, () => takeOverPrerenderedHome(usePromptText.getState()));

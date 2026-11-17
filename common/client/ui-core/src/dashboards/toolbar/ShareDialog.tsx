@@ -58,7 +58,7 @@ export function ShareDialog({
 }) {
   // ** global state ** //
   const { storage } = useBackend();
-  const { shareTab } = useShellSlotsIfAny();
+  const { shareTab, track } = useShellSlotsIfAny();
 
   // ** local vars ** //
   const linked = storage?.share !== undefined;
@@ -137,6 +137,7 @@ export function ShareDialog({
               onSave={(request) => {
                 onClose();
                 onSave(request);
+                track?.('Dagboard shared', { method: 'pdf' });
               }}
               onReport={() => {
                 onClose();

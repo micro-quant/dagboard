@@ -123,9 +123,12 @@ describe('the site', () => {
     }
   });
 
-  it('gives every page the header, with the logos, Docs, Samples and Open the app at /, and the footer with the legal pages, Your data, the press kit and Discord', () => {
+  it("gives every page the header, with the logos, Docs, Samples and Open the app at /, and the footer with the legal pages, Your data, the press kit and the community's links", () => {
     expect(ABOUT).toEqual([{ href: '/press/', title: 'Press' }]);
-    expect(COMMUNITY).toEqual([{ href: 'https://discord.gg/JAra84ZFuR', title: 'Discord' }]);
+    expect(COMMUNITY).toEqual([
+      { href: 'https://github.com/micro-quant/dagboard', title: 'GitHub' },
+      { href: 'https://discord.gg/JAra84ZFuR', title: 'Discord' },
+    ]);
     expect(FOOTER).toEqual([...LEGAL.map(({ path, title }) => ({ href: `/legal/${path}/`, title })), { href: '/legal/your-data/', title: 'Your data' }]);
     expect(NAV).toEqual([{ href: '/docs/', title: 'Docs' }, { href: '/samples/', title: 'Samples' }]);
     for (const [path, html] of pages()) {
@@ -141,7 +144,7 @@ describe('the site', () => {
       const footer = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(html)?.[1];
       expect([...footer!.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => [href, title]), path)
         .toEqual([...FOOTER, ...ABOUT].map(({ href, title }) => [href, title]));
-      // The community's Discord, in a new tab
+      // The community's links, in a new tab
       const community = /<nav aria-label="Community">([\s\S]*?)<\/nav>/.exec(footer!)?.[1];
       expect([...community!.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer">([^<]+)<\/a>/g)].map(([, href, title]) => [href, title]), path)
         .toEqual(COMMUNITY.map(({ href, title }) => [href, title]));
@@ -215,21 +218,26 @@ describe('the site', () => {
     for (const { path } of DOCS) expect(index).toContain(`<a href="/docs/${path}/">`);
   });
 
-  it("names nothing a docs page shouldn't: no size or timing, and no link to the source", () => {
+  it("names nothing a docs page shouldn't: no size or timing, and no link to the source in its text", () => {
     for (const [path, html] of pages().filter(([p]) => p.startsWith('docs/'))) {
       expect(text(html), path).not.toMatch(/\b\d+(\.\d+)?\s?(KiB|MiB|GiB|KB|MB|GB|ms|s|seconds?|minutes?)\b/i);
-      // A page may name GitHub, where a user's repos are, but links nowhere there
-      expect(html, path).not.toMatch(/href="[^"]*github/i);
+      // A page may name GitHub, where a user's repos are, but its text links nowhere there: only
+      // the footer links the public repo, as the community's
+      const main = /<main[\s>][\s\S]*<\/main>/.exec(html)?.[0];
+      expect(main, path).toBeDefined();
+      expect(main, path).not.toMatch(/href="[^"]*github/i);
     }
   });
 
-  it('links out only to the community\'s Discord, from each legal page, to its Termly document, and from Your data, to its email, and the app on its origin', () => {
+  it("links out only to the community's links, from each legal page, to its Termly document, and from Your data, to its email, and the app on its origin", () => {
     for (const [path, html] of pages()) {
       expect(html, path).not.toContain(APP);
       const links = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(([, href]) => href!).filter((href) => /^[a-z]+:/.test(href));
-      // The footer's Discord, on discord.gg, from every page, and the press kit's contact, without an address of its own
-      const discord = links.filter((href) => /^https:\/\/discord\.gg\//.test(href));
-      expect(discord, path).toEqual(path === PRESS_KIT_PAGE && PRESS.contact === undefined ? ['https://discord.gg/JAra84ZFuR', 'https://discord.gg/JAra84ZFuR'] : ['https://discord.gg/JAra84ZFuR']);
+      // The footer's GitHub and Discord, from every page, and on the press kit, its source's link and,
+      // without an address of its own, the community's links for the press, before them
+      const community = ['https://github.com/micro-quant/dagboard', 'https://discord.gg/JAra84ZFuR'];
+      const press = PRESS.contact === undefined ? ['https://github.com/micro-quant/dagboard', ...community] : ['https://github.com/micro-quant/dagboard'];
+      expect(links.filter((href) => /^https:\/\/(discord\.gg|github\.com)\//.test(href)), path).toEqual(path === PRESS_KIT_PAGE ? [...press, ...community] : community);
       const outside = links.filter((href) => !COMMUNITY.some((link) => link.href === href));
       if (legal(path)) expect(outside, path).toEqual([legal(path)!.document]);
       else if (path === YOUR_DATA_PAGE) expect(outside, path).toEqual([`mailto:${PRIVACY_EMAIL}`]);
@@ -263,7 +271,9 @@ describe('the site', () => {
     // No screenshot or contact yet: no Screenshots section, and the community's links for the press
     expect(PRESS).toEqual({ screenshots: [] });
     expect(html).not.toContain('id="screenshots"');
-    expect(text(html)).toContain('For press questions, reach the team on Discord.');
+    expect(text(html)).toContain('For press questions, reach the team on GitHub or Discord.');
+    // and the source's link, the public repo the app's config names
+    expect(html).toContain('<th scope="row">Source</th><td><a href="https://github.com/micro-quant/dagboard">github.com/micro-quant/dagboard</a></td>');
     // No number but the samples' count, and no quote
     expect(text(/<main[\s>][\s\S]*<\/main>/.exec(html)![0]).match(/\d+/g)).toEqual([String(SAMPLES.length), '2', '0', '512', '512']);
     expect(html).not.toMatch(/<blockquote|&quot;|“/);

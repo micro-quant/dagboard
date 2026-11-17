@@ -737,7 +737,11 @@ describe('a file given elsewhere', () => {
 describe("what the assistant's panel converted", () => {
   it('opens at its review, converts nothing more, and its Import says so in the panel', async () => {
     const convert = vi.fn<CodeImport['convert']>(async () => RESULT);
-    const { bundles } = await render('/dashboards', { convert });
+    const track = vi.fn();
+    const { bundles } = await render('/dashboards', {
+      convert,
+      slots: { track },
+    });
     const picked = {
       code: file(NOTEBOOK, '{"cells": []}'),
       data: [file('sales.csv', 'week,units')],
@@ -765,6 +769,7 @@ describe("what the assistant's panel converted", () => {
     ]);
     expect(texts('bundle-dagboard')).toEqual(['Weekly sales']);
     expect(convert).not.toHaveBeenCalled();
+    expect(track).not.toHaveBeenCalled();
 
     await click(button('Import'));
     expect(bundles.import).toHaveBeenCalledWith(BUNDLE, 'skip');
@@ -772,6 +777,10 @@ describe("what the assistant's panel converted", () => {
       '/dashboards/mine/Weekly sales'
     );
     expect(usePanelConversion.getState().conversion?.status).toBe('accepted');
+    // Counted for the edition's analytics, by the kind of code only
+    expect(track).toHaveBeenCalledExactlyOnceWith('Conversion done', {
+      kind: 'notebook',
+    });
   });
 
   it('Start over goes back to its files and prompt, to convert again here', async () => {

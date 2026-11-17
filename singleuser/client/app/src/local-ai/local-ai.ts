@@ -4,9 +4,11 @@
 // the tab, and then the app opens the page of what the call ran on. After a call that may write,
 // the app reads what it shows again, so the change shows at once. started.ts starts it, on the
 // app's page only: never in the AI client's frame, a widget's frame or the Pyodide hosts. It loads
-// after the page's own scripts, so a first visit doesn't wait for it.
+// after the page's own scripts, so a first visit doesn't wait for it. The analytics count the
+// first connection of a page (analytics.ts).
 import type { OperationRunner } from '@microquant/backend-worker';
 import { appOperation, readOnlyInApp } from '@microquant/contracts/mcp-app';
+import { trackEvent } from '../analytics.ts';
 import { createCalls, type Calls } from '../mcp-app/runner.ts';
 import { relayConnection, type RelayConnection, type RelayConnectionOptions } from './relay-connection.ts';
 import { localAiStore, type LocalAiStore } from './settings.ts';
@@ -50,7 +52,22 @@ export function startLocalAi({ operations, navigate, changed, settings = localAi
       }
     },
   });
+  onceConnected(connection, () => trackEvent('MCP connected'));
   const started = { settings, connection, calls };
   setLocalAi(started);
   return started;
+}
+
+/** Calls `connected` the first time `connection` connects, and never after, though it reconnects. */
+export function onceConnected(connection: Pick<RelayConnection, 'state' | 'subscribe'>, connected: () => void): void {
+  if (connection.state().state === 'connected') {
+    connected();
+    return;
+  }
+  const stop = connection.subscribe(() => {
+    if (connection.state().state === 'connected') {
+      stop();
+      connected();
+    }
+  });
 }

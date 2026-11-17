@@ -6,7 +6,9 @@
 // each chip has its place, so the dagboards under the row don't move when the chips show. It loads
 // nothing from another host: the samples are the app's own files, and the icons are in the app's
 // subset. Once it shows, it takes over from the first visit's copy of the home in index.html
-// (prerendered-home.ts).
+// (prerendered-home.ts). The welcome also has the launch's banner on its days (launch-banner.tsx),
+// Open a sample at the start of its chips, which opens the gallery, what to expect under them
+// (trust-line.tsx), and the community's links at its end (community.tsx).
 import { Button, Skeleton } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
 import { chartIcon } from '@microquant/app-shell/home/cards.tsx';
@@ -23,7 +25,10 @@ import { rememberHome, takeOverPrerenderedHome } from '../prerendered-home.ts';
 import { SampleCards, SourceSamples } from '../SampleCards.tsx';
 import { sampleLink, samplesQueryOptions } from '../samples.ts';
 import { GALLERY } from '../site-pages.ts';
+import { Community } from './community.tsx';
 import { LanguageOffer } from './language-offer.tsx';
+import { LaunchBannerNote } from './launch-banner.tsx';
+import { TrustLine } from './trust-line.tsx';
 
 /** The index's count, or, while it loads, the count of the samples the app was built with, which it lists. */
 function useSampleCount(): number {
@@ -63,6 +68,25 @@ function SampleChips() {
   );
 }
 
+/** The welcome's primary button beside its chips, which opens the gallery. */
+function OpenSample() {
+  return (
+    <Button
+      component={Link}
+      {...GALLERY}
+      preload={false}
+      radius="xl"
+      h={40}
+      px={16}
+      fz="sm"
+      leftSection={<CustomIconWrapper icon="tabler:layout-grid" size="sm" />}
+      data-testid="open-a-sample"
+    >
+      {t('Open a sample')}
+    </Button>
+  );
+}
+
 export const APP_HOME: HomeSlot = {
   hero: {
     get title() {
@@ -75,6 +99,10 @@ export const APP_HOME: HomeSlot = {
   samples: { gallery: GALLERY, useCount: useSampleCount, Cards: SampleCards, Chips: SampleChips, Sources: SourceSamples },
   // The first welcome's offer of the browser's language
   HeroNote: LanguageOffer,
+  Banner: LaunchBannerNote,
+  PromptAction: OpenSample,
+  UnderPrompt: TrustLine,
+  End: Community,
   shown: (welcome) => {
     rememberHome(welcome);
     takeOverPrerenderedHome(usePromptText.getState());
