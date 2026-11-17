@@ -120,8 +120,10 @@ describe('the first visit', () => {
     await find('[data-prompt="large"]');
     const chips = [...main().querySelectorAll('[data-prompt="large"] + div button, [data-prompt="large"] + div a')].map((it) => it.textContent);
     expect(chips).toEqual(['Open a sample', 'Upgrade a notebook', 'Port a Python app', 'Upgrade a spreadsheet', 'DIY from scratch']);
-    // Open a sample opens the gallery, the site's page
-    expect(hrefOf(inMain('a', 'Open a sample'))).toBe('/samples/');
+    // Open a sample opens the featured sample of the index the app was built with, the gallery's
+    // first, which See all's gallery has with the others
+    const featured = [...BUILT_SAMPLES].sort((a, b) => (a.featured ?? Infinity) - (b.featured ?? Infinity))[0]!;
+    expect(hrefOf(inMain('a', 'Open a sample'))).toBe(`/samples/${featured.file}`);
     // Then what to expect, with Open source, which links the public repo
     expect([...main().querySelectorAll('ul[aria-label="What to expect"] > li')].map((item) => item.textContent?.replace(/^·/, ''))).toEqual([
       'Runs in your browser',

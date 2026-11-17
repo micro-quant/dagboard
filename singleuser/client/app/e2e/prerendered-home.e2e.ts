@@ -29,8 +29,11 @@ test("the first visit's home paints without JavaScript", async ({ newContext }, 
   // Its buttons do nothing until the app takes over
   await expect(home.getByRole('button', { name: 'Upgrade a notebook' })).toBeDisabled();
   for (const link of WELCOME_LINKS) {
-    await expect(home.locator(`a[href="${link}"]`)).toBeVisible();
+    // A tile, which has its sample's line as its title
+    await expect(home.locator(`a[href="${link}"][title]`)).toBeVisible();
   }
+  // Open a sample links the featured sample, the row's first, as a plain link too
+  await expect(home.getByRole('link', { name: 'Open a sample' })).toHaveAttribute('href', WELCOME_LINKS[0]!);
   await expect(page.locator(`${COPY} [data-scheme="dark"]`)).toBeHidden();
   await expect(page.locator('#root')).toBeEmpty();
   await testInfo.attach('without-javascript.png', { body: await page.screenshot(), contentType: 'image/png' });

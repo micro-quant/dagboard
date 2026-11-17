@@ -1,5 +1,5 @@
 // The home and the welcome on the release, each in its own browser and a new, empty
-// context: the home on a first visit and after the first dagboard, the welcome's one row of
+// context: the home on a first visit and after the first dagboard, the welcome's Open a sample and its one row of
 // samples, and the welcome as the start page. The fixtures check that no request
 // leaves the origin.
 import { HOME_CHIPS, mixedSamples, SAMPLES } from '@microquant/samples';
@@ -57,6 +57,14 @@ test("the welcome shows one row of samples, the featured first: four at 1440 px 
   await expect(page).toHaveURL(/\/samples\/$/);
   await expect(page.locator('li.card')).toHaveCount(SAMPLES.length);
   await expect(page.locator('#root')).toHaveCount(0);
+});
+
+test("the welcome's Open a sample opens the featured sample in one click, which computes", async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Open a sample' }).click();
+  await page.locator('#snapshot-shown').waitFor({ state: 'attached' });
+  await expect(page).toHaveURL(new RegExp(`/dagboards/${encodeURIComponent(WELCOME_ROW[0]!)}`));
+  await page.locator('#finished-computing').waitFor({ state: 'attached' });
 });
 
 test('with Welcome as the start page, the app opens at the welcome, and Your dagboards and Back show the home with the dagboards', async ({ page }) => {
