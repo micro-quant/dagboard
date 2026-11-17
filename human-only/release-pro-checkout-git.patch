@@ -1,8 +1,8 @@
 diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
-index 6e6ed01..f9a0303 100644
+index 6e6ed01..365f8e9 100644
 --- a/.github/workflows/release.yml
 +++ b/.github/workflows/release.yml
-@@ -234,16 +234,28 @@ jobs:
+@@ -234,16 +234,29 @@ jobs:
            owner: ${{ github.repository_owner }}
            repositories: microquant
            permission-contents: read
@@ -26,14 +26,15 @@ index 6e6ed01..f9a0303 100644
 +        if: steps.settings.outputs.ready == 'true' && steps.settings.outputs.paid == 'true'
 +        env:
 +          PRO_TOKEN: ${{ steps.pro-token.outputs.token }}
++          PRO_REPOSITORY: ${{ github.repository_owner }}/microquant
 +        run: |
-+          header="http.https://github.com/.extraheader"
++          header="http.$GITHUB_SERVER_URL/.extraheader"
 +          basic=$(printf 'x-access-token:%s' "$PRO_TOKEN" | base64 -w0)
 +          echo "::add-mask::$basic"
 +          git init -q .pro-checkout
 +          trap 'git -C .pro-checkout config --local --unset-all "$header" || true' EXIT
 +          git -C .pro-checkout config --local "$header" "AUTHORIZATION: basic $basic"
-+          git -C .pro-checkout remote add origin https://github.com/micro-quant/microquant.git
++          git -C .pro-checkout remote add origin "$GITHUB_SERVER_URL/$PRO_REPOSITORY.git"
 +          git -C .pro-checkout sparse-checkout set --no-cone /pro/
 +          git -C .pro-checkout fetch -q --depth=1 --filter=blob:none --no-tags \
 +            --no-recurse-submodules origin "$PRO_REF"
