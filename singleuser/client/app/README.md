@@ -542,6 +542,15 @@ Off, the packages already installed from npm are still listed, and still drawn.
 A package installed from npm before the check is listed as not verified.
 The browser tests' release is built with a fake Sigstore's trusted root (`build/release.ts --trusted-root`, `e2e/global-setup.ts`), so their fake npm registry's packages verify; no other build has one.
 
+## What did you build?
+
+From the user's third visit in this browser, a minute into it, the app asks once, in the corner, "What did you build?", with a field for the answer, Share it and Not now (`src/feedback.tsx`).
+A visit is a page load at least 30 minutes after the page load before it, counted in localStorage's `microquant.visits`.
+The app has no feedback channel of its own and sends nothing: Share it opens `APP_CONFIG.feedbackUrl` in a new tab, with the answer, at most 1,500 characters, as its `body` parameter and a title unless the URL has one, for the user to post or not.
+Without `feedbackUrl`, it's the public repo's Discussions, in its Ideas category, from `githubUrl`; without either, the app doesn't ask.
+Once it has asked, answered or not, it never asks again: localStorage's `microquant.feedbackAsked` keeps when.
+It doesn't ask where the browser stores nothing, since it couldn't count or remember, or in a frame, such as an AI client's: only the app's page starts it.
+
 ## In an AI client's frame
 
 dagboard.ai is an MCP app too: an AI client that shows MCP apps, such as Claude Desktop, shows the app in a frame of its conversation when its model calls one of dagboard.ai's tools, and the app runs the call in the user's browser, on the workspace of the client's frame origin. dagboard.ai's MCP server, which the user runs on their own machine and adds to the client ([`singleuser/mcp/`](../../mcp/README.md)), lists the tools and serves the UI resource's page, `appResourceHtml` of `@microquant/contracts/mcp-app`, which loads the frame's entry from the app's files on `dagboard.ai`. Its tools answer only that the call runs in the frame, with the operation and a new id for the call (`readAnswer`).
@@ -829,6 +838,7 @@ Until its required settings are set, a run deploys nothing, and says which are m
 - `test/widget-frame.test.ts`: the frame plugin on a fixture app under a base, which `vite dev` serves at `<base>widget-frame.html` and the build writes there, each sent with the frame's policy and the isolation headers while the page keeps its own; and the plugin in the app's config;
 - `test/reports.test.ts`: the build's settings from `SENTRY_DSN` and `PLAUSIBLE_DOMAIN`, refusing a DSN for any host but Sentry's ingest hosts and a domain that isn't one, the hosts they add, and the app's config, which defines them and writes source maps for error reports only;
 - `test/error-reports.test.ts`, in jsdom, through a transport that keeps what Sentry would get: a caught and an uncaught error's report, with only the types, how each was caught, the stack traces, the release and the user agent, whatever the message, the page's URL, the console and the scope hold, no URL for a frame outside the app's scripts, and `infer_ip: never`; the debug IDs of the app's scripts only; and Settings' switch, which stops the reports at once and starts them again, a tab that started with it off, from another tab too, and a browser that blocks the site's storage;
+- `test/feedback.test.tsx`: the visits' count, the question's one showing from the third visit, a minute in, none in a frame, without a form or where storage fails, and the answer in Share it's link only;
 - `test/analytics.test.tsx`, in jsdom on the app's harness with Plausible's endpoint stubbed: nothing before the tracker starts; a page view for the page the app opens at and each path after, by the route's pattern, a search param alone none, a 404 for a dagboard the workspace lacks and a path no route has, and no dagboard name, query, cookie or storage; the patterns of the other routes; the events with their props on the page's pattern; and the referrer's origin only; where the workspace is kept, for a save, which counts once it succeeds; and a local AI app's first connection only;
 - `test/privacy.test.tsx`, on the same harness: Settings → Privacy's lines, that this build sends none, the privacy policy's link, and Send error reports, on by default, turned off at once, as its status and a new tab show, and on again; and Storage's Download workspace, which says why when the export fails;
 - `test/prerender-home.test.ts`, `test/prerendered-home.test.ts` and `test/first-load-budget.slow.test.ts`: the first visit's copy of the home ([above](#the-home)), its page's script, the takeover, and the app's real build with the first load's budget;

@@ -27,7 +27,8 @@
 // An address with ?settings=<id>, such as the site's Your data page links, opens Settings at
 // that section, and the parameter leaves the address before the router reads it. The browser's bar
 // follows the scheme the app shows (theme-color.tsx). A browser that blocks the site from storing
-// data gets a page that says so in the app's place (storage-blocked.ts).
+// data gets a page that says so in the app's place (storage-blocked.ts). From the user's third
+// visit, the app asks once what they built, and links the answer to a form (feedback.tsx).
 import '@microquant/app-shell/fonts.css';
 import { preloadFonts } from '@microquant/app-shell/fonts.ts';
 import { usePromptText } from '@microquant/app-shell/Prompt.tsx';
@@ -51,6 +52,7 @@ import { giveLocalAi, startOnPage } from './local-ai/started.ts';
 import { StartedLocalAiPanel } from './local-ai/StartedLocalAiPanel.tsx';
 import { startLocale } from './locale.ts';
 import { startRelease } from './release.tsx';
+import { startFeedback } from './feedback.tsx';
 import { takeOverOnOtherPages, takeOverPrerenderedHome } from './prerendered-home.ts';
 import { createAppRouter } from './router.tsx';
 import { ThemeColor } from './theme-color.tsx';
@@ -110,6 +112,7 @@ if (localAiOn()) {
   // Nothing shows if it can't load
   startOnPage()?.catch(() => undefined);
 }
+startFeedback();
 if (__PLAUSIBLE_DOMAIN__ !== null) {
   startAnalytics({ domain: __PLAUSIBLE_DOMAIN__, router });
 }

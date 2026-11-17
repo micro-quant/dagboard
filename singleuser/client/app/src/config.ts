@@ -4,7 +4,8 @@
 // the same community, and the welcome's Community section too, with the mailing list once it has
 // one. Its docs and legal documents are the app's own pages. Settings → AI's Local AI
 // apps tell the user to run @microquant/mcp from npm only once the release says it's there. The
-// launch's banner on the welcome shows on the days `launch` names (home/launch-banner.tsx).
+// launch's banner on the welcome shows on the days `launch` names (home/launch-banner.tsx). The
+// question after the third visit links where its answer goes (feedback.tsx).
 
 /** The welcome's banner for the public launch: the days it shows, and what it links. */
 export interface LaunchConfig {
@@ -30,6 +31,14 @@ export interface AppConfig {
    * GitHub, and the welcome doesn't say the app is open source.
    */
   githubUrl?: string;
+  /**
+   * Where the question "What did you build?" sends the answer, as a link the user opens in a new
+   * tab, with their text as its `body` parameter: a form that takes it so, such as a GitHub
+   * Discussions category's new discussion, or a repo's new issue. Without it, the public repo's
+   * Discussions in its Ideas category, from `githubUrl`; without either, the question isn't asked
+   * (feedback.tsx).
+   */
+  feedbackUrl?: string;
   /** The page where visitors join the mailing list. Without it, the welcome and the site's footer list none. */
   mailingListUrl?: string;
   /** The launch's banner on the welcome. Without it, there's none. */
