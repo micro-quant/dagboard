@@ -174,31 +174,52 @@ def import_modules_from_files(
     file_list: Iterable[str], exclude_prefix: str, include_code: bool
 ) -> dict[str, tuple[types.ModuleType, faasd_pb2.FunctionMetadata, str | None]]:
     """Imports the library bricks in file_list, each after the others it imports, under their module paths from
-    exclude_prefix."""
+    exclude_prefix.
+
+    Bricks that import each other can't each wait for the others: once every brick left has waited a turn, the first
+    one left is imported anyway, and its imports import the others of its cycle as Python does. Each of those is then
+    kept as that import left it, rather than run a second time."""
     modules = {}
     for file_path in file_list:
         module_name = module_name_from_path(file_path, exclude_prefix)
         deps = find_module_deps(module_name, file_path)
         modules[module_name] = (file_path, deps)
     remaining = list(modules.keys())
+    # sys.modules as it was before these imports, to tell a brick that another brick's code imported here from a
+    # stale one that an earlier import left there
+    before = dict(sys.modules)
+    # The bricks that have waited since the last import: when all those left have, they're in a cycle
+    waited = 0
     out = {}
     while len(remaining):
         modname = remaining.pop(0)
         deps = modules[modname][1]
-        if deps:
-            if any(m in remaining for m in deps):
-                remaining.append(modname)
-                continue
+        if waited <= len(remaining) and any(m in remaining for m in deps):
+            remaining.append(modname)
+            waited += 1
+            continue
+        waited = 0
         path = modules[modname][0]
-        module, meta, code = import_module_from_file(path, modname, include_code)
-        out[modname] = (module, meta, code)
+        imported = sys.modules.get(modname)
+        if imported is not None and imported is not before.get(modname) and is_module_of(imported, path):
+            out[modname] = keep_module_from_file(imported, path, include_code)
+        else:
+            out[modname] = import_module_from_file(path, modname, include_code)
     return out
+
+
+def is_module_of(module: types.ModuleType, path: str) -> bool:
+    """Whether module was imported from the file at path."""
+    file = getattr(module, "__file__", None)
+    return bool(file) and os.path.abspath(file) == os.path.abspath(path)
 
 
 def import_module_from_file(
     path: str, name: str, include_code: bool
 ) -> tuple[types.ModuleType, faasd_pb2.FunctionMetadata, str | None]:
-    """Imports the library brick at path as the module name, with its parent packages, and keeps it."""
+    """Imports the library brick at path as the module name, with its parent packages, and keeps it. The module is in
+    sys.modules while its code runs, as Python puts it there, so that a brick it imports which imports it back gets
+    it rather than a second copy; if its code fails, sys.modules gets back what it had."""
     log.info("importing module `%s`", name)
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
@@ -206,7 +227,23 @@ def import_module_from_file(
     if parent:
         module.__package__ = parent
         import_module_parents(path, name, module)
-    spec.loader.exec_module(module)
+    previous = sys.modules.get(name)
+    sys.modules[name] = module
+    try:
+        spec.loader.exec_module(module)
+    except BaseException:
+        if previous is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = previous
+        raise
+    return keep_module_from_file(module, path, include_code)
+
+
+def keep_module_from_file(
+    module: types.ModuleType, path: str, include_code: bool
+) -> tuple[types.ModuleType, faasd_pb2.FunctionMetadata, str | None]:
+    """Keeps the library brick module, imported from the file at path, with its code if include_code."""
     if include_code:
         with open(path) as file:
             code = file.read()
