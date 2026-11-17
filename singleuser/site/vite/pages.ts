@@ -4,7 +4,7 @@
 // Each page in src/ has its <title>, its description and one <main>. The plugin gives every page
 // the shared layout: the head, with the stylesheet and the favicons; the header, with the logo,
 // NAV's links and Open the app; and the footer, with the legal pages, Your data and the community's
-// Discord. When the build counts page views, the head also loads the site's analytics script,
+// links: GitHub, Discord and the mailing list, those the app's config has. When the build counts page views, the head also loads the site's analytics script,
 // src/analytics.ts.
 //
 // It fills the gallery from @microquant/samples' index, or the samples it's given; the docs' menu
@@ -96,11 +96,15 @@ export const YOUR_DATA = { path: 'your-data', title: 'Your data' } as const;
 export const FOOTER: readonly { href: string; title: string }[] = [...LEGAL, YOUR_DATA].map(({ path, title }) => ({ href: `/legal/${path}/`, title }));
 
 /**
- * The footer's links out to the community: the Discord that the app's Learn more links,
- * from its config, which opens in a new tab.
+ * The footer's links out to the community, from the app's config, as the app's welcome lists them:
+ * the public repo on GitHub, the Discord that the app's Learn more links too, and the mailing list,
+ * each once the config has its URL, which opens in a new tab.
  */
-export const COMMUNITY: readonly { href: string; title: string }[] =
-  APP_CONFIG.discordUrl === undefined ? [] : [{ href: APP_CONFIG.discordUrl, title: 'Discord' }];
+export const COMMUNITY: readonly { href: string; title: string }[] = [
+  ...(APP_CONFIG.githubUrl === undefined ? [] : [{ href: APP_CONFIG.githubUrl, title: 'GitHub' }]),
+  ...(APP_CONFIG.discordUrl === undefined ? [] : [{ href: APP_CONFIG.discordUrl, title: 'Discord' }]),
+  ...(APP_CONFIG.mailingListUrl === undefined ? [] : [{ href: APP_CONFIG.mailingListUrl, title: 'Mailing list' }]),
+];
 
 /**
  * The address that the Your data page names for privacy requests by default: privacy's, on

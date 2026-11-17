@@ -45,6 +45,18 @@ export interface HomeSlot {
    */
   HeroNote?: ComponentType;
   /**
+   * A banner at the welcome's top, above its headline, such as the single-user app's notice of a
+   * launch on the days it's for. It takes no room, so the welcome doesn't move as it shows. It renders
+   * nothing on the other days.
+   */
+  Banner?: ComponentType;
+  /** A button at the start of the welcome's chips, under the prompt, such as one that opens the samples. */
+  PromptAction?: ComponentType;
+  /** What the welcome shows under its chips, such as what to expect of the edition. */
+  UnderPrompt?: ComponentType;
+  /** A section at the welcome's end, after "New here?", such as the community's links. */
+  End?: ComponentType;
+  /**
    * Called once the home shows what it loaded, the welcome or the dagboards, which `welcome` says,
    * before the browser paints it, such as for the edition to take over from a copy of the home that
    * showed first.

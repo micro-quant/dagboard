@@ -2569,5 +2569,19 @@
   "Checking your other dagboards that use {repo} with your change {version}…": "Verifica delle tue altre dagboard che usano {repo} con la tua modifica {version}…",
   "Couldn't use your change {version} to {repo} across your dagboards": "Impossibile usare la tua modifica {version} a {repo} nelle tue dagboard",
   "This dagboard uses your change {version} now, in its unsaved changes: save it to keep them.": "Questa dagboard ora usa la tua modifica {version}, nelle sue modifiche non salvate: salvala per mantenerle.",
-  "{repo}, your change {commit}": "{repo}, la tua modifica {commit}"
+  "{repo}, your change {commit}": "{repo}, la tua modifica {commit}",
+  "We're open source: star us on GitHub": "Siamo open source: lasciaci una stella su GitHub",
+  "We're on Product Hunt today": "Oggi siamo su Product Hunt",
+  "Safari and Firefox run the app's core. For all of it, use a Chromium-based browser, such as Chrome or Edge.": "Safari e Firefox eseguono il nucleo dell'app. Per usarla tutta, usa un browser basato su Chromium, come Chrome o Edge.",
+  "About browsers": "Informazioni sui browser",
+  "Open source": "Open source",
+  "{count, plural, one {# star} other {# stars}} on GitHub": "{count, plural, one {# stella} other {# stelle}} su GitHub",
+  "Runs in your browser": "Funziona nel tuo browser",
+  "No sign-up needed": "Nessuna registrazione",
+  "Your own AI key": "La tua chiave IA",
+  "What to expect": "Cosa aspettarsi",
+  "Mailing list": "Mailing list",
+  "Community": "Community",
+  "Ask a question, report a bug, or share what you built.": "Fai una domanda, segnala un bug o condividi ciò che hai creato.",
+  "Open a sample": "Apri un esempio"
 }
