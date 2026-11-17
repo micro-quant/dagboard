@@ -1,6 +1,6 @@
 # dagboard.ai
 
-**Build intelligible apps, brick by brick.**
+**Build intelligible apps by assembling code bricks.**
 
 Turn a notebook, script or spreadsheet into a data app that runs in your browser.
 

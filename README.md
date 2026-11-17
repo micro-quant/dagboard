@@ -7,7 +7,7 @@
   </a>
 </h1>
 
-<h3 align="center">Build intelligible apps, brick by brick.</h3>
+<h3 align="center">Build intelligible apps by assembling code bricks.</h3>
 
 <p align="center">Turn a notebook, script or spreadsheet into a data app that runs in your browser.</p>
 
