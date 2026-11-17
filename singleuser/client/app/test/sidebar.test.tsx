@@ -842,7 +842,7 @@ describe('the foot', () => {
     });
     expect(items).toEqual([
       ['About dagboard.ai', undefined], ['Docs', undefined], ['Keyboard shortcuts', undefined],
-      ['Hide tipsShort tips on the dagboard, edit mode and the brick editors', undefined], ['Tutorial: build your first app', undefined], ['Discord', undefined], ['Terms of Service', undefined],
+      ['Hide tipsShort tips on the dagboard, edit mode and the brick editors', undefined], ['Tutorial: build your first app', undefined], ['Discord', undefined], ['GitHub', undefined], ['Terms of Service', undefined],
       ['Privacy Policy', undefined], ['Licences', undefined],
     ]);
     // The community's server, in a new tab
@@ -850,6 +850,9 @@ describe('the foot', () => {
     expect([discord.getAttribute('href'), discord.getAttribute('target'), discord.getAttribute('rel')]).toEqual([
       'https://discord.gg/JAra84ZFuR', '_blank', 'noopener noreferrer',
     ]);
+    // and the public repo
+    const github = [...document.querySelectorAll('a[role="menuitem"]')].find((item) => item.textContent === 'GitHub')!;
+    expect([github.getAttribute('href'), github.getAttribute('target')]).toEqual(['https://github.com/micro-quant/dagboard', '_blank']);
   });
 
   it('has no Set up AI once an AI is set up', async () => {

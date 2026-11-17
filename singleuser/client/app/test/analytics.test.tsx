@@ -2,7 +2,8 @@
 // @vitest-environment-options {"url": "https://dagboard.ai/"}
 // The analytics, on the app's harness, with Plausible's endpoint stubbed: a page view
 // for the page the app opens at and each path it goes to after, named by the route's pattern and
-// never by the dagboard's name or the query, a 404 for a page the workspace lacks, the app's events
+// never by the dagboard's name or the query but for a visit's source, as a launch's `?ref=` or
+// `utm_` link gives it, a 404 for a page the workspace lacks, the app's events
 // on the page's pattern, the referrer's origin only, and no cookie or storage. Before the tracker
 // starts, an event goes nowhere.
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
@@ -10,7 +11,7 @@ import settingsAndLayouts from '@microquant/model/dashboards/utils/converters/da
 import type { AnyRouter } from '@tanstack/react-router';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { routePattern, startAnalytics, trackEvent } from '../src/analytics.ts';
+import { routePattern, sourceQuery, startAnalytics, trackEvent } from '../src/analytics.ts';
 import { APP_SHELL_SLOTS } from '../src/shell-slots.ts';
 import { closeApp, eventually, openApp, type OpenApp } from './app.tsx';
 
@@ -99,6 +100,20 @@ describe('the analytics', () => {
     expect(JSON.stringify(events)).not.toMatch(/private|layout/);
     expect(document.cookie).toBe('');
     expect(Object.keys(localStorage).filter((key) => key.includes('plausible'))).toEqual([]);
+  });
+
+  it("keep a visit's source from a link's ref and utm_ parameters, and no other parameter", async () => {
+    expect(sourceQuery('?ref=hn&q=mine&utm_source=news&utm_medium=post&utm_campaign=launch&utm_content=top&utm_term=dag&source=x')).toBe(
+      '?ref=hn&utm_source=news&utm_medium=post&utm_campaign=launch&utm_content=top&utm_term=dag&source=x',
+    );
+    expect(sourceQuery('?layout=xl')).toBe('');
+    expect(sourceQuery('')).toBe('');
+
+    const app = await open('/?ref=producthunt&utm_campaign=launch&layout=xl');
+    await eventually(() => expect(pageViews()).toEqual(['https://dagboard.ai/?ref=producthunt&utm_campaign=launch']));
+    // The link still opens the home, with its parameters
+    expect(app.router.state.location.pathname).toBe('/');
+    expect(app.router.state.location.searchStr).toContain('ref=producthunt');
   });
 
   it("name a brick's page by its pattern, and send the app's events on the page's pattern, with their props", async () => {

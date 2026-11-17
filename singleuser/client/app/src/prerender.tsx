@@ -15,6 +15,7 @@ import { SAMPLES } from '@microquant/samples';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { AppProviders } from './AppProviders.tsx';
 import { npmSourcesOn } from './flags.ts';
+import { PRERENDER } from './prerendering.ts';
 import { createAppRouter } from './router.tsx';
 import { welcomeSamples } from './samples.ts';
 
@@ -61,6 +62,7 @@ function asCopy(container: HTMLElement): string {
  * monoserver closed after.
  */
 export async function renderFirstVisitHome(container: HTMLElement, indexedDB: IDBFactory): Promise<string> {
+  PRERENDER.active = true;
   const store = new ObjectStore({ indexedDB, persist: async () => true });
   const { port1, port2 } = new MessageChannel();
   const stop = serve(port2, createRouter({ store }));

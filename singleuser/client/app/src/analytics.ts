@@ -2,8 +2,9 @@
 // counts its page views and a few events with Plausible's tracker, from the app's own bundle:
 // aggregate counts with no cookie, no storage and no personal data, so no consent banner. A page
 // view names the route's pattern, such as /dashboards/:bucket/:dashboardId, never the page's own
-// path, which holds the names of the user's dagboards and bricks, nor its query, and the referrer
-// keeps only its origin. The tracker also counts how long each page was open and how far it was
+// path, which holds the names of the user's dagboards and bricks, nor its query but for the
+// parameters that Plausible reads a visit's source from (SOURCE_PARAMS), such as a launch's
+// `?ref=` or `utm_source=` link's, and the referrer keeps only its origin. The tracker also counts how long each page was open and how far it was
 // scrolled, under that pattern. It sends nothing from localhost, from a browser under automation,
 // such as the browser tests', or while localStorage's plausible_ignore is "true". With no site,
 // as in dev and the tests, nothing starts and trackEvent() does nothing.
@@ -43,6 +44,16 @@ export function routePattern(router: AnyRouter): string {
   return fullPath.replace(/\$([A-Za-z_]\w*)/g, ':$1').replace(/\/\$$/, '/*');
 }
 
+/** The query parameters that Plausible reads a visit's source from, which a page view keeps. */
+export const SOURCE_PARAMS = ['ref', 'source', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as const;
+
+/** `search`'s SOURCE_PARAMS, as a query with its `?`, or nothing. */
+export function sourceQuery(search: string): string {
+  const kept = new URLSearchParams([...new URLSearchParams(search)].filter(([name]) => (SOURCE_PARAMS as readonly string[]).includes(name)));
+  const query = kept.toString();
+  return query && `?${query}`;
+}
+
 /** `pattern`'s URL under the app's base. */
 const patternUrl = (pattern: string) => `${location.origin}${import.meta.env.BASE_URL.replace(/\/$/, '')}${pattern}`;
 
@@ -80,7 +91,7 @@ export function startAnalytics({ domain, router }: AnalyticsOptions): () => void
   }
   return router.subscribe('onResolved', ({ pathChanged }) => {
     if (!pathChanged) return;
-    page = patternUrl(routePattern(router));
+    page = `${patternUrl(routePattern(router))}${sourceQuery(router.state.location.searchStr)}`;
     track('pageview', { url: page });
   });
 }
