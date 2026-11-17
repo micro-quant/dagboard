@@ -527,6 +527,13 @@ The funnel the launch follows, under Funnels, Add funnel, from those goals:
 
 The site's pages have no script, so no analytics of their own.
 
+## The star note
+
+After the user's first dagboard that computed again after an edit, Dagboard rerun after edit, which the app follows whether or not the build counts analytics (`followEvents` in `src/analytics.ts`), a note in the corner says "Enjoying dagboard.ai?", with Star us on GitHub and Join the Discord, from `APP_CONFIG`'s `githubUrl` and `discordUrl`, each in a new tab (`src/star-nudge.tsx`).
+It blocks nothing, and closes with its ×.
+It shows once in the browser: localStorage's `microquant.starNudge` keeps when it showed, and it never shows again, closed or not.
+It doesn't show where the browser stores nothing, since it couldn't remember, without either URL, or in a frame, such as an AI client's: only the app's page starts it.
+
 ## Outside widgets
 
 `vite/widget-frame.ts` serves `@microquant/widget-sdk`'s frame document at `<base>widget-frame.html` in `vite dev`, and writes it into the build. The `widgetFrame` slot points ui-core's `WidgetFrame` at it, which draws an outside widget package in a frame with `sandbox="allow-scripts"`, in an opaque origin, under the policy [above](#headers), and gives it only its own slot's label, flags, settings and values, with the theme and its size. The release lists the file, so the Service Worker keeps it with the app's other files. The app installs no outside widget: none is installed until the user adds a source. The frame, its messages and what it doesn't stop are in [the SDK's README](../../../common/client/widget-sdk/README.md).
@@ -828,6 +835,7 @@ Until its required settings are set, a run deploys nothing, and says which are m
 - `test/widget-frame.test.ts`: the frame plugin on a fixture app under a base, which `vite dev` serves at `<base>widget-frame.html` and the build writes there, each sent with the frame's policy and the isolation headers while the page keeps its own; and the plugin in the app's config;
 - `test/reports.test.ts`: the build's settings from `SENTRY_DSN` and `PLAUSIBLE_DOMAIN`, refusing a DSN for any host but Sentry's ingest hosts and a domain that isn't one, the hosts they add, and the app's config, which defines them and writes source maps for error reports only;
 - `test/error-reports.test.ts`, in jsdom, through a transport that keeps what Sentry would get: a caught and an uncaught error's report, with only the types, how each was caught, the stack traces, the release and the user agent, whatever the message, the page's URL, the console and the scope hold, no URL for a frame outside the app's scripts, and `infer_ip: never`; the debug IDs of the app's scripts only; and Settings' switch, which stops the reports at once and starts them again, a tab that started with it off, from another tab too, and a browser that blocks the site's storage;
+- `test/star-nudge.test.ts`: the star note's links from the config, its one showing in a browser, after the first rerun after an edit only, and none in a frame, without a link, or where storage fails;
 - `test/analytics.test.tsx`, in jsdom on the app's harness with Plausible's endpoint stubbed: nothing before the tracker starts; a page view for the page the app opens at and each path after, by the route's pattern, a search param alone none, a 404 for a dagboard the workspace lacks and a path no route has, and no dagboard name, query, cookie or storage; the patterns of the other routes; the events with their props on the page's pattern; and the referrer's origin only; where the workspace is kept, for a save, which counts once it succeeds; and a local AI app's first connection only;
 - `test/privacy.test.tsx`, on the same harness: Settings → Privacy's lines, that this build sends none, the privacy policy's link, and Send error reports, on by default, turned off at once, as its status and a new tab show, and on again; and Storage's Download workspace, which says why when the export fails;
 - `test/prerender-home.test.ts`, `test/prerendered-home.test.ts` and `test/first-load-budget.slow.test.ts`: the first visit's copy of the home ([above](#the-home)), its page's script, the takeover, and the app's real build with the first load's budget;
