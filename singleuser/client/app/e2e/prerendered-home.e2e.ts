@@ -14,7 +14,7 @@ import { PRICES } from './helpers.ts';
 /** The prompt's label. */
 const QUESTION = 'What do you want to dagboard?';
 /** The welcome's headline. */
-const HEADLINE = 'Build intelligible apps, brick by brick.';
+const HEADLINE = 'Build intelligible apps by assembling code bricks.';
 const COPY = `#${PRERENDERED_HOME_ID}`;
 /** The welcome's samples' links: the featured, by their places, then the others in the gallery's order, four at most. */
 const WELCOME_LINKS = [...SAMPLES].sort((a, b) => (a.featured ?? Number.MAX_SAFE_INTEGER) - (b.featured ?? Number.MAX_SAFE_INTEGER)).slice(0, 4).map(({ file }) => `/samples/${file}`);

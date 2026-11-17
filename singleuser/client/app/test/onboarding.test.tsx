@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 const KEY = 'sk-ant-api03-app-test-key-0123456789';
 // Where backend-worker keeps it
 const STORED = 'microquant.assistant.key';
-const HEADLINE = 'Build intelligible apps, brick by brick.';
+const HEADLINE = 'Build intelligible apps by assembling code bricks.';
 
 const hrefOf = (element: Element) => element.getAttribute('href')?.split('?')[0];
 

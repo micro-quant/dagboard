@@ -24,7 +24,7 @@ import { click, closeApp, connect, eventually, find, newWorkspace, openApp, open
 import '@microquant/app-shell/routes/DagboardRoute.tsx';
 
 const DAGBOARD = settingsAndLayouts as unknown as DagboardJson;
-const HEADLINE = 'Build intelligible apps, brick by brick.';
+const HEADLINE = 'Build intelligible apps by assembling code bricks.';
 
 const SAMPLES: Pick<Sample, 'id' | 'file' | 'line' | 'category'>[] = [
   { id: 'Prices', file: 'prices', line: 'Made-up prices, with indicators.', category: 'Finance' },

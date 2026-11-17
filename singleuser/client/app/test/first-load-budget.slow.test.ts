@@ -58,7 +58,7 @@ describe("the app's build", () => {
     const css = readdirSync(join(plain, 'assets')).filter((file) => file.endsWith('.css')).map((file) => readFileSync(join(plain, 'assets', file), 'utf8')).join('\n');
     for (const scheme of ['light', 'dark']) {
       const home = copy.querySelector(`[data-scheme="${scheme}"]`)!;
-      expect(home.querySelector('main h1')?.textContent, scheme).toBe('Build intelligible apps, brick by brick.');
+      expect(home.querySelector('main h1')?.textContent, scheme).toBe('Build intelligible apps by assembling code bricks.');
       const samples = welcomeSamples(SAMPLES, 4).map(sampleLink);
       expect(samples.every((link) => home.querySelector(`a[href="${link}"]`) !== null), scheme).toBe(true);
       expect(home.querySelector('textarea'), scheme).not.toBeNull();

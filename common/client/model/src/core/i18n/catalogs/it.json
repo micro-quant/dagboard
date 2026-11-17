@@ -200,7 +200,7 @@
   "Browser": "Browser",
   "Bucket": "Bucket",
   "Build your first app in 2 minutes?": "Costruire la tua prima app in 2 minuti?",
-  "Build {intelligible} apps, brick by brick.": "Costruisci app {intelligible}, brick dopo brick.",
+  "Build {intelligible} apps by assembling code bricks.": "Costruisci app {intelligible} assemblando brick di codice.",
   "Turn a notebook, script or spreadsheet into a data app that runs in your browser.": "Trasforma un notebook, uno script o un foglio di calcolo in un'app di dati che funziona nel tuo browser.",
   "Building · {done} of {count, plural, one {# {noun, select, bricks {brick} other {node}}} other {# {noun, select, bricks {bricks} other {nodes}}}}": "Costruzione · {done} di {count, plural, one {# {noun, select, bricks {brick} other {nodo}}} other {# {noun, select, bricks {brick} other {nodi}}}}",
   "Built from {repository} at {commit}, per its provenance.": "Generato da {repository} al commit {commit}, secondo la sua provenance.",
