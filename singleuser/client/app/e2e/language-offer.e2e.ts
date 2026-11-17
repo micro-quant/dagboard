@@ -31,7 +31,7 @@ test("a browser that prefers Italian is offered Italian once, on the welcome, wh
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Build intelligible apps by assembling code bricks.');
 
   await offer.getByRole('button', { name: 'Usa Italiano' }).click();
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Cosa vuoi trasformare in una dagboard?');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Costruisci app comprensibili assemblando brick di codice.');
   await expect(offer).toHaveCount(0);
 
   // Once Italian is chosen, the next page keeps no English copy of the home, even while the app's
@@ -43,7 +43,7 @@ test("a browser that prefers Italian is offered Italian once, on the welcome, wh
   await page.goto('/', { waitUntil: 'commit' });
   await expect(page.locator('#root')).toBeAttached();
   await expect(page.locator(`#${PRERENDERED_HOME_ID}`)).toHaveCount(0);
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Cosa vuoi trasformare in una dagboard?');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Costruisci app comprensibili assemblando brick di codice.');
   await expect(main.getByTestId('language-offer')).toHaveCount(0);
   await page.context().unrouteAll();
 

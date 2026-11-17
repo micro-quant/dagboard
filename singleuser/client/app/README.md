@@ -532,6 +532,7 @@ The site's pages have no script, so no analytics of their own.
 
 After the user's first dagboard that computed again after an edit, Dagboard rerun after edit, which the app follows whether or not the build counts analytics (`followEvents` in `src/analytics.ts`), a note in the corner says "Enjoying dagboard.ai?", with Star us on GitHub and Join the Discord, from `APP_CONFIG`'s `githubUrl` and `discordUrl`, each in a new tab (`src/star-nudge.tsx`).
 It blocks nothing, and closes with its ×.
+Like every note at the bottom right, it stays at the page's corner, beside the assistant while it's docked, and above edit mode's + while that shows (ui-core's `core/overlays/corner-cards.ts`), so it covers neither.
 It shows once in the browser: localStorage's `microquant.starNudge` keeps when it showed, and it never shows again, closed or not.
 It doesn't show where the browser stores nothing, since it couldn't remember, without either URL, or in a frame, such as an AI client's: only the app's page starts it.
 

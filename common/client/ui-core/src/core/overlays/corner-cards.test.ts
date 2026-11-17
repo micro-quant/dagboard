@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 // The notifications at the bottom keep clear of the tallest card at the bottom right, with a gap,
-// as each card shows, changes size and goes.
+// as each card shows, changes size and goes, and those at the bottom right keep clear of the
+// controls floating there while they show.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { CORNER_CARDS_HEIGHT, cornerCard } from './corner-cards.ts';
+import {
+  CORNER_CARDS_HEIGHT,
+  CORNER_CONTROLS_CLEARANCE,
+  cornerCard,
+  cornerControl,
+} from './corner-cards.ts';
 
 // The observers of the cards, which the test calls as a card changes size
 const observers: (() => void)[] = [];
@@ -57,5 +63,22 @@ describe('the cards at the bottom right', () => {
     expect(kept()).toBe('0px');
     gone();
     expect(cornerCard(null)).toBeUndefined();
+  });
+});
+
+describe('the controls floating at the bottom right', () => {
+  const clear = () =>
+    document.documentElement.style.getPropertyValue(CORNER_CONTROLS_CLEARANCE);
+
+  it('keep the notifications above the space each needs while it shows, and nothing once all are gone', () => {
+    expect(clear()).toBe('');
+    const goneAdd = cornerControl('76px');
+    expect(clear()).toBe('76px');
+    const goneOther = cornerControl('120px');
+    expect(clear()).toBe('max(76px, 120px)');
+    goneAdd();
+    expect(clear()).toBe('120px');
+    goneOther();
+    expect(clear()).toBe('');
   });
 });
