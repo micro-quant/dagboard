@@ -34,7 +34,9 @@ export const createDagboardStore = (
   results?: DagboardResults,
   locked = false,
   storedVersion?: string,
-  shownTabId: string = wrappedDagboard.dashboard.tabIds[0]!
+  shownTabId: string = wrappedDagboard.dashboard.tabIds[0]!,
+  /** Called when a run ends that computed the dagboard again after the user edited it */
+  onRunAfterEdit?: () => void
 ) => {
   return createStore<DagboardState>()(
     immer<DagboardState>((set, get, store) => {
@@ -45,6 +47,7 @@ export const createDagboardStore = (
         dagCompute,
         results,
         locked,
+        onRunAfterEdit,
       });
 
       return {

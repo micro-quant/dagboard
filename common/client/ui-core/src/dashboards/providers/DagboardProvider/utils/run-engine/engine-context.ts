@@ -69,6 +69,11 @@ export interface RunEngineDeps {
   results?: DagboardResults;
   /** Whether the dagboard runs nothing: see DagboardState's `locked` */
   locked: boolean;
+  /**
+   * Called when a run ends that computed the dagboard again after the user changed an input or
+   * edited its bricks, such as for the edition's analytics
+   */
+  onRunAfterEdit?: () => void;
 }
 
 /**
@@ -100,6 +105,13 @@ export interface RunEngineContext extends RunEngineDeps {
   // ** What waits for its turn ** //
   /** The refreshes running, and 'all' while the first run computes every brick */
   refreshesRunning: RunningRefreshes;
+
+  // ** The user's edits ** //
+  /**
+   * Whether the user changed an input or edited the bricks since the dagboard last computed, so
+   * the next run that ends computed it again after an edit
+   */
+  editPending: boolean;
 }
 
 /** The shared state of a new run engine, before any run */
@@ -113,5 +125,6 @@ export function createRunEngineContext(deps: RunEngineDeps): RunEngineContext {
     removedNodeIds: new Set(),
     lacking: deps.results?.lacking(),
     refreshesRunning: new RunningRefreshes(),
+    editPending: false,
   };
 }

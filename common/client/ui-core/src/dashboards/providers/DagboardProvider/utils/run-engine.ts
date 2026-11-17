@@ -62,5 +62,9 @@ export function createRunEngine(deps: RunEngineDeps) {
     whenIdle: waits.whenIdle,
     forgetRuns: identities.forgetRuns,
     removedNodesRestored: identities.removedNodesRestored,
+    /** Says the user edited the bricks, so the next run that ends computed them again after an edit */
+    edited: () => {
+      ctx.editPending = true;
+    },
   };
 }

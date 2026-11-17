@@ -16,6 +16,7 @@ export { codeTypesOf, either } from './conversion/code-types.ts';
 export { codeExtensionsOf, codeNoun, isSheet, isTable, isWorkbook } from './conversion/kinds.ts';
 export { describe } from './conversion/operations.ts';
 export {
+  conversionKind,
   convertedName,
   convertibleOf,
   NOTHING_PICKED,
