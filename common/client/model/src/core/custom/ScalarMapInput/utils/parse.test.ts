@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import de from '../../../i18n/catalogs/de.json';
 import { addLanguage, chooseLocale, ENGLISH } from '../../../i18n/locale.ts';
@@ -37,6 +37,52 @@ describe("a bytes map's values", () => {
     expect(text).toEqual({ key: 'k', value: { typeRef: '', value: 'aGk=' } });
     expect(bad?.value).toEqual({ typeRef: '', value: 'hi!' });
     expect(bad?.valueError).toMatch(/^“hi!” isn’t valid base64: /);
+  });
+});
+
+describe("a whole-number map's values", () => {
+  const valuesOf = (...raws: unknown[]) =>
+    parseAndValidateScalarMap(
+      raws.map((raw) => ['k', raw]) as ScalarMap,
+      'int'
+    ).map(({ value, valueError }) => ({ value, valueError }));
+
+  it('read whole numbers in plain and exponent notation as they are', () => {
+    expect(valuesOf(3, '42', '1e3', 1e21, '1e21', -2e22)).toEqual([
+      { value: 3, valueError: undefined },
+      { value: 42, valueError: undefined },
+      { value: 1000, valueError: undefined },
+      { value: 1e21, valueError: undefined },
+      { value: 1e21, valueError: undefined },
+      { value: -2e22, valueError: undefined },
+    ]);
+  });
+
+  it('round a fraction towards zero, with a warning, however small it is', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(valuesOf(2.5, '2.5', 1e-7, '1e-7', -7.9)).toEqual([
+        { value: 2, valueError: undefined },
+        { value: 2, valueError: undefined },
+        { value: 0, valueError: undefined },
+        { value: 0, valueError: undefined },
+        { value: -7, valueError: undefined },
+      ]);
+      expect(warn).toHaveBeenCalledTimes(5);
+      expect(warn).toHaveBeenCalledWith('Expected int, received float (1e-7); rounding to 0.');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('say a value that isn’t finite isn’t a whole number', () => {
+    for (const raw of [Infinity, -Infinity, 'Infinity', '-Infinity', NaN]) {
+      const [entry] = valuesOf(raw);
+      expect(entry?.valueError).toBe(
+        `“${String(raw)}” isn’t a whole number: enter one in its place.`
+      );
+      expect(entry?.value).toBe(0);
+    }
   });
 });
 

@@ -24,9 +24,13 @@ function toAny(value: unknown): Any | undefined {
   return undefined;
 }
 
-/** A value as its entry's error quotes it: text as it is, anything else as JSON. */
+/**
+ * A value as its entry's error quotes it: text and numbers as they read, anything else as JSON,
+ * which would write NaN and the infinities as null.
+ */
 function quoted(value: unknown): string {
-  return typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value));
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  return JSON.stringify(value) ?? String(value);
 }
 
 export function cleanScalarMap(raw: ParsedScalarMap): ScalarMap {
@@ -86,18 +90,20 @@ function readValue(value: ScalarMapValueType, valueType: ScalarMapValueTypes): V
   }
 }
 
-// A whole number, from a number or text that starts with one. One with a fraction loses it, with
-// a warning
+// A whole number, from a number or text that starts with one. One with a fraction loses it,
+// rounded towards zero, with a warning. One that isn't finite, NaN or an infinity, is no whole
+// number. The fraction goes by Math.trunc and not by reading the number's text back, since a
+// number's text is in exponent notation below 1e-6 and from 1e21 up
 function readInt(value: ScalarMapValueType): ValueRead {
   const number = typeof value === 'number' ? value : parseFloat(String(value));
-  if (Number.isNaN(number)) {
+  if (!Number.isFinite(number)) {
     return {
       valueError: t('“{value}” isn’t a whole number: enter one in its place.', {
         value: quoted(value),
       }),
     };
   }
-  const int = parseInt(String(number), 10);
+  const int = Math.trunc(number);
   if (!Number.isInteger(number)) {
     console.warn(`Expected int, received float (${number}); rounding to ${int}.`);
   }
