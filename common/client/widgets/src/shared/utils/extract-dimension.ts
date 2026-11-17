@@ -12,7 +12,7 @@ export function extractDimension<T>(column: T[], optimistic = true): T[] {
   let numOfRepeatingValues = 1;
   for (let i = 0; i < column.length; i++) {
     // find until next element is different
-    if (i === column.values.length - 1 || column[i] !== column[i + 1]) {
+    if (i === column.length - 1 || column[i] !== column[i + 1]) {
       // we found that the next element is different (or we are at the end of the array)
       numOfRepeatingValues = i + 1;
       break;
@@ -32,44 +32,37 @@ export function extractDimension<T>(column: T[], optimistic = true): T[] {
   }
 
   if (!optimistic) {
+    // A valid column is its distinct values, each repeated
+    // numOfRepeatingValues times, with that whole block repeated: every cell
+    // must hold the value its position in the block gives.
     const dimensionSize = dimensions.length;
-    if (column.length % dimensionSize !== 0) {
+    const blockSize = dimensionSize * numOfRepeatingValues;
+    if (column.length % blockSize !== 0) {
       console.error('The column is not a valid dimension', {
         column,
         colSize: column.length,
-        arraySize: dimensionSize,
+        blockSize,
       });
       throw new Error('The column is not a valid dimension');
     }
 
-    const numArrays = column.length / dimensionSize / numOfRepeatingValues;
-    for (let a = 0; a < numArrays; a++) {
-      for (let j = 0; j < dimensionSize; j++) {
-        const firstOfRepeatingValues =
-          column[numOfRepeatingValues * j * (a + 1)]!;
-        // check it repeats the 'numOfRepeatingValues' times
-        for (let i = 1; i < numOfRepeatingValues; i++) {
-          const idx = numOfRepeatingValues * j * (a + 1) + i;
-          if (column[idx] !== firstOfRepeatingValues) {
-            console.error('The column is not a valid dimension', {
-              idx,
-              column,
-            });
-            throw new Error('The column is not a valid dimension');
-          }
-        }
-        // ensure each cell in the sub-array is unique
-        for (let i = a; i < j; i++) {
-          const previousValue = column[numOfRepeatingValues * i * (a + 1)]!;
-          if (previousValue === firstOfRepeatingValues) {
-            console.error('The column is not a valid dimension', {
-              idx: j,
-              idx2: i,
-              column,
-            });
-            throw new Error('The column is not a valid dimension');
-          }
-        }
+    if (new Set(dimensions).size !== dimensionSize) {
+      console.error('The column is not a valid dimension', {
+        dimensions,
+        column,
+      });
+      throw new Error('The column is not a valid dimension');
+    }
+
+    for (let idx = 0; idx < column.length; idx++) {
+      const expected =
+        dimensions[Math.floor(idx / numOfRepeatingValues) % dimensionSize];
+      if (column[idx] !== expected) {
+        console.error('The column is not a valid dimension', {
+          idx,
+          column,
+        });
+        throw new Error('The column is not a valid dimension');
       }
     }
   }
