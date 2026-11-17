@@ -2,7 +2,8 @@
 // and Settings → Home's start page is Welcome.
 //
 // It shows the edition's headline and the line under it, such as dagboard.ai's; the prompt, large,
-// and the chips under it; one row of the edition's samples to open, when it has some, with "See
+// and the chips under it, led by Open a sample, filled, where the edition has a featured sample,
+// since a sample runs without an AI set up; one row of the edition's samples to open, when it has some, with "See
 // all N samples", the gallery, at its right, and the samples of the sources the user added; and
 // "New here?", what a dagboard is in four steps, always.
 //
@@ -95,10 +96,13 @@ function Samples({ samples: { gallery, useCount, Cards, Sources } }: { samples: 
 }
 
 /**
- * Where to start from, under the prompt: a notebook, a Python app or a spreadsheet, which
- * ui-core's conversion takes and asks for an AI first, or nothing, in a new dagboard in edit mode.
+ * Where to start from, under the prompt: the edition's featured sample, the one filled chip, a
+ * notebook, a Python app or a spreadsheet, which ui-core's conversion takes and asks for an AI
+ * first, or nothing, in a new dagboard in edit mode.
  */
 function Chips() {
+  const { home } = useShellSlots();
+  const featured = home?.samples?.featured;
   const scope = useScope();
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
   const convert = () => setActiveOverlay({ type: 'convertCode' });
@@ -108,6 +112,22 @@ function Chips() {
 
   return (
     <Group justify="center" gap={8}>
+      {featured !== undefined && (
+        // No preload, since opening a sample imports it
+        <Button
+          {...chip}
+          variant="filled"
+          fw={500}
+          leftSection={<CustomIconWrapper icon="tabler:player-play" size="sm" />}
+          component={Link}
+          to={featured.to}
+          reloadDocument={featured.reloadDocument}
+          preload={false}
+          data-testid="welcome-open-sample"
+        >
+          {t('Open a sample')}
+        </Button>
+      )}
       <Button {...chip} leftSection={icon('tabler:notebook')} onClick={convert}>
         {t('Upgrade a notebook')}
       </Button>

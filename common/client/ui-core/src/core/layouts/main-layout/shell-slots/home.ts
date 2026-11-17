@@ -20,6 +20,11 @@ export interface PageLink {
 export interface HomeSamples {
   /** The page of all the samples, which the row's All samples, the welcome's See all and the prompt's Link AI open. */
   gallery: PageLink;
+  /**
+   * The sample the welcome's Open a sample opens, its first and most prominent action, so a first
+   * visit is one click from a dagboard that runs. Without it, the welcome has no Open a sample.
+   */
+  featured?: PageLink;
   /** How many samples the gallery has, which the welcome's See all says. */
   useCount: () => number;
   /** The welcome's one row of samples to open. */

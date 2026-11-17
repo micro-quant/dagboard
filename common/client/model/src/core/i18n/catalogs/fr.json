@@ -192,6 +192,7 @@
   "Bricks": "Bricks",
   "Bricks can't run on this site": "Les bricks ne peuvent pas s’exécuter sur ce site",
   "Bricks can't run in this browser": "Les bricks ne peuvent pas s’exécuter dans ce navigateur",
+  "Open a sample": "Ouvrir un exemple",
   "This browser runs no WebAssembly, which bricks run on. Safari's Lockdown Mode and some browsers' strictest security settings turn it off: turn that off for this site, then reload the page.": "Ce navigateur n’exécute pas WebAssembly, sur lequel s’exécutent les bricks. Le mode Isolement de Safari et les réglages de sécurité les plus stricts de certains navigateurs le désactivent : désactivez-les pour ce site, puis rechargez la page.",
   "Browse the examples' {bricks}": "Parcourir les {bricks} des exemples",
   "Browser": "Navigateur",

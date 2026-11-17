@@ -1,6 +1,7 @@
 // The app's part of the shared home: dagboard.ai's headline and tagline, with its key word,
 // the offer of the browser's language under them, and its samples: the
-// welcome's row of picture tiles, how many the gallery has, which the welcome's See all says, and the
+// welcome's row of picture tiles, the featured sample, which the welcome's Open a sample opens, how
+// many the gallery has, which the welcome's See all says, and the
 // home's chips, then the samples of the sources the user added. The chips mix the gallery's categories, a
 // sample of each in turn, a few of them before All samples. While the index loads,
 // each chip has its place, so the dagboards under the row don't move when the chips show. It loads
@@ -21,7 +22,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { rememberHome, takeOverPrerenderedHome } from '../prerendered-home.ts';
 import { SampleCards, SourceSamples } from '../SampleCards.tsx';
-import { sampleLink, samplesQueryOptions } from '../samples.ts';
+import { sampleLink, samplesQueryOptions, welcomeSamples } from '../samples.ts';
 import { GALLERY } from '../site-pages.ts';
 import { LanguageOffer } from './language-offer.tsx';
 
@@ -63,6 +64,12 @@ function SampleChips() {
   );
 }
 
+/**
+ * The sample the welcome's Open a sample opens: the first of its row, from the index the app was
+ * built with, so the first visit's copy of the home links it too.
+ */
+const FEATURED = welcomeSamples(SAMPLES, 1)[0];
+
 export const APP_HOME: HomeSlot = {
   hero: {
     get title() {
@@ -72,7 +79,14 @@ export const APP_HOME: HomeSlot = {
       return <>{tNodes('Build {intelligible} apps by assembling code bricks.', { intelligible: <Key>{t('intelligible')}</Key> })}</>;
     },
   },
-  samples: { gallery: GALLERY, useCount: useSampleCount, Cards: SampleCards, Chips: SampleChips, Sources: SourceSamples },
+  samples: {
+    gallery: GALLERY,
+    ...(FEATURED !== undefined && { featured: { to: sampleLink(FEATURED) } }),
+    useCount: useSampleCount,
+    Cards: SampleCards,
+    Chips: SampleChips,
+    Sources: SourceSamples,
+  },
   // The first welcome's offer of the browser's language
   HeroNote: LanguageOffer,
   shown: (welcome) => {
