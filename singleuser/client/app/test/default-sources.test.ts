@@ -1,20 +1,18 @@
 // The app's default sources, which hold its libraries: the app's config gives the monoserver's
 // worker default-sources.json's list, the git sources a new workspace starts with, with nothing
-// fetched and nothing served for them, and the samples' picture the app's pages show,
-// read from the frozen copy of the libraries in this tree, or from the samples' release, where the
-// build takes it from there.
+// fetched and nothing served for them, and the samples' picture the app's pages show, read from
+// the samples' release that default-sources.json pins.
 import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { LIBRARY_RELEASE } from '@microquant/pyodide-host/library';
 import { SAMPLES } from '@microquant/samples';
 import { zipSync } from 'fflate';
 import { build, resolveConfig } from 'vite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defaultSourcePins as workerPins } from '../src/default-sources.ts';
 import {
-  defaultSamples, defaultSourcePins, defaultSourcesLibraries, readDefaultSources, SAMPLES_PICTURE,
+  DEFAULT_SOURCES_CACHE, defaultSamples, defaultSourcePins, defaultSourcesLibraries, readDefaultSources, SAMPLES_PICTURE,
 } from '../vite/default-sources.ts';
 
 const APP = new URL('..', import.meta.url).pathname;
@@ -68,14 +66,15 @@ describe('default-sources.json', () => {
 });
 
 describe("the samples' picture", () => {
-  it("is read from the frozen copy in this tree, as the build reads it now, which needs no network", () => {
-    expect(SAMPLES_PICTURE).toEqual({ source: 'examples', from: 'tree' });
+  it("is the samples' default source's, whose pinned release lists the samples @microquant/samples keeps", () => {
+    expect(SAMPLES_PICTURE).toEqual({ source: 'examples' });
     const samples = defaultSamples();
-    expect(samples).toMatchObject({ name: 'examples', folder: LIBRARY_RELEASE.root, libraries: ['brickutils', 'examples', 'rexamples'] });
+    const { sha256 } = readDefaultSources().sources.find(({ name }) => name === 'examples')!;
+    expect(samples).toMatchObject({ name: 'examples', folder: join(DEFAULT_SOURCES_CACHE, sha256!), libraries: ['brickutils', 'examples', 'rexamples'] });
     expect(samples.samples.map(({ id }) => id)).toEqual(SAMPLES.map(({ id }) => id));
   });
 
-  it("is read from the samples' release once the build takes it from there, its dagboards written beside its archive once", () => {
+  it("is read from the samples' release, its dagboards written beside its archive once", () => {
     const sample = { id: 'Upper', file: 'upper', line: 'Upper case.', tags: ['text'], credit: 'Made up.', licence: 'None needed.', category: 'Finance' };
     const index = JSON.stringify({ samples: [sample] });
     const archive = zipSync({ 'dagboards/index.json': encode(index), 'dagboards/Upper.dgb': encode('{}'), 'py/pyproject.toml': encode('') });
@@ -83,19 +82,21 @@ describe("the samples' picture", () => {
     const cache = join(root, 'cache');
     write({ [`cache/${sha256}.zip`]: archive });
     const file = pinsFile([{ ...ENTRY, sha256 }]);
-    const samples = defaultSamples({ file, picture: { source: 'examples', from: 'release' }, cache });
+    const samples = defaultSamples({ file, picture: { source: 'examples' }, cache });
     expect(samples).toMatchObject({ name: 'examples', folder: join(cache, sha256), samples: [sample] });
     expect(readdirSync(join(cache, sha256, 'dagboards')).sort()).toEqual(['Upper.dgb', 'index.json']);
     expect(readdirSync(join(cache, sha256))).toEqual(['dagboards']);
   });
 
   it("is refused where the source isn't listed, its release isn't pinned or fetched, or its index can't be shown", () => {
-    const picture = { source: 'examples', from: 'release' } as const;
+    const picture = { source: 'examples' };
     expect(() => defaultSamples({ file: pinsFile([]), picture })).toThrow(/has no default source examples/);
     expect(() => defaultSamples({ file: pinsFile([ENTRY]), picture })).toThrow(/names no SHA-256 of its release's archive.*npm run pin -- examples v1\.4\.3/);
     expect(() => defaultSamples({ file: pinsFile([{ ...ENTRY, sha256: 'ab'.repeat(32) }]), picture, cache: join(root, 'none') })).toThrow(/isn't fetched/);
-    write({ 'tree/dagboards/index.json': '{"samples": [{"line": "no id"}]}' });
-    expect(() => defaultSamples({ file: pinsFile([ENTRY]), picture: { source: 'examples', from: 'tree' }, root: join(root, 'tree') })).toThrow();
+    const archive = zipSync({ 'dagboards/index.json': encode('{"samples": [{"line": "no id"}]}') });
+    const sha256 = createHash('sha256').update(archive).digest('hex');
+    write({ [`cache/${sha256}.zip`]: archive });
+    expect(() => defaultSamples({ file: pinsFile([{ ...ENTRY, sha256 }]), picture, cache: join(root, 'cache') })).toThrow(/dagboards\/index\.json of the default source examples/);
   });
 });
 

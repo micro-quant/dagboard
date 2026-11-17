@@ -20,8 +20,8 @@ function libraryRoot(source: LibrarySource): string {
 /**
  * The folders of the libraries of `language` in `root`, as the release scripts find them: in the
  * language's folder, py/<name> or r/<name>, or in a folder of their own beside them that holds a
- * library in both languages, <name>/py and <name>/r, as userlibs/examples does with examples and
- * rexamples. By name.
+ * library in both languages, <name>/py and <name>/r, as the samples' release unpacks with
+ * examples and rexamples. By name.
  */
 export function libraryFolders(root: string, language: keyof typeof LANGUAGES): string[] {
   const marker = LANGUAGES[language];

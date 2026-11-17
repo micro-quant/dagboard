@@ -1,6 +1,6 @@
 // A source's sample dagboards: those its `dagboards/index.json` lists, in the default
-// library's index format (userlibs/dagboards/README.md), which the gallery shows in a section of
-// the source's. Only a dagboard the source has is a sample, and an index the app can't read lists
+// library's index format (the samples' repo's dagboards/README.md), which the gallery shows in a
+// section of the source's. Only a dagboard the source has is a sample, and an index the app can't read lists
 // none, since it's the source's author's file, not the user's.
 
 import type { JsonValue } from '@bufbuild/protobuf';

@@ -58,7 +58,7 @@ function collectNames(dir, names) {
     return;
   }
   for (const entry of entries) {
-    // Symlinks are skipped: multiuser/brickutils and multiuser/examples point into userlibs/.
+    // Symlinks are skipped, so a folder that links into another is read once.
     if (entry.isDirectory() && entry.name !== 'node_modules' && !entry.name.startsWith('.')) {
       collectNames(join(dir, entry.name), names);
     } else if (entry.isFile() && entry.name === 'package.json') {

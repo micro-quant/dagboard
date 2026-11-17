@@ -9,10 +9,9 @@
 // home's chips, the site's gallery and /samples/<file> (vite/samples.ts, defaultSamples). They
 // show them before the monoserver has started, offline and before a workspace has read the
 // source, so the build keeps its own picture of them, packed with the snapshots and pictures only
-// the app has. SAMPLES_PICTURE says where it reads them from: the frozen copy of the libraries in
-// this tree, which needs no network, or the samples' repo at the release tag default-sources.json
-// names, from the release's source archive, which `npm run pin` pins and `npm run fetch:libraries`
-// fetches.
+// the app has. It reads them from the samples' repo at the release tag default-sources.json names,
+// from the release's source archive, which `npm run pin` pins and `npm run fetch:libraries`
+// fetches. SAMPLES_PICTURE names the default source that holds them.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,24 +20,19 @@ import {
   defaultSourcesLibraries as librariesOf, parseDefaultSources, type DefaultSourceEntry, type DefaultSourcePin, type DefaultSourcesFile,
 } from '@microquant/contracts/sources';
 import { parseSampleIndex, type Sample } from '@microquant/samples';
-import { cachedArchive, DEFAULT_SOURCES_CACHE, LIBRARY_RELEASE } from '@microquant/pyodide-host/library';
+import { cachedArchive, DEFAULT_SOURCES_CACHE } from '@microquant/pyodide-host/library';
 import { createHash } from 'node:crypto';
 import { unzipSync } from 'fflate';
 
 /** The app's default-sources.json. */
 const DEFAULT_SOURCES_FILE = fileURLToPath(new URL('../default-sources.json', import.meta.url));
 
-/**
- * Where the build reads the samples' picture from: `tree`, the frozen copy of the libraries in
- * this tree, or `release`, the samples' repo at the release tag default-sources.json names. Moving
- * to `release` once the samples' repo is public is this one line.
- */
-export const SAMPLES_PICTURE: SamplesPicture = { source: 'examples', from: 'tree' };
+/** Where the build reads the samples' picture from: the samples' repo at the release tag default-sources.json names. */
+export const SAMPLES_PICTURE: SamplesPicture = { source: 'examples' };
 
-/** Where the build reads the samples' picture from: the default source that holds them, by name, and its copy. */
+/** Where the build reads the samples' picture from: the default source that holds them, by name, whose release it reads. */
 export interface SamplesPicture {
   source: string;
-  from: 'tree' | 'release';
 }
 
 /** default-sources.json, checked. */
@@ -72,8 +66,6 @@ interface DefaultSamplesInputs {
   file?: string;
   /** Where the picture comes from. Default: SAMPLES_PICTURE. */
   picture?: SamplesPicture;
-  /** The frozen copy's root, which holds dagboards/. Default: the default library's release's. */
-  root?: string;
   /** Where the releases' archives are, which fetchDefaultSources fetched. Default: DEFAULT_SOURCES_CACHE. */
   cache?: string;
 }
@@ -81,18 +73,18 @@ interface DefaultSamplesInputs {
 const sha256Of = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
 /**
- * The samples of the default source `picture` names: from the frozen copy's dagboards/ in `root`,
- * or from its release's archive in `cache`, which fetchDefaultSources fetched, whose dagboards/ it
- * writes beside the archive, in a folder named by its SHA-256, once. Throws when `file` lists no
- * such source, its release isn't pinned or fetched, or the samples' index isn't one the pages can show.
+ * The samples of the default source `picture` names: from its release's archive in `cache`, which
+ * fetchDefaultSources fetched, whose dagboards/ it writes beside the archive, in a folder named by
+ * its SHA-256, once. Throws when `file` lists no such source, its release isn't pinned or fetched,
+ * or the samples' index isn't one the pages can show.
  */
-export function defaultSamples({ file = DEFAULT_SOURCES_FILE, picture = SAMPLES_PICTURE, root = LIBRARY_RELEASE.root, cache = DEFAULT_SOURCES_CACHE }: DefaultSamplesInputs = {}): DefaultSamples {
+export function defaultSamples({ file = DEFAULT_SOURCES_FILE, picture = SAMPLES_PICTURE, cache = DEFAULT_SOURCES_CACHE }: DefaultSamplesInputs = {}): DefaultSamples {
   const { sources } = readDefaultSources(file);
   const entry = sources.find(({ name }) => name === picture.source);
   if (entry === undefined) {
     throw new Error(`${file} has no default source ${picture.source}, whose samples the app's pages show`);
   }
-  const folder = picture.from === 'tree' ? root : releaseSamples(entry, cache);
+  const folder = releaseSamples(entry, cache);
   const index = join(folder, SAMPLES_INDEX);
   if (!existsSync(index)) {
     throw new Error(`${folder} has no ${SAMPLES_INDEX}, the samples the app's pages show`);

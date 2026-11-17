@@ -1,6 +1,6 @@
 // The default sources, which hold the app's libraries. A new workspace lists brickutils and the
 // samples in Settings' Sources as git sources at the commit of the release tag the app names, which
-// the context's fake GitHub serves from the libraries' copy in this tree (default-repos.ts),
+// the context's fake GitHub serves from the libraries' pinned releases (default-repos.ts),
 // read-only, which the user may remove, and no built-in library beside them. A Python sample of the samples' source opens in it, read-only, from
 // its row, and computes with no brick failing, and, once the release is installed, again after an
 // offline reload, from the workspace's copy of the repos. A library's brick opens at

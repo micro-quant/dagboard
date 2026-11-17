@@ -7,7 +7,8 @@ There's nothing to install and no account to create.
 
 👉 **Try it at [dagboard.ai](https://dagboard.ai).**
 
-This repository holds dagboard.ai's source: the app, the website and its docs, and the libraries of bricks it runs.
+This repository holds dagboard.ai's source: the app, the website and its docs.
+The libraries of bricks it runs by default, and its sample dagboards, are in their own repos, [brickutils](https://github.com/micro-quant/brickutils) and [samples](https://github.com/micro-quant/samples), whose releases `singleuser/client/app/default-sources.json` pins.
 
 ## What is a dagboard?
 
@@ -43,7 +44,6 @@ When you change an input, only the bricks downstream of it run again, and the ot
 | `singleuser/mcp` | dagboard.ai for AI apps, through MCP |
 | `singleuser/dev` | `npm run su`, which runs all of it locally |
 | `common` | The packages the app builds on: the UI, the widgets, the contracts, and the Python and R bridges that run bricks |
-| `userlibs/py`, `userlibs/examples` | The libraries of bricks that the app's samples use: `brickutils`, and `examples` in Python and R |
 
 ## Build and run
 
@@ -66,7 +66,7 @@ npm run lint
 npm test
 ```
 
-The CI's fast suite, `.github/workflows/ci.yml`, also builds every package and runs the Python libraries' and the Python bridge's tests and buf's checks of the protos.
+The CI's fast suite, `.github/workflows/ci.yml`, also builds every package and runs the Python bridge's tests and buf's checks of the protos.
 It also scans the repo for what a public repo must not hold: `npm run check:hygiene`, for private names, and gitleaks, for secrets, with `common/workspace/gitleaks.toml`.
 `npm run lint` checks the licences of the packages the repo installs and pins, and that comments, docs and test names cite no issue, plan step or dated decision.
 Its slow suite, `.github/workflows/ci-slow.yml`, runs on `aimain`: the app's browser tests, `npm run test:pyodide`, the libraries' tests under Pyodide and the tests marked slow.

@@ -148,9 +148,8 @@ The assets hold no library: the app reads the default libraries from the default
 The tests that run the default sources serve those repos from the default library's release, and the app and the site take the samples' picture from it: `releasedSamples()` gives the folder of its `dagboards/` and `answers/`, which `@microquant/samples` reads ([the samples](../../samples/README.md)).
 `LIBRARY_RELEASE`, in `build/library/sources.ts`, is the one place that says where the release comes from, exported as `@microquant/pyodide-host/library`.
 Whatever else reads the libraries' or the samples' files, a test or the samples' picture, reads them through it, with `releasedLibraries()`, `releasedRLibraries()`, `rLibraryFolder()` or `releasedSamples()`, or reads a fixture of its own.
-It has two kinds, and `LIBRARY_RELEASE` is the tree's:
-- **`tree`: this commit's libraries,** in `userlibs/`: `brickutils` in `userlibs/py/brickutils`, and `examples` and `rexamples` in `userlibs/examples/py` and `userlibs/examples/r`.
-  The samples are the files in `userlibs/`.
+It has two kinds, and `LIBRARY_RELEASE` is the release's:
+- **`tree`: libraries and samples in a folder,** as the tests' fixtures lay them out (`treeSource()`), Python's in `py/<name>/` and R's in `r/<name>/`, or both in `<name>/py/` and `<name>/r/`.
   An R library must carry the Python libraries' version.
 - **`release`: the published releases that the app's `default-sources.json` names** (`pinnedRelease()`), each by its tag, `ref`, and the SHA-256 of its `source.zip`, `sha256`, the repo's libraries and samples in the repo's own layout, which the repo's release script publishes.
   The app itself reads the repos at those tags as git sources; these tools read the releases' archives for the tests that need the libraries' files.
@@ -163,7 +162,7 @@ It has two kinds, and `LIBRARY_RELEASE` is the tree's:
   - `npm run pin -- <name> <tag>` (`build/pin.ts`) pins a source to another release: it fetches the archive, and sets the entry's `ref` and `sha256`, and, from the archive that holds the samples, the copy of their index in `singleuser/samples/src/index.json`.
     It refuses a release whose libraries don't carry its tag's version.
     When the samples changed, their snapshots are then recorded again, with `npm run record --workspace @microquant/samples`.
-- **The default sources' repos,** as the tests serve them (`defaultSourceRepos()`): a published release's archive as it is, and the tree's laid out as the repos lay theirs out, brickutils' library at its top, and the samples' Python library in `py/`, its R library in `r/` and its `dagboards/`.
+- **The default sources' repos,** as the tests serve them (`defaultSourceRepos()`): a published release's archive as it is, and a tree's laid out as the repos lay theirs out, brickutils' library at its top, and the samples' Python library in `py/`, its R library in `r/` and its `dagboards/`.
   Each Python library's description, `.dagboard/libraries/<name>.json`, which the libraries' release scripts commit at each tag, is added where the repo keeps none: `describeLibraries()` writes it with `python -m bridge_core.library <folder> --browser`, in a venv of the library's own in `.build/`, with its `requirements.txt` and bridge-core's protobuf, and keeps it in `.cache/descriptions/`, by a hash of the library's files, bridge-core's and the Python's version.
   `build/describe-libraries.ts`, the global setup of the tests on Pyodide, describes them before the tests start.
   It needs a CPython 3.11 or later, `python3.14` where it's on `PATH`, and reads PyPI the first time.

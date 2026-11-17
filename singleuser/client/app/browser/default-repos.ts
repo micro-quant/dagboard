@@ -1,9 +1,9 @@
-// The default sources' repos on a fake GitHub: the default library's release in this tree, laid
-// out as their repos are (@microquant/pyodide-host/library, defaultSourceRepos), brickutils'
-// library at its top and the samples' Python library in py/, its R library in r/ and its dagboards
-// in dagboards/, with each Python library's description in .dagboard/libraries/, as the libraries'
-// release scripts commit it, each at one commit, which the release tag default-sources.json names,
-// answered as GitHub's REST API and raw files answer any origin.
+// The default sources' repos on a fake GitHub: the default library's pinned releases, each repo
+// as its release's archive holds it (@microquant/pyodide-host/library, defaultSourceRepos),
+// brickutils' library at its top and the samples' Python library in py/, its R library in r/ and
+// its dagboards in dagboards/, with each Python library's description in .dagboard/libraries/,
+// as the libraries' release scripts commit it, each at one commit, which the release tag
+// default-sources.json names, answered as GitHub's REST API and raw files answer any origin.
 import { createHash } from 'node:crypto';
 import { defaultSourceRepos, readPins } from '@microquant/pyodide-host/library';
 import { NOT_FAKED, serveFakeHosts, type FakeAnswer, type ServedHosts } from './fake-hosts.ts';

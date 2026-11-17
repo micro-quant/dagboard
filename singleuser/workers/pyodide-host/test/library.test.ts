@@ -1,14 +1,15 @@
-// The default library's release (build/library.ts), on files in a temporary folder: the
-// libraries it holds, where its samples are, its R libraries, and the default sources' repos laid
-// out from it, with each Python library's description where a repo keeps none.
+// The default library's release (build/library.ts): the pins it comes from, and, on files in a
+// temporary folder, the libraries it holds, where its samples are, its R libraries, and the
+// default sources' repos laid out from it, with each Python library's description where a repo
+// keeps none.
 
 import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  defaultSourceRepos, descriptionPath, LIBRARY_RELEASE, libraryFolders, plannedRLibraries, releasedLibraries, releasedRLibraries, releasedSamples, rLibraryFolder,
-  type TreeSource,
+  defaultSourceRepos, descriptionPath, LIBRARY_RELEASE, libraryFolders, pinnedRelease, plannedRLibraries, readPins, releasedLibraries, releasedRLibraries,
+  releasedSamples, type ReleaseSource, rLibraryFolder, type TreeSource,
 } from '../build/library.ts';
 
 let root: string;
@@ -40,9 +41,11 @@ afterEach(() => {
 });
 
 describe("the default library's release", () => {
-  it("comes from this commit's libraries and samples, in userlibs/", () => {
-    expect(LIBRARY_RELEASE).toMatchObject({ kind: 'tree', root: expect.stringMatching(/\/userlibs$/) });
-    expect(releasedSamples()).toMatch(/\/userlibs$/);
+  it("comes from the releases that the app's default-sources.json pins, each by its archive's SHA-256", () => {
+    expect(LIBRARY_RELEASE).toEqual(pinnedRelease());
+    expect(LIBRARY_RELEASE.kind).toBe('release');
+    expect((LIBRARY_RELEASE as ReleaseSource).archives).toEqual(readPins().map(({ name, repo, ref, sha256 }) => ({ name, repo, ref, sha256 })));
+    expect(releasedSamples().startsWith(`${LIBRARY_RELEASE.root}/`)).toBe(true);
     expect(releasedSamples(source)).toBe(root);
   });
 
