@@ -31,6 +31,7 @@ export default mergeConfig(
       // that reads none (test/app.tsx); the tests of the default sources give them where they need
       // them (default-sources.test.ts, scope.test.ts)
       __DEFAULT_SOURCES__: '[]',
+      __DEFAULT_SOURCE_TREES__: '{}',
     },
     // The docs' pages, which the app's routes load
     plugins: [docs()],

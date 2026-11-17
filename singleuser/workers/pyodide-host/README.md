@@ -161,6 +161,7 @@ It has two kinds, and `LIBRARY_RELEASE` is the tree's:
     An archive that isn't fetched fails with "run npm run fetch:libraries".
   - Each repo has its own version, so each R library must carry its own archive's Python library's version.
   - `npm run pin -- <name> <tag>` (`build/pin.ts`) pins a source to another release: it fetches the archive, and sets the entry's `ref` and `sha256`, and, from the archive that holds the samples, the copy of their index in `singleuser/samples/src/index.json`.
+    It also writes the source's listing in the app's `default-trees.json` (`build/library/trees.ts`): the commit the tag names and its tree, from GitHub's REST API without a token, which the app's build gives the monoserver so a new workspace reads the source with no API request.
     It refuses a release whose libraries don't carry its tag's version.
     When the samples changed, their snapshots are then recorded again, with `npm run record --workspace @microquant/samples`.
 - **The default sources' repos,** as the tests serve them (`defaultSourceRepos()`): a published release's archive as it is, and the tree's laid out as the repos lay theirs out, brickutils' library at its top, and the samples' Python library in `py/`, its R library in `r/` and its `dagboards/`.

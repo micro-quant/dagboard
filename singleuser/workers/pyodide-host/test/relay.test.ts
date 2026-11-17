@@ -88,6 +88,42 @@ describe('the relay', () => {
     expect(window.asked).toEqual([]);
   });
 
+  it('says what the host answered for a file whose fetch with an integrity fails', async () => {
+    // As a browser does: a response that doesn't match the integrity fails as the network does
+    const asked: { url: string; init: RequestInit }[] = [];
+    const fetch = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
+      const url = String(input);
+      asked.push({ url, init });
+      if (init.integrity !== undefined || url.endsWith('offline.whl')) {
+        throw new TypeError('Failed to fetch');
+      }
+      if (url.endsWith('missing.whl')) {
+        return new Response('not here', { status: 404, statusText: 'Not Found' });
+      }
+      if (url.endsWith('signed-out.whl')) {
+        return new Response(null, { status: 302, headers: { Location: 'https://sign-in.example/' } });
+      }
+      return new Response('another build of it');
+    };
+    const { port1, port2 } = channel();
+    serveFiles(port1, ASSETS, fetch);
+    const relayed = relayFetch(port2, ASSETS, networkFetch().fetch);
+    const failure = (name: string) => relayed(`${ASSETS}${name}`, { integrity: 'sha256-abc' }).then(() => 'fetched', (err: unknown) => String(err));
+
+    expect(await failure('missing.whl')).toBe(`TypeError: could not fetch ${ASSETS}missing.whl: Failed to fetch: the host answers HTTP 404 Not Found`);
+    expect(await failure('signed-out.whl')).toBe(
+      `TypeError: could not fetch ${ASSETS}signed-out.whl: Failed to fetch: the host redirects it elsewhere, as a sign-in in front of the app does: reload the app, or sign in to it again`,
+    );
+    expect(await failure('other.whl')).toBe(
+      `TypeError: could not fetch ${ASSETS}other.whl: Failed to fetch: the host serves another file under its name, whose bytes don't match the integrity the release's lock gives`,
+    );
+    expect(await failure('offline.whl')).toBe(`TypeError: could not fetch ${ASSETS}offline.whl: Failed to fetch`);
+    // Asked again without the integrity, following no redirect
+    expect(asked.filter(({ init }) => init.integrity === undefined).map(({ init }) => init)).toEqual(
+      Array.from({ length: 4 }, () => ({ redirect: 'manual', cache: 'no-store' })),
+    );
+  });
+
   it("fails a fetch that the window's fails, and the window answers for nothing outside the folder", async () => {
     const { port1, port2 } = channel();
     const window = windowFetch();

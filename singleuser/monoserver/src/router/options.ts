@@ -4,7 +4,6 @@
 
 import type { Fetch } from '@microquant/contracts/npm-registry';
 import type { TrustedRoot } from '@microquant/contracts/provenance';
-import type { DefaultSourcePin } from '@microquant/contracts/sources';
 import type { PythonEnvironment } from '@microquant/pyodide-host/environment';
 import type { EngineFactory, ThreadStore } from '../assistant/index.ts';
 import type { GitHostsOptions, LibraryReleases } from '../bundles/index.ts';
@@ -15,7 +14,7 @@ import type { EnvironmentReleases } from '../environments/workspace.ts';
 import type { RuntimeHosts } from '../hosts/index.ts';
 import type { LibraryBricks } from '../registry/index.ts';
 import type { RuntimeCatalogue } from '../runtimes.ts';
-import type { DefaultSourcesDescriptions, LibraryCode, SourceDriver } from '../sources/index.ts';
+import type { DefaultSourcesDescriptions, LibraryCode, ListedDefaultSource, SourceDriver } from '../sources/index.ts';
 import type { FolderDriverOptions, ObjectStore } from '../store/index.ts';
 
 export interface RouterOptions {
@@ -79,10 +78,10 @@ export interface RouterOptions {
   sourceDrivers?: readonly SourceDriver[];
   /**
    * The app's default sources, which a new workspace starts with, as git sources at the release tags
-   * they name, read through the `git` driver of `sourceDrivers`. Default: none, so a workspace has
-   * no library but those `library` lists.
+   * they name, read through the `git` driver of `sourceDrivers`, from the listings of their trees
+   * where they give them. Default: none, so a workspace has no library but those `library` lists.
    */
-  defaultSources?: readonly DefaultSourcePin[];
+  defaultSources?: readonly ListedDefaultSource[];
   /**
    * The library code the workspace's router keeps up to date with its default sources, which
    * `library` lists, and how it describes their bricks: the worker entry's. Default: none, so the

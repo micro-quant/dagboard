@@ -41,7 +41,7 @@
 
 import type { HostedRepo, SourceRead } from '@microquant/contracts/bundles';
 import type { PackedCommit } from '@microquant/contracts/repo-layout';
-import type { GitHostsOptions, GitTree } from '../bundles/git-hosts.ts';
+import type { GitHostsOptions, GitTree, ListedTree } from '../bundles/git-hosts.ts';
 import type { ObjectStore } from '../store/object-store.ts';
 import { packCommits, unpackCommits, type PinnedPackCommit } from './git-bundle-pack.ts';
 import { collect } from './git-collect.ts';
@@ -88,11 +88,12 @@ export class GitObjects {
 
   /**
    * The files of a repo's commit at `ref` that `pick` picks, from here where a picked read kept
-   * them, and else from its host, with `token` for a private repo, kept here with the commit and
-   * its trees (fetchPicked). Rejects as fetch() does.
+   * them, and else from its host, with `token` for a private repo, from the listing the app's
+   * build made, `listed`, where it's of `ref`, kept here with the commit and its trees
+   * (fetchPicked). Rejects as fetch() does.
    */
-  fetchPicked(repo: HostedRepo, ref: string, pick: PickRead, token?: string): Promise<PickedRead> {
-    return fetchPicked(this.workspace, this.git, repo, ref, pick, token);
+  fetchPicked(repo: HostedRepo, ref: string, pick: PickRead, token?: string, listed?: ListedTree): Promise<PickedRead> {
+    return fetchPicked(this.workspace, this.git, repo, ref, pick, token, listed);
   }
 
   /** The paths of the files in a commit kept here, or undefined when it isn't kept. */

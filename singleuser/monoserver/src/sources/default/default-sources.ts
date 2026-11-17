@@ -22,6 +22,7 @@ import { ObjectStore } from '../../store/object-store.ts';
 import { EmptyDriver, OverlayDriver } from '../../store/overlay.ts';
 import { changes } from '../bundled.ts';
 import type { ConnectionStatus, LocatedSource, SourceConnection, SourceDriver, SourceEvents, SourceRecord, SourceReview } from '../driver.ts';
+import type { ListedTree } from '../../bundles/git-hosts.ts';
 import type { GitSources } from '../git.ts';
 import { TokenNeeded } from '../git-tokens.ts';
 import { readSamples } from '../samples.ts';
@@ -43,6 +44,13 @@ const DAGBOARD = 'mq.dagboard.Dagboard';
  */
 export const isDefaultRecord = (record: Pick<SourceRecord, 'kind' | 'details'>): boolean => record.kind === 'git' && record.details?.default === true;
 
+/**
+ * A default source as the app's build gives it: its pin, and the listing of its repo's tree at the
+ * release tag it names, where the build has one, so that a new workspace reads it with no request
+ * to its host's API, which allows few requests without an account.
+ */
+export type ListedDefaultSource = DefaultSourcePin & { tree?: ListedTree };
+
 /** How the default sources describe their libraries' bricks for the registry. */
 export interface DefaultSourcesDescriptions {
   /** The runtime Python bricks run in. */
@@ -52,8 +60,8 @@ export interface DefaultSourcesDescriptions {
 }
 
 export interface DefaultSourcesOptions {
-  /** The default sources, as the app's build names them. */
-  pins: readonly DefaultSourcePin[];
+  /** The default sources, as the app's build names them, with their trees' listings where it has them. */
+  pins: readonly ListedDefaultSource[];
   /** The git sources' driver, which reads their repos into the workspace's git objects. */
   git: GitSources;
   /** The browser workspace's store, which keeps the git objects, the libraries' metadata and the names of the default sources given. */
@@ -89,7 +97,7 @@ interface Read {
 export class DefaultSources implements SourceDriver {
   readonly kind = 'git';
   readonly untrusted = false;
-  private readonly pins: Map<string, DefaultSourcePin>;
+  private readonly pins: Map<string, ListedDefaultSource>;
   private readonly git: GitSources;
   private readonly store: ObjectStore;
   private readonly library?: LibraryBricks;
@@ -102,6 +110,8 @@ export class DefaultSources implements SourceDriver {
   private readonly codeErrors = new Map<string, string>();
   // The sources whose code couldn't be made since they couldn't be read, by name
   private readonly unread = new Set<string>();
+  // Why a source's libraries couldn't be made, by name, while they can't
+  private readonly failed = new Map<string, string>();
   // The version tag each reviewed commit was found at, which an update to it takes as its ref
   private readonly reviewed = new Map<string, string>();
   // The records the code was last made from, and the work that makes it, one at a time
@@ -143,6 +153,16 @@ export class DefaultSources implements SourceDriver {
   /** The libraries the default sources hold, by name, whose bricks the app names `<library>/<module.path>`. */
   libraries(): string[] {
     return [...new Set([...this.pins.values()].flatMap(({ libraries }) => libraries))].sort();
+  }
+
+  /**
+   * Why the app has none of the bricks of `library`, a default source's library, where it couldn't
+   * read the source, or make its libraries, from the records it last made them from, such as the
+   * host's limit of requests; undefined otherwise, and for another library.
+   */
+  problemOf(library: string): string | undefined {
+    const pin = [...this.pins.values()].find(({ libraries }) => libraries.includes(library));
+    return pin === undefined || !this.latest?.some(({ namespace }) => namespace === pin.name) ? undefined : this.failed.get(pin.name);
   }
 
   /** The libraries the default source `namespace` holds. */
@@ -271,9 +291,11 @@ export class DefaultSources implements SourceDriver {
         } else {
           this.codeErrors.set(record.namespace, code.undescribed);
         }
+        this.failed.delete(record.namespace);
         return { record, code };
       } catch (err) {
         this.codeErrors.set(record.namespace, messageOf(err));
+        this.failed.set(record.namespace, messageOf(err));
         if (!this.reads.has(`${record.namespace}@${String(record.details?.commit ?? record.details?.ref)}`)) {
           this.unread.add(record.namespace);
         }
@@ -357,7 +379,7 @@ export class DefaultSources implements SourceDriver {
   }
 
   // The default source a record is of. Throws for one that isn't
-  private pinOf(record: SourceRecord): DefaultSourcePin {
+  private pinOf(record: SourceRecord): ListedDefaultSource {
     const pin = this.pins.get(record.namespace);
     if (pin === undefined) {
       throw new RpcError(Code.NOT_FOUND, `${record.title} isn't one of this app's default sources`);
@@ -402,10 +424,10 @@ export class DefaultSources implements SourceDriver {
     return read;
   }
 
-  private async readRepo(pin: DefaultSourcePin, repo: HostedRepo, ref: string, hidden: boolean): Promise<Read & { private: boolean }> {
+  private async readRepo(pin: ListedDefaultSource, repo: HostedRepo, ref: string, hidden: boolean): Promise<Read & { private: boolean }> {
     let read;
     try {
-      read = await this.git.readPicked(repo, ref, hidden, (paths, readFile) => pickDefaultFiles(paths, readFile, pin.libraries), this.store);
+      read = await this.git.readPicked(repo, ref, hidden, (paths, readFile) => pickDefaultFiles(paths, readFile, pin.libraries), this.store, pin.tree);
     } catch (err) {
       // The host shows no repo, and no token was sent: a private repo looks so, which the user's token may read
       if (err instanceof RpcError && err.code === Code.NOT_FOUND && !this.git.hasToken(repo)) {

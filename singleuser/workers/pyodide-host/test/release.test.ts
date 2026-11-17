@@ -12,7 +12,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  defaultSourceRepos, descriptionPath, fetchDefaultSources, LIBRARIES_CACHE, pinnedRelease, plannedRLibraries, readZip, releasedLibraries, releasedRLibraries,
+  type DefaultTree, defaultSourceRepos, descriptionPath, fetchDefaultSources, fetchDefaultTree, formatDefaultTrees, LIBRARIES_CACHE, parseDefaultTrees,
+  readDefaultTrees, pinnedRelease, plannedRLibraries, readZip, releasedLibraries, releasedRLibraries,
   releasedSamples, rLibraryFolder, type ReleaseSource, unpackRelease,
 } from '../build/library.ts';
 import { formatPins, pinRelease, type PinFiles } from '../build/pin.ts';
@@ -119,6 +120,43 @@ function server(routes: Record<string, (() => Response)[]>) {
 
 const BRICKUTILS_URL = 'https://github.com/example/brickutils/releases/download/v1.4.3/source.zip';
 const quiet = { log: () => {}, retryDelay: 0 };
+
+describe("the listings of the default sources' trees", () => {
+  const TREE = {
+    name: 'brickutils', repo: 'github.com/example/brickutils', ref: 'v1.4.3', commit: 'a'.repeat(40),
+    entries: [['brickutils', '040000', 'b'.repeat(40)], ['brickutils/__init__.py', '100644', 'c'.repeat(40), 0], ['run.sh', '100755', 'd'.repeat(40), 12]],
+  } as DefaultTree;
+
+  it('read back as they were written, each entry on a line of its own, and as none without a file', () => {
+    const file = join(root, 'default-trees.json');
+    writeFileSync(file, formatDefaultTrees([TREE]));
+    expect(readDefaultTrees(file)).toEqual([TREE]);
+    expect(readFileSync(file, 'utf8').split('\n').filter((line) => line.startsWith('      ["'))).toHaveLength(3);
+    expect(readDefaultTrees(join(root, 'none.json'))).toEqual([]);
+  });
+
+  it('refuse another format, a commit that is not a SHA-1, and an entry with no mode or SHA-1', () => {
+    expect(() => parseDefaultTrees({ format: 'default-trees/0', trees: [] })).toThrow(/isn't in format default-trees\/1/);
+    expect(() => parseDefaultTrees({ format: 'default-trees/1', trees: [{ ...TREE, commit: 'v1.4.3' }] })).toThrow(/names its commit's SHA-1/);
+    expect(() => parseDefaultTrees({ format: 'default-trees/1', trees: [{ ...TREE, entries: [['README.md', 'file', 'c'.repeat(40)]] }] })).toThrow(/isn't \[path, mode, sha, size\]/);
+  });
+
+  it("are fetched from GitHub's API without a token, and refused where GitHub lists the tree only in part, or has no such tag", async () => {
+    const commit = 'a'.repeat(40);
+    const { fetch, asked } = server({
+      'https://api.github.com/repos/example/brickutils/commits/v1.4.3': [() => new Response(commit), () => new Response(commit)],
+      [`https://api.github.com/repos/example/brickutils/git/trees/${commit}?recursive=1`]: [
+        () => Response.json({ truncated: false, tree: TREE.entries.map(([path, mode, sha, size]) => ({ path, mode, sha, type: mode === '040000' ? 'tree' : 'blob', ...(size !== undefined && { size }) })) }),
+        () => Response.json({ truncated: true, tree: [] }),
+      ],
+    });
+    expect(await fetchDefaultTree(TREE, fetch)).toEqual(TREE);
+    expect(asked.every(({ headers }) => !JSON.stringify(headers).includes('Authorization'))).toBe(true);
+    await expect(fetchDefaultTree(TREE, fetch)).rejects.toThrow("GitHub lists github.com/example/brickutils's tree at v1.4.3 only in part");
+    await expect(fetchDefaultTree({ ...TREE, ref: 'v9.9.9' }, fetch)).rejects.toThrow(/GitHub answered 404 Not Found for .*commits\/v9\.9\.9$/);
+    await expect(fetchDefaultTree({ ...TREE, repo: 'gitlab.com/example/brickutils' }, fetch)).rejects.toThrow("only GitHub's trees are listed");
+  });
+});
 
 describe('the pins', () => {
   it("give a release of their archives, unpacked into a folder named by the pins, with no archive read", () => {
@@ -311,17 +349,40 @@ describe('a pin', () => {
     const files = {
       pins: pinsFile([{ ...ENTRY.brickutils, ref: 'v1.4.2' }, { ...ENTRY.examples, ref: 'v1.4.2' }]),
       samplesIndex: join(root, 'index.json'),
+      trees: join(root, 'default-trees.json'),
     };
     return files;
   }
+
+  // GitHub's API's answers for the commit `commit` at a tag of `repo`, and its tree, which lists `files`
+  const treeRoutes = (repo: string, ref: string, commit: string, files: Record<string, number>) => ({
+    [`https://api.github.com/repos/${repo}/commits/${ref}`]: [() => new Response(commit)],
+    [`https://api.github.com/repos/${repo}/git/trees/${commit}?recursive=1`]: [() => Response.json({
+      sha: commit, truncated: false,
+      tree: [{ path: 'py', mode: '040000', type: 'tree', sha: 'f'.repeat(40) }, ...Object.entries(files).map(([path, size], i) => ({ path, mode: '100644', type: 'blob', sha: String(i).repeat(40), size }))],
+    })],
+  });
 
   it("sets the source's tag and SHA-256 and the samples' index from the release's archive, which it keeps", async () => {
     const files = pinFiles();
     const cache = join(root, 'cache');
     const archive = SAMPLES('1.4.3');
-    const { fetch, asked } = server({ 'https://github.com/example/samples/releases/download/v1.4.3/source.zip': [() => new Response(archive as Uint8Array<ArrayBuffer>)] });
+    const brickutilsTree = { name: 'brickutils', repo: ENTRY.brickutils.repo, ref: 'v1.4.2', commit: 'c'.repeat(40), entries: [['README.md', '100644', 'd'.repeat(40), 9]] };
+    writeFileSync(files.trees, formatDefaultTrees([brickutilsTree as DefaultTree]));
+    const { fetch, asked } = server({
+      'https://github.com/example/samples/releases/download/v1.4.3/source.zip': [() => new Response(archive as Uint8Array<ArrayBuffer>)],
+      ...treeRoutes('example/samples', 'v1.4.3', 'a'.repeat(40), { 'py/pyproject.toml': 80 }),
+    });
     const pinned = await pinRelease('examples', 'v1.4.3', { files, cache, fetch, ...quiet });
-    expect(asked).toHaveLength(1);
+    expect(asked.map(({ url }) => url)).toEqual([
+      'https://github.com/example/samples/releases/download/v1.4.3/source.zip', 'https://api.github.com/repos/example/samples/commits/v1.4.3',
+      `https://api.github.com/repos/example/samples/git/trees/${'a'.repeat(40)}?recursive=1`,
+    ]);
+    // The tag's tree, as GitHub lists it, after the other sources' listings, in the pins' order
+    expect(readDefaultTrees(files.trees)).toEqual([brickutilsTree, {
+      name: 'examples', repo: ENTRY.examples.repo, ref: 'v1.4.3', commit: 'a'.repeat(40),
+      entries: [['py', '040000', 'f'.repeat(40)], ['py/pyproject.toml', '100644', '0'.repeat(40), 80]],
+    }]);
     expect(pinned).toEqual({
       entry: { ...ENTRY.examples, ref: 'v1.4.3', sha256: sha256(archive) },
       python: [{ distribution: 'microquant-examples', version: '1.4.3' }], r: [{ name: 'rexamples', version: '1.4.3' }], samples: true,

@@ -7,7 +7,9 @@
 // why, as are all of a library whose repo keeps no file of it; the user removes one, which takes its bricks away and isn't given back, adds it back,
 // and takes a newer release after its review; a private repo with no token says what to give, and
 // with one GitHub takes but shows no such repo offers to replace it, and
-// nothing else breaks; a workspace from before them gets them once; and an app with none lists no
+// nothing else breaks; one whose tree the build lists at its tag is read with no request to
+// GitHub's API, and one that couldn't be read, as while GitHub takes no more requests, says why
+// its bricks are missing; a workspace from before them gets them once; and an app with none lists no
 // library of theirs, and keeps their records.
 
 import 'fake-indexeddb/auto';
@@ -24,13 +26,14 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 import { unzip } from '../../src/bundles/files.ts';
 import type { LibraryFile } from '../../src/registry/index.ts';
+import type { Fetch, ListedTree } from '../../src/bundles/git-hosts.ts';
 import { createRouter, type RouterOptions } from '../../src/router.ts';
 import { PYODIDE_PYTHON, WEBR_R } from '../../src/runtimes.ts';
-import { GIVEN_DEFAULTS, GitSources, LibraryCode, pickDefaultFiles, readRecords, writeRecords } from '../../src/sources/index.ts';
+import { GIVEN_DEFAULTS, GitSources, LibraryCode, pickDefaultFiles, readRecords, writeRecords, type ListedDefaultSource } from '../../src/sources/index.ts';
 import { ObjectStore } from '../../src/store/index.ts';
 import { brickMeta, fn, t, v, vm } from '../engine/builders.ts';
 import { FakeHost, libraryBrick } from '../hosts/fake-host.ts';
-import { commitOf, fakeGitHub, type FakeRepo } from './fake-github.ts';
+import { commitOf, fakeGitHub, GITHUB_ROOTS, type FakeRepo } from './fake-github.ts';
 
 const DAGBOARD = 'mq.dagboard.Dagboard';
 const BRICK = brickMeta({ x: t.float }, { '': t.float });
@@ -113,14 +116,18 @@ interface World {
 }
 
 // A router over a workspace in `indexedDB`, with the default sources `pins` on the fake GitHub over
-// `given`, and the window's token for github.com, `token`
+// `given`, whose fetch `through` may answer first, and the window's token for github.com, `token`
 async function world(
-  { indexedDB = new IDBFactory(), given = repos(), pins = PINS, token, options = {} }:
-  { indexedDB?: IDBFactory; given?: Record<string, FakeRepo>; pins?: DefaultSourcePin[]; token?: { value?: string }; options?: RouterOptions } = {},
+  { indexedDB = new IDBFactory(), given = repos(), pins = PINS, token, options = {}, through }:
+  {
+    indexedDB?: IDBFactory; given?: Record<string, FakeRepo>; pins?: ListedDefaultSource[]; token?: { value?: string }; options?: RouterOptions;
+    through?: (fetch: Fetch) => Fetch;
+  } = {},
 ): Promise<World> {
   const store = new ObjectStore({ indexedDB, persist: async () => true });
   closing.push(() => store.close());
-  const github = fakeGitHub(given);
+  const faked = fakeGitHub(given);
+  const github = through === undefined ? faked : { ...faked, git: { ...faked.git, fetch: through(faked.fetch) } };
   const four = () => ({ union: { case: 'outputs', value: vm({ '': v.float(4) }) } }) as const;
   const host = new FakeHost({ metadata: () => BRICK, library: { 'examples.math.sqrt': four } });
   const code = new LibraryCode();
@@ -385,6 +392,103 @@ describe('a private default source', () => {
     expect(read.map(({ status }) => status.version)).toEqual([BRICKUTILS_AT, SAMPLES_AT]);
     expect(read.every(({ status }) => status.error === undefined && status.askToken === undefined)).toBe(true);
     await changed;
+    expect(await listFunctions(w.client)).toEqual(ALL_BRICKS);
+  });
+});
+
+// The listing of a repo's tree at `ref` that the app's build gives, as the fake GitHub's API lists it
+async function listingOf(given: Record<string, FakeRepo>, repo: string, ref: string): Promise<ListedTree> {
+  const commit = given[repo]!.tags[ref]!;
+  const { tree } = await (await fakeGitHub(given).fetch(`${GITHUB_ROOTS.githubApi}/repos/${repo}/git/trees/${commit}?recursive=1`)).json() as {
+    tree: { path: string; mode: string; sha: string; size?: number }[];
+  };
+  return { ref, commit, entries: tree.map(({ path, mode, sha, size }) => (size === undefined ? [path, mode, sha] : [path, mode, sha, size])) };
+}
+
+const listedPins = async (given: Record<string, FakeRepo>): Promise<ListedDefaultSource[]> => [
+  { ...PINS[0]!, tree: await listingOf(given, 'micro-quant/brickutils', 'v1.4.11') },
+  { ...PINS[1]!, tree: await listingOf(given, 'micro-quant/samples', 'v1.4.11') },
+];
+
+const apiAsked = (github: World['github']): string[] => github.asked.map(({ url }) => url).filter((url) => url.startsWith(GITHUB_ROOTS.githubApi));
+
+describe('a default source whose tree the build lists', () => {
+  it("is read at its tag with no request to GitHub's API, only its files, and kept as the API's listing keeps it", async () => {
+    const given = repos();
+    const indexedDB = new IDBFactory();
+    const w = await world({ indexedDB, given, pins: await listedPins(given) });
+    expect((await defaultsOf(w.client)).map(({ status }) => [status.version, status.error])).toEqual([[BRICKUTILS_AT, undefined], [SAMPLES_AT, undefined]]);
+    expect(await listFunctions(w.client)).toEqual(ALL_BRICKS);
+    expect(apiAsked(w.github)).toEqual([]);
+    expect(w.github.asked.length).toBeGreaterThan(0);
+    expect((await readRecords(w.store)).map(({ details }) => details?.commit)).toEqual([BRICKUTILS_AT, SAMPLES_AT]);
+
+    // The commit, trees and blobs it kept are those a read through the API keeps
+    const viaApi = await world({ given });
+    await listed(viaApi.client);
+    const objects = async (store: ObjectStore) => ({
+      blobs: (await store.list('google.protobuf.BytesValue')).map(({ id }) => id).sort(),
+      trees: (await store.list('google.protobuf.Struct', '^git/tree/')).map(({ id }) => id).sort(),
+      commits: (await store.list('google.protobuf.Struct', '^git/commit/')).map(({ id, object }) => [id, object?.tree, object?.picked]).sort(),
+    });
+    expect((await objects(w.store)).trees.length).toBeGreaterThan(0);
+    expect(await objects(w.store)).toEqual(await objects(viaApi.store));
+
+    // The next start needs no host at all
+    closing.splice(0).forEach((close) => close());
+    const again = await world({ indexedDB, given: {}, pins: await listedPins(given) });
+    expect(await listFunctions(again.client)).toEqual(ALL_BRICKS);
+    expect(again.github.asked).toEqual([]);
+  });
+
+  it("is read through GitHub's API at another ref than the listing's, as one the user moved to a newer release", async () => {
+    const given = repos();
+    const pins = await listedPins(given);
+    const w = await world({ given, pins: pins.map((pin) => ({ ...pin, tree: { ...pin.tree!, ref: 'v1.4.10', commit: commitOf('elsewhere') } })) });
+    expect((await defaultsOf(w.client)).map(({ status }) => status.version)).toEqual([BRICKUTILS_AT, SAMPLES_AT]);
+    expect(apiAsked(w.github).filter((url) => url.includes('/git/trees/'))).toHaveLength(2);
+  });
+
+  it("is read through GitHub's API, with the token, where the host has none of its files without one, as a private repo", async () => {
+    const given = repos();
+    const pins = await listedPins(given);
+    given['micro-quant/brickutils']!.token = 'github-token-1';
+    given['micro-quant/samples']!.token = 'github-token-1';
+    const token: { value?: string } = {};
+    const w = await world({ given, pins, token });
+    for (const source of await defaultsOf(w.client)) {
+      expect(source.status).toMatchObject({ askToken: { host: 'github.com', to: 'read' }, error: expect.stringContaining('give your github.com token') as string });
+    }
+    token.value = 'github-token-1';
+    const changed = settled(w.code);
+    expect((await defaultsOf(w.client)).map(({ status }) => [status.version, status.error])).toEqual([[BRICKUTILS_AT, undefined], [SAMPLES_AT, undefined]]);
+    await changed;
+    expect(await listFunctions(w.client)).toEqual(ALL_BRICKS);
+  });
+});
+
+describe('a default source GitHub takes no more requests for', () => {
+  // GitHub's answer once the hour's requests without an account are used up
+  const limited = (fetch: Fetch): Fetch => async (url, init) => (url.startsWith(GITHUB_ROOTS.githubApi)
+    ? new Response('{"message":"API rate limit exceeded"}', { status: 403, headers: { 'X-RateLimit-Remaining': '0', 'X-RateLimit-Reset': '1900000000' } })
+    : fetch(url, init));
+
+  it('says so in Sources, and a dagboard that uses its bricks says why they are missing', async () => {
+    const w = await world({ through: limited });
+    for (const source of await defaultsOf(w.client)) {
+      expect(source.status.error).toMatch(/^github\.com has had all the requests it takes from this computer without an account for now\. It allows more at /);
+    }
+    const refused = await errorOf(w.client.unary('mq.faasd.FunctionService/GetFunction', { functionId: 'examples/math.sqrt' }));
+    expect(refused.code).toBe(Code.NOT_FOUND);
+    expect(refused.message).toMatch(
+      /^`examples\/math\.sqrt` is from the `examples` library, which the app couldn't read from its source: github\.com has had all the requests it takes from this computer without an account for now\./,
+    );
+  });
+
+  it("isn't asked again once the build lists its tree", async () => {
+    const given = repos();
+    const w = await world({ given, pins: await listedPins(given), through: limited });
+    expect((await defaultsOf(w.client)).map(({ status }) => status.error)).toEqual([undefined, undefined]);
     expect(await listFunctions(w.client)).toEqual(ALL_BRICKS);
   });
 });

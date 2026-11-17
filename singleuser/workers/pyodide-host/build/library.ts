@@ -17,8 +17,9 @@
 // libraries' own release scripts write it, for a library whose folder doesn't keep one.
 //
 // The release's parts are in library/: where it comes from (sources.ts), fetching its archives
-// (fetch.ts), reading a zip (zip.ts), unpacking the archives (unpack.ts) and reading what it holds
-// (released.ts). This module describes the Python libraries and lays out the default sources'
+// (fetch.ts), reading a zip (zip.ts), unpacking the archives (unpack.ts), reading what it holds
+// (released.ts), and the listings of the default sources' trees that the app's build gives the
+// monoserver (trees.ts). This module describes the Python libraries and lays out the default sources'
 // repos, and exports the parts' names, which the hosts' builds, the app's and the tests import
 // from here.
 
@@ -51,6 +52,10 @@ export {
   treeSource,
 } from './library/sources.ts';
 export { downloadArchive, fetchDefaultSources, type FetchDefaultSourcesOptions, type FetchOptions, keepArchive, sourceArchiveUrl } from './library/fetch.ts';
+export {
+  DEFAULT_TREES_FILE, DEFAULT_TREES_FORMAT, type DefaultTree, type DefaultTreeEntry, type DefaultTreesFile, fetchDefaultTree, formatDefaultTrees,
+  parseDefaultTrees, readDefaultTrees,
+} from './library/trees.ts';
 export { readZip, type ZipFile } from './library/zip.ts';
 export { type UnpackedArchive, unpackRelease } from './library/unpack.ts';
 export {

@@ -72,6 +72,12 @@ export interface FunctionRegistryOptions {
    * such as building it again in a local run, or a newer release. Default: nothing.
    */
   missingBrickHint?: string;
+  /**
+   * Why the app has no bricks of `library` now, such as the app's default source that holds it
+   * being unreadable while its host takes no more requests, which the message of a brick of it that
+   * isn't there gives, in place of `missingBrickHint`. Default: none.
+   */
+  libraryProblem?: (library: string) => string | undefined;
 }
 
 export class FunctionRegistry {
@@ -90,12 +96,14 @@ export class FunctionRegistry {
   // The ids the app gives the bricks: short for the libraries named short, stored for the others
   private readonly appForms: LibraryBrickForms;
   private readonly missingBrickHint?: string;
+  private readonly libraryProblem?: (library: string) => string | undefined;
 
   constructor(options: FunctionRegistryOptions) {
     this.store = options.store;
     this.extractor = options.extractor;
     this.sources = options.sources;
     this.missingBrickHint = options.missingBrickHint;
+    this.libraryProblem = options.libraryProblem;
     this.shortLibraries = new Set(options.shortLibraries);
     this.appForms = libraryBrickForms(this.shortLibraries);
     this.librarySource = options.library;
@@ -171,11 +179,16 @@ export class FunctionRegistry {
   /**
    * Why a dagboard's library brick isn't there, with the brick and its library as the app names
    * them, such as `microquant/examples/db.sqlite.query`, or `examples/db.sqlite.query` for a
-   * default source's library: its library is older than the dagboard, or the app doesn't have the library.
+   * default source's library: its library is older than the dagboard, or the app doesn't have the
+   * library, or couldn't get it, and why.
    */
   private missingBrick(functionId: string, library: string): string {
     const name = displayText(this.appForms.short(functionId));
     const shown = name.slice(0, name.lastIndexOf('/'));
+    const problem = this.runtimes.has(library) ? undefined : this.libraryProblem?.(library);
+    if (problem !== undefined) {
+      return `\`${name}\` is from the \`${shown}\` library, which the app couldn't read from its source: ${problem}`;
+    }
     const why = isStoredLibraryBrick(functionId) && this.runtimes.has(library)
       ? `\`${name}\` isn't in this app's \`${shown}\` library, which is older than this dagboard.`
       : `\`${name}\` is from the \`${shown}\` library, which this app doesn't have.`;

@@ -3,7 +3,11 @@
 // and they hold the app's libraries, which its runtimes' assets don't. The browser reads them from
 // their hosts as it reads any git source, and keeps them in the workspace, so the build fetches
 // nothing for them: the monoserver's worker gets the list, __DEFAULT_SOURCES__, and describes their
-// Python libraries' bricks from the files of them that each repo keeps at its release tags.
+// Python libraries' bricks from the files of them that each repo keeps at its release tags. It also
+// gets, as __DEFAULT_SOURCE_TREES__, the listing of each repo's tree at the tag it pins, which
+// default-trees.json keeps and `npm run pin` writes, so a new workspace reads their files with no
+// request to GitHub's API, which answers only 60 requests an hour from an address without an
+// account: many visitors behind one address, as in an office or a school, would use them up.
 //
 // The app's pages take the samples from the samples' default source: the welcome's row, the
 // home's chips, the site's gallery and /samples/<file> (vite/samples.ts, defaultSamples). They
@@ -21,7 +25,7 @@ import {
   defaultSourcesLibraries as librariesOf, parseDefaultSources, type DefaultSourceEntry, type DefaultSourcePin, type DefaultSourcesFile,
 } from '@microquant/contracts/sources';
 import { parseSampleIndex, type Sample } from '@microquant/samples';
-import { cachedArchive, DEFAULT_SOURCES_CACHE, LIBRARY_RELEASE } from '@microquant/pyodide-host/library';
+import { cachedArchive, DEFAULT_SOURCES_CACHE, DEFAULT_TREES_FILE, LIBRARY_RELEASE, readDefaultTrees, type DefaultTree } from '@microquant/pyodide-host/library';
 import { createHash } from 'node:crypto';
 import { unzipSync } from 'fflate';
 
@@ -47,6 +51,19 @@ export const readDefaultSources = (file = DEFAULT_SOURCES_FILE): DefaultSourcesF
 /** The default sources of `file` as the monoserver's worker gets them: each one's repo, tag and libraries. */
 export const defaultSourcePins = (file = DEFAULT_SOURCES_FILE): DefaultSourcePin[] =>
   readDefaultSources(file).sources.map(({ name, title, repo, ref, libraries }) => ({ name, title, repo, ref, libraries: [...libraries] }));
+
+/**
+ * The listings of the default sources' trees that the monoserver's worker gets, by the source's
+ * name: those in `trees` of a source of `file`, of its repo at the tag it pins. A source with none,
+ * as one whose listing is of an earlier tag, is read through its host's API.
+ */
+export function defaultSourceTrees(file = DEFAULT_SOURCES_FILE, trees = DEFAULT_TREES_FILE): Record<string, Pick<DefaultTree, 'ref' | 'commit' | 'entries'>> {
+  const listed = readDefaultTrees(trees);
+  return Object.fromEntries(readDefaultSources(file).sources.flatMap(({ name, repo, ref }) => {
+    const tree = listed.find((each) => each.name === name && each.repo === repo && each.ref === ref);
+    return tree === undefined ? [] : [[name, { ref, commit: tree.commit, entries: tree.entries }]];
+  }));
+}
 
 /** The libraries the default sources of `file` hold, by name, sorted: the app's libraries. */
 export const defaultSourcesLibraries = (file = DEFAULT_SOURCES_FILE): string[] => librariesOf(readDefaultSources(file).sources);

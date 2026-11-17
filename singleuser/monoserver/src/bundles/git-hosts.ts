@@ -9,7 +9,8 @@
 //
 // A tree takes 2 or 3 API requests, and on GitLab a request more per 100 files; an update's commit
 // messages take one more, and a library's versions 3 more. Without an account, GitHub allows 60
-// API requests an hour per IP address, and GitLab 500 a minute.
+// API requests an hour per IP address, and GitLab 500 a minute. A GitHub tree that the app's build
+// lists already, as it lists each default source's at its release tag, takes none (listedTree).
 //
 // This module keeps the functions the rest of the app calls, which choose the host. Their parts
 // are in git-hosts/: the fetch and the hosts' API roots (roots.ts), the one place a request is
@@ -19,17 +20,17 @@
 
 import type { HostedRepo } from '@microquant/contracts/bundles';
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import { githubMayPush, githubRepoApi, githubTree, githubVersions } from './git-hosts/github.ts';
+import { githubListedTree, githubMayPush, githubRepoApi, githubTree, githubVersions } from './git-hosts/github.ts';
 import { gitlabMayPush, gitlabProjectApi, gitlabTree, gitlabVersions } from './git-hosts/gitlab.ts';
 import { Host } from './git-hosts/host.ts';
 import { HOST_ROOTS, type GitHostsOptions } from './git-hosts/roots.ts';
-import type { GitTree, RepoVersions } from './git-hosts/trees.ts';
+import type { GitTree, ListedTree, RepoVersions } from './git-hosts/trees.ts';
 
 export { githubCantWrite, githubRefusedRef } from './git-hosts/github.ts';
 export { gitlabProtected } from './git-hosts/gitlab.ts';
 export { rateLimited } from './git-hosts/limits.ts';
 export { HOST_ROOTS, pathOf, type Fetch, type GitHostsOptions, type HostRoots } from './git-hosts/roots.ts';
-export type { GitTree, TreeEntry, TreeFile } from './git-hosts/trees.ts';
+export type { GitTree, ListedEntry, ListedTree, TreeEntry, TreeFile } from './git-hosts/trees.ts';
 
 /**
  * The repo's tree at `ref`, or its default branch, read with `token`, the user's for the host, for
@@ -44,6 +45,18 @@ export function readTree(
 ): Promise<GitTree> {
   const host = new Host(repo, fetch, token);
   return repo.host === 'github.com' ? githubTree(host, ref, roots) : gitlabTree(host, ref, roots);
+}
+
+/**
+ * The repo's tree at the commit `listed` names, from that listing, which the app's build made, as
+ * readTree() answers it, with no request until a file is read: its files are read as readTree()'s
+ * are, rejecting with NOT_FOUND where the host has no such file, as for a repo that isn't public.
+ * Undefined for a repo on another host than GitHub, whose listings the build doesn't make.
+ */
+export function listedTree(
+  repo: HostedRepo, listed: ListedTree, { fetch = (url, init) => globalThis.fetch(url, init), roots = HOST_ROOTS }: GitHostsOptions = {}, token?: string,
+): GitTree | undefined {
+  return repo.host === 'github.com' ? githubListedTree(new Host(repo, fetch, token), listed, roots) : undefined;
 }
 
 /**
