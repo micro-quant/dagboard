@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The home's two states, with a fixture index of two samples: the first visit, with
-// its chips, its row of samples and "New here?", whose × turns it off; once there's a dagboard,
+// Open a sample and its chips, what to expect, its row of samples, "New here?", whose × turns it
+// off, and the community's links; once there's a dagboard,
 // its title, Home, as the tab's, the samples' row, whose × turns it off and says where to bring it back, and All dagboards, with
 // their count, sort and view, or Recent dagboards, each card with its picture or its icon, and its
 // line; each start page; and Settings → Home, which this browser keeps, and the sidebar's
@@ -117,8 +118,18 @@ describe('the first visit', () => {
       ['intelligible', 'var(--app-key)', '600'],
     ]);
     await find('[data-prompt="large"]');
-    const chips = [...main().querySelectorAll('[data-prompt="large"] ~ div button, [data-prompt="large"] ~ div a')].map((it) => it.textContent);
-    expect(chips).toEqual(['Upgrade a notebook', 'Port a Python app', 'Upgrade a spreadsheet', 'DIY from scratch']);
+    const chips = [...main().querySelectorAll('[data-prompt="large"] + div button, [data-prompt="large"] + div a')].map((it) => it.textContent);
+    expect(chips).toEqual(['Open a sample', 'Upgrade a notebook', 'Port a Python app', 'Upgrade a spreadsheet', 'DIY from scratch']);
+    // Open a sample opens the gallery, the site's page
+    expect(hrefOf(inMain('a', 'Open a sample'))).toBe('/samples/');
+    // Then what to expect, with Open source, which links the public repo
+    expect([...main().querySelectorAll('ul[aria-label="What to expect"] > li')].map((item) => item.textContent?.replace(/^·/, ''))).toEqual([
+      'Runs in your browser',
+      'No sign-up needed',
+      'Your own AI key',
+      'Open source',
+    ]);
+    expect(hrefOf(inMain('a', 'Open source'))).toBe('https://github.com/micro-quant/dagboard');
 
     await find('h2', 'Or open a sample');
     await eventually(() => expect(main().querySelectorAll('[data-testid="sample-tile"]')).toHaveLength(2));
@@ -130,6 +141,12 @@ describe('the first visit', () => {
       'Make the bricks',
       'Assemble the app',
       'Play with it',
+    ]);
+    // Last, the community's links, in a new tab
+    const community = await find('section[aria-labelledby="welcome-community"]');
+    expect([...community.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('target')])).toEqual([
+      ['GitHub', 'https://github.com/micro-quant/dagboard', '_blank'],
+      ['Discord', 'https://discord.gg/JAra84ZFuR', '_blank'],
     ]);
   });
 

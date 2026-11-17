@@ -17,7 +17,7 @@ The single-user app mounts it, and so does studio.
 | `link-ai.tsx`, `link-ai/` | The assistant's AI: AI credits or an own key, and the model, as a dialog and as Settings → AI's first part, and whether an AI is set up, over the backend's `assistantKey` and the assistant's credits; `link-ai/` holds its hooks, the form's state and its views |
 | `home/settings.ts`, `home/HomeSettings.tsx` | Settings → Home's settings, in localStorage's `microquant.home`, and Settings → Home's section |
 | `make/make.ts`, `make/MakeDialog.tsx` | Make: its choices, its dialog, and the store that opens it |
-| `home/Welcome.tsx`, `home/suggestions.ts` | The welcome: the edition's headline, the large prompt with the suggestions it types out, where to start from, the edition's samples and "New here?" |
+| `home/Welcome.tsx`, `home/suggestions.ts` | The welcome: the edition's headline, the large prompt with the suggestions it types out, where to start from, the edition's samples and "New here?", with the edition's banner, button, lines and last section where its `home` slot gives them |
 | `home/SamplesRow.tsx`, `home/Dagboards.tsx` | The home once the workspace has a dagboard: the row of the edition's samples, and the dagboards, as cards or a list |
 | `home/cards.tsx` | The picture cards of the home |
 | `preview.ts`, `home/previews.ts` | A dagboard's picture, drawn from the values its first chart was given, and `withPreviews`, the backend's wrapper that keeps it on a save after a compute |
