@@ -147,7 +147,20 @@ export function trackEvent<E extends keyof AnalyticsEvents>(name: E, ...[props]:
 /** Counts one of the shared shell's events, as `trackEvent` does: the shell slots' `track`. */
 export const trackShellEvent: NonNullable<ShellSlots['track']> = (name, props) => count(name, Object.keys(props).length > 0 ? props : undefined);
 
+/** What follows the events as the app counts them, whether or not the analytics have started. */
+const followers = new Set<(name: keyof AnalyticsEvents) => void>();
+
+/**
+ * Calls `follow` with each event's name as the app counts it, though the build names no Plausible
+ * site, such as for a note after the user's first rerun after an edit. Returns what stops it.
+ */
+export function followEvents(follow: (name: keyof AnalyticsEvents) => void): () => void {
+  followers.add(follow);
+  return () => void followers.delete(follow);
+}
+
 function count(name: string, props: Record<string, string> | undefined) {
+  [...followers].forEach((follow) => follow(name as keyof AnalyticsEvents));
   if (!started) return;
   track(name, { url: page ?? patternUrl('/'), ...(props && { props }) });
 }

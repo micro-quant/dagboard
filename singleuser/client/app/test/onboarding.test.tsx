@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 const KEY = 'sk-ant-api03-app-test-key-0123456789';
 // Where backend-worker keeps it
 const STORED = 'microquant.assistant.key';
-const QUESTION = 'What do you want to dagboard?';
+const HEADLINE = 'Build intelligible apps, brick by brick.';
 
 const hrefOf = (element: Element) => element.getAttribute('href')?.split('?')[0];
 
@@ -39,8 +39,8 @@ async function openAssistant(app: OpenApp) {
 describe('the home page', () => {
   it('welcomes a new user with the prompt and the first steps, and shows the dagboards once there is one', async () => {
     const app = await openApp('/');
-    await find('h1', QUESTION);
-    expect(app.text()).toContain('Build intelligible apps by assembling code bricks.');
+    await find('h1', HEADLINE);
+    expect(app.text()).toContain('Turn a notebook, script or spreadsheet into a data app that runs in your browser.');
     await find('[data-prompt="large"]');
     // The welcome's, not the sidebar's
     expect(hrefOf(await find('main a', 'DIY from scratch'))).toBe('/dagboards/_new');

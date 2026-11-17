@@ -11,7 +11,10 @@ import { PRERENDERED_HOME_ID } from '../src/prerendered-home.ts';
 import { expect, openSample, test } from './fixtures.ts';
 import { PRICES } from './helpers.ts';
 
+/** The prompt's label. */
 const QUESTION = 'What do you want to dagboard?';
+/** The welcome's headline. */
+const HEADLINE = 'Build intelligible apps, brick by brick.';
 const COPY = `#${PRERENDERED_HOME_ID}`;
 /** The welcome's samples' links: the featured, by their places, then the others in the gallery's order, four at most. */
 const WELCOME_LINKS = [...SAMPLES].sort((a, b) => (a.featured ?? Number.MAX_SAFE_INTEGER) - (b.featured ?? Number.MAX_SAFE_INTEGER)).slice(0, 4).map(({ file }) => `/samples/${file}`);
@@ -24,7 +27,7 @@ test("the first visit's home paints without JavaScript", async ({ newContext }, 
   await page.goto('/');
   // In the light scheme, which the page sets without its script
   const home = page.locator(`${COPY} [data-scheme="light"]`);
-  await expect(home.getByRole('heading', { level: 1 })).toHaveText(QUESTION);
+  await expect(home.getByRole('heading', { level: 1 })).toHaveText(HEADLINE);
   await expect(home.getByRole('textbox')).toBeVisible();
   // Its buttons do nothing until the app takes over
   await expect(home.getByRole('button', { name: 'Upgrade a notebook' })).toBeDisabled();
@@ -127,7 +130,7 @@ test("another page, a returning visitor and the home with dagboards keep no copy
   // A returning visitor, whose page the Service Worker controls
   const returning = await (await newContext()).newPage();
   await returning.goto('/');
-  await expect(returning.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(QUESTION);
+  await expect(returning.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(HEADLINE);
   // Once the release is ready: until then, it leaves the navigations to the network, whose pages
   // Firefox shows as not controlled, and the release's release.json in its cache comes before the
   // worker serves it. So the visitor returns until a visit is the worker's.
@@ -146,7 +149,7 @@ test("another page, a returning visitor and the home with dagboards keep no copy
   const page = await (await newContext({ serviceWorkers: 'block' })).newPage();
   await page.goto('/');
   await expect(page.locator(COPY)).toHaveCount(1);
-  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(QUESTION);
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(HEADLINE);
   await openSample(page, PRICES);
   await page.goto('/');
   await expect(page.getByRole('main').locator('[data-prompt="line"]')).toBeVisible();

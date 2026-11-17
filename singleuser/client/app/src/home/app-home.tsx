@@ -100,10 +100,10 @@ function OpenSample() {
 export const APP_HOME: HomeSlot = {
   hero: {
     get title() {
-      return t('What do you want to dagboard?');
+      return <>{tNodes('Build {intelligible} apps, brick by brick.', { intelligible: <Key>{t('intelligible')}</Key> })}</>;
     },
     get subtitle() {
-      return <>{tNodes('Build {intelligible} apps by assembling code bricks.', { intelligible: <Key>{t('intelligible')}</Key> })}</>;
+      return t('Turn a notebook, script or spreadsheet into a data app that runs in your browser.');
     },
   },
   samples: { gallery: GALLERY, useCount: useSampleCount, Cards: SampleCards, Chips: SampleChips, Sources: SourceSamples },

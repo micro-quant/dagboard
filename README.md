@@ -7,7 +7,9 @@
   </a>
 </h1>
 
-<p align="center"><strong>Turn a notebook, script or spreadsheet into a data app that runs in your browser.</strong></p>
+<h3 align="center">Build intelligible apps, brick by brick.</h3>
+
+<p align="center">Turn a notebook, script or spreadsheet into a data app that runs in your browser.</p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache-2.0"></a>

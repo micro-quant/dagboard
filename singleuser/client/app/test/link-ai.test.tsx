@@ -32,7 +32,7 @@ async function linkAiDialog(): Promise<HTMLElement> {
 /** Opens the app at its home page, once it shows and the AI's status is read, which the sidebar's Set up AI waits for. */
 async function openHome(): Promise<OpenApp> {
   const app = await openApp('/');
-  await find('h1', 'What do you want to dagboard?');
+  await find('h1', 'Build intelligible apps, brick by brick.');
   await find('[data-testid="sidebar"] button', 'Set up AINot set up');
   return app;
 }
@@ -51,7 +51,7 @@ async function openSettings(): Promise<HTMLElement> {
 /** Opens the app at its home page, then the dialog, as the sidebar's Link AI does, linked or not. */
 async function openDialog(): Promise<{ app: OpenApp; dialog: HTMLElement }> {
   const app = await openApp('/');
-  await find('h1', 'What do you want to dagboard?');
+  await find('h1', 'Build intelligible apps, brick by brick.');
   act(() => openLinkAiDialog());
   return { app, dialog: await linkAiDialog() };
 }
