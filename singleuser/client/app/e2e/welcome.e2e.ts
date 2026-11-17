@@ -11,7 +11,7 @@ const WELCOME_ROW = [...SAMPLES].sort((a, b) => (a.featured ?? Number.MAX_SAFE_I
 test("the home leads with the prompt on a first visit, and shows the dagboards once a sample is opened", async ({ page }) => {
   await page.goto('/');
   const main = page.getByRole('main');
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('What do you want to dagboard?');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Build intelligible apps, brick by brick.');
   await expect(page).toHaveTitle('dagboard.ai');
   await expect(main.getByRole('textbox', { name: 'What do you want to dagboard?' })).toBeVisible();
   for (const chip of ['Upgrade a notebook', 'Port a Python app', 'DIY from scratch']) {
@@ -62,7 +62,7 @@ test("the welcome shows one row of samples, the featured first: four at 1440 px 
 test('with Welcome as the start page, the app opens at the welcome, and Your dagboards and Back show the home with the dagboards', async ({ page }) => {
   await page.goto('/');
   const main = page.getByRole('main');
-  const question = main.getByRole('heading', { level: 1, name: 'What do you want to dagboard?' });
+  const question = main.getByRole('heading', { level: 1, name: 'Build intelligible apps, brick by brick.' });
   const dagboards = main.getByRole('heading', { name: 'All dagboards' });
   await page.getByTestId('sample-tile').first().click();
   await page.locator('#snapshot-shown').waitFor({ state: 'attached' });

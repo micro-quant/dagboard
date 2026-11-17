@@ -139,7 +139,7 @@ describe('the prompt', () => {
   it('is large on the first visit, and one line above the dagboards once there is one', async () => {
     await openApp('/');
     expect((await prompt()).closest('[data-prompt]')?.getAttribute('data-prompt')).toBe('large');
-    await find('h1', 'What do you want to dagboard?');
+    await find('h1', 'Build intelligible apps, brick by brick.');
 
     await withDagboard();
     await openApp('/');
