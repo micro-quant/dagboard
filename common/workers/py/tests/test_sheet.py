@@ -778,7 +778,8 @@ def test_a_semicolon_csv_reads_thousands_grouped_by_dots():
     ],
 )
 def test_a_utf16_csv_file_with_a_byte_order_mark_reads_as_any_csv_file(data):
-    # As Excel saves Unicode Text: tab-separated UTF-16, little-endian, that starts with its mark
+    # As Excel saves Unicode Text: tab-separated UTF-16 that starts with its byte order mark, here
+    # little- or big-endian
     [found] = sheet_tables("t.csv", data)
     assert found == {"path": "t/t.csv", "text": "Région,Prix\nNord,1.5\n"}
     [table] = analyse(data, "t.csv")["tables"]
