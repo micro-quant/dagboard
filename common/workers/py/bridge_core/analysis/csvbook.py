@@ -1,15 +1,15 @@
-"""Reads a CSV file as a workbook with one sheet that holds one table, so that a CSV alone
-converts as a workbook does: its first row names the columns, and each value is a number, a
-boolean, an ISO date or date and time, or text. It reads UTF-8, with or without a BOM, or UTF-16
-with a BOM, as Excel's Unicode Text saves it, and finds whether a comma, a semicolon or a tab
-parts the values. With semicolons, a number's decimal mark may be a comma, as where a comma is the
-decimal mark, and then a dot groups its thousands, as in 1.234,56. Each column reads one way, from
-the decimal marks its values show, or the file's where its own show none; a value such as 1.200,
-which reads either way, stays text where neither says which. With commas, a comma may group a number's thousands, as in 1,234.56, since Excel saves
-a CSV file with each cell's value as it shows it; with tabs, only in a column whose values show a
-decimal point, since elsewhere 1,234 may hold a decimal comma. A first line such as sep=; names
-the delimiter, as Excel reads it, and isn't a row. The sheet and the table are named after the
-file."""
+"""Reads a CSV file as a workbook with one sheet that holds one table, so that a CSV alone converts
+as a workbook does: its first row names the columns, and each value is a number, a boolean, an ISO
+date or date and time, or text. It reads UTF-8, with or without a BOM, or UTF-16 with a BOM, as
+Excel's Unicode Text saves it, and finds whether a comma, a semicolon or a tab parts the values.
+With semicolons, a number's decimal mark may be a comma, as where a comma is the decimal mark, and
+then a dot groups its thousands, as in 1.234,56. Each column reads one way, from the decimal marks
+its values show, or the file's where its own show none; a value such as 1.200, which reads either
+way, stays text where neither says which. With commas, a comma may group a number's thousands, as
+in 1,234.56, since Excel saves a CSV file with each cell's value as it shows it; with tabs, only
+in a column whose values show a decimal point, since elsewhere 1,234 may hold a decimal comma. A
+first line such as sep=; names the delimiter, as Excel reads it, and isn't a row. The sheet and
+the table are named after the file."""
 
 from __future__ import annotations
 
