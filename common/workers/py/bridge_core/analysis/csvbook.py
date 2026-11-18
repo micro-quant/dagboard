@@ -1,9 +1,9 @@
 """Reads a CSV file as a workbook with one sheet that holds one table, so that a CSV alone
 converts as a workbook does: its first row names the columns, and each value is a number, a
-boolean, an ISO date or date and time, or text. It reads UTF-8, with or without a BOM, and finds
-whether a comma, a semicolon or a tab parts the values. With semicolons, a number's decimal mark
-may be a comma, as where a comma is the decimal mark, and then a dot groups its thousands, as in
-1.234,56. Each column reads one way, from the decimal marks its values show, or the file's
+boolean, an ISO date or date and time, or text. It reads UTF-8, with or without a BOM, or UTF-16
+with a BOM, as Excel's Unicode Text saves it, and finds whether a comma, a semicolon or a tab
+parts the values. With semicolons, a number's decimal mark may be a comma, as where a comma is the
+decimal mark, and then a dot groups its thousands, as in 1.234,56. Each column reads one way, from the decimal marks its values show, or the file's
 where its own show none; a value such as 1.200, which reads either way, stays text where neither
 says which. With commas, a comma may group a number's thousands, as in 1,234.56, since Excel saves
 a CSV file with each cell's value as it shows it; with tabs, only in a column whose values show a
@@ -13,6 +13,7 @@ file."""
 
 from __future__ import annotations
 
+import codecs
 import csv
 import datetime
 import io
@@ -22,6 +23,10 @@ import re
 from bridge_core.analysis import xlsx
 
 EXTENSIONS = (".csv",)
+# The byte order marks, little- and big-endian, that a UTF-16 file starts with, such as one that
+# Excel saves as Unicode Text: each says the encoding and the order of its bytes. UTF-32's
+# little-endian mark starts with UTF-16's, so a file that starts with it isn't read as UTF-16.
+UTF16_BOMS = (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
 # How much of the file finds what parts its values
 SNIFF = 64 * 1024
 DELIMITERS = ",;\t"
@@ -51,10 +56,12 @@ def read(filename: str, data: bytes) -> xlsx.Workbook:
     can't read."""
     if len(data) > xlsx.MAX_SIZE:
         raise xlsx.WorkbookError(f"{filename} is {len(data) / 2**20:.1f} MB, over the {xlsx.MAX_SIZE // 2**20} MB a file can be")
+    utf16 = data.startswith(UTF16_BOMS) and not data.startswith(codecs.BOM_UTF32_LE)
     try:
-        text = data.decode("utf-8-sig")
+        # UTF-8 text can't start with either mark, and the utf-16 codec reads the order of the bytes from it
+        text = data.decode("utf-16" if utf16 else "utf-8-sig")
     except UnicodeDecodeError:
-        raise xlsx.WorkbookError(f"{filename} isn't UTF-8 text, which is what a CSV file can be read in: save it as CSV UTF-8") from None
+        raise xlsx.WorkbookError(f"{filename} isn't UTF-8 text, or UTF-16 text with a byte order mark, which are what a CSV file can be read in: save it as CSV UTF-8") from None
     if "\0" in text:
         raise xlsx.WorkbookError(f"{filename} isn't a CSV file: it holds binary data")
     named = SEP_LINE.match(text)
