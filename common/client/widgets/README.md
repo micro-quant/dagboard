@@ -8,7 +8,7 @@ The default widgets that studio and the single-user app share, as the `@microqua
 | `index.ts` | `defaultWidgets`, the list of every widget folder's module, and the `WidgetModule` and `WidgetComponentType` types |
 | `WidgetModule.ts` | `WidgetModule`: a widget's config, and `load`, which imports its component from its own chunk when it's first drawn |
 | `createWidgetConfig.ts` | `createWidgetConfig`, which types a config and keeps its slots' literal types for the component's props |
-| `shared/` | What several widgets use: the chart theme (`chart-theme.ts`), with the look and the ECharts theme it gives, and the AG Grid theme built on it (`hooks/`), whether a widget is drawn in a report (`report-layout.ts`), what viewers changed in a dagboard's widgets, which outlives them (`view-state.ts`), the ECharts chart, the table, print table and rich-text components and the record's fields that the Form and the Card share (`custom/`), and helpers for charts, colors, columns, heatmaps, tables and records (`utils/`). ui-core imports some of them too |
+| `shared/` | What several widgets use: the chart theme (`chart-theme.ts`), with the look and the ECharts theme it gives, and the AG Grid theme built on it (`hooks/`), whether a widget is drawn in a report (`report-layout.ts`), the layout of the widgets that show one value, such as Text Output (`SingleValue.tsx`), what viewers changed in a dagboard's widgets, which outlives them (`view-state.ts`), the ECharts chart, the table, print table and rich-text components and the record's fields that the Form and the Card share (`custom/`), and helpers for charts, colors, columns, heatmaps, tables and records (`utils/`). ui-core imports some of them too |
 
 ## Inputs and visualizations
 
