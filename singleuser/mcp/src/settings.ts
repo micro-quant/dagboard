@@ -35,7 +35,9 @@ Usage: dagboard-mcp [--http [--port <port>]] [--relay-port <port|off>]
                             client on this machine only, in place of stdio
   --port <port>             The port for --http (default 8080, 0 for any)
   --relay-port <port|off>   The port of the relay that your dagboard.ai tab connects to, at
-                            ws://127.0.0.1:<port>/relay (default ${DEFAULT_RELAY_PORT}), or off for none
+                            ws://127.0.0.1:<port>/relay, or off for none. The default, ${DEFAULT_RELAY_PORT},
+                            is the only one the tab connects to: another is for tests and tools
+                            that connect to the relay themselves
   --help                    Print this
   --version                 Print the version
 
@@ -93,8 +95,8 @@ function relayFrom(port: string, env: Record<string, string | undefined>, home: 
 /**
  * The settings in `args` and `env`:
  * - --http, for Streamable HTTP on 127.0.0.1 in place of stdio, with --port, default 8080;
- * - --relay-port or MCP_RELAY_PORT, the relay's port, default 8787, or off, with MCP_RELAY_TIMEOUT
- *   and MCP_RELAY_FILE;
+ * - --relay-port or MCP_RELAY_PORT, the relay's port, default 8787, the only one the app connects
+ *   to, or off, with MCP_RELAY_TIMEOUT and MCP_RELAY_FILE;
  * - MCP_APP_BASE, the app's files, default https://dagboard.ai/, read as a folder;
  * - MCP_CONNECT_DOMAINS, the origins the frame may call beside the app's, comma-separated.
  */

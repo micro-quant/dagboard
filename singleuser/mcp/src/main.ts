@@ -5,9 +5,11 @@
 // when it can't listen. Beside either, unless it's off,
 // it listens for the user's app tab on ws://127.0.0.1:8787/relay (relay.ts), and prints the
 // code that pairs a tab. If another program, such as another client's copy of this server, has the
-// port, it serves with no relay. Settings: settings.ts.
+// port, it serves with no relay. The app connects on 8787 only, so a relay on another port says
+// that no tab of the app will reach it. Settings: settings.ts.
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { DEFAULT_RELAY_PORT } from '@microquant/contracts/mcp-relay';
 import { createEndpoint, SERVER_INFO } from './endpoint.ts';
 import { httpHandler } from './http.ts';
 import { createRelay, fileTokenStore, type Relay } from './relay.ts';
@@ -49,6 +51,10 @@ if (relaySettings !== undefined) {
       `dagboard.ai's relay at ws://127.0.0.1:${listening}/relay, for your dagboard.ai tab at ${new URL(appBase).origin}. ` +
       `To pair the tab, enter the code ${relay!.pairingCode} in it`,
     );
+    if (listening !== DEFAULT_RELAY_PORT) {
+      // Another port is for tests and tools that connect to the relay themselves: the app's page policy names no other
+      console.error(`dagboard.ai's app connects to the relay on port ${DEFAULT_RELAY_PORT} only, so its tab won't reach this one on port ${listening}`);
+    }
   });
 }
 

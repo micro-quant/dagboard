@@ -1,7 +1,7 @@
 // The relay to the user's open app tab: main.ts listens on
 // ws://127.0.0.1:<port>/relay, 8787 by default, beside stdio or --http, and the app's tab connects
-// out to it, since a page can't listen. Each tool call that needs the workspace then goes to the
-// tab, which runs it on the user's own workspace and answers what the model gets
+// out to it, on 8787 only, since a page can't listen. Each tool call that needs the workspace then
+// goes to the tab, which runs it on the user's own workspace and answers what the model gets
 // (@microquant/contracts/mcp-relay). With no tab, the endpoint answers as it does without a relay.
 //
 // Who may connect: a request whose Host is this machine, against DNS rebinding as for --http, and

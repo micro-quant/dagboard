@@ -58,6 +58,7 @@ Any other client gets that word in both the answer's text and its `structuredCon
 ## The relay to your tab
 
 Beside stdio or `--http`, the server listens on `ws://127.0.0.1:8787/relay`.
+The app's tab connects on port `8787` only, the one port its page's policy names.
 The user's open app tab connects to it once the user lets local AI apps use the workspace in the app's settings, since a page can't listen on a port itself.
 Then each tool call that needs the workspace goes to that tab, which runs it as the frame does, asks the user to confirm a write, and sends back what the model gets.
 `read_instructions` stays the server's own.
@@ -106,8 +107,6 @@ The messages, their version and the close codes are in `@microquant/contracts/mc
    The tab asks you to confirm the save; once you do, the change shows in the tab at once.
 6. Disconnect in the tab when you're done, or close the tab.
 
-The port is `8787` unless both the server's `--relay-port` and the app's setting say another.
-
 ### Later: WebMCP
 
 WebMCP, where a page registers tools for an AI agent that runs in the browser, could let a browser agent, such as Claude in Chrome, use the open tab with no local server.
@@ -127,6 +126,7 @@ The app doesn't register WebMCP tools yet.
 When another program has that port, the server stops and says so: pick another `--port`, or `0` for any free one.
 `--port` can't be the relay's port.
 `--relay-port` is the relay's port, by default `8787`, or `off` for no relay.
+The app connects on `8787` only: another port is for tests and tools that connect to the relay themselves, and the server's log says that the app won't reach it.
 The rest come from the environment, and none is secret:
 
 | Variable | Default | What |

@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { unpackExtension } from '@anthropic-ai/mcpb';
 import { instructionSections } from '@microquant/contracts/ai';
 import { APP_RESOURCE_MIME_TYPE, APP_RESOURCE_URI, ENDPOINT_OPERATIONS, readAnswer } from '@microquant/contracts/mcp-app';
+import { DEFAULT_RELAY_PORT } from '@microquant/contracts/mcp-relay';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { LEGAL_FILES, mcpbManifest, packMcpb } from '../build/mcpb.ts';
 import { createEndpoint, PROTOCOL_VERSIONS, SERVER_INFO, UI_EXTENSION } from '../src/endpoint.ts';
@@ -151,7 +152,7 @@ describe('as users run it', () => {
     rmSync(folder, { recursive: true, force: true });
   });
 
-  it('answers over stdio from npx, in a folder with no node_modules, with the relay and its pairing code on stderr', async () => {
+  it("answers over stdio from npx, in a folder with no node_modules, with the relay and its pairing code on stderr, and that the app won't reach a relay on another port", async () => {
     const run = mkdtempSync(join(folder, 'run-'));
     // As `npx @microquant/mcp` runs the package's one command, from the registry's tarball
     const child = started('npx', ['--yes', `file:${tarball}`], run, { MCP_APP_BASE: 'https://app.example/' });
@@ -161,7 +162,8 @@ describe('as users run it', () => {
       child.stderr.on('data', (chunk: Buffer) => {
         text += chunk.toString();
         const found = /relay at (ws:\/\/127\.0\.0\.1:\d+\/relay), for your dagboard\.ai tab at https:\/\/app\.example\. To pair the tab, enter the code ([0-9A-Z]{4}-[0-9A-Z]{4})/.exec(text);
-        if (found) {
+        // The relay is on a free port, which the app's tab doesn't connect to
+        if (found && text.includes(`dagboard.ai's app connects to the relay on port ${DEFAULT_RELAY_PORT} only, so its tab won't reach this one`)) {
           done(found);
         }
       });

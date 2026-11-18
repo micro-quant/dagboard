@@ -121,20 +121,17 @@ describe("Settings → AI's local AI apps", () => {
     expect(localStorage.getItem(LOCAL_AI_KEYS.token)).toBe('secret-token');
   });
 
-  it("changes the port, and says when the server doesn't answer", async () => {
+  it("connects on port 8787 only, whatever port an earlier version kept, offers none to pick, and says when the server doesn't answer", async () => {
     localStorage.setItem(LOCAL_AI_KEY, 'on');
     localStorage.setItem(LOCAL_AI_KEYS.on, 'on');
     localStorage.setItem(LOCAL_AI_KEYS.token, 't');
+    localStorage.setItem('microquant.localAi.port', '9001');
     await openApp('/', () => startLocalAi({ operations: { run: vi.fn() }, navigate: vi.fn(), changed: vi.fn(), open: fakeOpen(sockets) }));
     await openAiApps();
+    expect(latest().url).toBe('ws://127.0.0.1:8787/relay');
     await act(async () => latest().drop(1006));
     await eventually(() => expect(state()).toContain('Waiting for the MCP server on port 8787'));
-
-    const port = await find<HTMLInputElement>('#settings-part-ai-to-dagboard input:not([type="checkbox"])');
-    await typeInto(port, '9001');
-    await act(async () => void port.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
-    await eventually(() => expect(latest().url).toBe('ws://127.0.0.1:9001/relay'));
-    expect(localStorage.getItem(LOCAL_AI_KEYS.port)).toBe('9001');
+    expect((await section()).querySelector('input:not([type="checkbox"])')).toBeNull();
   });
 });
 

@@ -1,18 +1,21 @@
 // The tab's connection to the relay of dagboard.ai's MCP server on the user's computer,
-// at ws://127.0.0.1:<port>/relay (@microquant/contracts/mcp-relay), only while the user
+// at ws://127.0.0.1:8787/relay (@microquant/contracts/mcp-relay), only while the user
 // lets local AI apps use the workspace (settings.ts). A page can't listen on a port, so the tab
-// connects out to the server, which passes it the AI app's tool calls.
+// connects out to the server, which passes it the AI app's tool calls. The port is always
+// DEFAULT_RELAY_PORT, the one the page's CSP names (vite/headers.ts): a ws: source there also
+// lets WebKit's page call http: and https: on its host and port, so a source for any port would
+// let the page reach every server on 127.0.0.1.
 //
 // The first time, the user enters the pairing code the server printed: the tab connects, sends it
 // once, and keeps the token the server gives back. After that it says hello with the token each
 // time it connects. Each call runs with `run`, and its result goes back to the server once, unless
 // the server cancelled it, which aborts it. A server that's not running, or that another tab
 // uses, is tried again with backoff, from 1 second up to 30, while the setting stays on. A wrong
-// code, or a token the server no longer knows, asks for the code again. Turning the setting off,
-// or changing the port, drops the connection, and with it the calls that run.
+// code, or a token the server no longer knows, asks for the code again. Turning the setting off
+// drops the connection, and with it the calls that run.
 import { t } from '@microquant/model/core/i18n/locale';
 import {
-  readServerMessage, RELAY_SUBPROTOCOL, RelayClose, relayUrl, type CallMessage, type TabMessage,
+  DEFAULT_RELAY_PORT, readServerMessage, RELAY_SUBPROTOCOL, RelayClose, relayUrl, type CallMessage, type TabMessage,
 } from '@microquant/contracts/mcp-relay';
 import { useSyncExternalStore } from 'react';
 import { messageOf } from '../errors.ts';
@@ -98,8 +101,6 @@ class RelayTab {
   private readonly listeners = new Set<() => void>();
   private socket: RelaySocket | undefined;
   private retry: unknown;
-  // The port of the socket, or of the next try
-  private target: number | undefined;
   private tries = 0;
   // Whether the socket pairs the tab with a code, until the server has paired it: a connection
   // that drops after that tries again with the token
@@ -145,7 +146,7 @@ class RelayTab {
 
   /** Follows the settings: off drops the connection, and on connects with the token, or asks for the code. */
   follow(): void {
-    const { on, port, token } = this.settings.read();
+    const { on, token } = this.settings.read();
     if (!on) {
       if (this.current.state !== 'off') {
         this.drop();
@@ -154,7 +155,7 @@ class RelayTab {
       }
       return;
     }
-    if (this.target === port && (this.socket !== undefined || this.retry !== undefined)) {
+    if (this.socket !== undefined || this.retry !== undefined) {
       return;
     }
     if (token === undefined) {
@@ -185,7 +186,6 @@ class RelayTab {
     }
     const dropped = this.socket;
     this.socket = undefined;
-    this.target = undefined;
     this.stopCalls();
     dropped?.close(CLOSED_HERE, 'Local AI apps are off in this tab');
   }
@@ -198,7 +198,6 @@ class RelayTab {
   private tryAgain(busy: boolean): void {
     const retryMs = Math.min(this.maxMs, this.firstMs * 2 ** this.tries);
     this.tries += 1;
-    this.target = this.settings.read().port;
     this.retry = this.timers.setTimeout(() => {
       this.retry = undefined;
       this.connect();
@@ -209,19 +208,18 @@ class RelayTab {
   // Connects, and pairs with `code` or says hello with the kept token
   private connect(code?: string): void {
     this.drop();
-    const { port, token } = this.settings.read();
+    const { token } = this.settings.read();
     if (code === undefined && token === undefined) {
       return this.unpaired();
     }
     let opened: RelaySocket;
     try {
-      opened = this.open(relayUrl(port), RELAY_SUBPROTOCOL);
+      opened = this.open(relayUrl(DEFAULT_RELAY_PORT), RELAY_SUBPROTOCOL);
     } catch (error) {
       // Such as a browser that refuses it outright
       return code === undefined ? this.tryAgain(false) : this.unpaired(t("The tab can't reach dagboard.ai's MCP server: {error}", { error: messageOf(error) }));
     }
     this.socket = opened;
-    this.target = port;
     this.pairing = code !== undefined;
     this.set({ state: 'connecting', pairing: this.pairing });
     opened.onopen = () => {
@@ -230,7 +228,7 @@ class RelayTab {
       }
     };
     opened.onmessage = ({ data }) => this.heard(opened, data);
-    opened.onclose = ({ code: closed }) => this.closed(opened, closed, port);
+    opened.onclose = ({ code: closed }) => this.closed(opened, closed);
   }
 
   // A message from the server on `opened`: the tab is paired or ready, a call to run, or a call's cancel
@@ -241,7 +239,7 @@ class RelayTab {
         this.pairing = false;
         this.tries = 0;
         this.set({ state: 'connected' });
-        // After the state, so the settings' change finds the tab connected on its port
+        // After the state, so the settings' change finds the tab connected
         this.settings.set({ token: message.token });
         return;
       case 'ready':
@@ -263,9 +261,9 @@ class RelayTab {
     }
   }
 
-  // `opened` closed, on `port`: a pairing the server ended or a wrong code asks for the code again, a
+  // `opened` closed: a pairing the server ended or a wrong code asks for the code again, a
   // paired connection tries again, and a pairing that didn't connect says why
-  private closed(opened: RelaySocket, closed: number, port: number): void {
+  private closed(opened: RelaySocket, closed: number): void {
     if (this.socket !== opened) {
       return;
     }
@@ -284,7 +282,7 @@ class RelayTab {
     this.unpaired(
       closed === RelayClose.BUSY
         ? t('Another dagboard.ai tab is connected to the server: disconnect it there first.')
-        : t("dagboard.ai's MCP server didn't answer on port {port}: check that your AI app has started it, and that your browser lets this site reach apps on your device.", { port: String(port) }),
+        : t("dagboard.ai's MCP server didn't answer on port {port}: check that your AI app has started it, and that your browser lets this site reach apps on your device.", { port: String(DEFAULT_RELAY_PORT) }),
     );
   }
 
