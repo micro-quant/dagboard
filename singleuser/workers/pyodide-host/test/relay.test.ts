@@ -6,7 +6,7 @@
 // first fails.
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
-import { importScript, RELAY, relayFetch, serveFiles, useRelay, type RelayScope } from '../src/relay.ts';
+import { importScript, RELAY, relayFetch, serveFiles, UNREACHABLE, useRelay, type RelayScope } from '../src/relay.ts';
 
 const ASSETS = 'https://app.test/pyodide/0123/';
 
@@ -106,7 +106,8 @@ describe('the relay', () => {
       return new Response('another build of it');
     };
     const { port1, port2 } = channel();
-    serveFiles(port1, ASSETS, fetch);
+    const unreachable: string[] = [];
+    serveFiles(port1, ASSETS, fetch, undefined, undefined, (url) => unreachable.push(url));
     const relayed = relayFetch(port2, ASSETS, networkFetch().fetch);
     const failure = (name: string) => relayed(`${ASSETS}${name}`, { integrity: 'sha256-abc' }).then(() => 'fetched', (err: unknown) => String(err));
 
@@ -117,7 +118,9 @@ describe('the relay', () => {
     expect(await failure('other.whl')).toBe(
       `TypeError: could not fetch ${ASSETS}other.whl: Failed to fetch: the host serves another file under its name, whose bytes don't match the integrity the release's lock gives`,
     );
-    expect(await failure('offline.whl')).toBe(`TypeError: could not fetch ${ASSETS}offline.whl: Failed to fetch`);
+    expect(await failure('offline.whl')).toBe(`TypeError: could not fetch ${ASSETS}offline.whl: Failed to fetch: ${UNREACHABLE}`);
+    // Only where the app's server gave no response at all
+    expect(unreachable).toEqual([`${ASSETS}offline.whl`]);
     // Asked again without the integrity, following no redirect
     expect(asked.filter(({ init }) => init.integrity === undefined).map(({ init }) => init)).toEqual(
       Array.from({ length: 4 }, () => ({ redirect: 'manual', cache: 'no-store' })),
@@ -130,7 +133,7 @@ describe('the relay', () => {
     serveFiles(port1, ASSETS, window.fetch);
     const fetch = relayFetch(port2, ASSETS, networkFetch().fetch);
 
-    await expect(fetch(`${ASSETS}offline.whl`)).rejects.toThrow(new TypeError(`could not fetch ${ASSETS}offline.whl: Failed to fetch`));
+    await expect(fetch(`${ASSETS}offline.whl`)).rejects.toThrow(new TypeError(`could not fetch ${ASSETS}offline.whl: Failed to fetch: ${UNREACHABLE}`));
     // A URL that leaves the folder once resolved, asked for on the window's port directly
     const answers: unknown[] = [];
     const asker = channel();
@@ -191,7 +194,7 @@ describe('prefetch', () => {
     fetch.prefetch(`${ASSETS}pyodide.asm.wasm`);
     fetch.prefetch(`${ASSETS}offline.whl`);
     await fetch.settled(`${ASSETS}pyodide.asm.wasm`);
-    await expect(fetch.settled(`${ASSETS}offline.whl`)).rejects.toThrow(new TypeError(`could not fetch ${ASSETS}offline.whl: Failed to fetch`));
+    await expect(fetch.settled(`${ASSETS}offline.whl`)).rejects.toThrow(new TypeError(`could not fetch ${ASSETS}offline.whl: Failed to fetch: ${UNREACHABLE}`));
     // One it didn't prefetch is no wait
     await fetch.settled(`${ASSETS}numpy.whl`);
     await expect((await fetch(`${ASSETS}pyodide.asm.wasm`)).text()).resolves.toBe(`bytes of ${ASSETS}pyodide.asm.wasm`);
@@ -204,7 +207,7 @@ describe('prefetch', () => {
     const fetch = relayFetch(port2, ASSETS, networkFetch().fetch);
 
     fetch.prefetch(`${ASSETS}offline.whl`);
-    await expect(fetch(`${ASSETS}offline.whl`)).rejects.toThrow(new TypeError(`could not fetch ${ASSETS}offline.whl: Failed to fetch`));
+    await expect(fetch(`${ASSETS}offline.whl`)).rejects.toThrow(new TypeError(`could not fetch ${ASSETS}offline.whl: Failed to fetch: ${UNREACHABLE}`));
   });
 });
 

@@ -9,7 +9,8 @@
 // origin than the app's files, so the monoserver's worker starts from a blob: URL, and the hosts'
 // frame is a blob: document that the `sandbox` attribute puts in an opaque origin (foreign-page.ts).
 // When the site's server doesn't send the frame's headers, so no brick can run,
-// the window says so once (hosting-notice.tsx). A release that takes Pyodide's own files from
+// the window says so once (hosting-notice.tsx), and when the app's server doesn't answer for a
+// host's file that the Service Worker hasn't kept, it says that, with a way to reset (unreachable-notice.tsx). A release that takes Pyodide's own files from
 // jsDelivr has the window fetch those for the hosts too, checked against the hashes it pins.
 // R bricks run in webR hosts, in a second frame like the first, or module workers in `vite
 // dev`, which the window starts only when the monoserver's R pool asks for the first, so a page that
@@ -29,6 +30,7 @@ import MONOSERVER_WORKER from './monoserver.worker.ts?worker&url';
 import { pyodideAssets, pyodideFolders } from './pyodide-assets.ts';
 import { framedHosts } from './pyodide-frame.ts';
 import PYODIDE_WORKER from './pyodide.worker.ts?worker&url';
+import { showUnreachableNotice } from './unreachable-notice.tsx';
 import { NO_WEBASSEMBLY, showWebAssemblyNotice } from './webassembly-notice.tsx';
 import { webrAssets, webrFolders } from './webr-assets.ts';
 import WEBR_WORKER from './webr.worker.ts?worker&url';
@@ -50,6 +52,11 @@ export const runsWebAssembly = (): boolean => typeof globalThis.WebAssembly === 
 function noWebAssembly(): never {
   showWebAssemblyNotice().catch((err: unknown) => console.warn('[webassembly] showing the notice:', err));
   throw new Error(NO_WEBASSEMBLY);
+}
+
+// A host's file that the Service Worker hasn't kept got no response from the app's server
+function onUnreachable(): void {
+  showUnreachableNotice().catch((err: unknown) => console.warn('[unreachable] showing the notice:', err));
 }
 
 /** Whether the Pyodide hosts run in the frame: everywhere but in `vite dev`. The monoserver's worker interrupts them as it says. */
@@ -86,6 +93,7 @@ const startFramed = FRAMED
     onHeadersMissing: () => {
       showHostingNotice().catch((err: unknown) => console.warn('[hosting] showing the notice:', err));
     },
+    onUnreachable,
     eager: true,
   })
   : undefined;
@@ -111,7 +119,7 @@ function startPyodideHost(assets?: string): WindowWorker {
 // The webR hosts' frame opens when the first one starts, never before
 const startFramedR = FRAMED
   ? framedHosts({
-    ...hostsFrame(), script: new URL(WEBR_WORKER, appBaseUrl()).href, assets: webrAssets(appBaseUrl()), folders: webrFolders(appBaseUrl()), title: 'webR hosts',
+    ...hostsFrame(), script: new URL(WEBR_WORKER, appBaseUrl()).href, assets: webrAssets(appBaseUrl()), folders: webrFolders(appBaseUrl()), title: 'webR hosts', onUnreachable,
   })
   : undefined;
 

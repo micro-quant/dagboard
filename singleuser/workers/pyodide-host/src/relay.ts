@@ -148,11 +148,21 @@ async function integrityFailure(url: string, fetch: Fetch): Promise<string | und
 }
 
 /**
+ * What a file's error adds when the app's own server didn't answer at all: no response, not even
+ * once asked without the integrity. The browser may be offline, or the address may no longer
+ * serve the app, while the Service Worker still opens the copy it keeps of it.
+ */
+export const UNREACHABLE = "the app's server doesn't answer: check the connection, then reload the app";
+
+/**
  * The window's end: answers each request on `port` for a file under `assets`, with `fetch`, and
  * for one of `pinned`'s files, checked, where Pyodide's own files come from outside the app.
+ * `onUnreachable` is called with the URL of each file under `assets` for which the app's server
+ * gave no response.
  */
 export function serveFiles(
   port: FilePort, assets: string, fetch: Fetch = globalThis.fetch.bind(globalThis), pinned?: PinnedFiles, retries: readonly number[] = RETRY_MILLISECONDS,
+  onUnreachable?: (url: string) => void,
 ): void {
   const answer = async ({ id, url, integrity }: FileRequest): Promise<FileAnswer> => {
     // Under a folder, once . and .. are resolved
@@ -169,7 +179,11 @@ export function serveFiles(
       return { id, status: response.status, statusText: response.statusText, contentType: response.headers.get('content-type'), body };
     } catch (err) {
       const why = integrity === undefined ? undefined : await integrityFailure(url, fetch);
-      return { id, error: why === undefined ? messageOf(err) : `${messageOf(err)}: ${why}` };
+      if (why !== undefined) {
+        return { id, error: `${messageOf(err)}: ${why}` };
+      }
+      onUnreachable?.(url);
+      return { id, error: `${messageOf(err)}: ${UNREACHABLE}` };
     }
   };
   port.addEventListener('message', (event) => {

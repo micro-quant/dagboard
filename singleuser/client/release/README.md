@@ -51,6 +51,18 @@ Its parts, which only the Service Worker imports, are in `src/service-worker/`: 
 - **Failures.** A precache that fails, on a missing file, a wrong hash, the quota or the network, drops the partial release, keeps the running one, and is tried again at the next check. A broken or unreachable `release.json` changes nothing. What the caches can't give comes from the network.
 - **State.** A Service Worker is stopped when idle, so what it knows is in the Cache API: each ready release's cache and its `release.json`, and `mq-release-state:<scope>` with the release navigations get, the highest schema served and the release each client runs. A precache it was stopped in resumes at the next check.
 
+## An address that no longer serves the app
+
+A browser that opened the app at an address keeps its copy there: the Service Worker opens it from the cache, so when the address stops serving the app, as a test deployment's old host name does, the app still opens there, but the files it never cached, such as the Python packages it loads on first import, fail, and reopening the tab changes nothing.
+`npm run moved --workspace @microquant/release -- --to <the app's new base URL> --out <folder>` writes a site to serve at the old address instead (`build/moved.ts`):
+
+- `sw.js`, a Service Worker that browsers fetch in place of the app's when they check it at the next visit: it takes over at once, deletes the origin's caches, sends each open tab to the same page at the new address and unregisters, so the copy goes on its own;
+- `index.html`, which every other path gets, and which sends the browser to the same page at the new address;
+- `firebase.json`, Firebase Hosting's settings for the folder: `sw.js` as itself, every other path as `index.html`, and `Cache-Control: no-cache`, so browsers always check the files the site serves now.
+
+Another host serves the same files with the same rules.
+The site leaves the origin's IndexedDB and storage as they are: a workspace kept there stays in that browser, but the moved site can't open it.
+
 ## Tests
 
 `npm test --workspace @microquant/release` runs, in Node:
@@ -58,5 +70,6 @@ Its parts, which only the Service Worker imports, are in `src/service-worker/`: 
 - `test/service-worker.test.ts`: the Service Worker over an in-memory browser (`test/browser.ts`, with the Cache API in `test/caches.ts`): precaching and serving, offline too; a second release that downloads only its changed files; a window kept on its release while another reloads onto the new one, which gets a file the deploy moved under its new name; the old cache dropped after its last window; a lower schema ignored; each failure; and the requests it leaves to the network;
 - `test/service-worker/`: the Service Worker's parts on their own: the caches' names, where a request goes, the lookups over the ready releases, the download sources and options with the fallbacks, the check of a download, a release's files going into its cache, serving from the caches, the precache's concurrency, the clients' releases, the stored state and releases, and the windows' requests;
 - `test/bundle.test.ts`: `dist/sw.js` run as a classic script;
+- `test/moved.test.ts`: the moved site's Service Worker, run as a classic script, its page and its hosting settings;
 - `test/window.test.ts`: `releaseStatus()` and `onReleaseReady()` against it;
 - `test/release.test.ts`: `release.json` and the `.br` files, the same for the same folder, decompressing to the originals.

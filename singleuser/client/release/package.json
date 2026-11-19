@@ -11,6 +11,7 @@
   "scripts": {
     "build": "node --experimental-strip-types --disable-warning=ExperimentalWarning build/sw.ts",
     "lint": "eslint .",
+    "moved": "node --experimental-strip-types --disable-warning=ExperimentalWarning build/moved.ts",
     "test": "vitest run",
     "typecheck": "node ../../../common/workspace/typecheck.mjs"
   },
