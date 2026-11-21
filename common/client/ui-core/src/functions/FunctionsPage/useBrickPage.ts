@@ -66,7 +66,7 @@ export function useBrickPage({
   /** The kind of brick a new brick's URL starts it as, else a Logic Brick. */
   startKind: NewBrickKind | undefined;
 }) {
-  const { fnInfo, readOnlySource, pinned, readOnly, isLinkBrick } =
+  const { fnInfo, readOnlySource, pinned, readOnly, hasSave, isLinkBrick } =
     useOpenedBrick(functionId, functionInfo, startKind);
 
   const { savePickers: { useRuntime = useNoRuntimePicker } = {} } =
@@ -214,7 +214,7 @@ export function useBrickPage({
     onRun: () => runs.run(namedValues),
     onStop: runs.abort,
     // A read-only or pinned brick's code never changes in place, so its page saves nothing
-    ...(!readOnly && { save }),
+    ...(hasSave && { save }),
     isSaving: saves.isSaving,
     onSave: saves.openSaveModal,
     remove: deleteBtnState,
@@ -256,6 +256,7 @@ export function useBrickPage({
     readOnlySource,
     pinned,
     readOnly,
+    hasSave,
     hasAssistant,
     suggestCodeLabel,
     functionNode,

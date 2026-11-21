@@ -24,6 +24,7 @@ export function BrickPanels({
   const {
     fnInfo,
     readOnly,
+    hasSave,
     hasAssistant,
     suggestCodeLabel,
     functionNode,
@@ -133,7 +134,7 @@ export function BrickPanels({
               handleAbort: runs.abort,
               fnId: functionId,
               isSaving: saves.isSaving,
-              ...(!readOnly && { saveBtnState: save }),
+              ...(hasSave && { saveBtnState: save }),
               handleSave: saves.openSaveModal,
               isDeleting,
               deleteBtnState,

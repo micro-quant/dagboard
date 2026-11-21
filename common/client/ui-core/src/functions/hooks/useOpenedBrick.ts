@@ -27,6 +27,12 @@ export interface OpenedBrick {
   pinned: boolean;
   /** Neither saves anything where it is, so its page has no Save, and no Delete or suggested code */
   readOnly: boolean;
+  /**
+   * Whether its page offers Save: not where it's read-only, nor on a source's brick while the
+   * sources are read, since a read-only source's Save would go again a moment later, with the
+   * keyboard's focus if it was on it
+   */
+  hasSave: boolean;
   /** A Link Brick, saved or new, as its metadata or its URL's kind says */
   isLinkBrick: boolean;
 }
@@ -52,7 +58,7 @@ export function useOpenedBrick(
         }
       : functionNameToInfo(functionId, scope);
 
-  const { data: listed } = useWorkspaceSources();
+  const { data: listed, isPending, fetchStatus } = useWorkspaceSources();
   const brickSource =
     fnInfo.type === 'source'
       ? sourceOfBucket(fnInfo.bucket, listed?.sources)
@@ -65,6 +71,9 @@ export function useOpenedBrick(
       : undefined;
   const pinned = gitReference(functionId) !== undefined;
   const readOnly = readOnlySource !== undefined || pinned;
+  const sourcesUnread =
+    fnInfo.type === 'source' && isPending && fetchStatus !== 'idle';
+  const hasSave = !readOnly && !sourcesUnread;
 
   const isLinkBrick =
     (fnInfo.name === ''
@@ -95,5 +104,5 @@ export function useOpenedBrick(
         }
   );
 
-  return { fnInfo, readOnlySource, pinned, readOnly, isLinkBrick };
+  return { fnInfo, readOnlySource, pinned, readOnly, hasSave, isLinkBrick };
 }
