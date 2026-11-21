@@ -1,11 +1,13 @@
 // What each page of a test that failed shows: its address, what the run indicator reads, whether the
 // dagboard marked its compute finished, the tips and the first app's guide on screen, any open modal,
-// and whether the notifications' root is mounted. The browser tests log it for a failed test, beside
-// the workers' states, since CI's traces may be out of reach.
+// whether the notifications' root is mounted, and what has the focus. The browser tests log it for a
+// failed test, beside the workers' states, since CI's traces may be out of reach.
 // Together they tell apart why an awaited overlay never showed. A tip set starts only once the
 // dagboard's first compute has ended and no modal is open, and the tips' host loads in the same
 // Suspense boundary as the notifications: a page with no notifications' root never loaded that
 // boundary's chunks, so no tip could show on it.
+// The focus tells where a key a test pressed went, when an awaited element never took it: the body,
+// once a focused element left the page, or an editor, a tip or a dialog that took it.
 // A page whose main thread hangs doesn't answer, so each page has 5 s to say it.
 import type { Page } from 'playwright';
 
@@ -20,12 +22,22 @@ export interface PageState {
   firstApp: string[];
   modals: string[];
   notifications: boolean;
+  focused: string;
 }
 
 /** What the page shows, read inside it, so it names only the DOM's own types. */
 export function readState(): PageState {
   const all = (selector: string): Element[] => [...document.querySelectorAll(selector)];
   const short = (text: string | null | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  // An element by its tag, its accessible name or test hook where it has one, and the overlay or editor it's in
+  const describe = (element: Element | null): string => {
+    if (element === null || element === document.body) {
+      return 'body';
+    }
+    const name = element.getAttribute('aria-label') ?? element.getAttribute('data-tour') ?? element.getAttribute('data-testid');
+    const inside = element.closest('[data-tip-set]') ? 'a tip' : element.closest('.monaco-editor') ? 'the code editor' : element.closest('[role="dialog"]') ? 'a dialog' : null;
+    return [element.tagName.toLowerCase(), name && `"${short(name)}"`, inside && `in ${inside}`].filter(Boolean).join(' ');
+  };
   return {
     url: location.href,
     run: document.querySelector('[data-tour="dagboard-run-indicator"]')?.textContent ?? null,
@@ -38,6 +50,7 @@ export function readState(): PageState {
       return short((title && document.getElementById(title)?.textContent) || modal.textContent);
     }),
     notifications: document.querySelector('.mantine-Notifications-root') !== null,
+    focused: describe(document.activeElement),
   };
 }
 

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // What a failed test's pages show (browser/page-states.ts): each page's address, run indicator,
-// finished compute, tips, first app's guide, modals and notifications' root, or that it threw, or
+// finished compute, tips, first app's guide, modals, notifications' root and focus, or that it threw, or
 // that it answered nothing within 5 s, as a page whose main thread hangs doesn't.
 import type { Page } from 'playwright';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -25,6 +25,8 @@ describe('readState', () => {
       <section class="mantine-Modal-content"><p>A modal
         with no title</p></section>
       <div class="mantine-Notifications-root"></div>`;
+    document.querySelector<HTMLElement>('[data-tip-set]')!.innerHTML = '<button aria-label="Next">Next</button>';
+    document.querySelector<HTMLButtonElement>('[data-tip-set] button')!.focus();
     expect(readState()).toEqual({
       url: location.href,
       run: 'Computed',
@@ -33,11 +35,12 @@ describe('readState', () => {
       firstApp: ['step 2'],
       modals: ['Make an app', 'A modal with no title'],
       notifications: true,
+      focused: 'button "Next" in a tip',
     });
   });
 
   it('says what a page without them lacks', () => {
-    expect(readState()).toEqual({ url: location.href, run: null, finished: false, tips: [], firstApp: [], modals: [], notifications: false });
+    expect(readState()).toEqual({ url: location.href, run: null, finished: false, tips: [], firstApp: [], modals: [], notifications: false, focused: 'body' });
   });
 });
 
