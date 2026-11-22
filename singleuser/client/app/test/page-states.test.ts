@@ -39,6 +39,17 @@ describe('readState', () => {
     });
   });
 
+  it("names a focused button without a label by its text, and anything else by its tag alone", () => {
+    document.body.innerHTML = `
+      <div role="dialog" data-first-app="offer"><button>Not
+        now</button><button>Start</button></div>
+      <div tabindex="-1" id="region">Some text</div>`;
+    document.querySelector<HTMLButtonElement>('[data-first-app] button')!.focus();
+    expect(readState().focused).toBe('button "Not now" in a dialog');
+    document.querySelector<HTMLElement>('#region')!.focus();
+    expect(readState().focused).toBe('div');
+  });
+
   it('says what a page without them lacks', () => {
     expect(readState()).toEqual({ url: location.href, run: null, finished: false, tips: [], firstApp: [], modals: [], notifications: false, focused: 'body' });
   });

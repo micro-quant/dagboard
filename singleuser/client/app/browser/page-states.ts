@@ -29,12 +29,14 @@ export interface PageState {
 export function readState(): PageState {
   const all = (selector: string): Element[] => [...document.querySelectorAll(selector)];
   const short = (text: string | null | undefined): string => (text ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  // An element by its tag, its accessible name or test hook where it has one, and the overlay or editor it's in
+  // An element by its tag, its accessible name or test hook where it has one, else a button's or a
+  // link's text, which tells apart the buttons of a tip or a dialog, and the overlay or editor it's in
   const describe = (element: Element | null): string => {
     if (element === null || element === document.body) {
       return 'body';
     }
-    const name = element.getAttribute('aria-label') ?? element.getAttribute('data-tour') ?? element.getAttribute('data-testid');
+    const named = element.getAttribute('aria-label') ?? element.getAttribute('data-tour') ?? element.getAttribute('data-testid');
+    const name = named ?? (element.matches('button, a, [role="button"]') ? short(element.textContent) || null : null);
     const inside = element.closest('[data-tip-set]') ? 'a tip' : element.closest('.monaco-editor') ? 'the code editor' : element.closest('[role="dialog"]') ? 'a dialog' : null;
     return [element.tagName.toLowerCase(), name && `"${short(name)}"`, inside && `in ${inside}`].filter(Boolean).join(' ');
   };
