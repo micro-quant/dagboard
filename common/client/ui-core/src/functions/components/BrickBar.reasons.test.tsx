@@ -91,4 +91,18 @@ describe("the brick bar's reasons for a button that's off", () => {
 
     expect(run.hasAttribute('aria-describedby')).toBe(false);
   });
+
+  it('keep the same button, and its focus, as it turns off and on again', () => {
+    const run = renderRun({ isDisabled: false, reasons: [] });
+    act(() => run.focus());
+    expect(document.activeElement).toBe(run);
+
+    expect(renderRun({ isDisabled: true, reasons: ['Code contains errors'] })).toBe(run);
+    expect(document.activeElement).toBe(run);
+    expect(description(run)).toBe('Code contains errors');
+
+    expect(renderRun({ isDisabled: false, reasons: [] })).toBe(run);
+    expect(document.activeElement).toBe(run);
+    expect(run.hasAttribute('aria-describedby')).toBe(false);
+  });
 });
