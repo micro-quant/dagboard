@@ -653,6 +653,21 @@ describe('other requests', () => {
     expect((await browser.open('/__x')).handled).toBe(true);
   });
 
+  it("to the Identity-Aware Proxy's pages go to the network untouched, navigations too, so its sign-out reaches it", async () => {
+    browser.server.publish(first);
+    await browser.register();
+    const page = await browser.open('/');
+    expect(page.handled).toBe(true);
+    for (const path of ['/_gcp_iap/clear_login_cookie', '/?gcp-iap-mode=CLEAR_LOGIN_COOKIE', '/dagboards/abc?gcp-iap-mode=GCIP_SIGNOUT']) {
+      expect((await browser.open(path)).handled, path).toBe(false);
+      expect((await browser.fetch(path, { clientId: page.id })).handled, path).toBe(false);
+    }
+    // Routes of the app that merely look like the proxy's are still the app's
+    for (const path of ['/_gcp_iapx', '/?mode=CLEAR_LOGIN_COOKIE']) {
+      expect((await browser.open(path)).handled, path).toBe(true);
+    }
+  });
+
   it("to the host's own pages that the release names go to the network, with their files, but not the app's paths beside them", async () => {
     browser.server.publish(fixture({ ...files(first) }, { pages: ['docs/', 'samples/'] }));
     browser.server.serve('/docs/index.html', '<p>the docs</p>');
