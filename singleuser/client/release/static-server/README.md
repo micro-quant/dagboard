@@ -2,7 +2,6 @@
 
 The static server of the test environments: nginx serving one release of a static app, with the headers its release gives each path.
 It serves the single-user app in the test environments.
-Monorepo-only.
 
 | File | What |
 |---|---|

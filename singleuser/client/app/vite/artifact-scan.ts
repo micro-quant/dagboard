@@ -78,7 +78,7 @@ const ALLOWED_FILES: { kind: string; terms?: string[]; file: RegExp; why: string
   {
     kind: ENTERPRISE_PATH,
     file: /(?:^|\/)microquant_(brickutils|examples)-[^/!]+\.whl!microquant_\1-[^/]+\.dist-info\/METADATA$/,
-    why: "The user libraries' READMEs, which their wheels' METADATA carries, named the monorepo's dev tools in multiuser/dev/ in their earlier releases, whose wheels an environment that pins them still runs",
+    why: "The user libraries' READMEs, which their wheels' METADATA carries, named the dev tools in multiuser/dev/ of microQuant's multi-user repository in their earlier releases, whose wheels an environment that pins them still runs",
   },
   {
     kind: SIGN_IN_KIND,

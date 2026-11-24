@@ -79,7 +79,7 @@ export function hygieneRules(publicRepo, variable = process.env[TERMS_VARIABLE],
       pattern: new RegExp(`github\\.com/${escape(owner)}/(?!(?:${names.join('|')})(?![\\w.-]))[\\w.-]+`, 'gi'),
     },
     {
-      kind: "a reference to the monorepo's issues that the rewrites left",
+      kind: 'a reference to an issue or a pull request',
       pattern: /(?<![\w&/'"`#=-])#\d{1,5}(?![\w-])/g,
       // A colour, by what comes before or after it
       skip: (text, index, term) => {
@@ -108,7 +108,7 @@ export function hygieneRules(publicRepo, variable = process.env[TERMS_VARIABLE],
     },
     {
       id: 'private-path',
-      kind: "a path into the monorepo's closed-source code",
+      kind: "a path into microQuant's closed-source code",
       // multiuser/, and suserver/ as a path or by name, which a public repo can't follow
       pattern: /(?<![\w.-])(?:multiuser\/|suserver(?![\w-]))/g,
     },

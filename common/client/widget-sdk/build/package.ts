@@ -35,8 +35,8 @@ function readManifest(folder: string): WidgetManifest {
 export interface BuildOptions {
   /**
    * Whether the script is minified. Default: no, so that people read what runs where it's kept, and
-   * the scan checks it. microQuant's catalogue minifies its extensions' packages, whose code is in the
-   * monorepo: each frame parses its own script, and a Highcharts chart's, with React and Mantine, is
+   * the scan checks it. microQuant's catalogue minifies its extensions' packages, whose code is
+   * closed source: each frame parses its own script, and a Highcharts chart's, with React and Mantine, is
    * 0.73 MB minified against 1.24 MB.
    */
   minify?: boolean;
