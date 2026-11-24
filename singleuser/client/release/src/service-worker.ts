@@ -4,11 +4,11 @@
 // it reloads and never mid-session. A window keeps its release's files while it's open. A
 // release's external files, outside the app's origin, such as Pyodide's own on jsDelivr,
 // are precached and served by their URLs, in CORS mode, from a folder's fallback where the first
-// fails. Anything else goes to the network untouched, as do Firebase Hosting's reserved pages
-// under /__/, such as the subscribers' sign-in's /__/auth/ handler and frame, the pages of
-// Google's Identity-Aware Proxy in front of a test deployment, such as its sign-out, and the
-// host's own pages that the release names, such as the site's docs, even when they're
-// navigations.
+// fails. Anything else goes to the network untouched, as do the hosting layer's reserved pages,
+// whose path's first part starts with an underscore, such as Firebase Hosting's under /__/, the
+// subscribers' sign-in's /__/auth/ handler and frame among them, or a sign-out page of a proxy in
+// front of the host, and the host's own pages that the release names, such as the site's docs,
+// even when they're navigations.
 //
 // What it knows lives in the Cache API, since a Service Worker is stopped when idle: each ready
 // release's cache holds its files and its release.json, the last thing put in it; a state cache
@@ -30,7 +30,7 @@ import { findHit, knownRelease, otherNames, type Hit, type Known } from './servi
 import { announce, requestType, sourceId } from './service-worker/messages.ts';
 import { scopeNames } from './service-worker/names.ts';
 import { fillInstall, fillOthers } from './service-worker/precache.ts';
-import { inScope, isHostNavigation, isProxyPage, isReserved, pageUrl } from './service-worker/request.ts';
+import { inScope, isHostNavigation, isReserved, pageUrl } from './service-worker/request.ts';
 import type { Extendable, ReleaseFetchEvent, ServiceWorkerScope } from './service-worker/scope.ts';
 import { cachedCopy, cachedElsewhere, downloadElsewhere, keepCopy } from './service-worker/serve.ts';
 import { readStoredState, storedReleases, writeState, type State } from './service-worker/state.ts';
@@ -305,8 +305,8 @@ export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: S
     if (request.method !== 'GET') {
       return;
     }
-    // The host's own pages, and the proxy's in front of it, never the app's index
-    if (isReserved(url, origin) || isProxyPage(url, origin)) {
+    // The hosting layer's own pages, never the app's index
+    if (isReserved(url, origin)) {
       return;
     }
     // Another origin's file is served only once the caches are read and a release lists it: the

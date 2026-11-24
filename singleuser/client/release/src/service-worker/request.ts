@@ -1,31 +1,21 @@
-// Where a request goes. Firebase Hosting's reserved pages under /__/, such as the subscribers'
-// sign-in's /__/auth/ handler and frame, are the host's, never the app's, so they go to the
-// network, navigations included. So do the pages of Google's Identity-Aware Proxy, when one stands
-// in front of the host, as on a test deployment: its paths under /_gcp_iap/ and any URL whose query
-// names a gcp-iap-mode, such as ?gcp-iap-mode=CLEAR_LOGIN_COOKIE, which signs the user out. The
-// proxy answers them before the host sees them, so a cached index in their place would keep the
-// user signed in. So does a navigation to one of the host's own pages that the
+// Where a request goes. A path at the host's root whose first part starts with an underscore,
+// such as Firebase Hosting's reserved pages under /__/, the subscribers' sign-in's /__/auth/
+// handler and frame among them, is reserved for the hosting layer: the host, or a proxy that
+// stands in front of it and answers its own pages, such as its sign-out, before the host sees them.
+// No route or file of the app's starts so, so these go to the network, navigations included: a
+// cached index in their place would hide the hosting layer's page, and keep a user signed in that
+// asked to sign out. So does a navigation to one of the host's own pages that the
 // release names, such as the site's docs, whose files no release lists. Any other navigation in
 // the scope gets the release's listed file it names, or its index.
 
 import { isHostPage } from '../protocol.ts';
 import type { ScopeNames } from './names.ts';
 
-/** Firebase Hosting's reserved paths, at the host's root, which it serves itself. */
-export const RESERVED = '/__/';
+/** The start of the hosting layer's reserved paths, at the host's root: a first part that starts with an underscore. */
+export const RESERVED = '/_';
 
-/** Whether `url` is one of Firebase Hosting's reserved pages on the app's `origin`. */
+/** Whether `url` is one of the hosting layer's reserved pages on the app's `origin`, such as Firebase Hosting's under /__/. */
 export const isReserved = (url: URL, origin: string): boolean => url.origin === origin && url.pathname.startsWith(RESERVED);
-
-/** The path under which Google's Identity-Aware Proxy serves its own pages, at the host's root. */
-export const PROXY_PATH = '/_gcp_iap/';
-
-/** The query parameter that asks Google's Identity-Aware Proxy for one of its modes, such as signing out. */
-export const PROXY_PARAM = 'gcp-iap-mode';
-
-/** Whether `url` is one of the Identity-Aware Proxy's pages on the app's `origin`, which the proxy answers itself. */
-export const isProxyPage = (url: URL, origin: string): boolean =>
-  url.origin === origin && (url.pathname.startsWith(PROXY_PATH) || url.searchParams.has(PROXY_PARAM));
 
 /** Whether `url` is in the Service Worker's `scope`, on its `origin`. */
 export const inScope = (url: URL, origin: string, scope: string): boolean => url.origin === origin && url.href.startsWith(scope);

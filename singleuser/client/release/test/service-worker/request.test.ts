@@ -2,26 +2,21 @@
 // navigation's file.
 
 import { describe, expect, it } from 'vitest';
-import { inScope, isHostNavigation, isProxyPage, isReserved, pageUrl } from '../../src/service-worker/request.ts';
+import { inScope, isHostNavigation, isReserved, pageUrl } from '../../src/service-worker/request.ts';
 
 const origin = 'https://app.test';
 const scope = 'https://app.test/base/';
 const names = { origin, scopePath: '/base/' };
 
-it("leaves Firebase Hosting's reserved pages on the app's origin to the host", () => {
-  expect(isReserved(new URL('https://app.test/__/auth/handler'), origin)).toBe(true);
-  expect(isReserved(new URL('https://app.test/base/__/auth/handler'), origin)).toBe(false);
+it("leaves the hosting layer's reserved pages, whose path's first part starts with an underscore, on the app's origin to the host", () => {
+  for (const path of ['/__/auth/handler', '/__/firebase/init.json', '/_proxy/sign_out', '/_proxy/sign_out?mode=1', '/_', '/__x']) {
+    expect(isReserved(new URL(`https://app.test${path}`), origin), path).toBe(true);
+  }
+  for (const path of ['/', '/base/__/auth/handler', '/base/_proxy/sign_out', '/bricks/_new', '/x_', '/?_proxy=1', '/%5Fproxy/sign_out']) {
+    expect(isReserved(new URL(`https://app.test${path}`), origin), path).toBe(false);
+  }
   expect(isReserved(new URL('https://other.test/__/auth/handler'), origin)).toBe(false);
-});
-
-it("leaves the Identity-Aware Proxy's pages on the app's origin to the proxy", () => {
-  for (const path of ['/_gcp_iap/clear_login_cookie', '/?gcp-iap-mode=CLEAR_LOGIN_COOKIE', '/base/dagboards/abc?x=1&gcp-iap-mode=GCIP_SIGNOUT']) {
-    expect(isProxyPage(new URL(`https://app.test${path}`), origin), path).toBe(true);
-  }
-  for (const path of ['/_gcp_iapx', '/base/_gcp_iap/clear_login_cookie', '/?mode=CLEAR_LOGIN_COOKIE', '/']) {
-    expect(isProxyPage(new URL(`https://app.test${path}`), origin), path).toBe(false);
-  }
-  expect(isProxyPage(new URL('https://other.test/_gcp_iap/clear_login_cookie'), origin)).toBe(false);
+  expect(isReserved(new URL('https://other.test/_proxy/sign_out'), origin)).toBe(false);
 });
 
 it("is in the scope only on the app's origin, under the scope's path", () => {
