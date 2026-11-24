@@ -1,5 +1,5 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
 import type { FunctionInfoJson } from '@microquant/contracts/shared/faasd';
 
@@ -91,6 +91,9 @@ export function useBrickPage({
     editedOf,
   } = useEditedBrick(functionId, functionInfo);
   const [isWaitingToValidate, setIsWaitingToValidate] = useState(false);
+  // Set as a save moves the page to the brick it saved, under its new name, until the page edits it
+  const [isOpeningSaved, setIsOpeningSaved] = useState(false);
+  useEffect(() => setIsOpeningSaved(false), [editedOf]);
   const [codeHasError, setCodeHasError] = useState(false);
   // A saved brick's Share, where the edition has a share tab: the tab, for the brick's space
   const [sharing, setSharing] = useState(false);
@@ -183,6 +186,7 @@ export function useBrickPage({
     isDescribing: description.isDescribing,
     describeError: description.describeError,
     readOnly,
+    isOpeningSaved,
   });
 
   const saves = useBrickSave({
@@ -200,6 +204,7 @@ export function useBrickPage({
     namedValues,
     runDisabled: run.isDisabled,
     run: runs.run,
+    setOpeningSaved: setIsOpeningSaved,
   });
   const { remove, isDeleting } = useBrickDelete(functionId, navigateTo);
 

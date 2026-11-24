@@ -1263,6 +1263,7 @@
   "Open {name}": "{name} öffnen",
   "Opening edit mode": "Bearbeitungsmodus wird geöffnet",
   "Opening it in a sandbox…": "Wird in einer Sandbox geöffnet…",
+  "Opening the saved Logic Brick": "Der gespeicherte Logic Brick wird geöffnet",
   "Opening the review…": "Prüfung wird geöffnet…",
   "Opens Make: a dagboard, a Logic Brick, a Link Brick, an Input Brick or a Viz Brick. Not while you type in a field.": "Öffnet Erstellen: ein Dagboard, einen Logic Brick, einen Link Brick, einen Input Brick oder einen Viz Brick. Nicht während der Eingabe in einem Feld.",
   "Opens Search, to find a dagboard or a Logic Brick.": "Öffnet Suchen, um ein Dagboard oder einen Logic Brick zu finden.",

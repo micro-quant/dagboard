@@ -3,7 +3,8 @@
 // the run going is stopped, and its answer dropped, and the outputs, the console and the inputs
 // are the new brick's own. A new brick's first save, which moves the page to the saved brick,
 // keeps its run on save and its console, unless the user left before it ended: then it leaves
-// them where they went, and a failure shows as a notification.
+// them where they went, and a failure shows as a notification. Its Run is off from the save until
+// the page shows the saved brick.
 import { act, forwardRef, useImperativeHandle, type PropsWithChildren } from 'react';
 import { fromJson } from '@bufbuild/protobuf';
 import { FunctionMetadataSchema, FunctionResponseSchema } from '@microquant/contracts/shared/faasd';
@@ -246,5 +247,41 @@ describe("a new brick's first save", () => {
     const notification = await find('.mantine-Notification-root');
     expect(notification.textContent).toContain("Couldn't save the Logic Brick");
     expect(router.state.location.pathname).toBe('/dagboards');
+  });
+
+  it("keeps Run off from the save until the page shows the saved brick, whose Run then runs it", async () => {
+    host({ waits: false });
+    // The router reads the saved brick before it shows its page, at the saved brick's address
+    // already: once the save is done, that read waits here until the test lets it go on
+    const reads = { saved: false, waiting: [] as (() => void)[] };
+    const { router } = await openApp('/bricks/_new', (_router, backend) => {
+      const catalog = backend.functionCatalog;
+      const saveTemp = catalog.saveTemp.bind(catalog);
+      const get = catalog.get.bind(catalog);
+      catalog.saveTemp = (...args) => saveTemp(...args).finally(() => (reads.saved = true));
+      catalog.get = async (id) => {
+        if (reads.saved) await new Promise<void>((resolve) => reads.waiting.push(resolve));
+        return get(id);
+      };
+    });
+    const run = () => [...document.querySelectorAll('button')].find((it) => ['Run', 'Stop'].includes(it.getAttribute('aria-label') ?? ''));
+    await eventually(() => expect(run()?.getAttribute('aria-disabled')).toBeNull());
+    await saveAs('saved21');
+
+    await eventually(() => expect(reads.waiting.length).toBeGreaterThan(0));
+    expect(router.state.location.pathname).toBe('/bricks/saved21');
+    // The page still edits the new brick, which a run would preview, and the saved brick's page
+    // may turn Run off a moment later, to check its code: Run says why it waits, and a click does nothing
+    expect(run()?.getAttribute('aria-disabled')).toBe('true');
+    expect(text()).toContain('Opening the saved Logic Brick');
+    await click(run()!);
+    expect(text()).not.toContain('Executing code');
+
+    reads.saved = false;
+    act(() => reads.waiting.splice(0).forEach((resolve) => resolve()));
+    await eventually(() => expect(run()?.getAttribute('aria-disabled')).toBeNull());
+    await click(run()!);
+    await eventually(() => expect(text()).toContain(String(RESULT)));
+    expect(text()).toContain('Executing code...');
   });
 });

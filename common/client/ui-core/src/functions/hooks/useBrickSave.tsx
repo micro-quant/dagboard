@@ -1,5 +1,6 @@
 import { t } from '@microquant/model/core/i18n/locale';
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { modals } from '@mantine/modals';
 import type { FunctionInfoJson } from '@microquant/contracts/shared/faasd';
 import type { NamedVariable } from '@microquant/model/dashboards/types/LatestWidgetConfig';
@@ -37,6 +38,7 @@ export function useBrickSave({
   namedValues,
   runDisabled,
   run,
+  setOpeningSaved,
 }: {
   functionId: string;
   functionInfo: FunctionInfoJson;
@@ -52,6 +54,11 @@ export function useBrickSave({
   namedValues: NamedVariable[];
   runDisabled: boolean;
   run: (values: NamedVariable[], options: { saved: boolean }) => void;
+  /**
+   * Says that a save moves the page to the brick it saved, under its new name: the page clears it
+   * once it edits that brick.
+   */
+  setOpeningSaved?: (opening: boolean) => void;
 }) {
   const scope = useScope();
   const { functionCatalog } = useBackend();
@@ -127,6 +134,11 @@ export function useBrickSave({
           );
           if (fnId != functionId) {
             savedTo.current = fnId;
+            // Run is off until the page edits the saved brick, rendered at once, before the address
+            // changes, so that no click finds it on: the page shows the brick it leaves while the
+            // router reads the saved one, and the saved brick's page turns Run off as it checks its
+            // code again, so a click checked on one would reach the other and do nothing
+            if (setOpeningSaved) flushSync(() => setOpeningSaved(true));
             // A new brick's first save takes the place of its page, so Back doesn't open a blank one
             navigateTo(
               `${scope.links.function({
@@ -220,6 +232,7 @@ export function useBrickSave({
       runDisabled,
       scope,
       functionInfo.code,
+      setOpeningSaved,
     ]
   );
 
