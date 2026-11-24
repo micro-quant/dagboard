@@ -13,21 +13,24 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache-2.0"></a>
-  <a href="https://github.com/micro-quant/dagboard/releases/latest"><img src="https://img.shields.io/github/v/release/micro-quant/dagboard?label=release" alt="Latest release"></a>
+  <a href="https://github.com/micro-quant/dagboard/releases/latest"><img src="https://img.shields.io/github/v/release/micro-quant/dagboard?label=release&amp;filter=!app/*" alt="Latest release"></a>
   <a href="https://github.com/micro-quant/dagboard/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://github.com/micro-quant/dagboard/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://discord.gg/JAra84ZFuR"><img src="https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&amp;logoColor=white" alt="Discord"></a>
 </p>
 
 <!--
-  The demo GIF goes here, once it's recorded: a short loop of a dagboard in the browser, about 800 pixels wide.
+  DEMO GIF PLACEHOLDER: the demo GIF goes here, once it's recorded.
+  - What it shows, in 15 to 20 seconds that loop: a notebook dropped into dagboard.ai becomes a dagboard of bricks; changing an input updates the charts; opening a brick shows its plain Python.
+  - Its size: 800 pixels wide, recorded at twice that, about 12 frames a second, and under 5 MB.
+  - Its file: .github/readme/demo.gif, which nothing builds or ships.
   Replace this comment with:
-  <p align="center"><img src="<the GIF's path>" width="800" alt="A dagboard in dagboard.ai: changing an input runs again only the Python and R bricks downstream of it, and the charts update, all in the browser."></p>
+  <p align="center"><img src=".github/readme/demo.gif" width="800" alt="A notebook becomes a dagboard in dagboard.ai: its code becomes Python bricks, changing an input updates the charts, and each brick opens as plain Python, all in the browser."></p>
 -->
 
 <p align="center">
   <a href="https://dagboard.ai/?ref=github"><strong>Try it in your browser</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://dagboard.ai/samples/co2-at-mauna-loa"><strong>Open a sample</strong></a>
+  <a href="https://dagboard.ai/samples/co2-at-mauna-loa?ref=github"><strong>Open a sample</strong></a>
 </p>
 
 - **It runs in your browser.**
@@ -51,20 +54,6 @@ The app runs without building the Python assets, but no brick does until they're
 They need CPython 3.14, whose bytecode Pyodide runs: `npm run su -- assets`.
 [`singleuser/dev/README.md`](singleuser/dev/README.md) lists every mode, such as the release build, the site and the browser tests, and what each needs.
 
-To check a change, as the CI does:
-
-```bash
-npm run typecheck
-npm run lint
-npm test
-```
-
-The CI's fast suite, `.github/workflows/ci.yml`, also builds every package and runs the Python bridge's tests and buf's checks of the protos.
-It also scans the repo for what a public repo must not hold: `npm run check:hygiene`, for private names, and gitleaks, for secrets, with `common/workspace/gitleaks.toml`.
-`npm run lint` checks the licences of the packages the repo installs and pins, and that comments, docs and test names cite no issue, plan step or dated decision.
-Its slow suite, `.github/workflows/ci-slow.yml`, runs on `aimain`: the app's browser tests, `npm run test:pyodide`, the libraries' tests under Pyodide and the tests marked slow.
-Among them are the library's checks, in `singleuser/library-checks`: every pinned sample fits its bricks and computes, and the pinned R libraries' tests pass in webR.
-
 ## How it works
 
 A dagboard is a data app built by assembling bricks.
@@ -77,6 +66,24 @@ A dagboard is a data app built by assembling bricks.
 
 Under the hood, every dagboard is a graph of bricks, a DAG, hence the name.
 When you change an input, only the bricks downstream of it run again, and the others keep their results.
+
+This is the DAG of the [CO2 at Mauna Loa](https://dagboard.ai/samples/co2-at-mauna-loa?ref=github) sample, simplified:
+
+```mermaid
+flowchart LR
+  csv["read_csv<br/>Link Brick"] --> ts["convert_to_ts<br/>Logic Brick"] --> clean["series.filter"]
+  months[/"Change over (months)<br/>Input Brick"/] --> change["timeseries.change"]
+  clean --> change --> changeChart(["Change over the months chosen<br/>Viz Brick"])
+  clean --> byYear["month_by_year"] --> byYearChart(["Each month by year"])
+  ts --> co2Chart(["CO2 since 1958"])
+  co2Chart -- "a range you drag" --> decompose["seasonal_decomposition"]
+  clean --> decompose
+  decompose --> trendChart(["Its trend"])
+  decompose --> cycleChart(["Its seasonal cycle"])
+```
+
+Change the months, and only `timeseries.change` and its chart run again.
+A chart can be an input too: drag across the CO2 chart, and `seasonal_decomposition` decomposes the range you picked.
 
 - **Python runs in your browser,** in the page, with pandas, NumPy, SciPy, statsmodels and scikit-learn, through [Pyodide](https://pyodide.org).
 - **R runs in your browser too,** through [webR](https://github.com/r-wasm/webr).
@@ -110,6 +117,22 @@ Pull requests are welcome.
 Contributions are accepted under a Contributor License Agreement (CLA), which you sign once, when you open your first pull request.
 For a larger change, open an issue first, so that we can agree on the approach before you start.
 The issues labelled [good first issue](https://github.com/micro-quant/dagboard/labels/good%20first%20issue) are small and self-contained, a good place to start.
+
+### Checking a change
+
+From the repo's root, as the CI does:
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+```
+
+The CI's fast suite, `.github/workflows/ci.yml`, also builds every package and runs the Python bridge's tests and buf's checks of the protos.
+It also scans the repo for what a public repo must not hold: `npm run check:hygiene`, for private names, and gitleaks, for secrets, with `common/workspace/gitleaks.toml`.
+`npm run lint` checks the licences of the packages the repo installs and pins, and that comments, docs and test names cite no issue, plan step or dated decision.
+Its slow suite, `.github/workflows/ci-slow.yml`, runs on `aimain`: the app's browser tests, `npm run test:pyodide`, the libraries' tests under Pyodide and the tests marked slow.
+Among them are the library's checks, in `singleuser/library-checks`: every pinned sample fits its bricks and computes, and the pinned R libraries' tests pass in webR.
 
 ### Security
 
