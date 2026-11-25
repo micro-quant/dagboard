@@ -1,6 +1,7 @@
 // A source's dagboards, and a default source's samples, as its row lists them, each to open in the
-// source or to Use, a copy in the workspace.
-import { Anchor, Box, Group, Stack, Text } from '@mantine/core';
+// source with a click on its line, or to Use, a copy in the workspace.
+import { useId } from 'react';
+import { Group, Stack, Text, UnstyledButton } from '@mantine/core';
 import type { Source } from '@microquant/contracts/sources';
 import { t } from '@microquant/model/core/i18n/locale';
 
@@ -13,7 +14,22 @@ import { CardButton } from '../../user-settings/SettingsParts.tsx';
 import { ListFailure, useRetryFocus } from './ListFailure.tsx';
 import { useKeptFailure } from '../../hooks/useKeptFailure.ts';
 
-/** One dagboard of the list: its id and its line, with Open and Use. */
+// A dagboard's line is its Open, as a list's item is, and its Use, the one other thing it does,
+// shows on the line's hover and while the focus is in it, and all the time on a touch screen,
+// so that a long list, such as the samples', reads as a list of names rather than a column of buttons
+const DAGBOARD_ITEM_SX = {
+  borderRadius: 'var(--mantine-radius-sm)',
+  '&:hover': {
+    backgroundColor:
+      'light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6))',
+  },
+  '@media (hover: hover)': {
+    '& [data-use]': { opacity: 0 },
+    '&:hover [data-use], &:focus-within [data-use]': { opacity: 1 },
+  },
+};
+
+/** One dagboard of the list: its line, which opens it, with Use beside it. */
 function DagboardItem({
   id,
   line,
@@ -26,36 +42,46 @@ function DagboardItem({
   onOpen: () => void;
   onUse: () => void;
 }) {
+  const lineId = useId();
   return (
     <Group
       justify="space-between"
       wrap="nowrap"
+      gap="xs"
+      pr={4}
+      sx={DAGBOARD_ITEM_SX}
       data-testid="source-dagboard"
       data-dagboard={id}
     >
-      <Box miw={0}>
+      <UnstyledButton
+        onClick={onOpen}
+        miw={0}
+        flex={1}
+        px="xs"
+        py={4}
+        aria-label={t('Open {name}', { name: id })}
+        aria-describedby={line ? lineId : undefined}
+        data-testid="source-dagboard-open"
+      >
         <Text size="sm" truncate>
           {id}
         </Text>
         {line && (
-          <Text size="xs" c="dimmed" truncate>
+          <Text id={lineId} size="xs" c="dimmed" truncate>
             {line}
           </Text>
         )}
-      </Box>
-      <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
-        <Anchor
-          component="button"
-          size="xs"
-          onClick={onOpen}
-          data-testid="source-dagboard-open"
-        >
-          {t('Open')}
-        </Anchor>
-        <CardButton onClick={onUse} data-testid="source-dagboard-use">
-          {t('Use')}
-        </CardButton>
-      </Group>
+      </UnstyledButton>
+      <CardButton
+        variant="subtle"
+        onClick={onUse}
+        aria-label={t('Use {name}', { name: id })}
+        data-use=""
+        data-testid="source-dagboard-use"
+        style={{ flexShrink: 0 }}
+      >
+        {t('Use')}
+      </CardButton>
     </Group>
   );
 }
@@ -98,13 +124,7 @@ export function SourceDagboards({ source }: { source: Source }) {
     );
   }
   return (
-    <Stack
-      ref={list}
-      tabIndex={-1}
-      gap={4}
-      pl="md"
-      data-testid="source-dagboards"
-    >
+    <Stack ref={list} tabIndex={-1} gap={0} data-testid="source-dagboards">
       {dagboards.length === 0 && (
         <Text size="xs" c="dimmed">
           {t('It has no dagboards.')}
@@ -142,7 +162,7 @@ export function SourceSamples({ source }: { source: Source }) {
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
   const { push } = useAppRouter();
   return (
-    <Stack gap={4} pl="md" data-testid="source-dagboards">
+    <Stack gap={0} data-testid="source-dagboards">
       {(source.samples ?? []).map(({ id, line }) => (
         <DagboardItem
           key={id}
