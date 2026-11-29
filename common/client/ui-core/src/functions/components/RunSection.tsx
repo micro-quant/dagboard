@@ -21,7 +21,10 @@ export function RunSection({
   outputs,
 }: {
   buttons: ComponentProps<typeof RunSectionTopbar>;
-  /** The brick the inputs are of, whose fields start again with each brick */
+  /**
+   * The inputs' start, whose fields start again as it changes, as the page starts on another brick,
+   * and not as a save moves it to the brick it saved
+   */
   inputsOf: string;
   inputs: ComponentProps<typeof InputsSection>;
   outputs: ComponentProps<typeof OutputsSection>;

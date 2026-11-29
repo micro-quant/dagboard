@@ -4,10 +4,11 @@
 // are the new brick's own. A new brick's first save, which moves the page to the saved brick,
 // keeps its run on save and its console, unless the user left before it ended: then it leaves
 // them where they went, and a failure shows as a notification. Its Run is off from the save until
-// the page shows the saved brick.
+// the page shows the saved brick, and its input fields stay, with the user's focus, as it does.
 import { act, forwardRef, useImperativeHandle, type PropsWithChildren } from 'react';
-import { fromJson } from '@bufbuild/protobuf';
-import { FunctionMetadataSchema, FunctionResponseSchema } from '@microquant/contracts/shared/faasd';
+import { fromJson, toJson } from '@bufbuild/protobuf';
+import { FunctionMetadataSchema, FunctionResponseSchema, type ComputeTmpFnRequest } from '@microquant/contracts/shared/faasd';
+import { ValueMapSchema } from '@microquant/contracts/shared/wire_types';
 import type { RuntimeHost } from '@microquant/monoserver/hosts';
 import { describe, expect, it, vi } from 'vitest';
 import { click, eventually, find, giveHosts, openApp, store, typeInto } from './app.tsx';
@@ -64,23 +65,25 @@ async function saveBrick(name: string) {
   });
 }
 
-/** A host whose brick answers ANSWER, at once or once `release` is called, and records each run's signal. */
+/** A host whose brick answers ANSWER, at once or once `release` is called, and records each run's request and signal. */
 function host({ waits }: { waits: boolean }) {
   const signals: AbortSignal[] = [];
+  const requests: ComputeTmpFnRequest[] = [];
   let release: (() => void) | undefined;
   const runtime: RuntimeHost = {
     workerLimit: 1,
     compute: () => Promise.reject(new Error('no library brick runs here')),
-    computeTmpFn: async (_request, signal) => {
+    computeTmpFn: async (request, signal) => {
       signals.push(signal);
+      requests.push(request);
       if (waits) await new Promise<void>((resolve) => (release = resolve));
       return fromJson(FunctionResponseSchema, ANSWER as never);
     },
-    extractTmpFnMetadata: async () => fromJson(FunctionMetadataSchema, { outputs: OUTPUTS } as never),
+    extractTmpFnMetadata: async () => fromJson(FunctionMetadataSchema, { inputs: INPUTS, outputs: OUTPUTS } as never),
     validateSyntax: async () => undefined,
   };
   giveHosts(new Map([['_root.lib/pyodide', runtime]]));
-  return { signals, release: () => release?.() };
+  return { signals, requests, release: () => release?.() };
 }
 
 /** The page's button labelled `label`, once it's enabled. */
@@ -283,5 +286,43 @@ describe("a new brick's first save", () => {
     await click(run()!);
     await eventually(() => expect(text()).toContain(String(RESULT)));
     expect(text()).toContain('Executing code...');
+  });
+
+  it('keeps the input field the user is in as the page shows the saved brick, so what they type there runs', async () => {
+    const runs = host({ waits: false });
+    const reads = { saved: false, waiting: [] as (() => void)[] };
+    const { router } = await openApp('/bricks/_new', (_router, backend) => {
+      const catalog = backend.functionCatalog;
+      const saveTemp = catalog.saveTemp.bind(catalog);
+      const get = catalog.get.bind(catalog);
+      catalog.saveTemp = (...args) => saveTemp(...args).finally(() => (reads.saved = true));
+      catalog.get = async (id) => {
+        if (reads.saved) await new Promise<void>((resolve) => reads.waiting.push(resolve));
+        return get(id);
+      };
+    });
+    const run = () => [...document.querySelectorAll('button')].find((it) => ['Run', 'Stop'].includes(it.getAttribute('aria-label') ?? ''));
+    await eventually(() => expect(run()?.getAttribute('aria-disabled')).toBeNull());
+    // x's own field, as the save dialog's name field stays a moment as it closes
+    const x = () => document.querySelector<HTMLInputElement>('input[data-tour="form-x"]');
+    await typeInto(x()!, '3');
+    await saveAs('typed21');
+    await eventually(() => expect(reads.waiting.length).toBeGreaterThan(0));
+    expect(router.state.location.pathname).toBe('/bricks/typed21');
+
+    // The user goes to the field at the saved brick's address, while the page still opens it
+    const field = x()!;
+    act(() => field.focus());
+    reads.saved = false;
+    act(() => reads.waiting.splice(0).forEach((resolve) => resolve()));
+    await eventually(() => expect(run()?.getAttribute('aria-disabled')).toBeNull());
+
+    // The field is still the one they're in, and takes what they type next
+    expect(x()).toBe(field);
+    expect(document.activeElement).toBe(field);
+    await typeInto(document.activeElement as HTMLInputElement, '7');
+    await click(run()!);
+    await eventually(() => expect(runs.requests).toHaveLength(1));
+    expect(toJson(ValueMapSchema, runs.requests[0].inputs!)).toEqual({ items: [{ name: 'x', value: { scalar: { float: 7 } } }] });
   });
 });

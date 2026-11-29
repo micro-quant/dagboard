@@ -94,6 +94,10 @@ export function useBrickPage({
   // Set as a save moves the page to the brick it saved, under its new name, until the page edits it
   const [isOpeningSaved, setIsOpeningSaved] = useState(false);
   useEffect(() => setIsOpeningSaved(false), [editedOf]);
+  // The page's starts on a brick, counted: the inputs' fields start again with each, and not as a
+  // save moves the page to the brick it saved, whose inputs keep their values, so a field the user
+  // is in as the saved brick opens keeps their focus, and what they type next
+  const [inputsStart, setInputsStart] = useState(0);
   const [codeHasError, setCodeHasError] = useState(false);
   // A saved brick's Share, where the edition has a share tab: the tab, for the brick's space
   const [sharing, setSharing] = useState(false);
@@ -236,6 +240,7 @@ export function useBrickPage({
       clearConsole();
       setNamedValues(signature?.inputs);
       setInputErrors({});
+      setInputsStart((start) => start + 1);
     },
     stop: runs.stopRuns,
   });
@@ -270,6 +275,7 @@ export function useBrickPage({
     loadChanged,
     keepEdits,
     editedOf,
+    inputsOf: String(inputsStart),
     isWaitingToValidate,
     setIsWaitingToValidate,
     setCodeHasError,

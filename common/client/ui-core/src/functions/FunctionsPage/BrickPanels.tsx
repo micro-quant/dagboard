@@ -29,7 +29,7 @@ export function BrickPanels({
     suggestCodeLabel,
     functionNode,
     setFunctionNode,
-    editedOf,
+    inputsOf,
     isWaitingToValidate,
     setIsWaitingToValidate,
     setCodeHasError,
@@ -141,7 +141,7 @@ export function BrickPanels({
               handleDelete: remove,
               handleShare: onShare,
             }}
-            inputsOf={editedOf}
+            inputsOf={inputsOf}
             inputs={{
               namedValues,
               setNamedValues,
