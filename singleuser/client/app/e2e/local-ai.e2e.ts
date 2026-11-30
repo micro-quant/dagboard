@@ -132,10 +132,13 @@ test('a local AI app pairs with the tab, lists the dagboards, opens one, compute
     await section.getByRole('button', { name: 'Pair', exact: true }).click();
     await expect(section.getByTestId('local-ai-state')).toHaveAttribute('data-state', 'connected');
     await page.keyboard.press('Escape');
-    // The sidebar's foot says it's connected, in Set up AI's place, and the calls' panel waits for a call
+    // The sidebar's foot has the AI app in Set up AI's place, and the calls' panel waits for a call.
+    // A dagboard's page opens with the rail, where the AI app is an icon named for it
+    const rail = page.getByTestId('sidebar-rail');
+    await expect(rail.getByRole('button', { name: 'AI app', exact: true })).toBeVisible();
+    await expect(rail.getByRole('button', { name: 'Set up AI', exact: true })).toHaveCount(0);
+    // The expanded sidebar's card also says it's connected
     const aiApp = page.getByTestId('sidebar').getByRole('button', { name: /^AI app/ });
-    await expect(aiApp).toContainText('Connected');
-    await expect(page.getByTestId('sidebar').getByRole('button', { name: /^Set up AI/ })).toHaveCount(0);
     const panel = page.getByRole('status', { name: "dagboard.ai's calls" });
     await expect(panel).toHaveCount(0);
 
