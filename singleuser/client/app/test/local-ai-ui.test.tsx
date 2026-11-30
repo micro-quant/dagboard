@@ -228,11 +228,11 @@ describe("the tab's panel", () => {
     started.connection.close();
   });
 
-  it("says above the assistant's Set up AI that a connected AI app is asked in that app", async () => {
+  it("leads the assistant's panel with a connected AI app in Set up AI's place, with Set up AI one click away", async () => {
     const settings = localAiStore(memoryStorage());
     settings.set({ on: true, token: 't' });
     const started = startLocalAi({ operations: { run: vi.fn() }, navigate: vi.fn(), changed: vi.fn(), settings, open: fakeOpen(sockets) });
-    const note = () => document.querySelector('[data-testid="ai-app-connected-note"]');
+    const card = () => document.querySelector('[data-testid="ai-app-connected-card"]');
     await act(async () =>
       root.render(
         <MantineProvider stylesTransform={emotionTransform}>
@@ -243,17 +243,20 @@ describe("the tab's panel", () => {
       ),
     );
     expect(container.textContent).toContain('The assistant needs AI credits or an own key to answer.');
-    expect(note()).toBeNull();
+    expect(card()).toBeNull();
 
     await act(async () => {
       latest().accept();
       latest().receive({ type: 'ready' });
     });
-    expect(note()!.textContent).toBe('Your AI app is connected: ask it there, and it works on this workspace. To ask here too, set up AI.');
-    expect(container.textContent).toContain('The assistant needs AI credits or an own key to answer.');
+    expect(card()!.textContent).toContain('AI app connected');
+    expect(card()!.textContent).toContain('Ask your AI app: it works on this workspace, and changes wait for your confirmation here.');
+    expect([...card()!.querySelectorAll('button')].map((it) => it.textContent)).toEqual(['Set up AI here too']);
+    expect(container.textContent).not.toContain('The assistant needs AI credits or an own key to answer.');
 
     await act(async () => settings.set({ on: false }));
-    expect(note()).toBeNull();
+    expect(card()).toBeNull();
+    expect(container.textContent).toContain('The assistant needs AI credits or an own key to answer.');
     started.connection.close();
   });
 });

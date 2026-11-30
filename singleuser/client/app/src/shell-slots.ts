@@ -2,8 +2,8 @@
 // - its parts of the sidebar, the one menu, which has what the header's main menu had, and its
 //   keyboard shortcuts, and the spotlight's Make…;
 // - its home's headline and samples;
-// - the Set up AI card the assistant shows until an AI is set up, which says when a local AI app is
-//   connected;
+// - the Set up AI card the assistant shows until an AI is set up, or, while a local AI app is
+//   connected, the AI app's card in its place;
 // - its sections of the Settings dialog;
 // - the dagboard toolbar, with Start over in a sample's ⋯, and its widgets as cards;
 // - the spotlight's words;
