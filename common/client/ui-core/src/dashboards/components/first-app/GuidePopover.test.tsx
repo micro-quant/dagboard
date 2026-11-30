@@ -231,6 +231,35 @@ describe("the first-app tutorial's popover", () => {
     expect(document.activeElement).toBe(anchor);
   });
 
+  // As its anchor's dialog slides into place as it opens, which the popover follows a moment later:
+  // a click whose release fell off the button pressed would reach neither the button nor its field
+  it("stays where it is while a press on it lasts, so the click lands on the button pressed, and follows its anchor once it's let go", async () => {
+    const anchor = addAnchor();
+    let top = 100;
+    anchor.getBoundingClientRect = () => new DOMRect(100, top, 40, 40);
+    const popover = show('probe');
+    const at = () => [popover.style.top, popover.style.left];
+    const pressedAt = at();
+    // jsdom has no PointerEvent
+    const pointer = (type: string) =>
+      act(() => {
+        buttonNamed('Start').dispatchEvent(new MouseEvent(type, { bubbles: true }));
+      });
+    const moveAnchor = () =>
+      act(() => {
+        top = 400;
+        window.dispatchEvent(new Event('resize'));
+      });
+
+    pointer('pointerdown');
+    moveAnchor();
+    expect(at()).toEqual(pressedAt);
+
+    pointer('pointerup');
+    await act(() => new Promise((resolve) => setTimeout(resolve)));
+    expect(at()).not.toEqual(pressedAt);
+  });
+
   describe('that shows unasked, beside its anchor, as the offer', () => {
     function Unasked({ label }: { label: string }) {
       return (
