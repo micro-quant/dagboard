@@ -132,17 +132,23 @@ test('a local AI app pairs with the tab, lists the dagboards, opens one, compute
     await section.getByRole('button', { name: 'Pair', exact: true }).click();
     await expect(section.getByTestId('local-ai-state')).toHaveAttribute('data-state', 'connected');
     await page.keyboard.press('Escape');
+    // The sidebar's foot says it's connected, in Set up AI's place, and the calls' panel waits for a call
+    const aiApp = page.getByTestId('sidebar').getByRole('button', { name: /^AI app/ });
+    await expect(aiApp).toContainText('Connected');
+    await expect(page.getByTestId('sidebar').getByRole('button', { name: /^Set up AI/ })).toHaveCount(0);
     const panel = page.getByRole('status', { name: "dagboard.ai's calls" });
-    await expect(panel.getByText('AI app connected')).toBeVisible();
+    await expect(panel).toHaveCount(0);
 
     // Reads go through with no prompt
     const { dagboards } = JSON.parse(ranInTab(await server.call('list_dagboards'))) as { dagboards: string[] };
     // As the model writes refs
     const id = dagboards.find((dagboard) => dagboard === 'Prices and indicators');
     expect(id, JSON.stringify(dagboards)).toBeDefined();
-
-    await page.goto('/dagboards');
     await expect(panel.getByText('AI app connected')).toBeVisible();
+
+    // A new page connects again, and its panel waits for its first call
+    await page.goto('/dagboards');
+    await expect(aiApp).toContainText('Connected');
     const dagboard = JSON.parse(ranInTab(await server.call('get_dagboard', { resource_id: id }))) as Record<string, unknown>;
     await expect(page).toHaveURL((url) => url.pathname === dagboardPath);
     await expect(page.getByText(TITLE, { exact: true })).toBeVisible();

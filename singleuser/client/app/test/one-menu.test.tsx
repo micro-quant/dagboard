@@ -192,8 +192,8 @@ describe('the sidebar', () => {
     await find('[data-section="ai"]');
   });
 
-  it("has no Set up AI in an AI client's frame, where the client is the assistant", () => {
-    expect(APP_SHELL_SLOTS.sidebarFoot?.map((item) => item.title)).toEqual(['Set up AI']);
+  it("has Set up AI and a connected local AI app at its foot, and neither in an AI client's frame, where the client is the assistant", () => {
+    expect(APP_SHELL_SLOTS.sidebarFoot?.map((item) => item.title)).toEqual(['Set up AI', 'AI app']);
     expect(FRAME_SHELL_SLOTS.sidebarFoot).toEqual([]);
     expect(FRAME_SHELL_SLOTS.sidebarSections).toBe(APP_SHELL_SLOTS.sidebarSections);
   });

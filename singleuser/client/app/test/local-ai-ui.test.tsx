@@ -3,8 +3,9 @@
 // harness, which say they're coming soon until the build says the server is on npm, or the browser
 // turns them on, and then are off by default, say what the browser will ask before the tab first connects,
 // asks for the pairing code the first time, says when it's connected, and disconnects; and the
-// tab's panel, which shows only while an AI app is connected, with the write the user confirms
-// there, whose result goes back to the relay, and Disconnect.
+// tab's panel, which shows only while an AI app is connected and once it made a call, with the
+// write the user confirms there, whose result goes back to the relay, Close, until the next call,
+// and Disconnect.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
@@ -13,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_CONFIG } from '../src/config.ts';
 import { LOCAL_AI_KEY, localAiOn } from '../src/flags.ts';
 import { localAi, startLocalAi, type LocalAi } from '../src/local-ai/local-ai.ts';
+import { AssistantSetup } from '../src/local-ai/AssistantSetup.tsx';
 import { LocalAiPanel } from '../src/local-ai/LocalAiPanel.tsx';
 import { LOCAL_AI_KEYS, localAiStore } from '../src/local-ai/settings.ts';
 import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto } from './app.tsx';
@@ -177,7 +179,7 @@ describe("the tab's panel", () => {
     );
   }
 
-  it('shows while an AI app is connected, runs a write once the user confirms it, and disconnects', async () => {
+  it('shows once a connected AI app makes a call, runs a write once the user confirms it, closes until the next call, and disconnects', async () => {
     const settings = localAiStore(memoryStorage());
     settings.set({ on: true, token: 't' });
     const run = vi.fn(async (name: string) => ({ output: `${name} output`, isError: false }));
@@ -190,12 +192,17 @@ describe("the tab's panel", () => {
       latest().accept();
       latest().receive({ type: 'ready' });
     });
-    expect(panel()!.textContent).toContain('AI app connected');
+    // Connected, with no call to show, it stays out of the way
+    expect(started.connection.state().state).toBe('connected');
+    expect(panel()).toBeNull();
 
     await act(async () => latest().receive({ type: 'call', id: 'c1', name: 'save_dagboard', arguments: { dagboard_json: '{}' }, confirm: true, readOnly: false }));
     await settle();
+    expect(panel()!.textContent).toContain('AI app connected');
     expect(panel()!.textContent).toContain('Save a dagboard');
     expect(run).not.toHaveBeenCalled();
+    // A call that waits for the user can't be closed
+    expect(panel()!.querySelector('[aria-label="Close"]')).toBeNull();
     await act(async () => button('Save it')!.click());
     await settle();
     expect(run).toHaveBeenCalledWith('save_dagboard', { dagboard_json: '{}' }, { signal: expect.any(AbortSignal) });
@@ -208,9 +215,45 @@ describe("the tab's panel", () => {
     expect(latest().sent.at(-1)).toEqual({ type: 'result', id: 'c2', text: 'list_dagboards output', isError: false });
     expect(changed).toHaveBeenCalledTimes(1);
 
+    // Close hides it until the next call
+    await act(async () => panel()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+    expect(panel()).toBeNull();
+    await act(async () => latest().receive({ type: 'call', id: 'c3', name: 'list_dagboards', arguments: {}, confirm: false, readOnly: true }));
+    await settle();
+    expect(panel()!.textContent).toContain('AI app connected');
+
     await act(async () => button('Disconnect')!.click());
     expect(settings.read().on).toBe(false);
     expect(panel()).toBeNull();
+    started.connection.close();
+  });
+
+  it("says above the assistant's Set up AI that a connected AI app is asked in that app", async () => {
+    const settings = localAiStore(memoryStorage());
+    settings.set({ on: true, token: 't' });
+    const started = startLocalAi({ operations: { run: vi.fn() }, navigate: vi.fn(), changed: vi.fn(), settings, open: fakeOpen(sockets) });
+    const note = () => document.querySelector('[data-testid="ai-app-connected-note"]');
+    await act(async () =>
+      root.render(
+        <MantineProvider stylesTransform={emotionTransform}>
+          <MantineEmotionProvider>
+            <AssistantSetup />
+          </MantineEmotionProvider>
+        </MantineProvider>,
+      ),
+    );
+    expect(container.textContent).toContain('The assistant needs AI credits or an own key to answer.');
+    expect(note()).toBeNull();
+
+    await act(async () => {
+      latest().accept();
+      latest().receive({ type: 'ready' });
+    });
+    expect(note()!.textContent).toBe('Your AI app is connected: ask it there, and it works on this workspace. To ask here too, set up AI.');
+    expect(container.textContent).toContain('The assistant needs AI credits or an own key to answer.');
+
+    await act(async () => settings.set({ on: false }));
+    expect(note()).toBeNull();
     started.connection.close();
   });
 });

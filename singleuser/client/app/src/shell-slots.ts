@@ -2,7 +2,8 @@
 // - its parts of the sidebar, the one menu, which has what the header's main menu had, and its
 //   keyboard shortcuts, and the spotlight's Make…;
 // - its home's headline and samples;
-// - the Set up AI card the assistant shows until an AI is set up;
+// - the Set up AI card the assistant shows until an AI is set up, which says when a local AI app is
+//   connected;
 // - its sections of the Settings dialog;
 // - the dagboard toolbar, with Start over in a sample's ⋯, and its widgets as cards;
 // - the spotlight's words;
@@ -41,8 +42,10 @@ import type {
   SidebarItem,
 } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { PAGE_SHORTCUTS } from '@microquant/ui-core/core/overlays/KeyboardShortcutsModal.tsx';
+import { openSettings } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { useLocaleChoice } from '@microquant/ui-kit/core/i18n/useT.ts';
 import { FRAME_DOCUMENT, FRAME_FILE, FRAME_POLICY } from '@microquant/widget-sdk/frame-document.ts';
+import { AI_APPS_PART } from './ai-settings.tsx';
 import { trackShellEvent } from './analytics.ts';
 import { APP_BASE, FOREIGN_PAGE } from './app-origin.ts';
 import { APP_MARK } from './brand-mark.ts';
@@ -52,6 +55,8 @@ import { frameDocumentUrl } from './foreign-page.ts';
 import { APP_HOME } from './home/app-home.tsx';
 import { searchIcons } from './icons/search.ts';
 import { APP_LEARN_MORE } from './learn-more.ts';
+import { AssistantSetup } from './local-ai/AssistantSetup.tsx';
+import { useAiAppConnected } from './local-ai/started.ts';
 import { APP_SETTINGS_SECTIONS } from './settings-sections.tsx';
 import { GALLERY, SITE_PAGES } from './site-pages.ts';
 import { useStartOver } from './start-over.tsx';
@@ -87,8 +92,10 @@ const SIDEBAR_SECTIONS: SidebarItem[] = [
 ];
 
 /**
- * Set up AI, at the sidebar's foot until an AI is set up, which opens Settings → AI at its part.
- * The theme is in Settings' Appearance.
+ * At the sidebar's foot: Set up AI, until an AI is set up, which opens Settings → AI at its part;
+ * and while a local AI app is connected, the AI app in its place, which opens the part with the AI
+ * apps, where it disconnects. The AI app is asked in that app, so Set up AI, which is for the
+ * assistant, waits until it disconnects. The theme is in Settings' Appearance.
  */
 const SIDEBAR_FOOT: SidebarFootItem[] = [
   {
@@ -106,8 +113,22 @@ const SIDEBAR_FOOT: SidebarFootItem[] = [
     useShown: () => {
       const hasAssistant = useHasAssistant();
       const linked = useAiLinked();
-      return hasAssistant && linked?.linked === false;
+      const aiApp = useAiAppConnected();
+      return hasAssistant && linked?.linked === false && !aiApp;
     },
+  },
+  {
+    get title() {
+      return t('AI app');
+    },
+    icon: 'tabler:plug-connected',
+    type: 'button',
+    onClick: () => openSettings(AI_APPS_PART),
+    disabled: false,
+    get status() {
+      return t('Connected');
+    },
+    useShown: useAiAppConnected,
   },
 ];
 
@@ -250,7 +271,7 @@ export const APP_SHELL_SLOTS: ShellSlots = {
   shortcuts: ASSISTANT_SHORTCUTS,
   useCanEditAppearance,
   settingsSections: APP_SETTINGS_SECTIONS,
-  assistantSetup: ASSISTANT_SETUP,
+  assistantSetup: { ...ASSISTANT_SETUP, Setup: AssistantSetup },
   // A subscriber's own AI credits, and what to do when they run out
   assistantCreditsOwner: 'user',
   // The paid side's rate card and plans' titles, where the build has it (#paid)
