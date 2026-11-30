@@ -43,12 +43,20 @@ describe("Settings → AI's local AI apps", () => {
   const state = () => document.querySelector('[data-testid="local-ai-state"]')?.textContent;
   const toggle = () => document.querySelector<HTMLInputElement>('[data-testid="local-ai"] input[type="checkbox"]');
 
+  const built = APP_CONFIG.mcpOnNpm;
+
   afterEach(() => {
     closeApp();
-    delete APP_CONFIG.mcpOnNpm;
+    APP_CONFIG.mcpOnNpm = built;
+  });
+
+  it('are on in the app as built, since the server is on npm', () => {
+    expect(APP_CONFIG.mcpOnNpm).toBe(true);
+    expect(localAiOn()).toBe(true);
   });
 
   it('say only Coming soon until the server is on npm, and how to add it once the build says it is', async () => {
+    delete APP_CONFIG.mcpOnNpm;
     expect(localAiOn()).toBe(false);
     await openApp('/');
     await openAiApps();
@@ -72,16 +80,16 @@ describe("Settings → AI's local AI apps", () => {
     expect(toggle()!.checked).toBe(false);
   });
 
-  it('are on in a browser that turns them on, and off for any other value or with no storage', () => {
+  it('are on, in a build without the setting, in a browser that turns them on, and off for any other value or with no storage', () => {
     localStorage.setItem(LOCAL_AI_KEY, 'true');
-    expect(localAiOn()).toBe(false);
+    expect(localAiOn({})).toBe(false);
     localStorage.setItem(LOCAL_AI_KEY, 'on');
-    expect(localAiOn()).toBe(true);
+    expect(localAiOn({})).toBe(true);
     expect(localAiOn({ mcpOnNpm: false })).toBe(true);
     const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('The site may not use storage', 'SecurityError');
     });
-    expect(localAiOn()).toBe(false);
+    expect(localAiOn({})).toBe(false);
     expect(localAiOn({ mcpOnNpm: true })).toBe(true);
     getItem.mockRestore();
   });

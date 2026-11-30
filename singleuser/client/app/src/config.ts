@@ -55,6 +55,7 @@ export const APP_CONFIG: AppConfig = {
   // An invite that never expires and has no use limit
   discordUrl: 'https://discord.gg/JAra84ZFuR',
   githubUrl: 'https://github.com/micro-quant/dagboard',
+  mcpOnNpm: true,
   launch: {
     openSourceDay: '2026-12-01',
     productHuntDay: '2026-12-02',
