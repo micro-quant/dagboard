@@ -114,6 +114,8 @@ export class DefaultSources implements SourceDriver {
   private readonly failed = new Map<string, string>();
   // The version tag each reviewed commit was found at, which an update to it takes as its ref
   private readonly reviewed = new Map<string, string>();
+  // The module paths each Python library leaves out of the browser, by library, as its code was last made
+  private readonly leftOut = new Map<string, readonly string[]>();
   // The records the code was last made from, and the work that makes it, one at a time
   private codeOf?: string;
   private refreshing: Promise<void> = Promise.resolve();
@@ -163,6 +165,15 @@ export class DefaultSources implements SourceDriver {
   problemOf(library: string): string | undefined {
     const pin = [...this.pins.values()].find(({ libraries }) => libraries.includes(library));
     return pin === undefined || !this.latest?.some(({ namespace }) => namespace === pin.name) ? undefined : this.failed.get(pin.name);
+  }
+
+  /**
+   * The module path under which `library`, a default source's Python library, leaves `path`, a
+   * brick's module path, out of the browser, as one a browser can't run, such as `feeds.yfinance`
+   * for `feeds.yfinance.close_ts`; undefined for a brick it keeps, and before its code is made.
+   */
+  leftOutOf(library: string, path: string): string | undefined {
+    return this.leftOut.get(library)?.find((module) => path === module || path.startsWith(`${module}.`));
   }
 
   /** The libraries the default source `namespace` holds. */
@@ -358,6 +369,7 @@ export class DefaultSources implements SourceDriver {
           throw new Error(`${where} has no package ${name} in ${folder.folder || 'its top'}`);
         }
         const described = await describePython(this.store, name, folder.package, read.commit, own, read.files.get(libraryFilePath(name)));
+        this.leftOut.set(name, [...folder.browserExclude]);
         bricks.push(...loadLibraryFile(described.file, runtime, languages));
         packages.push(...own);
         undescribed.push(...described.undescribed.map((path) => `${name}.${path}`));

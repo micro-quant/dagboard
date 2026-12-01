@@ -154,7 +154,9 @@ export function assemble(
   // The registry has the executor read temporary bricks, and the executor reads bricks from the registry
   const registry: FunctionRegistry = new FunctionRegistry({
     store, library, missingBrickHint, sources, shortLibraries, extractor: { extractMetadata: (runtime, req) => bricks.extractMetadata(runtime, req) },
-    ...(defaults !== undefined && { libraryProblem: (name: string) => defaults.problemOf(name) }),
+    ...(defaults !== undefined && {
+      libraryProblem: (name: string) => defaults.problemOf(name), leftOut: (name: string, path: string) => defaults.leftOutOf(name, path),
+    }),
   });
   // Bricks read the data files of this store, a draft's in a draft
   const bricks: BrickExecutor = new BrickExecutor({ hosts, registry, data: store });
