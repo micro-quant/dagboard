@@ -201,8 +201,10 @@ describe("the tab's panel", () => {
     expect(panel()!.textContent).toContain('AI app connected');
     expect(panel()!.textContent).toContain('Save a dagboard');
     expect(run).not.toHaveBeenCalled();
-    // A call that waits for the user can't be closed
+    // A call that waits for the user can't be closed, and shows above a dialog, at Mantine's popover level
     expect(panel()!.querySelector('[aria-label="Close"]')).toBeNull();
+    const level = () => panel()!.closest<HTMLElement>('.mantine-Affix-root')!.style.getPropertyValue('--affix-z-index');
+    expect(level()).toBe('300');
     await act(async () => button('Save it')!.click());
     await settle();
     expect(run).toHaveBeenCalledWith('save_dagboard', { dagboard_json: '{}' }, { signal: expect.any(AbortSignal) });
@@ -214,6 +216,8 @@ describe("the tab's panel", () => {
     await settle();
     expect(latest().sent.at(-1)).toEqual({ type: 'result', id: 'c2', text: 'list_dagboards output', isError: false });
     expect(changed).toHaveBeenCalledTimes(1);
+    // Answered, it goes back to the level of the app's other overlays, under a dialog
+    expect(level()).toBe('200');
 
     // Close hides it until the next call
     await act(async () => panel()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());

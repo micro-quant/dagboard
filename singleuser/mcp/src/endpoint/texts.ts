@@ -37,7 +37,7 @@ export function serverInstructions(appBase: string, shows = false): string {
     `${sectionMarkdown(usage!)}\n` +
     "Each tool runs in dagboard.ai's app, which this client shows in the conversation, on the workspace in the user's browser: " +
     "a tool's answer only says that it runs there, and the app then tells you its output, in the conversation, once it has run. " +
-    'A write runs only once the user confirms it in the app.\n' +
+    'A write runs only once the user confirms it in the app, and its call waits for that: before you make one, tell the user to confirm it in dagboard.ai.\n' +
     `Before you make or change a brick or a dagboard, call ${READ_INSTRUCTIONS} once in the conversation, and follow what it says: ` +
     'how to write Logic Bricks, Link Bricks, dagboards and their layout, whole apps, and Input and Viz Bricks.\n' +
     `To import a notebook, a Python module, a project's zip, an Excel workbook or a CSV file as a dagboard, call ${START_IMPORT} first: its output gives the instructions for the import.\n` +

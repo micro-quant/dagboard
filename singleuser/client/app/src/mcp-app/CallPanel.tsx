@@ -12,7 +12,7 @@
 import { t } from '@microquant/model/core/i18n/locale';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
-import { ActionIcon, Affix, Button, FileInput, Group, Loader, Paper, ScrollArea, Spoiler, Stack, Text, Tooltip } from '@mantine/core';
+import { ActionIcon, Affix, Button, FileInput, getDefaultZIndex, Group, Loader, Paper, ScrollArea, Spoiler, Stack, Text, Tooltip } from '@mantine/core';
 import { ACCOUNT_TOOLS } from '@microquant/contracts/mcp-account';
 import { APP_CODE_EXTENSIONS, isSheet, isWorkbook, START_IMPORT } from '@microquant/contracts/mcp-app';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
@@ -218,7 +218,9 @@ export function CallPanel({ calls, host, display, corner = 'left', title = t('Fr
   }, [latest, shownCalls]);
 
   return (
-    <Affix position={{ bottom: 'var(--mantine-spacing-md)', [corner]: 'var(--mantine-spacing-md)' }}>
+    // A call that waits for the user shows above any dialog open then, such as Settings, which
+    // would otherwise cover it, since a dialog opened later is drawn above it at the same level
+    <Affix position={{ bottom: 'var(--mantine-spacing-md)', [corner]: 'var(--mantine-spacing-md)' }} {...(asks && { zIndex: getDefaultZIndex('popover') })}>
       {/* At the bottom right, as the notifications are, or beside them on a narrow screen, they show above it */}
       <Paper ref={corner === 'right' || sharesTheBottom ? cornerCard : undefined} withBorder shadow="md" radius="md" p="sm" w={PANEL_WIDTH} maw="calc(100vw - 2 * var(--mantine-spacing-md))" role="status" aria-label={t("dagboard.ai's calls")}>
         <Group justify="space-between" wrap="nowrap" gap="xs">
