@@ -29,7 +29,7 @@ export const DOCS_HOME: DocPage = {
   path: 'index',
   title: 'Docs',
   description:
-    'How to use dagboard.ai: dagboards, Logic and Link Bricks in Python and R, converting code and spreadsheets, widget packages, bundles, sources and sharing, the assistant, and where your work is kept.',
+    'How to use dagboard.ai: dagboards, Logic and Link Bricks in Python and R, converting code and spreadsheets, widget packages, bundles, sources and sharing, the assistant and AI apps, and where your work is kept.',
 };
 
 /** The docs' pages, in their menu's order. */
@@ -78,12 +78,13 @@ export const DOCS: readonly DocPage[] = [
   {
     path: 'assistant',
     title: 'The assistant and your key',
-    description: "dagboard.ai's assistant answers with your own API key from Anthropic, OpenAI, Google or xAI, which stays in your browser and goes only to that provider.",
+    description:
+      "dagboard.ai's assistant answers with your own API key from Anthropic, OpenAI, Google or xAI, which stays in your browser and goes only to that provider, and an AI app on your computer can use dagboard.ai through MCP.",
   },
   {
     path: 'storage',
     title: 'Where your work is kept',
-    description: 'dagboard.ai keeps your workspace in your browser, and in a folder on your device too if you choose one, with no account.',
+    description: 'dagboard.ai keeps your workspace in your browser, and in a folder on your device or a git repo too if you choose one.',
   },
   {
     path: 'browsers',

@@ -292,8 +292,9 @@ describe('on a phone', () => {
     phone();
     await openApp('/');
     await find('[aria-label="Open the menu"]');
+    // The home doesn't offer the assistant, so its robot isn't there
     expect([...header()!.querySelectorAll('[aria-label]')].map((it) => it.getAttribute('aria-label'))).toEqual([
-      'Open the menu', 'Go Home', 'Open AI assistant',
+      'Open the menu', 'Go Home',
     ]);
     expect(mainMenu()).toBeNull();
     await click(await find('[aria-label="Open the menu"]'));
@@ -312,6 +313,11 @@ describe('on a phone', () => {
 
     await openPrices();
     // The header has the assistant, and ⋯ Full screen below 600 px
+    await eventually(() =>
+      expect([...header()!.querySelectorAll('[aria-label]')].map((it) => it.getAttribute('aria-label'))).toEqual([
+        'Open the menu', 'Go Home', 'Open AI assistant',
+      ])
+    );
     const labels = [...toolbar()!.querySelectorAll('button')].map((button) => button.textContent || button.getAttribute('aria-label'));
     expect(labels.slice(-2)).toEqual(['Share', 'More']);
     expect(mainMenu()).toBeNull();

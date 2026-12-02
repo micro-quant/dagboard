@@ -32,8 +32,8 @@
 
 <h2>Sources side by side</h2>
 <p>
-  Trusted sources, in <a href="app:settings/sources">Settings → Sources</a>, lists your browser's workspace and the
-  sources you added, each with an icon for read-write or read-only. <strong>Add source</strong> adds one from the
+  Trusted sources, in <a href="app:settings/sources">Settings → Sources</a>, lists your browser's workspace, the
+  sources you added and the default sources, each with an icon for read-write or read-only. <strong>Add source</strong> adds one from the
   places that Settings → Storage offers:
 </p>
 <ul>
@@ -58,6 +58,25 @@
   A source's dagboards show with your own on the home, grouped by source, and its Logic Bricks show with its
   name. Removing a source leaves its files as they are.
 </p>
+
+<h2 id="default-sources">The default sources</h2>
+<p>
+  A new workspace starts with two sources of the app's own, listed after the ones you add, read-only:
+  <strong>brickutils</strong>, the standard Logic Bricks, and <strong>Samples</strong>, the example Logic Bricks in
+  Python and R and the sample dagboards (<a href="bricks.html">Logic Bricks</a>). The app reads each from its git
+  repo, at the release it names.
+</p>
+<ul>
+  <li>Samples lists its sample dagboards, each to open, or to Use, a copy in your workspace.</li>
+  <li>
+    You may remove them, and <strong>Add the default libraries back</strong>, under the list, adds them again.
+  </li>
+  <li>
+    <strong>Previous versions</strong>, under Trusted sources, lists the versions of the git libraries your
+    dagboards used, newest first, and <strong>Roll back</strong> moves your dagboards back to one. A dagboard
+    that doesn't pass its check with that version stays where it is.
+  </li>
+</ul>
 
 <h2>Share a dagboard</h2>
 <p>

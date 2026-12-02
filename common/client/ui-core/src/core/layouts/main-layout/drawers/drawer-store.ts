@@ -207,6 +207,13 @@ interface DrawerStore {
    * was once that ends, or once the user opens it
    */
   hidden: boolean;
+  /**
+   * Whether the page offers it: the single-user app's pages without the assistant's robot in their
+   * top bar, such as the home, keep the assistant's drawer away, as the user couldn't open it
+   * there, and it shows as it was again beside the next page that offers it. Opening it, as Make
+   * does when it asks the assistant, offers it on the page until the next one
+   */
+  offered: boolean;
   /** Its width open on a wide screen, as the device keeps it; the page's default until it's set */
   width?: number;
   /**
@@ -253,6 +260,7 @@ export function drawnWidth(
 
 /** Whether a drawer shows on this screen, given its store's state. */
 export function drawerShown(drawer: DrawerStore, wide: boolean): boolean {
+  if (!drawer.offered) return false;
   return wide ? drawer.state !== 'closed' && !drawer.hidden : drawer.sheet;
 }
 
@@ -275,7 +283,10 @@ function createDrawerStore(side: DrawerSide, fallback: DrawerState) {
     return {
       ...loaded(side, fallback),
       hasRail: false,
+      offered: true,
       open: () => {
+        // Opened from the page, as Make asks the assistant from any page, it shows there too
+        set({ offered: true });
         if (isWide()) {
           setState('open');
         } else {

@@ -125,8 +125,8 @@ input_fixtures = dict(x=3.0)</code></pre>
 
         <h2>The library</h2>
         <p>
-          The app comes with two libraries of Logic Bricks, which every dagboard can use and which you can read as
-          examples:
+          The app's default sources hold two libraries of Logic Bricks, which every dagboard can use and which you
+          can read as examples (<a href="sources.html#default-sources">The default sources</a>):
         </p>
         <ul>
           <li>
@@ -205,16 +205,22 @@ input_fixtures = dict(x=3.0)</code></pre>
           package in the Logic Brick.
         </p>
         <p>
-          A library of Logic Bricks in a repo or a folder declares the optional packages its Logic Bricks import, in
-          its <code>pyproject.toml</code>:
+          A library of Logic Bricks in a repo or a folder declares the packages its Logic Bricks import, each with the
+          oldest version they run on, in the <code>pyenv.json</code> at its root:
         </p>
-        <pre><code>[tool.bricks]
-name = "rates"
-packages = ["scipy", "statsmodels"]</code></pre>
+        <pre><code>{
+  "format": 4,
+  "python": "&gt;=3.13",
+  "packages": { "scipy": "&gt;=1.14.1", "statsmodels": "&gt;=0.14.6" }
+}</code></pre>
+        <p>
+          A library made before, which declares them in its <code>pyproject.toml</code>'s
+          <code>[tool.bricks]</code> table, works too.
+        </p>
         <p>
           Opening a dagboard that uses the library starts loading them, so its Logic Bricks wait less. A library's
           Logic Brick that imports an optional package its library doesn't declare fails, with an error that says what
-          to add. A library that declares a package outside the environment can't be added as a source. The two
-          libraries the app comes with declare theirs the same way. The Logic Bricks you write in the app may import
+          to add. A library that declares a package outside the environment can't be added as a source. The default
+          sources' libraries declare theirs the same way. The Logic Bricks you write in the app may import
           any of the optional packages.
         </p>
