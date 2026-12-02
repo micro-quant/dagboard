@@ -535,8 +535,23 @@ test("in edit mode a widget dragged or resized near the dagboard's bottom edge s
   const last = items.last();
   const rows = Number((await last.getAttribute('gs-h')) ?? 1);
   await last.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  // With its corner below the Bricks tab at the page's edge, which stays over the dagboard
+  const tab = (await page.locator('[data-tour="dagboard-bricks-tab"]').boundingBox())!;
+  const corner = last.locator(':scope > .ui-resizable-se');
+  // It shows on hover
   await last.hover();
-  const handle = (await last.locator(':scope > .ui-resizable-se').boundingBox())!;
+  const below = tab.y + tab.height + 24 - (await corner.boundingBox())!.y;
+  if (below > 0) {
+    await last.evaluate((element, by) => {
+      let scroller = element.parentElement;
+      while (scroller && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) {
+        scroller = scroller.parentElement;
+      }
+      scroller!.scrollTop -= by;
+    }, below);
+  }
+  await last.hover();
+  const handle = (await corner.boundingBox())!;
   const before = (await scroller()).top;
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
   await page.mouse.down();

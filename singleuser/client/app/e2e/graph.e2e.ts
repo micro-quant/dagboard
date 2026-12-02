@@ -334,7 +334,7 @@ test.describe('on the first run, with no Graph kept', () => {
   });
 });
 
-test("a dagboard's compact graph colours each box by its kind, with no icon, its name and module in its tooltip, and a legend of the colours that stays hidden once hidden", async ({ page }) => {
+test("a dagboard's compact graph colours each box by its kind, with its kind's icon, its name and module in its tooltip, and a legend of the colours that stays hidden once hidden", async ({ page }) => {
   await openSample(page, PRICES);
   await page.locator('[data-tip-set="dagboard-view"]').getByRole('button', { name: 'Got it' }).click();
   const graph = page.locator('[data-tour="dagboard-graph-pane"] [data-tour="dagboard-graph"]');
@@ -357,7 +357,8 @@ test("a dagboard's compact graph colours each box by its kind, with no icon, its
   await expect(legend.getByRole('listitem')).toHaveText(['input', 'Logic Brick', 'chart']);
   const swatches = await legend.locator('li > div').evaluateAll((all) => all.map((swatch) => getComputedStyle(swatch).backgroundImage));
   expect(swatches).toEqual(['inputWidget', 'function', 'vizWidget'].map(tintOf));
-  await expect(boxes.locator('svg')).toHaveCount(0);
+  // Each box has its kind's icon before its name
+  await expect(boxes.locator('svg')).toHaveCount(11);
 
   // A brick's tooltip has its name and its module, in the graph alone too, where a box selects nothing
   await showView(page, 'Graph');
