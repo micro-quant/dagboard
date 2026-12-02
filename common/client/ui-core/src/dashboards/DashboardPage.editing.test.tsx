@@ -1129,6 +1129,18 @@ describe('the toolbar', () => {
       }),
     } as FakePorts['functionCatalog'];
 
+    it("stays over the widgets' numbers, actions and resize handles, which stack inside the dagboard's own stacking context", async () => {
+      await openPage();
+      await click(button('Edit'));
+      const dagboard = document.getElementById('dashboard-root')!;
+      expect(dagboard.style.isolation).toBe('isolate');
+      // The tab is outside the dagboard, so nothing in it stacks over the tab
+      expect(dagboard.contains(fxTab())).toBe(false);
+      expect(
+        dagboard.querySelector('.mantine-Indicator-indicator')
+      ).not.toBeNull();
+    });
+
     it('shows only in edit mode with Graph off, not with the graph above the widgets, which stay editable in place', async () => {
       await openPage();
       expect(fxTab()).toBeNull();
