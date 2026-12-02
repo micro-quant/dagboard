@@ -44,6 +44,12 @@ const STEPS = {
   ArrowDown: [0, 1],
 } as const;
 
+/**
+ * A box's own controls, such as the editor's ⋮, whose click is theirs: it doesn't click the box
+ * too, which would open its run details beside what the control opens
+ */
+const BOX_CONTROLS = 'button, a, input, select, textarea, [role="menuitem"]';
+
 /** The keys that move a box, Shift and each arrow, as `aria-keyshortcuts` lists them */
 const MOVE_SHORTCUTS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']
   .map((arrow) => `Shift+${arrow}`)
@@ -64,7 +70,13 @@ export function useBoxFocus(options: BoxFocusOptions) {
     const idOf = (event: { currentTarget: Element }) =>
       event.currentTarget.getAttribute('data-box-id')!;
     return {
-      onClick: (event: ReactMouseEvent<HTMLElement>) => latest.current.onClick(idOf(event)),
+      onClick: (event: ReactMouseEvent<HTMLElement>) => {
+        const control = (event.target as Element).closest?.(BOX_CONTROLS);
+        if (control && control !== event.currentTarget && event.currentTarget.contains(control)) {
+          return;
+        }
+        latest.current.onClick(idOf(event));
+      },
       onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
         // A key of a control in the box is the control's
         if (event.target !== event.currentTarget) {
