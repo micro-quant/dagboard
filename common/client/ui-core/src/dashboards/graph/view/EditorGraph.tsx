@@ -3,6 +3,7 @@ import { Box } from '@mantine/core';
 import InspectPanel from '../../components/run/InspectPanel.tsx';
 import CanvasAdd from '../../edit-mode/CanvasAdd.tsx';
 import GraphAddAtPointer from '../GraphAdd.tsx';
+import { boxKindOf } from '../box-kind.ts';
 import GraphLegend from '../GraphLegend.tsx';
 import { renderEditorBox } from './editor/box-render.tsx';
 import { editorControls } from './editor/editor-controls.ts';
@@ -82,6 +83,7 @@ export default function EditorGraph({ band = false }: { band?: boolean }) {
           <EditorPanels
             isToolbarShown={sources.isToolbarShown}
             expandable={sources.expandable}
+            link={boxes.some((box) => boxKindOf(box.data) === 'link')}
           />
         </GraphView>
         <GraphAddAtPointer at={model.pointer} onClose={handlers.onAddClose} />

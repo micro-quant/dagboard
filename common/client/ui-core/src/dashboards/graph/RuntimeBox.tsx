@@ -17,13 +17,19 @@ import useWidgetContextMenu from '../hooks/useWidgetContextMenu.tsx';
 import { UNKNOWN_WIDGET_ICON } from '../widgets/UnknownWidget.tsx';
 import { useWidgetRegistry } from '../widgets/widgetRegistry.ts';
 import { BoxHead } from './BoxHead.tsx';
-import { boxKindOf, boxText, KIND_LABELS, kindTint } from './box-kind.ts';
+import {
+  boxKindOf,
+  boxText,
+  KIND_LABELS,
+  kindColor,
+  kindTint,
+} from './box-kind.ts';
 import { Slots, slotHandles } from './BoxSlots.tsx';
 import { BoxTooltip } from './BoxTooltip.tsx';
 import type { BoxData } from './graph-model.ts';
 import { LINKED_OUTLINE, useIsLinked } from './linked-selection.ts';
 import { BOX_HEAD, runtimeBoxSize } from './runtime-box.ts';
-import { runStateBorder, runStateTint } from './run-state-style.ts';
+import { runStateBorder } from './run-state-style.ts';
 import { useIsShownSelected } from './show-in-graph.ts';
 import { ShownPulse } from './ShownPulse.tsx';
 
@@ -60,12 +66,12 @@ interface RuntimeBoxProps
 }
 
 /**
- * A box of the read-only graph, on our own view. Compact, a block of
- * its kind's colour with its name in it, without the node's number, an icon or the line under it,
- * bordered by its state in the last run, with one handle on each side that has slots, and its name,
- * its line and any note in its tooltip. In the full view, as dagboard.ai's canvas draws it:
- * a box with its kind's icon, its name and a line under it, then its slots, inputs on the left and
- * outputs on the right, each with its handle, tinted and bordered by its state, with a dot while it
+ * A box of the read-only graph, on our own view, in its kind's colour and bordered by its state in
+ * the last run, in both views, so that a kind looks the same in each. Compact, a block with its
+ * kind's icon and its name, without the node's number or the line under it, with one handle on
+ * each side that has slots, and its name, its line and any note in its tooltip. In the full view,
+ * as dagboard.ai's canvas draws it: a box with its kind's icon, its name and a line under it, then
+ * its slots, inputs on the left and outputs on the right, each with its handle, with a dot while it
  * runs, and an input as a pill. A brick's box has its language's badge, such as R's, where the app
  * runs more than one, and compact, in its tooltip, and its accessible description names it.
  * It's the size `runtimeBoxSize` gives, which the layout places. The graph draws its handles, where
@@ -104,8 +110,8 @@ function RuntimeBox({ data, handle, controls, ...props }: RuntimeBoxProps) {
   const border = highlight?.color
     ? `1.5px solid var(--mantine-color-${highlight.color}-6)`
     : runStateBorder(runState);
-  // Compact, the kind's colour, and the state on the border alone
-  const tint = compact ? kindTint(boxKind) : runStateTint(runState);
+  // The kind's colour, and the state on the border alone
+  const tint = kindTint(boxKind);
   const mark = highlight && (
     <Tooltip multiline label={highlight.msg} withArrow maw={400}>
       <CustomIcon
@@ -155,7 +161,14 @@ function RuntimeBox({ data, handle, controls, ...props }: RuntimeBoxProps) {
     >
       <ShownPulse nodeId={data.nodeId} />
       {compact ? (
-        <Group wrap="nowrap" h="100%" px={10}>
+        <Group wrap="nowrap" h="100%" px={10} gap={6}>
+          {/* Its kind's icon, as the full view's head has it */}
+          <CustomIcon
+            icon={icon}
+            size="xs"
+            color={kindColor(boxKind)}
+            style={{ flexShrink: 0 }}
+          />
           <Text
             ff="monospace"
             fz={12.5}
