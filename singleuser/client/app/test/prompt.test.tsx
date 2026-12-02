@@ -185,6 +185,43 @@ describe('the prompt', () => {
     expect(drawerShown(useRightDrawer.getState(), isWide())).toBe(false);
   });
 
+  it('opens no file picker from its + with no AI set up, and says in a toast that the files are for the AI, with Set up AI', async () => {
+    await openApp('/');
+    await prompt();
+    const input = await find<HTMLInputElement>('[data-prompt] input[type="file"]');
+    const picked = vi.spyOn(input, 'click');
+    const plus = await find<HTMLButtonElement>('[data-prompt] button[aria-label="Add a file"]');
+    const toast = () =>
+      [...document.querySelectorAll<HTMLElement>('.mantine-Notification-root')].find((it) =>
+        it.textContent?.includes('Info: Set up AI to add files'),
+      );
+    // Once the AI's status is read
+    await eventually(async () => {
+      await click(plus);
+      expect(toast()).toBeDefined();
+    });
+    expect(picked).not.toHaveBeenCalled();
+    expect(toast()!.textContent).toContain('The files you add here are context for the AI only, so adding one needs AI set up first.');
+    await click(buttonIn(toast()!, 'Set up AI'));
+    await eventually(() =>
+      expect(document.querySelector('[role="dialog"] .mantine-Modal-title')?.textContent).toBe('Set up AI'),
+    );
+    expect(chips()).toEqual([]);
+  });
+
+  it("opens the file picker from its + once an AI is set up", async () => {
+    sessionStorage.setItem(STORED, KEY);
+    await openApp('/');
+    await prompt();
+    const input = await find<HTMLInputElement>('[data-prompt] input[type="file"]');
+    const picked = vi.spyOn(input, 'click').mockImplementation(() => {});
+    await eventually(async () => {
+      await click(await find<HTMLButtonElement>('[data-prompt] button[aria-label="Add a file"]'));
+      expect(picked).toHaveBeenCalled();
+    });
+    expect(document.querySelector('.mantine-Notification-root')).toBeNull();
+  });
+
   it("keeps the focus in place as chips go: on the next chip's remove button, else the one before, else the prompt", async () => {
     await openApp('/');
     await addFiles([fileNamed('sales.ipynb'), fileNamed('prices.csv'), fileNamed('rates.csv')]);

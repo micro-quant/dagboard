@@ -95,6 +95,8 @@
   "Add a Viz Brick with the + Add button at the bottom right": "Aggiungi un Viz Brick con il pulsante + Aggiungi in basso a destra",
   "Add a file": "Aggiungi un file",
   "Add a notebook, code, a workbook, a CSV file or the data the code reads": "Aggiungi un notebook, del codice, una cartella di lavoro, un file CSV o i dati che il codice legge",
+  "Set up AI to add files": "Configura l’IA per aggiungere file",
+  "The files you add here are context for the AI only, so adding one needs AI set up first.": "I file che aggiungi qui sono solo contesto per l’IA, quindi per aggiungerne uno devi prima configurare l’IA.",
   "Add a source": "Aggiungi un’origine",
   "Add a {host} token": "Aggiungi un token {host}",
   "Add an Input, Logic, Link or Viz Brick": "Aggiungi un Input, Logic, Link o Viz Brick",
