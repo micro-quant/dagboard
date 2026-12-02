@@ -55,6 +55,8 @@ export default function MainLayout({ children }: MainLayoutProps) {
   const right = useRightDrawer();
   const wide = useWide();
   const hasAssistant = useHasAssistant();
+  // Whether the page offers the assistant, which its robot opens
+  const assistantOffered = useRightDrawer((drawer) => drawer.offered);
   const Navbar = useLayoutStore((s) => s.Navbar);
   const navbarWidth = useLayoutStore((s) => s.navbarWidth);
   const railWidth = useLayoutStore((s) => s.navbarRailWidth);
@@ -87,9 +89,9 @@ export default function MainLayout({ children }: MainLayoutProps) {
     useLeftDrawer.getState().setHasRail(railWidth !== undefined);
   }, [railWidth]);
 
-  // Ctrl/⌘+I toggles the assistant, on any layout
+  // Ctrl/⌘+I toggles the assistant, on any layout, beside a page that offers it
   useHotkeys(
-    hasAssistant ? onAnyLayout('mod+I', () => useRightDrawer.getState().toggle()) : []
+    hasAssistant && assistantOffered ? onAnyLayout('mod+I', () => useRightDrawer.getState().toggle()) : []
   );
 
   // A file dropped where no place takes it stays out of the tab, which the browser would open it in

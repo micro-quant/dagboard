@@ -968,7 +968,7 @@ describe('the rail', () => {
 });
 
 describe('on a phone', () => {
-  it("has a header with the menu button, the whole logo and the assistant, whose menu button opens the sidebar as a sheet, never a rail, which its collapse button and a link close", async () => {
+  it("has a header with the menu button and the whole logo, whose menu button opens the sidebar as a sheet, never a rail, which its collapse button and a link close", async () => {
     localStorage.setItem('drawer-left-state', 'rail');
     // A phone's screen
     window.matchMedia = vi.fn((query: string) => ({
@@ -984,8 +984,9 @@ describe('on a phone', () => {
     // A page other than the home, which the sheet's Home link leaves
     await openApp('/about');
     const button = await find('[aria-label="Open the menu"]');
+    // No robot on a page that doesn't offer the assistant, as a dagboard's does
     expect([...header()!.querySelectorAll('[aria-label]')].map((it) => it.getAttribute('aria-label'))).toEqual([
-      'Open the menu', 'Go Home', 'Open AI assistant',
+      'Open the menu', 'Go Home',
     ]);
     // Search is the sidebar's
     expect(header()!.querySelector('input')).toBeNull();

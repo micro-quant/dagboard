@@ -24,7 +24,7 @@ import useLayoutStore, { useListControlsInHeader } from '../../../hooks/useLayou
 import useOverlayStore from '../../../hooks/useOverlayStore.ts';
 import SearchBar from '../../../overlays/spotlight/SearchBar.tsx';
 import { getIsMobile } from '../../../utils/getIsMobile.ts';
-import { useDrawerShown, useWide } from '../drawers/drawer-store.ts';
+import { useDrawerShown, useRightDrawer, useWide } from '../drawers/drawer-store.ts';
 import { MenuToggle } from '../drawers/MenuToggle.tsx';
 import MainLogo from './MainLogo.tsx';
 
@@ -45,7 +45,9 @@ export function MainHeader({ inert = false }: { inert?: boolean }) {
   const pathname = useLocation({
     select: (location) => location.pathname,
   });
-  const hasAssistant = useHasAssistant();
+  // Not on a page that keeps the assistant away, such as the single-user app's home
+  const assistantOffered = useRightDrawer((drawer) => drawer.offered);
+  const hasAssistant = useHasAssistant() && assistantOffered;
 
   // state
   const { classes } = useStyles();
