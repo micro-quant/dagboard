@@ -14,8 +14,8 @@ import { NARROW } from '../layouts/main-layout/drawers/drawer-store.ts';
 import { shortcutKeys } from './shortcut-keys.ts';
 
 /**
- * The keys of the pages every edition has: Save in a dagboard's Edit and in the brick editor, Run
- * in the brick editor, and Tab between a dagboard's tabs. The code editor's own keys, such as the
+ * The keys of the pages every edition has: Save in a dagboard's Edit and in the brick editor, Revert
+ * in a dagboard's Edit, Run in the brick editor, and Tab between a dagboard's tabs. The code editor's own keys, such as the
  * one that lets Tab leave it, are its list's (`editorKeys`), which the page shows as a group of
  * their own. This page is the only place that shows them.
  */
@@ -31,6 +31,19 @@ export const PAGE_SHORTCUTS: KeyboardShortcut[] = [
     },
     get description() {
       return t("Saves a dagboard's changes while Edit is on, or the brick open in the editor.");
+    },
+  },
+  {
+    get pages() {
+      return t('Dagboards');
+    },
+    places: ['dagboards'],
+    shortcut: '⌘ + Z',
+    get action() {
+      return t('Revert');
+    },
+    get description() {
+      return t("Reverts a dagboard's last change while Edit is on. In a text field, it undoes the typing, as usual.");
     },
   },
   {

@@ -16,7 +16,8 @@ import type { DagboardStore } from './dagboard-store.ts';
  * Keeps the store's isDirty, and its count of the changes made in edit mode or to the dagboard's
  * settings: one for each render in which what Save would write changed, less what the user
  * doesn't change by editing, such as the inputs' values and the grid's own layout. The effect runs
- * after each render, as the count goes by renders.
+ * after each render, as the count goes by renders. Each change it counts keeps the dagboard's parts
+ * as they were before it, which Revert puts back, and a Revert takes one off the count.
  */
 export function useChangeCount(
   store: DagboardStore,
@@ -41,6 +42,7 @@ export function useChangeCount(
     // The dagboard's settings, which its settings dialog changes out of edit mode too
     const settingsChanged =
       countedParts.current.dashboard.settings !== state.dashboard.settings;
+    const before = countedParts.current;
     countedParts.current = state;
     if (!changed) {
       return;
@@ -50,11 +52,31 @@ export function useChangeCount(
     const counted = !isEqual(countedForm.current, form);
     countedForm.current = form;
     const editing = useLayoutStore.getState().dashboardEditMode !== undefined;
+    const { reverting } = state;
+    const takes = !reverting && counted && (editing || settingsChanged);
+    if (!isDirty) {
+      store.getState().forgetChanges();
+    } else if (takes) {
+      store
+        .getState()
+        .rememberChange(
+          Object.fromEntries(
+            Object.keys(wrappedDagboard).map((k) => [
+              k,
+              before[k as keyof DagboardState],
+            ])
+          )
+        );
+    }
     store.setState((s) => {
       s.isDirty = isDirty;
+      s.reverting = false;
       if (!isDirty) {
         s.changeCount = 0;
-      } else if (counted && (editing || settingsChanged)) {
+      } else if (reverting) {
+        // A Revert undoes one change, and the dagboard still has some
+        s.changeCount = Math.max(1, s.changeCount - 1);
+      } else if (takes) {
         s.changeCount += 1;
       }
     });

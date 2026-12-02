@@ -34,7 +34,7 @@ describe('the groups of shortcuts', () => {
   it("put each shortcut in the group of each place it works, in the page's order, and the code editor's keys last", () => {
     const groups = rows(shortcutGroups(PAGE_SHORTCUTS));
     expect(groups.slice(0, -1)).toEqual([
-      ['dagboards', ['Save', 'Next tab']],
+      ['dagboards', ['Save', 'Revert', 'Next tab']],
       ['editor', ['Save', 'Run']],
     ]);
     expect(groups.at(-1)![0]).toBe('code-editor');
@@ -48,7 +48,7 @@ describe('the groups of shortcuts', () => {
       { pages: 'All', shortcut: 'N', action: 'Make', description: 'Opens Make.' },
     ]);
     expect(rows(groups).slice(0, -1)).toEqual([
-      ['dagboards', ['Save', 'Next tab']],
+      ['dagboards', ['Save', 'Revert', 'Next tab']],
       ['editor', ['Save', 'Run']],
       ['pages:All', ['Search', 'Make']],
     ]);

@@ -417,7 +417,7 @@ describe('the shortcuts', () => {
     // browser says it runs on: ⌘ is Ctrl there
     expect(groups.slice(0, 4)).toEqual([
       ['Everywhere', [['Ctrl + K', 'Search'], ['N', 'Make']]],
-      ['Dagboards', [['Ctrl + S', 'Save'], ['Tab', 'Next tab']]],
+      ['Dagboards', [['Ctrl + S', 'Save'], ['Ctrl + Z', 'Revert'], ['Tab', 'Next tab']]],
       ['Brick editor', [['Ctrl + S', 'Save'], ['Ctrl + R', 'Run']]],
       ['Assistant', [['Ctrl + I', 'Assistant'], ['Enter', 'Send']]],
     ]);
