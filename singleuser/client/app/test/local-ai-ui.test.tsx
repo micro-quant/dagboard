@@ -5,7 +5,8 @@
 // asks for the pairing code the first time, says when it's connected, and disconnects; and the
 // tab's panel, which shows only while an AI app is connected and once it made a call, with the
 // write the user confirms there, whose result goes back to the relay, Close, until the next call,
-// and Disconnect.
+// closing itself a few seconds after the calls are done unless the user is reading it, its place
+// above edit mode's + and beside the docked assistant, and Disconnect.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
@@ -15,7 +16,7 @@ import { APP_CONFIG } from '../src/config.ts';
 import { LOCAL_AI_KEY, localAiOn } from '../src/flags.ts';
 import { localAi, startLocalAi, type LocalAi } from '../src/local-ai/local-ai.ts';
 import { AssistantSetup } from '../src/local-ai/AssistantSetup.tsx';
-import { LocalAiPanel } from '../src/local-ai/LocalAiPanel.tsx';
+import { LocalAiPanel, SHOWN_AFTER_CALLS } from '../src/local-ai/LocalAiPanel.tsx';
 import { LOCAL_AI_KEYS, localAiStore } from '../src/local-ai/settings.ts';
 import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto } from './app.tsx';
 import { fakeOpen, memoryStorage, type FakeSocket } from './fake-relay.ts';
@@ -230,6 +231,53 @@ describe("the tab's panel", () => {
     expect(settings.read().on).toBe(false);
     expect(panel()).toBeNull();
     started.connection.close();
+  });
+
+  it("closes itself a few seconds after the calls are done, unless the pointer is over it, and shows above edit mode's + and beside the assistant", async () => {
+    const settings = localAiStore(memoryStorage());
+    settings.set({ on: true, token: 't' });
+    const run = vi.fn(async (name: string) => ({ output: `${name} output`, isError: false }));
+    const started = startLocalAi({ operations: { run }, navigate: vi.fn(), changed: vi.fn(), settings, open: fakeOpen(sockets) });
+    await draw(started);
+    await act(async () => {
+      latest().accept();
+      latest().receive({ type: 'ready' });
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const tick = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+    try {
+      await act(async () => latest().receive({ type: 'call', id: 'c1', name: 'list_dagboards', arguments: {}, confirm: false, readOnly: true }));
+      await tick(0);
+      expect(panel()!.textContent).toContain('AI app connected');
+      // Above the controls floating at the page's corner, such as edit mode's +, and beside the docked assistant
+      const position = panel()!.closest<HTMLElement>('.mantine-Affix-root')!.style;
+      expect(position.getPropertyValue('--affix-bottom')).toBe('max(var(--mantine-spacing-md), var(--mq-corner-controls-clearance, 0px))');
+      expect(position.getPropertyValue('--affix-right')).toBe('calc(var(--mantine-spacing-md) + var(--app-shell-aside-offset, 0px))');
+
+      await tick(SHOWN_AFTER_CALLS - 100);
+      expect(panel()).not.toBeNull();
+      await tick(100);
+      expect(panel()).toBeNull();
+
+      // The next call shows it again, and it stays while the pointer is over it
+      await act(async () => latest().receive({ type: 'call', id: 'c2', name: 'list_dagboards', arguments: {}, confirm: false, readOnly: true }));
+      await tick(0);
+      expect(panel()).not.toBeNull();
+      await act(async () => panel()!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body })));
+      await tick(SHOWN_AFTER_CALLS * 2);
+      expect(panel()).not.toBeNull();
+      await act(async () => panel()!.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })));
+      await tick(SHOWN_AFTER_CALLS);
+      expect(panel()).toBeNull();
+
+      // A call that waits for the user stays until it's answered
+      await act(async () => latest().receive({ type: 'call', id: 'c3', name: 'save_dagboard', arguments: { dagboard_json: '{}' }, confirm: true, readOnly: false }));
+      await tick(SHOWN_AFTER_CALLS * 2);
+      expect(panel()!.textContent).toContain('Save a dagboard');
+    } finally {
+      vi.useRealTimers();
+      started.connection.close();
+    }
   });
 
   it("leads the assistant's panel with a connected AI app in Set up AI's place, with Set up AI one click away", async () => {

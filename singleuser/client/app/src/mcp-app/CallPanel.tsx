@@ -10,13 +10,13 @@
 // own app tab, and offers Rename it and Delete it for the account's dagboards. That tab shows the same panel for the calls the local server's relay passes
 // it, at the bottom right, with the relay's Disconnect in its header (local-ai/LocalAiPanel.tsx).
 import { t } from '@microquant/model/core/i18n/locale';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
 import { ActionIcon, Affix, Button, FileInput, getDefaultZIndex, Group, Loader, Paper, ScrollArea, Spoiler, Stack, Text, Tooltip } from '@mantine/core';
 import { ACCOUNT_TOOLS } from '@microquant/contracts/mcp-account';
 import { APP_CODE_EXTENSIONS, isSheet, isWorkbook, START_IMPORT } from '@microquant/contracts/mcp-app';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
-import { cornerCard } from '@microquant/ui-core/core/overlays/corner-cards.ts';
+import { CORNER_CONTROLS_CLEARANCE, cornerCard } from '@microquant/ui-core/core/overlays/corner-cards.ts';
 import { useStore } from 'zustand';
 import type { DisplayMode } from './bridge.ts';
 import { dataFilesGo, doneSummary, writeSummary } from './calls.ts';
@@ -35,6 +35,8 @@ interface CallPanelProps {
   title?: string;
   /** Beside the header's buttons, such as the relay's Disconnect. */
   actions?: ReactNode;
+  /** Told whether the pointer or the focus is in the panel, as the user reads it. */
+  onHeld?: (held: boolean) => void;
 }
 
 function Status({ entry, host }: { entry: CallEntry; host: string }) {
@@ -200,7 +202,15 @@ const SHARES_THE_BOTTOM = `(max-width: ${PANEL_WIDTH + 440 + 3 * 16}px)`;
 /** The most the calls take of the screen's height: past it, they scroll, so the header stays on the screen. */
 const CALLS_MAX_HEIGHT = 'min(24rem, calc(100dvh - 7rem))';
 
-export function CallPanel({ calls, host, display, corner = 'left', title = t('From {host}', { host }), actions }: CallPanelProps) {
+// At the bottom right, beside the assistant while it's docked there, so it doesn't cover its prompt,
+// and above the controls that float at the page's corner while they show, such as edit mode's +,
+// which keep that space clear (corner-cards.ts)
+const RIGHT_CORNER = {
+  bottom: `max(var(--mantine-spacing-md), var(${CORNER_CONTROLS_CLEARANCE}, 0px))`,
+  right: 'calc(var(--mantine-spacing-md) + var(--app-shell-aside-offset, 0px))',
+};
+
+export function CallPanel({ calls, host, display, corner = 'left', title = t('From {host}', { host }), actions, onHeld }: CallPanelProps) {
   const entries = useStore(calls.store, (state) => state.entries);
   const [hidden, setHidden] = useState(false);
   const sharesTheBottom = useMediaQuery(SHARES_THE_BOTTOM);
@@ -220,9 +230,17 @@ export function CallPanel({ calls, host, display, corner = 'left', title = t('Fr
   return (
     // A call that waits for the user shows above any dialog open then, such as Settings, which
     // would otherwise cover it, since a dialog opened later is drawn above it at the same level
-    <Affix position={{ bottom: 'var(--mantine-spacing-md)', [corner]: 'var(--mantine-spacing-md)' }} {...(asks && { zIndex: getDefaultZIndex('popover') })}>
+    <Affix position={corner === 'right' ? RIGHT_CORNER : { bottom: 'var(--mantine-spacing-md)', left: 'var(--mantine-spacing-md)' }} {...(asks && { zIndex: getDefaultZIndex('popover') })}>
       {/* At the bottom right, as the notifications are, or beside them on a narrow screen, they show above it */}
-      <Paper ref={corner === 'right' || sharesTheBottom ? cornerCard : undefined} withBorder shadow="md" radius="md" p="sm" w={PANEL_WIDTH} maw="calc(100vw - 2 * var(--mantine-spacing-md))" role="status" aria-label={t("dagboard.ai's calls")}>
+      <Paper ref={corner === 'right' || sharesTheBottom ? cornerCard : undefined} withBorder shadow="md" radius="md" p="sm" w={PANEL_WIDTH} maw="calc(100vw - 2 * var(--mantine-spacing-md))" role="status" aria-label={t("dagboard.ai's calls")}
+        {...(onHeld !== undefined && {
+          onMouseEnter: () => onHeld(true),
+          onMouseLeave: () => onHeld(false),
+          onFocus: () => onHeld(true),
+          onBlur: (event: FocusEvent<HTMLDivElement>) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) onHeld(false);
+          },
+        })}>
         <Group justify="space-between" wrap="nowrap" gap="xs">
           <Text size="xs" c="dimmed" tt="uppercase" fw={700}>
             {title}

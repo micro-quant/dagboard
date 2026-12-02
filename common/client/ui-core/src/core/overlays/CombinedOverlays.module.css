@@ -4,12 +4,12 @@
 }
 
 /* At the bottom right, at the page's corner: beside the assistant while it's docked there, so they
-   cover neither its prompt nor, once lifted above them, the controls floating at the corner, such
-   as edit mode's + (corner-cards.ts) */
+   cover neither its prompt nor the controls floating at the corner, such as edit mode's +, and above
+   the cards, which a card may itself be lifted above those controls by (corner-cards.ts) */
 .notifications[data-position='bottom-right'] {
   right: calc(var(--mantine-spacing-md) + var(--app-shell-aside-offset, 0px));
-  bottom: max(
-    calc(var(--mantine-spacing-md) + var(--mq-corner-cards-height, 0px)),
-    var(--mq-corner-controls-clearance, 0px)
+  bottom: calc(
+    max(var(--mantine-spacing-md), var(--mq-corner-controls-clearance, 0px)) +
+      var(--mq-corner-cards-height, 0px)
   );
 }
