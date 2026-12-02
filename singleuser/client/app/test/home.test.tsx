@@ -18,7 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRERENDERED_HOME_ID, PRERENDERED_HOME_KEY } from '../src/prerendered-home.ts';
 import type { Sample } from '../src/samples.ts';
 import { HOME_CHIPS, SAMPLES as BUILT_SAMPLES } from '@microquant/samples';
-import { click, closeApp, connect, eventually, find, newWorkspace, openApp, openSettingsFromSidebar, type OpenApp } from './app.tsx';
+import { click, closeApp, connect, eventually, find, newWorkspace, openApp, openSettingsFromSidebar, typeInto, type OpenApp } from './app.tsx';
 // The dagboard's page loads with the file's imports, rather than in the first test that opens a
 // dagboard, whose time would then hold the page's load too
 import '@microquant/app-shell/routes/DagboardRoute.tsx';
@@ -328,6 +328,37 @@ describe('once there is a dagboard', () => {
     await find('[data-view="list"]');
     expect((await find<HTMLSelectElement>('#home-dagboards-sort')).value).toBe('favourite');
     expect(readHomeSettings()).toMatchObject({ sort: 'favourite', view: 'list' });
+  });
+
+  it("deletes a dagboard from its card's menu once the user confirms, and from a row's in the List view", async () => {
+    await threeDagboards();
+    const app = await openApp('/');
+    await eventually(() => expect(dagboardNames()).toEqual(['a-new', 'c-mid', 'b-old']));
+    const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
+
+    // Cancel keeps it
+    await click(await find('[data-view="cards"] [aria-label="Actions for c-mid"]'));
+    await eventually(() => expect(menuItems()).toEqual(['Delete']));
+    await click(document.querySelector<HTMLElement>('[role="menuitem"]')!);
+    await eventually(() => expect(dialogTitles()).toEqual(['Delete c-mid']));
+    await click([...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((button) => button.textContent === 'Cancel')!);
+    await eventually(() => expect(dialogTitles()).toEqual([]));
+    expect(dagboardNames()).toEqual(['a-new', 'c-mid', 'b-old']);
+
+    // Delete, confirmed with the word, deletes it, and the list drops it
+    await click(await find('[data-view="cards"] [aria-label="Actions for c-mid"]'));
+    await click(await find('[role="menuitem"]', 'Delete'));
+    await typeInto(await find<HTMLInputElement>('[role="dialog"] input[placeholder="Delete"]'), 'Delete');
+    await click(await find('[role="dialog"] button[type="submit"]'));
+    await eventually(() => expect(dagboardNames()).toEqual(['a-new', 'b-old']));
+    await eventually(() => expect(dialogTitles()).toEqual([]));
+    expect((await app.backend.dagboardRepository.listSummaries('_root')).map(({ name }) => name).sort()).toEqual(['a-new', 'b-old']);
+
+    // A row of the List view has the menu too
+    await click(await find('button[aria-label="List"]'));
+    await find('[data-view="list"]');
+    await click(await find('[data-view="list"] [aria-label="Actions for b-old"]'));
+    await eventually(() => expect(menuItems()).toEqual(['Delete']));
   });
 
   it('shows a name in full on hover, which a long one\'s card and row cut', async () => {
