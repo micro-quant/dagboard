@@ -101,8 +101,8 @@ test("on a 390 px phone, the sidebar's sheet is the only menu, from the header's
   await expect(header.getByRole('button', { name: 'Open the menu' })).toBeVisible();
   // Once the sidebar is the left drawer's: before, the shell has its own menu and Search
   await expect(page.getByTestId('sidebar')).toBeAttached();
-  // Go Home is a link
-  expect(await buttonLabels(page, 'header')).toEqual(['Open the menu', 'Open AI assistant']);
+  // Go Home is a link, and the home has no assistant, which shows beside a dagboard and a brick
+  expect(await buttonLabels(page, 'header')).toEqual(['Open the menu']);
   await expect(page.getByRole('button', { name: 'Open main menu' })).toHaveCount(0);
   await attach(page, testInfo, 'home-390');
 

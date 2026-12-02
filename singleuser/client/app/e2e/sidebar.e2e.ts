@@ -82,8 +82,10 @@ test("the sidebar is on every page, lists the dagboard and the brick opened last
 });
 
 test("on a phone, 360 to 430 px wide, the header has the menu, the whole logo and the assistant, with nothing overlapping, and the menu opens the sidebar as its sheet", async ({ page }) => {
-  // A page other than the home, which the sheet's Home link leaves
-  await page.goto('/about');
+  // A page other than the home, which the sheet's Home link leaves, and with the assistant, as a
+  // brick's is. Opened on a phone, where its sidebar is the menu's sheet, not the rail
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/microquant/brickutils/bricks/txt.uppercase');
   // Once the sidebar is the left drawer's: before, the shell has its own header, whose logo WebKit draws wider than its link
   await expect(page.getByTestId('sidebar')).toBeAttached();
   const header = page.locator('header');
