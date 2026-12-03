@@ -57,7 +57,7 @@ export const APP_CONFIG: AppConfig = {
   githubUrl: 'https://github.com/micro-quant/dagboard',
   mcpOnNpm: true,
   launch: {
-    openSourceDay: '2026-12-01',
+    openSourceDay: '2026-12-03',
     productHuntDay: '2026-12-02',
     timeZone: 'America/Los_Angeles',
   },
