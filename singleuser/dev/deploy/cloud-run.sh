@@ -14,7 +14,7 @@
 #   ./cloud-run.sh --dry-run ...     prints every command that would change something, and changes nothing
 #
 # Every project, region, bucket, registry, service and account comes from the environment, and none
-# is written here: the deploy workflow sets them from the repository's variables. It needs gcloud,
+# is written here: the deploy workflow sets them from the repository's secrets. It needs gcloud,
 # npm, git, curl and jq, and docker only when the static server's image isn't in the registry yet.
 # Before anything else, with SMOKE=1, it checks that the smoke run's Chromium starts here, and says
 # what to do when it doesn't. A deploy, in order:
@@ -81,6 +81,10 @@
 #                   APP/releases/t-TAG
 #   ASSUME_YES      1 skips the confirmation, as the workflow does
 #   DRY_RUN         1, as --dry-run
+#
+# In GitHub Actions, whose logs a public repository shows to anyone, it masks the project, the
+# bucket, the registry, the service, the accounts and the service's hosts before it prints them
+# ("Masks", below).
 set -euo pipefail
 
 DRY_RUN=${DRY_RUN:-0}
@@ -132,6 +136,68 @@ ASSUME_YES=${ASSUME_YES:-0}
 STATIC_EMAIL=$STATIC_ACCOUNT
 SMOKE_EMAIL=$SMOKE_ACCOUNT
 GS=gs://$BUCKET
+
+# Masks. GitHub Actions writes *** in its logs for each value that a ::add-mask:: line names, from
+# that line on, in this step and every later one. It masks the workflow's secrets on its own, but
+# not its variables, nor the names that gcloud reads, such as a service's URLs, which hold a hash of
+# the project, or the project's number. So in GitHub Actions, the settings are masked first, and
+# each name read from Google Cloud as soon as it's read. Outside GitHub Actions, nothing is masked.
+# live's stdout is the tag its caller reads, so its masks go to stderr, where the runner reads them
+# too.
+MASK_FD=1
+[ "$MODE" != live ] || MASK_FD=2
+
+# mask VALUE... masks each value that isn't empty.
+mask() {
+  [ "${GITHUB_ACTIONS:-}" = true ] || return 0
+  local value
+  for value in "$@"; do
+    [ -z "$value" ] || printf '::add-mask::%s\n' "$value" >&"$MASK_FD"
+  done
+}
+
+# account_project EMAIL prints the project of a service account, from its email, or nothing for
+# another kind of account.
+account_project() {
+  local domain=${1#*@}
+  case $1 in
+    *@*.iam.gserviceaccount.com) printf '%s' "${domain%.iam.gserviceaccount.com}" ;;
+  esac
+}
+
+# mask_account EMAIL masks an account and, for a service account, its project.
+mask_account() {
+  mask "$1" "$(account_project "$1")"
+}
+
+# mask_url URL... masks each URL's host and, for a tag's URL, TAG---HOST, the host of the service
+# that it holds, which is every other tag's too.
+mask_url() {
+  local url host
+  for url in "$@"; do
+    host=${url#*://}
+    host=${host%%/*}
+    mask "$host"
+    [ "${host#*---}" = "$host" ] || mask "${host#*---}"
+  done
+}
+
+# mask_service JSON masks every URL of the service in JSON, as gcloud run services describe gives
+# it: its own, in each of Cloud Run's forms, and its tags'.
+mask_service() {
+  [ "${GITHUB_ACTIONS:-}" = true ] || return 0
+  local urls url
+  urls=$(jq -r '[.status.url?, (.status.traffic[]?.url),
+      ((.metadata.annotations["run.googleapis.com/urls"]? // "[]") | (fromjson? // []) | .[]?)]
+    | map(select(type == "string" and . != "")) | unique | .[]' <<< "$1" 2>/dev/null) || urls=
+  while read -r url; do
+    [ -z "$url" ] || mask_url "$url"
+  done <<< "$urls"
+}
+
+mask "$PROJECT" "$BUCKET" "$REGISTRY" "$SERVICE" "$SMOKE_LOG"
+mask_account "$STATIC_ACCOUNT"
+mask_account "$SMOKE_ACCOUNT"
 
 # run changes something. In a dry run it only prints the command, on stderr, so that it shows even
 # where the output is captured or thrown away.
@@ -211,7 +277,10 @@ preflight() {
   if [ "$DRY_RUN" = 1 ]; then
     note "dry run: nothing changes"
   else
-    note "gcloud account: $(command gcloud config get-value account 2>/dev/null)"
+    local account
+    account=$(command gcloud config get-value account 2>/dev/null) || account=
+    mask_account "$account"
+    note "gcloud account: $account"
   fi
   cat <<EOF
 
@@ -269,8 +338,11 @@ EXISTS=0       # whether the service exists
 LIVE_REV=      # the revision that serves, and its release
 LIVE_RELEASE=
 current() {
-  query gcloud projects describe "$PROJECT" --format='value(projectNumber)' >/dev/null ||
+  local number
+  number=$(query gcloud projects describe "$PROJECT" --format='value(projectNumber)') ||
     [ "$DRY_RUN" = 1 ] || die "can't read the project $PROJECT"
+  # The project's number is in its new services' URLs, and its default accounts' emails
+  mask "$number"
   local json found=
   if [ "$DRY_RUN" != 1 ]; then
     # A list, so that a failure to read isn't taken for a service to make
@@ -280,6 +352,8 @@ current() {
   if [ -n "$found" ]; then
     json=$(command gcloud run services describe "$SERVICE" --region="$REGION" --project="$PROJECT" --format=json) ||
       die "can't read $SERVICE"
+    # Before gcloud prints any of them, as a deploy with a tag and a move of the traffic do
+    mask_service "$json"
     EXISTS=1
     LIVE_REV=$(jq -r '[.status.traffic[]? | select(.percent == 100)][0].revisionName // empty' <<< "$json")
     [ -z "$LIVE_REV" ] || LIVE_RELEASE=$(release_of "$LIVE_REV")
@@ -382,12 +456,23 @@ deploy() {
     note "$rev, with no traffic"
     return 0
   fi
-  local options
+  local options make
   options=$(mount_options)
-  run gcloud run deploy "$SERVICE" "${common[@]}" --service-account="$STATIC_EMAIL" --no-allow-unauthenticated --iap \
-    --execution-environment=gen2 --port=8080 --cpu=1 --memory="$MEMORY" --min-instances=0 --max-instances="$MAX_INSTANCES" \
-    --add-volume="name=releases,type=cloud-storage,bucket=$BUCKET,readonly=true${options:+,mount-options=$options}" \
-    --add-volume-mount=volume=releases,mount-path=/srv
+  make=(gcloud run deploy "$SERVICE" "${common[@]}" --service-account="$STATIC_EMAIL" --no-allow-unauthenticated --iap
+    --execution-environment=gen2 --port=8080 --cpu=1 --memory="$MEMORY" --min-instances=0 --max-instances="$MAX_INSTANCES"
+    --add-volume="name=releases,type=cloud-storage,bucket=$BUCKET,readonly=true${options:+,mount-options=$options}"
+    "--add-volume-mount=volume=releases,mount-path=/srv")
+  if [ "${GITHUB_ACTIONS:-}" = true ] && [ "$DRY_RUN" != 1 ]; then
+    # gcloud prints the new service's URLs, which aren't known before it's made: its output waits in
+    # a file until they're masked
+    local log=$SECRET/deploy.log status=0
+    "${make[@]}" > "$log" 2>&1 || status=$?
+    mask_service "$(command gcloud run services describe "$SERVICE" --region="$REGION" --project="$PROJECT" --format=json 2>/dev/null)"
+    sed 's/^/   /' "$log" >&2
+    [ "$status" = 0 ] || die "gcloud couldn't make $SERVICE"
+  else
+    run "${make[@]}"
+  fi
   note "$SERVICE made, serving $rev"
 }
 
@@ -498,6 +583,7 @@ traffic() {
   if [ "$EXISTS" = 1 ] && [ "$SMOKE" = 1 ] && [ "$SMOKE_TARGET" = live ]; then
     local url
     url=$(url_of)
+    mask_url "$url"
     # Signed first, so that nothing between the move and the smoke run can stop it
     sign "$url"
     iap_wait "$url"
@@ -688,7 +774,10 @@ summary() {
   say "Done"
   case $MODE in
     deploy | rollback)
-      note "t-$TAG serves at $(url_of)"
+      local url
+      url=$(url_of)
+      mask_url "$url"
+      note "t-$TAG serves at $url"
       [ -z "$LIVE_RELEASE" ] || [ "$LIVE_RELEASE" = "t-$TAG" ] || note "To go back: ./cloud-run.sh rollback ${LIVE_RELEASE#t-}"
       ;;
   esac
@@ -716,6 +805,7 @@ main() {
         local url
         url=$(url_of "t-$TAG")
         [ -n "$url" ] || die "$SERVICE has no URL for the tag t-$TAG: no traffic moved"
+        mask_url "$url"
         sign "$url"
         iap_wait "$url"
         smoke "$url" || die "the smoke run failed on t-$TAG: no traffic moved. Its results: $WORK/smoke.json"

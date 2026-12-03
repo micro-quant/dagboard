@@ -665,6 +665,16 @@ describe('Share, for a dagboard in a folder in a cloud drive', () => {
     expect(document.querySelector('input[type="checkbox"]')).toBeNull();
   });
 
+  it("counts Copy as the dagboard shared by its link, for the edition's analytics, naming nothing else", async () => {
+    const track = vi.fn();
+    await render({ share: answers(IN_DRIVE) }, { slots: { track } });
+    expect(track).not.toHaveBeenCalled();
+    await click(button('Copy'));
+    expect(track).toHaveBeenCalledExactlyOnceWith('Dagboard shared', {
+      method: 'link',
+    });
+  });
+
   it('names Google Drive by its link id, and asks for the sign-in again before the app may read the folder', async () => {
     const share = answers(
       { ...IN_DRIVE, drive: 'google-drive', id: 'g1', access: 'prompt' },
@@ -1290,6 +1300,17 @@ describe("Share's tabs", () => {
       orientation: 'Portrait',
     });
     expect(onReport).not.toHaveBeenCalled();
+  });
+
+  it("counts Save as PDF as the dagboard shared, for the edition's analytics, and the other buttons not", async () => {
+    const track = vi.fn();
+    await render({}, { slots: { track } });
+    await click(pdf('report'));
+    expect(track).not.toHaveBeenCalled();
+    await click(pdf('save'));
+    expect(track).toHaveBeenCalledExactlyOnceWith('Dagboard shared', {
+      method: 'pdf',
+    });
   });
 
   it('closes on Lay out as a report, and asks for the report', async () => {

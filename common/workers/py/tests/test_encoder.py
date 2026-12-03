@@ -1247,6 +1247,32 @@ class Testing(unittest.TestCase, Assertions):
         )
         self.assertEqual(names(encoder.encode_results(1, {})), [""])
 
+    def test_encode_error(self):
+        """An exception is the wire's error with its message, or its type's name without one, and a wire Error is
+        sent as it is"""
+        error_dt = tspb.DataType(error=tspb.ErrorType())
+
+        def error(obj):
+            value, dt = encoder.encode_error(obj)
+            self.assertEqual(dt, error_dt)
+            return value.error
+
+        self.assertEqual(error(ValueError("bad input")), wtpb.Error(code="INTERNAL", message="bad input"))
+        self.assertEqual(error(KeyError("x")), wtpb.Error(code="INTERNAL", message="'x'"))
+        self.assertEqual(error(KeyError()), wtpb.Error(code="INTERNAL", message="KeyError"))
+        self.assertEqual(error(StopIteration()), wtpb.Error(code="INTERNAL", message="StopIteration"))
+        self.assertEqual(error(ValueError("")), wtpb.Error(code="INTERNAL", message="ValueError"))
+
+        class NoMessage(Exception):
+            pass
+
+        self.assertEqual(error(NoMessage()), wtpb.Error(code="INTERNAL", message="NoMessage"))
+        wire = wtpb.Error(code="NOT_FOUND", message="")
+        self.assertEqual(error(wire), wtpb.Error(code="NOT_FOUND", message=""))
+        self.assertEqual(error(wtpb.Error(code="X", message="kept")), wtpb.Error(code="X", message="kept"))
+        with self.assertRaises(encoder.CannotConvertObject):
+            encoder.encode_error("not an error")
+
     def test_empty_dict(self):
         # An empty dict goes as an empty map, of the values declared or of strings, and the next
         # brick gets an empty dict rather than None

@@ -107,3 +107,42 @@ it('keeps its tooltip closed after a click as the pointer leaves, and shows it a
   pointer(button, true);
   await vi.waitFor(() => expect(tooltip()).toBe('Full screen'));
 });
+
+it('keeps the same button, and its focus, as it turns disabled and back', async () => {
+  const render = (disabled: boolean) =>
+    act(() =>
+      root.render(
+        <MantineProvider stylesTransform={emotionTransform}>
+          <MantineEmotionProvider>
+            <ToolbarButton
+              label="Save"
+              icon="tabler:device-floppy"
+              disabled={disabled}
+              tourId="save"
+            />
+          </MantineEmotionProvider>
+        </MantineProvider>
+      )
+    );
+  render(false);
+  const button = container.querySelector<HTMLElement>('[data-tour="save"]')!;
+  act(() => button.focus());
+  expect(document.activeElement).toBe(button);
+
+  render(true);
+  expect(container.querySelector('[data-tour="save"]')).toBe(button);
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(document.activeElement).toBe(button);
+  // A disabled one has no tooltip of its own, so a Tooltip around it can give the reason
+  pointer(button, true);
+  await after(50);
+  expect(tooltip()).toBeUndefined();
+  pointer(button, false);
+
+  render(false);
+  expect(container.querySelector('[data-tour="save"]')).toBe(button);
+  expect(button.hasAttribute('aria-disabled')).toBe(false);
+  expect(document.activeElement).toBe(button);
+  pointer(button, true);
+  await vi.waitFor(() => expect(tooltip()).toBe('Save'));
+});

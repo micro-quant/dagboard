@@ -192,6 +192,8 @@ function BrickStar({ functionId }: { functionId: string }) {
 /**
  * A disabled button's reasons, such as that the code contains errors: its tooltip, which opens on
  * keyboard focus as on hover, and its description, which a screen reader reads with its name.
+ * The Tooltip stays around the button while it has no reasons, only disabled, so that the button
+ * isn't replaced, and doesn't lose the keyboard's focus, as it turns off or on.
  */
 export function WithReasons({
   state,
@@ -201,19 +203,21 @@ export function WithReasons({
   children: ReactElement<{ describedBy?: string }>;
 }) {
   const id = useId();
-  if (!state?.isDisabled || state.reasons.length === 0) {
-    return children;
-  }
+  const reasons = state?.isDisabled ? state.reasons : [];
+  const described = reasons.length > 0;
   return (
     <>
       <Tooltip
-        label={<DisabledReasons reasons={state.reasons} />}
+        label={<DisabledReasons reasons={reasons} />}
         withArrow
+        disabled={!described}
         events={{ hover: true, focus: true, touch: false }}
       >
-        {cloneElement(children, { describedBy: id })}
+        {described ? cloneElement(children, { describedBy: id }) : children}
       </Tooltip>
-      <VisuallyHidden id={id}>{state.reasons.join('. ')}</VisuallyHidden>
+      {described && (
+        <VisuallyHidden id={id}>{reasons.join('. ')}</VisuallyHidden>
+      )}
     </>
   );
 }

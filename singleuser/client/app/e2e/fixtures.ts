@@ -13,8 +13,9 @@
 // No other test's bricks make a request of their own. Each test has its own browser, as the config
 // launches it, since each starts Pyodide and caches the release: on CI's runner, WebKit closed
 // mid-compute in the ninth test of one browser.
-// A failed test logs what its pages logged, the memory its browser's processes took and what
-// their workers are doing (worker-states.ts), since CI's traces may be out of reach.
+// A failed test logs what its pages logged, the memory its browser's processes took, what
+// their pages show (page-states.ts) and what their workers are doing (worker-states.ts), since CI's
+// traces may be out of reach.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import type { OutgoingHttpHeaders } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -24,6 +25,7 @@ import { answersFolder } from '@microquant/samples/files';
 import { test as base, expect, type Browser, type BrowserContext, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 import { defaultReposAnswer } from '../browser/default-repos.ts';
 import { NOT_FAKED, serveFakeHosts, type FakeHostAnswer, type ServedHosts } from '../browser/fake-hosts.ts';
+import { pageStates } from '../browser/page-states.ts';
 import { serveRelease, type ReleaseServer } from '../browser/serve.ts';
 import { workerStates } from '../browser/worker-states.ts';
 import { TERMLY } from '../src/legal.ts';
@@ -317,7 +319,7 @@ export const test = base.extend<TestFixtures, { server: ReleaseServer }>({
       await provide(watch);
       const used = memory();
       if (testInfo.status !== testInfo.expectedStatus) {
-        console.log(`${testInfo.title}: the pages logged ${JSON.stringify(logged)}. ${used} The workers: ${await workerStates(context.pages())}`);
+        console.log(`${testInfo.title}: the pages logged ${JSON.stringify(logged)}. ${used} The pages: ${await pageStates(context.pages())}. The workers: ${await workerStates(context.pages())}`);
       }
       server.offline = false;
       server.link = {};
@@ -338,7 +340,8 @@ export const test = base.extend<TestFixtures, { server: ReleaseServer }>({
     });
     // Before they close, as requests logs once they have
     if (testInfo.status !== testInfo.expectedStatus && contexts.length > 0) {
-      console.log(`${testInfo.title}: the new contexts' workers: ${await workerStates(contexts.flatMap((context) => context.pages()))}`);
+      const pages = contexts.flatMap((context) => context.pages());
+      console.log(`${testInfo.title}: the new contexts' pages: ${await pageStates(pages)}. Their workers: ${await workerStates(pages)}`);
     }
     await Promise.all(contexts.map((context) => context.close()));
   },

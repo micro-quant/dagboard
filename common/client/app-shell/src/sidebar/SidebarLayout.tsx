@@ -8,8 +8,8 @@
 import { Suspense, useLayoutEffect, useState } from 'react';
 import { lazyPart } from '@microquant/ui-core/core/common/lazy-part.tsx';
 import { useInitializedLayoutStore, type LayoutStoreState } from '@microquant/ui-core/core/hooks/useLayoutStore.ts';
-import { useLeftDrawer } from '@microquant/ui-core/core/layouts/main-layout/drawers/drawer-store.ts';
-import { Outlet } from '@tanstack/react-router';
+import { useLeftDrawer, useRightDrawer } from '@microquant/ui-core/core/layouts/main-layout/drawers/drawer-store.ts';
+import { Outlet, useLocation } from '@tanstack/react-router';
 import { closeMakeDialog, useMakeDialog } from '../make/make.ts';
 import { DAGBOARD_MEMORY, RAIL_WIDTH, SIDEBAR_WIDTH, useRailFirst } from './rail.ts';
 import { Sidebar } from './Sidebar.tsx';
@@ -25,6 +25,7 @@ export const SIDEBAR_LAYOUT: Partial<LayoutStoreState> = { Navbar: Sidebar, navb
 
 export default function SidebarLayout() {
   const railFirst = useRailFirst();
+  const pathname = useLocation({ select: (location) => location.pathname });
   const makeAsked = useMakeDialog((state) => state.opened);
   // Kept once opened, so the dialog closes as a Modal does and opens again at once
   const [makeUsed, setMakeUsed] = useState(false);
@@ -36,6 +37,13 @@ export default function SidebarLayout() {
   useLayoutEffect(() => {
     useLeftDrawer.getState().remember(railFirst ? DAGBOARD_MEMORY : '', railFirst ? 'rail' : 'open');
   }, [railFirst]);
+  // On each page, as one that Make opened the assistant on offers it until the next. A phone's sheet
+  // closes, rather than cover the next dagboard as it opens
+  useLayoutEffect(() => {
+    useRightDrawer.setState(railFirst ? { offered: true } : { offered: false, sheet: false });
+  }, [railFirst, pathname]);
+  // Pages outside this layout offer it as the shell does
+  useLayoutEffect(() => () => useRightDrawer.setState({ offered: true }), []);
   return (
     <>
       <Outlet />

@@ -12,6 +12,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, openSample, test } from './fixtures.ts';
 
 const PRICES = 'prices-and-indicators';
+const BRICK = '/microquant/brickutils/bricks/txt.uppercase';
 const WIDE = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 // A sheet's width: the screen's but a strip of the scrim, at most 400 px
@@ -70,13 +71,16 @@ async function between(page: Page, left: number, right: number): Promise<void> {
 
 test('at 1440 px both drawers dock, resize, and are remembered the same way, and the assistant closes from its outer top corner, while the sidebar only collapses', async ({ page }, testInfo) => {
   await page.setViewportSize(WIDE);
-  await page.goto('/');
+  // A brick, beside which the assistant shows, and whose page opens with the rail, which expands
+  // to the sidebar
+  await page.goto(BRICK);
   const left = drawer(page, 'left');
   const right = drawer(page, 'right');
+  await page.getByTestId('sidebar-rail').getByRole('button', { name: 'Expand the sidebar' }).click();
   await expect(page.getByTestId('sidebar')).toBeVisible();
   await page.keyboard.press('ControlOrMeta+i');
 
-  // Both open: the sidebar at 272 px, the assistant at 360 px, and the home between them
+  // Both open: the sidebar at 272 px, the assistant at 360 px, and the brick between them
   let [l, r] = [await boxOf(left), await boxOf(right)];
   expect([l.x, l.width, r.width, r.x + r.width]).toEqual([0, 272, 360, WIDE.width]);
   await between(page, l.x + l.width, r.x);

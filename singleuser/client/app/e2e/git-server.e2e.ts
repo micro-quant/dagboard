@@ -3,9 +3,10 @@
 // allows the app's origin. Storage's Workspace storage keeps the workspace in an empty repo there,
 // with the server's token, and another context, with the same token, opens the repo and has it.
 // Only the monoserver's worker reaches the server, under its own policy: the page's names no such
-// server, so the page's own call to it is refused before it's sent, except in WebKit (pageReaches).
+// server, so the page's own call to it is refused before it's sent (pageReaches).
 // A repo there is added as a source too, from Add a source, and opens again from the workspace's
 // git objects after a reload.
+import { DEFAULT_RELAY_PORT } from '@microquant/contracts/mcp-relay';
 import { pyprojectText } from '@microquant/contracts/repo-layout';
 import type { Page } from '@playwright/test';
 import { expect, openSample, test } from './fixtures.ts';
@@ -14,12 +15,13 @@ import { chooseSourcePlace, chooseStorage, continueFirstSync, opened, openSettin
 const REPO = 'ada/dagboards.git';
 
 /**
- * Whether the page's own call reaches a server on 127.0.0.1 in `browserName`. The page's policy
- * names the local AI relay as ws://127.0.0.1:*, on any port, and CSP Level 3 lets a ws: source
- * match http: and https: URLs of its host too. WebKit applies that rule, so its page reaches any
- * server on 127.0.0.1, this one too; Chromium and Firefox refuse the call.
+ * Whether the page's own call reaches the server at `origin` on 127.0.0.1 in `browserName`. The
+ * page's policy names the local AI relay as ws://127.0.0.1:8787, and CSP Level 3 lets a ws: source
+ * match http: and https: URLs of its host and port too. WebKit applies that rule, so its page
+ * reaches a server on the relay's port, 8787, and no other; Chromium and Firefox refuse the call.
+ * The test's server is on a free port, so every browser refuses it, unless that port is 8787.
  */
-const pageReaches = (browserName: string) => browserName === 'webkit';
+const pageReaches = (browserName: string, origin: string) => browserName === 'webkit' && Number(new URL(origin).port) === DEFAULT_RELAY_PORT;
 
 // Keeps the workspace in the repo at `url` from Storage's Workspace storage, with the server's token, and continues its first sync
 async function keepOnServer(page: Page, url: string, token: string): Promise<void> {
@@ -39,15 +41,15 @@ test("the workspace is kept in a repo on a git server on the device, which only 
   const page = await (await newContext()).newPage();
   await openSample(page, PRICES);
 
-  // The page's own policy doesn't name the server, which WebKit's reading of its relay's source lets through
+  // The page's own policy doesn't name the server
   const called = await page.evaluate((origin) => fetch(`${origin}/probe`).then(() => 'reached', () => 'refused'), git.origin);
-  expect(called).toBe(pageReaches(browserName) ? 'reached' : 'refused');
+  expect(called).toBe(pageReaches(browserName, git.origin) ? 'reached' : 'refused');
 
   await openSettings(page);
   await keepOnServer(page, url, git.token!);
   expect(git.paths(REPO)).toEqual(expect.arrayContaining(['dagboards/Prices and indicators.dgb', 'pyproject.toml']));
   expect(git.log(REPO)).toHaveLength(1);
-  if (!pageReaches(browserName)) {
+  if (!pageReaches(browserName, git.origin)) {
     expect(git.requests.filter((request) => request.includes('/probe'))).toEqual([]);
   }
 

@@ -1,8 +1,8 @@
 // A local AI app uses the user's own tab: dagboard.ai's MCP server,
-// @microquant/mcp, started from its source over stdio as an AI client starts it, with its relay on
-// a free port and its token file in a folder of the test's, for the app's origin. The browser turns
-// local AI apps on, as the server isn't on npm yet, then the user turns on Settings → AI,
-// sets the port, and pairs the tab with the code the server printed.
+// @micro-quant/mcp, started from its source over stdio as an AI client starts it, with its relay on
+// port 8787, the one the app connects to, which the test needs free, and its token file in a folder
+// of the test's, for the app's origin. The browser turns local AI apps on, as the server isn't on
+// npm yet, then the user turns on Settings → AI and pairs the tab with the code the server printed.
 // Then the AI app lists the dagboards, opens one, which the tab shows, computes it, and saves an
 // edit, which runs only once the user confirms it in the tab, and shows there at once. Each
 // answer comes from the tab (ranInTab), so a frame the client shows runs nothing.
@@ -11,11 +11,12 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { DEFAULT_RELAY_PORT } from '@microquant/contracts/mcp-relay';
 import type { Page } from '@playwright/test';
 import { LOCAL_AI_KEY } from '../src/flags.ts';
 import { APP, expect, openSample, test } from './fixtures.ts';
 
-/** The server's source, which `npm start --workspace @microquant/mcp` runs. */
+/** The server's source, which `npm start --workspace @micro-quant/mcp` runs. */
 const SERVER = join(APP, '../../mcp/src/main.ts');
 
 interface ToolResult {
@@ -24,9 +25,8 @@ interface ToolResult {
   isError?: boolean;
 }
 
-/** The server, as an AI client talks to it over stdio, with the relay's port and pairing code from its log. */
+/** The server, as an AI client talks to it over stdio, with the relay's pairing code from its log. */
 class LocalServer {
-  readonly port: Promise<number>;
   readonly code: Promise<string>;
   private readonly answers = new Map<number, (message: { result?: unknown; error?: { message: string } }) => void>();
   private nextId = 1;
@@ -45,22 +45,23 @@ class LocalServer {
     });
     const logged = createInterface({ input: child.stderr });
     logged.on('line', (line) => this.log.push(line));
-    const found = new Promise<RegExpExecArray>((resolve, reject) => {
+    this.code = new Promise<string>((resolve, reject) => {
       logged.on('line', (line) => {
-        const relay = /relay at ws:\/\/127\.0\.0\.1:(\d+)\/relay.*enter the code (\S+) in it/.exec(line);
+        const relay = /relay at ws:\/\/127\.0\.0\.1:\d+\/relay.*enter the code (\S+) in it/.exec(line);
         if (relay !== null) {
-          resolve(relay);
+          resolve(relay[1]!);
+        } else if (line.includes("relay can't listen")) {
+          // Such as another copy of the server on the machine: the app connects on this port only
+          reject(new Error(`The test needs port ${DEFAULT_RELAY_PORT} free for the relay: ${line}`));
         }
       });
       child.on('exit', () => reject(new Error(`The server stopped: ${this.log.join('\n')}`)));
     });
-    this.port = found.then(([, port]) => Number(port));
-    this.code = found.then(([, , code]) => code!);
   }
 
   /** Starts the server for the app at `appBase`, with its token file in `folder`. */
   static start(appBase: string, folder: string): LocalServer {
-    const child = spawn(process.execPath, ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', SERVER, '--relay-port', '0'], {
+    const child = spawn(process.execPath, ['--experimental-strip-types', '--disable-warning=ExperimentalWarning', SERVER, '--relay-port', String(DEFAULT_RELAY_PORT)], {
       env: { ...process.env, MCP_APP_BASE: appBase, MCP_RELAY_FILE: join(folder, 'relay.json'), MCP_RELAY_TIMEOUT: '120' },
     });
     return new LocalServer(child);
@@ -122,9 +123,7 @@ test('a local AI app pairs with the tab, lists the dagboards, opens one, compute
     // Pairing, the first time
     const section = await openAiClients(page);
     await expect(section.getByText('The browser may ask to let dagboard.ai reach devices on the local network', { exact: false })).toBeVisible();
-    const port = section.getByRole('textbox', { name: 'Port' });
-    await port.fill(String(await server.port));
-    await port.blur();
+    await expect(section.getByText(`Connects only to ws://127.0.0.1:${DEFAULT_RELAY_PORT}/relay`, { exact: false })).toBeVisible();
     // Mantine 9 lays the switch's input over it and its label
     await section.getByRole('switch', { name: 'Let local AI apps use this workspace' }).click();
     await expect(section.getByRole('switch', { name: 'Let local AI apps use this workspace' })).toBeChecked();
@@ -133,17 +132,26 @@ test('a local AI app pairs with the tab, lists the dagboards, opens one, compute
     await section.getByRole('button', { name: 'Pair', exact: true }).click();
     await expect(section.getByTestId('local-ai-state')).toHaveAttribute('data-state', 'connected');
     await page.keyboard.press('Escape');
+    // The sidebar's foot has the AI app in Set up AI's place, and the calls' panel waits for a call.
+    // A dagboard's page opens with the rail, where the AI app is an icon named for it
+    const rail = page.getByTestId('sidebar-rail');
+    await expect(rail.getByRole('button', { name: 'AI app', exact: true })).toBeVisible();
+    await expect(rail.getByRole('button', { name: 'Set up AI', exact: true })).toHaveCount(0);
+    // The expanded sidebar's card also says it's connected
+    const aiApp = page.getByTestId('sidebar').getByRole('button', { name: /^AI app/ });
     const panel = page.getByRole('status', { name: "dagboard.ai's calls" });
-    await expect(panel.getByText('AI app connected')).toBeVisible();
+    await expect(panel).toHaveCount(0);
 
     // Reads go through with no prompt
     const { dagboards } = JSON.parse(ranInTab(await server.call('list_dagboards'))) as { dagboards: string[] };
     // As the model writes refs
     const id = dagboards.find((dagboard) => dagboard === 'Prices and indicators');
     expect(id, JSON.stringify(dagboards)).toBeDefined();
-
-    await page.goto('/dagboards');
     await expect(panel.getByText('AI app connected')).toBeVisible();
+
+    // A new page connects again, and its panel waits for its first call
+    await page.goto('/dagboards');
+    await expect(aiApp).toContainText('Connected');
     const dagboard = JSON.parse(ranInTab(await server.call('get_dagboard', { resource_id: id }))) as Record<string, unknown>;
     await expect(page).toHaveURL((url) => url.pathname === dagboardPath);
     await expect(page.getByText(TITLE, { exact: true })).toBeVisible();

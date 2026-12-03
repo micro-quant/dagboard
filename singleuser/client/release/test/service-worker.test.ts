@@ -640,17 +640,20 @@ describe('other requests', () => {
     }
   });
 
-  it("to Firebase Hosting's reserved pages go to the network untouched, navigations too", async () => {
+  it("to the hosting layer's reserved pages, whose path's first part starts with an underscore, go to the network untouched, navigations too", async () => {
     browser.server.publish(first);
     await browser.register();
     const page = await browser.open('/');
     expect(page.handled).toBe(true);
-    for (const path of ['/__/auth/handler?apiKey=k', '/__/auth/iframe', '/__/firebase/init.json']) {
+    // Firebase Hosting's under /__/, and a proxy's in front of the host, such as its sign-out, which must reach it
+    for (const path of ['/__/auth/handler?apiKey=k', '/__/auth/iframe', '/__/firebase/init.json', '/_proxy/sign_out', '/__x']) {
       expect((await browser.open(path)).handled, path).toBe(false);
       expect((await browser.fetch(path, { clientId: page.id })).handled, path).toBe(false);
     }
-    // A route of the app that merely starts with underscores is still the app's
-    expect((await browser.open('/__x')).handled).toBe(true);
+    // The app's routes with an underscore past the first part, or not at its start, are still the app's
+    for (const path of ['/bricks/_new', '/x_', '/?_proxy=1']) {
+      expect((await browser.open(path)).handled, path).toBe(true);
+    }
   });
 
   it("to the host's own pages that the release names go to the network, with their files, but not the app's paths beside them", async () => {

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-// The assistant as the right sidebar: beside the home, the list, a dagboard and a brick,
-// where Ctrl/⌘+I and the top bar's robot open and close it, and it stays open from page to page. It
-// knows the dagboard or the brick it's beside, which a question is about. Appearance is in
-// Settings, so the sidebar holds only the assistant.
+// The assistant as the right sidebar: beside a dagboard and a brick, whose top bar's robot opens and
+// closes it, as Ctrl/⌘+I does. The home, the list and the other pages have no robot, so the sidebar
+// stays away there, and shows again as it was beside the next dagboard. It knows the dagboard or the
+// brick it's beside, which a question is about. Appearance is in Settings, so the sidebar holds
+// only the assistant.
 import { act } from 'react';
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
 import settingsAndLayouts from '@microquant/model/dashboards/utils/converters/dashboard-converter/mocks/lossless/settings-and-layouts.json';
@@ -35,10 +36,21 @@ async function savePrices() {
 }
 
 describe("the assistant's sidebar", () => {
-  it('opens and closes with Ctrl/⌘+I on the home, and holds only the assistant', async () => {
+  it("stays away on the home, which has no robot, and Ctrl/⌘+I doesn't open it there", async () => {
     await openApp('/');
     await find('[data-testid="sidebar"]');
     expect(shown()).toBe(false);
+
+    await toggleKey();
+    expect(shown()).toBe(false);
+    expect(panel()?.textContent ?? '').not.toContain('Assistant');
+    expect(document.querySelector('[aria-label="Open AI assistant"]')).toBeNull();
+  });
+
+  it('opens and closes with Ctrl/⌘+I beside a dagboard, and holds only the assistant', async () => {
+    await savePrices();
+    await openApp('/dagboards/prices?layout=xl');
+    await find('[data-tour="dagboard-toolbar"] [aria-label="Open AI assistant"]');
 
     await toggleKey();
     expect(shown()).toBe(true);
@@ -49,22 +61,25 @@ describe("the assistant's sidebar", () => {
     expect(shown()).toBe(false);
   });
 
-  it("stays open from a dagboard to the list, knows the dagboard while beside it, and the toolbar's robot closes it", async () => {
+  it("goes away on the list and the home, shows again as it was beside the dagboard, which it knows, and the toolbar's robot closes it", async () => {
     await savePrices();
     const { router } = await openApp('/dagboards/prices?layout=xl');
     await click(await find('[data-tour="dagboard-toolbar"] [aria-label="Open AI assistant"]'));
     expect(shown()).toBe(true);
     expect(useAssistantPageStore.getState().page).toEqual({ kind: 'dagboard', path: '_private/prices', title: 'prices' });
 
-    // The same tab moves to the list, as a link in it does
+    // The same tab moves to the list, then the home, as links in it do
     await act(async () => router.history.push('/dagboards'));
     await find('[data-testid="sidebar"]');
-    expect(shown()).toBe(true);
+    await eventually(() => expect(shown()).toBe(false));
     await eventually(() => expect(useAssistantPageStore.getState().page).toBeUndefined());
+    await act(async () => router.history.push('/'));
+    await find('[data-testid="sidebar"]');
+    expect(shown()).toBe(false);
 
     await act(async () => router.history.push('/dagboards/prices?layout=xl'));
+    await eventually(() => expect(shown()).toBe(true));
     await click(await find('[data-tour="dagboard-toolbar"] [aria-label="Open AI assistant"]'));
     expect(shown()).toBe(false);
   });
 });
-

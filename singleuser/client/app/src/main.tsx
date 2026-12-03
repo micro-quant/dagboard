@@ -7,7 +7,7 @@
 // download doesn't share the link with the page's own, and neither does WebKit. A build
 // that names a Sentry DSN or a Plausible site starts the error reports first, so they see the
 // start too, though Sentry's SDK loads after the page's scripts (error-reports.ts), and counts the
-// router's page views. The app's fonts are its own files
+// router's page views, and the dagboards' saves (analytics.ts). The app's fonts are its own files
 // (fonts.css), which start loading before Pyodide does, and the app renders once they have,
 // for at most 3 s, so the text doesn't move when they swap in, and theme.css has its theme's colours for each scheme. A save after a
 // compute keeps the dagboard's picture (app-shell's home/previews.ts). Settings → Widgets' Package registries,
@@ -27,7 +27,10 @@
 // An address with ?settings=<id>, such as the site's Your data page links, opens Settings at
 // that section, and the parameter leaves the address before the router reads it. The browser's bar
 // follows the scheme the app shows (theme-color.tsx). A browser that blocks the site from storing
-// data gets a page that says so in the app's place (storage-blocked.ts).
+// data gets a page that says so in the app's place (storage-blocked.ts). After the user's first
+// dagboard that computed again after an edit, a note asks once for a star or a visit to the
+// Discord (star-nudge.tsx). From the user's third visit, the app asks once what they built, and
+// links the answer to a form (feedback.tsx).
 import '@microquant/app-shell/fonts.css';
 import { preloadFonts } from '@microquant/app-shell/fonts.ts';
 import { usePromptText } from '@microquant/app-shell/Prompt.tsx';
@@ -40,7 +43,7 @@ import { openSettingsFromAddress } from '@microquant/ui-core/core/user-settings/
 import { subscriberAccess, subscriberEmail } from './account/access.ts';
 import { accountSignIn } from './account/account-drive.ts';
 import { ACCOUNT } from './account/config.ts';
-import { startAnalytics } from './analytics.ts';
+import { startAnalytics, withSaveEvents } from './analytics.ts';
 import { AppProviders } from './AppProviders.tsx';
 import { appBaseUrl } from './app-origin.ts';
 import { driveSignIns } from './drives.ts';
@@ -51,6 +54,8 @@ import { giveLocalAi, startOnPage } from './local-ai/started.ts';
 import { StartedLocalAiPanel } from './local-ai/StartedLocalAiPanel.tsx';
 import { startLocale } from './locale.ts';
 import { startRelease } from './release.tsx';
+import { startStarNudge } from './star-nudge.tsx';
+import { startFeedback } from './feedback.tsx';
 import { takeOverOnOtherPages, takeOverPrerenderedHome } from './prerendered-home.ts';
 import { createAppRouter } from './router.tsx';
 import { ThemeColor } from './theme-color.tsx';
@@ -91,13 +96,13 @@ if (navigator.serviceWorker?.controller && prestartPays(navigator) && runsBricks
 const drives = driveSignIns(appBaseUrl(), subscriberEmail());
 const git = gitSignIns(appBaseUrl());
 const account = subscriberAccess();
-const backend = withPreviews(
+const backend = withSaveEvents(withPreviews(
   connectWorker(startMonoserverWorker(), {
     runtimes: RUNTIMES, packageSources: npmSourcesOn(), ...(drives && { drives }), ...(git && { gitSignIns: git }), ...(account && { account }),
     ...(ACCOUNT !== null && { accountDrive: accountSignIn(ACCOUNT) }),
     language: () => localeChoice().language,
   }),
-);
+));
 openSettingsFromAddress();
 const router = createAppRouter({ backend });
 takeOverOnOtherPages(router, import.meta.env.BASE_URL, () => takeOverPrerenderedHome(usePromptText.getState()));
@@ -110,6 +115,8 @@ if (localAiOn()) {
   // Nothing shows if it can't load
   startOnPage()?.catch(() => undefined);
 }
+startStarNudge();
+startFeedback();
 if (__PLAUSIBLE_DOMAIN__ !== null) {
   startAnalytics({ domain: __PLAUSIBLE_DOMAIN__, router });
 }

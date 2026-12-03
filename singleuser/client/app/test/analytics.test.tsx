@@ -2,20 +2,26 @@
 // @vitest-environment-options {"url": "https://dagboard.ai/"}
 // The analytics, on the app's harness, with Plausible's endpoint stubbed: a page view
 // for the page the app opens at and each path it goes to after, named by the route's pattern and
-// never by the dagboard's name or the query, a 404 for a page the workspace lacks, the app's events
+// never by the dagboard's name or the query but for a visit's source, as a launch's `?ref=` or
+// `utm_` link gives it, a 404 for a page the workspace lacks, the app's events
 // on the page's pattern, the referrer's origin only, and no cookie or storage. Before the tracker
-// starts, an event goes nowhere.
+// starts, an event goes nowhere. The events' props are fixed words: where the workspace is kept for a
+// save, and a local AI app's first connection only.
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
 import settingsAndLayouts from '@microquant/model/dashboards/utils/converters/dashboard-converter/mocks/lossless/settings-and-layouts.json';
 import type { AnyRouter } from '@tanstack/react-router';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { routePattern, startAnalytics, trackEvent } from '../src/analytics.ts';
+import type { Backend, WorkspaceStorageStatus } from '@microquant/api-core';
+import { routePattern, sourceQuery, startAnalytics, storageKind, trackEvent, withSaveEvents } from '../src/analytics.ts';
+import { onceConnected } from '../src/local-ai/local-ai.ts';
+import type { RelayState } from '../src/local-ai/relay-connection.ts';
 import { APP_SHELL_SLOTS } from '../src/shell-slots.ts';
 import { closeApp, eventually, openApp, type OpenApp } from './app.tsx';
 
 const DAGBOARD = settingsAndLayouts as unknown as DagboardJson;
 const SECRET = { org: '_root', bucket: '_private', id: 'my-private-dagboard' };
+const META = { singleValue: { description: 'Mine' } };
 const ENDPOINT = 'https://plausible.io/api/event';
 
 /** What went to Plausible. */
@@ -101,6 +107,20 @@ describe('the analytics', () => {
     expect(Object.keys(localStorage).filter((key) => key.includes('plausible'))).toEqual([]);
   });
 
+  it("keep a visit's source from a link's ref and utm_ parameters, and no other parameter", async () => {
+    expect(sourceQuery('?ref=hn&q=mine&utm_source=news&utm_medium=post&utm_campaign=launch&utm_content=top&utm_term=dag&source=x')).toBe(
+      '?ref=hn&utm_source=news&utm_medium=post&utm_campaign=launch&utm_content=top&utm_term=dag&source=x',
+    );
+    expect(sourceQuery('?layout=xl')).toBe('');
+    expect(sourceQuery('')).toBe('');
+
+    const app = await open('/?ref=producthunt&utm_campaign=launch&layout=xl');
+    await eventually(() => expect(pageViews()).toEqual(['https://dagboard.ai/?ref=producthunt&utm_campaign=launch']));
+    // The link still opens the home, with its parameters
+    expect(app.router.state.location.pathname).toBe('/');
+    expect(app.router.state.location.searchStr).toContain('ref=producthunt');
+  });
+
   it("name a brick's page by its pattern, and send the app's events on the page's pattern, with their props", async () => {
     const app = await open('/');
     await eventually(() => expect(pageViews()).toEqual(['https://dagboard.ai/']));
@@ -135,5 +155,96 @@ describe('the analytics', () => {
     } finally {
       Object.defineProperty(document, 'referrer', { value: '', configurable: true });
     }
+  });
+});
+
+describe('the launch funnel', () => {
+  it("sends the shared shell's events and the app's own, with only their fixed props", async () => {
+    await open('/');
+    await eventually(() => expect(pageViews()).toEqual(['https://dagboard.ai/']));
+    APP_SHELL_SLOTS.track!('Dagboard rerun after edit', {});
+    APP_SHELL_SLOTS.track!('Conversion done', { kind: 'spreadsheet' });
+    APP_SHELL_SLOTS.track!('Dagboard shared', { method: 'link' });
+    trackEvent('Dagboard saved', { kind: 'git' });
+    trackEvent('MCP connected');
+    const sent = () => events.filter(({ n }) => n !== 'pageview' && n !== 'engagement');
+    await eventually(() => expect(sent()).toHaveLength(5));
+    expect(sent().map(({ n, p }) => [n, p])).toEqual([
+      ['Dagboard rerun after edit', undefined],
+      ['Conversion done', { kind: 'spreadsheet' }],
+      ['Dagboard shared', { method: 'link' }],
+      ['Dagboard saved', { kind: 'git' }],
+      ['MCP connected', undefined],
+    ]);
+    expect(sent().every(({ u }) => u === 'https://dagboard.ai/')).toBe(true);
+  });
+
+  it("names where the workspace is kept, never the folder's name, the repo or the drive", () => {
+    const folder = (more: Partial<NonNullable<WorkspaceStorageStatus['folder']>>): WorkspaceStorageStatus => ({
+      location: 'folder',
+      persisted: true,
+      folder: { name: 'Private name', access: 'granted', conflicts: 0, skipped: 0, ...more },
+    });
+    expect(storageKind({ location: 'browser', persisted: false })).toBe('browser');
+    expect(storageKind(folder({}))).toBe('folder');
+    expect(storageKind(folder({ history: true }))).toBe('git');
+    expect(storageKind(folder({ ownGit: true }))).toBe('git');
+    expect(storageKind(folder({ repo: { host: 'github.com', path: 'ada/private', branch: 'main' } }))).toBe('git');
+    expect(storageKind(folder({ drive: { id: 'google', name: 'Google Drive' } as never }))).toBe('drive');
+    expect(storageKind(undefined)).toBe('unknown');
+  });
+
+  it("counts a dagboard's save once it succeeds, by where the workspace is kept", async () => {
+    const counted: string[] = [];
+    let fails = false;
+    let status: Promise<WorkspaceStorageStatus> = Promise.resolve({ location: 'folder', persisted: true, folder: { name: 'Mine', access: 'granted', conflicts: 0, skipped: 0 } });
+    const put = vi.fn(async () => {
+      if (fails) throw new Error('refused');
+      return { version: '2' };
+    });
+    const backend = withSaveEvents({ dagboardRepository: { put }, storage: { status: () => status } } as unknown as Backend, (kind) => counted.push(kind));
+    const ref = { org: '_root', bucket: '_private', id: 'mine' };
+
+    await expect(backend.dagboardRepository.put(ref, DAGBOARD, META)).resolves.toEqual({ version: '2' });
+    await eventually(() => expect(counted).toEqual(['folder']));
+    expect(put).toHaveBeenCalledWith(ref, DAGBOARD, META);
+
+    status = Promise.reject(new Error('no answer'));
+    await backend.dagboardRepository.put(ref, DAGBOARD, META);
+    await eventually(() => expect(counted).toEqual(['folder', 'unknown']));
+
+    fails = true;
+    await expect(backend.dagboardRepository.put(ref, DAGBOARD, META)).rejects.toThrow('refused');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(counted).toEqual(['folder', 'unknown']);
+  });
+
+  it("counts a local AI app's first connection only, though it reconnects", () => {
+    let state: RelayState = { state: 'connecting', pairing: false };
+    const listeners = new Set<() => void>();
+    const connection = {
+      state: () => state,
+      subscribe: (listener: () => void) => {
+        listeners.add(listener);
+        return () => void listeners.delete(listener);
+      },
+    };
+    const set = (next: RelayState) => {
+      state = next;
+      [...listeners].forEach((listener) => listener());
+    };
+    const connected = vi.fn();
+    onceConnected(connection, connected);
+    set({ state: 'waiting', busy: false, retryMs: 1000 });
+    expect(connected).not.toHaveBeenCalled();
+    set({ state: 'connected' });
+    set({ state: 'waiting', busy: false, retryMs: 1000 });
+    set({ state: 'connected' });
+    expect(connected).toHaveBeenCalledTimes(1);
+    expect(listeners.size).toBe(0);
+
+    const already = vi.fn();
+    onceConnected(connection, already);
+    expect(already).toHaveBeenCalledTimes(1);
   });
 });

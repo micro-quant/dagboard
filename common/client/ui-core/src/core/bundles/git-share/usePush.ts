@@ -6,12 +6,14 @@ import { useState } from 'react';
 import type { HostedRepo, RepoPush } from '@microquant/contracts/bundles';
 
 import { useBackend } from '../../backend/BackendProvider.tsx';
+import { useShellSlotsIfAny } from '../../layouts/main-layout/ShellSlots.tsx';
 import { rejectionMessage } from '../../backend/errors.ts';
 import { useHostToken } from '../HostTokenField.tsx';
 import { PUSH_MESSAGE } from '../share-repo.ts';
 
 export function usePush(repo: HostedRepo) {
   const { bundles } = useBackend();
+  const { track } = useShellSlotsIfAny();
   const { status, keep, remember, remove } = useHostToken(repo.host);
   const [token, setToken] = useState('');
   const [message, setMessage] = useState(PUSH_MESSAGE);
@@ -45,6 +47,7 @@ export function usePush(repo: HostedRepo) {
           ...(onTop && { onTop }),
         })
       );
+      track?.('Dagboard shared', { method: 'git' });
     });
 
   return {

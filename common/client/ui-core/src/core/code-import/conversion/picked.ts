@@ -3,7 +3,7 @@
 // prompt's, as a pick.
 import type { CodeImportLimits } from '@microquant/api-core';
 
-import { endsIn, takes } from './kinds.ts';
+import { endsIn, isSheet, takes } from './kinds.ts';
 import { repoLabel } from './repo.ts';
 
 /**
@@ -19,6 +19,24 @@ export interface Picked {
 }
 
 export const NOTHING_PICKED: Picked = { code: null, data: [], prompt: '' };
+
+/**
+ * What a conversion converted, as the edition's analytics count it, by the kind of the code's file
+ * alone, never its name: a repo, a notebook, a workbook or a CSV file, a project's zip, or else a
+ * script. Nothing picked counts as a script.
+ */
+export function conversionKind(
+  picked: Picked
+): 'notebook' | 'script' | 'project' | 'spreadsheet' | 'repo' {
+  const { code } = picked;
+  if (code === null) {
+    return (picked.repo?.trim() ?? '') === '' ? 'script' : 'repo';
+  }
+  if (endsIn(code.name, ['.ipynb'])) return 'notebook';
+  if (isSheet(code.name)) return 'spreadsheet';
+  if (endsIn(code.name, ['.zip'])) return 'project';
+  return 'script';
+}
 
 /** What a conversion converts: the code the user picked, or else a repo's URL. */
 export type Convertible = Picked &

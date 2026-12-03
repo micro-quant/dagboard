@@ -1,20 +1,22 @@
-// A Vite plugin for the site's pages: the docs, the legal pages and the gallery, which the app's
-// release holds and which link the app on their own origin.
+// A Vite plugin for the site's pages: the docs, the legal pages, the gallery and the press kit,
+// which the app's release holds and which link the app on their own origin.
 //
 // Each page in src/ has its <title>, its description and one <main>. The plugin gives every page
 // the shared layout: the head, with the stylesheet and the favicons; the header, with the logo,
-// NAV's links and Open the app; and the footer, with the legal pages, Your data and the community's
-// Discord. When the build counts page views, the head also loads the site's analytics script,
+// NAV's links and Open the app; and the footer, with the legal pages, Your data, the press kit and
+// the community's links: GitHub, Discord and the mailing list, those the app's config has. When the
+// build counts page views, the head also loads the site's analytics script,
 // src/analytics.ts.
 //
 // It fills the gallery from @microquant/samples' index, or the samples it's given; the docs' menu
 // from DOCS; each docs page from the app's file of it; and each legal page's Termly document from
-// LEGAL. It puts the app at / for %APP_URL%, its host for %APP_HOST%, and the address for privacy
-// requests for %PRIVACY_EMAIL%.
+// LEGAL; and the press kit's fact sheet, logos, screenshots and contact (press.ts), with its logos
+// to download in press/. It puts the app at / for %APP_URL%, its host for %APP_HOST%, and the
+// address for privacy requests for %PRIVACY_EMAIL%.
 //
 // Then it checks the build: every internal link of its own and file resolves, and the
 // placeholders that a human fills are listed, or fail the build in `vite build --mode release`.
-import { readFileSync } from 'node:fs';
+import { createReadStream, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { legalDocuments, TERMLY } from '@microquant/contracts/legal';
@@ -24,6 +26,7 @@ import { APP_CONFIG } from '../../client/app/src/config.ts';
 import { DOCS, DOCS_HOME, docPage, nextDoc } from '../../client/app/src/docs/pages.ts';
 import { renderDoc, type LinkAttributes } from '../../client/app/vite/docs.ts';
 import { escape } from './html.ts';
+import { PRESS, PRESS_FOLDER, PRESS_LOGOS, PRESS_PAGE, pressContact, pressFacts, pressLogos, pressScreenshots, type PressKit } from './press.ts';
 
 /** The app's files that the site shows: its logos and favicons, which a human replaces in one place. */
 const BRAND = fileURLToPath(new URL('../../client/app/public/', import.meta.url));
@@ -43,6 +46,8 @@ interface PagesOptions {
   analytics?: boolean;
   /** The address that the Your data page names for privacy requests, %PRIVACY_EMAIL%. Default: PRIVACY_EMAIL. */
   privacy?: string;
+  /** The press kit's contact and screenshots. Default: PRESS. */
+  press?: PressKit;
 }
 
 /** The analytics script, src/analytics.ts, which Vite bundles into site/ (IN_APP_ASSETS). */
@@ -60,7 +65,7 @@ export const NAV = [
  * other paths are the app's. Its host serves them with the site's headers, and its Service Worker
  * leaves them to the network.
  */
-export const IN_APP_FOLDERS = ['docs/', 'legal/', 'site/'] as const;
+export const IN_APP_FOLDERS = ['docs/', 'legal/', PRESS_FOLDER, 'site/'] as const;
 export const IN_APP_PAGES = ['samples/'] as const;
 
 /** Where the site's own files go in the app's release, beside the app's assets/. */
@@ -96,11 +101,15 @@ export const YOUR_DATA = { path: 'your-data', title: 'Your data' } as const;
 export const FOOTER: readonly { href: string; title: string }[] = [...LEGAL, YOUR_DATA].map(({ path, title }) => ({ href: `/legal/${path}/`, title }));
 
 /**
- * The footer's links out to the community: the Discord that the app's Learn more links,
- * from its config, which opens in a new tab.
+ * The footer's links out to the community, from the app's config, as the app's welcome lists them:
+ * the public repo on GitHub, the Discord that the app's Learn more links too, and the mailing list,
+ * each once the config has its URL, which opens in a new tab.
  */
-export const COMMUNITY: readonly { href: string; title: string }[] =
-  APP_CONFIG.discordUrl === undefined ? [] : [{ href: APP_CONFIG.discordUrl, title: 'Discord' }];
+export const COMMUNITY: readonly { href: string; title: string }[] = [
+  ...(APP_CONFIG.githubUrl === undefined ? [] : [{ href: APP_CONFIG.githubUrl, title: 'GitHub' }]),
+  ...(APP_CONFIG.discordUrl === undefined ? [] : [{ href: APP_CONFIG.discordUrl, title: 'Discord' }]),
+  ...(APP_CONFIG.mailingListUrl === undefined ? [] : [{ href: APP_CONFIG.mailingListUrl, title: 'Mailing list' }]),
+];
 
 /**
  * The address that the Your data page names for privacy requests by default: privacy's, on
@@ -277,7 +286,10 @@ function siteHeader(brand: (file: string) => string): string {
     </header>`;
 }
 
-/** The footer: the legal pages and Your data, then the community's links, in a new tab, where there are any. */
+/** The footer's links about dagboard.ai, after the legal pages: the press kit. */
+export const ABOUT: readonly { href: string; title: string }[] = [PRESS_PAGE];
+
+/** The footer: the legal pages and Your data, the press kit, then the community's links, in a new tab, where there are any. */
 function siteFooter(): string {
   const community = COMMUNITY.length === 0
     ? ''
@@ -288,6 +300,9 @@ function siteFooter(): string {
   return `<footer class="site-footer">
       <nav aria-label="Legal">
         ${links(FOOTER)}
+      </nav>
+      <nav aria-label="About">
+        ${links(ABOUT)}
       </nav>${community}
     </footer>`;
 }
@@ -367,7 +382,7 @@ function texts(bundle: Rollup.OutputBundle): Record<string, string> {
   );
 }
 
-export function pages({ app, samples = SAMPLES, analytics = false, privacy = PRIVACY_EMAIL }: PagesOptions): Plugin {
+export function pages({ app, samples = SAMPLES, analytics = false, privacy = PRIVACY_EMAIL, press = PRESS }: PagesOptions): Plugin {
   const host = appUrl(app).host;
   const email = privacyEmail(privacy);
   let command: 'build' | 'serve';
@@ -379,6 +394,15 @@ export function pages({ app, samples = SAMPLES, analytics = false, privacy = PRI
     configResolved(config) {
       command = config.command;
       mode = config.mode;
+    },
+    // The press kit's logos at their names in press/, from the app's brand files
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const logo = PRESS_LOGOS.find(({ name }) => req.url?.split('?')[0] === `/${PRESS_FOLDER}${name}`);
+        if (logo === undefined) return next();
+        res.setHeader('Content-Type', logo.source.endsWith('.svg') ? 'image/svg+xml' : 'image/png');
+        createReadStream(join(BRAND, logo.source)).pipe(res);
+      });
     },
     transformIndexHtml: {
       // Before Vite's own processing, so it hashes the stylesheet and brand files the layout names
@@ -395,10 +419,20 @@ export function pages({ app, samples = SAMPLES, analytics = false, privacy = PRI
           .replace(/<div data-gallery><\/div>/, gallery(samples))
           .replace(/<nav data-docs><\/nav>/, docsMenu(page))
           .replace(/<div data-legal><\/div>/, () => legalFrame(page))
+          .replace(/<table data-press-facts><\/table>/, () => pressFacts({ samples: samples.length, host, repo: APP_CONFIG.githubUrl }))
+          .replace(/<div data-press-logos><\/div>/, () => pressLogos(brand))
+          .replace(/<div data-press-screenshots><\/div>/, () => pressScreenshots(press.screenshots))
+          .replace(/<div data-press-contact><\/div>/, () => pressContact(press.contact, COMMUNITY))
           .replaceAll('%APP_URL%', '/')
           .replaceAll('%APP_HOST%', escape(host))
           .replaceAll('%PRIVACY_EMAIL%', escape(email));
       },
+    },
+    buildStart() {
+      if (command !== 'build') return;
+      for (const logo of PRESS_LOGOS) {
+        this.emitFile({ type: 'asset', fileName: `${PRESS_FOLDER}${logo.name}`, source: readFileSync(join(BRAND, logo.source)) });
+      }
     },
     generateBundle(_, bundle) {
       const files = texts(bundle);

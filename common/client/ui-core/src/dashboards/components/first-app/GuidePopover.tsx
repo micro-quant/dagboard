@@ -3,9 +3,17 @@
 // there's room, and else over it, covering as little of its fields as it can, and while a dialog is
 // open, a control outside it doesn't count as on screen. A tooltip is a dialog that doesn't take
 // the focus, whose buttons Tab goes round once it has it, and one that can come in from its
-// control, as the offer beside the +, is next after that control in the Tab order.
+// control, as the offer beside the +, is next after that control in the Tab order. It stays where
+// it is while a press on it lasts, so that a click lands on the button it began on.
 import { Group, Paper, Portal, Stack, Text } from '@mantine/core';
-import { useId, useRef, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 
 import { BESIDE_THE_PAGE } from '../../../core/tips/anchors.ts';
 import {
@@ -119,6 +127,7 @@ export function GuidePopover({
     anchor === undefined
       ? AT_THE_FOOT
       : (beside ?? placement ?? { visibility: 'hidden' });
+  const { held, onPointerDown } = useHeldWhilePressed(position);
 
   if (anchor !== undefined && !rect) {
     return null;
@@ -148,6 +157,7 @@ export function GuidePopover({
         onClickCapture={onClickCapture}
         onFocusCapture={onFocusCapture}
         onKeyDown={onKeyDown}
+        onPointerDown={onPointerDown}
         data-first-app={kind}
         data-first-app-step={step}
         withBorder
@@ -161,7 +171,7 @@ export function GuidePopover({
           // inside the window, rather than run past its edge with its title or buttons
           maxHeight: `calc(100dvh - ${2 * EDGE}px)`,
           overflowY: 'auto',
-          ...position,
+          ...(held ?? position),
         }}
       >
         <Stack gap={4}>
@@ -185,4 +195,46 @@ export function GuidePopover({
       </Paper>
     </Portal>
   );
+}
+
+/**
+ * The popover's `position` as a press on it began, while the press lasts, else undefined, and the
+ * handler that starts the hold. The popover follows its anchor on a timer, so it moves a moment
+ * after the anchor does, as when the dialog the anchor is in slides into place as it opens: a
+ * press that began on one of its buttons, such as Fill in, would end elsewhere, and its click
+ * would go to neither, with the focus left on the button. The hold ends after the release's click.
+ */
+function useHeldWhilePressed(position: CSSProperties): {
+  held: CSSProperties | undefined;
+  onPointerDown: () => void;
+} {
+  const [held, setHeld] = useState<CSSProperties>();
+  // Stops the hold's listening for the release, and its wait to let go after it
+  const stop = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => stop.current?.(), []);
+
+  const onPointerDown = () => {
+    stop.current?.();
+    setHeld(position);
+    let timer: number | undefined;
+    const release = () => {
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+      // The click comes after the release, in the same task
+      timer = window.setTimeout(() => {
+        stop.current = null;
+        setHeld(undefined);
+      });
+    };
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    stop.current = () => {
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+      window.clearTimeout(timer);
+    };
+  };
+
+  return { held, onPointerDown };
 }

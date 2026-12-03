@@ -4,14 +4,16 @@
 // It shows the edition's headline and the line under it, such as dagboard.ai's; the prompt, large,
 // and the chips under it; one row of the edition's samples to open, when it has some, with "See
 // all N samples", the gallery, at its right, and the samples of the sources the user added; and
-// "New here?", what a dagboard is in four steps, always.
+// "New here?", what a dagboard is in four steps, always. The edition may add a banner at the top, a
+// button at the start of the chips, what it shows under them, and a section at the end, such as
+// dagboard.ai's launch banner, Open a sample, what to expect and its community's links.
 //
 // Make, for a new dagboard or brick, is in the sidebar, and the AI is its Link AI.
 //
 // Its sizes and spacing: a large headline with room above it, the chips as pills, and "New here?"
 // as a tinted panel with the steps as cards. The prompt types out suggestions while it's empty.
 import { t } from '@microquant/model/core/i18n/locale';
-import { useMemo } from 'react';
+import { useMemo, type ComponentType } from 'react';
 import { Anchor, Box, Button, Group, Paper, ScrollArea, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import useOverlayStore from '@microquant/ui-core/core/hooks/useOverlayStore.ts';
 import { useShellSlots, type HomeSamples } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
@@ -38,11 +40,17 @@ export function Welcome() {
   const suggested = useMemo(() => suggestions(), [language]);
   // The headline without the edition's own
   const { title = t('What do you want to build?'), subtitle } = home?.hero ?? {};
-  const HeroNote = home?.HeroNote;
+  const { HeroNote, Banner, PromptAction, UnderPrompt, End } = home ?? {};
 
   return (
     <ScrollArea h="100%" w="100%" scrollbars="y">
-      <Box maw={828} mx="auto" px="lg" pt={{ base: 40, sm: 76 }} pb={40}>
+      <Box maw={828} mx="auto" px="lg" pt={{ base: 40, sm: 76 }} pb={40} pos="relative">
+        {/* In the room above the headline, so nothing moves as it shows */}
+        {Banner !== undefined && (
+          <Box pos="absolute" top={{ base: 4, sm: 20 }} left={0} right={0} px="lg" style={{ zIndex: 1 }}>
+            <Banner />
+          </Box>
+        )}
         <Stack gap={0}>
           <Stack gap={14} align="center" ta="center" pos="relative">
             <Title order={1} fz="clamp(34px, 4vw, 50px)" lh={1.05} lts="-0.035em">
@@ -62,10 +70,12 @@ export function Welcome() {
           </Stack>
           <Stack gap={18} w="100%" mt={32}>
             <Prompt size="large" suggestions={suggested} />
-            <Chips />
+            <Chips Action={PromptAction} />
+            {UnderPrompt !== undefined && <UnderPrompt />}
           </Stack>
           {home?.samples && <Samples samples={home.samples} />}
           <NewHere />
+          {End !== undefined && <End />}
         </Stack>
       </Box>
     </ScrollArea>
@@ -95,10 +105,11 @@ function Samples({ samples: { gallery, useCount, Cards, Sources } }: { samples: 
 }
 
 /**
- * Where to start from, under the prompt: a notebook, a Python app or a spreadsheet, which
- * ui-core's conversion takes and asks for an AI first, or nothing, in a new dagboard in edit mode.
+ * Where to start from, under the prompt: the edition's `Action`, if any, then a notebook, a Python app
+ * or a spreadsheet, which ui-core's conversion takes and asks for an AI first, or nothing, in a new
+ * dagboard in edit mode.
  */
-function Chips() {
+function Chips({ Action }: { Action?: ComponentType }) {
   const scope = useScope();
   const setActiveOverlay = useOverlayStore((state) => state.setActiveOverlay);
   const convert = () => setActiveOverlay({ type: 'convertCode' });
@@ -108,6 +119,7 @@ function Chips() {
 
   return (
     <Group justify="center" gap={8}>
+      {Action !== undefined && <Action />}
       <Button {...chip} leftSection={icon('tabler:notebook')} onClick={convert}>
         {t('Upgrade a notebook')}
       </Button>

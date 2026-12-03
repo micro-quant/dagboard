@@ -28,10 +28,10 @@ test("a browser that prefers Italian is offered Italian once, on the welcome, wh
   const main = page.getByRole('main');
   const offer = main.getByTestId('language-offer');
   await expect(offer).toHaveText(/^dagboard\.ai è disponibile anche in Italiano\.Usa Italiano/);
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('What do you want to dagboard?');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Build intelligible apps by assembling code bricks.');
 
   await offer.getByRole('button', { name: 'Usa Italiano' }).click();
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Cosa vuoi trasformare in una dagboard?');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Costruisci app comprensibili assemblando brick di codice.');
   await expect(offer).toHaveCount(0);
 
   // Once Italian is chosen, the next page keeps no English copy of the home, even while the app's
@@ -43,7 +43,7 @@ test("a browser that prefers Italian is offered Italian once, on the welcome, wh
   await page.goto('/', { waitUntil: 'commit' });
   await expect(page.locator('#root')).toBeAttached();
   await expect(page.locator(`#${PRERENDERED_HOME_ID}`)).toHaveCount(0);
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Cosa vuoi trasformare in una dagboard?');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Costruisci app comprensibili assemblando brick di codice.');
   await expect(main.getByTestId('language-offer')).toHaveCount(0);
   await page.context().unrouteAll();
 
@@ -53,7 +53,7 @@ test("a browser that prefers Italian is offered Italian once, on the welcome, wh
   await page.getByTestId('language').click();
   await page.getByRole('option', { name: 'English', exact: true }).click();
   await page.keyboard.press('Escape');
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('What do you want to dagboard?');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Build intelligible apps by assembling code bricks.');
   await page.reload();
   await expect(page.getByTestId('sample-tile').first()).toBeVisible();
   await expect(main.getByTestId('language-offer')).toHaveCount(0);
@@ -68,7 +68,7 @@ test("the offer's × keeps English, without moving the prompt, and the offer doe
   await offer.getByRole('button', { name: 'Mantieni l’inglese' }).click();
   await expect(offer).toHaveCount(0);
   expect(await promptTop(page)).toBe(top);
-  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('What do you want to dagboard?');
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Build intelligible apps by assembling code bricks.');
 
   await page.reload();
   await expect(page.getByTestId('sample-tile').first()).toBeVisible();
@@ -77,6 +77,6 @@ test("the offer's × keeps English, without moving the prompt, and the offer doe
 
 test('an English browser is offered no language', async ({ newContext }) => {
   const page = await welcome(newContext, 'en-GB');
-  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('What do you want to dagboard?');
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Build intelligible apps by assembling code bricks.');
   await expect(page.getByRole('main').getByTestId('language-offer')).toHaveCount(0);
 });

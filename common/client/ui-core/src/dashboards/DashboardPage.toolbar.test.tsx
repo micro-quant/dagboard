@@ -812,6 +812,56 @@ describe('the toolbar', () => {
     await waitForPage(() => expect(calls).toHaveLength(3));
   });
 
+  it('Revert, and Ctrl/⌘+Z outside a text field, put back the last change at a time while Edit is on', async () => {
+    await openPage();
+    const revert = () =>
+      unsaved()?.querySelector<HTMLElement>(
+        "[data-tour='dagboard-unsaved-revert']"
+      ) ?? null;
+    // Ctrl+Z on `target`, as a keyboard sends it
+    const ctrlZ = (target: Element) =>
+      act(() => {
+        target.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'z',
+            code: 'KeyZ',
+            ctrlKey: true,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+      });
+    await click(button('Edit'));
+    await showView('Split');
+    await waitForPage(() => expect(handle(5, 'source')).not.toBeNull());
+    expect(revert()).toBeNull();
+
+    // Two changes, then a Revert, leaves one
+    await connect(5, 3);
+    await connect(5, 4);
+    await click(revert()!);
+    await waitForPage(() => expect(revert()).not.toBeNull());
+    expect(isDirty()).toBe(true);
+
+    // In a text field, Ctrl+Z is its own undo of the typing
+    const field = document.createElement('input');
+    toolbar()!.append(field);
+    ctrlZ(field);
+    field.remove();
+    expect(isDirty()).toBe(true);
+
+    // Elsewhere, it reverts the last one, and the dagboard is as it was saved
+    ctrlZ(document.body);
+    await waitForPage(() => expect(isDirty()).toBe(false));
+    expect(revert()).toBeNull();
+    expect(editMode()).toBe('graph');
+
+    // and a change after a Revert counts again
+    await connect(5, 3);
+    expect(isDirty()).toBe(true);
+    expect(revert()).not.toBeNull();
+  });
+
   it('Save, and Ctrl/⌘+S, open the dialog that saves the dagboard, while it has unsaved changes', async () => {
     await openPage();
     const modal = () =>

@@ -20,12 +20,13 @@ import type { Waits } from './waits.ts';
  * dagboard opens, an input change's, and the compute of what hasn't run.
  */
 export function createRequestedRuns(
-  { get, set, locked, ranIdentities, refreshesRunning }: RunEngineContext,
+  ctx: RunEngineContext,
   { computeRun, computeNodes }: ComputeRun,
   { watchCancels }: Pick<Cancellation, 'watchCancels'>,
   { whenRunsEnd }: Pick<Waits, 'whenRunsEnd'>,
   { currentIdentities }: Pick<NodeIdentities, 'currentIdentities'>
 ) {
+  const { get, set, locked, ranIdentities, refreshesRunning } = ctx;
   // The last first run started: only its end marks the dagboard computed
   let lastFirstRunSeq = 0;
   // How many times each input changed, so a change that a later one replaced before its
@@ -44,6 +45,10 @@ export function createRequestedRuns(
       const notRun = notRunNodeIds(identities, ranIdentities);
       if (notRun.length === 0 || cancelled()) {
         return;
+      }
+      // A dagboard that computed before computes again what the edits changed
+      if (ranIdentities.size > 0) {
+        ctx.editPending = true;
       }
       await computeNodes(dag, [...withDescendants(dag, notRun)]);
     });
@@ -68,6 +73,8 @@ export function createRequestedRuns(
     set((state) => {
       state.widgetValuesById[widgetId] = castDraft(value);
     });
+    // The run that computes it, or the next refresh, is a run after an edit
+    ctx.editPending = true;
     lockOnFn(async () => {
       if (
         !get().dashboard.settings.refreshOnInputChange ||

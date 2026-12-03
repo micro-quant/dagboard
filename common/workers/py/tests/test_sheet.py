@@ -14,6 +14,7 @@ reads a CSV file as a workbook with one table (csvbook.py).
 - openpyxl, a dev dependency that Pyodide doesn't have either, checks the reader against a second
   reader and a second writer.
 """
+import codecs
 import datetime
 import io
 import json
@@ -769,9 +770,37 @@ def test_a_semicolon_csv_reads_thousands_grouped_by_dots():
 
 
 @pytest.mark.parametrize(
+    "data",
+    [
+        "Région\tPrix\r\nNord\t1.5\r\n".encode("utf-16"),
+        codecs.BOM_UTF16_LE + "Région\tPrix\r\nNord\t1.5\r\n".encode("utf-16-le"),
+        codecs.BOM_UTF16_BE + "Région\tPrix\r\nNord\t1.5\r\n".encode("utf-16-be"),
+    ],
+)
+def test_a_utf16_csv_file_with_a_byte_order_mark_reads_as_any_csv_file(data):
+    # As Excel saves Unicode Text: tab-separated UTF-16 that starts with its byte order mark, here
+    # little- or big-endian
+    [found] = sheet_tables("t.csv", data)
+    assert found == {"path": "t/t.csv", "text": "Région,Prix\nNord,1.5\n"}
+    [table] = analyse(data, "t.csv")["tables"]
+    assert [(c["name"], c["type"]) for c in table["columns"]] == [("Région", "text"), ("Prix", "number")]
+
+
+NOT_TEXT = "t.csv isn't UTF-8 text, or UTF-16 text with a byte order mark, which are what a CSV file can be read in: save it as CSV UTF-8"
+
+
+@pytest.mark.parametrize(
     "data, message",
     [
-        ("Région,Prix\n1,2\n".encode("latin-1"), "t.csv isn't UTF-8 text, which is what a CSV file can be read in: save it as CSV UTF-8"),
+        ("Région,Prix\n1,2\n".encode("latin-1"), NOT_TEXT),
+        ("Région;Prix\n1;2\n".encode("cp1252"), NOT_TEXT),
+        # UTF-32's little-endian mark starts with UTF-16's, but the file isn't UTF-16
+        ("a,b\n1,2\n".encode("utf-32"), NOT_TEXT),
+        # A UTF-16 mark, then a high surrogate that no low one follows
+        (codecs.BOM_UTF16_LE + b"a\x00\x00\xd8", NOT_TEXT),
+        # A UTF-16 file is checked as a UTF-8 one is, once it's text
+        (codecs.BOM_UTF16_LE + "a\tb\n\0\1\n".encode("utf-16-le"), "t.csv isn't a CSV file: it holds binary data"),
+        (codecs.BOM_UTF16_BE + "\t\n1\t2\n".encode("utf-16-be"), "t.csv has no header row naming its columns"),
         (b"", "t.csv has no header row naming its columns"),
         (b",\n1,2\n", "t.csv has no header row naming its columns"),
         (b'a,b\n"1,2\n', "t.csv isn't a valid CSV file"),

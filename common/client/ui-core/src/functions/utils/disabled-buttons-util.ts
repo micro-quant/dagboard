@@ -23,6 +23,12 @@ export interface ButtonStatesParams {
    * a git commit don't: its code isn't saved, deleted or replaced by suggested code there.
    */
   readOnly?: boolean;
+  /**
+   * Whether a save moved the page to the brick it saved, which the page doesn't show yet. Run waits
+   * for it: a click would reach the page it leaves, or a Run that turns off a moment later, as the
+   * saved brick's page checks its code again.
+   */
+  isOpeningSaved?: boolean;
 }
 
 export type DisabledButtonState = { isDisabled: boolean; reasons: string[] };
@@ -44,6 +50,7 @@ export function getButtonDisabledStates({
   isDescribing = false,
   describeError = null,
   readOnly = false,
+  isOpeningSaved = false,
 }: ButtonStatesParams): DisabledButtonStates {
   // Save button reasons
   const saveReasons: string[] = [];
@@ -79,6 +86,7 @@ export function getButtonDisabledStates({
   if (isDescribing) runReasons.push(t("Reading the code's inputs and outputs"));
   if (describeError) runReasons.push(describeError);
   if (hasInputErrors) runReasons.push(t('Inputs contain errors'));
+  if (isOpeningSaved) runReasons.push(t('Opening the saved Logic Brick'));
 
   return {
     save: {

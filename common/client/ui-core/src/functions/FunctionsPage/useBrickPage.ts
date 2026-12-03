@@ -1,5 +1,5 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
 import type { FunctionInfoJson } from '@microquant/contracts/shared/faasd';
 
@@ -66,7 +66,7 @@ export function useBrickPage({
   /** The kind of brick a new brick's URL starts it as, else a Logic Brick. */
   startKind: NewBrickKind | undefined;
 }) {
-  const { fnInfo, readOnlySource, pinned, readOnly, isLinkBrick } =
+  const { fnInfo, readOnlySource, pinned, readOnly, hasSave, isLinkBrick } =
     useOpenedBrick(functionId, functionInfo, startKind);
 
   const { savePickers: { useRuntime = useNoRuntimePicker } = {} } =
@@ -91,6 +91,13 @@ export function useBrickPage({
     editedOf,
   } = useEditedBrick(functionId, functionInfo);
   const [isWaitingToValidate, setIsWaitingToValidate] = useState(false);
+  // Set as a save moves the page to the brick it saved, under its new name, until the page edits it
+  const [isOpeningSaved, setIsOpeningSaved] = useState(false);
+  useEffect(() => setIsOpeningSaved(false), [editedOf]);
+  // The page's starts on a brick, counted: the inputs' fields start again with each, and not as a
+  // save moves the page to the brick it saved, whose inputs keep their values, so a field the user
+  // is in as the saved brick opens keeps their focus, and what they type next
+  const [inputsStart, setInputsStart] = useState(0);
   const [codeHasError, setCodeHasError] = useState(false);
   // A saved brick's Share, where the edition has a share tab: the tab, for the brick's space
   const [sharing, setSharing] = useState(false);
@@ -183,6 +190,7 @@ export function useBrickPage({
     isDescribing: description.isDescribing,
     describeError: description.describeError,
     readOnly,
+    isOpeningSaved,
   });
 
   const saves = useBrickSave({
@@ -200,6 +208,7 @@ export function useBrickPage({
     namedValues,
     runDisabled: run.isDisabled,
     run: runs.run,
+    setOpeningSaved: setIsOpeningSaved,
   });
   const { remove, isDeleting } = useBrickDelete(functionId, navigateTo);
 
@@ -214,7 +223,7 @@ export function useBrickPage({
     onRun: () => runs.run(namedValues),
     onStop: runs.abort,
     // A read-only or pinned brick's code never changes in place, so its page saves nothing
-    ...(!readOnly && { save }),
+    ...(hasSave && { save }),
     isSaving: saves.isSaving,
     onSave: saves.openSaveModal,
     remove: deleteBtnState,
@@ -231,6 +240,7 @@ export function useBrickPage({
       clearConsole();
       setNamedValues(signature?.inputs);
       setInputErrors({});
+      setInputsStart((start) => start + 1);
     },
     stop: runs.stopRuns,
   });
@@ -256,6 +266,7 @@ export function useBrickPage({
     readOnlySource,
     pinned,
     readOnly,
+    hasSave,
     hasAssistant,
     suggestCodeLabel,
     functionNode,
@@ -264,6 +275,7 @@ export function useBrickPage({
     loadChanged,
     keepEdits,
     editedOf,
+    inputsOf: String(inputsStart),
     isWaitingToValidate,
     setIsWaitingToValidate,
     setCodeHasError,

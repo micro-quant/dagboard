@@ -1,9 +1,9 @@
 // The assistant as the right sidebar, in a browser, where jsdom has no layout. At 1440 px it
-// docks beside the home, a dagboard and a brick, whose content ends at its edge; its handle resizes
-// it from 320 px to half the window; a reload keeps its width and whether it's open; Ctrl/⌘+I and
-// the top bar's robot toggle it; and the dagboard's full view hides it. At 390 px it's a
-// full-height sheet over the page, as the menu's is, which the top bar opens and its ×
-// closes. Each page's look is attached to the test.
+// docks beside a dagboard and a brick, whose content ends at its edge, and stays away from the
+// home, which has no robot to open it; its handle resizes it from 320 px to half the window; a
+// reload keeps its width and whether it's open; Ctrl/⌘+I and the top bar's robot toggle it; and
+// the dagboard's full view hides it. At 390 px it's a full-height sheet over the page, as the
+// menu's is, which the top bar opens and its × closes. Each page's look is attached to the test.
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, openSample, test } from './fixtures.ts';
 
@@ -72,18 +72,19 @@ async function drag(page: Page, by: number): Promise<void> {
 
 const stored = (page: Page, key: string) => page.evaluate((name) => localStorage.getItem(name), key);
 
-test("at 1440 px the assistant docks beside the home, a dagboard and a brick, resizes, and is remembered", async ({ page }, testInfo) => {
+test("at 1440 px the assistant docks beside a brick and a dagboard, resizes, is remembered, and stays away from the home", async ({ page }, testInfo) => {
   await page.setViewportSize(WIDE);
-  await page.goto('/');
-  await expect(page.getByTestId('sidebar')).toBeVisible();
+  await page.goto(BRICK);
+  const bar = page.getByTestId('brick-bar');
+  await expect(bar).toContainText('Your bricks/txt.uppercase');
   await expect(aside(page)).not.toBeInViewport();
 
-  // Ctrl/⌘+I opens it, at 360 px, beside the home
+  // Ctrl/⌘+I opens it, at 360 px, beside the brick, whose top bar ends at its edge
   await page.keyboard.press('ControlOrMeta+i');
   expect((await asideBox(page)).width).toBe(360);
   await expect(aside(page)).toContainText('Assistant');
-  await docked(page);
-  await attach(page, testInfo, 'home-1440');
+  await docked(page, bar);
+  await attach(page, testInfo, 'brick-1440');
 
   // Its handle: a drag widens it, half the window is its widest, and Home its narrowest
   await drag(page, 200);
@@ -118,12 +119,21 @@ test("at 1440 px the assistant docks beside the home, a dagboard and a brick, re
   await page.locator('[data-tour="dagboard-toolbar-full-screen"]').click();
   expect((await asideBox(page)).width).toBe(480);
 
-  // A brick: its top bar ends at its edge, and the robot at its end closes it, which a reload keeps
+  // The home has no robot, so the assistant stays away there, and Ctrl/⌘+I doesn't bring it, while
+  // the device keeps it open for the next brick or dagboard
+  await page.goto('/');
+  await expect(page.getByTestId('sidebar')).toBeVisible();
+  await asideClosed(page);
+  await page.keyboard.press('ControlOrMeta+i');
+  await asideClosed(page);
+  expect(await stored(page, 'drawer-right-state')).not.toBe('closed');
+  await attach(page, testInfo, 'home-1440');
+
+  // Back on the brick, it's open, and the robot at its top bar's end closes it, which a reload keeps
   await page.goto(BRICK);
-  const bar = page.getByTestId('brick-bar');
   await expect(bar).toContainText('Your bricks/txt.uppercase');
+  expect((await asideBox(page)).width).toBe(480);
   await docked(page, bar);
-  await attach(page, testInfo, 'brick-1440');
   await bar.getByRole('button', { name: 'Open AI assistant' }).click();
   await asideClosed(page);
   expect(await stored(page, 'drawer-right-state')).toBe('closed');
@@ -134,12 +144,11 @@ test("at 1440 px the assistant docks beside the home, a dagboard and a brick, re
   // Ctrl/⌘+I again, but not while typing in a field
   await page.keyboard.press('ControlOrMeta+i');
   expect((await asideBox(page)).width).toBe(480);
-  await page.goto('/');
-  const prompt = page.locator('main').getByRole('textbox').first();
-  await prompt.focus();
+  const field = page.locator('main').getByRole('textbox', { name: /^txt:/ });
+  await field.focus();
   await page.keyboard.press('ControlOrMeta+i');
   expect((await asideBox(page)).width).toBe(480);
-  await prompt.blur();
+  await field.blur();
   await page.keyboard.press('ControlOrMeta+i');
   await asideClosed(page);
 });

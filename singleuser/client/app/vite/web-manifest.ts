@@ -29,7 +29,7 @@ export function webManifest(base: string) {
   return {
     name: 'dagboard.ai',
     short_name: 'dagboard.ai',
-    description: 'Dagboards and Python bricks that run in your browser, with no account and no server.',
+    description: 'Turn a notebook, script or spreadsheet into a data app that runs in your browser.',
     start_url: base,
     scope: base,
     display: 'standalone',

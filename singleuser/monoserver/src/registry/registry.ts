@@ -78,6 +78,12 @@ export interface FunctionRegistryOptions {
    * isn't there gives, in place of `missingBrickHint`. Default: none.
    */
   libraryProblem?: (library: string) => string | undefined;
+  /**
+   * The module path under which `library` leaves `path`, a brick's module path, out of the browser,
+   * as one a browser can't run, which the message of a brick of it that isn't there gives, in place
+   * of `missingBrickHint`, since no newer library has it here. Default: none.
+   */
+  leftOut?: (library: string, path: string) => string | undefined;
 }
 
 export class FunctionRegistry {
@@ -97,6 +103,7 @@ export class FunctionRegistry {
   private readonly appForms: LibraryBrickForms;
   private readonly missingBrickHint?: string;
   private readonly libraryProblem?: (library: string) => string | undefined;
+  private readonly leftOut?: (library: string, path: string) => string | undefined;
 
   constructor(options: FunctionRegistryOptions) {
     this.store = options.store;
@@ -104,6 +111,7 @@ export class FunctionRegistry {
     this.sources = options.sources;
     this.missingBrickHint = options.missingBrickHint;
     this.libraryProblem = options.libraryProblem;
+    this.leftOut = options.leftOut;
     this.shortLibraries = new Set(options.shortLibraries);
     this.appForms = libraryBrickForms(this.shortLibraries);
     this.librarySource = options.library;
@@ -179,15 +187,19 @@ export class FunctionRegistry {
   /**
    * Why a dagboard's library brick isn't there, with the brick and its library as the app names
    * them, such as `microquant/examples/db.sqlite.query`, or `examples/db.sqlite.query` for a
-   * default source's library: its library is older than the dagboard, or the app doesn't have the
-   * library, or couldn't get it, and why.
+   * default source's library: its library leaves it out of the browser, or is older than the
+   * dagboard, or the app doesn't have the library, or couldn't get it, and why.
    */
-  private missingBrick(functionId: string, library: string): string {
+  private missingBrick(functionId: string, library: string, path: string): string {
     const name = displayText(this.appForms.short(functionId));
     const shown = name.slice(0, name.lastIndexOf('/'));
     const problem = this.runtimes.has(library) ? undefined : this.libraryProblem?.(library);
     if (problem !== undefined) {
       return `\`${name}\` is from the \`${shown}\` library, which the app couldn't read from its source: ${problem}`;
+    }
+    const module = this.runtimes.has(library) ? this.leftOut?.(library, path) : undefined;
+    if (module !== undefined) {
+      return `\`${name}\` isn't in this app: the \`${shown}\` library leaves \`${module}\` out of the browser, since it can't run there. Use another brick, or write one that runs in the browser.`;
     }
     const why = isStoredLibraryBrick(functionId) && this.runtimes.has(library)
       ? `\`${name}\` isn't in this app's \`${shown}\` library, which is older than this dagboard.`
@@ -265,7 +277,7 @@ export class FunctionRegistry {
     if (parts.kind === 'library') {
       const brick = this.library.get(functionId);
       if (brick === undefined) {
-        throw new RpcError(Code.NOT_FOUND, this.missingBrick(functionId, parts.environment));
+        throw new RpcError(Code.NOT_FOUND, this.missingBrick(functionId, parts.environment, parts.path));
       }
       return { kind: 'library', package: brick.package, path: brick.path, info: clone(FunctionInfoSchema, brick.info) };
     }

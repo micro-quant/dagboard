@@ -5,7 +5,7 @@ import { useLocalStorage } from '@mantine/hooks';
 
 import type { NodeRunState } from '../providers/DagboardProvider/utils/runProgress.ts';
 import { KIND_LABELS, kindTint, type BoxKind } from './box-kind.ts';
-import { runStateBorder, runStateTint } from './run-state-style.ts';
+import { runStateBorder } from './run-state-style.ts';
 
 const SWATCH: CSSProperties = {
   boxSizing: 'border-box',
@@ -52,14 +52,14 @@ const KIND_WORDS: Record<BoxKind, string> = {
  */
 const KINDS: BoxKind[] = ['inputWidget', 'link', 'function', 'vizWidget'];
 
-/** Where the viewer's choice to show the compact graph's colours is kept, in this browser */
+/** Where the viewer's choice to show the graph's box colours is kept, in this browser */
 export const KIND_LEGEND_KEY = 'dagboard-graph-kind-legend';
 
 /**
  * The graph's caption, a line over it, as dagboard.ai's canvas draws it: that it's
- * read-only and Edit changes it, or while `editing`, how to connect, then its legend, each state's
- * tint and border, and an input as a pill. Compact, where the boxes have their kind's colour, each
- * state's border alone. The editor has it too, over the same boxes.
+ * read-only and Edit changes it, or while `editing`, how to connect, then its legend: each state's
+ * border, since the boxes have their kind's colour, and in the full view an input as a pill. The
+ * editor has it too, over the same boxes.
  * Where the two don't fit on one line, as on a phone or in a narrow pane, the legend wraps under
  * the caption, and its own items wrap too, so neither is cut short.
  */
@@ -105,10 +105,7 @@ function GraphLegend({
         {STATES.map((state) => (
           <Item
             key={state}
-            swatch={{
-              border: runStateBorder(state),
-              background: compact ? undefined : runStateTint(state),
-            }}
+            swatch={{ border: runStateBorder(state) }}
             label={STATE_WORDS[state]}
           />
         ))}
@@ -127,7 +124,7 @@ function GraphLegend({
   );
 }
 
-/** Whether the compact graph shows its colours' legend: until the viewer hides it, in this browser */
+/** Whether the graph shows its colours' legend: until the viewer hides it, in this browser */
 export function useKindLegend() {
   return useLocalStorage<boolean>({
     key: KIND_LEGEND_KEY,
@@ -137,8 +134,8 @@ export function useKindLegend() {
 }
 
 /**
- * The compact graph's colours: each kind's, for the graph's top right corner, until the
- * viewer hides them, which its control (RuntimeGraph's KindLegendToggle) undoes. A Link Brick's shows where
+ * The graph's box colours: each kind's, for the graph's top right corner, until the
+ * viewer hides them, which the zoom bar's Box colors undoes. A Link Brick's shows where
  * the graph has one.
  */
 export function GraphKindLegend({ link = false }: { link?: boolean }) {

@@ -34,7 +34,7 @@ interface ToolbarButtonProps {
 /**
  * A button of a page's top bar, the dagboard's toolbar or the brick's bar: its icon, with
  * its label beside it where `showLabel` asks for it, its label as its tooltip and its name
- * for a screen reader, and a toggle shown pressed while it's on. A disabled one has no tooltip of
+ * for a screen reader, and a toggle shown pressed while it's on. A disabled one shows no tooltip of
  * its own, so a Tooltip around it can give the reason.
  * A Tooltip or a Menu.Target around it reaches the button through its ref and these props.
  */
@@ -114,11 +114,15 @@ export const ToolbarButton = forwardRef<HTMLButtonElement, ToolbarButtonProps>(
         {shownIcon}
       </ActionIcon>
     );
-    if (disabled) {
-      return button;
-    }
+    // The same Tooltip around it whether it's off or not, only disabled while it's off: a tree that
+    // changed with it would replace the button, and the keyboard's focus with it
     return (
-      <Tooltip label={tooltip} withArrow opened={quiet ? false : undefined}>
+      <Tooltip
+        label={tooltip}
+        withArrow
+        disabled={disabled}
+        opened={quiet ? false : undefined}
+      >
         {button}
       </Tooltip>
     );

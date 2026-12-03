@@ -5,7 +5,7 @@ import { CODE_IMPORT_LIMITS, type CodeImportLimits } from '@microquant/api-core'
 import { chooseLocale, ENGLISH } from '@microquant/model/core/i18n/locale';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { fileLabel, pickedOf, problemOf, problemOfFiles, vendorLine } from './conversion.ts';
+import { conversionKind, fileLabel, NOTHING_PICKED, pickedOf, problemOf, problemOfFiles, vendorLine } from './conversion.ts';
 
 const file = (name: string) => new File(['a,b\n1,2\n'], name);
 const names = (files: File[]) => files.map(({ name }) => name);
@@ -101,5 +101,21 @@ describe("files' sizes", () => {
     expect(problemOf({ code: sized('report.py', 7 * MB), data: [sized('sales.csv', 6 * MB)], prompt: '' }, LIMITS)).toMatch(
       new RegExp(`^The files are 13,0${space}Mo in all, over the 12${space}Mo limit\\. Remove some\\.$`)
     );
+  });
+});
+
+describe('what a conversion converted, as the analytics count it', () => {
+  it("is the kind of the code's file, never its name, or a repo", () => {
+    const kind = (name: string) => conversionKind({ ...NOTHING_PICKED, code: file(name) });
+    expect(['Report.IPYNB', 'app.py', 'project.zip', 'Budget.xlsx', 'macros.xlsm', 'sales.csv'].map(kind)).toEqual([
+      'notebook',
+      'script',
+      'project',
+      'spreadsheet',
+      'spreadsheet',
+      'spreadsheet',
+    ]);
+    expect(conversionKind({ ...NOTHING_PICKED, repo: 'https://github.com/ada/prices' })).toBe('repo');
+    expect(conversionKind(NOTHING_PICKED)).toBe('script');
   });
 });

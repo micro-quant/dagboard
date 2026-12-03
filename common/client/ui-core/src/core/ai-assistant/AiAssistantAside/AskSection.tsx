@@ -1,8 +1,9 @@
 import { t } from '@microquant/model/core/i18n/locale';
 import type { Ref } from 'react';
-import { AppShell, Text } from '@mantine/core';
+import { AppShell, Badge, Text, Tooltip } from '@mantine/core';
 import type { AssistantCredits } from '@microquant/api-core';
-import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
+import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
+import { BRICK_ICON } from '@microquant/ui-kit/core/utils/constants.ts';
 
 import { AIAssistantInput } from '../AIAssistantInput.tsx';
 import { AssistantCreditsBar } from '../credits/AssistantCreditsBar.tsx';
@@ -32,8 +33,47 @@ interface AskSectionProps {
   asksForChange: boolean;
 }
 
+// A dagboard's icon, as the sidebar and the home show it
+const DAGBOARD_ICON = 'tabler:layout-dashboard';
+
 /**
- * The foot of the assistant's panel: the page that questions are about, the credits and the model
+ * The page the assistant has in context, as a badge with its kind's icon and its name: the questions
+ * are about it. A long name is cut, and the tooltip says it whole.
+ */
+function PageBadge({ page }: { page: AssistantPage }) {
+  const about =
+    page.kind === 'brick'
+      ? t('About this brick: {title}', { title: page.title })
+      : t('About this dagboard: {title}', { title: page.title });
+  return (
+    <Tooltip label={about} withArrow openDelay={300} multiline maw={280}>
+      <Badge
+        variant="light"
+        radius="sm"
+        size="lg"
+        tt="none"
+        fw={500}
+        maw="100%"
+        mb={8}
+        aria-label={about}
+        data-testid="assistant-page"
+        data-kind={page.kind}
+        leftSection={
+          <CustomIconWrapper
+            icon={page.kind === 'brick' ? BRICK_ICON : DAGBOARD_ICON}
+            size="xs"
+          />
+        }
+        styles={{ label: { overflow: 'hidden', textOverflow: 'ellipsis' } }}
+      >
+        {page.title}
+      </Badge>
+    </Tooltip>
+  );
+}
+
+/**
+ * The foot of the assistant's panel: the badge of the page that questions are about, the credits and the model
  * that answers, the input, and what the assistant is.
  */
 export const AskSection = ({
@@ -54,26 +94,11 @@ export const AskSection = ({
     py={12}
     style={{ borderTop: '1px solid var(--mantine-color-default-border)' }}
   >
+    {/* What the assistant has in context, whether or not it takes questions yet */}
+    {page && <PageBadge page={page} />}
     {outOfCredits && <CreditsRanOut />}
     {takesQuestions && !outOfCredits && (
       <>
-        {page && (
-          <Text
-            size="xs"
-            c="dimmed"
-            mb={8}
-            truncate
-            data-testid="assistant-page"
-          >
-            {page.kind === 'brick'
-              ? tNodes('About this brick: {title}', {
-                  title: <b>{page.title}</b>,
-                })
-              : tNodes('About this dagboard: {title}', {
-                  title: <b>{page.title}</b>,
-                })}
-          </Text>
-        )}
         {credits && (
           <AssistantCreditsBar
             credits={credits}

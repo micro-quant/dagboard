@@ -1,6 +1,6 @@
 # dagboard.ai's MCP server
 
-The MCP server of the single-user edition, as the npm package `@microquant/mcp`.
+The MCP server of the single-user edition, as the npm package `@micro-quant/mcp`.
 It runs on the user's own machine: a local AI client starts it over stdio.
 microQuant hosts no MCP endpoint but one, inside the subscription service: `https://api.dagboard.ai/mcp`, for the clients that connect only to servers on the internet, such as claude.ai's and ChatGPT's.
 It serves this package's endpoint, so the same tools, prompts and resources, once the user signs in to their dagboard.ai account through OAuth, with each tool's scope checked.
@@ -14,13 +14,13 @@ Every other answer comes from the build: the contracts' AI files and the app's p
 
 ## Add it to a client
 
-The package's command is `dagboard-mcp`, which `npx @microquant/mcp` runs.
+The package's command is `dagboard-mcp`, which `npx @micro-quant/mcp` runs.
 It needs Node 20 or later, except in Claude Desktop's extension, which runs on Claude Desktop's own Node.
 
 **Claude Code:**
 
 ```bash
-claude mcp add dagboard-ai -- npx -y @microquant/mcp
+claude mcp add dagboard-ai -- npx -y @micro-quant/mcp
 ```
 
 Add `--scope user` to have it in every project, or `--scope project` to share it in the project's `.mcp.json`.
@@ -31,15 +31,15 @@ Or add the server to `claude_desktop_config.json` (Settings → Developer → Ed
 ```json
 {
   "mcpServers": {
-    "dagboard-ai": { "command": "npx", "args": ["-y", "@microquant/mcp"] }
+    "dagboard-ai": { "command": "npx", "args": ["-y", "@micro-quant/mcp"] }
   }
 }
 ```
 
 **Other local clients,** such as VS Code or Cursor, take the same command and arguments in their own MCP settings.
-A client that speaks only HTTP gets it on this machine with `npx @microquant/mcp --http`, at `http://127.0.0.1:8080/mcp`, such as `claude mcp add --transport http dagboard-ai http://127.0.0.1:8080/mcp`.
+A client that speaks only HTTP gets it on this machine with `npx @micro-quant/mcp --http`, at `http://127.0.0.1:8080/mcp`, such as `claude mcp add --transport http dagboard-ai http://127.0.0.1:8080/mcp`.
 
-**From the source,** before the package is published: `npm run build --workspace @microquant/mcp`, then give the client `node <repo>/singleuser/mcp/dist/server.mjs` as the command.
+**From the source,** before the package is published: `npm run build --workspace @micro-quant/mcp`, then give the client `node <repo>/singleuser/mcp/dist/server.mjs` as the command.
 
 ## What each client gets
 
@@ -58,6 +58,7 @@ Any other client gets that word in both the answer's text and its `structuredCon
 ## The relay to your tab
 
 Beside stdio or `--http`, the server listens on `ws://127.0.0.1:8787/relay`.
+The app's tab connects on port `8787` only, the one port its page's policy names.
 The user's open app tab connects to it once the user lets local AI apps use the workspace in the app's settings, since a page can't listen on a port itself.
 Then each tool call that needs the workspace goes to that tab, which runs it as the frame does, asks the user to confirm a write, and sends back what the model gets.
 `read_instructions` stays the server's own.
@@ -92,9 +93,9 @@ The messages, their version and the close codes are in `@microquant/contracts/mc
 
 ### Claude Code on your workspace
 
-1. Add the server, as [above](#add-it-to-a-client): `claude mcp add dagboard-ai -- npx -y @microquant/mcp`.
+1. Add the server, as [above](#add-it-to-a-client): `claude mcp add dagboard-ai -- npx -y @micro-quant/mcp`.
 2. Pair once, with Claude Code and any other client that starts the server closed, since Claude Code doesn't show the server's log:
-   - in a terminal, run `npx -y @microquant/mcp`, which prints the relay's address and the pairing code, such as `7K2Q-M9XD`;
+   - in a terminal, run `npx -y @micro-quant/mcp`, which prints the relay's address and the pairing code, such as `7K2Q-M9XD`;
    - open the app at `dagboard.ai`, and turn on Settings → AI → Let local AI apps use this workspace;
    - enter the code there, and Pair: the section says Connected;
    - stop the server in the terminal, with Ctrl+C.
@@ -105,8 +106,6 @@ The messages, their version and the close codes are in `@microquant/contracts/mc
 5. Ask it to change the dagboard and save it.
    The tab asks you to confirm the save; once you do, the change shows in the tab at once.
 6. Disconnect in the tab when you're done, or close the tab.
-
-The port is `8787` unless both the server's `--relay-port` and the app's setting say another.
 
 ### Later: WebMCP
 
@@ -127,6 +126,7 @@ The app doesn't register WebMCP tools yet.
 When another program has that port, the server stops and says so: pick another `--port`, or `0` for any free one.
 `--port` can't be the relay's port.
 `--relay-port` is the relay's port, by default `8787`, or `off` for no relay.
+The app connects on `8787` only: another port is for tests and tools that connect to the relay themselves, and the server's log says that the app won't reach it.
 The rest come from the environment, and none is secret:
 
 | Variable | Default | What |
@@ -144,11 +144,11 @@ The rest come from the environment, and none is secret:
 From the repo root:
 
 ```bash
-npm start --workspace @microquant/mcp                # over stdio, from the source
-npm run build --workspace @microquant/mcp            # the bundle, singleuser/mcp/dist/server.mjs, which is the package's command
-npm run build:mcpb --workspace @microquant/mcp       # Claude Desktop's extension, singleuser/mcp/dist/dagboard-ai.mcpb
-npm pack --workspace @microquant/mcp                 # the npm package, with only the bundle, this README and package.json
-npm test --workspace @microquant/mcp
+npm start --workspace @micro-quant/mcp                # over stdio, from the source
+npm run build --workspace @micro-quant/mcp            # the bundle, singleuser/mcp/dist/server.mjs, which is the package's command
+npm run build:mcpb --workspace @micro-quant/mcp       # Claude Desktop's extension, singleuser/mcp/dist/dagboard-ai.mcpb
+npm pack --workspace @micro-quant/mcp                 # the npm package, with only the bundle, this README and package.json
+npm test --workspace @micro-quant/mcp
 ```
 
 The bundle holds the server and the contracts it reads, so the package has no dependencies.
@@ -179,9 +179,9 @@ Publishing the package and the extension under microQuant's accounts is a person
 - **Prompts and resources:** the instructions' sections, as prompts named by their ids and as `microquant://instructions/<id>`, and the widget catalogue as `microquant://widget-catalog`. Every microQuant MCP server serves the same names.
 - **Other methods:** `ping` and `resources/templates/list` (none). Any other method gets "method not found". Notifications get no answer.
 
-`src/endpoint.ts` is the module the hosted endpoint shares, which the account service imports as `@microquant/mcp/endpoint`, from the workspace: the published package holds only the bundle.
+`src/endpoint.ts` is the module the hosted endpoint shares, which the account service imports as `@micro-quant/mcp/endpoint`, from the workspace: the published package holds only the bundle.
 Its parts are in `src/endpoint/`: the JSON-RPC messages and errors, the options and interfaces, the MCP Apps and ChatGPT keys, the tools, the texts for the model, the resources, the calls through the relay, and the methods themselves, in `create.ts`.
-Its tool tests, in `src/endpoint-testing.ts` (`@microquant/mcp/endpoint-testing`), run on the endpoint here, and over HTTP against the hosted one, so both serve the same.
+Its tool tests, in `src/endpoint-testing.ts` (`@micro-quant/mcp/endpoint-testing`), run on the endpoint here, and over HTTP against the hosted one, so both serve the same.
 
 `src/stdio.ts` serves it over stdio: one message, or a batch, per line of stdin, and one answer per line of stdout, with nothing else there.
 An answer goes once it's ready, so a call in the tab may answer after a later request.

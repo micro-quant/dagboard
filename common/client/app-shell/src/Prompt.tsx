@@ -19,7 +19,8 @@
 // With no AI set up, Go opens the draft all the same, its question waiting in the panel, and Set
 // up AI over it: Start building sets one up, which starts the build, and Explore samples first
 // opens the edition's gallery, in a tab of its own where it's the host's page, while the
-// question waits in the panel and the prompt keeps its text.
+// question waits in the panel and the prompt keeps its text. The + opens no picker then, since
+// only the AI reads the files, and a toast says so, with Set up AI.
 //
 // Text that a hand-off gives the home (the single-user app's handoff.ts) waits for Go too: with no
 // AI set up, Set up AI opens at once, over the home, on the provider it names, and with one
@@ -119,7 +120,8 @@ export function Prompt({ size, suggestions }: PromptProps) {
     }
   };
 
-  const add = <AddFileButton onAdd={addFiles} />;
+  // The + adds files once an AI is set up, or while that's not known yet, since only the AI reads them
+  const add = <AddFileButton onAdd={addFiles} aiSetUp={linked?.linked !== false} />;
   const chips = <FileChips files={files} setFiles={setFiles} repo={repo} setRepo={setRepo} large={large} field={field} />;
   const goButton = <GoButton large={large} disabled={!sendable} onClick={send} />;
   const input = (

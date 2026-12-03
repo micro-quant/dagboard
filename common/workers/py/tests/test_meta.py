@@ -8,7 +8,12 @@ import type_system_pb2 as tspb
 
 import bridge_core.encoder as encoder
 import bridge_core.importer as importer
-from bridge_core.meta import UnknownAnnotation, annotation_to_data_type, extract_fnmeta
+from bridge_core.meta import (
+    UnknownAnnotation,
+    annotation_to_data_type,
+    extract_fnmeta,
+    parse_str_annotation,
+)
 
 
 class Testing(unittest.TestCase):
@@ -203,6 +208,41 @@ class Testing(unittest.TestCase):
                 ("total", tspb.DataType(scalar=tspb.ScalarType.INT)),
                 ("table", tspb.DataType(dataframe=tspb.DataFrameType())),
             ],
+        )
+
+    def test_parse_str_annotation(self):
+        """A hint written as text splits into its type's name and its arguments only at the outer brackets' commas,
+        each argument keeping its own brackets, and a hint without brackets has no arguments"""
+        self.assertEqual(parse_str_annotation("list[int]"), ("list", ["int"]))
+        self.assertEqual(parse_str_annotation("dict[str, list[int]]"), ("dict", ["str", "list[int]"]))
+        self.assertEqual(parse_str_annotation("tuple[list[int], list[str]]"), ("tuple", ["list[int]", "list[str]"]))
+        self.assertEqual(parse_str_annotation(" dict[ str , list[ int ] ] "), ("dict", ["str", "list[ int ]"]))
+        self.assertEqual(
+            parse_str_annotation("pd.DataFrame[[float, str], [str, int]]"),
+            ("pd.DataFrame", ["[float, str]", "[str, int]"]),
+        )
+        self.assertEqual(parse_str_annotation("int"), ("int", None))
+        self.assertEqual(parse_str_annotation("pd.Series"), ("pd.Series", None))
+        self.assertEqual(parse_str_annotation("int | None"), ("int | None", None))
+        self.assertEqual(parse_str_annotation("list[int"), ("list[int", None))
+
+    def test_nested_hints_under_postponed_annotations(self):
+        """A brick whose hints nest brackets is described the same under `from __future__ import annotations`,
+        which keeps them as text"""
+        code = (
+            "def handle(m: dict[str, list[int]], t: tuple[list[int], list[str]] = None) -> dict[str, list[float]]:\n"
+            "    return {}\n"
+        )
+        _, meta = importer.get_fn(code)
+        _, postponed = importer.get_fn("from __future__ import annotations\n\n\n" + code)
+        self.assertEqual(postponed, meta)
+        self.assertEqual(
+            meta.inputs[0].spec.data_type,
+            tspb.DataType(
+                multimap=tspb.MultiMapType(
+                    container=tspb.MultiMapContainerType.MULTIMAP, values=tspb.ScalarType.INT
+                )
+            ),
         )
 
     def test_brick_kind_and_secrets(self):
