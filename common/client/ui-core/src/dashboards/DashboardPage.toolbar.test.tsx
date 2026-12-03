@@ -39,7 +39,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeComputeStream } from '../core/backend/fake-compute-stream.ts';
 import useLayoutStore from '../core/hooks/useLayoutStore.ts';
-import { closeShareDialog } from './toolbar/share-dialog.ts';
 import { useViewSwitch } from './toolbar/view-switch.ts';
 
 // html2pdf, which the report's PDF as an image draws with, and the jsPDF document it gives
