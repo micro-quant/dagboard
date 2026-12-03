@@ -12,7 +12,7 @@
 // At 320 px with the text at 200%, Settings' Sources list fits, and a line too long ends in "…".
 import type { Page } from '@playwright/test';
 import { LOCALE_KEY } from '../src/locale-key.ts';
-import { computed, expect, openSample, test } from './fixtures.ts';
+import { expect, openSample, test } from './fixtures.ts';
 
 const PHONE = { width: 390, height: 844 };
 const BRICK = '/microquant/brickutils/bricks/txt.uppercase';
@@ -98,7 +98,7 @@ test("at 320 px with the text at 200%, Settings' Theme stacks its choices, each 
 
 test('at 390 px a dagboard is only read: no toolbar, Edit, Graph or Share, no menu on a long-press, and its inputs recompute it', async ({ page }) => {
   await page.setViewportSize(PHONE);
-  await openSample(page, 'co2-at-mauna-loa');
+  await openSample(page, 'prices-and-indicators');
   await expect(page.locator('[data-tour="dagboard-toolbar"]')).toHaveCount(0);
   for (const name of ['Edit', 'Graph', 'Share', 'More']) {
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
@@ -113,14 +113,14 @@ test('at 390 px a dagboard is only read: no toolbar, Edit, Graph or Share, no me
   await expect(page.getByRole('menuitem', { name: 'Edit Dashboard' })).toHaveCount(0);
   await expect(page.locator('[data-tour="dagboard-add-floating"]')).toHaveCount(0);
 
-  // Its input still recomputes it: reading a dagboard is changing its inputs too
-  await computed(page);
-  const months = page.locator('[data-tour="dagboard-inputs"]').getByRole('textbox', { name: 'Change over (months)' });
-  await months.fill('24');
-  await months.press('Enter');
-  await expect(page.locator('#finished-computing')).toHaveCount(0);
-  await computed(page);
-  await expect(months).toHaveValue('24');
+  // Its input still recomputes it: reading a dagboard is changing its inputs too. Each chart's
+  // series is named after the symbol, so they all change once the bricks have rerun
+  await expect(page.getByRole('button', { name: 'Show SIM' })).toHaveCount(3);
+  const symbol = page.locator('[data-tour="dagboard-inputs"]').getByRole('textbox', { name: 'Symbol' });
+  await symbol.fill('ABC');
+  await symbol.press('Enter');
+  await expect(page.getByRole('button', { name: 'Show ABC' })).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'Show SIM' })).toHaveCount(0);
   await fitsTheScreen(page);
 });
 
