@@ -7,7 +7,10 @@ import { ShellStart } from '../../core/layouts/main-layout/header/ShellActions.t
 import { useScope } from '../../core/tenant/TenantProvider.tsx';
 import RunIndicator from '../components/run/RunIndicator.tsx';
 import { useEditOffered } from '../edit-mode/edit-offered.ts';
-import UnsavedChanges from '../edit-mode/UnsavedChanges.tsx';
+import { useReadOnlyScreen } from '../edit-mode/read-only-screen.ts';
+import UnsavedChanges, {
+  useHasUnsavedChanges,
+} from '../edit-mode/UnsavedChanges.tsx';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import { DagboardCrumbs } from './bar/DagboardCrumbs.tsx';
 import { EditStrip } from './bar/EditStrip.tsx';
@@ -38,6 +41,11 @@ import { useViewSwitch } from './view-switch.ts';
  * with its label as its tooltip and its name, the name is editable while Edit is on, and under
  * 600 px Full screen goes into ⋯.
  *
+ * A phone's screen, where the dagboard is only read, has no toolbar: the header above, with the
+ * menu, the inputs' button and the assistant, is the page's bar there. Edit mode that was on when
+ * the window narrowed keeps it, with Edit to turn it off, as do the unsaved changes it left, with
+ * their Save and Discard, so no change is lost.
+ *
  * Its parts are in bar/ beside it: the breadcrumb (DagboardCrumbs.tsx) with the name's field
  * (DagboardName.tsx), the buttons (ToolbarActions.tsx) with ⋯ (MoreMenu.tsx), the strip that
  * takes its place on a page without it (EditStrip.tsx), Edit's and Graph's state and presses
@@ -56,6 +64,8 @@ function DagboardToolbar({ name }: { name: string }) {
   const { narrow, compact, measured } = useToolbarWidth();
   const pending = useViewSwitch((s) => s.pending);
   const editOffered = useEditOffered();
+  const readOnlyScreen = useReadOnlyScreen();
+  const hasUnsavedChanges = useHasUnsavedChanges();
 
   // ** local vars ** //
   const home = scope.links.home(scope.rootOrg);
@@ -66,6 +76,9 @@ function DagboardToolbar({ name }: { name: string }) {
   const editingShown = pending?.editing ?? isEditing;
   const graphOnShown = pending?.graphOn ?? isGraphOn;
 
+  if (isShown && readOnlyScreen && !hasUnsavedChanges) {
+    return null;
+  }
   if (!isShown) {
     return (
       <EditStrip

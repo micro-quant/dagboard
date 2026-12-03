@@ -135,12 +135,13 @@ const useDashboardContextMenu = (additionalOptions?: ContextMenuOption[]) => {
         icon: <CustomIcon icon="tabler:share" size="sm" />,
         title: t('Share…'),
         onClick: () => openShareDialog(hasShareTab ? undefined : 'pdf'),
-        condition: true,
+        // Not on a phone's screen, where the dagboard is only read
+        condition: editOffered,
       },
       {
         key: 'print-divider',
         id: 'divider',
-        condition: true,
+        condition: editOffered,
       },
       {
         key: 'new-input',
@@ -215,9 +216,10 @@ const useDashboardContextMenu = (additionalOptions?: ContextMenuOption[]) => {
 
   // ** handlers ** //
 
-  // A page that only shows the dagboard opens no menu, and the browser's own shows
+  // A page that only shows the dagboard opens no menu, and the browser's own shows, nor does a
+  // menu with nothing in it, as on a phone's screen out of edit mode, where the dagboard is only read
   return () => {
-    if (viewOnly) {
+    if (viewOnly || resolvedMenuOptions.every((opt) => 'id' in opt)) {
       return undefined;
     }
     const show = showContextMenu(resolvedMenuOptions, {

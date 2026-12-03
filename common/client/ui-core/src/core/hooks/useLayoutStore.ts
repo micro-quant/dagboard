@@ -141,11 +141,14 @@ export const SPLIT_OFFERED = '(min-width: 48em)';
 export const GRAPH_SHOWN_KEY = 'dagboard-graph-shown';
 
 /**
- * Whether a dagboard opens with Graph on: as the viewer last left it, or, on the first run,
- * where there's room for the split, so not on a phone, where the graph would take the dagboard's
- * place
+ * Whether a dagboard opens with Graph on: never on a phone's screen, where a dagboard is only
+ * read; elsewhere as the viewer last left it, or, on the first run, where there's room for the
+ * split
  */
 export function openingGraphShown(): boolean {
+  if (isPhoneScreen()) {
+    return false;
+  }
   const stored = storedFlag(GRAPH_SHOWN_KEY);
   if (stored !== undefined) {
     return stored;

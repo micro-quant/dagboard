@@ -1,20 +1,18 @@
 // Pages that lay out side by side on a wide screen, at a phone's 390 px: a Logic Brick's page
 // stacks its code above its inputs and outputs, each the screen's width, and the Keyboard
 // shortcuts page lists its keys in each group, rather than in tables that German's longer words
-// push past the screen's edge. A dagboard is only viewed there: nothing turns its edit mode on,
-// and a new one opens to view too.
-// Share's PDF tab shows its paper and both orientations in full.
+// push past the screen's edge. A dagboard is only read there: it has no toolbar, so no Edit,
+// Graph or Share, a long-press opens no menu of its own, its inputs still recompute it, and a new
+// one opens to view too.
 // Settings' Theme stacks its choices where large text leaves no room for them side by side.
-// A report's layout keeps its paper's width, and scrolls sideways to show all of its page.
+// A report's layout, from a link to it, keeps its paper's width, and scrolls sideways to show all of its page.
 // At 320x256, a 1280x1024 screen at 400% zoom, the menu's sheet scrolls to Settings, and its list
 // of samples and dagboards keeps some height; the rail scrolls to Settings in a short window too.
 // At 320 px the inputs card's fields shrink, so its Refresh and their buttons stay inside it.
-// At 320 px a dialog's form wraps inside it rather than scrolling sideways.
-// At 320 px the graph's legend wraps under its caption, which reads in full.
 // At 320 px with the text at 200%, Settings' Sources list fits, and a line too long ends in "…".
 import type { Page } from '@playwright/test';
 import { LOCALE_KEY } from '../src/locale-key.ts';
-import { expect, openSample, test } from './fixtures.ts';
+import { computed, expect, openSample, test } from './fixtures.ts';
 
 const PHONE = { width: 390, height: 844 };
 const BRICK = '/microquant/brickutils/bricks/txt.uppercase';
@@ -79,23 +77,6 @@ test('at 390 px in German the Keyboard shortcuts page lists each key with its ac
   await fitsTheScreen(page);
 });
 
-test("at 390 px Share's PDF tab shows both orientations in full, inside the dialog", async ({ page }) => {
-  await page.setViewportSize(PHONE);
-  await openSample(page, 'co2-at-mauna-loa');
-  await page.locator('[data-tour="dagboard-toolbar-share"]').click();
-  await page.locator('[data-tour="share-dialog-pdf"]').click();
-  const orientation = page.locator('[data-tour="pdf-dialog-orientation"]');
-  await expect(orientation).toBeVisible();
-  const dialog = (await page.getByRole('dialog').boundingBox())!;
-  const control = (await orientation.boundingBox())!;
-  for (const label of ['Landscape', 'Portrait']) {
-    const box = (await orientation.getByText(label, { exact: true }).boundingBox())!;
-    expect(box.x + box.width, label).toBeLessThanOrEqual(control.x + control.width);
-  }
-  expect(control.x + control.width).toBeLessThanOrEqual(dialog.x + dialog.width);
-  await fitsTheScreen(page);
-});
-
 test("at 320 px with the text at 200%, Settings' Theme stacks its choices, each in full, inside the section", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/?settings=appearance');
@@ -115,25 +96,32 @@ test("at 320 px with the text at 200%, Settings' Theme stacks its choices, each 
   expect(tops.size).toBe(3);
 });
 
-test('at 390 px a dagboard has no way into edit mode: no Edit, none on a long-press, nor in Share', async ({ page }) => {
+test('at 390 px a dagboard is only read: no toolbar, Edit, Graph or Share, no menu on a long-press, and its inputs recompute it', async ({ page }) => {
   await page.setViewportSize(PHONE);
-  await openSample(page, 'correlation-analysis');
-  const toolbar = page.locator('[data-tour="dagboard-toolbar"]');
-  await expect(toolbar.locator('[data-tour="dagboard-toolbar-graph"]')).toBeVisible();
-  await expect(toolbar.locator('[data-tour="dagboard-toolbar-edit"]')).toHaveCount(0);
+  await openSample(page, 'co2-at-mauna-loa');
+  await expect(page.locator('[data-tour="dagboard-toolbar"]')).toHaveCount(0);
+  for (const name of ['Edit', 'Graph', 'Share', 'More']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+  await expect(page.locator('[data-tour="dagboard-split"]')).toHaveAttribute('data-view', 'dagboard');
 
-  // The dagboard's own menu, as a long-press opens it, has Share… and no Edit Dashboard. At its
-  // corner, off its fields: a text field's own menu is the browser's
+  // A long-press, as a right-click, opens no menu of the dagboard's own: there's nothing in it to
+  // offer. At its corner, off its fields: a text field's own menu is the browser's
   await page.locator('#dashboard-root').click({ button: 'right', position: { x: 2, y: 2 } });
-  const share = page.getByRole('menuitem', { name: 'Share…' });
-  await expect(share).toBeVisible();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('menuitem', { name: 'Share…' })).toHaveCount(0);
   await expect(page.getByRole('menuitem', { name: 'Edit Dashboard' })).toHaveCount(0);
-
-  // Its Share… opens the PDF tab, which lays out the report but doesn't edit its layout
-  await share.click();
-  await expect(page.locator('[data-tour="pdf-dialog-report"]')).toBeVisible();
-  await expect(page.locator('[data-tour="pdf-dialog-edit-report"]')).toHaveCount(0);
   await expect(page.locator('[data-tour="dagboard-add-floating"]')).toHaveCount(0);
+
+  // Its input still recomputes it: reading a dagboard is changing its inputs too
+  await computed(page);
+  const months = page.locator('[data-tour="dagboard-inputs"]').getByRole('textbox', { name: 'Change over (months)' });
+  await months.fill('24');
+  await months.press('Enter');
+  await expect(page.locator('#finished-computing')).toHaveCount(0);
+  await computed(page);
+  await expect(months).toHaveValue('24');
+  await fitsTheScreen(page);
 });
 
 test('at 390 px a new dagboard opens to view, not in edit mode: no +, no edit tips, and its card says to open it on a larger screen', async ({ page }) => {
@@ -149,17 +137,13 @@ test('at 390 px a new dagboard opens to view, not in edit mode: no +, no edit ti
   await expect(page.locator('[data-tip-set], [data-first-app]')).toHaveCount(0);
 });
 
-test("at 390 px a report's layout scrolls sideways to its page's right edge", async ({ page }) => {
+test("at 390 px a report's layout, from a link to it, scrolls sideways to its page's right edge", async ({ page }) => {
   await page.setViewportSize(PHONE);
   await openSample(page, 'co2-at-mauna-loa');
-  await page.locator('[data-tour="dagboard-toolbar-share"]').click();
-  await page.locator('[data-tour="share-dialog-pdf"]').click();
-  // Lays it out as the report, which then prints: the print dialog does nothing here
-  await page.evaluate(() => {
-    window.print = () => document.body.setAttribute('data-printed', '');
-  });
-  await page.locator('[data-tour="pdf-dialog-report"]').click();
-  await expect(page.locator('body[data-printed]')).toHaveCount(1);
+  // A phone has no Share to lay the report out, so a link to the report opens it
+  const link = new URL(page.url());
+  link.searchParams.set('layout', 'report');
+  await page.goto(link.pathname + link.search);
   // The report's page keeps its paper's width, wider than the screen
   const report = page.locator('[data-tour="output-panel-0"]');
   await expect(report).toBeVisible();
@@ -194,32 +178,6 @@ test("at 320 px the inputs card keeps Refresh and a long field's clear button in
     const box = (await button.boundingBox())!;
     expect(box.x + box.width).toBeLessThanOrEqual(x + width);
   }
-});
-
-test("at 320 px Duplicate dagboard's form fits its dialog, with no sideways scroll", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 800 });
-  await openSample(page, 'portfolio-and-pnl');
-  await page.locator('[data-tour="dagboard-toolbar-more"]').click();
-  await page.getByRole('menuitem', { name: 'Duplicate dagboard' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Duplicate dagboard' });
-  await expect(dialog.getByRole('textbox', { name: 'Name' })).toBeVisible();
-  const scroller = dialog.locator('.mantine-ScrollArea-viewport').first();
-  const { scrollWidth, clientWidth } = await scroller.evaluate((viewport) => ({ scrollWidth: viewport.scrollWidth, clientWidth: viewport.clientWidth }));
-  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
-});
-
-test("at 320 px the graph's caption reads in full, with its legend on the screen", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 800 });
-  await openSample(page, 'prices-and-indicators');
-  await page.locator('[data-tour="dagboard-toolbar-graph"]').click();
-  const legend = page.locator('[data-tour="dagboard-graph-legend"]');
-  await expect(legend).toBeVisible();
-  const caption = legend.locator('xpath=preceding-sibling::p');
-  await expect(caption).toHaveText('Graph · read-only. Turn on Edit to change it.');
-  const { scrollWidth, clientWidth } = await caption.evaluate((text) => ({ scrollWidth: text.scrollWidth, clientWidth: text.clientWidth }));
-  expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
-  const { x, width } = (await legend.boundingBox())!;
-  expect(x + width).toBeLessThanOrEqual(320);
 });
 
 test("at 320 px with the text at 200%, Settings' Sources list fits, a line too long ending in …", async ({ page }) => {

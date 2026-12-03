@@ -745,15 +745,15 @@ describe('the right-click menu', () => {
     );
   });
 
-  it("doesn't offer to edit the dagboard on a phone, where a long-press opened it by accident", async () => {
+  it("opens no menu of its own on a phone, where the dagboard is only read: no Edit Dashboard, which a long-press opened by accident, and no Share…", async () => {
     phoneScreen();
     await openPage();
 
     rightClick();
 
-    await waitForPage(() =>
-      expect(document.body.textContent).toContain('Share…')
-    );
+    // As long as the menu takes to show where it has something in it
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 300)));
+    expect(document.body.textContent).not.toContain('Share…');
     expect(document.body.textContent).not.toContain('Edit Dashboard');
   });
 

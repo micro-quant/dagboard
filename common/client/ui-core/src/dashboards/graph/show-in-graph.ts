@@ -4,6 +4,7 @@ import { useRouter } from '@tanstack/react-router';
 import { create } from 'zustand';
 
 import useLayoutStore from '../../core/hooks/useLayoutStore.ts';
+import { useReadOnlyScreen } from '../edit-mode/read-only-screen.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import { useIsToolbarShown } from '../toolbar/useIsToolbarShown.ts';
 import { switchSoon } from '../toolbar/view-switch.ts';
@@ -70,11 +71,12 @@ function withDirectInputs(nodeIds: number[], edges: Edge[]): number[] {
 /**
  * Show in graph for the failed nodes `nodeIds`, the first selected, where the page can show the
  * graph: beside the toolbar, and without it, as in studio, in edit mode, whose Graph takes the
- * dagboard's place. Elsewhere undefined.
+ * dagboard's place. Elsewhere undefined, as on a phone's screen out of edit mode, which shows no graph.
  */
 export function useShowInGraph(): ((nodeIds: number[]) => void) | undefined {
   // ** global state ** //
   const isToolbarShown = useIsToolbarShown();
+  const readOnlyScreen = useReadOnlyScreen();
   const editMode = useLayoutStore((state) => state.dashboardEditMode);
   const view = useDagboardView();
   const splitOffered = useSplitOffered();
@@ -82,7 +84,7 @@ export function useShowInGraph(): ((nodeIds: number[]) => void) | undefined {
   const inspect = useDagboardContext((s) => s.inspect);
   const router = useRouter();
 
-  if (!isToolbarShown && editMode === undefined) {
+  if (readOnlyScreen || (!isToolbarShown && editMode === undefined)) {
     return undefined;
   }
   return (nodeIds) => {

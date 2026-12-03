@@ -5,7 +5,7 @@
 // again and the first-app tutorial;
 // Settings has Appearance and AI, which the foot's card opens until an AI is set up; the
 // dagboard's toolbar has Edit, Graph and Share, and its ⋯ Explain, Duplicate, Reset and Delete
-// dagboard, and Share's dialog PDF and the export. On a phone the drawer is the only menu.
+// dagboard, and Share's dialog PDF and the export. On a phone the drawer is the only menu, and a dagboard has no toolbar.
 // ⌘ + K opens Search and N Make's dialog, which the Keyboard shortcuts page lists.
 import { act } from 'react';
 import { closeMakeDialog } from '@microquant/app-shell/make/make.ts';
@@ -312,14 +312,13 @@ describe('on a phone', () => {
     await press('Escape', {}, document.activeElement ?? document.body);
 
     await openPrices();
-    // The header has the assistant, and ⋯ Full screen below 600 px
+    // The header has the assistant, and there's no toolbar, as a phone only reads a dagboard
     await eventually(() =>
       expect([...header()!.querySelectorAll('[aria-label]')].map((it) => it.getAttribute('aria-label'))).toEqual([
         'Open the menu', 'Go Home', 'Open AI assistant',
       ])
     );
-    const labels = [...toolbar()!.querySelectorAll('button')].map((button) => button.textContent || button.getAttribute('aria-label'));
-    expect(labels.slice(-2)).toEqual(['Share', 'More']);
+    expect(toolbar()).toBeNull();
     expect(mainMenu()).toBeNull();
   });
 });

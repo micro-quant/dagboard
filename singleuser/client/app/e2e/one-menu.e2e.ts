@@ -2,7 +2,7 @@
 // the home, a dagboard and a brick have no header's main menu; Make opens its dialog, as N and the
 // rail's Make do (whose own flows are make.e2e.ts); the dagboard's toolbar
 // ends with ⋯ and then the assistant, the rightmost icon, and its ⋯ has the dagboard's own entries;
-// ⌘ + K opens Search; and on a phone the drawer is the only menu. Each page's look at both widths
+// ⌘ + K opens Search; and on a phone the drawer is the only menu, and a dagboard has no toolbar. Each page's look at both widths
 // is attached to the test.
 import type { Page, TestInfo } from '@playwright/test';
 import { computed, expect, openSample, test } from './fixtures.ts';
@@ -119,12 +119,12 @@ test("on a 390 px phone, the sidebar's sheet is the only menu, from the header's
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 
-  // A dagboard: the header ends with the assistant, and the toolbar's ⋯ is its own menu, with no
-  // main menu, and Full screen too below 600 px
+  // A dagboard: the header ends with the assistant, and there's no toolbar, as a phone only reads
+  // a dagboard, and no main menu
   await openSample(page, PRICES);
   await expect(header.getByRole('button', { name: 'Open AI assistant' })).toBeVisible();
   expect((await buttonLabels(page, 'header')).at(-1)).toBe('Open AI assistant');
-  expect((await buttonLabels(page, '[data-tour="dagboard-toolbar"]')).slice(-2)).toEqual(['Share', 'More']);
+  await expect(page.locator('[data-tour="dagboard-toolbar"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Open main menu' })).toHaveCount(0);
   await attach(page, testInfo, 'dagboard-390');
 

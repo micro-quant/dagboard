@@ -711,8 +711,12 @@ describe('the toolbar', () => {
       expect(views()).toEqual(['split']);
     });
 
-    it("opens with Graph off on a phone's first run, where the graph would take the dagboard's place", async () => {
-      localStorage.removeItem(GRAPH_SHOWN_KEY);
+    it.each([null, 'true'])("opens with no graph and no Graph on a phone, where the dagboard is only read, with Graph kept as %s", async (stored) => {
+      if (stored === null) {
+        localStorage.removeItem(GRAPH_SHOWN_KEY);
+      } else {
+        localStorage.setItem(GRAPH_SHOWN_KEY, stored);
+      }
       window.matchMedia = vi.fn((query: string) => ({
         matches: query.includes('max-width'),
         media: query,
@@ -724,9 +728,12 @@ describe('the toolbar', () => {
         dispatchEvent: vi.fn(),
       }));
       await openPage();
-      expect(pressed('Graph')).toBe(false);
+      expect(
+        document.querySelector("[data-tour='dagboard-toolbar-graph']")
+      ).toBeNull();
       expect(shownView()).toBe('dagboard');
-      expect(kept()).toBeNull();
+      // The choice made on a wider screen stays for it
+      expect(kept()).toBe(stored);
     });
 
     it("opens each dagboard with the toolbar's and Edit's last Graph, after a reload too", async () => {

@@ -3,8 +3,8 @@
 // assistant, and a brick's bar Run, Save, unless the brick is a read-only source's, Share, ⋯ and
 // the assistant, each an icon only, each named
 // for a screen reader, that the keyboard reaches in that order and whose tooltip shows on hover; while
-// editing, the dagboard's name is a field; at 390 px both bars are icons only and keep Share, the
-// toolbar has no Edit, since a phone only views a dagboard, and its ⋯ has Full screen. Each bar's look is attached.
+// editing, the dagboard's name is a field; at 390 px a dagboard has no toolbar, since a phone only
+// reads a dagboard, and a brick's bar is icons only and keeps Share. Each bar's look is attached.
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, openSample, test } from './fixtures.ts';
 
@@ -70,21 +70,16 @@ test("the dagboard's toolbar and a brick's bar at 1440 px: Edit and Graph with t
   await attach(page, testInfo, 'brick-1440');
 });
 
-test("on a 390 px phone, both bars are icons only and keep Share, inside the screen, and the toolbar's ⋯ has Full screen", async ({ page }, testInfo) => {
+test("on a 390 px phone, a dagboard has no toolbar, and a brick's bar is icons only and keeps Share, inside the screen", async ({ page }, testInfo) => {
   await page.setViewportSize(PHONE);
   await openSample(page, PRICES);
-  const toolbar = page.locator('[data-tour="dagboard-toolbar"]');
-  await iconsInOrder(page, toolbar, ['Graph', 'Share', 'More']);
-  await expect(toolbar.getByRole('button', { name: 'Edit', exact: true })).toHaveCount(0);
-  await expect(toolbar.getByRole('button', { name: 'Full screen' })).toHaveCount(0);
-  const bounds = (await toolbar.boundingBox())!;
-  expect(bounds.x + bounds.width).toBeLessThanOrEqual(PHONE.width);
-  await toolbar.getByRole('button', { name: 'More', exact: true }).click();
-  const more = page.locator('[data-tour="dagboard-toolbar-more-menu"]');
-  await expect(more.getByRole('menuitem').first()).toHaveText('Full screen');
-  await expect(more).toHaveCSS('opacity', '1');
-  await attach(page, testInfo, 'dagboard-390-more');
-  await page.keyboard.press('Escape');
+  // The header, with the menu and the assistant, is the page's only bar
+  await expect(page.locator('header').getByRole('button', { name: 'Open AI assistant' })).toBeVisible();
+  await expect(page.locator('[data-tour="dagboard-toolbar"]')).toHaveCount(0);
+  for (const name of ['Edit', 'Graph', 'Share', 'More']) {
+    await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
+  }
+  await attach(page, testInfo, 'dagboard-390');
 
   await page.goto(BRICK);
   const bar = page.getByTestId('brick-bar');

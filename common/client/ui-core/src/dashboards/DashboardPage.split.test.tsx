@@ -611,7 +611,7 @@ describe('the toolbar', () => {
       });
     });
 
-    it('stacks the split, the graph above, on a wide window too, and has no split below 768 px', async () => {
+    it('stacks the split, the graph above, on a wide window too, and has no split below 768 px, where only edit mode shows the graph', async () => {
       windowOf(1600);
       await openPage();
       await showView('Split');
@@ -627,9 +627,20 @@ describe('the toolbar', () => {
       renewRoot();
       windowOf(700);
       await openPage();
-      // Graph, on as it was left, shows the graph alone, with nothing to expand, and no
-      // minimap
-      expect(pressed('Graph')).toBe(true);
+      // A phone's screen only reads the dagboard: no Graph, and no graph, though it was left on
+      expect(
+        document.querySelector("[data-tour='dagboard-toolbar-graph']")
+      ).toBeNull();
+      expect(split().dataset.view).toBe('dagboard');
+      // Edit mode's Graph, on from before the window narrowed, shows the graph alone, with
+      // nothing to expand, and no minimap
+      act(() =>
+        useLayoutStore.setState({
+          dashboardEditMode: 'graph',
+          dashboardGraphShown: true,
+        })
+      );
+      await waitForPage(() => expect(pressed('Graph')).toBe(true));
       expect(useLayoutStore.getState().dashboardSplit).toBe(true);
       expect(split().dataset.view).toBe('graph');
       expect(separator()).toBeNull();
@@ -1274,7 +1285,7 @@ describe('the toolbar', () => {
         expect(state().dataset.state).toBe('failed');
       });
 
-      it('on a phone, opens the graph alone, which Back closes, and Graph off takes its entry back', async () => {
+      it("isn't offered on a phone, where the dagboard is only read and shows no graph", async () => {
         // a phone: under 48em
         window.matchMedia = vi.fn((query: string) => ({
           matches: query.includes('max-width'),
@@ -1286,26 +1297,12 @@ describe('the toolbar', () => {
           removeEventListener: vi.fn(),
           dispatchEvent: vi.fn(),
         }));
-        const { router } = await openFailing();
-        const entries = router.history.length;
-
-        await click(graphButton()!);
-        expect(shownView()).toBe('graph');
-        await waitForPage(() => expect(box(2)?.dataset.shown).toBe('true'));
-        expect(router.history.length).toBe(entries + 1);
-        await act(async () => router.history.back());
-        await waitForPage(() => expect(shownView()).toBe('dagboard'));
-        expect(localStorage.getItem(GRAPH_SHOWN_KEY)).toBe('false');
-
-        await click(graphButton()!);
-        expect(shownView()).toBe('graph');
-        await click(button('Graph'));
+        await openFailing();
+        // The banner shows, with its Details, and no Show in graph
+        await waitForPage(() => expect(detailsButton()).not.toBeNull());
+        expect(graphButton()).toBeNull();
+        expect(nodeLink(2)).toBeNull();
         expect(shownView()).toBe('dagboard');
-        await waitForPage(() =>
-          expect(router.history.location.state).not.toHaveProperty(
-            'dagboardGraphShown'
-          )
-        );
       });
 
       it("isn't offered out of edit mode without the toolbar, as in studio, and in edit mode opens edit mode's Graph in the dagboard's place", async () => {
