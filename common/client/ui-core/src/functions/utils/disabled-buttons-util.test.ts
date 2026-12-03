@@ -76,6 +76,16 @@ describe('the Run button', () => {
     });
   });
 
+  it('waits while the page opens the brick a save moved it to, and the other buttons stay as they were', () => {
+    const opening = states({ fnInfo: NEVER_SAVED, isOpeningSaved: true });
+    expect(opening.run).toEqual({
+      isDisabled: true,
+      reasons: ['Opening the saved Logic Brick'],
+    });
+    const before = states({ fnInfo: NEVER_SAVED });
+    expect(opening).toEqual({ ...before, run: opening.run });
+  });
+
   it('is the only button that changes: Save and Delete stay as they were', () => {
     expect(states({ fnInfo: NEVER_SAVED, isCodeDirty: true })).toMatchObject({
       save: { isDisabled: false },

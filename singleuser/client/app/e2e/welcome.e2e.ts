@@ -1,5 +1,5 @@
 // The home and the welcome on the release, each in its own browser and a new, empty
-// context: the home on a first visit and after the first dagboard, the welcome's one row of
+// context: the home on a first visit and after the first dagboard, the welcome's Open a sample and its one row of
 // samples, and the welcome as the start page. The fixtures check that no request
 // leaves the origin.
 import { HOME_CHIPS, mixedSamples, SAMPLES } from '@microquant/samples';
@@ -11,7 +11,7 @@ const WELCOME_ROW = [...SAMPLES].sort((a, b) => (a.featured ?? Number.MAX_SAFE_I
 test("the home leads with the prompt on a first visit, and shows the dagboards once a sample is opened", async ({ page }) => {
   await page.goto('/');
   const main = page.getByRole('main');
-  await expect(main.getByRole('heading', { level: 1 })).toHaveText('What do you want to dagboard?');
+  await expect(main.getByRole('heading', { level: 1 })).toHaveText('Build intelligible apps by assembling code bricks.');
   await expect(page).toHaveTitle('dagboard.ai');
   await expect(main.getByRole('textbox', { name: 'What do you want to dagboard?' })).toBeVisible();
   for (const chip of ['Upgrade a notebook', 'Port a Python app', 'DIY from scratch']) {
@@ -59,10 +59,18 @@ test("the welcome shows one row of samples, the featured first: four at 1440 px 
   await expect(page.locator('#root')).toHaveCount(0);
 });
 
+test("the welcome's Open a sample opens the featured sample in one click, which computes", async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Open a sample' }).click();
+  await page.locator('#snapshot-shown').waitFor({ state: 'attached' });
+  await expect(page).toHaveURL(new RegExp(`/dagboards/${encodeURIComponent(WELCOME_ROW[0]!)}`));
+  await page.locator('#finished-computing').waitFor({ state: 'attached' });
+});
+
 test('with Welcome as the start page, the app opens at the welcome, and Your dagboards and Back show the home with the dagboards', async ({ page }) => {
   await page.goto('/');
   const main = page.getByRole('main');
-  const question = main.getByRole('heading', { level: 1, name: 'What do you want to dagboard?' });
+  const question = main.getByRole('heading', { level: 1, name: 'Build intelligible apps by assembling code bricks.' });
   const dagboards = main.getByRole('heading', { name: 'All dagboards' });
   await page.getByTestId('sample-tile').first().click();
   await page.locator('#snapshot-shown').waitFor({ state: 'attached' });

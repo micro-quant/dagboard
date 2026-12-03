@@ -8,6 +8,7 @@ import { useBackend } from '../../../../core/backend/BackendProvider.tsx';
 import { useShellSlotsIfAny } from '../../../../core/layouts/main-layout/ShellSlots.tsx';
 import useDashboardSaver from '../../../hooks/useDashboardSaver.ts';
 import { sameTab } from '../utils/dagboard-layout.ts';
+import { countRunAfterEdit } from '../utils/edit-runs.ts';
 import { createDagboardStore, type DagboardStore } from './dagboard-store.ts';
 
 /**
@@ -40,7 +41,7 @@ export function useNewDagboardStore({
 }): DagboardStore {
   const navigate = useNavigate();
   const { dagCompute } = useBackend();
-  const { dagboardResults } = useShellSlotsIfAny();
+  const { dagboardResults, track } = useShellSlotsIfAny();
   const { mutateAsync: saveDashboard } = useDashboardSaver();
   // The dagboard the page showed last, and its store
   const shownBefore = useRef<{ key: string; id: string; store: DagboardStore }>(
@@ -65,7 +66,8 @@ export function useNewDagboardStore({
       locked,
       version,
       beforeState &&
-        sameTab(beforeState, beforeState.activeTabId, wrappedDagboard)
+        sameTab(beforeState, beforeState.activeTabId, wrappedDagboard),
+      () => countRunAfterEdit(dagboardKey, track)
     );
   }, [
     dagboardKey,
@@ -80,6 +82,7 @@ export function useNewDagboardStore({
     dagboardResults,
     locked,
     version,
+    track,
   ]);
   shownBefore.current = { key: dagboardKey, id: dashboardId, store };
   return store;

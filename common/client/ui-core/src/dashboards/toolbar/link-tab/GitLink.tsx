@@ -28,6 +28,7 @@ import {
 import { PinnedLink } from './LinkParts.tsx';
 import { useShareViaGit } from './useShareViaGit.ts';
 import { CopyText } from '../../../core/common/CopyText.tsx';
+import { useShellSlotsIfAny } from '../../../core/layouts/main-layout/ShellSlots.tsx';
 
 // How many of the changes the dialog names, before "and N more"
 const NAMED_CHANGES = 5;
@@ -251,6 +252,7 @@ function PushCommands({
   again: ReactNode;
 }) {
   const commands = useRef<HTMLPreElement>(null);
+  const { track } = useShellSlotsIfAny();
   return (
     <Stack gap="xs" align="flex-start">
       <Text size="sm">
@@ -265,7 +267,15 @@ function PushCommands({
         {({ copied, copy, feedback }) => (
           <>
             <Group gap="xs">
-              <Button size="xs" variant="default" fw={400} onClick={copy}>
+              <Button
+                size="xs"
+                variant="default"
+                fw={400}
+                onClick={() => {
+                  copy();
+                  track?.('Dagboard shared', { method: 'git' });
+                }}
+              >
                 {copied ? t('Copied') : t('Copy the commands')}
               </Button>
               {again}

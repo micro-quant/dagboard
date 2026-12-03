@@ -2,7 +2,7 @@
 // The sidebar: on every page in place of the header, with a dagboard's and a brick's
 // opening with the rail, and hidden by the dagboard's full view; the record of the dagboards
 // and bricks opened, its order and its limit; the recent ones it lists, with their empty states, the
-// open one highlighted and the missing ones dropped, with no Show all, and the Link
+// open one highlighted and the missing ones dropped, each kind's Show all, which opens Search at that kind, and the Link
 // Bricks' own group; the starred dagboards' Favorites above them, in the sidebar and the
 // rail, as Settings → Home's Both has them; the favorites and the recent ones by kind,
 // mixed by default, and in each of its other modes, with each row's star, which a source the app
@@ -337,7 +337,7 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
     expect(off!.getAttribute('aria-current')).toBeNull();
   });
 
-  it('have no + and no Show all, as Search finds every brick', async () => {
+  it('have no +, and Show all beside the label, which opens Search at the Logic Bricks', async () => {
     await openApp('/');
     await saveBrick('times21');
     recordOpened(ROOT_ORG, 'bricks', '_private/times21');
@@ -346,11 +346,19 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
     const section = sidebar()!.querySelector('section[aria-label="Recent bricks"]')!;
     expect(section.querySelector('[aria-label="New brick"]')).toBeNull();
     expect(sidebar()!.querySelector('a[href^="/bricks/_new"]')).toBeNull();
-    // The bricks are the group's last rows, each with its star
+    // Show all, then the bricks, each with its star
     expect([...section.querySelectorAll('a, button')].map((row) => row.getAttribute('aria-label') ?? row.textContent)).toEqual([
-      'times21', 'Add times21 to favorites',
+      'Show all bricks', 'times21', 'Add times21 to favorites',
     ]);
-    expect(sidebar()!.textContent).not.toContain('Show all');
+    const showAll = section.querySelector<HTMLElement>('[aria-label="Show all bricks"]')!;
+    expect(showAll.textContent).toBe('Show all');
+    await click(showAll);
+    await find('input[placeholder="Search..."]');
+    expect(useLayoutStore.getState().spotlightSearchType).toBe('functions');
+    await eventually(() =>
+      expect([...document.querySelectorAll('[data-testid="spotlight-category"]')].map((it) => it.getAttribute('data-category'))).toEqual(['functions']),
+    );
+    act(() => spotlight.close());
   });
 
   it('list the Link Bricks in a group of their own, each with a link, in the sidebar and the rail', async () => {
@@ -569,6 +577,31 @@ describe('the favorites and the recent ones, by kind', () => {
       recordOpened(ROOT_ORG, 'bricks', `_private/${id}`);
     }
   }
+
+  it('each have Show all, which opens Search at their kind, but Favorites, which mixes them', async () => {
+    const app = await openApp('/');
+    await saveDagboards(app, ['prices']);
+    await saveBrick('ecb_rates', 'link');
+    recordOpened(ROOT_ORG, 'dagboards', '_private/prices');
+    recordOpened(ROOT_ORG, 'bricks', '_private/ecb_rates');
+    await openApp('/');
+    await eventually(() => expect(sections()).toEqual(['Dagboards', 'Link Bricks']));
+    for (const [title, label, category] of [
+      ['Dagboards', 'Show all dagboards', 'dashboards'],
+      ['Link Bricks', 'Show all Link Bricks', 'links'],
+    ] as const) {
+      act(() => useLayoutStore.getState().setSpotlightSearchType(null));
+      await click(sidebar()!.querySelector<HTMLElement>(`section[aria-label="${title}"] [aria-label="${label}"]`)!);
+      await find('input[placeholder="Search..."]');
+      expect(useLayoutStore.getState().spotlightSearchType).toBe(category);
+      act(() => spotlight.close());
+    }
+
+    saveHomeSettings({ sidebarLists: 'separate' });
+    await click(await find('section[aria-label="Recent dagboards"] [aria-label="Add prices to favorites"]'));
+    await eventually(() => expect(sections()).toContain('Favorites'));
+    expect(sidebar()!.querySelector('section[aria-label="Favorites"]')!.textContent).not.toContain('Show all');
+  });
 
   it('are mixed on a fresh browser: each kind its favorites first, by title and starred, then the ones opened last that are not', async () => {
     await workspace();
@@ -842,7 +875,7 @@ describe('the foot', () => {
     });
     expect(items).toEqual([
       ['About dagboard.ai', undefined], ['Docs', undefined], ['Keyboard shortcuts', undefined],
-      ['Hide tipsShort tips on the dagboard, edit mode and the brick editors', undefined], ['Tutorial: build your first app', undefined], ['Discord', undefined], ['Terms of Service', undefined],
+      ['Hide tipsShort tips on the dagboard, edit mode and the brick editors', undefined], ['Tutorial: build your first app', undefined], ['Discord', undefined], ['GitHub', undefined], ['Terms of Service', undefined],
       ['Privacy Policy', undefined], ['Licences', undefined],
     ]);
     // The community's server, in a new tab
@@ -850,6 +883,9 @@ describe('the foot', () => {
     expect([discord.getAttribute('href'), discord.getAttribute('target'), discord.getAttribute('rel')]).toEqual([
       'https://discord.gg/JAra84ZFuR', '_blank', 'noopener noreferrer',
     ]);
+    // and the public repo
+    const github = [...document.querySelectorAll('a[role="menuitem"]')].find((item) => item.textContent === 'GitHub')!;
+    expect([github.getAttribute('href'), github.getAttribute('target')]).toEqual(['https://github.com/micro-quant/dagboard', '_blank']);
   });
 
   it('has no Set up AI once an AI is set up', async () => {
@@ -965,7 +1001,7 @@ describe('the rail', () => {
 });
 
 describe('on a phone', () => {
-  it("has a header with the menu button, the whole logo and the assistant, whose menu button opens the sidebar as a sheet, never a rail, which its collapse button and a link close", async () => {
+  it("has a header with the menu button and the whole logo, whose menu button opens the sidebar as a sheet, never a rail, which its collapse button and a link close", async () => {
     localStorage.setItem('drawer-left-state', 'rail');
     // A phone's screen
     window.matchMedia = vi.fn((query: string) => ({
@@ -981,8 +1017,9 @@ describe('on a phone', () => {
     // A page other than the home, which the sheet's Home link leaves
     await openApp('/about');
     const button = await find('[aria-label="Open the menu"]');
+    // No robot on a page that doesn't offer the assistant, as a dagboard's does
     expect([...header()!.querySelectorAll('[aria-label]')].map((it) => it.getAttribute('aria-label'))).toEqual([
-      'Open the menu', 'Go Home', 'Open AI assistant',
+      'Open the menu', 'Go Home',
     ]);
     // Search is the sidebar's
     expect(header()!.querySelector('input')).toBeNull();

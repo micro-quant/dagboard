@@ -75,11 +75,12 @@ def decode_scalar(v: Any, scalar_type: int | None) -> Any:
 
 
 def encode_error(obj: Any) -> tuple[wtpb.Value, tspb.DataType]:
-    """Encodes an exception, or a wire Error, as the wire's error."""
+    """Encodes an exception, or a wire Error, as the wire's error. An exception without a message, such as
+    KeyError(), has its type's name as the message, and a wire Error is sent as it is."""
     dt = tspb.DataType(error=tspb.ErrorType())
-    # TODOP better error info
     if isinstance(obj, Exception):
-        v = wtpb.Value(error=wtpb.Error(code="INTERNAL", message=str(obj)))
+        # Many exceptions have no message, and an empty one would tell the user nothing of what happened
+        v = wtpb.Value(error=wtpb.Error(code="INTERNAL", message=str(obj) or type(obj).__name__))
     elif isinstance(obj, wtpb.Error):
         v = wtpb.Value(error=obj)
     else:

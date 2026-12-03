@@ -9,8 +9,9 @@
 // A stub of the webR host's assets goes in webr/<h>/, every file lazy, and licenses.txt names
 // webR, R and R's recommended packages; without them, the release has none. The
 // fixture's releases leave out the dagboard.ai site's pages, but one, which holds them in their
-// folders, the gallery's in samples/ beside the samples' files, out of release.json's files and
-// named as the host's own pages. With --previous, the release keeps the earlier environment
+// folders, the gallery's in samples/ beside the samples' files, and the site's own files in site/
+// but the press kit's logos to download, in press/, out of release.json's files and named as the
+// host's own pages. With --previous, the release keeps the earlier environment
 // releases' folders beside its own, lazy and out of the budgets, and names each release's folder,
 // for webR's assets too, which are part of the same release. The release holds nothing of the
 // default sources, and the assets hold no library of theirs.
@@ -32,7 +33,8 @@ import { PACKAGES_FOLDER, packageLicenseFile, R_PACKAGE_FILES } from '@microquan
 import { strToU8, zipSync } from 'fflate';
 import { build, mergeConfig } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isSitePath } from '../../../site/vite/pages.ts';
+import { IN_APP_ASSETS, isSitePath } from '../../../site/vite/pages.ts';
+import { PRESS_FOLDER, PRESS_LOGOS } from '../../../site/vite/press.ts';
 import {
   APP, budgetSizes, buildRelease, defaultBuild, earlierReleases, earlierWebRReleases, initialFiles, lockFiles, pyodidePath, RELEASES_FILE, SENTRY_CLI, sizes,
   sourceMapsUpload, WEBR_RELEASES_FILE, type ReleaseBuildOptions,
@@ -220,20 +222,22 @@ describe('the release build', () => {
     await expect(release()).rejects.toThrow(/ARTIFACT_SCAN_NAMES_FILE is .*missing\.txt, and .* doesn't exist/);
   });
 
-  it("holds the site's docs, legal pages and gallery, the gallery beside the app's samples/, which release.json leaves out and names as the host's own pages, and the scan reads", async () => {
+  it("holds the site's docs, legal pages, gallery and press kit, the gallery beside the app's samples/, which release.json leaves out and names as the host's own pages, and the scan reads", async () => {
     const built = await release({ site: true });
     const files = (await listFiles(out)).filter((file) => !file.endsWith('.br'));
     const site = files.filter((file) => isSitePath(`/${file}`));
-    expect(site).toEqual(expect.arrayContaining(['docs/index.html', 'docs/bricks/index.html', 'legal/privacy/index.html', 'samples/index.html']));
+    expect(site).toEqual(expect.arrayContaining(['docs/index.html', 'docs/bricks/index.html', 'legal/privacy/index.html', 'samples/index.html', `${PRESS_FOLDER}index.html`]));
     // The site's build, which runs after the app's, adds the gallery's page to samples/ and keeps the
     // app's files there: its index, each sample's bundle and picture, which release.json lists
     expect(files).toEqual(expect.arrayContaining(['samples/index.html', ...SAMPLE_FILES]));
     expect(built.release.files.map((file) => file.path)).toEqual(expect.arrayContaining(SAMPLE_FILES));
     expect(read('samples/index.html')).toContain('<li class="card"');
-    expect(site.filter((file) => !file.endsWith('/index.html')).every((file) => file.startsWith('site/'))).toBe(true);
+    // Beside the pages, the site's files are in site/, but the press kit's logos to download, in its own folder
+    const logos = PRESS_LOGOS.map(({ name }) => `${PRESS_FOLDER}${name}`);
+    expect(site.filter((file) => !file.endsWith('/index.html') && !file.startsWith(IN_APP_ASSETS)).sort()).toEqual([...logos].sort());
     expect(built.release.files.filter((file) => isSitePath(`/${file.path}`))).toEqual([]);
     expect(built.release.pages).toEqual(site.filter((file) => file.endsWith('/index.html')).map((file) => file.slice(0, -'index.html'.length)).sort());
-    expect(built.release.pages).toEqual(expect.arrayContaining(['docs/', 'legal/privacy/', 'samples/']));
+    expect(built.release.pages).toEqual(expect.arrayContaining(['docs/', 'legal/privacy/', 'samples/', PRESS_FOLDER]));
     expect(read('index.html')).toContain('<title>app</title>');
     expect(built.scan.files).toBe(built.release.files.length + 2 + site.length);
   });

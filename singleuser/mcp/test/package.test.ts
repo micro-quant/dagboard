@@ -1,5 +1,5 @@
 // The npm package's manifest and licence files, as npm publishes them: the licence the repo's own
-// LICENSE holds, the command that `npx @microquant/mcp` runs, the Node it needs, and where its
+// LICENSE holds, the command that `npx @micro-quant/mcp` runs, the Node it needs, and where its
 // source and issues are.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

@@ -101,6 +101,13 @@ export type DagboardState = DashboardWrapper & {
    * than one.
    */
   changeCount: number;
+  /**
+   * How many of the changes counted since the dagboard was saved or discarded Revert can undo,
+   * the last first
+   */
+  revertible: number;
+  /** Whether the dagboard changed by a Revert, which the change count takes off rather than adds */
+  reverting: boolean;
   /** Whether the results are those of the unsaved changes, as the preview computed them */
   previewShown: boolean;
   isRootDagboard: boolean;
@@ -138,6 +145,15 @@ export interface DagboardActions {
    * computed the changes.
    */
   discardChanges(): void;
+  /**
+   * Puts the dagboard back as it was before its last change counted, as Ctrl/⌘+Z does in edit
+   * mode, and computes it again if the preview had computed the changes
+   */
+  revertChange(): void;
+  /** Keeps the dagboard's parts as they were before a change the count took, which Revert puts back */
+  rememberChange(before: Partial<DagboardState>): void;
+  /** Forgets the changes Revert could undo, once the dagboard is as it was saved */
+  forgetChanges(): void;
   /**
    * Saves the dagboard as `dashboardId`, with the updates, such as its org and bucket. A save
    * that makes a new dagboard, under another name or in another place, as Save on a new one,

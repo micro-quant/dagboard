@@ -34,6 +34,7 @@
 // and the account service to the page's connect-src.
 import { randomBytes } from 'node:crypto';
 import { AI_API_ORIGINS } from '@microquant/contracts/assistant';
+import { DEFAULT_RELAY_PORT } from '@microquant/contracts/mcp-relay';
 import { FRAME_FILE as PYODIDE_FRAME_FILE, FRAME_HEADERS as PYODIDE_FRAME_HEADERS } from '@microquant/pyodide-host/frame-document';
 import { FRAME_FILE, FRAME_HEADERS } from '@microquant/widget-sdk/frame-document.ts';
 import type { Connect, Plugin } from 'vite';
@@ -67,13 +68,16 @@ const GIT_HOSTS = ['https://api.github.com', 'https://raw.githubusercontent.com'
 export const PACKAGE_REGISTRIES = ['https://registry.npmjs.org'] as const;
 
 /**
- * The relay of dagboard.ai's MCP server on the user's computer, on any port, since the user picks
- * it. The page connects to it only while the user lets local AI apps use the
- * workspace (src/local-ai/), which is off by default; the policy allows it always, since the host
- * sends one policy to every visitor, the setting is kept in the browser, which the host never
- * sees, and a policy the page adds itself can only narrow the host's, never widen it.
+ * The relay of dagboard.ai's MCP server on the user's computer, on its one port. The page connects
+ * to it only while the user lets local AI apps use the workspace (src/local-ai/), which is off by
+ * default; the policy allows it always, since the host sends one policy to every visitor, the
+ * setting is kept in the browser, which the host never sees, and a policy the page adds itself can
+ * only narrow the host's, never widen it. The port is fixed, not the user's to pick: CSP Level 3
+ * lets a ws: source match http: and https: URLs of its host and port too, and WebKit follows it,
+ * so in Safari this source also lets the page call http(s)://127.0.0.1:8787, the relay's own
+ * port, and a source for any port would let it reach every server on the user's machine.
  */
-const LOOPBACK_RELAY = 'ws://127.0.0.1:*';
+const LOOPBACK_RELAY = `ws://127.0.0.1:${DEFAULT_RELAY_PORT}`;
 
 /**
  * Where the monoserver's worker reaches the git servers the user names by their URLs: any

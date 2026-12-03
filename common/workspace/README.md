@@ -1,9 +1,7 @@
 # Workspace config and checks
 
-The TypeScript packages in `common/` and `singleuser/` form one npm workspace. Its root is the repo root, because npm only links members inside the root's folder and the repo root is the only folder that holds both. The root `package.json` lists the members: this package, `common/client/*`, `common/conformance`, `common/contracts`, `common/workers/pyodide`, `common/workers/r`, `singleuser/*`, `singleuser/client/*`, `singleuser/workers/*`, `suserver/*` and `multiuser/extensions/*`, multi-user's monorepo-only extensions.
-In the monorepo, it also lists the monorepo's own test and CI tooling and its conformance command for the multi-user stack.
-The rest of `multiuser/` and `singleuser/spikes/` stay out.
-`suserver/` is the single-user edition's server side, which stays closed source while `common/` and `singleuser/` will be open source.
+The TypeScript packages in `common/` and `singleuser/` form one npm workspace. Its root is the repo root, because npm only links members inside the root's folder and the repo root is the only folder that holds both. The root `package.json` lists the members: this package, `common/client/*`, `common/conformance`, `common/contracts`, `common/workers/pyodide`, `common/workers/r`, `singleuser/*`, `singleuser/client/*` and `singleuser/workers/*`.
+In microQuant's multi-user repository, which reads a copy of `common/`, the root also lists that repository's own packages, its test and CI tooling and its conformance command for the multi-user stack.
 
 This package holds the workspace's shared config and its boundary checks. The root has only `package.json` and `package-lock.json`: ESLint and Vitest look for their config in parent folders, so a config at the root would take over studio's lint and the spikes' tests.
 
@@ -24,7 +22,7 @@ It takes `tsc`'s arguments: `-p <tsconfig>` checks another tsconfig of the packa
 TypeScript 7 is the root's `typescript7` dev dependency, and only `typecheck.mjs` runs it.
 ESLint and the editors keep TypeScript 5.9, the root's `typescript`, until typescript-eslint supports TypeScript 7, so an editor may miss an error that `npm run typecheck` reports.
 Both packages have a `tsc` command, so `npx tsc` may run either: use `npm run typecheck`.
-`npm run test:fast` and `npm run test:slow`, the packages a change reaches and CI's test jobs are the monorepo's own tooling, outside this package.
+`npm run test:fast` and `npm run test:slow`, the packages a change reaches and CI's test jobs are microQuant's multi-user repository's own tooling, outside this package.
 `vitest-sequencer.mjs` splits a package's test files into Vitest's shards by their times in `test-times.json`, so that the shards take about as long as each other.
 Each time is the median, over recent CI runs, of the file's time as Vitest's reporter prints it in the logs of CI's test jobs; refresh them when a package's shards drift apart.
 
@@ -67,8 +65,6 @@ Give it `lint`, `test` and `typecheck` scripts (`eslint .`, `vitest run`, `node 
   - **licences** (`licences.mjs`, `npm run check:licences` there): every npm package the lockfile installs for the workspaces and the root's dev dependencies, and every Python package a requirements file pins outside tests, is under an allowed licence. A new Python package needs an entry in its `PYTHON` list, and an npm package whose lockfile entry has no SPDX licence an entry in `NPM_EXCEPTIONS`;
   - **hygiene** (`hygiene.mjs`, `npm run check:hygiene` there, which CI runs): no link to a private repo of the owner, no private host, Stripe ID, path into the closed-source code or address at microQuant's domains, and none of the words in `ARTIFACT_SCAN_TERMS`, which CI sets for the names a list in the repo would publish. A match that belongs goes in `hygiene-allow.mjs`, with its reason;
   - **secrets**: gitleaks, which CI runs with `gitleaks.toml`, its default rules and the tests' placeholder keys.
-
-  In the monorepo, the export's own commands run the same checks on the files that go out.
 
 `highcharts.mjs` names Highcharts' packages and the package of its widgets for both checks.
 `packages.mjs` lists the workspace's packages, from the root's `package.json`, for the boundary check and the CI tooling.

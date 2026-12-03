@@ -101,6 +101,15 @@ h3 {
   }
 }
 
+/* The legal pages and the press kit at the start, the community's links at the end */
+.site-footer {
+  justify-content: flex-start;
+}
+
+.site-footer nav[aria-label='Community'] {
+  margin-left: auto;
+}
+
 .site-footer {
   margin-top: 4rem;
   border-top: 1px solid var(--border);
@@ -526,5 +535,88 @@ h3 {
     margin-top: 2.25rem;
     padding-top: 1.5rem;
     font-size: 1.35rem;
+  }
+}
+
+/* The press kit: the fact sheet as a table of names and values, and each logo on a tile of the
+   background it's for, whatever the page's scheme, with its link to download it under it */
+.press-facts th {
+  width: 11rem;
+  white-space: nowrap;
+}
+
+.prose .press-logos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem;
+  padding: 0;
+  list-style: none;
+}
+
+.prose .press-logos li + li {
+  margin-top: 0;
+}
+
+.press-logo {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.press-logo-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 7rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+
+.press-logo-tile.light {
+  background: #ffffff;
+}
+
+.press-logo-tile.dark {
+  background: #1a2328;
+}
+
+.press-logo-tile img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.press-logo-format {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.press-shots {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.press-shot {
+  margin: 0;
+}
+
+.press-shot img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+}
+
+.press-shot figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+@media (max-width: 40rem) {
+  .press-facts th {
+    width: auto;
+    white-space: normal;
   }
 }

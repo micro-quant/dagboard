@@ -1,8 +1,9 @@
 <h1>Where your work is kept</h1>
 <p>
   Everything you make in dagboard.ai is kept in your browser, in its storage for %APP_HOST%, and in a folder on
-  your device too if you choose one. There's no account, and dagboard.ai keeps no copy on a server: the only
-  other copies are that folder, the bundles you download and the git repos you share to.
+  your device or a git repo too if you choose one. You need no account to use the app, and dagboard.ai keeps no
+  copy of your work on a server: the only other copies are that folder or repo, the bundles you download and the
+  git repos you share to.
 </p>
 
 <h2>Your workspace</h2>
@@ -19,7 +20,9 @@
   workspace is kept in a folder or a git repo too, so another device that keeps the same workspace keeps its own.
 </p>
 <p>
-  Library Logic Bricks aren't in it: they come with the app. Your AI key isn't in it either, and has its own
+  The libraries' Logic Bricks aren't in it: they come from the app's default sources
+  (<a href="sources.html#default-sources">Sources and sharing</a>), and the workspace keeps only which version of
+  each its dagboards use. Your AI key isn't in it either, and has its own
   place, described in <a href="assistant.html#where-the-key-is-kept">The assistant and your key</a>.
   Nor is the token for your git host that Share via git pushes with, which the app keeps as it keeps your AI key.
 </p>
@@ -80,14 +83,12 @@
 
 <h2 id="same-everywhere">The same workspace everywhere</h2>
 <p>
-  Wherever you keep the workspace, in this browser, a folder, a cloud drive, your dagboard.ai account or a git
-  repo, it's the same files: the dagboards, your Logic Bricks, the data, the settings and the lock that pins its
+  Wherever you keep the workspace, in this browser, a folder on your device or a git repo, it's the same files: the dagboards, your Logic Bricks, the data, the settings and the lock that pins its
   libraries' versions. Moving it from one place to another changes nothing in it.
 </p>
 <ul>
   <li>
-    A new folder in a cloud drive or your account is called <code>dagboard.workspace</code> unless you name it
-    otherwise, and the same name suits a new repo, or a folder you make on your device for it.
+    <code>dagboard.workspace</code> suits a new repo, or a folder you make on your device for it.
   </li>
   <li>
     Only what belongs to the place stays there: the git history the app keeps in a folder on your device, and,
@@ -98,7 +99,7 @@
     own, which goes with the workspace as a branch of the place's own git: a ref under
     <code>refs/dagboard/forks/</code> beside the workspace's branch in a git repo (on GitLab, a branch under
     <code>dagboard/forks/</code>), and the same ref in the <code>.git</code> folder the app keeps in a folder on
-    your device, a cloud drive or your account. Where the place can't hold it, such as a folder on
+    your device. Where the place can't hold it, such as a folder on
     your device whose git history the app doesn't keep, or a repo that takes only branches and tags, the commit is
     in <code>.dagboard/git/forks.pack</code> instead.
   </li>
@@ -119,7 +120,7 @@
   </li>
   <li>
     A workspace from before, with Logic Bricks of its own, may still have the name every library had,
-    <code>workspace</code>. Before it's kept in a git repo or a cloud drive, which others can reach, Storage asks
+    <code>workspace</code>. Before it's kept in a git repo, which others can reach, Storage asks
     for a name, and so does Add a source for such a library.
   </li>
   <li>

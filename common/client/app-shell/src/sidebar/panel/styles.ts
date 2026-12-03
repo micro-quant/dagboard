@@ -111,6 +111,15 @@ export const useStyles = createStyles((_theme, { mark }: { mark: BrandMark | und
     color: 'var(--sidebar-muted)',
     margin: 0,
   },
+  // A group's Show all, beside its label: a link's look, as it opens Search rather than a page
+  showAll: {
+    padding: '1px 6px',
+    borderRadius: 6,
+    fontSize: rem(12),
+    fontWeight: 500,
+    color: 'var(--sidebar-accent)',
+    '&:hover': { textDecoration: 'underline', backgroundColor: 'var(--sidebar-hover)' },
+  },
   empty: { padding: '4px 10px', fontSize: rem(13), lineHeight: 1.45, color: 'var(--sidebar-muted)' },
   dot: { flex: 'none', width: 8, height: 8, borderRadius: '50%' },
   // A favorite's mark in a rail's menu

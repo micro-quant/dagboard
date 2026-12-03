@@ -1,24 +1,22 @@
 // Settings → AI clients: whether the user lets the AI apps on their computer use
-// this workspace, through the relay of dagboard.ai's MCP server, which is off by default; the
-// relay's port, 8787 by default; and the token that pairing this browser with the server gave.
-// They're kept in this browser's localStorage, at the app's origin, so every tab of the app
-// follows them, and a change in one tab applies in the others at once. The token stays there: it
-// never goes in the workspace, a bundle, a folder or a cloud copy.
-import { DEFAULT_RELAY_PORT } from '@microquant/contracts/mcp-relay';
+// this workspace, through the relay of dagboard.ai's MCP server, which is off by default, and the
+// token that pairing this browser with the server gave. They're kept in this browser's
+// localStorage, at the app's origin, so every tab of the app follows them, and a change in one tab
+// applies in the others at once. The token stays there: it never goes in the workspace, a bundle,
+// a folder or a cloud copy. The relay's port isn't a setting: the tab connects on
+// DEFAULT_RELAY_PORT only, the one port the page's CSP names (relay-connection.ts), and ignores a
+// port that an earlier version kept in microquant.localAi.port.
 import { useSyncExternalStore } from 'react';
 
-/** Where this browser keeps each setting: `on`, or nothing for off; the port, or nothing for the default; and the token, once paired. */
+/** Where this browser keeps each setting: `on`, or nothing for off, and the token, once paired. */
 export const LOCAL_AI_KEYS = {
   on: 'microquant.localAi',
-  port: 'microquant.localAi.port',
   token: 'microquant.localAi.token',
 } as const;
 
 export interface LocalAiSettings {
   /** Whether local AI apps may use the workspace. */
   on: boolean;
-  /** The relay's port. */
-  port: number;
   /** The token that pairing gave, if this browser is paired. */
   token?: string;
 }
@@ -26,7 +24,6 @@ export interface LocalAiSettings {
 /** A change to the settings: null forgets the token. */
 interface LocalAiChange {
   on?: boolean;
-  port?: number;
   token?: string | null;
 }
 
@@ -37,9 +34,6 @@ export interface LocalAiStore {
   /** Calls `listener` after each change, here or in another tab. Returns what stops it. */
   subscribe(listener: () => void): () => void;
 }
-
-/** Whether `port` can be the relay's. */
-export const isRelayPort = (port: number): boolean => Number.isInteger(port) && port >= 1 && port <= 65535;
 
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>;
 type Events = Pick<Window, 'addEventListener' | 'removeEventListener'>;
@@ -86,14 +80,12 @@ export function localAiStore(storage: Storage | undefined = windowStorage(), eve
   let last: LocalAiSettings | undefined;
 
   const read = (): LocalAiSettings => {
-    const port = Number(get(LOCAL_AI_KEYS.port) ?? DEFAULT_RELAY_PORT);
     const token = get(LOCAL_AI_KEYS.token) || undefined;
     const settings: LocalAiSettings = {
       on: get(LOCAL_AI_KEYS.on) === 'on',
-      port: isRelayPort(port) ? port : DEFAULT_RELAY_PORT,
       ...(token !== undefined && { token }),
     };
-    if (last?.on !== settings.on || last.port !== settings.port || last.token !== settings.token) {
+    if (last?.on !== settings.on || last.token !== settings.token) {
       last = settings;
     }
     return last;
@@ -109,12 +101,9 @@ export function localAiStore(storage: Storage | undefined = windowStorage(), eve
 
   return {
     read,
-    set({ on, port, token }) {
+    set({ on, token }) {
       if (on !== undefined) {
         put(LOCAL_AI_KEYS.on, on ? 'on' : null);
-      }
-      if (port !== undefined && isRelayPort(port)) {
-        put(LOCAL_AI_KEYS.port, port === DEFAULT_RELAY_PORT ? null : String(port));
       }
       if (token !== undefined) {
         put(LOCAL_AI_KEYS.token, token);

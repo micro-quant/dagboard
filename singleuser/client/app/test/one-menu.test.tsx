@@ -192,8 +192,8 @@ describe('the sidebar', () => {
     await find('[data-section="ai"]');
   });
 
-  it("has no Set up AI in an AI client's frame, where the client is the assistant", () => {
-    expect(APP_SHELL_SLOTS.sidebarFoot?.map((item) => item.title)).toEqual(['Set up AI']);
+  it("has Set up AI and a connected local AI app at its foot, and neither in an AI client's frame, where the client is the assistant", () => {
+    expect(APP_SHELL_SLOTS.sidebarFoot?.map((item) => item.title)).toEqual(['Set up AI', 'AI app']);
     expect(FRAME_SHELL_SLOTS.sidebarFoot).toEqual([]);
     expect(FRAME_SHELL_SLOTS.sidebarSections).toBe(APP_SHELL_SLOTS.sidebarSections);
   });
@@ -292,8 +292,9 @@ describe('on a phone', () => {
     phone();
     await openApp('/');
     await find('[aria-label="Open the menu"]');
+    // The home doesn't offer the assistant, so its robot isn't there
     expect([...header()!.querySelectorAll('[aria-label]')].map((it) => it.getAttribute('aria-label'))).toEqual([
-      'Open the menu', 'Go Home', 'Open AI assistant',
+      'Open the menu', 'Go Home',
     ]);
     expect(mainMenu()).toBeNull();
     await click(await find('[aria-label="Open the menu"]'));
@@ -312,6 +313,11 @@ describe('on a phone', () => {
 
     await openPrices();
     // The header has the assistant, and ⋯ Full screen below 600 px
+    await eventually(() =>
+      expect([...header()!.querySelectorAll('[aria-label]')].map((it) => it.getAttribute('aria-label'))).toEqual([
+        'Open the menu', 'Go Home', 'Open AI assistant',
+      ])
+    );
     const labels = [...toolbar()!.querySelectorAll('button')].map((button) => button.textContent || button.getAttribute('aria-label'));
     expect(labels.slice(-2)).toEqual(['Share', 'More']);
     expect(mainMenu()).toBeNull();
@@ -411,7 +417,7 @@ describe('the shortcuts', () => {
     // browser says it runs on: ⌘ is Ctrl there
     expect(groups.slice(0, 4)).toEqual([
       ['Everywhere', [['Ctrl + K', 'Search'], ['N', 'Make']]],
-      ['Dagboards', [['Ctrl + S', 'Save'], ['Tab', 'Next tab']]],
+      ['Dagboards', [['Ctrl + S', 'Save'], ['Ctrl + Z', 'Revert'], ['Tab', 'Next tab']]],
       ['Brick editor', [['Ctrl + S', 'Save'], ['Ctrl + R', 'Run']]],
       ['Assistant', [['Ctrl + I', 'Assistant'], ['Enter', 'Send']]],
     ]);

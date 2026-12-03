@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 // A read-only source's brick, a public repo's added as a source, on the real backend: its page opens
-// under the read-only banner, with its code locked, no Save, a Ctrl+S that saves nothing, and Delete
-// off with its reason, since the backend refuses to change a read-only source. Save a copy, in the
-// banner, is the way to change it.
+// under the read-only banner, with its code locked, no Save, not even while the sources are read,
+// a Ctrl+S that saves nothing, and Delete off with its reason, since the backend refuses to change a
+// read-only source. Save a copy, in the banner, is the way to change it.
 import { forwardRef, useImperativeHandle, type PropsWithChildren } from 'react';
 import { fromJson } from '@bufbuild/protobuf';
 import { FunctionMetadataSchema } from '@microquant/contracts/shared/faasd';
@@ -105,7 +105,7 @@ function serveGithub(files: Map<string, Uint8Array>) {
 const editorCode = () => document.querySelector('pre[data-editor="code"]')?.textContent;
 
 describe("a read-only source's brick page", () => {
-  it('has no Save, saves nothing with Ctrl+S, and offers Delete only off, with its reason', async () => {
+  it('has no Save, not even while it loads, saves nothing with Ctrl+S, and offers Delete only off, with its reason', async () => {
     serveGithub(await authorsRepo());
     giveHosts(new Map([['_root.lib/pyodide', HOST]]));
     giveSourceDrivers([new GitSources({ hosts: () => ({ hosts: new Map([['_root.lib/pyodide', HOST]]), close: () => {} }) })]);
@@ -113,11 +113,20 @@ describe("a read-only source's brick page", () => {
     await backend.workspaceSources!.add({ kind: 'git', repo: 'https://github.com/ada/dagboards' });
     closeApp();
 
+    // Save never shows, even before the sources say the brick's is read-only: it would go again
+    // a moment later, and take the keyboard's focus with it
+    let saveShown = false;
+    const watch = new MutationObserver(() => {
+      saveShown ||= document.querySelector('[data-tour="function-save"]') !== null;
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
     await openApp('/github.com/ada/dagboards/bricks/prices');
     await find('[data-testid="read-only-source-banner"]');
     await eventually(() => expect(editorCode()).toContain('Made-up price'));
     // Run is there, and Save isn't
     await find('button[aria-label="Run"]');
+    watch.disconnect();
+    expect(saveShown).toBe(false);
     expect(document.querySelector('[data-tour="function-save"]')).toBeNull();
 
     // Ctrl+S opens no save dialog, and isn't the browser's save either

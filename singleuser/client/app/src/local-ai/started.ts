@@ -6,7 +6,7 @@
 // starts them when the user turns the switch on in a page that started none. Settings → AI and the
 // tab's panel follow what started, so its connection shows without a reload. The AI client's frame
 // gives nothing, so nothing starts there.
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 import type { LocalAi, LocalAiOptions } from './local-ai.ts';
 import type { LocalAiStore } from './settings.ts';
 
@@ -32,6 +32,18 @@ function subscribe(listener: () => void): () => void {
 
 /** What started on this page, and the render again once it does. */
 export const useLocalAi = (): LocalAi | undefined => useSyncExternalStore(subscribe, localAi, localAi);
+
+/**
+ * Whether an AI app is connected to this page now, through the relay of dagboard.ai's MCP server: never
+ * before local AI apps start on the page. The sidebar and the assistant say so, since an AI app that
+ * uses the workspace is asked in that app, not in the assistant.
+ */
+export function useAiAppConnected(): boolean {
+  const started = useLocalAi();
+  const connection = started?.connection;
+  const follow = useCallback((listener: () => void) => connection?.subscribe(listener) ?? (() => undefined), [connection]);
+  return useSyncExternalStore(follow, () => connection?.state().state === 'connected');
+}
 
 /** Gives what local AI apps need to start on this page: the monoserver's operations, and the app's navigation and its reading again. */
 export function giveLocalAi(options: Omit<LocalAiOptions, 'settings'>): void {

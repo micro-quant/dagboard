@@ -2,7 +2,6 @@
 
 The static server of the test environments: nginx serving one release of a static app, with the headers its release gives each path.
 It serves the single-user app in the test environments.
-Monorepo-only.
 
 | File | What |
 |---|---|
@@ -20,7 +19,7 @@ A release is a folder, `releases/<app>/<release>/`, with:
 
 The server sends each path the headers its release's maps give that path as sent, so a route that gets `index.html` keeps its own, as on Firebase Hosting (`singleuser/client/app/README.md`, "Hosting it").
 - **Routes:** every path that names no file gets the site's `index.html`, but a folder of the dagboard.ai site's pages without its `/`, such as `/docs`, which redirects to it.
-- **The dagboard.ai site's pages**: under `docs/`, `legal/` and `site/`, and the gallery's `samples/`, a folder's `index.html` for its path, a redirect from the path without its `/`, and a 404 for a path that names nothing.
+- **The dagboard.ai site's pages**: under `docs/`, `legal/`, `press/` and `site/`, and the gallery's `samples/`, a folder's `index.html` for its path, a redirect from the path without its `/`, and a 404 for a path that names nothing.
 - **Hashed folders:** `assets/` and `pyodide/` come from the shared folders, and a missing file there is a 404.
 - **Refused:** a path with a dot segment or a doubled slash, plain or encoded, gets a 400, since nginx would serve another file than the one its headers go by.
 - **Compression:** gzip, on the fly.

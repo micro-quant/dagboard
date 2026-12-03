@@ -94,7 +94,7 @@ const listed = {
   'common/contracts/package.json': json({ name: '@microquant/contracts', exports: './src/index.ts' }),
   'common/contracts/src/index.ts': 'export const id = 1;\n',
   'node_modules/@microquant/contracts': '-> ../../common/contracts',
-  'singleuser/mcp/package.json': json({ name: '@microquant/mcp', dependencies: { '@microquant/model': '*' } }),
+  'singleuser/mcp/package.json': json({ name: '@micro-quant/mcp', dependencies: { '@microquant/model': '*' } }),
 };
 
 test('passes on imports of the workspace packages that the package.json lists', async () => {
@@ -107,7 +107,7 @@ test('passes on imports of the workspace packages that the package.json lists', 
       'export default [round, id];',
       '',
     ].join('\n'),
-    'singleuser/mcp/package.json': json({ name: '@microquant/mcp', devDependencies: { '@microquant/model': '*', '@microquant/contracts': '*' } }),
+    'singleuser/mcp/package.json': json({ name: '@micro-quant/mcp', devDependencies: { '@microquant/model': '*', '@microquant/contracts': '*' } }),
   });
   expect(output).toContain('no dependency violations found');
   expect(code).toBe(0);

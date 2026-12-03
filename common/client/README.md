@@ -15,15 +15,15 @@ The UI code that studio and the single-user client share, as workspace packages.
 ## How studio imports them
 
 Studio isn't in the npm workspace: it installs from its own `package.json`, because it syncs to its own repository. It reads the packages from source, with its own TypeScript and Vite:
-- **In the monorepo** from `../../common/client` and `../../common/contracts`.
+- **In microQuant's multi-user repository** from `../../common/client` and `../../common/contracts`.
 - **In studio's single repo** from `studio-common/`, a submodule: the `studio-common` repository, which holds `common/client` at `client/` and `common/contracts` at `contracts/`, so its paths match `common/`'s. faasd-worker mounts `bridge-core/` the same way.
 
 Two places resolve the imports, and they try `studio-common/` first, then `../../common/`:
 - `paths` in studio's `tsconfig.json`, for tsc and the editor;
-- studio's `config/vite/shared-packages.ts`, for Vite and Vitest. Vite reads `studio-common/` when `studio-common/client` exists, so an empty submodule folder, as a monorepo checkout has after a sync, falls back to `common/`.
+- studio's `config/vite/shared-packages.ts`, for Vite and Vitest. Vite reads `studio-common/` when `studio-common/client` exists, so an empty submodule folder, as a checkout of microQuant's multi-user repository has after a sync, falls back to `common/`.
 
 The packages' own imports, such as `@bufbuild/protobuf`, `lodash-es` or React, resolve from studio's `node_modules`, so studio needs no symlink and no second install, and its bundle holds one copy of each:
-- **Vite:** `shared-packages.ts` resolves every bare import in a package's file as if a file in studio's folder made it. It does this before Vite's own resolver, which would find the workspace's copies in the monorepo.
+- **Vite:** `shared-packages.ts` resolves every bare import in a package's file as if a file in studio's folder made it. It does this before Vite's own resolver, which would find the workspace's copies in microQuant's multi-user repository.
 - **tsc:** studio's `paths` name each package the shared packages import, so tsc reads studio's copy, and can type-check them when the workspace isn't installed. A new import of a package needs a `paths` entry too.
 - **Versions:** studio's manifest lists the packages, and `npm run check:studio-versions` fails when the workspace's lockfile installs another version than studio's.
 

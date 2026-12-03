@@ -23,7 +23,7 @@ import { localNameProblem } from '@microquant/contracts/sources';
 import { hashed, PATHS, SITE_PATHS, siteAsset } from './hosting-paths.ts';
 
 const APP = new URL('..', import.meta.url).pathname;
-// By its URL, so that a change to it reaches this package's tests (the monorepo's affected-packages.mjs)
+// By its URL, so that a change to it reaches this package's tests (a change-based test runner reads imports by URL)
 const COMMITTED = new URL('../../../../firebase.json', import.meta.url);
 const REPORTS = { sentryDsn: 'https://0123456789abcdef@o42.ingest.us.sentry.io/4507', plausibleDomain: 'dagboard.ai' };
 const ACCOUNT: AccountSettings = { apiKey: 'AIzaSyA-fake-key-0123456789', projectId: 'dagboard-test', service: 'https://api.dagboard.ai' };
@@ -181,7 +181,7 @@ describe("the repo's firebase.json", () => {
     }
   });
 
-  // The monorepo's deploy config, which a tree without it, such as the exported public one, doesn't have
+  // A deploy config at the repo's root, which this repo doesn't keep, so the test runs only where one is
   it.skipIf(!existsSync(COMMITTED))('is what npm run firebase:config writes, with neither SENTRY_DSN nor PLAUSIBLE_DOMAIN', () => {
     expect(fileURLToPath(COMMITTED)).toBe(FIREBASE_JSON);
     expect(readFileSync(COMMITTED, 'utf8'), 'run npm run firebase:config --workspace @microquant/app').toBe(firebaseConfig());

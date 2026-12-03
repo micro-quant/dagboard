@@ -15,9 +15,17 @@ name: release
 #   required reviewers, and which holds the variables and secrets the deploy and the build read. A
 #   reviewer approves each run before it starts. Until FIREBASE_PROJECT, GCP_WIF_PROVIDER,
 #   GCP_DEPLOY_SA and PRO_REF are set there, a run deploys nothing and says which are missing.
+# - Its log is public. Actions masks secrets in it, but not variables, so the names of the project,
+#   the Hosting site, the account, the provider and the paid side's ref are the prod environment's
+#   secrets: FIREBASE_PROJECT, FIREBASE_SITE, GCP_DEPLOY_SA, GCP_WIF_PROVIDER and PRO_REF, but for
+#   PRO_REF none, which names nothing and stays a variable. A variable of the same name still works
+#   while its secret is missing, but the first step then shows it in the log, before that step masks
+#   it for the rest of the job, with the names made from it: the account's project and the
+#   provider's project number. The rest name nothing private, or are in the page anyway, such as
+#   SENTRY_DSN and PLAUSIBLE_DOMAIN, and are variables.
 # - The paid side: the release has the paid tiers' tables, which are closed source, from the pro/
 #   folder of the private repository the checkout below names, at the ref in the prod environment's
-#   variable PRO_REF, such as a tag. The job checks out pro/ alone, with a token it makes for that
+#   secret PRO_REF, such as a tag. The job checks out pro/ alone, with a token it makes for that
 #   repository only, with Contents read, from the merge manager's GitHub App (vars.MERGE_APP_ID,
 #   secrets.MERGE_APP_PRIVATE_KEY), and puts it at the checkout's root, which .gitignore leaves out.
 #   It runs pro/app's typecheck and tests against this commit, with their output kept out of the
@@ -33,10 +41,10 @@ name: release
 #   pyodide/<h>/ and webr/<h>/ that workspaces pin, and deploys with its assets/ too, for the tabs
 #   that still run it. The first run finds none, and goes on only when it says so (first); later
 #   runs refuse first.
-# - Google Cloud: the job signs in through Workload Identity Federation as vars.GCP_DEPLOY_SA, with
-#   the provider vars.GCP_WIF_PROVIDER, which should accept only this repository's prod environment,
-#   and deploys to vars.FIREBASE_PROJECT's Hosting site vars.FIREBASE_SITE, by default the project's
-#   own, with the Firebase CLI at its pinned version.
+# - Google Cloud: the job signs in through Workload Identity Federation as GCP_DEPLOY_SA, with the
+#   provider GCP_WIF_PROVIDER, which should accept only this repository's prod environment, and
+#   deploys to FIREBASE_PROJECT's Hosting site FIREBASE_SITE, by default the project's own, with the
+#   Firebase CLI at its pinned version.
 # - Where: channel live deploys to the site's live channel, and checks it serves the new build. Any
 #   other name deploys to that preview channel for 7 days and publishes nothing.
 # - Source maps go to Sentry only, from build:release with SENTRY_AUTH_TOKEN, from their folder
@@ -91,10 +99,12 @@ jobs:
       CHANNEL: ${{ inputs.channel || 'live' }}
       FIRST: ${{ inputs.first }}
       EVENT: ${{ github.event_name }}
-      FIREBASE_PROJECT: ${{ vars.FIREBASE_PROJECT }}
-      FIREBASE_SITE: ${{ vars.FIREBASE_SITE || vars.FIREBASE_PROJECT }}
+      # A secret, or while it's missing, the variable of the same name, for each setting that names
+      # something private
+      FIREBASE_PROJECT: ${{ secrets.FIREBASE_PROJECT || vars.FIREBASE_PROJECT }}
+      FIREBASE_SITE: ${{ secrets.FIREBASE_SITE || vars.FIREBASE_SITE || secrets.FIREBASE_PROJECT || vars.FIREBASE_PROJECT }}
       # The paid side's ref, or none for the free build
-      PRO_REF: ${{ vars.PRO_REF }}
+      PRO_REF: ${{ secrets.PRO_REF || vars.PRO_REF }}
       # Node's default heap on the runner, about 2 GB, is too small for the app's builds with the
       # host's assets
       NODE_OPTIONS: --max-old-space-size=4096
@@ -116,19 +126,36 @@ jobs:
       APP_GITHUB_CLIENT_ID: ${{ (inputs.accounts || github.event_name == 'push' && vars.RELEASE_ACCOUNTS == 'on') && vars.APP_GITHUB_CLIENT_ID || '' }}
       APP_GITHUB_APP: ${{ (inputs.accounts || github.event_name == 'push' && vars.RELEASE_ACCOUNTS == 'on') && vars.APP_GITHUB_APP || '' }}
     steps:
-      # Every later step runs only once the deploy's settings are there
+      # Every later step runs only once the deploy's settings are there. First, the masks: of each
+      # private setting, which a variable gives while its secret is missing, and of the names made
+      # from them, which no secret holds alone: the account's project, which
+      # google-github-actions/auth exports for later steps, and the provider's project number
       - id: settings
         name: Settings
         env:
-          GCP_WIF_PROVIDER: ${{ vars.GCP_WIF_PROVIDER }}
-          GCP_DEPLOY_SA: ${{ vars.GCP_DEPLOY_SA }}
+          GCP_WIF_PROVIDER: ${{ secrets.GCP_WIF_PROVIDER || vars.GCP_WIF_PROVIDER }}
+          GCP_DEPLOY_SA: ${{ secrets.GCP_DEPLOY_SA || vars.GCP_DEPLOY_SA }}
         run: |
+          mask() {
+            for value in "$@"; do
+              [ -z "$value" ] || echo "::add-mask::$value"
+            done
+          }
+          mask "$FIREBASE_PROJECT" "$FIREBASE_SITE" "$GCP_WIF_PROVIDER" "$GCP_DEPLOY_SA"
+          [ "$PRO_REF" = none ] || mask "$PRO_REF"
+          case $GCP_DEPLOY_SA in
+            *@*.iam.gserviceaccount.com) domain=${GCP_DEPLOY_SA#*@}; mask "${domain%.iam.gserviceaccount.com}" ;;
+          esac
+          # projects/<number>/locations/global/workloadIdentityPools/<pool>/providers/<provider>
+          if [[ $GCP_WIF_PROVIDER =~ ^projects/([0-9]+)/ ]]; then
+            mask "${BASH_REMATCH[1]}"
+          fi
           missing=()
           for v in FIREBASE_PROJECT GCP_WIF_PROVIDER GCP_DEPLOY_SA PRO_REF; do
             [ -n "${!v}" ] || missing+=("$v")
           done
           if [ ${#missing[@]} -gt 0 ]; then
-            message="Releasing is off: the prod environment's variables ${missing[*]} aren't set, so nothing deploys"
+            message="Releasing is off: the prod environment's secrets or variables ${missing[*]} aren't set, so nothing deploys"
             echo "::notice::$message"
             echo "$message." >> "$GITHUB_STEP_SUMMARY"
             echo "ready=false" >> "$GITHUB_OUTPUT"
@@ -234,16 +261,29 @@ jobs:
           owner: ${{ github.repository_owner }}
           repositories: microquant
           permission-contents: read
-      - if: steps.settings.outputs.ready == 'true' && steps.settings.outputs.paid == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: micro-quant/microquant
-          ref: ${{ vars.PRO_REF }}
-          token: ${{ steps.pro-token.outputs.token }}
-          path: .pro-checkout
-          sparse-checkout: /pro/
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
+      # pro/ alone, at PRO_REF, a branch, a tag or a full commit, with git itself: that repository
+      # has gitlinks and no .gitmodules, and actions/checkout's cleanup always runs git submodule
+      # foreach, which fails on them. So this step fetches one commit, without its files' contents,
+      # checks out pro/ alone, which fetches pro/'s files only, and runs no submodule command.
+      # The token reaches git only as a header in .pro-checkout's own config, masked, and removed
+      # when the step ends, and the step prints nothing from pro/.
+      - name: Check out the paid side
+        if: steps.settings.outputs.ready == 'true' && steps.settings.outputs.paid == 'true'
+        env:
+          PRO_TOKEN: ${{ steps.pro-token.outputs.token }}
+          PRO_REPOSITORY: ${{ github.repository_owner }}/microquant
+        run: |
+          header="http.$GITHUB_SERVER_URL/.extraheader"
+          basic=$(printf 'x-access-token:%s' "$PRO_TOKEN" | base64 -w0)
+          echo "::add-mask::$basic"
+          git init -q .pro-checkout
+          trap 'git -C .pro-checkout config --local --unset-all "$header" || true' EXIT
+          git -C .pro-checkout config --local "$header" "AUTHORIZATION: basic $basic"
+          git -C .pro-checkout remote add origin "$GITHUB_SERVER_URL/$PRO_REPOSITORY.git"
+          git -C .pro-checkout sparse-checkout set --no-cone /pro/
+          git -C .pro-checkout fetch -q --depth=1 --filter=blob:none --no-tags \
+            --no-recurse-submodules origin "$PRO_REF"
+          git -C .pro-checkout -c submodule.recurse=false checkout -q --detach FETCH_HEAD
       # pro/app's typecheck and tests against this commit's app. This repo's npm workspace doesn't
       # list pro/, so its contracts package is linked into node_modules for them, and unlinked
       # before the build, which resolves it from pro/ itself (vite/paid.ts).
@@ -254,7 +294,6 @@ jobs:
       - name: Check the paid side
         if: steps.settings.outputs.ready == 'true' && steps.settings.outputs.paid == 'true'
         run: |
-          sha=$(git -C .pro-checkout rev-parse HEAD)
           mv .pro-checkout/pro pro
           rm -rf .pro-checkout
           if [ ! -f pro/app/src/paid.ts ] || [ ! -f pro/contracts/package.json ]; then
@@ -270,11 +309,12 @@ jobs:
             && env -u GITHUB_STEP_SUMMARY -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_STATE \
               sh -c 'npm run typecheck && npm test -- --reporter=dot') > "$output" 2>&1 || status=$?
           if [ "$status" -ne 0 ]; then
-            echo "::error::The paid side's checks failed against this commit, with exit code $status; run them locally against the monorepo's pro/ to see why."
+            echo "::error::The paid side's checks failed against this commit, with exit code $status; run them locally against pro/ at PRO_REF to see why."
             exit 1
           fi
           echo "The paid side's typecheck and tests passed."
-          echo "The paid side: PRO_REF $PRO_REF, at $sha." >> "$GITHUB_STEP_SUMMARY"
+          # Neither PRO_REF nor its commit, which name the private repository's history
+          echo "The paid side: at PRO_REF, its typecheck and tests passed." >> "$GITHUB_STEP_SUMMARY"
 
       - id: build
         if: steps.settings.outputs.ready == 'true'
@@ -318,8 +358,8 @@ jobs:
       - if: steps.settings.outputs.ready == 'true'
         uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_DEPLOY_SA }}
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER || vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA || vars.GCP_DEPLOY_SA }}
 
       - id: deploy
         if: steps.settings.outputs.ready == 'true'

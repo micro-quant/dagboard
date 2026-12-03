@@ -4,7 +4,7 @@
 // registries, Publishers and Install from npm are off too until npm returns as a vetted source; the
 // npm code path stays, for our own widgets later. Off, the
 // packages already installed from npm are still listed, and still drawn. Settings → AI's Local AI apps are
-// off until the build's config says `@microquant/mcp` is on npm: this browser can turn them on
+// off until the build's config says `@micro-quant/mcp` is on npm: this browser can turn them on
 // before then, for the browser tests and anyone who runs the server from its source.
 import { APP_CONFIG, type AppConfig } from './config.ts';
 
@@ -14,7 +14,7 @@ export const WIDGETS_SETTINGS_KEY = 'microquant.flags.widgetsSettings';
 /** Where this browser turns on Settings → Widgets' Package registries, Publishers and Install from npm: `on`, or nothing for off. */
 export const NPM_SOURCES_KEY = 'microquant.flags.npmSources';
 
-/** Where this browser turns on Settings → AI's Local AI apps before `@microquant/mcp` is on npm: `on`, or nothing for off. */
+/** Where this browser turns on Settings → AI's Local AI apps before `@micro-quant/mcp` is on npm: `on`, or nothing for off. */
 export const LOCAL_AI_KEY = 'microquant.flags.localAi';
 
 /** Whether `key` turns its flag on in this browser: off unless turned on. */

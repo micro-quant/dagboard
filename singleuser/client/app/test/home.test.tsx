@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // The home's two states, with a fixture index of two samples: the first visit, with
-// its chips, its row of samples and "New here?", whose × turns it off; once there's a dagboard,
+// Open a sample and its chips, what to expect, its row of samples, "New here?", whose × turns it
+// off, and the community's links; once there's a dagboard,
 // its title, Home, as the tab's, the samples' row, whose × turns it off and says where to bring it back, and All dagboards, with
 // their count, sort and view, or Recent dagboards, each card with its picture or its icon, and its
 // line; each start page; and Settings → Home, which this browser keeps, and the sidebar's
@@ -17,13 +18,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PRERENDERED_HOME_ID, PRERENDERED_HOME_KEY } from '../src/prerendered-home.ts';
 import type { Sample } from '../src/samples.ts';
 import { HOME_CHIPS, SAMPLES as BUILT_SAMPLES } from '@microquant/samples';
-import { click, closeApp, connect, eventually, find, newWorkspace, openApp, openSettingsFromSidebar, type OpenApp } from './app.tsx';
+import { click, closeApp, connect, eventually, find, newWorkspace, openApp, openSettingsFromSidebar, typeInto, type OpenApp } from './app.tsx';
 // The dagboard's page loads with the file's imports, rather than in the first test that opens a
 // dagboard, whose time would then hold the page's load too
 import '@microquant/app-shell/routes/DagboardRoute.tsx';
 
 const DAGBOARD = settingsAndLayouts as unknown as DagboardJson;
-const QUESTION = 'What do you want to dagboard?';
+const HEADLINE = 'Build intelligible apps by assembling code bricks.';
 
 const SAMPLES: Pick<Sample, 'id' | 'file' | 'line' | 'category'>[] = [
   { id: 'Prices', file: 'prices', line: 'Made-up prices, with indicators.', category: 'Finance' },
@@ -106,19 +107,31 @@ function control(section: HTMLElement, label: string): HTMLInputElement {
 }
 
 describe('the first visit', () => {
-  it('leads with the question and the large prompt, then the chips, the samples and "New here?"', async () => {
+  it('leads with the headline and the large prompt, then the chips, the samples and "New here?"', async () => {
     const { text } = await openApp('/');
-    await find('h1', QUESTION);
+    await find('h1', HEADLINE);
     // The welcome's headline is its own, so the tab says the app's name alone
     expect(document.title).toBe('dagboard.ai');
-    expect(text()).toContain('Build intelligible apps by assembling code bricks.');
+    expect(text()).toContain('Turn a notebook, script or spreadsheet into a data app that runs in your browser.');
     // Its key word in the logo's teal, and only that word
     expect([...main().querySelectorAll<HTMLElement>('.app-key')].map((key) => [key.textContent, key.style.color, key.style.fontWeight])).toEqual([
       ['intelligible', 'var(--app-key)', '600'],
     ]);
     await find('[data-prompt="large"]');
-    const chips = [...main().querySelectorAll('[data-prompt="large"] ~ div button, [data-prompt="large"] ~ div a')].map((it) => it.textContent);
-    expect(chips).toEqual(['Upgrade a notebook', 'Port a Python app', 'Upgrade a spreadsheet', 'DIY from scratch']);
+    const chips = [...main().querySelectorAll('[data-prompt="large"] + div button, [data-prompt="large"] + div a')].map((it) => it.textContent);
+    expect(chips).toEqual(['Open a sample', 'Upgrade a notebook', 'Port a Python app', 'Upgrade a spreadsheet', 'DIY from scratch']);
+    // Open a sample opens the featured sample of the index the app was built with, the gallery's
+    // first, which See all's gallery has with the others
+    const featured = [...BUILT_SAMPLES].sort((a, b) => (a.featured ?? Infinity) - (b.featured ?? Infinity))[0]!;
+    expect(hrefOf(inMain('a', 'Open a sample'))).toBe(`/samples/${featured.file}`);
+    // Then what to expect, with Open source, which links the public repo
+    expect([...main().querySelectorAll('ul[aria-label="What to expect"] > li')].map((item) => item.textContent?.replace(/^·/, ''))).toEqual([
+      'Runs in your browser',
+      'No sign-up needed',
+      'Your own AI key',
+      'Open source',
+    ]);
+    expect(hrefOf(inMain('a', 'Open source'))).toBe('https://github.com/micro-quant/dagboard');
 
     await find('h2', 'Or open a sample');
     await eventually(() => expect(main().querySelectorAll('[data-testid="sample-tile"]')).toHaveLength(2));
@@ -130,6 +143,12 @@ describe('the first visit', () => {
       'Make the bricks',
       'Assemble the app',
       'Play with it',
+    ]);
+    // Last, the community's links, in a new tab
+    const community = await find('section[aria-labelledby="welcome-community"]');
+    expect([...community.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href'), link.getAttribute('target')])).toEqual([
+      ['GitHub', 'https://github.com/micro-quant/dagboard', '_blank'],
+      ['Discord', 'https://discord.gg/JAra84ZFuR', '_blank'],
     ]);
   });
 
@@ -311,6 +330,37 @@ describe('once there is a dagboard', () => {
     expect(readHomeSettings()).toMatchObject({ sort: 'favourite', view: 'list' });
   });
 
+  it("deletes a dagboard from its card's menu once the user confirms, and from a row's in the List view", async () => {
+    await threeDagboards();
+    const app = await openApp('/');
+    await eventually(() => expect(dagboardNames()).toEqual(['a-new', 'c-mid', 'b-old']));
+    const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
+
+    // Cancel keeps it
+    await click(await find('[data-view="cards"] [aria-label="Actions for c-mid"]'));
+    await eventually(() => expect(menuItems()).toEqual(['Delete']));
+    await click(document.querySelector<HTMLElement>('[role="menuitem"]')!);
+    await eventually(() => expect(dialogTitles()).toEqual(['Delete c-mid']));
+    await click([...document.querySelectorAll<HTMLElement>('[role="dialog"] button')].find((button) => button.textContent === 'Cancel')!);
+    await eventually(() => expect(dialogTitles()).toEqual([]));
+    expect(dagboardNames()).toEqual(['a-new', 'c-mid', 'b-old']);
+
+    // Delete, confirmed with the word, deletes it, and the list drops it
+    await click(await find('[data-view="cards"] [aria-label="Actions for c-mid"]'));
+    await click(await find('[role="menuitem"]', 'Delete'));
+    await typeInto(await find<HTMLInputElement>('[role="dialog"] input[placeholder="Delete"]'), 'Delete');
+    await click(await find('[role="dialog"] button[type="submit"]'));
+    await eventually(() => expect(dagboardNames()).toEqual(['a-new', 'b-old']));
+    await eventually(() => expect(dialogTitles()).toEqual([]));
+    expect((await app.backend.dagboardRepository.listSummaries('_root')).map(({ name }) => name).sort()).toEqual(['a-new', 'b-old']);
+
+    // A row of the List view has the menu too
+    await click(await find('button[aria-label="List"]'));
+    await find('[data-view="list"]');
+    await click(await find('[data-view="list"] [aria-label="Actions for b-old"]'));
+    await eventually(() => expect(menuItems()).toEqual(['Delete']));
+  });
+
   it('shows a name in full on hover, which a long one\'s card and row cut', async () => {
     const long = 'Quarterly revenue by region and product line versus forecast';
     const app = await openApp('/');
@@ -373,7 +423,7 @@ describe('the start page', () => {
   it('shows the welcome whichever it is while the workspace has no dagboard', async () => {
     setHome({ startPage: 'recent' });
     await openApp('/');
-    await find('h1', QUESTION);
+    await find('h1', HEADLINE);
     expect(document.querySelector('h2#home-dagboards')).toBeNull();
   });
 
@@ -381,7 +431,7 @@ describe('the start page', () => {
     await threeDagboards();
     setHome({ startPage: 'welcome' });
     const { router } = await openApp('/');
-    await find('h1', QUESTION);
+    await find('h1', HEADLINE);
     await find('[data-prompt="large"]');
     expect(document.querySelector('h2#home-dagboards')).toBeNull();
 
@@ -400,7 +450,7 @@ describe('the start page', () => {
 
     // The app opened again shows the welcome
     await openApp('/');
-    await find('h1', QUESTION);
+    await find('h1', HEADLINE);
     expect(document.querySelector('h2#home-dagboards')).toBeNull();
   });
 });
@@ -435,7 +485,7 @@ describe('Settings → Home', () => {
     expect(document.querySelector('main [role="status"]')).toBeNull();
 
     await click(control(section, 'Welcome'));
-    await find('h1', QUESTION);
+    await find('h1', HEADLINE);
     expect(document.querySelector('[data-section="home"]')?.textContent).toContain('Start page: Welcome');
     expect(JSON.parse(localStorage.getItem(HOME_KEY)!)).toMatchObject({ startPage: 'welcome', showSamples: false });
   });
@@ -519,7 +569,7 @@ describe("index.html's copy of the first visit's home", () => {
     localStorage.setItem(PRERENDERED_HOME_KEY, 'off');
     const copy = copyOfHome('Prices of my portfolio');
     await openApp('/');
-    await find('h1', QUESTION);
+    await find('h1', HEADLINE);
     expect(copy.isConnected).toBe(false);
     expect(main().querySelector<HTMLTextAreaElement>('[data-prompt="large"] textarea')!.value).toBe('Prices of my portfolio');
     expect(localStorage.getItem(PRERENDERED_HOME_KEY)).toBeNull();

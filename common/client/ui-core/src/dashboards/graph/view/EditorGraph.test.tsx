@@ -416,6 +416,16 @@ describe('the graph editor on our own view', () => {
     expect(container.querySelector("[aria-label='Run details']")).not.toBeNull();
   });
 
+  it("has the read-only graph's legend of the boxes' colours in its top right corner", () => {
+    render();
+    const legend = container.querySelector<HTMLElement>(
+      "[data-tour='dagboard-graph-kinds']"
+    );
+    expect(
+      legend!.closest('[data-position]')!.getAttribute('data-position')
+    ).toBe('top-right');
+  });
+
   it("draws each edge's wire from its output's handle to its input's", () => {
     render();
     const path = (id: string) =>

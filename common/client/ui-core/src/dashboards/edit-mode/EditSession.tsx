@@ -21,7 +21,8 @@ import { useHasUnsavedChanges } from './UnsavedChanges.tsx';
 
 /**
  * Editing a dagboard in place, with no edit bar: Ctrl/⌘+S saves it while it has unsaved
- * changes; leaving edit mode with changes computes them, so the dagboard shows as it will be saved,
+ * changes, and Ctrl/⌘+Z reverts its last change, outside a text field, whose typing it undoes as
+ * usual; leaving edit mode with changes computes them, so the dagboard shows as it will be saved,
  * its preview; and the main menu gets Reset and Delete dagboard while the page is open.
  */
 function EditSession() {
@@ -41,6 +42,7 @@ function EditSession() {
   const { push } = useAppRouter();
   const scope = useScope();
   const changeCount = useDagboardContext((s) => s.changeCount);
+  const revertChange = useDagboardContext((s) => s.revertChange);
 
   // ** local state ** //
   const wasEditing = useRef(editing);
@@ -62,6 +64,24 @@ function EditSession() {
         save();
       }
     }
+  });
+
+  // Ctrl/⌘+Z reverts the last change while Edit is on, except where the focus types, such as a
+  // field or the code editor, whose own undo it stays, and under a dialog
+  useWindowEvent('keydown', (event) => {
+    if (!editing || !isRevertKey(event) || event.defaultPrevented) {
+      return;
+    }
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.isContentEditable ||
+      target?.closest?.('input, textarea, select, [role="textbox"], .monaco-editor') ||
+      document.querySelector('.mantine-Modal-content')
+    ) {
+      return;
+    }
+    event.preventDefault();
+    revertChange();
   });
 
   // This is needed to give the main menu the dagboard's Reset and Delete dagboard while it's open
@@ -133,6 +153,13 @@ const isSaveKey = (event: KeyboardEvent) =>
   (event.ctrlKey || event.metaKey) &&
   !event.altKey &&
   shortcutLetter(event) === 's';
+
+/** Ctrl/⌘+Z, which the edit session takes as Revert, on any layout, and not Ctrl/⌘+Shift+Z, a redo */
+const isRevertKey = (event: KeyboardEvent) =>
+  (event.ctrlKey || event.metaKey) &&
+  !event.altKey &&
+  !event.shiftKey &&
+  shortcutLetter(event) === 'z';
 
 /**
  * Ctrl/⌘+S on a page that only shows the dagboard, which has no edit session: it saves nothing,

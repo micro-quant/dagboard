@@ -3,8 +3,10 @@
 // harness, which say they're coming soon until the build says the server is on npm, or the browser
 // turns them on, and then are off by default, say what the browser will ask before the tab first connects,
 // asks for the pairing code the first time, says when it's connected, and disconnects; and the
-// tab's panel, which shows only while an AI app is connected, with the write the user confirms
-// there, whose result goes back to the relay, and Disconnect.
+// tab's panel, which shows only while an AI app is connected and once it made a call, with the
+// write the user confirms there, whose result goes back to the relay, Close, until the next call,
+// closing itself a few seconds after the calls are done unless the user is reading it, its place
+// above edit mode's + and beside the docked assistant, and Disconnect.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
@@ -13,7 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { APP_CONFIG } from '../src/config.ts';
 import { LOCAL_AI_KEY, localAiOn } from '../src/flags.ts';
 import { localAi, startLocalAi, type LocalAi } from '../src/local-ai/local-ai.ts';
-import { LocalAiPanel } from '../src/local-ai/LocalAiPanel.tsx';
+import { AssistantSetup } from '../src/local-ai/AssistantSetup.tsx';
+import { LocalAiPanel, SHOWN_AFTER_CALLS } from '../src/local-ai/LocalAiPanel.tsx';
 import { LOCAL_AI_KEYS, localAiStore } from '../src/local-ai/settings.ts';
 import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto } from './app.tsx';
 import { fakeOpen, memoryStorage, type FakeSocket } from './fake-relay.ts';
@@ -43,12 +46,20 @@ describe("Settings → AI's local AI apps", () => {
   const state = () => document.querySelector('[data-testid="local-ai-state"]')?.textContent;
   const toggle = () => document.querySelector<HTMLInputElement>('[data-testid="local-ai"] input[type="checkbox"]');
 
+  const built = APP_CONFIG.mcpOnNpm;
+
   afterEach(() => {
     closeApp();
-    delete APP_CONFIG.mcpOnNpm;
+    APP_CONFIG.mcpOnNpm = built;
+  });
+
+  it('are on in the app as built, since the server is on npm', () => {
+    expect(APP_CONFIG.mcpOnNpm).toBe(true);
+    expect(localAiOn()).toBe(true);
   });
 
   it('say only Coming soon until the server is on npm, and how to add it once the build says it is', async () => {
+    delete APP_CONFIG.mcpOnNpm;
     expect(localAiOn()).toBe(false);
     await openApp('/');
     await openAiApps();
@@ -67,21 +78,21 @@ describe("Settings → AI's local AI apps", () => {
     await openApp('/');
     await openAiApps();
     shown = await section();
-    await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai’s MCP server to the app with npx -y @microquant/mcp'));
+    await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai’s MCP server to the app with npx -y @micro-quant/mcp'));
     expect(shown.textContent).not.toContain('Coming soon');
     expect(toggle()!.checked).toBe(false);
   });
 
-  it('are on in a browser that turns them on, and off for any other value or with no storage', () => {
+  it('are on, in a build without the setting, in a browser that turns them on, and off for any other value or with no storage', () => {
     localStorage.setItem(LOCAL_AI_KEY, 'true');
-    expect(localAiOn()).toBe(false);
+    expect(localAiOn({})).toBe(false);
     localStorage.setItem(LOCAL_AI_KEY, 'on');
-    expect(localAiOn()).toBe(true);
+    expect(localAiOn({})).toBe(true);
     expect(localAiOn({ mcpOnNpm: false })).toBe(true);
     const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new DOMException('The site may not use storage', 'SecurityError');
     });
-    expect(localAiOn()).toBe(false);
+    expect(localAiOn({})).toBe(false);
     expect(localAiOn({ mcpOnNpm: true })).toBe(true);
     getItem.mockRestore();
   });
@@ -96,7 +107,7 @@ describe("Settings → AI's local AI apps", () => {
     await eventually(() => expect(shown.textContent).toContain('Let local AI apps use this workspace'));
     expect(shown.textContent).toContain('The browser may ask to let dagboard.ai reach devices on the local network: allow it.');
     expect(shown.textContent).toContain('ws://127.0.0.1:8787/relay');
-    expect(shown.textContent).toContain('npx -y @microquant/mcp');
+    expect(shown.textContent).toContain('npx -y @micro-quant/mcp');
     expect(toggle()!.checked).toBe(false);
 
     await click(toggle()!);
@@ -121,20 +132,17 @@ describe("Settings → AI's local AI apps", () => {
     expect(localStorage.getItem(LOCAL_AI_KEYS.token)).toBe('secret-token');
   });
 
-  it("changes the port, and says when the server doesn't answer", async () => {
+  it("connects on port 8787 only, whatever port an earlier version kept, offers none to pick, and says when the server doesn't answer", async () => {
     localStorage.setItem(LOCAL_AI_KEY, 'on');
     localStorage.setItem(LOCAL_AI_KEYS.on, 'on');
     localStorage.setItem(LOCAL_AI_KEYS.token, 't');
+    localStorage.setItem('microquant.localAi.port', '9001');
     await openApp('/', () => startLocalAi({ operations: { run: vi.fn() }, navigate: vi.fn(), changed: vi.fn(), open: fakeOpen(sockets) }));
     await openAiApps();
+    expect(latest().url).toBe('ws://127.0.0.1:8787/relay');
     await act(async () => latest().drop(1006));
     await eventually(() => expect(state()).toContain('Waiting for the MCP server on port 8787'));
-
-    const port = await find<HTMLInputElement>('#settings-part-ai-to-dagboard input:not([type="checkbox"])');
-    await typeInto(port, '9001');
-    await act(async () => void port.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
-    await eventually(() => expect(latest().url).toBe('ws://127.0.0.1:9001/relay'));
-    expect(localStorage.getItem(LOCAL_AI_KEYS.port)).toBe('9001');
+    expect((await section()).querySelector('input:not([type="checkbox"])')).toBeNull();
   });
 });
 
@@ -172,7 +180,7 @@ describe("the tab's panel", () => {
     );
   }
 
-  it('shows while an AI app is connected, runs a write once the user confirms it, and disconnects', async () => {
+  it('shows once a connected AI app makes a call, runs a write once the user confirms it, closes until the next call, and disconnects', async () => {
     const settings = localAiStore(memoryStorage());
     settings.set({ on: true, token: 't' });
     const run = vi.fn(async (name: string) => ({ output: `${name} output`, isError: false }));
@@ -185,12 +193,19 @@ describe("the tab's panel", () => {
       latest().accept();
       latest().receive({ type: 'ready' });
     });
-    expect(panel()!.textContent).toContain('AI app connected');
+    // Connected, with no call to show, it stays out of the way
+    expect(started.connection.state().state).toBe('connected');
+    expect(panel()).toBeNull();
 
     await act(async () => latest().receive({ type: 'call', id: 'c1', name: 'save_dagboard', arguments: { dagboard_json: '{}' }, confirm: true, readOnly: false }));
     await settle();
+    expect(panel()!.textContent).toContain('AI app connected');
     expect(panel()!.textContent).toContain('Save a dagboard');
     expect(run).not.toHaveBeenCalled();
+    // A call that waits for the user can't be closed, and shows above a dialog, at Mantine's popover level
+    expect(panel()!.querySelector('[aria-label="Close"]')).toBeNull();
+    const level = () => panel()!.closest<HTMLElement>('.mantine-Affix-root')!.style.getPropertyValue('--affix-z-index');
+    expect(level()).toBe('300');
     await act(async () => button('Save it')!.click());
     await settle();
     expect(run).toHaveBeenCalledWith('save_dagboard', { dagboard_json: '{}' }, { signal: expect.any(AbortSignal) });
@@ -202,10 +217,98 @@ describe("the tab's panel", () => {
     await settle();
     expect(latest().sent.at(-1)).toEqual({ type: 'result', id: 'c2', text: 'list_dagboards output', isError: false });
     expect(changed).toHaveBeenCalledTimes(1);
+    // Answered, it goes back to the level of the app's other overlays, under a dialog
+    expect(level()).toBe('200');
+
+    // Close hides it until the next call
+    await act(async () => panel()!.querySelector<HTMLButtonElement>('[aria-label="Close"]')!.click());
+    expect(panel()).toBeNull();
+    await act(async () => latest().receive({ type: 'call', id: 'c3', name: 'list_dagboards', arguments: {}, confirm: false, readOnly: true }));
+    await settle();
+    expect(panel()!.textContent).toContain('AI app connected');
 
     await act(async () => button('Disconnect')!.click());
     expect(settings.read().on).toBe(false);
     expect(panel()).toBeNull();
+    started.connection.close();
+  });
+
+  it("closes itself a few seconds after the calls are done, unless the pointer is over it, and shows above edit mode's + and beside the assistant", async () => {
+    const settings = localAiStore(memoryStorage());
+    settings.set({ on: true, token: 't' });
+    const run = vi.fn(async (name: string) => ({ output: `${name} output`, isError: false }));
+    const started = startLocalAi({ operations: { run }, navigate: vi.fn(), changed: vi.fn(), settings, open: fakeOpen(sockets) });
+    await draw(started);
+    await act(async () => {
+      latest().accept();
+      latest().receive({ type: 'ready' });
+    });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const tick = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+    try {
+      await act(async () => latest().receive({ type: 'call', id: 'c1', name: 'list_dagboards', arguments: {}, confirm: false, readOnly: true }));
+      await tick(0);
+      expect(panel()!.textContent).toContain('AI app connected');
+      // Above the controls floating at the page's corner, such as edit mode's +, and beside the docked assistant
+      const position = panel()!.closest<HTMLElement>('.mantine-Affix-root')!.style;
+      expect(position.getPropertyValue('--affix-bottom')).toBe('max(var(--mantine-spacing-md), var(--mq-corner-controls-clearance, 0px))');
+      expect(position.getPropertyValue('--affix-right')).toBe('calc(var(--mantine-spacing-md) + var(--app-shell-aside-offset, 0px))');
+
+      await tick(SHOWN_AFTER_CALLS - 100);
+      expect(panel()).not.toBeNull();
+      await tick(100);
+      expect(panel()).toBeNull();
+
+      // The next call shows it again, and it stays while the pointer is over it
+      await act(async () => latest().receive({ type: 'call', id: 'c2', name: 'list_dagboards', arguments: {}, confirm: false, readOnly: true }));
+      await tick(0);
+      expect(panel()).not.toBeNull();
+      await act(async () => panel()!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body })));
+      await tick(SHOWN_AFTER_CALLS * 2);
+      expect(panel()).not.toBeNull();
+      await act(async () => panel()!.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })));
+      await tick(SHOWN_AFTER_CALLS);
+      expect(panel()).toBeNull();
+
+      // A call that waits for the user stays until it's answered
+      await act(async () => latest().receive({ type: 'call', id: 'c3', name: 'save_dagboard', arguments: { dagboard_json: '{}' }, confirm: true, readOnly: false }));
+      await tick(SHOWN_AFTER_CALLS * 2);
+      expect(panel()!.textContent).toContain('Save a dagboard');
+    } finally {
+      vi.useRealTimers();
+      started.connection.close();
+    }
+  });
+
+  it("leads the assistant's panel with a connected AI app in Set up AI's place, with Set up AI one click away", async () => {
+    const settings = localAiStore(memoryStorage());
+    settings.set({ on: true, token: 't' });
+    const started = startLocalAi({ operations: { run: vi.fn() }, navigate: vi.fn(), changed: vi.fn(), settings, open: fakeOpen(sockets) });
+    const card = () => document.querySelector('[data-testid="ai-app-connected-card"]');
+    await act(async () =>
+      root.render(
+        <MantineProvider stylesTransform={emotionTransform}>
+          <MantineEmotionProvider>
+            <AssistantSetup />
+          </MantineEmotionProvider>
+        </MantineProvider>,
+      ),
+    );
+    expect(container.textContent).toContain('The assistant needs AI credits or an own key to answer.');
+    expect(card()).toBeNull();
+
+    await act(async () => {
+      latest().accept();
+      latest().receive({ type: 'ready' });
+    });
+    expect(card()!.textContent).toContain('AI app connected');
+    expect(card()!.textContent).toContain('Ask your AI app: it works on this workspace, and changes wait for your confirmation here.');
+    expect([...card()!.querySelectorAll('button')].map((it) => it.textContent)).toEqual(['Set up AI here too']);
+    expect(container.textContent).not.toContain('The assistant needs AI credits or an own key to answer.');
+
+    await act(async () => settings.set({ on: false }));
+    expect(card()).toBeNull();
+    expect(container.textContent).toContain('The assistant needs AI credits or an own key to answer.');
     started.connection.close();
   });
 });

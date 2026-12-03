@@ -178,12 +178,12 @@ describe('the toolbar', () => {
 
       await openGraph();
       expectCompact();
-      // a block of its name, without its number, an icon or its module
+      // a block of its kind's icon and its name, without its number or its module
       const box = node(2)!.querySelector<HTMLElement>(
         "[data-tour='graph-node']"
       )!;
       expect(box.textContent).toBe('upper');
-      expect(box.querySelector('svg')).toBeNull();
+      expect(box.querySelector('svg[data-icon]')).not.toBeNull();
       await waitForPage(() => expect(box.dataset.runState).toBe('done'));
       expect(box.getAttribute('aria-label')).toBe('upper, Logic Brick, Done');
       // an input is a block too, of its own colour
@@ -218,7 +218,7 @@ describe('the toolbar', () => {
     const tooltip = () =>
       document.querySelector<HTMLElement>("[role='tooltip']");
 
-    it("colours each compact box by its kind with its brick icon's colour, and its state is its border alone, where the full view tints it by its state and has its icon", async () => {
+    it("colours each box by its kind with its brick icon's colour, compact and in the full view, where its state is its border alone, and has its kind's icon in both", async () => {
       browser();
       await openPage({ dagboard });
       await openGraph();
@@ -235,10 +235,16 @@ describe('the toolbar', () => {
         kindTint('vizWidget'),
       ]);
       expect(boxOf(1).style.border).toContain('var(--mantine-primary-color-3)');
+      expect(boxOf(2).querySelector('svg[data-icon]')).not.toBeNull();
 
       await click(fullScreen());
       await waitForPage(() => expectSlots());
-      expect(tintOf(boxOf(2))).toBe('var(--mantine-primary-color-light)');
+      expect([1, 2, 3].map((id) => tintOf(boxOf(id)))).toEqual([
+        kindTint('inputWidget'),
+        kindTint('function'),
+        kindTint('vizWidget'),
+      ]);
+      expect(boxOf(2).style.border).toContain('var(--mantine-primary-color-3)');
       expect(boxOf(2).querySelector('svg[data-icon]')).not.toBeNull();
       expect(boxOf(2).title).toBe('upper · examples · Done');
     });
@@ -320,7 +326,7 @@ describe('the toolbar', () => {
       }
     });
 
-    it("has a legend of the compact boxes' colours in the corner, until the viewer hides it, which the graph's control undoes, and only compact", async () => {
+    it("has a legend of the boxes' colours in the corner, compact and in the full view, until the viewer hides it, which the graph's control undoes", async () => {
       browser();
       await openPage({ dagboard });
       await openGraph();
@@ -365,11 +371,11 @@ describe('the toolbar', () => {
       expect(legend()).not.toBeNull();
       expect(localStorage.getItem(KIND_LEGEND_KEY)).toBe('true');
 
-      // the full view's boxes aren't coloured, so it has neither
+      // the full view's boxes have the same colours, so it has both too
       await click(fullScreen());
       await waitForPage(() => expectSlots());
-      expect(legend()).toBeNull();
-      expect(toggle()).toBeNull();
+      expect(legend()).not.toBeNull();
+      expect(toggle()!.getAttribute('aria-pressed')).toBe('true');
     });
 
     // Where each box of the graph is, from its node's place and its own size

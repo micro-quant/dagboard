@@ -19,7 +19,7 @@ export const isLocalName = (name: string): boolean => name.length <= MAX_LOCAL_N
  * files an AI client's frame loads, so a source's page there wouldn't reload.
  */
 const PAGE_NAMES = new Set([
-  'about', 'bricks', 'dagboards', 'dashboards', 'docs', 'functions', 'legal', 'licences', 'microquant', 'new', 'open', 'preview', 'pro',
+  'about', 'bricks', 'dagboards', 'dashboards', 'docs', 'functions', 'legal', 'licences', 'microquant', 'new', 'open', 'press', 'preview', 'pro',
   'samples', 'shortcuts',
   'assets', 'mcp-app', 'pyodide', 'site',
 ]);

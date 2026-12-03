@@ -26,6 +26,7 @@ import {
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
+import { modals } from '@mantine/modals';
 import type { NodeResultsJson } from '@microquant/contracts/shared/dag';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -873,6 +874,29 @@ describe('the toolbar', () => {
         panel()!.querySelector<HTMLButtonElement>('.mantine-Drawer-close')!
       );
       await waitForPage(() => expect(panel()).toBeNull());
+    });
+
+    it("opens no run details from the editor's ⋮ on a box, which opens its editor alone, while a click on the box still does", async () => {
+      await openRun();
+      await click(button('Edit'));
+      const editNode = () =>
+        box(2)?.querySelector<HTMLElement>("[aria-label='Edit node']") ?? null;
+      await waitForPage(() => expect(editNode()).not.toBeNull());
+
+      await click(editNode()!);
+      await waitForPage(() =>
+        expect(document.querySelector('.mantine-Modal-content')).not.toBeNull()
+      );
+      expect(panel()).toBeNull();
+      act(() => modals.closeAll());
+      await waitForPage(() =>
+        expect(document.querySelector('.mantine-Modal-content')).toBeNull()
+      );
+
+      await click(box(2)!);
+      await waitForPage(() => expect(panel()).not.toBeNull());
+      expect(title()).toBe('upper');
+      await click(button('Edit'));
     });
 
     it("shows a failed brick's error and logs, which the error warning's details open, and its wires failed in words too", async () => {

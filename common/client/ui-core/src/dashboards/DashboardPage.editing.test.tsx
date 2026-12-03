@@ -39,6 +39,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { FakePorts } from '../core/backend/fake-backend.ts';
 import useLayoutStore from '../core/hooks/useLayoutStore.ts';
+import { CORNER_CONTROLS_CLEARANCE } from '../core/overlays/corner-cards.ts';
 import { useBrickDraft } from '../functions/brick-draft.ts';
 import { LINK_BRICK_TEMPLATE } from '../functions/link-brick.ts';
 import { newFunctionPage } from '../functions/utils/fn-utils.ts';
@@ -202,6 +203,21 @@ describe('the toolbar', () => {
       await click(button('Edit'));
       expect(tour('dagboard-add-floating')).toBeNull();
       expect(padding()).toBe('');
+    });
+
+    it('keeps the notifications at the bottom right above the + while Edit is on', async () => {
+      const clear = () =>
+        document.documentElement.style.getPropertyValue(
+          CORNER_CONTROLS_CLEARANCE
+        );
+      await openPage();
+      expect(clear()).toBe('');
+      await click(button('Edit'));
+      expect(tour('dagboard-add-floating')).not.toBeNull();
+      expect(clear()).toBe(CANVAS_ADD_CLEARANCE);
+      await click(button('Edit'));
+      expect(tour('dagboard-add-floating')).toBeNull();
+      expect(clear()).toBe('');
     });
 
     it("puts a dagboard its handles narrowed back at the page's width, with that width's layout, once Edit is off", async () => {
@@ -1112,6 +1128,18 @@ describe('the toolbar', () => {
         },
       }),
     } as FakePorts['functionCatalog'];
+
+    it("stays over the widgets' numbers, actions and resize handles, which stack inside the dagboard's own stacking context", async () => {
+      await openPage();
+      await click(button('Edit'));
+      const dagboard = document.getElementById('dashboard-root')!;
+      expect(dagboard.style.isolation).toBe('isolate');
+      // The tab is outside the dagboard, so nothing in it stacks over the tab
+      expect(dagboard.contains(fxTab())).toBe(false);
+      expect(
+        dagboard.querySelector('.mantine-Indicator-indicator')
+      ).not.toBeNull();
+    });
 
     it('shows only in edit mode with Graph off, not with the graph above the widgets, which stay editable in place', async () => {
       await openPage();

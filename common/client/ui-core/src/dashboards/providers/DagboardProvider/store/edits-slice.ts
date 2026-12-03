@@ -26,11 +26,16 @@ export type EditsSlice = Pick<
   DagboardState,
   | 'isDirty'
   | 'changeCount'
+  | 'revertible'
+  | 'reverting'
   | 'previewShown'
   | 'storedVersion'
   | 'resetDashboard'
   | 'previewChanges'
   | 'discardChanges'
+  | 'revertChange'
+  | 'rememberChange'
+  | 'forgetChanges'
   | 'saveDashboard'
   | 'keepEditsOver'
 >;
@@ -58,9 +63,18 @@ export function createEditsSlice({
   locked,
   storedVersion,
 }: EditsSliceDeps): EditsSlice {
+  // The dagboard's parts before each change counted since it was saved or discarded, the last last
+  let history: Partial<DagboardState>[] = [];
+  const forget = (state: DagboardState) => {
+    history = [];
+    state.revertible = 0;
+  };
+
   return {
     isDirty: false,
     changeCount: 0,
+    revertible: 0,
+    reverting: false,
     previewShown: false,
     storedVersion,
     resetDashboard: () => {
@@ -77,12 +91,16 @@ export function createEditsSlice({
         );
         state.changeCount = 0;
         state.previewShown = false;
+        forget(state);
       });
     },
     previewChanges: () => {
       set((state) => {
         state.previewShown = true;
       });
+      if (get().changeCount > 0) {
+        engine.edited();
+      }
       get().forceDagRecompute();
     },
     discardChanges: () => {
@@ -94,6 +112,45 @@ export function createEditsSlice({
         get().forceDagRecompute();
       } else if (restored) {
         void engine.computeNotRun();
+      }
+    },
+    revertChange: () => {
+      const before = history.at(-1);
+      if (before === undefined) {
+        return;
+      }
+      history = history.slice(0, -1);
+      // The tab shown goes on showing, when the dagboard as it was has it
+      const current = get();
+      set((state) => {
+        Object.entries(before).forEach(([k, v]) => {
+          state[k as keyof DagboardState] = v as never;
+        });
+        state.activeTabId = sameTab(
+          current,
+          current.activeTabId,
+          before as Pick<DagboardState, 'dashboard' | 'tabsById'>
+        );
+        state.revertible = history.length;
+        state.reverting = true;
+      });
+      // A node it puts back that the change had removed has no results, and computes them
+      const restored = engine.removedNodesRestored();
+      if (current.previewShown) {
+        get().forceDagRecompute();
+      } else if (restored) {
+        void engine.computeNotRun();
+      }
+    },
+    rememberChange: (before) => {
+      history = [...history, before];
+      set((state) => {
+        state.revertible = history.length;
+      });
+    },
+    forgetChanges: () => {
+      if (history.length > 0) {
+        set(forget);
       }
     },
     saveDashboard: async (dashboardId, dashboardUpdates, options) => {
@@ -132,6 +189,7 @@ export function createEditsSlice({
         set((state) => {
           state.changeCount = 0;
           state.previewShown = false;
+          forget(state);
         });
       });
     },

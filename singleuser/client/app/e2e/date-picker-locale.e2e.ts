@@ -29,12 +29,15 @@ test('a Date Picker shows its calendar in German, from Monday, and writes the da
 
   const field = page.getByPlaceholder('Datum');
   await field.click();
-  const now = new Date();
-  await expect(page.locator('.mantine-DatePicker-calendarHeaderLevel')).toHaveText(
-    new Intl.DateTimeFormat('de', { month: 'long', year: 'numeric' }).format(now),
-  );
+  // Today in the page's time zone, which the calendar opens on: the test runner's time zone can be
+  // in another month for hours around a month's first day
+  const today = await page.evaluate(() => {
+    const now = new Date();
+    return { month: now.getMonth() + 1, year: now.getFullYear(), header: new Intl.DateTimeFormat('de', { month: 'long', year: 'numeric' }).format(now) };
+  });
+  await expect(page.locator('.mantine-DatePicker-calendarHeaderLevel')).toHaveText(today.header);
   await expect(page.locator('.mantine-DatePicker-weekday')).toHaveText(['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']);
   await page.locator('.mantine-DatePicker-day:not([data-outside])', { hasText: /^15$/ }).click();
-  const day = `15.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
+  const day = `15.${String(today.month).padStart(2, '0')}.${today.year}`;
   await expect(field).toHaveValue(day);
 });

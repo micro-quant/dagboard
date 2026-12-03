@@ -1,10 +1,10 @@
-// Local AI apps: the settings, off by default, on port 8787, which another tab's
-// change reaches, and the tab's connection to the relay, against a fake WebSocket: none while the
-// setting is off; the pairing code the first time, then the token; the calls, each answered once,
-// and none that the server cancelled; a wrong code, or a token the server no longer knows, asks
-// for the code again; a server that isn't there, or that another tab has, is tried again with
-// backoff; and turning the setting off, or changing the port, drops the connection and its calls.
-import { DEFAULT_RELAY_PORT, RELAY_SUBPROTOCOL, RelayClose, type CallMessage } from '@microquant/contracts/mcp-relay';
+// Local AI apps: the settings, off by default, which another tab's change reaches, and the tab's
+// connection to the relay, against a fake WebSocket: none while the setting is off; always on port
+// 8787, whatever port an earlier version kept; the pairing code the first time, then the token;
+// the calls, each answered once, and none that the server cancelled; a wrong code, or a token the
+// server no longer knows, asks for the code again; a server that isn't there, or that another tab
+// has, is tried again with backoff; and turning the setting off drops the connection and its calls.
+import { RELAY_SUBPROTOCOL, RelayClose, type CallMessage } from '@microquant/contracts/mcp-relay';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { relayConnection, type RelayConnection, type RelayResult } from '../src/local-ai/relay-connection.ts';
 import { LOCAL_AI_KEYS, localAiStore, type LocalAiStore } from '../src/local-ai/settings.ts';
@@ -22,21 +22,18 @@ function fakeEvents() {
 }
 
 describe('the settings', () => {
-  it('are off, on port 8787 and unpaired by default, and keep what the user sets in this browser', () => {
+  it('are off and unpaired by default, and keep what the user sets in this browser', () => {
     const storage = memoryStorage();
     const store = localAiStore(storage, fakeEvents());
-    expect(store.read()).toEqual({ on: false, port: DEFAULT_RELAY_PORT });
+    expect(store.read()).toEqual({ on: false });
     expect(store.read()).toBe(store.read());
 
-    store.set({ on: true, port: 9000, token: 't1' });
-    expect(store.read()).toEqual({ on: true, port: 9000, token: 't1' });
-    expect(Object.fromEntries(storage.kept)).toEqual({ [LOCAL_AI_KEYS.on]: 'on', [LOCAL_AI_KEYS.port]: '9000', [LOCAL_AI_KEYS.token]: 't1' });
+    store.set({ on: true, token: 't1' });
+    expect(store.read()).toEqual({ on: true, token: 't1' });
+    expect(Object.fromEntries(storage.kept)).toEqual({ [LOCAL_AI_KEYS.on]: 'on', [LOCAL_AI_KEYS.token]: 't1' });
 
-    // A port that can't be one is ignored, and the default isn't kept
-    store.set({ port: 70000 });
-    expect(store.read().port).toBe(9000);
-    store.set({ on: false, port: DEFAULT_RELAY_PORT, token: null });
-    expect(store.read()).toEqual({ on: false, port: DEFAULT_RELAY_PORT });
+    store.set({ on: false, token: null });
+    expect(store.read()).toEqual({ on: false });
     expect(storage.kept.size).toBe(0);
   });
 
@@ -47,11 +44,11 @@ describe('the settings', () => {
     const listener = vi.fn();
     const stop = store.subscribe(listener);
     store.set({ on: true });
-    storage.kept.set(LOCAL_AI_KEYS.port, '9001');
-    events.fire(LOCAL_AI_KEYS.port);
+    storage.kept.set(LOCAL_AI_KEYS.token, 't2');
+    events.fire(LOCAL_AI_KEYS.token);
     events.fire('microquant.errorReports');
     expect(listener).toHaveBeenCalledTimes(2);
-    expect(store.read().port).toBe(9001);
+    expect(store.read().token).toBe('t2');
     stop();
     expect(events.listeners.size).toBe(0);
 
@@ -60,7 +57,7 @@ describe('the settings', () => {
       fakeEvents(),
     );
     refusing.set({ on: true, token: 't' });
-    expect(refusing.read()).toEqual({ on: true, port: DEFAULT_RELAY_PORT, token: 't' });
+    expect(refusing.read()).toEqual({ on: true, token: 't' });
   });
 });
 
@@ -74,7 +71,7 @@ let run: ReturnType<typeof vi.fn<(call: CallMessage, signal: AbortSignal) => Pro
 const latest = () => sockets.at(-1)!;
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-function connect(settings: { on?: boolean; port?: number; token?: string } = {}): RelayConnection {
+function connect(settings: { on?: boolean; token?: string } = {}): RelayConnection {
   store.set(settings);
   connection = relayConnection({
     settings: store,
@@ -125,9 +122,12 @@ describe('the connection', () => {
     expect(listener).toHaveBeenCalled();
   });
 
-  it('says hello with the token, and is connected once the server is ready', () => {
-    const relay = connect({ on: true, port: 9000, token: 'secret-token' });
-    expect(latest().url).toBe('ws://127.0.0.1:9000/relay');
+  it('says hello with the token on port 8787, whatever port an earlier version kept, and is connected once the server is ready', () => {
+    const storage = memoryStorage();
+    storage.kept.set('microquant.localAi.port', '9000');
+    store = localAiStore(storage, fakeEvents());
+    const relay = connect({ on: true, token: 'secret-token' });
+    expect(latest().url).toBe('ws://127.0.0.1:8787/relay');
     latest().accept();
     expect(latest().sent).toEqual([{ type: 'hello', token: 'secret-token' }]);
     latest().receive({ type: 'ready' });
@@ -262,7 +262,7 @@ describe('the connection', () => {
     expect(latest().sent).toEqual([{ type: 'hello', token: 'new' }]);
   });
 
-  it('drops the connection, and stops its calls, once the setting is off, and connects again on the new port', async () => {
+  it('drops the connection, and stops its calls, once the setting is off, and connects again once it is on', async () => {
     vi.useFakeTimers();
     run.mockImplementation((_, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve({ text: 'stopped', isError: true }))));
     const relay = connect({ on: true, token: 't' });
@@ -285,15 +285,13 @@ describe('the connection', () => {
 
     store.set({ on: true });
     expect(sockets).toHaveLength(2);
-    store.set({ port: 9001 });
-    expect(sockets[1]!.closed).toBe(1000);
-    expect(latest().url).toBe('ws://127.0.0.1:9001/relay');
+    expect(latest().url).toBe('ws://127.0.0.1:8787/relay');
 
     // A wait for the server ends with the setting too
     latest().drop(1006);
     store.set({ on: false });
     await vi.runAllTimersAsync();
-    expect(sockets).toHaveLength(3);
+    expect(sockets).toHaveLength(2);
   });
 
   it("waits for the server when the browser won't open the socket", () => {

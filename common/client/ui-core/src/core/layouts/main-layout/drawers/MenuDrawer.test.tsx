@@ -224,7 +224,7 @@ describe('the keyboard shortcuts', () => {
     // isn't a Mac's
     expect(groups.slice(0, 4)).toEqual([
       ['Everywhere', [['Ctrl + K', 'Open Spotlight']]],
-      ['Dagboards', [['Ctrl + S', 'Save'], ['Tab', 'Next tab']]],
+      ['Dagboards', [['Ctrl + S', 'Save'], ['Ctrl + Z', 'Revert'], ['Tab', 'Next tab']]],
       ['Brick editor', [['Ctrl + S', 'Save'], ['Ctrl + R', 'Run']]],
       ['Assistant', [['Ctrl + I', 'Open the assistant']]],
     ]);

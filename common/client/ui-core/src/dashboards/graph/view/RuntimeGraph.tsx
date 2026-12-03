@@ -98,7 +98,6 @@ function RuntimeGraphContent({
           }
           minimap={minimap}
           controls={runtimeControls({
-            compact,
             kindsShown: sources.kindsShown,
             setKindsShown: sources.setKindsShown,
           })}
@@ -108,19 +107,15 @@ function RuntimeGraphContent({
               <RunIndicator standalone />
             </Panel>
           )}
-          {/* The compact graph's colours, then the split's control */}
-          {(compact || expandable) && (
-            <Panel position="top-right">
-              <Group gap="xs" wrap="nowrap" align="flex-start">
-                {compact && (
-                  <GraphKindLegend
-                    link={boxes.some((box) => boxKindOf(box.data) === 'link')}
-                  />
-                )}
-                {expandable && <GraphExpandButton />}
-              </Group>
-            </Panel>
-          )}
+          {/* The boxes' colours, then the split's control */}
+          <Panel position="top-right">
+            <Group gap="xs" wrap="nowrap" align="flex-start">
+              <GraphKindLegend
+                link={boxes.some((box) => boxKindOf(box.data) === 'link')}
+              />
+              {expandable && <GraphExpandButton />}
+            </Group>
+          </Panel>
         </GraphView>
       </Box>
       {/* The band has the dagboard below it, whose panel this is */}

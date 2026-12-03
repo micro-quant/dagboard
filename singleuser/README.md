@@ -1,8 +1,10 @@
 # dagboard.ai
 
-**Build intelligible data apps by assembling code bricks, in your browser.**
+**Build intelligible apps by assembling code bricks.**
 
-Tell the AI what you want to see, or bring a notebook, a Python script or a spreadsheet, and get a data app built from Python and R bricks that run in your browser.
+Turn a notebook, script or spreadsheet into a data app that runs in your browser.
+
+Tell the AI what you want to see, or bring the code or workbook you already have, and get an app built from Python and R bricks, each one a function you can open and read.
 There's nothing to install and no account to create.
 
 👉 **Try it at [dagboard.ai](https://dagboard.ai).**

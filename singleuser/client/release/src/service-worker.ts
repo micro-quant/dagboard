@@ -4,10 +4,11 @@
 // it reloads and never mid-session. A window keeps its release's files while it's open. A
 // release's external files, outside the app's origin, such as Pyodide's own on jsDelivr,
 // are precached and served by their URLs, in CORS mode, from a folder's fallback where the first
-// fails. Anything else goes to the network untouched, as do Firebase Hosting's reserved pages
-// under /__/, such as the subscribers' sign-in's /__/auth/ handler and frame, and the
-// host's own pages that the release names, such as the site's docs, even when they're
-// navigations.
+// fails. Anything else goes to the network untouched, as do the hosting layer's reserved pages,
+// whose path's first part starts with an underscore, such as Firebase Hosting's under /__/, the
+// subscribers' sign-in's /__/auth/ handler and frame among them, or a sign-out page of a proxy in
+// front of the host, and the host's own pages that the release names, such as the site's docs,
+// even when they're navigations.
 //
 // What it knows lives in the Cache API, since a Service Worker is stopped when idle: each ready
 // release's cache holds its files and its release.json, the last thing put in it; a state cache
@@ -304,7 +305,7 @@ export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: S
     if (request.method !== 'GET') {
       return;
     }
-    // The host's own pages, never the app's index
+    // The hosting layer's own pages, never the app's index
     if (isReserved(url, origin)) {
       return;
     }

@@ -53,6 +53,12 @@ export interface FramedHostsOptions {
    * server doesn't send the app's headers, before every host fails.
    */
   onHeadersMissing?(): void;
+  /**
+   * Called each time the app's server gives no response for one of the hosts' files under
+   * `assets`, which the Service Worker hasn't kept: the browser is offline, or the address no longer
+   * serves the app.
+   */
+  onUnreachable?(): void;
   /** The frame's title, which says whose hosts it runs. Default: Pyodide hosts. */
   title?: string;
   /** Where the frame goes. Default: the window's document. */
@@ -217,8 +223,8 @@ class FramedHost implements WindowWorker {
     }
     const files = new MessageChannel();
     this.files = files.port1;
-    const { assets, fetch, pinned } = this.options;
-    serveFiles(files.port1, assets, fetch, pinned);
+    const { assets, fetch, pinned, onUnreachable } = this.options;
+    serveFiles(files.port1, assets, fetch, pinned, undefined, onUnreachable && (() => onUnreachable()));
     this.send({ type: 'start', id: this.id, assets, ...(prestart !== undefined && { prestart }), ...(pinned !== undefined && { core: pinned.url }) }, files.port2);
   }
 

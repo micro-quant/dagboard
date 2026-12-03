@@ -39,7 +39,7 @@ PLATFORM=${PLATFORM:-linux/amd64}
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-ROOT=$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null) || die "build.sh runs from a checkout of the monorepo"
+ROOT=$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null) || die "build.sh runs from a checkout of this repo"
 FOLDER=${HERE#"$ROOT"/}
 DIST=${DIST:-$ROOT/singleuser/client/app/dist}
 

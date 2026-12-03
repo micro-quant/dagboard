@@ -6,6 +6,7 @@ import type { HostedRepo } from '@microquant/contracts/bundles';
 import { t } from '@microquant/model/core/i18n/locale';
 
 import { useBusyFocus } from '../../../core/hooks/useBusyFocus.ts';
+import { useShellSlotsIfAny } from '../../../core/layouts/main-layout/ShellSlots.tsx';
 import { gitLink, shortCommit } from '../share.ts';
 import { CopyText } from '../../../core/common/CopyText.tsx';
 
@@ -75,6 +76,7 @@ export function PinnedLink({
 /** The link, read-only and selected on focus, with its Copy button. */
 export function LinkField({ link }: { link: string }) {
   const field = useRef<HTMLInputElement>(null);
+  const { track } = useShellSlotsIfAny();
   return (
     <CopyText value={link} select={field}>
       {({ copied, copy, feedback }) => (
@@ -89,7 +91,13 @@ export function LinkField({ link }: { link: string }) {
               data-testid="share-link"
               onFocus={(event) => event.currentTarget.select()}
             />
-            <Button variant="default" onClick={copy}>
+            <Button
+              variant="default"
+              onClick={() => {
+                copy();
+                track?.('Dagboard shared', { method: 'link' });
+              }}
+            >
               {copied ? t('Copied') : t('Copy')}
             </Button>
           </Group>

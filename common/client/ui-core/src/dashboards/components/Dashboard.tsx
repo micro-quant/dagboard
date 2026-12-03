@@ -103,6 +103,10 @@ const Dashboard = () => {
           position: 'relative',
           width: '100%',
           overflow: 'hidden',
+          // Its own stacking context, so that what stacks inside it, such as a widget's number, its
+          // actions and the grid's resize handles in edit mode, stays under what the page puts
+          // over the dagboard, such as the Bricks tab at the page's edge
+          isolation: 'isolate',
         }}
         __vars={{
           [VIEW_WIDTH]:

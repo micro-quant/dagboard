@@ -583,6 +583,32 @@ describe("what a default source reads of its repo", () => {
     ]);
   });
 
+  it("says a brick its library leaves out of the browser is left out, not that the library is older", async () => {
+    const files = new Map<string, Uint8Array>([
+      ['settings.json', encode(JSON.stringify({ format: 4, name: 'Samples', library: { python: 'examples' } }))],
+      ['pyenv.json', encode(JSON.stringify({ format: 4, browserExclude: ['feeds'] }))],
+      ['logicbricks/python/examples/__init__.py', empty], ['logicbricks/python/examples/math/__init__.py', empty],
+      ['logicbricks/python/examples/math/sqrt.py', encode(SQRT)], ['logicbricks/python/examples/feeds/__init__.py', empty],
+      ['logicbricks/python/examples/feeds/yahoo.py', encode(SQRT)], ['dagboards/index.json', encode('{"samples": []}')],
+      // The description leaves out the bricks the browser can't run, as the library's release writes it
+      ['.dagboard/libraries/examples.json', encode(JSON.stringify(DESCRIPTIONS.examples))],
+    ]);
+    const given = repos();
+    given['micro-quant/samples']!.commits[SAMPLES_AT] = { files };
+    const w = await world({ given, pins: [PINS[0]!, { ...PINS[1]!, libraries: ['examples'] }], options: { missingBrickHint: 'Check for updates.' } });
+    expect(await listFunctions(w.client)).toEqual(['brickutils/txt.upper', 'examples/math.sqrt']);
+    const refused = (functionId: string) => errorOf(w.client.unary('mq.faasd.FunctionService/GetFunction', { functionId }));
+    // No newer release brings it to the browser, so no update is offered
+    expect(await refused('examples/feeds.yahoo')).toMatchObject({
+      code: Code.NOT_FOUND,
+      message: "`examples/feeds.yahoo` isn't in this app: the `examples` library leaves `feeds` out of the browser, since it can't run there. "
+        + 'Use another brick, or write one that runs in the browser.',
+    });
+    expect(await refused('examples/math.none')).toMatchObject({
+      code: Code.NOT_FOUND, message: "`examples/math.none` isn't in this app's `examples` library, which is older than this dagboard. Check for updates.",
+    });
+  });
+
   it('keeps the ids of the bricks in a repo laid out that way', async () => {
     const files = new Map<string, Uint8Array>([
       ['settings.json', encode(JSON.stringify({ format: 4, library: { python: 'brickutils' } }))],

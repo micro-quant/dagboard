@@ -4,6 +4,8 @@ import { ActionIcon, Box, Button, Group, NavLink, ScrollArea, Stack, Tooltip, Un
 import { t } from '@microquant/model/core/i18n/locale';
 import MainLogo from '@microquant/ui-core/core/layouts/main-layout/header/MainLogo.tsx';
 import { useShellSlots } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
+import useLayoutStore from '@microquant/ui-core/core/hooks/useLayoutStore.ts';
+import type { SpotlightSearchType } from '@microquant/ui-core/core/overlays/spotlight/spotlight-context.ts';
 import { useOpenSearch } from '@microquant/ui-core/core/overlays/spotlight/useOpenSearch.ts';
 import { useUserSettingsMutations } from '@microquant/ui-core/core/user-settings/index.ts';
 import { openSettings } from '@microquant/ui-core/core/user-settings/openSettings.ts';
@@ -13,7 +15,7 @@ import { Link } from '@tanstack/react-router';
 import { MAKE_ICON, openMakeDialog } from '../../make/make.ts';
 import { LearnMore } from '../LearnMore.tsx';
 import { useShownItems } from '../shown-items.ts';
-import type { RecentItem } from '../useRecentItems.ts';
+import type { GroupKind, RecentItem } from '../useRecentItems.ts';
 import { collapse } from './drawer.ts';
 import { FootEntry } from './FootEntry.tsx';
 import { icon, LEARN_MORE_ICON, SETTINGS_ICON } from './icons.tsx';
@@ -25,9 +27,13 @@ import { useSidebarGroups } from './useSidebarGroups.ts';
 
 const COLLAPSE_ICON = 'tabler:layout-sidebar-left-collapse';
 
+/** The Search category each kind's Show all opens: the bricks' group lists the Logic Bricks. */
+const SEARCH_AT: Record<GroupKind, SpotlightSearchType> = { dagboards: 'dashboards', bricks: 'functions', links: 'links' };
+
 /** The sidebar expanded, whose collapse button turns it into the rail, or on a phone puts it away. */
 export function Expanded({ classes, narrow }: { classes: Classes; narrow: boolean }) {
   const openSearch = useOpenSearch();
+  const openSearchAt = useLayoutStore((state) => state.openSpotlight);
   const { sidebarSections, sidebarFoot } = useShellSlots();
   const sections = useShownItems(sidebarSections);
   const foot = useShownItems(sidebarFoot);
@@ -79,6 +85,7 @@ export function Expanded({ classes, narrow }: { classes: Classes; narrow: boolea
                 classes={classes}
                 group={group}
                 action={(item) => <FavoriteStar favorite={item.starred} name={item.label} onClick={() => toggle(item)} />}
+                onShowAll={(kind) => openSearchAt(SEARCH_AT[kind])}
               />
             ))}
           </Stack>

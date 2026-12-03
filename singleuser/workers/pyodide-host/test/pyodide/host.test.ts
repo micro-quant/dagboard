@@ -368,7 +368,7 @@ def handle() -> str:
     const tables = JSON.parse((await host.client.unary(SHEET_TABLES, { name, data })) as string) as SheetTable[];
     expect(tables).toEqual([{ path: 'regional_sales/regional_sales.csv', text: readFileSync(CSV, 'utf8') }]);
     await expect(errorOf(host.client.unary(ANALYZE_SHEET, { name: 'latin.csv', data: new Uint8Array([0x52, 0xe9, 0x67, 0x0a]) }))).resolves.toMatchObject({
-      code: Code.INVALID_ARGUMENT, message: "latin.csv isn't UTF-8 text, which is what a CSV file can be read in: save it as CSV UTF-8",
+      code: Code.INVALID_ARGUMENT, message: "latin.csv isn't UTF-8 text, or UTF-16 text with a byte order mark, which are what a CSV file can be read in: save it as CSV UTF-8",
     });
   });
 

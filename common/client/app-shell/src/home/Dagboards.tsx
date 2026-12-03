@@ -7,19 +7,22 @@
 // Your data.
 //
 // Each card and row links its dagboard, with its title, which shows in full on hover where it's
-// cut, a line of when it was updated and how many bricks it has, and its favourite star.
+// cut, a line of when it was updated and how many bricks it has, its favourite star, and its menu,
+// whose Delete deletes it once the user confirms, as the dagboard's own menu does.
 //
 // The cards are picture cards (cards.tsx): the picture a save after a compute kept (previews.ts),
 // or the dagboard's icon on a tinted tile. The star shows on a favourite, and on the others while
-// the pointer or the focus is on them.
+// the pointer or the focus is on them, as the menu's button does, and while its menu is open. A
+// row of the List view shows both all the time.
 import { useMemo, type ReactNode } from 'react';
-import { Alert, Anchor, Box, Button, Group, NativeSelect, Paper, rem, Skeleton, Stack, Text, Title, Tooltip, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Alert, Anchor, Box, Button, Group, Menu, NativeSelect, Paper, rem, Skeleton, Stack, Text, Title, Tooltip, UnstyledButton } from '@mantine/core';
+import { openContextModal } from '@mantine/modals';
 import { createStyles } from '@mantine/emotion';
 import type { DagboardJson } from '@microquant/contracts/shared/dagboard';
 import { PSEUDO_LOCALE, dateTimeFormat, formatDate, localeChoice, localeTimeZone, t } from '@microquant/model/core/i18n/locale';
 import type { DashboardSearchData } from '@microquant/model/dashboards/types/DashboardSearchData';
 import { useBackend } from '@microquant/ui-core/core/backend/BackendProvider.tsx';
-import { groupBySource, useWorkspaceSources } from '@microquant/ui-core/core/sources/workspace-sources.ts';
+import { groupBySource, sourceOfBucket, useWorkspaceSources } from '@microquant/ui-core/core/sources/workspace-sources.ts';
 import { useKeptFailure } from '@microquant/ui-core/core/hooks/useKeptFailure.ts';
 import { useRetryFocus } from '@microquant/ui-core/core/sources/settings/ListFailure.tsx';
 import { listingOrg } from '@microquant/ui-core/core/tenant/scope.ts';
@@ -28,8 +31,10 @@ import { favoriteDashboardKey, useUserSettings, useUserSettingsMutations } from 
 import { sortDBMDByField } from '@microquant/ui-core/dashboards/dashboards-page/components/data-list-processing/utils/DBMD-list-processing-utils.ts';
 import useAllDashboardSearchMetadata from '@microquant/ui-core/dashboards/hooks/useAllDashboardSearchMetadata.ts';
 import { dashboardQueryOptions } from '@microquant/ui-core/dashboards/hooks/useDashboard.ts';
+import useDashboardDeleter from '@microquant/ui-core/dashboards/hooks/useDashboardDeleter.ts';
 import { FavoriteStar } from '@microquant/ui-core/dashboards/toolbar/FavoriteStar.tsx';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
+import { DELETE_ICON } from '@microquant/ui-kit/core/utils/constants.ts';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { dagboardKey, useRecent } from '../sidebar/recent.ts';
@@ -39,13 +44,16 @@ import { saveHomeSettings, useHomeSettings, type DagboardSort, type DagboardView
 
 const CARDS_ICON = 'tabler:layout-grid';
 const LIST_ICON = 'tabler:list';
+const MENU_ICON = 'tabler:dots';
 // While the settings load, so the sort keeps its order
 const NO_FAVOURITES: string[] = [];
 
 /** The cards' grid: as many 210 px columns as fit, 14 px apart. */
 const GRID = { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))', gap: 14 } as const;
-/** Where a card's star sits: at the end of its title, under the 104 px tile. */
+/** Where a card's star and menu sit: at the end of its title, under the 104 px tile. */
 const STAR_TOP = 8 + 104 + 10 - 1;
+/** The room the title leaves at its end for the star and the menu's button, 22 px each. */
+const TITLE_END = 54;
 
 const useStyles = createStyles((_theme, _params, u) => ({
   // The view's switch: two buttons joined in one border
@@ -66,10 +74,11 @@ const useStyles = createStyles((_theme, _params, u) => ({
     '&[aria-pressed="true"]': { color: 'var(--mantine-color-text)' },
   },
   // A card's star, shown on a favourite, and on the others with the pointer or the focus on the card
+  // and its menu's button, which shows while its menu is open too, as the focus is then in the menu
   dagboard: {
-    '& [data-star]:not([data-favorite])': { opacity: 0 },
-    '&:hover [data-star], &:focus-within [data-star]': { opacity: 1 },
-    '@media (hover: none)': { '& [data-star]:not([data-favorite])': { opacity: 1 } },
+    '& [data-star]:not([data-favorite]), & [data-dagboard-menu]:not([aria-expanded="true"])': { opacity: 0 },
+    '&:hover [data-star], &:focus-within [data-star], &:hover [data-dagboard-menu], &:focus-within [data-dagboard-menu]': { opacity: 1 },
+    '@media (hover: none)': { '& [data-star]:not([data-favorite]), & [data-dagboard-menu]': { opacity: 1 } },
   },
   sort: { height: rem(36), minHeight: rem(36), borderRadius: 9, borderColor: 'var(--app-control-border)', fontSize: rem(13.5) },
 }));
@@ -241,11 +250,11 @@ export function Dagboards() {
                   <Text component="h3" ff="monospace" fz={11} tt="uppercase" lts="0.08em" c="dimmed" m={0}>
                     {group.title}
                   </Text>
-                  <DagboardItems dagboards={group.items} view={view} favourites={favourites} />
+                  <DagboardItems dagboards={group.items} view={view} favourites={favourites} onDeleted={refetch} />
                 </Stack>
               ))
             ) : (
-              <DagboardItems dagboards={shown} view={view} favourites={favourites} />
+              <DagboardItems dagboards={shown} view={view} favourites={favourites} onDeleted={refetch} />
             ))}
         </Stack>
       )}
@@ -274,7 +283,13 @@ function ViewToggle({ view }: { view: DagboardView }) {
   );
 }
 
-function DagboardItems({ dagboards, view, favourites }: { dagboards: DashboardSearchData[]; view: DagboardView; favourites: string[] }) {
+function DagboardItems({ dagboards, view, favourites, onDeleted }: {
+  dagboards: DashboardSearchData[];
+  view: DagboardView;
+  favourites: string[];
+  /** Reads the list again once a dagboard is deleted, as the deletion drops the list the page has */
+  onDeleted: () => unknown;
+}) {
   const scope = useScope();
   const { toggleFavoriteDashboard } = useUserSettingsMutations();
   const items = dagboards.map((dagboard) => {
@@ -291,7 +306,8 @@ function DagboardItems({ dagboards, view, favourites }: { dagboards: DashboardSe
     <Box style={GRID} data-view="cards">
       {items.map(({ dagboard, href, favourite, toggleFavourite }) => (
         <DagboardCard key={dagboardKey(dagboard.bucket, dagboard.dashboardId)} dagboard={dagboard} href={href}>
-          <FavoriteStar favorite={favourite} name={dagboard.dashboardId} onClick={toggleFavourite} pos="absolute" top={STAR_TOP} right={8} />
+          <FavoriteStar favorite={favourite} name={dagboard.dashboardId} onClick={toggleFavourite} pos="absolute" top={STAR_TOP} right={34} />
+          <DagboardMenu dagboard={dagboard} onDeleted={onDeleted} pos="absolute" top={STAR_TOP} right={8} />
         </DagboardCard>
       ))}
     </Box>
@@ -317,7 +333,10 @@ function DagboardItems({ dagboards, view, favourites }: { dagboards: DashboardSe
               </Text>
             </Group>
           </DagboardLink>
-          <FavoriteStar favorite={favourite} name={dagboard.dashboardId} onClick={toggleFavourite} />
+          <Group gap={4} wrap="nowrap">
+            <FavoriteStar favorite={favourite} name={dagboard.dashboardId} onClick={toggleFavourite} />
+            <DagboardMenu dagboard={dagboard} onDeleted={onDeleted} />
+          </Group>
         </Group>
       ))}
     </Paper>
@@ -340,7 +359,7 @@ function DagboardCard({ dagboard, href, children }: { dagboard: DashboardSearchD
           size="large"
           pending={snapshots !== undefined && picture.isPending}
         />
-        <CardTitle size="large" end={26} title={dashboardId}>
+        <CardTitle size="large" end={TITLE_END} title={dashboardId}>
           {dashboardId}
         </CardTitle>
         <CardLine title={updatedAt(dagboard.lastUpdated)}>
@@ -352,7 +371,63 @@ function DagboardCard({ dagboard, href, children }: { dagboard: DashboardSearchD
   );
 }
 
-/** The link to a dagboard, which a card or a row is, but for its star. */
+/**
+ * A dagboard's menu, beside its star: Delete, which asks first with the dialog the dagboard's own
+ * Delete dagboard opens, then deletes it, and the list reads again without it. A dagboard in a
+ * source the app can't write to, such as a git repo it only reads, can't be deleted, so it has no
+ * menu.
+ */
+function DagboardMenu({ dagboard: { org, bucket, dashboardId }, onDeleted, ...position }: {
+  dagboard: DashboardSearchData;
+  onDeleted: () => unknown;
+  pos?: 'absolute';
+  top?: number;
+  right?: number;
+}) {
+  const { data: listed } = useWorkspaceSources();
+  const { mutateAsync: deleteDashboard } = useDashboardDeleter();
+  const source = sourceOfBucket(bucket, listed?.sources);
+  if (source !== undefined && !source.status.writable) {
+    return null;
+  }
+  const remove = () =>
+    openContextModal({
+      modal: 'DeletionModal',
+      title: t('Delete {name}', { name: dashboardId }),
+      withCloseButton: false,
+      innerProps: {
+        message: t('This will delete the dagboard "{name}".', { name: dashboardId }),
+        subtitle: t("This can't be undone"),
+        confirmButtonText: t('Delete'),
+        onDelete: async () => {
+          await deleteDashboard({ org, bucket, dashboardId });
+          await onDeleted();
+        },
+      },
+    });
+  return (
+    <Menu position="bottom-end" shadow="md" withinPortal>
+      <Menu.Target>
+        <ActionIcon variant="subtle" color="gray" size="sm" aria-label={t('Actions for {name}', { name: dashboardId })} data-dagboard-menu {...position}>
+          <CustomIconWrapper icon={MENU_ICON} size="sm" />
+        </ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Item
+          color="red"
+          // The theme's red text, which passes AA, where the item's own is red.6
+          c="var(--mantine-color-red-text)"
+          leftSection={<CustomIconWrapper icon={DELETE_ICON} size="sm" />}
+          onClick={remove}
+        >
+          {t('Delete')}
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
+
+/** The link to a dagboard, which a card or a row is, but for its star and its menu. */
 function DagboardLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
   return (
     <Anchor

@@ -3,7 +3,7 @@
 
 // Text that isn't the app's: names of products and languages, examples of names and URLs, and the
 // harness's data, such as its source, Workspace, in the folder workspace
-const NOT_TEXT = /^(?:[\d\s.,:;·%()/@+-]+|.*\b(?:dagboard\.ai|Dropbox|OneDrive|Google Drive|iCloud|GitHub|GitLab|Anthropic|Claude|ChatGPT|Cursor|npx|MCP_RELAY_PORT|--relay-port)\b.*|https?:\/\/\S+|SHA-256|sk-ant-…|English(?: \(Pseudo-Accents\))?|Default|@acme.*|[Ww]orkspace)$/;
+const NOT_TEXT = /^(?:[\d\s.,:;·%()/@+-]+|.*\b(?:dagboard\.ai|Dropbox|OneDrive|Google Drive|iCloud|GitHub|GitLab|Anthropic|Claude|ChatGPT|Cursor|npx)\b.*|https?:\/\/\S+|SHA-256|sk-ant-…|English(?: \(Pseudo-Accents\))?|Default|@acme.*|[Ww]orkspace)$/;
 // The pseudo-locale's mark: its brackets, or a letter it accents
 const PSEUDO = /[[\]~]|[À-ɏḀ-ỿ]/;
 

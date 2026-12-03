@@ -3,7 +3,7 @@
 // in dev for the scripts that Vite and React's refresh write into the page, one inline script in the
 // app's page, by its hash, which keeps the first visit's home only where it shows, and the frames' own policies on their files: the outside widgets' and the
 // Pyodide hosts'. The page reaches npm's registry, the only source of widget packages,
-// and the relay of the user's MCP server on their computer, on any port, and
+// and the relay of the user's MCP server on their computer, on its one port, 8787, and
 // frames only the app's own frames, since the legal pages are the site's. The monoserver's
 // worker script, and it alone, may call any host, for the git servers the user names.
 // The page's connect-src adds the error reports' and the analytics' hosts when the build names
@@ -79,7 +79,7 @@ describe('the policies', () => {
     expect(pagePolicy()).toBe(
       `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${PRERENDER_SCRIPT_HASH}; style-src` +
         " 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
-        "connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://api.x.ai https://api.github.com https://raw.githubusercontent.com https://gitlab.com/api/v4/ https://gitlab.com/oauth/token https://registry.npmjs.org ws://127.0.0.1:*; " +
+        "connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://api.x.ai https://api.github.com https://raw.githubusercontent.com https://gitlab.com/api/v4/ https://gitlab.com/oauth/token https://registry.npmjs.org ws://127.0.0.1:8787; " +
         "frame-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
     );
     expect(pagePolicy('abc')).toContain(`script-src 'self' 'wasm-unsafe-eval' ${PRERENDER_SCRIPT_HASH} 'nonce-abc';`);

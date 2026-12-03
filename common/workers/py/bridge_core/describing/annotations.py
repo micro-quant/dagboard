@@ -1,6 +1,7 @@
 """The data type of a brick's type hint: a scalar, a series, a dataframe, a map or an error,
 from a type, a generic alias or a hint written as text."""
 
+import ast
 import collections
 import typing
 from collections.abc import Sequence
@@ -168,14 +169,20 @@ CONTAINER_TYPES = collections.ChainMap(TYPE_TO_CONTAINER, STRING_CONTAINER_TYPE)
 
 
 def parse_str_annotation(sannotation: str) -> tuple[str, list[str] | None]:
-    """A type hint written as text, such as "list[int]", split into its type's name and its arguments' text."""
-    # TODO quick hack, use proper tokenizer
-    parts = sannotation.split("[")
-    annotation = parts[0]
-    args = None
-    if len(parts) > 0:
-        args = "".join(parts[1:])[:-1].split(",")
-    return annotation, args
+    """A type hint written as text, such as "list[int]", split into its type's name and its arguments' text, or
+    None without arguments, as "int" has none. The arguments are split only at the outer brackets' commas, so each
+    keeps its own brackets: "dict[str, list[int]]" gives ("dict", ["str", "list[int]"]). Text that isn't a
+    subscripted type, such as "int | None", is the name as a whole."""
+    # Python's own parser reads the hint, so the brackets, commas and quotes inside an argument stay in it
+    text = sannotation.strip()
+    try:
+        node = ast.parse(text, mode="eval").body
+    except SyntaxError:
+        return text, None
+    if not isinstance(node, ast.Subscript):
+        return text, None
+    elements = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+    return ast.get_source_segment(text, node.value), [ast.get_source_segment(text, e) for e in elements]
 
 
 def args_to_typelists(args: Sequence[Any] | None) -> tuple[int | list[int | None] | None, int | list[int | None] | None, int | list[int | None] | None]:

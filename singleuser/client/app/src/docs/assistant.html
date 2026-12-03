@@ -5,6 +5,12 @@
   your own API key from Anthropic, OpenAI, Google (Gemini) or xAI (Grok), which you get from your account with that
   provider. Its use counts toward that account.
 </p>
+<p>
+  <a href="app:settings/ai">Settings → AI</a> has a tab for each way of using AI with dagboard.ai:
+  <strong>Use AI in dagboard.ai</strong>, for the assistant and your key, and
+  <strong>Use dagboard.ai from an AI app</strong>, for an AI app on your computer, such as Claude Desktop, Claude
+  Code or Cursor, that works on your workspace with its own AI (<a href="assistant.html#from-an-ai-app">below</a>).
+</p>
 
 <h2>Set up your key</h2>
 <p>
@@ -82,3 +88,63 @@
   </li>
   <li>If the provider refuses your key, the key can't use the model, or your account with it is out of credit, the assistant says so.</li>
 </ul>
+
+<h2 id="from-an-ai-app">Use dagboard.ai from an AI app</h2>
+<p>
+  An AI app on your computer, such as Claude Desktop, Claude Code, Cursor or VS Code, can work on your workspace
+  too, through dagboard.ai's MCP server, <code>@micro-quant/mcp</code>. The AI app answers with its own AI and its
+  own account, so it needs no key in dagboard.ai, and the assistant still answers only with the AI set up in
+  dagboard.ai. AI apps that run in the cloud, such as Claude or ChatGPT in a web browser, can't reach a server on
+  your computer.
+</p>
+<ol>
+  <li>
+    Add the server to the AI app, with the command <code>npx -y @micro-quant/mcp</code>, which needs Node 20 or
+    later. In Claude Code, that's <code>claude mcp add dagboard-ai -- npx -y @micro-quant/mcp</code>. The AI app
+    starts the server when it needs it.
+  </li>
+  <li>
+    In <a href="app:settings/ai-to-dagboard">Settings → AI</a>'s <strong>Use dagboard.ai from an AI app</strong>
+    tab, turn on <strong>Let local AI apps use this workspace</strong>. The browser may ask to let dagboard.ai
+    reach devices on the local network: allow it. The tab connects only to the server on your computer, at
+    <code>ws://127.0.0.1:8787</code>.
+  </li>
+  <li>
+    The first time, enter the pairing code that the server prints when it starts, such as
+    <code>7K2Q-M9XD</code>, and choose <strong>Pair</strong>. An AI app that doesn't show the server's log, such as
+    Claude Code, can't show you the code: with the AI apps closed, run <code>npx -y @micro-quant/mcp</code> in a
+    terminal, pair with the code it prints, then stop it with Ctrl + C. Pairing is once per computer, for every AI app that starts the server.
+  </li>
+</ol>
+<p>
+  Settings then says Connected, and so does the foot of the sidebar, where <strong>AI app</strong> takes the place
+  of Set up AI, and the assistant's panel, until an AI is set up in dagboard.ai, says AI app connected, with
+  <strong>Set up AI here too</strong>. Ask the AI app to list your dagboards, open one, compute it or change it:
+</p>
+<ul>
+  <li>
+    It reads your dagboards and Logic Bricks without asking, and each change it makes, such as saving a dagboard,
+    waits until you confirm it in the tab.
+  </li>
+  <li>
+    The AI app's calls show at the bottom right of the tab, with <strong>Disconnect</strong>, and Close, which
+    hides them until the next call.
+  </li>
+  <li>
+    The tab has to stay open. One tab of the app is connected at a time, and another waits until it isn't.
+  </li>
+  <li>
+    Disconnect, or turning off Let local AI apps use this workspace, drops the connection.
+  </li>
+</ul>
+<p>
+  What the AI app reads of your workspace goes to the AI app, and from it to its AI provider, under that app's
+  own terms. The server runs on your computer and keeps none of your work: only the pairing, in
+  <code>~/.config/dagboard-mcp/relay.json</code>. It listens on your computer alone, and lets only the app's page,
+  and only the tab you paired, connect.
+</p>
+<p>
+  With no tab connected, an AI app that shows apps in its conversation, such as Claude Desktop, shows dagboard.ai
+  there, with a workspace of its own, and asks you to confirm each change in it. R bricks don't run there
+  (<a href="r-bricks.html">R bricks</a>).
+</p>

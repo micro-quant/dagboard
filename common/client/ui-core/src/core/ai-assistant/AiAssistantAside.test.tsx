@@ -884,9 +884,14 @@ describe("the assistant's panel", () => {
         {},
         { assistant: { createThread, ask: ask_, history } }
       );
-      expect(
-        container.querySelector('[data-testid="assistant-page"]')?.textContent
-      ).toBe('About this dagboard: Prices and indicators');
+      // A badge of what the assistant has in context: the dagboard's name, with its icon
+      const badge = container.querySelector('[data-testid="assistant-page"]');
+      expect(badge?.textContent).toBe('Prices and indicators');
+      expect(badge?.getAttribute('aria-label')).toBe(
+        'About this dagboard: Prices and indicators'
+      );
+      expect(badge?.getAttribute('data-kind')).toBe('dagboard');
+      expect(badge?.querySelector('.mantine-Badge-section')).not.toBeNull();
 
       ask('Add a 50-day average');
       await eventually(() => expect(ask_).toHaveBeenCalled());
@@ -900,6 +905,35 @@ describe("the assistant's panel", () => {
       );
       expect(container.textContent).toContain('Add a 50-day average');
       expect(container.textContent).not.toContain('[On the dagboard');
+    } finally {
+      act(() => useAssistantPageStore.setState({ page: undefined }));
+    }
+  });
+
+  it('shows the brick it has in context as a badge before an AI is set up, with no input', async () => {
+    act(() =>
+      useAssistantPageStore.setState({
+        page: { kind: 'brick', path: '_private/prices.sma', title: 'prices.sma' },
+      })
+    );
+    try {
+      await renderPanel({
+        assistantSetup: {
+          useReady: () => false,
+          Setup: () => <p data-testid="setup">Link AI</p>,
+          dialog: SETUP_DIALOG,
+        },
+      });
+      const badge = await eventually(() => {
+        const found = container.querySelector('[data-testid="assistant-page"]');
+        expect(found).not.toBeNull();
+        return found!;
+      });
+      expect(badge.textContent).toBe('prices.sma');
+      expect(badge.getAttribute('aria-label')).toBe('About this brick: prices.sma');
+      expect(badge.getAttribute('data-kind')).toBe('brick');
+      expect(container.querySelector('[data-testid="setup"]')).not.toBeNull();
+      expect(questionInput()).toBeNull();
     } finally {
       act(() => useAssistantPageStore.setState({ page: undefined }));
     }

@@ -19,7 +19,11 @@ export const RELAY_SUBPROTOCOL = 'dagboard-relay.v1';
 /** The path the server listens on, at ws://127.0.0.1:<port>. */
 export const RELAY_PATH = '/relay';
 
-/** The port the server listens on unless its settings say another. */
+/**
+ * The port the server listens on unless its settings say another, and the only one the app's tab
+ * connects to: the app's page policy names no other, since a ws: source there also lets WebKit's
+ * page call http: and https: on its host and port.
+ */
 export const DEFAULT_RELAY_PORT = 8787;
 
 /** The relay's URL on this machine at `port`. */

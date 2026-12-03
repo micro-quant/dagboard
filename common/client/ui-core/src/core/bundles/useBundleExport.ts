@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { create } from 'zustand';
 
 import { useBackend } from '../backend/BackendProvider.tsx';
+import { useShellSlotsIfAny } from '../layouts/main-layout/ShellSlots.tsx';
 import { rejectionMessage } from '../backend/errors.ts';
 import { bundleFileName, downloadBundle } from './bundle-download.ts';
 import { useExportReminderSaver } from './useExportReminderSaver.ts';
@@ -31,6 +32,7 @@ export const useBundleStore = create<{
 export function useBundleExport(): () => Promise<boolean> {
   const { bundles } = useBackend();
   const saveExportReminder = useExportReminderSaver();
+  const { track } = useShellSlotsIfAny();
   return useCallback(async () => {
     if (!bundles) return false;
     const asked = new Date();
@@ -47,6 +49,7 @@ export function useBundleExport(): () => Promise<boolean> {
       return false;
     }
     downloadBundle(bytes, bundleFileName('workspace', asked));
+    track?.('Dagboard shared', { method: 'export' });
     // Unless another export has started since
     useBundleStore.setState((state) =>
       state.status === exporting ? { status: null } : state
@@ -55,5 +58,5 @@ export function useBundleExport(): () => Promise<boolean> {
       (error) => console.error('failed to record the export', error)
     );
     return true;
-  }, [bundles, saveExportReminder]);
+  }, [bundles, saveExportReminder, track]);
 }
