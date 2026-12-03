@@ -3,7 +3,7 @@
 // and GitHub once there's a public repo for users' issues. The site's footer links
 // the same community, and the welcome's Community section too, with the mailing list once it has
 // one. Its docs and legal documents are the app's own pages. Settings → AI's Local AI
-// apps tell the user to run @microquant/mcp from npm only once the release says it's there. The
+// apps tell the user to run @micro-quant/mcp from npm only once the release says it's there. The
 // launch's banner on the welcome shows on the days `launch` names (home/launch-banner.tsx). The
 // question after the third visit links where its answer goes (feedback.tsx).
 
@@ -44,7 +44,7 @@ export interface AppConfig {
   /** The launch's banner on the welcome. Without it, there's none. */
   launch?: LaunchConfig;
   /**
-   * Whether `@microquant/mcp` is on npm, so Settings → AI's Local AI apps say how to add it to an
+   * Whether `@micro-quant/mcp` is on npm, so Settings → AI's Local AI apps say how to add it to an
    * AI app, and let it use the workspace. Without it, they say they're coming soon, unless this
    * browser's flags turn them on (flags.ts), and the page doesn't connect to an MCP server.
    */

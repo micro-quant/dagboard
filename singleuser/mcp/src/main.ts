@@ -1,5 +1,5 @@
-// Runs the server on the user's machine: `npx @microquant/mcp`, which a local AI client
-// starts over stdio, `npm start --workspace @microquant/mcp` from the source, or the bundle in
+// Runs the server on the user's machine: `npx @micro-quant/mcp`, which a local AI client
+// starts over stdio, `npm start --workspace @micro-quant/mcp` from the source, or the bundle in
 // Claude Desktop's extension. With --http it serves Streamable HTTP on 127.0.0.1 only, and stops on
 // SIGTERM or SIGINT once the requests in flight have their answers, and stops at once, saying so,
 // when it can't listen. Beside either, unless it's off,

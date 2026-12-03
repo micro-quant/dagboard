@@ -1,7 +1,7 @@
 // Claude Desktop's extension of the server, dist/dagboard-ai.mcpb: an MCP Bundle, the zip
 // of a manifest, the server's bundle and the package's LICENSE and NOTICE, which Claude Desktop
 // runs with its own Node over stdio, so the user needs neither Node nor npm.
-// `npm run build:mcpb --workspace @microquant/mcp` builds the bundle, then this packs it with
+// `npm run build:mcpb --workspace @micro-quant/mcp` builds the bundle, then this packs it with
 // Anthropic's mcpb, which checks the manifest first.
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

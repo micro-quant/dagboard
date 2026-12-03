@@ -78,7 +78,7 @@ describe("Settings → AI's local AI apps", () => {
     await openApp('/');
     await openAiApps();
     shown = await section();
-    await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai’s MCP server to the app with npx -y @microquant/mcp'));
+    await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai’s MCP server to the app with npx -y @micro-quant/mcp'));
     expect(shown.textContent).not.toContain('Coming soon');
     expect(toggle()!.checked).toBe(false);
   });
@@ -107,7 +107,7 @@ describe("Settings → AI's local AI apps", () => {
     await eventually(() => expect(shown.textContent).toContain('Let local AI apps use this workspace'));
     expect(shown.textContent).toContain('The browser may ask to let dagboard.ai reach devices on the local network: allow it.');
     expect(shown.textContent).toContain('ws://127.0.0.1:8787/relay');
-    expect(shown.textContent).toContain('npx -y @microquant/mcp');
+    expect(shown.textContent).toContain('npx -y @micro-quant/mcp');
     expect(toggle()!.checked).toBe(false);
 
     await click(toggle()!);

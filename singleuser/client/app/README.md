@@ -609,7 +609,7 @@ A client that shows no app, such as Claude Code, runs nothing: the server's answ
 The AI apps on the user's computer, such as Claude Desktop, Claude Code, Cursor or VS Code, can use the user's own workspace in their app tab, through the relay of dagboard.ai's MCP server, which they start ([the server's README](../../mcp/README.md#the-relay-to-your-tab)).
 A page can't listen on a port, so the tab connects out to the server, at `ws://127.0.0.1:8787/relay`, the one port the page's CSP names ([above](#headers)), and the server passes it the AI app's tool calls (`@microquant/contracts/mcp-relay`).
 
-- **Until the server is on npm**: the part says only that local AI apps are coming soon, and the page doesn't connect to a relay, so the app never tells the user to run `npx -y @microquant/mcp` before it can work.
+- **Until the server is on npm**: the part says only that local AI apps are coming soon, and the page doesn't connect to a relay, so the app never tells the user to run `npx -y @micro-quant/mcp` before it can work.
   `mcpOnNpm` in `src/config.ts` turns them on for the release, once the package is published.
   Before then, localStorage's `microquant.flags.localAi` set to `on` turns them on in this browser (`src/flags.ts`), which a page reads as it loads, for the browser tests and anyone who runs the server from its source.
 - **Starting** (`src/local-ai/started.ts`): `main.tsx` gives the monoserver's operations and the app's navigation as the page loads, and starts local AI apps then if they're on.

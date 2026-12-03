@@ -1,5 +1,5 @@
 {
-  "name": "@microquant/mcp",
+  "name": "@micro-quant/mcp",
   "version": "0.1.0",
   "type": "module",
   "description": "dagboard.ai's MCP server, which runs on the user's machine: a local AI client such as Claude Desktop or Claude Code starts it over stdio, and its tools run in the dagboard.ai app, which the client shows in the conversation, on the workspace in the user's browser. It keeps no user data, needs no secrets or sign-in, and calls no server.",

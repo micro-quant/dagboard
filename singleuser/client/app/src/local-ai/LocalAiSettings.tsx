@@ -7,7 +7,7 @@
 // the switch on and, the first time, enters the code. A page that loaded before this browser turned
 // local AI apps on started no connection, so turning the switch on, or finding it on, starts one
 // there (started.ts), and its status and the pairing code show without a reload. Until
-// `@microquant/mcp` is on npm, it says only that local AI apps are coming soon, unless this browser
+// `@micro-quant/mcp` is on npm, it says only that local AI apps are coming soon, unless this browser
 // turns them on (flags.ts).
 import { Button, Code, Group, Stack, Switch, Text, TextInput } from '@mantine/core';
 import { DEFAULT_RELAY_PORT, relayUrl } from '@microquant/contracts/mcp-relay';
@@ -21,7 +21,7 @@ import { startOnPage, useLocalAi as useStartedLocalAi } from './started.ts';
 
 
 /** The command that runs dagboard.ai's MCP server, which an AI app adds. */
-const MCP_COMMAND = 'npx -y @microquant/mcp';
+const MCP_COMMAND = 'npx -y @micro-quant/mcp';
 
 /** What the part says of the connection. */
 function stateText(state: RelayState): string {

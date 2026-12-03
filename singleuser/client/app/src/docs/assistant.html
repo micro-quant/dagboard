@@ -92,15 +92,15 @@
 <h2 id="from-an-ai-app">Use dagboard.ai from an AI app</h2>
 <p>
   An AI app on your computer, such as Claude Desktop, Claude Code, Cursor or VS Code, can work on your workspace
-  too, through dagboard.ai's MCP server, <code>@microquant/mcp</code>. The AI app answers with its own AI and its
+  too, through dagboard.ai's MCP server, <code>@micro-quant/mcp</code>. The AI app answers with its own AI and its
   own account, so it needs no key in dagboard.ai, and the assistant still answers only with the AI set up in
   dagboard.ai. AI apps that run in the cloud, such as Claude or ChatGPT in a web browser, can't reach a server on
   your computer.
 </p>
 <ol>
   <li>
-    Add the server to the AI app, with the command <code>npx -y @microquant/mcp</code>, which needs Node 20 or
-    later. In Claude Code, that's <code>claude mcp add dagboard-ai -- npx -y @microquant/mcp</code>. The AI app
+    Add the server to the AI app, with the command <code>npx -y @micro-quant/mcp</code>, which needs Node 20 or
+    later. In Claude Code, that's <code>claude mcp add dagboard-ai -- npx -y @micro-quant/mcp</code>. The AI app
     starts the server when it needs it.
   </li>
   <li>
@@ -112,7 +112,7 @@
   <li>
     The first time, enter the pairing code that the server prints when it starts, such as
     <code>7K2Q-M9XD</code>, and choose <strong>Pair</strong>. An AI app that doesn't show the server's log, such as
-    Claude Code, can't show you the code: with the AI apps closed, run <code>npx -y @microquant/mcp</code> in a
+    Claude Code, can't show you the code: with the AI apps closed, run <code>npx -y @micro-quant/mcp</code> in a
     terminal, pair with the code it prints, then stop it with Ctrl + C. Pairing is once per computer, for every AI app that starts the server.
   </li>
 </ol>

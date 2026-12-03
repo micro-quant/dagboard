@@ -154,7 +154,7 @@ describe('as users run it', () => {
 
   it("answers over stdio from npx, in a folder with no node_modules, with the relay and its pairing code on stderr, and that the app won't reach a relay on another port", async () => {
     const run = mkdtempSync(join(folder, 'run-'));
-    // As `npx @microquant/mcp` runs the package's one command, from the registry's tarball
+    // As `npx @micro-quant/mcp` runs the package's one command, from the registry's tarball
     const child = started('npx', ['--yes', `file:${tarball}`], run, { MCP_APP_BASE: 'https://app.example/' });
     children.push(child);
     const relayed = new Promise<RegExpExecArray>((done) => {

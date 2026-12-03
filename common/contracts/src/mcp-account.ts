@@ -1,6 +1,6 @@
 // The hosted MCP endpoint's account tools: the dagboards a signed-in user keeps
 // in their dagboard.ai account, on the account service's storage, which the endpoint
-// at api.dagboard.ai/mcp serves beside @microquant/mcp's tools. Both ends read these contracts: the
+// at api.dagboard.ai/mcp serves beside @micro-quant/mcp's tools. Both ends read these contracts: the
 // account service's endpoint, and the app in the AI client's frame (singleuser/client/app, "In an
 // AI client's frame").
 // - The model lists and opens them: the endpoint answers both itself, from the account. Opening one

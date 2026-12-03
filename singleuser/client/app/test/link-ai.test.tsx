@@ -387,7 +387,7 @@ describe('Settings → AI', () => {
     // The AI apps, in their place
     await click(tabs[1]!);
     await eventually(() => expect(shownParts()).toEqual(['settings-part-ai-to-dagboard']));
-    expect(document.querySelector('[data-testid="local-ai"]')?.textContent).toContain('npx -y @microquant/mcp');
+    expect(document.querySelector('[data-testid="local-ai"]')?.textContent).toContain('npx -y @micro-quant/mcp');
     expect(document.querySelector('[data-testid="hosted-connector"]')).toBeNull();
     expect(localStorage.getItem(AI_PART_KEY)).toBe(JSON.stringify(AI_APPS_PART));
     // The two sections it replaced are gone

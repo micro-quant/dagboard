@@ -1,5 +1,5 @@
 // A local AI app uses the user's own tab: dagboard.ai's MCP server,
-// @microquant/mcp, started from its source over stdio as an AI client starts it, with its relay on
+// @micro-quant/mcp, started from its source over stdio as an AI client starts it, with its relay on
 // port 8787, the one the app connects to, which the test needs free, and its token file in a folder
 // of the test's, for the app's origin. The browser turns local AI apps on, as the server isn't on
 // npm yet, then the user turns on Settings → AI and pairs the tab with the code the server printed.
@@ -16,7 +16,7 @@ import type { Page } from '@playwright/test';
 import { LOCAL_AI_KEY } from '../src/flags.ts';
 import { APP, expect, openSample, test } from './fixtures.ts';
 
-/** The server's source, which `npm start --workspace @microquant/mcp` runs. */
+/** The server's source, which `npm start --workspace @micro-quant/mcp` runs. */
 const SERVER = join(APP, '../../mcp/src/main.ts');
 
 interface ToolResult {
