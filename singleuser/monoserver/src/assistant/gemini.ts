@@ -4,8 +4,8 @@
 // Gemini engine on Vertex AI, a model message goes back as it came, with its
 // thought signatures, which Gemini checks within a tool loop, and a function call that came without
 // an id gets one, and its response goes back without it. Errors are the monoserver's own messages,
-// never the vendor's body, which may quote the request: the body is read only to tell a refused key
-// and a too long conversation from other refusals.
+// with the vendor's message after them (vendor.ts), and the body tells a refused key and a too long
+// conversation from other refusals.
 
 import { AI_PROVIDERS } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
@@ -60,7 +60,7 @@ export class GeminiEngine implements Engine {
     };
     const headers = { 'content-type': 'application/json', 'x-goog-api-key': this.key };
     const response = await postToVendor({
-      url: geminiUrl(this.model), headers, body, model: this.model, fetch: this.fetch, sleep: this.sleep, signal, classify: classifyGeminiError,
+      url: geminiUrl(this.model), key: this.key, headers, body, model: this.model, fetch: this.fetch, sleep: this.sleep, signal, classify: classifyGeminiError,
     });
     return fromGemini(response, messages);
   }

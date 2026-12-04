@@ -98,7 +98,7 @@ describe("the user's key", () => {
     // Nor does anything said back, or written to the console
     expect(text(replies)).toContain('Done: the brick double');
     expect(text(replies)).not.toContain(KEY);
-    expect(refused.message).toBe('The AI vendor refused the key. Check it, or set another.');
+    expect(refused.message).toBe('The AI vendor refused the key. Check it, or set another. The vendor said: "invalid x-api-key [key]"');
     expect(text(refused)).not.toContain(KEY);
     expect(text(consoled)).not.toContain(KEY);
   });

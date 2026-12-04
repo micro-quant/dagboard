@@ -32,8 +32,9 @@ const statusOf = (call: Promise<unknown>): Promise<RpcStatus> =>
     },
   );
 
-const error = (status: number, message = `the vendor's own words, with ${KEY}`) => () =>
-  Response.json({ type: 'error', error: { type: 'some_error', message } }, { status });
+const error = (status: number, message = `the vendor's own words, with ${KEY}`, type = 'some_error') => () =>
+  Response.json({ type: 'error', error: { type, message }, request_id: 'req_1' }, { status });
+const SAID = ' The vendor said: "the vendor\'s own words, with [key]"';
 
 describe('AnthropicEngine', () => {
   it('posts the model, the instructions, the tools and the conversation to the Messages API, with the key in its header', async () => {
@@ -120,28 +121,41 @@ describe('AnthropicEngine', () => {
     expect(limited.requests).toHaveLength(3);
   });
 
-  it("answers its own errors for the vendor's statuses, never the vendor's body", async () => {
+  it("answers its own errors for the vendor's statuses, with the vendor's message after them and never the key", async () => {
     const refused = [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: AI_KEY_REFUSED, domain: AI_KEY_ERROR_DOMAIN, metadata: {} }];
-    const cases: [number, Partial<RpcStatus>][] = [
-      [401, { code: Code.UNAUTHENTICATED, message: 'The AI vendor refused the key. Check it, or set another.', details: refused }],
-      [403, { code: Code.PERMISSION_DENIED, details: refused }],
-      [404, { code: Code.FAILED_PRECONDITION, message: "The AI vendor doesn't know the model claude-test. Choose another in the assistant's settings." }],
-      [400, { code: Code.FAILED_PRECONDITION }],
+    const tooLong = [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'THREAD_TOO_LONG', domain: 'mq.ai_chat', metadata: {} }];
+    const credit = 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.';
+    const cases: [() => Response, Partial<RpcStatus>][] = [
+      [error(401), { code: Code.UNAUTHENTICATED, message: `The AI vendor refused the key. Check it, or set another.${SAID}`, details: refused }],
+      [error(403), { code: Code.PERMISSION_DENIED, details: refused }],
+      [error(404), { code: Code.FAILED_PRECONDITION, message: `The AI vendor doesn't know the model claude-test. Choose another in the assistant's settings.${SAID}` }],
+      [error(400), { code: Code.FAILED_PRECONDITION, message: `The AI vendor refused the request (HTTP 400). Check the model, and your account's credit with the vendor.${SAID}` }],
+      // An empty credit balance, which Anthropic says with 400
+      [error(400, credit, 'invalid_request_error'), {
+        code: Code.FAILED_PRECONDITION,
+        message: `The AI vendor refused the request: your account with the vendor is out of credit or quota. Check its billing. The vendor said: "${credit}"`,
+      }],
       // THREAD_TOO_LONG, so the app's next question starts a new conversation
-      [413, { code: Code.RESOURCE_EXHAUSTED, details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'THREAD_TOO_LONG', domain: 'mq.ai_chat', metadata: {} }] }],
-      [418, { code: Code.UNKNOWN, message: 'The AI vendor answered HTTP 418' }],
+      [error(413), { code: Code.RESOURCE_EXHAUSTED, details: tooLong }],
+      [error(400, 'prompt is too long: 210000 tokens > 200000 maximum', 'invalid_request_error'), { code: Code.RESOURCE_EXHAUSTED, details: tooLong }],
+      [error(422), { code: Code.FAILED_PRECONDITION, message: `The AI vendor refused the request (HTTP 422).${SAID}` }],
+      [error(302), { code: Code.UNKNOWN, message: `The AI vendor answered HTTP 302${SAID}` }],
+      // A body that isn't JSON, or holds no message, gives the hint alone
+      [() => new Response('<html>Bad request</html>', { status: 400 }), {
+        code: Code.FAILED_PRECONDITION, message: "The AI vendor refused the request (HTTP 400). Check the model, and your account's credit with the vendor.",
+      }],
+      [() => Response.json({ type: 'error' }, { status: 422 }), { code: Code.FAILED_PRECONDITION, message: 'The AI vendor refused the request (HTTP 422).' }],
     ];
-    for (const [status, expected] of cases) {
-      const api = new FakeAnthropic([error(status)]);
-      const answer = await statusOf(engine(api).engine.reply(ask([user('Hi')])));
-      expect(answer, String(status)).toMatchObject(expected);
-      expect(JSON.stringify(answer)).not.toContain("the vendor's own words");
-      expect(JSON.stringify(answer)).not.toContain(KEY);
+    for (const [answer, expected] of cases) {
+      const api = new FakeAnthropic([answer]);
+      const status = await statusOf(engine(api).engine.reply(ask([user('Hi')])));
+      expect(status).toMatchObject(expected);
+      expect(JSON.stringify(status)).not.toContain(KEY);
       expect(api.requests).toHaveLength(1);
     }
-    const overloaded = new FakeAnthropic([error(529), error(503), error(500)]);
+    const overloaded = new FakeAnthropic([error(529), error(503), error(500, 'Internal server error')]);
     await expect(statusOf(engine(overloaded).engine.reply(ask([user('Hi')])))).resolves.toMatchObject({
-      code: Code.UNAVAILABLE, message: 'The AI vendor is unavailable or overloaded (HTTP 500). Try again in a moment.',
+      code: Code.UNAVAILABLE, message: 'The AI vendor is unavailable or overloaded (HTTP 500). Try again in a moment. The vendor said: "Internal server error"',
     });
   });
 

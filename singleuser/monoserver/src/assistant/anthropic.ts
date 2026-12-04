@@ -1,12 +1,13 @@
 // The engine for Anthropic's Messages API, called from the monoserver's worker with the user's own
 // key and the fetch it's given, with no SDK. Browsers may call the API directly only with the
 // anthropic-dangerous-direct-browser-access header, which CORS then allows. It fetches nothing but
-// ANTHROPIC_MESSAGES_URL. Errors are the monoserver's own messages, never the vendor's body, which
-// may quote the request.
+// ANTHROPIC_MESSAGES_URL. Errors are the monoserver's own messages, with the vendor's message after
+// them (vendor.ts), and the body tells an empty credit balance and a too long conversation from
+// other refusals, which Anthropic sends with 400.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
-import { abortableSleep, declined, postToVendor } from './vendor.ts';
+import { abortableSleep, declined, NO_CREDIT, postToVendor } from './vendor.ts';
 
 export { vendorError } from './vendor.ts';
 
@@ -66,9 +67,27 @@ export class AnthropicEngine implements Engine {
       'anthropic-dangerous-direct-browser-access': 'true',
       ...(fallbacks ? { 'anthropic-beta': FALLBACK_BETA } : {}),
     };
-    const response = await postToVendor({ url: ANTHROPIC_MESSAGES_URL, headers, body, model: this.model, fetch: this.fetch, sleep: this.sleep, signal });
+    const response = await postToVendor({
+      url: ANTHROPIC_MESSAGES_URL, key: this.key, headers, body, model: this.model, fetch: this.fetch, sleep: this.sleep, signal, classify: classifyAnthropicError,
+    });
     return fromAnthropic(response);
   }
+}
+
+/**
+ * The status that an error answer means: Anthropic says an empty credit balance, and a prompt
+ * longer than the model's context, with 400 and an invalid_request_error, which its message tells
+ * apart.
+ */
+export function classifyAnthropicError(status: number, body: unknown): number {
+  const said = JSON.stringify(body ?? '').toLowerCase();
+  if (status === 400 && /credit balance is too low|purchase credits/.test(said)) {
+    return NO_CREDIT;
+  }
+  if (status === 400 && /prompt is too long/.test(said)) {
+    return 413;
+  }
+  return status;
 }
 
 // The conversation as Messages API messages. Messages that come back from the API carry their own

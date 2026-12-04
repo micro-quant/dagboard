@@ -1,8 +1,8 @@
 // The engine for OpenAI's Chat Completions API, which xAI's API follows too, so one engine
 // serves both, each vendor at its own URL. It's called from the monoserver's worker with the user's
 // own key, as `Authorization: Bearer`, and the fetch it's given, with no SDK, and fetches nothing
-// but its vendor's URL. Errors are the monoserver's own messages, never the vendor's body, which
-// may quote the request: the body is read only to tell a refused key, a used-up credit and a too
+// but its vendor's URL. Errors are the monoserver's own messages, with the vendor's message after
+// them (vendor.ts), and the body tells a refused key, a used-up credit, an unknown model and a too
 // long conversation from other refusals.
 
 import { AI_PROVIDERS } from '@microquant/contracts/assistant';
@@ -58,7 +58,7 @@ export class ChatCompletionsEngine implements Engine {
     };
     const headers = { 'content-type': 'application/json', authorization: `Bearer ${this.key}` };
     const response = await postToVendor({
-      url: this.url, headers, body, model: this.model, fetch: this.fetch, sleep: this.sleep, signal, classify: classifyChatError,
+      url: this.url, key: this.key, headers, body, model: this.model, fetch: this.fetch, sleep: this.sleep, signal, classify: classifyChatError,
     });
     return fromChat(response);
   }
@@ -66,7 +66,7 @@ export class ChatCompletionsEngine implements Engine {
 
 /**
  * The status that an error answer means: OpenAI says a used-up quota with 429, and xAI a refused key
- * with 400 and used-up credits with 403, which their bodies tell apart.
+ * or a model it doesn't have with 400 and used-up credits with 403, which their bodies tell apart.
  */
 export function classifyChatError(status: number, body: unknown): number {
   const said = JSON.stringify(body ?? '').toLowerCase();
@@ -78,6 +78,9 @@ export function classifyChatError(status: number, body: unknown): number {
   }
   if (status === 400 && /context_length_exceeded|maximum context length|prompt is too long/.test(said)) {
     return 413;
+  }
+  if (status === 400 && /model_not_found|model [^"]* does not exist/.test(said)) {
+    return 404;
   }
   return status;
 }

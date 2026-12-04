@@ -346,12 +346,15 @@ describe('AskQuestion', () => {
     expect(engine.requests).toEqual([]);
   });
 
-  it("answers UNAUTHENTICATED with AI_KEY_REFUSED for a key the vendor refuses, without the vendor's body", async () => {
+  it("answers UNAUTHENTICATED with AI_KEY_REFUSED for a key the vendor refuses, with the vendor's message without the key", async () => {
     const api = new FakeAnthropic([() => Response.json({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key sk-ant-api03-…' } }, { status: 401 })]);
     const { client } = monoserver(vendorEngines(api.fetch));
     const threadId = await newThread(client);
     const status = await failure(client.unary(ASK, { threadId, question: 'Hello' }, { metadata: keyed() }));
-    expect(status).toEqual({ code: Code.UNAUTHENTICATED, message: 'The AI vendor refused the key. Check it, or set another.', details: keyError(AI_KEY_REFUSED) });
+    expect(status).toEqual({
+      code: Code.UNAUTHENTICATED, message: 'The AI vendor refused the key. Check it, or set another. The vendor said: "invalid x-api-key [key]…"',
+      details: keyError(AI_KEY_REFUSED),
+    });
     expect(api.requests).toHaveLength(1);
   });
 

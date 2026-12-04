@@ -4,7 +4,8 @@
 // operations over the router, and the methods the router serves, the Operations method that runs
 // one operation for the app in an AI client's frame among them.
 
-export { ANTHROPIC_MESSAGES_URL, AnthropicEngine, vendorError, type AnthropicEngineOptions } from './anthropic.ts';
+export { ANTHROPIC_MESSAGES_URL, AnthropicEngine, classifyAnthropicError, vendorError, type AnthropicEngineOptions } from './anthropic.ts';
+export { MAX_VENDOR_SAID, vendorSaid } from './vendor.ts';
 export {
   textOf, toolCallsOf, type Engine, type EngineCredentials, type EngineFactory, type EngineMessage, type EnginePart, type EngineRequest,
   type EngineTool, type KeyCredentials, type ManagedCredentials,

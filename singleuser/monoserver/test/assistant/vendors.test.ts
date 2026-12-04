@@ -1,14 +1,15 @@
 // OpenAI's, xAI's and Gemini's engines, on fakes of their APIs: the request each posts, how
 // each reads the answer, the conversation each sends back in a tool loop, a refused key, a used-up
-// credit, the rate limit and an outage, cancellation, and that each fetches only its vendor's URL.
+// credit, the rate limit and an outage, with the vendor's own message after the monoserver's hint
+// and never the key, cancellation, and that each fetches only its vendor's URL.
 // And a whole conversation with tool calls through the monoserver, for each vendor.
 
 import { AI_KEY_ERROR_DOMAIN, AI_KEY_METADATA, AI_KEY_REFUSED, AI_MODEL_METADATA, AI_VENDOR_METADATA, type AiVendor } from '@microquant/contracts/assistant';
 import { Code, RpcError, type RpcStatus } from '@microquant/contracts/rpc';
 import { describe, expect, it } from 'vitest';
 import {
-  ChatCompletionsEngine, GEMINI_CALL, GeminiEngine, geminiUrl, OPENAI_COMPLETIONS_URL, vendorEngines, XAI_COMPLETIONS_URL, type Engine,
-  type EngineMessage, type EngineRequest,
+  ChatCompletionsEngine, GEMINI_CALL, GeminiEngine, geminiUrl, MAX_VENDOR_SAID, OPENAI_COMPLETIONS_URL, vendorEngines, vendorSaid,
+  XAI_COMPLETIONS_URL, type Engine, type EngineMessage, type EngineRequest,
 } from '../../src/assistant/index.ts';
 import { ASK, CREATE_THREAD, failure, monoserver, text } from './setup.ts';
 
@@ -67,6 +68,32 @@ const gemini = (parts: unknown[], finishReason = 'STOP') => ({ candidates: [{ co
 
 const vendorError = (status: number, body: unknown = { error: { message: `the vendor's own words, with ${KEY}` } }) => () => Response.json(body, { status });
 const refused = [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: AI_KEY_REFUSED, domain: AI_KEY_ERROR_DOMAIN, metadata: {} }];
+const SAID = ' The vendor said: "the vendor\'s own words, with [key]"';
+
+describe("the vendor's message in an error", () => {
+  it("reads each vendor's error body: error.message, an error that's a string, a top-level message, or the first of a list", () => {
+    expect(vendorSaid({ type: 'error', error: { type: 'invalid_request_error', message: 'Anthropic says.' } }, KEY)).toBe('Anthropic says.');
+    expect(vendorSaid({ code: 'Client specified an invalid argument', error: 'xAI says.' }, KEY)).toBe('xAI says.');
+    expect(vendorSaid({ message: 'Plainly said.' }, KEY)).toBe('Plainly said.');
+    expect(vendorSaid([{ error: { code: 400, message: 'Gemini says.' } }], KEY)).toBe('Gemini says.');
+    for (const body of [undefined, null, 'text', 42, {}, { error: {} }, { error: { message: 7 } }, [], { error: { message: ' \n ' } }]) {
+      expect(vendorSaid(body, KEY)).toBeUndefined();
+    }
+  });
+
+  it('takes out the key, any long part of it and anything shaped like a key', () => {
+    const key = 'sk-ant-api03-Abcdefghijklmnop_qrstuvwxyz0123456789';
+    const said = vendorSaid({ error: { message: `bad ${key}, Abcdefghijklmnop, xai-0123456789abcdef, AIzaSyA-0123456789, sk-proj-****wxyz and sk-ant-…` } }, key);
+    expect(said).toBe('bad [key], [key], [key], [key], [key] and [key]…');
+  });
+
+  it('keeps the message on one line, and cuts a long one', () => {
+    expect(vendorSaid({ error: { message: 'one\n\ttwo\u0000 three' } }, KEY)).toBe('one two three');
+    const long = vendorSaid({ error: { message: 'word '.repeat(200) } }, KEY);
+    expect(long).toHaveLength(MAX_VENDOR_SAID);
+    expect(long?.endsWith('…')).toBe(true);
+  });
+});
 
 describe.each([
   ['OpenAI', OPENAI_COMPLETIONS_URL],
@@ -132,7 +159,7 @@ describe.each([
 
     const limited = new FakeApi([vendorError(429), vendorError(429), vendorError(429)]);
     await expect(statusOf(engine(limited).reply(ask([user('Hi')])))).resolves.toMatchObject({
-      code: Code.RESOURCE_EXHAUSTED, message: "The AI vendor's rate limit was reached. Try again in a moment.",
+      code: Code.RESOURCE_EXHAUSTED, message: `The AI vendor's rate limit was reached. Try again in a moment.${SAID}`,
     });
     expect(limited.requests).toHaveLength(3);
 
@@ -140,26 +167,42 @@ describe.each([
     await expect(statusOf(engine(down).reply(ask([user('Hi')])))).resolves.toMatchObject({ code: Code.UNAVAILABLE });
   });
 
-  it("answers its own errors, a refused key, a used-up credit and a too long conversation among them, never the vendor's body", async () => {
+  it("answers its own errors, a refused key, a used-up credit and a too long conversation among them, with the vendor's message and never the key", async () => {
+    const tooLong = [expect.objectContaining({ reason: 'THREAD_TOO_LONG' })];
     const cases: [() => Response, Partial<RpcStatus>][] = [
-      [vendorError(401), { code: Code.UNAUTHENTICATED, details: refused }],
-      // xAI's refused key
-      [vendorError(400, { code: 'Client specified an invalid argument', error: `Incorrect API key provided: ${KEY}` }), { code: Code.UNAUTHENTICATED, details: refused }],
+      [vendorError(401), { code: Code.UNAUTHENTICATED, message: `The AI vendor refused the key. Check it, or set another.${SAID}`, details: refused }],
+      // xAI's refused key, which quotes the key
+      [vendorError(400, { code: 'Client specified an invalid argument', error: `Incorrect API key provided: ${KEY}` }), {
+        code: Code.UNAUTHENTICATED, message: 'The AI vendor refused the key. Check it, or set another. The vendor said: "Incorrect API key provided: [key]"', details: refused,
+      }],
+      // OpenAI's, which quotes it masked
+      [vendorError(401, { error: { message: 'Incorrect API key provided: sk-proj-********************wxyz. You can find your API key at https://platform.openai.com/account/api-keys.', code: 'invalid_api_key' } }), {
+        code: Code.UNAUTHENTICATED,
+        message: 'The AI vendor refused the key. Check it, or set another. The vendor said: "Incorrect API key provided: [key]. You can find your API key at https://platform.openai.com/account/api-keys."',
+      }],
       // OpenAI's used-up quota, which isn't retried
-      [vendorError(429, { error: { code: 'insufficient_quota', message: KEY } }), { code: Code.FAILED_PRECONDITION, message: expect.stringContaining('out of credit') }],
+      [vendorError(429, { error: { code: 'insufficient_quota', message: 'You exceeded your current quota, please check your plan and billing details.' } }), {
+        code: Code.FAILED_PRECONDITION,
+        message: 'The AI vendor refused the request: your account with the vendor is out of credit or quota. Check its billing. The vendor said: "You exceeded your current quota, please check your plan and billing details."',
+      }],
       // xAI's
-      [vendorError(403, { error: 'Your team does not have any credits or licenses yet' }), { code: Code.FAILED_PRECONDITION, message: expect.stringContaining('out of credit') }],
-      [vendorError(400, { error: { code: 'context_length_exceeded', message: KEY } }), { code: Code.RESOURCE_EXHAUSTED, details: [expect.objectContaining({ reason: 'THREAD_TOO_LONG' })] }],
-      [vendorError(404), { code: Code.FAILED_PRECONDITION, message: "The AI vendor doesn't know the model gpt-test. Choose another in the assistant's settings." }],
-      [vendorError(400), { code: Code.FAILED_PRECONDITION }],
-      [() => new Response('<html>', { status: 403 }), { code: Code.PERMISSION_DENIED, details: refused }],
+      [vendorError(403, { error: 'Your team does not have any credits or licenses yet' }), {
+        code: Code.FAILED_PRECONDITION, message: expect.stringContaining('out of credit or quota. Check its billing. The vendor said: "Your team does not have any credits or licenses yet"'),
+      }],
+      [vendorError(400, { error: { code: 'context_length_exceeded', message: KEY } }), { code: Code.RESOURCE_EXHAUSTED, details: tooLong }],
+      [vendorError(404), { code: Code.FAILED_PRECONDITION, message: `The AI vendor doesn't know the model gpt-test. Choose another in the assistant's settings.${SAID}` }],
+      // xAI's unknown model, which it says with 400
+      [vendorError(400, { code: 'Some requested entity was not found', error: 'The model gpt-test does not exist or your team does not have access to it.' }), {
+        code: Code.FAILED_PRECONDITION, message: expect.stringContaining("The AI vendor doesn't know the model gpt-test."),
+      }],
+      [vendorError(400), { code: Code.FAILED_PRECONDITION, message: `The AI vendor refused the request (HTTP 400). Check the model, and your account's credit with the vendor.${SAID}` }],
+      [() => new Response('<html>', { status: 403 }), { code: Code.PERMISSION_DENIED, message: 'The AI vendor refused the key for this request: it may not be allowed to use gpt-test.', details: refused }],
     ];
     for (const [answer, expected] of cases) {
       const api = new FakeApi([answer]);
       const status = await statusOf(engine(api).reply(ask([user('Hi')])));
       expect(status).toMatchObject(expected);
       expect(text(status)).not.toContain(KEY);
-      expect(text(status)).not.toContain("the vendor's own words");
       expect(api.requests).toHaveLength(1);
     }
   });
@@ -262,16 +305,21 @@ describe('GeminiEngine', () => {
     ]);
   });
 
-  it("answers its own errors, Gemini's refused key and a too long conversation among them, never the vendor's body", async () => {
-    const invalid = { error: { code: 400, message: `API key not valid. ${KEY}`, status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } };
+  it("answers its own errors, Gemini's refused key and a too long conversation among them, with the vendor's message and never the key", async () => {
+    const invalid = { error: { code: 400, message: `API key not valid. Please pass a valid API key. ${KEY}`, status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } };
     const cases: [() => Response, Partial<RpcStatus>][] = [
-      [vendorError(400, invalid), { code: Code.UNAUTHENTICATED, details: refused }],
+      [vendorError(400, invalid), {
+        code: Code.UNAUTHENTICATED, message: 'The AI vendor refused the key. Check it, or set another. The vendor said: "API key not valid. Please pass a valid API key. [key]"', details: refused,
+      }],
       [vendorError(400, { error: { message: 'The input token count (2000000) exceeds the maximum number of tokens allowed (1048576).' } }), {
         code: Code.RESOURCE_EXHAUSTED, details: [expect.objectContaining({ reason: 'THREAD_TOO_LONG' })],
       }],
       [vendorError(403), { code: Code.PERMISSION_DENIED, details: refused }],
-      [vendorError(404), { code: Code.FAILED_PRECONDITION, message: "The AI vendor doesn't know the model gemini-test. Choose another in the assistant's settings." }],
-      [vendorError(400), { code: Code.FAILED_PRECONDITION }],
+      [vendorError(404), { code: Code.FAILED_PRECONDITION, message: `The AI vendor doesn't know the model gemini-test. Choose another in the assistant's settings.${SAID}` }],
+      // Gemini's errors as a list
+      [vendorError(400, [{ error: { code: 400, message: 'User location is not supported for the API use.', status: 'FAILED_PRECONDITION' } }]), {
+        code: Code.FAILED_PRECONDITION, message: expect.stringContaining('The vendor said: "User location is not supported for the API use."'),
+      }],
     ];
     for (const [answer, expected] of cases) {
       const api = new FakeApi([answer]);
