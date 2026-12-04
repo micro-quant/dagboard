@@ -15,6 +15,7 @@ import { CustomGroup } from '@microquant/ui-kit/core/custom/CustomGroup.tsx';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MantineReactTable, useMantineReactTable, type MRT_ColumnDef } from 'mantine-react-table-open';
+import { TransferButtons } from './EnvironmentTransfer.tsx';
 import { onVariablesChange, VariableStore, type Variable } from './variables.ts';
 
 // Over the Settings dialog, whose z-index is 202, so that each dialog shows above it
@@ -191,9 +192,12 @@ function Variables() {
         <Title order={2} size="h4" pb="xs">
           {t('Variables')}
         </Title>
-        <CustomButton size="xs" leftIcon={<CustomIconWrapper icon="tabler:plus" />} onClick={() => openForm()} data-testid="new-variable">
-          {t('New Variable')}
-        </CustomButton>
+        <Group gap="xs" align="flex-start">
+          <TransferButtons />
+          <CustomButton size="xs" leftIcon={<CustomIconWrapper icon="tabler:plus" />} onClick={() => openForm()} data-testid="new-variable">
+            {t('New Variable')}
+          </CustomButton>
+        </Group>
       </Group>
       <Text c="dimmed" size="sm" pb="xs">
         {t(

@@ -3,9 +3,9 @@
 // edition's Environments page's Secrets tab does: a table of names and allowed hosts, New Secret,
 // and each row's Delete and Edit, in the same dialogs, so a user of both editions finds the same
 // steps. Above the table, the vault's bar says whether the secrets are unlocked in this tab, and
-// locks, unlocks, adds a passkey, and exports and imports them.
+// locks, unlocks and adds a passkey. Export and Import carry them with the variables (EnvironmentTransfer.tsx).
 import { useEffect, useMemo, useState } from 'react';
-import { ActionIcon, Badge, Box, Button, FileButton, Group, PasswordInput, Stack, Text, Title, useComputedColorScheme } from '@mantine/core';
+import { ActionIcon, Badge, Box, Button, Group, Stack, Text, Title, useComputedColorScheme } from '@mantine/core';
 import { modals, openContextModal } from '@mantine/modals';
 import { t } from '@microquant/model/core/i18n/locale';
 import { UncontrolledCommonForm } from '@microquant/ui-core/core/common/CommonForm/UncontrolledCommonForm.tsx';
@@ -18,10 +18,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MantineReactTable, useMantineReactTable, type MRT_ColumnDef } from 'mantine-react-table-open';
 import { messageOf } from '../errors.ts';
 import { onEnvironmentChange } from './db.ts';
+import { TransferButtons } from './EnvironmentTransfer.tsx';
 import { SecretStore, type SecretInfo } from './secrets.ts';
 import { openUnlock, OVER_SETTINGS } from './UnlockSecrets.tsx';
 import { variableNameError } from './VariablesTab.tsx';
-import { secretVault, WrongPassphrase } from './vault.ts';
+import { secretVault } from './vault.ts';
 
 const SECRETS_KEY = ['environment', 'secrets'] as const;
 
@@ -164,49 +165,6 @@ export function CreateSecretForm({ name: editing, hosts: initialHosts, takenName
   );
 }
 
-/** Import's form: the exported file's passphrase. */
-function ImportForm({ text }: { text: string }) {
-  const client = useQueryClient();
-  const [passphrase, setPassphrase] = useState('');
-  const [error, setError] = useState<string | undefined>(undefined);
-  const [busy, setBusy] = useState(false);
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        setBusy(true);
-        secretVault()
-          .import(text, passphrase)
-          .then(() => {
-            void client.invalidateQueries({ queryKey: SECRETS_KEY });
-            modals.closeAll();
-          }, (err: unknown) => {
-            setBusy(false);
-            setError(err instanceof WrongPassphrase ? t("That passphrase doesn't unlock this file.") : messageOf(err));
-          });
-      }}
-    >
-      <Stack gap="sm">
-        <Text size="sm">{t('Enter the passphrase the secrets had when they were exported. Secrets of the same names are replaced.')}</Text>
-        <PasswordInput label={t('Passphrase')} value={passphrase} onChange={(event) => setPassphrase(event.currentTarget.value)} data-autofocus />
-        {error !== undefined && (
-          <Text c="red" size="sm" role="alert">
-            {error}
-          </Text>
-        )}
-        <Group justify="flex-end">
-          <Button variant="default" onClick={() => modals.closeAll()}>
-            {t('Cancel')}
-          </Button>
-          <Button type="submit" loading={busy}>
-            {t('Import')}
-          </Button>
-        </Group>
-      </Stack>
-    </form>
-  );
-}
-
 /** The vault's bar: locked or unlocked, and its actions. */
 function VaultBar() {
   const { unlocked, exists, passkeys } = useVault();
@@ -214,20 +172,6 @@ function VaultBar() {
   const run = (work: () => Promise<unknown>) => {
     setError(undefined);
     work().catch((err: unknown) => setError(messageOf(err)));
-  };
-  const exportSecrets = async () => {
-    const url = URL.createObjectURL(await secretVault().export());
-    const link = Object.assign(document.createElement('a'), { href: url, download: 'dagboard-secrets.json' });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-  const importFile = (file: File | null) => {
-    if (file === null) return;
-    run(async () => {
-      if (exists && !(await openUnlock())) return;
-      const text = await file.text();
-      modals.open({ title: t('Import secrets'), zIndex: OVER_SETTINGS, closeOnClickOutside: false, children: <ImportForm text={text} /> });
-    });
   };
   return (
     <Stack gap={4} pb="xs">
@@ -253,22 +197,12 @@ function VaultBar() {
             <Button size="compact-xs" variant="subtle" onClick={() => run(() => secretVault().addPasskey())}>
               {passkeys > 0 ? t('Add another passkey') : t('Add a passkey')}
             </Button>
-            <Button size="compact-xs" variant="subtle" onClick={() => run(exportSecrets)}>
-              {t('Export')}
-            </Button>
           </>
         ) : (
           <Button size="compact-xs" variant="subtle" onClick={() => run(() => openUnlock())} data-testid="secrets-open-unlock">
             {exists ? t('Unlock') : t('Set passphrase')}
           </Button>
         )}
-        <FileButton onChange={importFile} accept="application/json,.json">
-          {(props) => (
-            <Button size="compact-xs" variant="subtle" {...props}>
-              {t('Import')}
-            </Button>
-          )}
-        </FileButton>
       </Group>
       {error !== undefined && (
         <Text c="red" size="sm" role="alert">
@@ -384,9 +318,12 @@ function Secrets() {
         <Title order={2} size="h4" pb="xs">
           {t('Secrets')}
         </Title>
-        <CustomButton size="xs" leftIcon={<CustomIconWrapper icon="tabler:plus" />} onClick={() => openForm()} data-testid="new-secret">
-          {t('New Secret')}
-        </CustomButton>
+        <Group gap="xs" align="flex-start">
+          <TransferButtons />
+          <CustomButton size="xs" leftIcon={<CustomIconWrapper icon="tabler:plus" />} onClick={() => openForm()} data-testid="new-secret">
+            {t('New Secret')}
+          </CustomButton>
+        </Group>
       </Group>
       <Text c="dimmed" size="sm" pb="xs">
         {t(

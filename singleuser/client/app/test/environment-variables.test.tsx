@@ -11,7 +11,7 @@ import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, ty
 /** The dialog's input at `index`: its form's Name, then its Value. */
 const field = (index: number) =>
   eventually(() => {
-    const input = document.querySelectorAll<HTMLInputElement>('.mantine-Modal-body input')[index];
+    const input = document.querySelectorAll<HTMLInputElement>('.mantine-Modal-body input:not([type="file"])')[index];
     expect(input, `the dialog's input ${index}`).toBeDefined();
     return input!;
   });
@@ -89,7 +89,7 @@ describe('Settings → Environments → Variables', () => {
 
     await click(await find('[aria-label="Delete variable REGION"]'));
     await find('.mantine-Modal-title', 'Delete variable');
-    await typeInto(await find<HTMLInputElement>('.mantine-Modal-body input'), 'Delete');
+    await typeInto(await find<HTMLInputElement>('.mantine-Modal-body input:not([type="file"])'), 'Delete');
     await click(await find('.mantine-Modal-body button[type="submit"]'));
     await find('[data-testid="variables-empty"]', 'There are no variables yet. Add one with New Variable.');
     expect(await new VariableStore().list()).toEqual([]);

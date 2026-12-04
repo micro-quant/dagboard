@@ -185,7 +185,13 @@ input_fixtures = dict(x=3.0)</code></pre>
                 Secrets stay in this browser, encrypted, apart from the workspace, its backups and the bundles you
                 export. A passphrase, or a passkey you add, unlocks them in a tab until you lock them, close it, or
                 leave them unused for an hour. When a brick needs one while they're locked, the app asks you to unlock
-                them. Export keeps a copy that the passphrase unlocks, which Import reads in another browser.
+                them.
+              </li>
+              <li>
+                Export, in either tab, writes one file with the variables as they are and the secrets encrypted, which
+                only the passphrase opens. Import reads it in another browser, or this one: it lists each variable and
+                secret as New, Same or Different, adds the new ones, and replaces a different one only where you tick
+                Replace. A browser with no secrets yet takes the file's passphrase as its own.
               </li>
               <li>
                 A request with a secret follows no redirect, since the browser would send its headers on to wherever

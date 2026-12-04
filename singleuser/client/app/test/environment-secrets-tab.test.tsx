@@ -30,7 +30,7 @@ afterEach(async () => {
 /** The dialog's input at `index`. */
 const field = (index: number) =>
   eventually(() => {
-    const input = document.querySelectorAll<HTMLInputElement>('.mantine-Modal-body input')[index];
+    const input = document.querySelectorAll<HTMLInputElement>('.mantine-Modal-body input:not([type="file"])')[index];
     expect(input, `the dialog's input ${index}`).toBeDefined();
     return input!;
   });
@@ -102,7 +102,7 @@ describe('Settings → Environments → Secrets', () => {
     await find('[data-testid="secrets-state"]', 'Locked');
     await click(await find('[aria-label="Delete secret API_KEY"]'));
     await find('.mantine-Modal-title', 'Delete secret');
-    await typeInto(await find<HTMLInputElement>('.mantine-Modal-body input'), 'Delete');
+    await typeInto(await find<HTMLInputElement>('.mantine-Modal-body input:not([type="file"])'), 'Delete');
     await click(await find('.mantine-Modal-body button[type="submit"]'));
     await find('[data-testid="secrets-empty"]', 'There are no secrets yet. Add one with New Secret.');
   }, 30_000);

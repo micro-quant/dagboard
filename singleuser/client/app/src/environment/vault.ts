@@ -24,8 +24,8 @@ export const IDLE_LOCK_MS = 60 * 60 * 1000;
 /** The HKDF info that a passkey's PRF output is turned into a key with. */
 const PASSKEY_INFO = 'dagboard.ai secrets';
 
-/** The format of an exported file. */
-const EXPORT_FORMAT = 'dagboard-secrets';
+/** The format of a file of secrets alone, which Export wrote before it took the variables too. */
+export const SECRETS_FORMAT = 'dagboard-secrets';
 
 /** Why a passphrase didn't unlock the vault. */
 export class WrongPassphrase extends Error {
@@ -201,14 +201,38 @@ export class SecretVault {
     return values;
   }
 
-  /** The secrets as a file to keep: as they're stored, with the vault's key wrapped by the passphrase alone. */
-  async export(): Promise<Blob> {
+  /**
+   * The secrets as they're stored, for a file to keep, with the vault's key wrapped by its
+   * passphrase alone, since a passkey belongs to its device: only the passphrase opens them.
+   */
+  async exported(): Promise<ExportedSecrets> {
     const vault = await this.required();
-    const encode = (data: Uint8Array) => btoa(String.fromCharCode(...data));
-    const records = (await this.store.records()).map(({ name, hosts, placeholder, iv, value }) => ({ name, hosts, placeholder, iv: encode(iv), value: encode(value) }));
+    const records = (await this.store.records()).map(({ name, hosts, placeholder, iv, value }) => ({ name, hosts, placeholder, iv: toBase64(iv), value: toBase64(value) }));
     const { salt, iterations, iv, key } = vault.passphrase;
-    const file = { format: EXPORT_FORMAT, version: 1, passphrase: { salt: encode(salt), iterations, iv: encode(iv), key: encode(key) }, secrets: records };
+    return { passphrase: { salt: toBase64(salt), iterations, iv: toBase64(iv), key: toBase64(key) }, secrets: records };
+  }
+
+  /** The secrets as a file to keep, on their own: exported()'s, as JSON. */
+  async export(): Promise<Blob> {
+    const file = { format: SECRETS_FORMAT, version: 1, ...(await this.exported()) };
     return new Blob([JSON.stringify(file, null, 2)], { type: 'application/json' });
+  }
+
+  /**
+   * The secrets that `exported` holds, decrypted with `passphrase`, without saving them. A wrong
+   * passphrase throws WrongPassphrase.
+   */
+  async open(exported: ExportedSecrets, passphrase: string): Promise<OpenedSecret[]> {
+    const { salt, iterations, iv, key } = exported.passphrase;
+    const raw = await this.unwrapByPassphrase({ salt: fromBase64(salt), iterations: Number(iterations), iv: fromBase64(iv), key: fromBase64(key) }, passphrase);
+    const theirs = await this.importKey(raw);
+    const opened: OpenedSecret[] = [];
+    for (const secret of exported.secrets) {
+      const name = String(secret.name);
+      const value = await this.decrypt(theirs, { name, iv: fromBase64(secret.iv), value: fromBase64(secret.value) });
+      opened.push({ name, value, hosts: Array.isArray(secret.hosts) ? secret.hosts.map(String) : [] });
+    }
+    return opened;
   }
 
   /**
@@ -217,30 +241,15 @@ export class SecretVault {
    * vault must be unlocked otherwise.
    */
   async import(text: string, passphrase: string): Promise<string[]> {
-    const decode = (data: unknown) => Uint8Array.from(atob(String(data)), (char) => char.charCodeAt(0));
-    let file: { format?: unknown; passphrase?: Record<string, unknown>; secrets?: Record<string, unknown>[] };
-    try {
-      file = JSON.parse(text) as typeof file;
-    } catch {
-      throw new Error("This file isn't an export of secrets.");
-    }
-    if (file.format !== EXPORT_FORMAT || file.passphrase === undefined || !Array.isArray(file.secrets)) {
-      throw new Error("This file isn't an export of secrets.");
-    }
-    const { salt, iterations, iv, key } = file.passphrase;
-    const raw = await this.unwrapByPassphrase({ salt: decode(salt), iterations: Number(iterations), iv: decode(iv), key: decode(key) }, passphrase);
-    const theirs = await this.importKey(raw);
-    if ((await this.store.vault()) === undefined) {
-      await this.create(passphrase);
-    }
-    const names: string[] = [];
-    for (const secret of file.secrets) {
-      const name = String(secret.name);
-      const value = await this.decrypt(theirs, { name, iv: decode(secret.iv), value: decode(secret.value) });
-      await this.save(name, value, Array.isArray(secret.hosts) ? secret.hosts.map(String) : []);
-      names.push(name);
-    }
-    return names;
+    const opened = await this.open(secretsOfFile(text), passphrase);
+    await this.ensure(passphrase);
+    for (const { name, value, hosts } of opened) await this.save(name, value, hosts);
+    return opened.map(({ name }) => name);
+  }
+
+  /** Sets the vault up with `passphrase` where it isn't set up yet. */
+  async ensure(passphrase: string): Promise<void> {
+    if ((await this.store.vault()) === undefined) await this.create(passphrase);
   }
 
   // The vault's record, which must exist
@@ -332,3 +341,40 @@ let vault: SecretVault | undefined;
 
 /** This tab's vault, made when first asked for. */
 export const secretVault = (): SecretVault => (vault ??= new SecretVault());
+
+/** Secrets as an export holds them: encrypted, with the key that the passphrase unwraps. */
+export interface ExportedSecrets {
+  passphrase: { salt: string; iterations: number; iv: string; key: string };
+  secrets: { name: string; hosts: string[]; placeholder: string; iv: string; value: string }[];
+}
+
+/** A secret of an export, decrypted. */
+export interface OpenedSecret {
+  name: string;
+  value: string;
+  hosts: string[];
+}
+
+const toBase64 = (data: Uint8Array): string => btoa(String.fromCharCode(...data));
+
+const fromBase64 = (data: unknown): Uint8Array => Uint8Array.from(atob(String(data)), (char) => char.charCodeAt(0));
+
+/** Whether `value` has the shape of ExportedSecrets. */
+export function isExportedSecrets(value: unknown): value is ExportedSecrets {
+  const part = value as Partial<ExportedSecrets> | null;
+  return typeof part === 'object' && part !== null && typeof part.passphrase === 'object' && part.passphrase !== null && Array.isArray(part.secrets);
+}
+
+/** The secrets of a file of secrets alone, or why it isn't one. */
+function secretsOfFile(text: string): ExportedSecrets {
+  let file: unknown;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    throw new Error("This file isn't an export of secrets.");
+  }
+  if ((file as { format?: unknown } | null)?.format !== SECRETS_FORMAT || !isExportedSecrets(file)) {
+    throw new Error("This file isn't an export of secrets.");
+  }
+  return file;
+}
