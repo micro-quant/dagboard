@@ -50,6 +50,7 @@ import { trackShellEvent } from './analytics.ts';
 import { APP_BASE, FOREIGN_PAGE } from './app-origin.ts';
 import { APP_MARK } from './brand-mark.ts';
 import { APP_DOCS } from './docs/app-docs.ts';
+import { SECRETS_TAB } from './environment/SecretsTab.tsx';
 import { VARIABLES_TAB } from './environment/VariablesTab.tsx';
 import { widgetsSettingsOn } from './flags.ts';
 import { frameDocumentUrl } from './foreign-page.ts';
@@ -273,7 +274,7 @@ export const APP_SHELL_SLOTS: ShellSlots = {
   useCanEditAppearance,
   settingsSections: APP_SETTINGS_SECTIONS,
   // Settings → Environments' Variables, which this browser keeps for the bricks
-  environmentTabs: [VARIABLES_TAB],
+  environmentTabs: [VARIABLES_TAB, SECRETS_TAB],
   assistantSetup: { ...ASSISTANT_SETUP, Setup: AssistantSetup },
   // A subscriber's own AI credits, and what to do when they run out
   assistantCreditsOwner: 'user',

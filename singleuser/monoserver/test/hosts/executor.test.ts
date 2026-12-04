@@ -10,7 +10,7 @@ import { create, fromJson, toJson } from '@bufbuild/protobuf';
 import { Client, Code, RpcError, serve } from '@microquant/contracts/rpc';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
 import {
-  ComputeCodeRequestSchema, ComputeRequestSchema, ComputeTmpFnRequestSchema, ComputeWorkerRequestSchema, ExtractTmpFnMetadataRequestSchema, FunctionMetadataSchema,
+  ComputeCodeRequestSchema, ComputeRequestSchema, ComputeTmpFnRequestSchema, ComputeWorkerRequestSchema, ExtractTmpFnMetadataRequestSchema, FunctionMetadataSchema, LogEntry_LogType,
   type ExtractTmpFnMetadataRequest,
 } from '@microquant/contracts/shared/faasd';
 import { EnvironmentVariableSchema, RuntimeEnvironmentIdSchema } from '@microquant/contracts/shared/runtime';
@@ -333,6 +333,24 @@ describe('the executor', () => {
     env = [create(EnvironmentVariableSchema, { name: 'TOKEN', value: 's3cr3t', secure: true })];
     await expect(run()).rejects.toThrow('the environment variable TOKEN is secure, and bricks get plain values only');
     expect(host.requests).toHaveLength(2);
+  });
+
+  it('says first in the logs which secrets a brick declares that the user has not added', async () => {
+    const host = new FakeHost(bricks());
+    const metadata = brickMeta({}, {});
+    metadata.secrets = ['API_KEY', 'REGION', 'OTHER_KEY'];
+    const executor = new BrickExecutor({
+      hosts: new Map([['_root.lib/pyodide', host]]),
+      registry: new FunctionRegistry({ store, extractor: { extractMetadata: async () => create(FunctionMetadataSchema) }, library: [libraryBrick('basics', 'one', metadata)] }),
+      env: async () => [create(EnvironmentVariableSchema, { name: 'REGION', value: 'eu' })],
+    });
+    const response = await executor.run(create(ComputeRequestSchema, { functionId: '_root.lib/basics/one' }), new AbortController().signal);
+    expect(response.logs[0]).toMatchObject({
+      type: LogEntry_LogType.STDERR,
+      message: "This brick reads the secrets API_KEY, OTHER_KEY, which this browser doesn't have: add them in Settings, Environments, Secrets.\n",
+    });
+    const all = new BrickExecutor({ hosts: new Map([['_root.lib/pyodide', host]]), registry: registry(), env: [] });
+    expect((await all.run(create(ComputeRequestSchema, { functionId: '_root.lib/basics/one' }), new AbortController().signal)).logs).toEqual([]);
   });
 
   it("gives an untrusted source's brick, which runs in its own hosts, none of the env vars", async () => {

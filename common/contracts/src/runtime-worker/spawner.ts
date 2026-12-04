@@ -2,7 +2,8 @@
 // hands each one a port the monoserver calls it on. connectWorker sends the monoserver a second
 // port with CONNECT, the spawner port. On it, the monoserver posts a spawn, which transfers the new
 // worker's port and may name the runtime's assets it starts from, such as a pinned release of the
-// managed Python environment's, and a terminate, and the window answers an exit for a
+// managed Python environment's, and whether the worker runs the user's own bricks, which may send
+// the user's secrets through the window, and a terminate, and the window answers an exit for a
 // worker that stopped by itself. The window passes each worker its port with CONNECT (rpc.ts), as connectWorker does the
 // monoserver's. A spawn with no window connected exits at once, unless the spawner waits for the
 // first window, as the monoserver's worker does: the window that starts it sends its CONNECT at
@@ -12,11 +13,18 @@
 import { CONNECT, type Endpoint } from '../rpc.ts';
 
 /** What the monoserver posts on the spawner port. A spawn transfers the port the worker serves its methods on. */
-export type SpawnerMessage = { kind: 'spawn'; id: number; runtime: string; assets?: string } | { kind: 'terminate'; id: number };
+export type SpawnerMessage = { kind: 'spawn'; id: number; runtime: string; assets?: string; egress?: boolean } | { kind: 'terminate'; id: number };
 
-/** What a spawn tells the window of the worker to start: the URL of the runtime's assets it starts from, ending in `/`, where the spawn names them. */
+/** What a spawn tells the window of the worker to start. */
 export interface SpawnOptions {
+  /** The URL of the runtime's assets it starts from, ending in `/`, where the spawn names them. */
   assets?: string;
+  /**
+   * Whether the worker runs the user's own bricks, whose requests may carry the placeholders of the
+   * user's secrets, which the window puts the values in place of. A worker that runs bricks from
+   * outside, such as a sandbox's, never gets that. Default: false.
+   */
+  egress?: boolean;
 }
 
 /** What the window posts back when a worker stopped by itself, such as one whose script failed or that crashed. */
@@ -74,7 +82,7 @@ export function startRuntimeWorkers(port: Endpoint, runtimes: Readonly<Record<st
         return;
       }
       try {
-        const worker = start(typeof data.assets === 'string' ? { assets: data.assets } : {});
+        const worker = start({ ...(typeof data.assets === 'string' && { assets: data.assets }), ...(data.egress === true && { egress: true }) });
         workers.set(data.id, worker);
         worker.addEventListener('error', (error) => exit(data.id, (error as Event & { message?: string }).message || 'the worker failed'));
         worker.postMessage(CONNECT, [ports[0]]);
@@ -143,10 +151,11 @@ export class RuntimeSpawner {
   }
 
   /**
-   * A new worker for `runtime`, from the assets `options` names, if any. With no window connected,
+   * A new worker for `runtime`, from the assets `options` names, if any, and that may send the
+   * user's secrets through the window where it says so. With no window connected,
    * it exits at once, or, before the first window connects, once the spawner's wait for it is over.
    */
-  spawn(runtime: string, { assets }: SpawnOptions = {}): RuntimeWorker {
+  spawn(runtime: string, { assets, egress }: SpawnOptions = {}): RuntimeWorker {
     const id = this.nextId++;
     const { port1, port2 } = new MessageChannel();
     let window: TransferEndpoint | undefined;
@@ -157,7 +166,7 @@ export class RuntimeSpawner {
     const send = (to: TransferEndpoint): void => {
       window = to;
       this.exits.set(id, exit);
-      to.postMessage({ kind: 'spawn', id, runtime, ...(assets !== undefined && { assets }) } satisfies SpawnerMessage, [port2]);
+      to.postMessage({ kind: 'spawn', id, runtime, ...(assets !== undefined && { assets }), ...(egress === true && { egress }) } satisfies SpawnerMessage, [port2]);
     };
     let stopWaiting = (): void => {};
     if (this.port !== undefined) {

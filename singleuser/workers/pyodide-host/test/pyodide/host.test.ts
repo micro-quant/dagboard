@@ -266,6 +266,52 @@ def handle() -> str:
     });
   });
 
+  it("sends a brick's request that carries a secret's placeholder through the frame, and refuses it without a way there", async () => {
+    // urllib3's routes with a stand-in for the worker's mqEgress, which egress.ts gives a host that
+    // runs the user's own bricks: the request goes to it whole, and its answer comes back
+    const code = `import importlib
+import types
+
+PLACEHOLDER = "mqsec_" + "a" * 32
+
+
+def handle() -> str:
+    fetch = importlib.import_module("urllib3.contrib.emscripten.fetch")
+    EmscriptenRequest = importlib.import_module("urllib3.contrib.emscripten.request").EmscriptenRequest
+    request = EmscriptenRequest(method="GET", url="https://api.example/q?key=" + PLACEHOLDER)
+    request.set_header("Authorization", "apikey " + PLACEHOLDER)
+    browser = fetch.js
+    sent = []
+
+    def egress(payload):
+        asked = payload.to_py()
+        sent.append(asked["url"] + " " + " ".join(value for name, value in asked["headers"] if name == "Authorization"))
+        return fetch.to_js({"status": 200, "headers": [["content-type", "text/csv"]], "body": fetch.to_js(b"a,b")}, dict_converter=browser.Object.fromEntries)
+
+    answers = []
+    try:
+        fetch.js = types.SimpleNamespace(mqEgress=egress, Object=browser.Object)
+        response = fetch.send_request(request)
+        answers.append(f"{response.status_code} {response.body!r} {response.headers['content-type']}")
+        answers.append(str(fetch.send_streaming_request(request)))
+        fetch.js = types.SimpleNamespace(Object=browser.Object)
+        try:
+            fetch.send_request(request)
+        except fetch._RequestError as err:
+            answers.append(err.message)
+    finally:
+        fetch.js = browser
+    return " | ".join(sent + answers)
+`;
+    const placeholder = `mqsec_${'a'.repeat(32)}`;
+    expect(outputOf(await host.temporary(code))).toEqual({
+      scalar: {
+        string: `https://api.example/q?key=${placeholder} apikey ${placeholder} | 200 b'a,b' text/csv | None | ` +
+          "this request carries a secret's placeholder, which only the app's own Logic Bricks can send, on a page that is cross-origin isolated",
+      },
+    });
+  });
+
   it('checks syntax as faasd-worker does', async () => {
     await expect(host.client.unary(WORKER_VALIDATE_SYNTAX, codeRequest(DOUBLE))).resolves.toEqual(new Uint8Array());
     const error = await errorOf(host.client.unary(WORKER_VALIDATE_SYNTAX, codeRequest('def handle(:\n    return 1\n')));

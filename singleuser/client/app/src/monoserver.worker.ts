@@ -14,7 +14,8 @@
 // and R's. The build gives the monoserver the default sources' repos and release tags, which a new
 // workspace starts with as git sources, with the listing of each repo's tree at its tag, so a new
 // workspace asks GitHub's API for none of them. The user's own bricks get the variables this
-// browser keeps, apart from the workspace (environment/variables.ts).
+// browser keeps, apart from the workspace (environment/variables.ts), and its secrets'
+// placeholders, never their values (environment/secrets.ts).
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import type { ListedDefaultSource } from '@microquant/monoserver/sources';
 import { startMonoserver } from '@microquant/monoserver/worker';
@@ -22,6 +23,7 @@ import { accountServiceOf } from './account/service-origin.ts';
 import { appBaseUrl } from './app-origin.ts';
 import { defaultSourcePins } from './default-sources.ts';
 import { driveRoots } from './drive-apis.ts';
+import { SecretStore } from './environment/secrets.ts';
 import { VariableStore, type Variable } from './environment/variables.ts';
 import { pyodideAssets, pyodideReleases } from './pyodide-assets.ts';
 import { webrAssets, webrReleases } from './webr-assets.ts';
@@ -40,16 +42,23 @@ const pins: ListedDefaultSource[] = defaultSourcePins().map((pin) => {
 });
 // From the app's base, not the worker's location, which is a blob: URL in an AI client's frame
 const drives = __ACCOUNT__ === null ? driveRoots(appBaseUrl()) : { ...driveRoots(appBaseUrl()), account: accountServiceOf(__ACCOUNT__) };
-// The variables the user keeps in this browser, apart from the workspace, read as each brick runs.
-// Where the browser's storage fails, the bricks run without them, and the console says why
+// The variables the user keeps in this browser, apart from the workspace, and each secret's
+// placeholder in place of its value, read as each brick runs. A secret goes before a variable of its
+// name. Where the browser's storage fails, the bricks run without them, and the console says why
 const variables = new VariableStore();
-async function env(): Promise<Variable[]> {
+const secrets = new SecretStore();
+const readOr = async <T>(what: string, read: () => Promise<T[]>): Promise<T[]> => {
   try {
-    return await variables.list();
+    return await read();
   } catch (err) {
-    console.warn("[environment] couldn't read this browser's variables:", err);
+    console.warn(`[environment] couldn't read this browser's ${what}:`, err);
     return [];
   }
+};
+async function env(): Promise<Variable[]> {
+  const placeholders = (await readOr('secrets', () => secrets.list())).map(({ name, placeholder }) => ({ name, value: placeholder }));
+  const named = new Set(placeholders.map(({ name }) => name));
+  return [...(await readOr('variables', () => variables.list())).filter(({ name }) => !named.has(name)), ...placeholders];
 }
 startMonoserver(self, {
   assets: pyodideAssets(appBaseUrl()),

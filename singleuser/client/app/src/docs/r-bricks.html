@@ -149,7 +149,10 @@ input_fixtures &lt;- list(x = 3)</code></pre>
             <strong>Requests follow your browser's rules,</strong> as for Python: a host that a brick reads, such as
             with <code>read.csv(url)</code>, must let pages from other sites read its answers
             (<a href="bricks.html#in-the-browser">What holds in the browser</a>). An R brick reads the variables of
-            Settings, Environments, Variables with <code>Sys.getenv("REGION")</code>, as a Python brick does.
+            Settings, Environments, Variables with <code>Sys.getenv("REGION")</code>, as a Python brick does. It gets
+            the placeholders of Settings, Environments, Secrets too, but an R brick's request doesn't have the values
+            put in yet: send a request that needs a secret from a Python brick
+            (<a href="bricks.html#in-the-browser">What holds in the browser</a>).
           </li>
           <li>
             <strong>Cancel stops R.</strong> Cancelling a run interrupts the brick, and the next one runs in the same

@@ -197,7 +197,7 @@ function Variables() {
       </Group>
       <Text c="dimmed" size="sm" pb="xs">
         {t(
-          'Variables hold values that your Logic Bricks read from their environment, such as with os.getenv("REGION") in Python or Sys.getenv("REGION") in R. They stay in this browser: they are not in the workspace, its backups or anything you share. Bricks from a source you have not trusted get none.',
+          'Variables hold values that your Logic Bricks read from their environment, such as with os.getenv("REGION") in Python or Sys.getenv("REGION") in R. They stay in this browser: they are not in the workspace, its backups or anything you share. Bricks from a source you have not trusted get none. Put API keys in Secrets.',
         )}
       </Text>
       <Box data-testid="variables-table">

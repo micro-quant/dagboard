@@ -96,6 +96,14 @@ describe('the spawner port', () => {
     expect(options).toEqual([{ assets: 'https://app.test/pyodide/aaaa/' }, {}]);
   });
 
+  it("says which workers run the user's own bricks, whose requests may carry the secrets' placeholders", async () => {
+    const { spawner, workers, options } = connected();
+    spawner.spawn(PYODIDE, { egress: true });
+    spawner.spawn(PYODIDE, { egress: false });
+    await expect.poll(() => workers).toHaveLength(2);
+    expect(options).toEqual([{ egress: true }, {}]);
+  });
+
   it('terminates a worker the monoserver terminates, which is no exit', async () => {
     const { spawner, workers } = connected();
 

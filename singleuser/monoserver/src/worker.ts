@@ -152,9 +152,11 @@ export function startMonoserver(
     const fetching = () => environmentOf(at).prefetch(declared);
     void (locks === undefined ? fetching() : locks.request(PREFETCH_LOCK, {}, fetching).catch(() => {}));
   };
-  const poolOf = (options: Partial<WorkerPoolOptions> = {}) =>
+  // A pool whose workers run the user's own bricks, with `egress`, may send the user's secrets
+  // through the window, as their placeholders ask; a sandbox's and a source's never do
+  const poolOf = ({ egress = false, ...options }: Partial<WorkerPoolOptions> & { egress?: boolean } = {}) =>
     new WorkerPool({
-      spawn: (at) => spawner.spawn(runtimeName(runtime), { assets: at }), assets, ...(interrupts !== undefined && { interrupts }), ...options,
+      spawn: (at) => spawner.spawn(runtimeName(runtime), { assets: at, egress }), assets, ...(interrupts !== undefined && { interrupts }), ...options,
     });
   // R's libraries' bricks run in the R pool, and are listed whether or not it's there
   const languages = { r: WEBR_R.id! };
@@ -173,7 +175,7 @@ export function startMonoserver(
   // other pools, its sandboxes', its git sources', R's and a release check's, run beside it as before,
   // since on one seat, as a 2-core device has, they would take it in turns, each new worker starting
   // again after a 5 s yield
-  const pool = releasePools.pythonPool(seats === undefined ? {} : { seats });
+  const pool = releasePools.pythonPool({ egress: true, ...(seats !== undefined && { seats }) });
   const rPool = rAssets === undefined ? undefined : rPoolOf(rAssets);
   // Each pool's new workers take the library code the workspace's default sources have now
   const pools = new Set<WorkerPool>([pool, ...(rPool === undefined ? [] : [rPool])]);

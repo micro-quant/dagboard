@@ -6,26 +6,15 @@
 // monoserver's worker reads them as each brick runs (monoserver.worker.ts), so a change applies
 // to the next brick that runs, in every tab. Delete your data deletes the database with the rest.
 
+import { done, inEnvironmentStore, onEnvironmentChange, sayChanged } from './db.ts';
+
+export { ENVIRONMENT_DB } from './db.ts';
+
 /** A variable: its name, as the brick reads it from its environment, and its value. */
 export interface Variable {
   name: string;
   value: string;
 }
-
-/** The database the variables are kept in, apart from the workspace's. */
-export const ENVIRONMENT_DB = 'dagboard-environment';
-
-/** Its store of variables, by name. */
-const VARIABLES = 'variables';
-
-/** The channel a change is said on, so each tab's Settings reads the variables again. */
-export const ENVIRONMENT_CHANNEL = 'dagboard-environment';
-
-const done = <T>(request: IDBRequest<T>) =>
-  new Promise<T>((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('IndexedDB failed'));
-  });
 
 /** Where the variables are kept: the database, in `factory`. */
 export class VariableStore {
@@ -49,7 +38,7 @@ export class VariableStore {
     await this.inStore('readwrite', async (store) => {
       await done(store.put({ name: variable.name, value: variable.value }));
     });
-    changed();
+    sayChanged();
   }
 
   /** Deletes the variable named `name`; one that isn't there is no failure. */
@@ -57,49 +46,13 @@ export class VariableStore {
     await this.inStore('readwrite', async (store) => {
       await done(store.delete(name));
     });
-    changed();
+    sayChanged();
   }
 
-  // Runs `work` on the store in a transaction of `mode`, and closes the database once it's done
-  private async inStore<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => Promise<T>): Promise<T> {
-    const opening = this.factory().open(ENVIRONMENT_DB, 1);
-    opening.onupgradeneeded = () => {
-      if (!opening.result.objectStoreNames.contains(VARIABLES)) {
-        opening.result.createObjectStore(VARIABLES, { keyPath: 'name' });
-      }
-    };
-    const db = await done(opening);
-    // Another tab's Delete your data, or a later version, may need the database closed
-    db.onversionchange = () => db.close();
-    try {
-      const tx = db.transaction(VARIABLES, mode);
-      const completed = new Promise<void>((resolve, reject) => {
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error ?? new Error('IndexedDB failed'));
-        tx.onabort = () => reject(tx.error ?? new Error('IndexedDB aborted the transaction'));
-      });
-      const result = await work(tx.objectStore(VARIABLES));
-      await completed;
-      return result;
-    } finally {
-      db.close();
-    }
+  private inStore<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => Promise<T>): Promise<T> {
+    return inEnvironmentStore(this.factory(), 'variables', mode, work);
   }
 }
 
-// Says on the channel that the variables changed, where the scope has one
-function changed(): void {
-  if (typeof BroadcastChannel !== 'function') return;
-  const channel = new BroadcastChannel(ENVIRONMENT_CHANNEL);
-  channel.postMessage('changed');
-  channel.close();
-}
-
-/** Calls `listener` whenever another tab, or this one, changes the variables. Returns how to stop. */
-export function onVariablesChange(listener: () => void): () => void {
-  if (typeof BroadcastChannel !== 'function') return () => {};
-  const channel = new BroadcastChannel(ENVIRONMENT_CHANNEL);
-  channel.onmessage = () => listener();
-  return () => channel.close();
-}
-
+/** Calls `listener` whenever another tab, or this one, changes the variables or the secrets. Returns how to stop. */
+export const onVariablesChange = onEnvironmentChange;

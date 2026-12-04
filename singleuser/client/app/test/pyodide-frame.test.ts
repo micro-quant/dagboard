@@ -9,6 +9,9 @@
 // before the monoserver connected it says why once it does.
 // Where Pyodide's own files come from jsDelivr, the window fetches those for the hosts too, checked.
 // A host may start from another folder under the app's pyodide/, an earlier environment release's.
+// A host that runs the user's own bricks sends its requests that carry a secret's placeholder
+// through the frame, which asks the window for the values: the window answers only for such a host,
+// and only with `egress`.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,10 +19,11 @@ import { Client, CONNECT, serve } from '@microquant/contracts/rpc';
 import { START_RUNTIME_WORKER, type WindowWorker } from '@microquant/contracts/runtime-worker';
 import { PRESTART, type Prestart, PYODIDE_LOADED } from '@microquant/pyodide-host/assets';
 import { FRAME_DOCUMENT, FRAME_LOAD, FRAME_POLICY, PORT_GLOBAL } from '@microquant/pyodide-host/frame-document';
+import { decodeAnswer, EGRESS, type EgressRequest } from '@microquant/pyodide-host/egress';
 import { RELAY, relayFetch } from '@microquant/pyodide-host/relay';
 import { build, createServer, type InlineConfig } from 'vite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { framedHosts, isFolderUnder, type FramedHostsOptions } from '../src/pyodide-frame.ts';
+import { framedHosts, isFolderUnder, NO_EGRESS, type FramedHostsOptions } from '../src/pyodide-frame.ts';
 import { headers, ISOLATION } from '../vite/headers.ts';
 import { PYODIDE_FRAME_FILE, pyodideFrame } from '../vite/pyodide-frame.ts';
 
@@ -126,10 +130,12 @@ interface FrameStubs {
   readable?: boolean;
   /** Whether the frame runs the program the window sends. */
   runs?: boolean;
+  /** The frame's own fetch, which sends the requests that carry a secret's value. */
+  fetch?: typeof globalThis.fetch;
 }
 
 // A document whose frames run the program that LOAD brings, as the frame's bootstrap does
-function documentOf({ origin = 'null', readable = false, runs = true }: FrameStubs = {}) {
+function documentOf({ origin = 'null', readable = false, runs = true, fetch = () => Promise.reject(new Error('no network here')) }: FrameStubs = {}) {
   const frames: { src: string; allow: string; title: string; hidden: boolean; removed: boolean; attributes: Record<string, string> }[] = [];
   const workers: FakeWorker[] = [];
   const document = {
@@ -145,7 +151,7 @@ function documentOf({ origin = 'null', readable = false, runs = true }: FrameStu
           postMessage(data: { type: string; program: string }, _origin: string, [port]: MessagePort[]) {
             ports.push(port!);
             if (runs && data.type === FRAME_LOAD) {
-              const scope = { origin, crossOriginIsolated: true, [PORT_GLOBAL]: port };
+              const scope = { origin, crossOriginIsolated: true, fetch, [PORT_GLOBAL]: port };
               const Worker = class extends FakeWorker {
                 constructor(_url: string, options?: WorkerOptions) {
                   super();
@@ -275,6 +281,54 @@ describe('framedHosts', () => {
     expect(workers).toHaveLength(1);
     expect(fetched).toEqual([SCRIPT, `${ASSETS}pyodide.asm.wasm`]);
     expect(errors).toEqual([]);
+  });
+
+  it("asks the window for a secret's value for a host that runs the user's own bricks, and refuses every other", async () => {
+    const sent: { url: string; headers: unknown }[] = [];
+    const frameFetch = (async (url: string, init: RequestInit) => {
+      sent.push({ url, headers: init.headers });
+      return new Response('key s3cr3t ok');
+    }) as typeof globalThis.fetch;
+    const asked: EgressRequest[] = [];
+    const egress = async (request: EgressRequest) => {
+      asked.push(request);
+      return { request: { ...request, url: request.url.replace('mqsec_x', 's3cr3t') }, redact: [['s3cr3t', 'mqsec_x']] as [string, string][] };
+    };
+    // The worker's end, as requestThroughFrame does it, but waiting without blocking
+    const through = async (worker: FakeWorker, request: EgressRequest) => {
+      const port = worker.sent.find(({ data }) => (data as { type?: string }).type === EGRESS)!.ports[0]!;
+      const control = new SharedArrayBuffer(8);
+      const state = new Int32Array(control);
+      port.postMessage({ id: 1, request, control });
+      await expect.poll(() => Atomics.load(state, 0)).toBe(1);
+      const data = new SharedArrayBuffer(Atomics.load(state, 1));
+      port.postMessage({ id: 1, data });
+      await expect.poll(() => Atomics.load(state, 0)).toBe(2);
+      return decodeAnswer(new Uint8Array(data).slice());
+    };
+    const request = { method: 'GET', url: 'https://api.example/q?key=mqsec_x', headers: [] };
+
+    const { start, workers } = hostsOf({ fetch: frameFetch }, { egress });
+    const own = start();
+    own.egress = true;
+    connect(own);
+    connect(start());
+    await expect.poll(() => workers.map((worker) => worker.connected !== undefined)).toEqual([true, true]);
+    // Only the host that runs the user's own bricks gets the port its requests go on
+    expect(workers.map((worker) => worker.sent.some(({ data }) => (data as { type?: string }).type === EGRESS))).toEqual([true, false]);
+    const answer = await through(workers[0]!, request);
+    expect(answer).toMatchObject({ status: 200, body: new TextEncoder().encode('key mqsec_x ok') });
+    expect(asked).toEqual([request]);
+    expect(sent.map(({ url }) => url)).toEqual(['https://api.example/q?key=s3cr3t']);
+
+    // Without `egress`, the window puts no value in
+    const none = hostsOf({ fetch: frameFetch });
+    const host = none.start();
+    host.egress = true;
+    connect(host);
+    await expect.poll(() => none.workers[0]?.connected).toBeDefined();
+    await expect(through(none.workers[0]!, request)).resolves.toEqual({ error: NO_EGRESS });
+    expect(sent).toHaveLength(1);
   });
 
   it('fails a host it prestarted once the monoserver connects it, where it failed before, so its Start never waits for good', async () => {

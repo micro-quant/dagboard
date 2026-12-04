@@ -7,9 +7,10 @@
 // ValidateSyntax run on it too.
 
 import { create } from '@bufbuild/protobuf';
+import { timestampNow } from '@bufbuild/protobuf/wkt';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import {
-  ComputeRequestSchema, ComputeTmpFnRequestSchema, ComputeWorkerRequestSchema, type ComputeCodeRequest, type ComputeRequest,
+  ComputeRequestSchema, ComputeTmpFnRequestSchema, ComputeWorkerRequestSchema, LogEntry_LogType, LogEntrySchema, type ComputeCodeRequest, type ComputeRequest,
   type ExtractTmpFnMetadataRequest, type FunctionMetadata, type FunctionResponse,
 } from '@microquant/contracts/shared/faasd';
 import { RuntimeEnvironmentIdSchema, type EnvironmentVariable, type RuntimeEnvironmentId } from '@microquant/contracts/shared/runtime';
@@ -141,6 +142,9 @@ export class BrickExecutor implements FunctionExecutor, MetadataExtractor {
       }), signal, files, waiting);
     }
     response.functionId = functionId;
+    if (brick.kind !== 'temporary' || brick.hosts === undefined) {
+      missingSecrets(response, brick.info.metadata?.secrets ?? [], envVars);
+    }
     return response;
   }
 
@@ -302,4 +306,20 @@ function plain(env: readonly EnvironmentVariable[]): EnvironmentVariable[] {
 async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
   return hex(digest);
+}
+
+/**
+ * Says first in a response's logs which of the secrets a brick declares, in its module's
+ * brick_secrets, the user has neither as a secret nor as a variable, so the brick's failure to
+ * read one says where to add it.
+ */
+function missingSecrets(response: FunctionResponse, declared: readonly string[], env: readonly EnvironmentVariable[]): void {
+  const missing = declared.filter((name) => !env.some((variable) => variable.name === name));
+  if (missing.length > 0) {
+    response.logs.unshift(create(LogEntrySchema, {
+      timestamp: timestampNow(),
+      type: LogEntry_LogType.STDERR,
+      message: `This brick reads ${missing.length === 1 ? 'the secret' : 'the secrets'} ${missing.join(', ')}, which this browser doesn't have: add ${missing.length === 1 ? 'it' : 'them'} in Settings, Environments, Secrets.\n`,
+    }));
+  }
 }

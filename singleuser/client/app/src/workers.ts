@@ -17,6 +17,8 @@
 // runs no R brick loads no webR file. webR needs cross-origin isolation, which an AI client's frame
 // lacks, so R bricks don't run there. A host starts from the assets the monoserver's pool names,
 // which may be an earlier release's folder under pyodide/ or webr/, for a workspace pinned to it.
+// A Pyodide host that runs the user's own bricks may send requests that carry a secret's
+// placeholder, which the frame sends with the values the window puts in (environment/egress-window.ts).
 // Both run on WebAssembly, so a browser that runs none, as in Safari's Lockdown Mode, gets no host:
 // each call fails with what's missing, and the window says so once (webassembly-notice.tsx).
 import { refOfRoute } from '@microquant/contracts/names';
@@ -28,7 +30,7 @@ import { frameDocumentUrl, moduleWorker } from './foreign-page.ts';
 import { showHostingNotice } from './hosting-notice.tsx';
 import MONOSERVER_WORKER from './monoserver.worker.ts?worker&url';
 import { pyodideAssets, pyodideFolders } from './pyodide-assets.ts';
-import { framedHosts } from './pyodide-frame.ts';
+import { framedHosts, type FramedWorker } from './pyodide-frame.ts';
 import PYODIDE_WORKER from './pyodide.worker.ts?worker&url';
 import { showUnreachableNotice } from './unreachable-notice.tsx';
 import { NO_WEBASSEMBLY, showWebAssemblyNotice } from './webassembly-notice.tsx';
@@ -95,11 +97,12 @@ const startFramed = FRAMED
     },
     onUnreachable,
     eager: true,
+    egress: async (request) => (await import('./environment/egress-window.ts')).resolveForBrick(request),
   })
   : undefined;
 
 // A host from `assets`, the app's own by default
-function startPyodideHost(assets?: string): WindowWorker {
+function startPyodideHost(assets?: string): WindowWorker | FramedWorker {
   if (startFramed !== undefined) {
     return startFramed(assets);
   }
@@ -136,7 +139,7 @@ function startWebRHost(assets?: string): WindowWorker {
 }
 
 // The Pyodide host that prestartPyodide started, until the pool asks for one
-let prestarted: WindowWorker | undefined;
+let prestarted: WindowWorker | FramedWorker | undefined;
 
 /**
  * Starts a Pyodide host now, which starts Pyodide from `assets` at once, rather than when the
@@ -165,16 +168,22 @@ export const runsBricks = (path: string): boolean =>
 
 /** Starts a runtime worker for each runtime, as backend-worker's connectWorker takes them. */
 export const RUNTIMES = {
-  [PYODIDE_RUNTIME]: ({ assets }: SpawnOptions = {}): WindowWorker => {
+  [PYODIDE_RUNTIME]: ({ assets, egress = false }: SpawnOptions = {}): WindowWorker => {
     if (!runsWebAssembly()) {
       noWebAssembly();
     }
     // The prestarted host started from the app's own assets
+    let worker: WindowWorker | FramedWorker;
     if (assets !== undefined && assets !== pyodideAssets(appBaseUrl())) {
-      return startPyodideHost(assets);
+      worker = startPyodideHost(assets);
+    } else {
+      worker = prestarted ?? startPyodideHost();
+      prestarted = undefined;
     }
-    const worker = prestarted ?? startPyodideHost();
-    prestarted = undefined;
+    // A host in the frame says on CONNECT whether it runs the user's own bricks, so the prestarted one can too
+    if ('egress' in worker) {
+      worker.egress = egress;
+    }
     return worker;
   },
   [R_RUNTIME]: ({ assets }: SpawnOptions = {}): WindowWorker => (runsWebAssembly() ? startWebRHost(assets) : noWebAssembly()),

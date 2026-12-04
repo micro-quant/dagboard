@@ -167,9 +167,37 @@ input_fixtures = dict(x=3.0)</code></pre>
             <strong>Variables from this browser.</strong> Settings, Environments, Variables keeps names and values that
             your Logic Bricks read from their environment, such as <code>os.getenv("REGION")</code>. They stay in this
             browser: they're not in the workspace, its backups or the bundles you export, so a dagboard you share
-            needs the other person to set them in theirs. A brick from a source you haven't trusted gets none. There are
-            no secrets yet, so a feed that needs an API key doesn't work yet. Don't write a key into a Logic Brick's
-            code: the code is kept in your workspace and goes into the bundles you export.
+            needs the other person to set them in theirs. A brick from a source you haven't trusted gets none. Don't
+            write a key into a Logic Brick's code: the code is kept in your workspace and goes into the bundles you
+            export. Put it in Secrets.
+          </li>
+          <li>
+            <strong>Secrets for API keys.</strong> Settings, Environments, Secrets keeps values such as API keys, each
+            with the hosts it may be sent to. A Logic Brick reads a secret as it reads a variable, such as
+            <code>os.getenv("TWELVEDATA_API_KEY")</code>, but gets a placeholder that starts with <code>mqsec_</code>,
+            never the value. When a request that the brick sends with <code>requests</code> or <code>pyfetch</code>
+            carries the placeholder, in its address, a header or its body, the app puts the value in place of it,
+            outside the brick's Python, and only where the request goes over HTTPS to one of the secret's allowed hosts:
+            to any other host, the request fails and names them. Where the value shows in the answer, the brick sees the
+            placeholder again.
+            <ul>
+              <li>
+                Secrets stay in this browser, encrypted, apart from the workspace, its backups and the bundles you
+                export. A passphrase, or a passkey you add, unlocks them in a tab until you lock them, close it, or
+                leave them unused for an hour. When a brick needs one while they're locked, the app asks you to unlock
+                them. Export keeps a copy that the passphrase unlocks, which Import reads in another browser.
+              </li>
+              <li>
+                A request with a secret follows no redirect, since the browser would send its headers on to wherever
+                the host sends it, and it follows your browser's rules for other sites (CORS), as every request does: a
+                host that doesn't let other sites read its answers can't be reached with a secret either.
+              </li>
+              <li>
+                A brick that declares the secrets it reads, in its module's <code>brick_secrets</code>, says in its logs
+                which of them this browser lacks. A brick from a source you haven't trusted gets no secrets, and R bricks
+                get the placeholders but can't send them yet.
+              </li>
+            </ul>
           </li>
           <li>
             <strong>Cancel stops Python.</strong> Cancelling a run interrupts the Logic Brick with

@@ -13,10 +13,12 @@
 // worker waits for those files before it starts Pyodide, whose loader gives up on a WebAssembly it
 // can't fetch without failing, so a file the window refuses, such as one that isn't the file the
 // release pins, fails Start with why. Its WebAssembly's compile and instantiate are bounded, since
-// one of WebKit's can stall Start for good (wasm.ts).
+// one of WebKit's can stall Start for good (wasm.ts). A host that the frame gives EGRESS sends the
+// requests that carry a secret's placeholder through the frame, which puts the values in (egress.ts).
 
 import { loadPyodide } from 'pyodide';
 import { loadFromAssets, PYODIDE_LOADED, type CreatePyodideModule } from './assets.ts';
+import { useEgress } from './egress.ts';
 import { pyodideHost, serveConnections } from './host.ts';
 import { importScript, useRelay, type RelayedFetch } from './relay.ts';
 import { boundWebAssembly } from './wasm.ts';
@@ -29,6 +31,9 @@ declare const self: DedicatedWorkerGlobalScope;
 const stalled = boundWebAssembly();
 
 const relayed = useRelay(self, ['pyodide-lock.json'], CORE);
+
+// A host that runs the user's own bricks sends their requests that carry a secret's placeholder through the frame
+useEgress(self);
 
 const host = pyodideHost({
   failed: stalled,
