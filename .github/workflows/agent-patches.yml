@@ -1,10 +1,10 @@
-name: human-only
+name: agent-patches
 
-# Applies human-only patches once their pull request merges. Agents don't edit the human-only
+# Applies agent patches once their pull request merges. Agents don't edit the human-only
 # files: .github/, .claude/, AGENTS.md and CLAUDE.md (AGENTS.md, rule 3). So each such change comes
-# as its own pull request into aimain carrying human-only/<name>.patch (human-only/README.md), and a
+# as its own pull request into aimain carrying .agent-patches/<name>.patch (.agent-patches/README.md), and a
 # person merging that pull request approves it. On every push to aimain that changes
-# human-only/*.patch, this workflow applies every patch there in name order with git apply, and puts
+# .agent-patches/*.patch, this workflow applies every patch there in name order with git apply, and puts
 # the result, with the applied patches deleted, on $BRANCH as one commit on top of aimain. It opens a
 # pull request from that branch, or updates the one already open, so CI checks the applied change and
 # the merge manager merges it like any other agent's pull request. ai-guard.sh lets that branch, and
@@ -20,7 +20,7 @@ name: human-only
 on:
   push:
     branches: [aimain]
-    paths: ['human-only/*.patch']
+    paths: ['.agent-patches/*.patch']
   # GitHub sometimes delivers a push late or never, and a later push doesn't match the paths filter,
   # so an hourly run picks up any patch left behind.
   schedule:
@@ -34,14 +34,14 @@ permissions:
 
 # One run at a time, each on the latest aimain.
 concurrency:
-  group: human-only
+  group: agent-patches
   cancel-in-progress: false
 
 env:
   GH_TOKEN: ${{ github.token }}
   BEFORE: ${{ github.event.before }}
   # Keep in step with APPLY_BRANCH in .github/scripts/ai-guard.sh.
-  BRANCH: ai-co-t-human-only-apply
+  BRANCH: ai-co-t-agent-patches-apply
 
 jobs:
   apply:
@@ -59,7 +59,7 @@ jobs:
       - id: apply
         name: Apply the patches
         run: |
-          mapfile -t patches < <(git ls-files human-only | grep -E '^human-only/[^/]+\.patch$' | LC_ALL=C sort)
+          mapfile -t patches < <(git ls-files .agent-patches | grep -E '^\.agent-patches/[^/]+\.patch$' | LC_ALL=C sort)
           applied=()
           : > "$RUNNER_TEMP/failed"
           for p in "${patches[@]}"; do
@@ -73,8 +73,8 @@ jobs:
             --jq '.[0].number // empty')
           # The open apply pull request was built from these same patches, so leave it and its CI
           # alone. Most scheduled runs end here or at "Nothing to apply".
-          built_from=$(git rev-parse -q --verify "origin/$BRANCH^:human-only" || true)
-          if [ -n "$pr" ] && [ "$built_from" = "$(git rev-parse HEAD:human-only)" ]; then
+          built_from=$(git rev-parse -q --verify "origin/$BRANCH^:.agent-patches" || true)
+          if [ -n "$pr" ] && [ "$built_from" = "$(git rev-parse HEAD:.agent-patches)" ]; then
             echo "#$pr already applies these patches."
             exit 0
           fi
@@ -94,7 +94,7 @@ jobs:
         run: |
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
-            --body "No human-only patch on aimain applies any more, so this pull request is out of date. Closing it. ([run]($run))"
+            --body "No agent patch on aimain applies any more, so this pull request is out of date. Closing it. ([run]($run))"
           gh pr close "$PR" --repo "$GITHUB_REPOSITORY"
 
       - id: app
@@ -138,7 +138,7 @@ jobs:
             gh api -X POST "$repo/git/trees" --input - --jq .sha) || fail "Couldn't create the tree."
           [ "$tree" = "$(git write-tree)" ] ||
             fail "GitHub's tree differs from the one git built from the patches. Nothing was pushed."
-          message="Apply the human-only patches merged into aimain
+          message="Apply the agent patches merged into aimain
 
           $(sed 's/^/- /' "$RUNNER_TEMP/patches")"
           commit=$(jq -n --arg m "$message" --arg t "$tree" --arg p "$(git rev-parse HEAD)" \
@@ -152,8 +152,8 @@ jobs:
           fi || fail "Couldn't push $BRANCH."
 
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          title="human-only: apply $(sed 's|^human-only/||' "$RUNNER_TEMP/patches" | paste -sd, - | sed 's/,/, /g')"
-          body="Applies the human-only patches that merged into aimain, as one commit on top of it. Merging their pull requests approved them; this pull request is how CI checks the result before it lands, and the merge manager merges it once CI passes."$'\n\n'
+          title="Apply agent patches: $(sed 's|^\.agent-patches/||' "$RUNNER_TEMP/patches" | paste -sd, - | sed 's/,/, /g')"
+          body="Applies the agent patches that merged into aimain, as one commit on top of it. Merging their pull requests approved them; this pull request is how CI checks the result before it lands, and the merge manager merges it once CI passes."$'\n\n'
           while read -r p; do
             from=$(gh api "$repo/commits/$(git log -1 --format=%H --diff-filter=A -- "$p")/pulls" --jq '.[0].number // empty')
             body+="- \`$p\`${from:+ from #$from}"$'\n'
@@ -162,7 +162,7 @@ jobs:
             body+=$'\n'"These don't apply, so they stay on aimain:"$'\n'
             while IFS=$'\t' read -r p _; do body+="- \`$p\`"$'\n'; done < "$RUNNER_TEMP/failed"
           fi
-          body+=$'\n'"The [human-only workflow]($run) resets this branch whenever a patch merges, so don't push to it. To change a patch, open a pull request that deletes it and adds a new one."
+          body+=$'\n'"The [agent-patches workflow]($run) resets this branch whenever a patch merges, so don't push to it. To change a patch, open a pull request that deletes it and adds a new one."
           if [ -z "$PR" ]; then
             pr=$(jq -n --arg t "${title:0:120}" --arg b "$body" --arg h "$BRANCH" '{title: $t, body: $b, head: $h, base: "aimain"}' |
               gh api -X POST "$repo/pulls" --input - --jq .number) || fail "Pushed $BRANCH, but couldn't open a pull request from it."
@@ -188,8 +188,8 @@ jobs:
           [ "$NO_TOKEN" != true ] ||
             echo "Couldn't get a token for the merge manager's app. It needs Contents, Pull requests and Workflows write." > "$RUNNER_TEMP/result"
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          git diff --name-only --diff-filter=A "$BEFORE" "$GITHUB_SHA" -- human-only |
-            grep -E '^human-only/[^/]+\.patch$' | while read -r p; do
+          git diff --name-only --diff-filter=A "$BEFORE" "$GITHUB_SHA" -- .agent-patches |
+            grep -E '^\.agent-patches/[^/]+\.patch$' | while read -r p; do
             reason=$(awk -F'\t' -v p="$p" '$1 == p {print $2}' "$RUNNER_TEMP/failed" 2> /dev/null)
             if [ -n "$reason" ]; then
               body="\`$p\` doesn't apply to aimain, so it stays there unapplied: $reason Open a pull request that deletes it and adds a patch made from the current aimain."

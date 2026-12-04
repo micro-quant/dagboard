@@ -71,8 +71,8 @@ If one blocks something you need, say so.
    - `.github/**` and `.claude/**`;
    - any `AGENTS.md` or `CLAUDE.md`.
 
-   If one needs to change, propose it as its own pull request carrying a patch, as [human-only/README.md](human-only/README.md) says.
-   `ai-guard` fails an agent's branch that changes one, except the branch on which the `human-only` workflow applies the patches a person merged.
+   If one needs to change, propose it as its own pull request carrying a patch, as [.agent-patches/README.md](.agent-patches/README.md) says.
+   `ai-guard` fails an agent's branch that changes one, except the branch on which the `agent-patches` workflow applies the patches a person merged.
 4. **No documents in the repo.**
    Proposals, plans, designs and notes go in issues.
    The only markdown file you may add is a `README.md`.
@@ -140,7 +140,7 @@ If one blocks something you need, say so.
   - CI: `ci:full` on a pull request runs the slow suite on it in Chromium, and only a person adds it.
     `ci:slow-failure`, `ci:test-env-failure` and `ci:vulnerability` mark the issues that the slow suite, the test deployment and the vulnerability scan open;
   - `ai:needs-human`, on an issue: a step only a person can do.
-    On a pull request: a step a person must take on it, such as merging a human-only patch or reviewing what only a person can, and its description says which.
+    On a pull request: a step a person must take on it, such as merging an agent patch or reviewing what only a person can, and its description says which.
     The merge manager leaves it alone.
     Never use it just to wait;
   - `ai:question`, on an issue: it waits on the answer to a question asked in a comment on it.
