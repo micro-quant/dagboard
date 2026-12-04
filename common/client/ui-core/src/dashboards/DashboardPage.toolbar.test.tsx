@@ -1165,6 +1165,43 @@ describe('the toolbar', () => {
     await waitForPage(() => expect(indicators()).toHaveLength(0));
   });
 
+  it("shows the run's progress and its Cancel by the inputs on a phone, where the dagboard is only read and has no toolbar", async () => {
+    const matchMedia = window.matchMedia;
+    // a phone: under 48em
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      const { computeStream, calls } = fakeComputeStream();
+      await renderPage({ computeStream }, { slots: { dagboardToolbar: true } });
+      await waitForPage(() => expect(calls).toHaveLength(1));
+      act(() =>
+        calls[0]!.send({ computationUuid: 'c-1' }, { results: { id: 2 } })
+      );
+      const indicators = () =>
+        document.querySelectorAll("[data-tour='dagboard-run-indicator']");
+      await waitForPage(() => expect(indicators()).toHaveLength(1), 3000);
+      expect(toolbar()).toBeNull();
+      // Beside the inputs' Refresh, as without the toolbar
+      expect(
+        indicators()[0]!.closest("[data-tour='dagboard-inputs']")
+      ).not.toBeNull();
+      await click(
+        indicators()[0]!.querySelector("[data-tour='dagboard-run-cancel-button']")!
+      );
+      await waitForPage(() => expect(indicators()).toHaveLength(0));
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+
   it("has a shorter run chip on a phone, in edit mode from a wider window, which leaves the dagboard's name room, and the way home cut short first", async () => {
     const matchMedia = window.matchMedia;
     // a phone: under 48em and 37.5em
