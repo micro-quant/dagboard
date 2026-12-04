@@ -9,7 +9,6 @@ import { ActionIcon, Badge, Box, Button, Group, Stack, Text, Title, useComputedC
 import { modals, openContextModal } from '@mantine/modals';
 import { t } from '@microquant/model/core/i18n/locale';
 import { UncontrolledCommonForm } from '@microquant/ui-core/core/common/CommonForm/UncontrolledCommonForm.tsx';
-import type { EnvironmentTab } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import type { FormMessage } from '@microquant/ui-kit/core/common/CommonForm/CommonForm.types.ts';
 import CustomButton from '@microquant/ui-kit/core/custom/CustomButton.tsx';
 import { CustomGroup } from '@microquant/ui-kit/core/custom/CustomGroup.tsx';
@@ -214,7 +213,7 @@ function VaultBar() {
 }
 
 /** The Secrets tab: its title, New Secret, what secrets are, the vault's bar, and their table. */
-function Secrets() {
+export function Secrets() {
   const { data: secrets = [], isError } = useSecrets();
   const client = useQueryClient();
   const remove = useMutation({ mutationFn: (name: string) => secretVault().delete(name), onSuccess: () => client.invalidateQueries({ queryKey: SECRETS_KEY }) });
@@ -337,13 +336,3 @@ function Secrets() {
     </Box>
   );
 }
-
-/** Settings → Environments' Secrets tab. */
-export const SECRETS_TAB: EnvironmentTab = {
-  id: 'secrets',
-  get label() {
-    return t('Secrets');
-  },
-  icon: 'tabler:lock-square',
-  Component: Secrets,
-};
