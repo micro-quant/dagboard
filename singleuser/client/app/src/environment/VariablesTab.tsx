@@ -8,7 +8,6 @@ import { ActionIcon, Box, Group, Text, Title, useComputedColorScheme } from '@ma
 import { modals, openContextModal } from '@mantine/modals';
 import { t } from '@microquant/model/core/i18n/locale';
 import { UncontrolledCommonForm } from '@microquant/ui-core/core/common/CommonForm/UncontrolledCommonForm.tsx';
-import type { EnvironmentTab } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import type { FormMessage } from '@microquant/ui-kit/core/common/CommonForm/CommonForm.types.ts';
 import CustomButton from '@microquant/ui-kit/core/custom/CustomButton.tsx';
 import { CustomGroup } from '@microquant/ui-kit/core/custom/CustomGroup.tsx';
@@ -107,7 +106,7 @@ export function CreateVariableForm({ name: editing, value: initial, takenNames }
 }
 
 /** The Variables tab: its title, New Variable, what variables are, and their table. */
-function Variables() {
+export function Variables() {
   const { data: variables = [], isError } = useVariables();
   const { remove } = useVariableMutations();
   const colorScheme = useComputedColorScheme();
@@ -206,13 +205,3 @@ function Variables() {
     </Box>
   );
 }
-
-/** Settings → Environments' Variables tab. */
-export const VARIABLES_TAB: EnvironmentTab = {
-  id: 'variables',
-  get label() {
-    return t('Variables');
-  },
-  icon: 'tabler:variable',
-  Component: Variables,
-};
