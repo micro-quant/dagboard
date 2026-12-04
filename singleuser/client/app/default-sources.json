@@ -1,7 +1,7 @@
 {
   "format": "default-sources/2",
   "sources": [
-    { "name": "brickutils", "title": "brickutils", "repo": "github.com/micro-quant/brickutils", "ref": "v1.4.12", "libraries": ["brickutils"] },
-    { "name": "examples", "title": "Samples", "repo": "github.com/micro-quant/samples", "ref": "v1.4.12", "libraries": ["examples", "rexamples"] }
+    { "name": "brickutils", "title": "brickutils", "repo": "github.com/micro-quant/brickutils", "ref": "v1.4.12", "libraries": ["brickutils"], "sha256": "281300376980537653b8fcda605fb9bec9b4e5d4f84c2b4ce91e7bf318888c2d" },
+    { "name": "examples", "title": "Samples", "repo": "github.com/micro-quant/samples", "ref": "v1.4.12", "libraries": ["examples", "rexamples"], "sha256": "ce5d23b5339bb2fa9704bc30c8a880ebb0acfd1e7e2d8571695ebefbbfaa0b55" }
   ]
 }

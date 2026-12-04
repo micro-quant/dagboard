@@ -1,6 +1,7 @@
-// Where the default library's release comes from: this commit's tree, or the published releases
-// that the app's default-sources.json pins, with the paths of the pins and of the caches that a
-// release's archives are fetched into and unpacked from.
+// Where the default library's release comes from: the published releases that the app's
+// default-sources.json pins, or a folder that holds libraries and samples, as the tests' fixtures
+// do, with the paths of the pins and of the caches that a release's archives are fetched into and
+// unpacked from.
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -42,7 +43,8 @@ export interface PinnedArchive {
 
 /**
  * Where the release comes from:
- * - `tree`: the libraries in `root`, Python's and R's, and the samples in `samples`;
+ * - `tree`: the libraries in a folder, `root`, Python's and R's, and the samples in `samples`, as
+ *   the tests lay them out;
  * - `release`: the archives of the pinned releases, kept in `cache`, unpacked into `root`, in the
  *   layout libraryFolders() reads, the first time it's read (unpackRelease()). The samples are
  *   the folder of the archive that holds dagboards/index.json.
@@ -66,7 +68,7 @@ export interface ReleaseSource {
   archives: PinnedArchive[];
 }
 
-/** The libraries in `root` and the samples beside them, as this commit has them. */
+/** The libraries in `root` and the samples beside them. */
 export const treeSource = (root: string): TreeSource => ({ kind: 'tree', root, samples: root });
 
 /** default-sources.json's entries, checked. */
@@ -89,8 +91,11 @@ export function pinnedRelease(file = DEFAULT_SOURCES_FILE, { cache = DEFAULT_SOU
   return { kind: 'release', root: join(unpacked, key), cache, archives };
 }
 
-/** The default library's release, which the app's samples' picture and the tests read: this commit's tree. */
-export const LIBRARY_RELEASE: LibrarySource = treeSource(join(ROOT, 'userlibs'));
+/**
+ * The default library's release, which the samples and the tests read: the releases that the app's
+ * default-sources.json pins, from the archives that npm run fetch:libraries fetches.
+ */
+export const LIBRARY_RELEASE: LibrarySource = pinnedRelease();
 
 /** Where `archive` is kept in `cache` once it's fetched. */
 export const cachedArchive = (archive: Pick<PinnedArchive, 'sha256'>, cache = DEFAULT_SOURCES_CACHE): string => join(cache, `${archive.sha256}.zip`);

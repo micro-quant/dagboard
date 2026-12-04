@@ -22,9 +22,9 @@ afterEach(() => {
 const hash = () => inputsHash(['common/workers/py', 'singleuser/workers/pyodide-host/package.json'], root);
 
 describe("the assets' inputs", () => {
-  it('are bridge-core, the package lists and the host, and no library', () => {
+  it("are bridge-core, the package lists and the host, and no library: neither the libraries' pins nor their fetched releases", () => {
     expect(INPUTS).toEqual(expect.arrayContaining(['common/workers/py', 'singleuser/workers/pyodide-host/py']));
-    expect(INPUTS.filter((input) => input.startsWith('userlibs/'))).toEqual([]);
+    expect(INPUTS.filter((input) => input.startsWith('singleuser/client/') || input.startsWith('.cache'))).toEqual([]);
   });
 
   it("hash to another value when a file changes, is added or is renamed", () => {
