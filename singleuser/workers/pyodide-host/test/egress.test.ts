@@ -69,6 +69,20 @@ describe("a worker's fetch once EGRESS comes", () => {
     return { given, plain, egress };
   }
 
+  it("keeps what the fetch it wraps carries, such as a relayed fetch's settled() and waiting()", async () => {
+    const plain = Object.assign(vi.fn(async () => new Response('plain')), { settled: vi.fn<(url: string) => Promise<void>>(async () => {}), waiting: () => ['pyodide.asm.wasm for 1 s'] });
+    const listeners: ((event: MessageEvent) => void)[] = [];
+    const given: EgressScope = { fetch: plain as unknown as typeof fetch, addEventListener: (_type, listener) => listeners.push(listener) };
+    useEgress(given);
+    listeners.forEach((listener) => listener({ data: { type: EGRESS }, ports: [instantFrame(() => ({ error: 'unused' }))] } as unknown as MessageEvent));
+    expect(given.fetch).not.toBe(plain);
+    const wrapped = given.fetch as unknown as typeof plain;
+    await wrapped.settled('https://app.test/pyodide/pyodide.asm.wasm');
+    expect(plain.settled).toHaveBeenCalledWith('https://app.test/pyodide/pyodide.asm.wasm');
+    expect(wrapped.waiting()).toEqual(['pyodide.asm.wasm for 1 s']);
+    await expect((await given.fetch('https://data.example/a.csv')).text()).resolves.toBe('plain');
+  });
+
   it('sends a request with a placeholder through the frame, and any other as before', async () => {
     const frame = instantFrame(({ body }) => ({ status: 200, statusText: 'OK', url: '', headers: [['content-type', 'application/json']], body: body ?? encode('{}') }));
     const { given, plain, egress } = scope(frame);

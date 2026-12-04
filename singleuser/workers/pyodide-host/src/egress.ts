@@ -151,7 +151,8 @@ export interface EgressScope {
  * Waits for EGRESS on `scope`, and once it comes, gives the scope `mqEgress`, which Python's
  * requests call (pyodide_host/fetch.py), and wraps its fetch, so that a request that carries a
  * placeholder goes through the frame, as pyodide.http.pyfetch's do. Any other request goes as before.
- * A worker that never gets EGRESS sends every request as before, placeholders and all.
+ * A worker that never gets EGRESS sends every request as before, placeholders and all. The wrapped
+ * fetch keeps the properties of the one it wraps.
  */
 export function useEgress(scope: EgressScope): void {
   let next = 1;
@@ -164,7 +165,9 @@ export function useEgress(scope: EgressScope): void {
     const send = (request: EgressRequest): EgressAnswer => requestThroughFrame(port, next++, request);
     Object.assign(scope, { mqEgress: send });
     const fetch = scope.fetch;
-    scope.fetch = async (input, init) => {
+    // The wrapper keeps what the fetch it wraps carries, such as the relayed fetch's settled() and
+    // waiting(), which the worker calls on its scope's fetch while Pyodide starts
+    scope.fetch = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = await egressRequestOf(input, init);
       if (request === undefined || !carriesPlaceholder(request)) {
         return fetch(input, init);
@@ -176,7 +179,7 @@ export function useEgress(scope: EgressScope): void {
       // A status that has no body takes none
       const empty = [101, 103, 204, 205, 304].includes(answer.status);
       return new Response(empty ? null : (answer.body as Uint8Array<ArrayBuffer>), { status: answer.status, statusText: answer.statusText, headers: answer.headers });
-    };
+    }, fetch);
   });
 }
 
