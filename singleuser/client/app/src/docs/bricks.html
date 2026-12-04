@@ -164,9 +164,12 @@ input_fixtures = dict(x=3.0)</code></pre>
             your own machine can be reached. Some of the library's feeds are left out of the app for this reason.
           </li>
           <li>
-            <strong>No environment variables.</strong> A Logic Brick gets no workspace variables or secrets, so a feed
-            that needs an API key doesn't work yet. Don't write a key into a Logic Brick's code: the code is kept in
-            your workspace and goes into the bundles you export.
+            <strong>Variables from this browser.</strong> Settings, Environments, Variables keeps names and values that
+            your Logic Bricks read from their environment, such as <code>os.getenv("REGION")</code>. They stay in this
+            browser: they're not in the workspace, its backups or the bundles you export, so a dagboard you share
+            needs the other person to set them in theirs. A brick from a source you haven't trusted gets none. There are
+            no secrets yet, so a feed that needs an API key doesn't work yet. Don't write a key into a Logic Brick's
+            code: the code is kept in your workspace and goes into the bundles you export.
           </li>
           <li>
             <strong>Cancel stops Python.</strong> Cancelling a run interrupts the Logic Brick with

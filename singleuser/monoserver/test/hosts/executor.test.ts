@@ -10,7 +10,7 @@ import { create, fromJson, toJson } from '@bufbuild/protobuf';
 import { Client, Code, RpcError, serve } from '@microquant/contracts/rpc';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
 import {
-  ComputeRequestSchema, ComputeTmpFnRequestSchema, ComputeWorkerRequestSchema, ExtractTmpFnMetadataRequestSchema, FunctionMetadataSchema,
+  ComputeCodeRequestSchema, ComputeRequestSchema, ComputeTmpFnRequestSchema, ComputeWorkerRequestSchema, ExtractTmpFnMetadataRequestSchema, FunctionMetadataSchema,
   type ExtractTmpFnMetadataRequest,
 } from '@microquant/contracts/shared/faasd';
 import { EnvironmentVariableSchema, RuntimeEnvironmentIdSchema } from '@microquant/contracts/shared/runtime';
@@ -319,6 +319,40 @@ describe('the executor', () => {
     expect(host.requests[0]).toMatchObject({ method: 'compute', request: { envVars: [{ name: 'REGION', value: 'eu', secure: false }] } });
     expect(() => new BrickExecutor({ hosts: new Map(), registry: registry(), env: [create(EnvironmentVariableSchema, { name: 'TOKEN', value: 's3cr3t', secure: true })] }))
       .toThrow('the environment variable TOKEN is secure, and bricks get plain values only');
+  });
+
+  it('reads the env vars as each brick runs, where it was given how, and fails a brick when one is secure', async () => {
+    const host = new FakeHost(bricks());
+    let env = [create(EnvironmentVariableSchema, { name: 'REGION', value: 'eu' })];
+    const executor = new BrickExecutor({ hosts: new Map([['_root.lib/pyodide', host]]), registry: registry(), env: async () => env });
+    const run = () => executor.run(create(ComputeRequestSchema, { functionId: '_root.lib/basics/one' }), new AbortController().signal);
+    await run();
+    env = [create(EnvironmentVariableSchema, { name: 'REGION', value: 'us' })];
+    await run();
+    expect(host.requests.map((r) => r.method === 'compute' && r.request.envVars.map((v) => v.value))).toEqual([['eu'], ['us']]);
+    env = [create(EnvironmentVariableSchema, { name: 'TOKEN', value: 's3cr3t', secure: true })];
+    await expect(run()).rejects.toThrow('the environment variable TOKEN is secure, and bricks get plain values only');
+    expect(host.requests).toHaveLength(2);
+  });
+
+  it("gives an untrusted source's brick, which runs in its own hosts, none of the env vars", async () => {
+    const own = new FakeHost(bricks());
+    const shared = new FakeHost(bricks());
+    const metadata = brickMeta({ x: t.float }, { '': t.float });
+    metadata.runtimeEnvId = create(RuntimeEnvironmentIdSchema, PYODIDE);
+    const executor = new BrickExecutor({
+      hosts: new Map([['_root.lib/pyodide', shared]]),
+      registry: {
+        brick: async () => ({ kind: 'temporary', info: { code: DOUBLE, metadata } as never, hosts: new Map([['_root.lib/pyodide', own]]) }),
+        sourceBrick: async () => ({ name: 'double', hosts: new Map([['_root.lib/pyodide', own]]) }) as never,
+        libraryRuntime: () => undefined,
+      },
+      env: async () => [create(EnvironmentVariableSchema, { name: 'REGION', value: 'eu' })],
+    });
+    await executor.run(create(ComputeRequestSchema, { functionId: 'src.repo/double', inputs: floats(2) }), new AbortController().signal);
+    await executor.runCode(create(ComputeCodeRequestSchema, { runtimeEnvId: PYODIDE, functionId: 'src.repo/double', code: DOUBLE, inputs: floats(2) }), new AbortController().signal);
+    expect(own.requests.map((r) => r.method === 'computeTmpFn' && r.request.envVars)).toEqual([[], []]);
+    expect(shared.requests).toEqual([]);
   });
 
   it("gives a brick the data files its code or its string inputs name, and a named folder's files, with their digests", async () => {

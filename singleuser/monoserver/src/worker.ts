@@ -39,6 +39,8 @@
 
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import { RuntimeSpawner, type PackageFile } from '@microquant/contracts/runtime-worker';
+import { create } from '@bufbuild/protobuf';
+import { EnvironmentVariableSchema } from '@microquant/contracts/shared/runtime';
 import { environmentAssets, type EnvironmentAssets } from '@microquant/pyodide-host/environment';
 import { browserSeats, defaultWorkerLimit, runtimeName, WorkerPool, type Locks, type WorkerPoolOptions } from './hosts/index.ts';
 import { listen, type Scope } from './listen.ts';
@@ -105,6 +107,11 @@ export interface MonoserverOptions {
    * that tag where the build has one, so a new workspace asks the host's API for none of them.
    */
   defaultSources: readonly ListedDefaultSource[];
+  /**
+   * Reads the environment variables the workspace's own bricks get as each runs, such as those the
+   * user keeps in this browser, by name and value. Default: none.
+   */
+  env?: () => Promise<readonly { name: string; value: string }[]>;
   /** The git hosts' fetch and API roots, which git sources and default sources are read with. Default: the global fetch, and the hosts' own APIs. */
   git?: GitHostsOptions;
 }
@@ -118,7 +125,7 @@ export interface MonoserverOptions {
 export function startMonoserver(
   scope: Scope,
   {
-    assets, rAssets, fetch = globalThis.fetch, interrupts, trustedRoot, drives, missingBrickHint, releases = {}, rReleases = {}, defaultSources, git,
+    assets, rAssets, fetch = globalThis.fetch, interrupts, trustedRoot, drives, missingBrickHint, releases = {}, rReleases = {}, defaultSources, git, env,
   }: MonoserverOptions,
 ): void {
   // The window that started the worker connects it at once, but the worker can take its CONNECT
@@ -189,6 +196,7 @@ export function startMonoserver(
     folder,
     ...(trustedRoot !== undefined && { packageTrustedRoot: trustedRoot }),
     defaultSources, defaultLibraries: { code, describe: { runtime, languages } },
+    ...(env !== undefined && { env: async () => (await env()).map(({ name, value }) => create(EnvironmentVariableSchema, { name, value })) }),
   });
   const router = code.ready.then(() => made);
   listen(scope, {

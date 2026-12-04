@@ -21,3 +21,16 @@ export interface SettingsSection {
    */
   Component: ComponentType<{ part?: string }>;
 }
+
+/**
+ * A tab that an edition adds to Settings → Environments, after its Info, which shows the
+ * environment the Logic Bricks run on: such as the variables the bricks get.
+ */
+export interface EnvironmentTab {
+  /** Its id, which the tab's value is. */
+  id: string;
+  label: string;
+  icon: string;
+  /** The tab's content. */
+  Component: ComponentType;
+}

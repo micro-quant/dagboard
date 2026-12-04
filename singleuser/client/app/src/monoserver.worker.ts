@@ -13,7 +13,8 @@
 // an earlier environment release runs it from the folders the release build keeps it in, Python's
 // and R's. The build gives the monoserver the default sources' repos and release tags, which a new
 // workspace starts with as git sources, with the listing of each repo's tree at its tag, so a new
-// workspace asks GitHub's API for none of them.
+// workspace asks GitHub's API for none of them. The user's own bricks get the variables this
+// browser keeps, apart from the workspace (environment/variables.ts).
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import type { ListedDefaultSource } from '@microquant/monoserver/sources';
 import { startMonoserver } from '@microquant/monoserver/worker';
@@ -21,6 +22,7 @@ import { accountServiceOf } from './account/service-origin.ts';
 import { appBaseUrl } from './app-origin.ts';
 import { defaultSourcePins } from './default-sources.ts';
 import { driveRoots } from './drive-apis.ts';
+import { VariableStore, type Variable } from './environment/variables.ts';
 import { pyodideAssets, pyodideReleases } from './pyodide-assets.ts';
 import { webrAssets, webrReleases } from './webr-assets.ts';
 
@@ -38,6 +40,17 @@ const pins: ListedDefaultSource[] = defaultSourcePins().map((pin) => {
 });
 // From the app's base, not the worker's location, which is a blob: URL in an AI client's frame
 const drives = __ACCOUNT__ === null ? driveRoots(appBaseUrl()) : { ...driveRoots(appBaseUrl()), account: accountServiceOf(__ACCOUNT__) };
+// The variables the user keeps in this browser, apart from the workspace, read as each brick runs.
+// Where the browser's storage fails, the bricks run without them, and the console says why
+const variables = new VariableStore();
+async function env(): Promise<Variable[]> {
+  try {
+    return await variables.list();
+  } catch (err) {
+    console.warn("[environment] couldn't read this browser's variables:", err);
+    return [];
+  }
+}
 startMonoserver(self, {
   assets: pyodideAssets(appBaseUrl()),
   releases: pyodideReleases(appBaseUrl()),
@@ -47,5 +60,6 @@ startMonoserver(self, {
   ...(__PROVENANCE_TRUSTED_ROOT__ !== null && { trustedRoot: __PROVENANCE_TRUSTED_ROOT__ }),
   ...(drives && { drives }),
   defaultSources: pins,
+  env,
   missingBrickHint: 'A newer release of its library may have it: check for updates in Settings, Sources.',
 });
