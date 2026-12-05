@@ -1,7 +1,7 @@
 // The pages plugin on fixture pages: the gallery's cards, the docs' menu,
 // the docs pages from the app's files, the legal pages' frames, the app on the pages'
 // origin, the address for privacy requests, the press kit's parts, the layout, the link check, which leaves the app's paths to it, the placeholders'
-// list and the release build's placeholder check.
+// list and the release build's placeholder check, and the sitemap and robots.txt.
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -10,7 +10,7 @@ import { build } from 'vite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ABOUT, appUrl, brokenLinks, docArticle, DOCS, docsMenu, focusableCode, FOOTER, gallery, isSitePath, LEGAL, legalFrame, NAV, pages, placeholders, PRIVACY_EMAIL,
-  privacyEmail, siteLink, YOUR_DATA,
+  privacyEmail, robots, siteLink, sitemap, YOUR_DATA,
 } from '../vite/pages.ts';
 import { PRESS_FOLDER, PRESS_LOGOS, pressContact, pressFacts, pressScreenshots, type PressKit } from '../vite/press.ts';
 
@@ -319,9 +319,42 @@ describe('the pages plugin', () => {
   });
 
   it("takes as the site's only its folders and its gallery's page, and leaves the other paths to the app", () => {
-    for (const path of ['/docs/', '/docs/bricks/', '/legal/privacy/', '/press/', '/press/dagboard-logo-light.svg', '/site/site-1.css', '/samples/', '/samples/index.html']) expect(isSitePath(path), path).toBe(true);
-    for (const path of ['/', '/docs', '/samples', '/samples/co2-at-mauna-loa', '/samples/a.zip', '/docsx/', '/legal', '/press', '/pressx/', '/new']) expect(isSitePath(path), path).toBe(false);
+    for (const path of ['/docs/', '/docs/bricks/', '/legal/privacy/', '/press/', '/press/dagboard-logo-light.svg', '/site/site-1.css', '/samples/', '/samples/index.html', '/robots.txt', '/sitemap.xml']) {
+      expect(isSitePath(path), path).toBe(true);
+    }
+    for (const path of ['/', '/docs', '/samples', '/samples/co2-at-mauna-loa', '/samples/a.zip', '/docsx/', '/legal', '/press', '/pressx/', '/new', '/robots', '/samples/robots.txt', '/sitemap.xml/x']) {
+      expect(isSitePath(path), path).toBe(false);
+    }
     expect(brokenLinks({ 'docs/index.html': '<a href="/settings"></a><a href="/samples/x"></a><a href="/docs/x/"></a>' }, isSitePath)).toEqual(['docs/index.html: /docs/x/']);
+  });
+
+  it("lists the app's home, then each page at its folder's URL, in a sitemap, with the URLs' special characters escaped", () => {
+    expect(sitemap(APP, ['samples/index.html', 'docs/bricks/index.html', 'docs/index.html'])).toBe(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://app.example.test/</loc></url>
+  <url><loc>https://app.example.test/docs/</loc></url>
+  <url><loc>https://app.example.test/docs/bricks/</loc></url>
+  <url><loc>https://app.example.test/samples/</loc></url>
+</urlset>
+`);
+    expect(sitemap('https://example.test/a&b/', ['index.html', 'docs/index.html'])).toContain(
+      '  <url><loc>https://example.test/a&amp;b/</loc></url>\n  <url><loc>https://example.test/a&amp;b/docs/</loc></url>\n</urlset>',
+    );
+    expect(() => sitemap('https://example.test/app', [])).toThrow('ending in /');
+  });
+
+  it('allows every path in robots.txt, and names the sitemap at the app\'s URL', () => {
+    expect(robots(APP)).toBe('User-agent: *\nAllow: /\n\nSitemap: https://app.example.test/sitemap.xml\n');
+    expect(robots('https://example.test/app/')).toContain('Sitemap: https://example.test/app/sitemap.xml\n');
+  });
+
+  it('writes the sitemap and robots.txt beside the pages', async () => {
+    const input: string[] = [];
+    await buildPages(input);
+    const built = readFileSync(join(root, 'dist', 'sitemap.xml'), 'utf8');
+    expect(built).toBe(sitemap(APP, input));
+    expect(built).toContain('<loc>https://app.example.test/legal/your-data/</loc>');
+    expect(readFileSync(join(root, 'dist', 'robots.txt'), 'utf8')).toBe(robots(APP));
   });
 
   it('builds in release mode once no placeholder is left', async () => {

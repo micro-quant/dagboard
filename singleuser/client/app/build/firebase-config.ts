@@ -32,7 +32,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { accountSettings, type AccountSettings } from '../vite/account.ts';
 import { plausibleDomain } from '../../../site/vite.config.ts';
 import { siteHeaders } from '../../../site/vite/headers.ts';
-import { IN_APP_ASSETS, IN_APP_FOLDERS, IN_APP_PAGES } from '../../../site/vite/pages.ts';
+import { IN_APP_ASSETS, IN_APP_FILES, IN_APP_FOLDERS, IN_APP_PAGES } from '../../../site/vite/pages.ts';
 import { appHeaders, LOADED_FILES, LOADED_FOLDERS, MONOSERVER_WORKER_BUILT, OWN_HEADERS_FILES } from '../vite/headers.ts';
 import { pyodideCdn, type PyodideCdn } from '../vite/pyodide-source.ts';
 import { reportSettings, type ReportSettings } from '../vite/reports.ts';
@@ -51,8 +51,11 @@ const DIST = join(APP, 'dist');
  */
 const HASHED_FOLDERS: readonly string[] = ['assets/', 'pyodide/'];
 
-/** The site's pages in folders of the app's, such as the gallery in samples/, by their paths and their files. */
-export const SITE_FILES: readonly string[] = IN_APP_PAGES.flatMap((page) => [page, `${page}index.html`]);
+/**
+ * The site's pages in folders of the app's, such as the gallery in samples/, by their paths and
+ * their files, and its files at the root, such as robots.txt.
+ */
+export const SITE_FILES: readonly string[] = [...IN_APP_PAGES.flatMap((page) => [page, `${page}index.html`]), ...IN_APP_FILES];
 
 /** Firebase Hosting's reserved folder, whose pages it serves itself, before any rule. */
 const RESERVED_FOLDER = '__/';
@@ -171,7 +174,7 @@ export function firebaseHosting(
       rule(inside(others, LOADED_FILES, SITE_FILES), headersOf(`/${others[0]}`, NO_CACHE)),
       rule(inside([IN_APP_ASSETS]), site(IMMUTABLE)),
       rule(inside(pages, SITE_FILES), site(NO_CACHE)),
-      rule(outside([...LOADED_FOLDERS, RESERVED_FOLDER, ...IN_APP_FOLDERS], [...LOADED_FILES, ...OWN_HEADERS_FILES]), headersOf('/', NO_CACHE)),
+      rule(outside([...LOADED_FOLDERS, RESERVED_FOLDER, ...IN_APP_FOLDERS], [...LOADED_FILES, ...OWN_HEADERS_FILES, ...IN_APP_FILES]), headersOf('/', NO_CACHE)),
       ...Object.entries(CONTENT_TYPES).map(([extension, type]) => rule(`${escape(extension)}$`, { 'Content-Type': type })),
     ],
     rewrites: [{ regex: outside([...HASHED_FOLDERS, ...IN_APP_FOLDERS], SITE_FILES), destination: '/index.html' }],

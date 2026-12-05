@@ -16,6 +16,8 @@
 //
 // Then it checks the build: every internal link of its own and file resolves, and the
 // placeholders that a human fills are listed, or fail the build in `vite build --mode release`.
+// And it writes the crawlers' files at the root: sitemap.xml, with the app's home and every page,
+// at the app's URL, and robots.txt, which names it.
 import { createReadStream, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -68,12 +70,24 @@ export const NAV = [
 export const IN_APP_FOLDERS = ['docs/', 'legal/', PRESS_FOLDER, 'site/'] as const;
 export const IN_APP_PAGES = ['samples/'] as const;
 
+/** The crawlers' file, which allows every path and names the sitemap. */
+export const ROBOTS_FILE = 'robots.txt';
+/** The sitemap: the app's home and every page of the site, so search engines find them without following links. */
+export const SITEMAP_FILE = 'sitemap.xml';
+/** The site's files at the release's root, which the build writes. */
+export const IN_APP_FILES = [ROBOTS_FILE, SITEMAP_FILE] as const;
+
 /** Where the site's own files go in the app's release, beside the app's assets/. */
 export const IN_APP_ASSETS = 'site/';
 
-/** Whether `path`, from the root with its `/`, such as `/docs/bricks/`, is the site's in the app's release: under its folders, or one of its pages, or its index.html. */
+/**
+ * Whether `path`, from the root with its `/`, such as `/docs/bricks/`, is the site's in the app's
+ * release: under its folders, or one of its pages, or its index.html, or one of its files at the root.
+ */
 export const isSitePath = (path: string): boolean =>
-  IN_APP_FOLDERS.some((folder) => path.startsWith(`/${folder}`)) || IN_APP_PAGES.some((page) => path === `/${page}` || path === `/${page}index.html`);
+  IN_APP_FOLDERS.some((folder) => path.startsWith(`/${folder}`))
+  || IN_APP_PAGES.some((page) => path === `/${page}` || path === `/${page}index.html`)
+  || IN_APP_FILES.some((file) => path === `/${file}`);
 
 /** The docs' pages, in their menu's order, each at `/docs/<path>/`, which the app's docs have too. */
 export { DOCS };
@@ -372,6 +386,28 @@ export function placeholders(bundle: Record<string, string>): string[] {
     .flatMap(([page, html]) => [...html.matchAll(/\sdata-placeholder="([^"]*)"/g)].map(([, name]) => `${page}: ${name}`));
 }
 
+/**
+ * The sitemap of the app at `app`, whose pages are `pages`, each by its file in the build, such as
+ * `docs/bricks/index.html`: the app's home, then each page at its folder's URL, in order. It gives
+ * no dates, since a build doesn't know when a page's text last changed.
+ */
+export function sitemap(app: string, pages: readonly string[]): string {
+  const base = appUrl(app);
+  const urls = [...new Set([base.href, ...pages.map((page) => new URL(page.replace(/(^|\/)index\.html$/, '$1'), base).href).sort()])];
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${urls.map((url) => `  <url><loc>${escape(url)}</loc></url>`).join('\n')}
+</urlset>
+`;
+}
+
+/** robots.txt for the app at `app`: every path is allowed, and the sitemap is named. */
+export const robots = (app: string): string => `User-agent: *
+Allow: /
+
+Sitemap: ${new URL(SITEMAP_FILE, appUrl(app)).href}
+`;
+
 /** Every file of the bundle by its name, with each page's HTML, and nothing for the others. */
 function texts(bundle: Rollup.OutputBundle): Record<string, string> {
   return Object.fromEntries(
@@ -438,6 +474,8 @@ export function pages({ app, samples = SAMPLES, analytics = false, privacy = PRI
       const files = texts(bundle);
       const broken = brokenLinks(files);
       if (broken.length > 0) this.error(`broken links:\n  ${broken.join('\n  ')}`);
+      this.emitFile({ type: 'asset', fileName: SITEMAP_FILE, source: sitemap(app, Object.keys(files).filter((file) => file.endsWith('.html'))) });
+      this.emitFile({ type: 'asset', fileName: ROBOTS_FILE, source: robots(app) });
       const left = placeholders(files);
       if (left.length === 0) return;
       const list = `${left.length} placeholder(s) to fill:\n  ${left.join('\n  ')}`;

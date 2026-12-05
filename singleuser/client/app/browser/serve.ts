@@ -29,10 +29,12 @@ const TYPES: Record<string, string> = {
   '.mjs': 'text/javascript',
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
+  '.txt': 'text/plain; charset=utf-8',
   '.wasm': 'application/wasm',
   '.webmanifest': 'application/manifest+json',
   '.whl': 'application/zip',
   '.woff2': 'font/woff2',
+  '.xml': 'application/xml',
   '.zip': 'application/zip',
 };
 const CHUNK = 16 * 1024;
