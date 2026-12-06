@@ -39,7 +39,7 @@
     "@firebase/auth": "1.13.11",
     "@fontsource-variable/geist": "5.3.0",
     "@fontsource-variable/geist-mono": "5.3.0",
-    "@iconify-json/tabler": "1.2.48",
+    "@iconify-json/tabler": "1.2.49",
     "@iconify/react": "6.0.4",
     "@mantine/core": "9.8.3",
     "@mantine/dates": "9.8.3",
@@ -64,7 +64,7 @@
     "@monaco-editor/react": "4.7.0",
     "@plausible-analytics/tracker": "0.4.7",
     "@sentry/browser": "10.78.0",
-    "@tabler/icons-react": "3.54.0",
+    "@tabler/icons-react": "3.55.0",
     "@tanstack/react-query": "5.108.4",
     "@tanstack/react-router": "1.170.46",
     "@tiptap/core": "3.35.1",
@@ -135,13 +135,13 @@
     "@iconify-json/logos": "1.2.21",
     "@iconify-json/mi": "1.2.2",
     "@iconify-json/mingcute": "1.2.10",
-    "@iconify/collections": "1.0.772",
+    "@iconify/collections": "1.0.773",
     "@microquant/model": "*",
     "@microquant/samples": "*",
     "@microquant/site": "*",
     "@microquant/widgets": "*",
     "@microquant/workspace": "*",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "5.2.0",
@@ -150,7 +150,7 @@
     "fflate": "0.8.3",
     "jsdom": "26.1.0",
     "pdfjs-dist": "6.5.438",
-    "playwright": "1.65.1",
-    "vite": "8.4.0"
+    "playwright": "1.65.2",
+    "vite": "8.4.1"
   }
 }
