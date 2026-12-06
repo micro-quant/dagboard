@@ -50,6 +50,10 @@ Give it `lint`, `test` and `typecheck` scripts (`eslint .`, `vitest run`, `node 
 - **Manifests** (`check-manifests.mjs`, `npm run check:manifests`): the root `package.json` and those in `common/` and `singleuser/` never declare a third-party enterprise package, as a dependency, alias or override.
   None declares Highcharts, its React component or `@microquant/widgets-highcharts`.
   Only the app's (`singleuser/client/app/package.json`) declares Firebase's packages.
+- **Single copies** (`single-copies.mjs`, `npm run check:single-copies`): the lockfile installs one copy each of React, Mantine, Emotion, Tiptap and TanStack Query and Router.
+  These keep their state in a React context, or check that their objects come from their own copy, so a second copy breaks the app at runtime: a `MantineProvider` from one copy isn't seen by components from another.
+  npm nests a second copy under a workspace when that workspace pins a version the root's copy doesn't satisfy, as when an update moves some workspaces' pins and the lockfile keeps the root's old copy.
+  To fix it, give every workspace the same version, delete the package's entries from `package-lock.json` and run `npm install`, so npm hoists one copy to the root.
 - **A repo's own rules:** a repo that keeps closed-source code next to `common/` and `singleuser/` adds its own boundary rules to `dependency-cruiser.mjs`'s, by importing it and extending its `forbidden` list, and runs its own manifest check beside this one.
   Its rules then stay its own, whatever these files become.
 - **Exhaustive switches** (`eslint.switches.mjs`, `npm run check:switches`): in the packages the script names, a `switch` over a union has a `case` for each member, or a `default` that takes the rest on purpose, so a member added to a union, such as a new oneof case in the contracts, shows each switch that must handle it.

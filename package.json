@@ -20,10 +20,11 @@
     "check:licences": "node common/workspace/licences.mjs",
     "check:manifests": "node common/workspace/check-manifests.mjs",
     "check:oss-comments": "node common/workspace/comments.mjs",
+    "check:single-copies": "node common/workspace/single-copies.mjs",
     "check:proto-codegen": "node common/contracts/codegen/generate.mjs --check",
     "check:switches": "NODE_OPTIONS=--max-old-space-size=4096 eslint --no-warn-ignored -c common/workspace/eslint.switches.mjs common/contracts singleuser/monoserver common/client/model common/client/api-core common/client/ui-kit common/client/widget-sdk common/client/widgets common/conformance common/workers/pyodide common/workers/r common/workspace singleuser/client/backend-worker singleuser/client/release singleuser/dev singleuser/mcp singleuser/samples singleuser/site singleuser/workers/pyodide-host singleuser/workers/webr-host singleuser/library-checks && NODE_OPTIONS=--max-old-space-size=4096 eslint --no-warn-ignored -c common/workspace/eslint.switches.mjs common/client/ui-core common/client/app-shell",
     "fetch:libraries": "node --experimental-strip-types --disable-warning=ExperimentalWarning singleuser/workers/pyodide-host/build/fetch-libraries.ts",
-    "lint": "npm run lint:eslint && npm run check:switches && npm run check:boundaries && npm run check:manifests && npm run check:proto-codegen && npm run check:i18n && npm run check:licences && npm run check:oss-comments",
+    "lint": "npm run lint:eslint && npm run check:switches && npm run check:boundaries && npm run check:manifests && npm run check:single-copies && npm run check:proto-codegen && npm run check:i18n && npm run check:licences && npm run check:oss-comments",
     "lint:eslint": "node common/workspace/run-all.mjs lint -- --cache --cache-strategy content --cache-location node_modules/.cache/eslint/",
     "pin": "node --experimental-strip-types --disable-warning=ExperimentalWarning singleuser/workers/pyodide-host/build/pin.ts",
     "su": "node singleuser/dev/src/node-check.mjs && node --experimental-strip-types --disable-warning=ExperimentalWarning singleuser/dev/src/main.ts",
@@ -36,15 +37,15 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^22.20.5",
+    "@types/node": "^22.20.7",
     "ajv": "8.20.0",
-    "dependency-cruiser": "^18.7.2",
-    "eslint": "^10.14.0",
+    "dependency-cruiser": "^18.9.0",
+    "eslint": "^10.16.0",
     "globals": "^17.14.0",
     "typescript": "~5.9.3",
-    "typescript-eslint": "^8.72.2",
+    "typescript-eslint": "^8.74.0",
     "typescript7": "npm:typescript@~7.0.2",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "overrides": {
     "@anthropic-ai/mcpb": {
