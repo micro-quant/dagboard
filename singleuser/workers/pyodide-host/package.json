@@ -30,7 +30,7 @@
   "dependencies": {
     "@microquant/contracts": "*",
     "@microquant/r-bridge": "*",
-    "pyodide": "314.0.8"
+    "pyodide": "314.0.7"
   },
   "devDependencies": {
     "@bufbuild/protobuf": "2.17.0",

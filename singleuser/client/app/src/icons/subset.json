@@ -129,8 +129,8 @@
     "info": {
       "prefix": "gravity-ui",
       "name": "Gravity UI Icons",
-      "total": 809,
-      "version": "2.23.0",
+      "total": 816,
+      "version": "2.24.0",
       "author": {
         "name": "YANDEX LLC",
         "url": "https://github.com/gravity-ui/icons/"
@@ -167,7 +167,7 @@
     "info": {
       "prefix": "logos",
       "name": "SVG Logos",
-      "total": 2066,
+      "total": 2093,
       "author": {
         "name": "Gil Barbara",
         "url": "https://github.com/gilbarbara/logos"
@@ -241,8 +241,8 @@
     "info": {
       "prefix": "tabler",
       "name": "Tabler Icons",
-      "total": 6545,
-      "version": "3.51.0",
+      "total": 6581,
+      "version": "3.54.0",
       "author": {
         "name": "Paweł Kuna",
         "url": "https://github.com/tabler/tabler-icons"
