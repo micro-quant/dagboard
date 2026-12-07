@@ -18,6 +18,7 @@
     "",
     "## 2. Build the dagboard",
     "Follow the Apps instructions from step 5, with the specialist's bricks as the bricks to wire.",
+    "- **A workbook's skeleton.** For a workbook, or a CSV file, the specialist's answer ends with the skeleton of its dagboard, which the conversion built: `dagboard`, with a widget node for each input, holding the workbook's value as its default, a node for each table's loader, the input panel and one tab; `nodes`, which says which input or table each node stands for; and `leftOut`, the inputs it has no widget for. Start the dagboard from it: keep its nodes, their ids and its input panel, add the bricks' nodes, wire each input's node to the parameters it feeds, and add the outputs. Change an input's widget to Int Input where the parameter it feeds is an int. Its widgets need no widget_catalog. Build the inputs in `leftOut` as below.",
     "- **Inputs.** Each input the specialist names becomes an input widget node wired to the parameters it feeds, with the code's own value as its default:",
     "",
     "| Kind of input | Widget |",

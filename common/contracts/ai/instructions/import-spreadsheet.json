@@ -66,7 +66,7 @@
     "## Answer",
     "When the bricks are created and checked, answer once, with no more operations, in these Markdown sections, by the ids of the workbook's parts:",
     "1. **Bricks:** each brick's ID, the parts it covers, its inputs and outputs with their types, and how its check went, against which saved values.",
-    "2. **Inputs:** each input's name, its kind, its default value, which is the workbook's, and the brick parameters it feeds.",
+    "2. **Inputs:** each input by its id, its kind where it isn't the analysis's type, such as integer for a count, and the brick parameters it feeds. The conversion builds their widgets, with the workbook's values as their defaults.",
     "3. **Visualizations:** each output and chart, by id: the kind of chart, table or value, and the brick output that holds its data.",
     "4. **Data files:** each table's data file, and the brick that reads it.",
     "5. **Left out:** each part you left out, and why.",
