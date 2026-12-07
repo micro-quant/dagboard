@@ -7,7 +7,7 @@
 
 import type { AiUsage } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import type { Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
+import type { ClearToolResults, Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
 import { abortableSleep, count, declined, isObject, NO_CREDIT, postToVendor } from './vendor.ts';
 
 export { vendorError } from './vendor.ts';
@@ -22,6 +22,8 @@ const MAX_TOKENS = 16000;
 // another model in the same call, chosen by why it declined
 const FALLBACK_MODELS = new Set(['claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5']);
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+// Clearing old tool results on the API's side
+const CONTEXT_MANAGEMENT_BETA = 'context-management-2025-06-27';
 
 export interface AnthropicEngineOptions {
   key: string;
@@ -47,7 +49,7 @@ export class AnthropicEngine implements Engine {
     this.sleep = sleep;
   }
 
-  async reply({ instructions, tools, messages, toolChoice, signal }: EngineRequest): Promise<EngineMessage> {
+  async reply({ instructions, tools, messages, toolChoice, clearToolResults, signal }: EngineRequest): Promise<EngineMessage> {
     const fallbacks = FALLBACK_MODELS.has(this.model);
     const body = {
       model: this.model,
@@ -60,19 +62,33 @@ export class AnthropicEngine implements Engine {
       ...(toolChoice === undefined ? {} : { tool_choice: { type: 'tool', name: toolChoice } }),
       messages: toAnthropic(messages),
       ...(fallbacks ? { fallbacks: 'default' } : {}),
+      ...(clearToolResults === undefined ? {} : { context_management: { edits: [clearToolUses(clearToolResults)] } }),
     };
+    const betas = [...(fallbacks ? [FALLBACK_BETA] : []), ...(clearToolResults === undefined ? [] : [CONTEXT_MANAGEMENT_BETA])];
     const headers: Record<string, string> = {
       'content-type': 'application/json',
       'x-api-key': this.key,
       'anthropic-version': ANTHROPIC_VERSION,
       'anthropic-dangerous-direct-browser-access': 'true',
-      ...(fallbacks ? { 'anthropic-beta': FALLBACK_BETA } : {}),
+      ...(betas.length === 0 ? {} : { 'anthropic-beta': betas.join(',') }),
     };
     const response = await postToVendor({
       url: ANTHROPIC_MESSAGES_URL, key: this.key, headers, body, model: this.model, fetch: this.fetch, sleep: this.sleep, signal, classify: classifyAnthropicError,
     });
     return fromAnthropic(response);
   }
+}
+
+// The context editing that clears old tool results, which the API does before the model reads the
+// conversation, leaving a note in each cleared result's place
+function clearToolUses({ trigger, keep, clearAtLeast, exclude }: ClearToolResults): Record<string, unknown> {
+  return {
+    type: 'clear_tool_uses_20250919',
+    trigger: { type: 'input_tokens', value: trigger },
+    keep: { type: 'tool_uses', value: keep },
+    clear_at_least: { type: 'input_tokens', value: clearAtLeast },
+    ...(exclude.length === 0 ? {} : { exclude_tools: exclude }),
+  };
 }
 
 /**

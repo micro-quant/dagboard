@@ -29,7 +29,7 @@ import type { AiSpend } from '@microquant/contracts/assistant';
 import {
   TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConvertCodeOperation, type ConvertCodeReport, type ConvertCodeResult, type ConvertedRepo, type ImportFile,
 } from '@microquant/contracts/code-import';
-import { textOf, type Engine, type EngineMessage, type EngineTool } from '../assistant/engine.ts';
+import { textOf, type ClearToolResults, type Engine, type EngineMessage, type EngineTool } from '../assistant/engine.ts';
 import { instructionsIn } from '../assistant/service.ts';
 import { runToolLoop, StopLoop, ToolsFailed, Turns, type ToolOutcome } from '../assistant/loop.ts';
 import type { Meter } from '../assistant/meter.ts';
@@ -153,6 +153,17 @@ function partOf(id: string, heading: string): string {
   return `# ${section.title}: ${heading.slice(level + 1).replace(/^\d+\. /, '')}\n\n${lines.join('\n')}\n`;
 }
 
+// The old tool results that the vendor may clear as a conversation grows, which every model call
+// would otherwise send again: bricks' runs, the catalogue and the lists, once the agent has moved on.
+// Never the analyses and reads of the user's files, which the checks compare with, nor the
+// specialists' answers, which the dagboard is built from.
+const CLEAR_TOOL_RESULTS: ClearToolResults = {
+  trigger: 40_000,
+  keep: 4,
+  clearAtLeast: 10_000,
+  exclude: ['analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', SPECIALIST_TOOL],
+};
+
 // Every specialist's instructions, so a missing part fails as the module loads, in the tests too
 const SPECIALIST_INSTRUCTIONS = new Map(importCode.specialists.map((specialist) => [specialist.id, specialistInstructions(specialist)]));
 
@@ -224,6 +235,7 @@ class Conversion {
     try {
       ({ last } = await runToolLoop({
         engine, instructions: instructionsIn(COORDINATOR_INSTRUCTIONS, this.options.language, READ), tools: COORDINATOR_TOOLS, messages: [said(this.request())], turns: this.turns,
+        clearToolResults: CLEAR_TOOL_RESULTS,
         ...(meter !== undefined && { meter }), who: WHO, signal, run: (name, args) => this.call(COORDINATOR, name, args),
       }));
     } catch (err) {
@@ -318,6 +330,8 @@ class Conversion {
         return { output: await this.files.readSheet(objectOf(args)) };
       case 'import_bundle':
         return this.importBundle(objectOf(args));
+      case 'create_function':
+        return { output: await this.createFunction(args) };
       case 'save_dagboard': {
         await this.checkFreeName(objectOf(args));
         const { output } = await this.operations.run(name, args, ROOT_ORG, this.options.signal);
@@ -329,6 +343,39 @@ class Conversion {
         return { output: (this.sheet || this.tabled.size > 0) && RESULTS.has(name) ? withhold(output) : output };
       }
     }
+  }
+
+  // create_function, which in a conversion also runs the new brick on its input_fixtures, as
+  // call_function would, so that checking a brick takes no model call of its own: the answer holds
+  // the run's outputs or error, or why the brick couldn't run
+  private async createFunction(args: unknown): Promise<string> {
+    const { signal } = this.options;
+    const { output } = await this.operations.run('create_function', args, ROOT_ORG, signal);
+    let created: Args;
+    let functionId: string;
+    try {
+      created = objectOf(JSON.parse(output));
+      functionId = stringOf(created, 'function_id');
+    } catch {
+      return output;
+    }
+    try {
+      const inputs = await this.fixturesOf(functionId);
+      const { output: ran } = await this.operations.run('call_function', { function_id: functionId, inputs_json: JSON.stringify(inputs) }, ROOT_ORG, signal);
+      return JSON.stringify({ ...created, fixtures_run: JSON.parse(this.sheet || this.tabled.size > 0 ? withhold(ran) : ran) as unknown });
+    } catch (err) {
+      signal.throwIfAborted();
+      return JSON.stringify({ ...created, fixtures_run_failed: `it couldn't run on its fixtures: ${messageOf(err)}` });
+    }
+  }
+
+  // A brick's inputs' fixtures, from its module's input_fixtures, as call_function's inputs: an
+  // input with none takes its default
+  private async fixturesOf(functionId: string): Promise<{ items: { name: string; value: unknown }[] }> {
+    const { output } = await this.operations.run('get_function', { function_id: functionId }, ROOT_ORG, this.options.signal);
+    const { metadata } = JSON.parse(output) as { metadata?: { inputs?: { name?: string; spec?: { fixture?: unknown } }[] } };
+    const items = (metadata?.inputs ?? []).flatMap(({ name, spec }) => (name === undefined || spec?.fixture === undefined ? [] : [{ name, value: spec.fixture }]));
+    return { items };
   }
 
   // ask_specialist: the specialist's loop, in its own context, whose answer is the result. A
@@ -350,6 +397,7 @@ class Conversion {
         engine: this.options.engine,
         instructions: instructionsIn(SPECIALIST_INSTRUCTIONS.get(specialist.id) ?? specialistInstructions(specialist), this.options.language, READ),
         tools: toolsOf(specialist),
+        clearToolResults: CLEAR_TOOL_RESULTS,
         messages: [said(`Import \`${file.name}\` (${file.size}).${brief === '' ? '' : `\n\n${brief}`}`)],
         turns: this.turns,
         ...(this.options.meter !== undefined && { meter: this.options.meter }),

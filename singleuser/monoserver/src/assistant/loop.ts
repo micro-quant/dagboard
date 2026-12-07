@@ -8,7 +8,7 @@
 import { AI_KEY_ERROR_DOMAIN, AI_TOOLS_FAILED } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { messageOf } from '../errors.ts';
-import { toolCallsOf, type Engine, type EngineMessage, type EnginePart, type EngineTool } from './engine.ts';
+import { toolCallsOf, type ClearToolResults, type Engine, type EngineMessage, type EnginePart, type EngineTool } from './engine.ts';
 import { errorInfo } from './errors.ts';
 import type { Meter } from './meter.ts';
 import { UnknownOperation } from './operations.ts';
@@ -80,6 +80,8 @@ interface ToolLoop {
   messages: EngineMessage[];
   /** The tool the model must call at each turn, by name. Default: the model chooses. */
   toolChoice?: string;
+  /** The old tool results the vendor may clear as the conversation grows. Default: none. */
+  clearToolResults?: ClearToolResults;
   /** Runs a tool the model called. Throws UnknownOperation for a tool that doesn't exist, or an Error whose message the model reads. */
   run(name: string, args: unknown): Promise<ToolOutcome>;
   turns: Turns;
@@ -97,7 +99,7 @@ interface ToolLoop {
  * one fails three times in a row, a StopLoop's reason, RESOURCE_EXHAUSTED when the turns run
  * out, and SpendLimitReached when the meter's limit is reached.
  */
-export async function runToolLoop({ engine, instructions, tools, messages, toolChoice, run, turns, meter, who, signal }: ToolLoop): Promise<{
+export async function runToolLoop({ engine, instructions, tools, messages, toolChoice, clearToolResults, run, turns, meter, who, signal }: ToolLoop): Promise<{
   last: EngineMessage;
   done: boolean;
 }> {
@@ -106,7 +108,9 @@ export async function runToolLoop({ engine, instructions, tools, messages, toolC
     signal.throwIfAborted();
     meter?.check();
     turns.take();
-    const reply = await engine.reply({ instructions, tools, messages, ...(toolChoice !== undefined && { toolChoice }), signal });
+    const reply = await engine.reply({
+      instructions, tools, messages, ...(toolChoice !== undefined && { toolChoice }), ...(clearToolResults !== undefined && { clearToolResults }), signal,
+    });
     meter?.add(reply.usage);
     messages.push(reply);
     const calls = toolCallsOf(reply);

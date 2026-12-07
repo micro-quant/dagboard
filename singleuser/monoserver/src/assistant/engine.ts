@@ -40,8 +40,29 @@ export interface EngineRequest {
   messages: readonly EngineMessage[];
   /** The tool the model must call, by name, such as the one that gives a feature's answer. Default: the model chooses. */
   toolChoice?: string;
+  /**
+   * Lets the vendor clear old tool results on its side once the conversation grows, for a long tool
+   * loop whose earlier results are done with. An engine whose vendor can't sends them all. Default:
+   * none cleared.
+   */
+  clearToolResults?: ClearToolResults;
   /** Aborts the vendor's request. */
   signal: AbortSignal;
+}
+
+/**
+ * Which old tool results the vendor may clear: once a request passes `trigger` input tokens, the
+ * results of all but the latest `keep` tool calls, if that clears at least `clearAtLeast` tokens,
+ * since each clear costs a new cache of the conversation from that point. The vendor clears them
+ * on its side, so the conversation the engine sends stays as it was: models that check their
+ * earlier thinking refuse a conversation whose earlier turns changed.
+ */
+export interface ClearToolResults {
+  trigger: number;
+  keep: number;
+  clearAtLeast: number;
+  /** The tools whose results are never cleared, by name. */
+  exclude: readonly string[];
 }
 
 export interface Engine {
