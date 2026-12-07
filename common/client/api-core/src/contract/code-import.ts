@@ -34,8 +34,9 @@ const OPERATIONS: CodeImportOperation[] = [
 
 const BUNDLE = new Uint8Array([0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0]);
 
-// A backend with drafts hands over a bundle, and saves nothing
-const RESULT: Required<Omit<CodeImportResult, 'saved' | 'source'>> = {
+// A backend with drafts hands over a bundle, and saves nothing. What a conversion spent, and an
+// unfinished one, are the single-user backend's, which its own tests cover
+const RESULT: Required<Omit<CodeImportResult, 'saved' | 'source' | 'unfinished' | 'spent'>> = {
   answer: 'The report is ready for you to review.',
   bundle: BUNDLE,
   report: {

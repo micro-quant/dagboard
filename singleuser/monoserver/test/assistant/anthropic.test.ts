@@ -101,11 +101,21 @@ describe('AnthropicEngine', () => {
     ]);
   });
 
-  it('tries three times on a failed connection, a rate limit or a server error, waiting 500 then 1500 ms', async () => {
+  it("gives each answer's tokens as Anthropic counted them, cache reads and writes apart", async () => {
+    const answer = () => Response.json({
+      type: 'message', role: 'assistant', content: [textBlock('Hello.')], stop_reason: 'end_turn',
+      usage: { input_tokens: 120, cache_read_input_tokens: 18_000, cache_creation_input_tokens: 900, output_tokens: 450 },
+    });
+    await expect(engine(new FakeAnthropic([answer])).engine.reply(ask([user('Hi')]))).resolves.toMatchObject({
+      usage: { input: 120, cacheRead: 18_000, cacheWrite: 900, output: 450 },
+    });
+  });
+
+  it('tries three times on a failed connection or a server error, waiting 500 then 1500 ms', async () => {
     const offline = () => {
       throw new TypeError('Failed to fetch');
     };
-    const api = new FakeAnthropic([offline, error(529), [textBlock('At last.')]]);
+    const api = new FakeAnthropic([offline, error(500), [textBlock('At last.')]]);
     const { engine: claude, waits } = engine(api);
     await expect(claude.reply(ask([user('Hi')]))).resolves.toMatchObject({ parts: [{ type: 'text', text: 'At last.' }] });
     expect(waits).toEqual([500, 1500]);
@@ -116,9 +126,22 @@ describe('AnthropicEngine', () => {
     });
     expect(down.requests).toHaveLength(3);
 
-    const limited = new FakeAnthropic([error(429), error(429), error(429)]);
+  });
+
+  it('tries five times on the rate limit or overload, waiting as long as the vendor asks, at most a minute', async () => {
+    const after = (status: number, seconds: string) => () => {
+      const response = error(status)();
+      response.headers.set('retry-after', seconds);
+      return response;
+    };
+    const api = new FakeAnthropic([error(429), after(529, '12'), after(429, '600'), [textBlock('At last.')]]);
+    const { engine: claude, waits } = engine(api);
+    await expect(claude.reply(ask([user('Hi')]))).resolves.toMatchObject({ parts: [{ type: 'text', text: 'At last.' }] });
+    expect(waits).toEqual([2000, 12_000, 60_000]);
+
+    const limited = new FakeAnthropic([error(429), error(429), error(429), error(429), error(429)]);
     await expect(statusOf(engine(limited).engine.reply(ask([user('Hi')])))).resolves.toMatchObject({ code: Code.RESOURCE_EXHAUSTED });
-    expect(limited.requests).toHaveLength(3);
+    expect(limited.requests).toHaveLength(5);
   });
 
   it("answers its own errors for the vendor's statuses, with the vendor's message after them and never the key", async () => {
@@ -153,7 +176,7 @@ describe('AnthropicEngine', () => {
       expect(JSON.stringify(status)).not.toContain(KEY);
       expect(api.requests).toHaveLength(1);
     }
-    const overloaded = new FakeAnthropic([error(529), error(503), error(500, 'Internal server error')]);
+    const overloaded = new FakeAnthropic([error(502), error(503), error(500, 'Internal server error')]);
     await expect(statusOf(engine(overloaded).engine.reply(ask([user('Hi')])))).resolves.toMatchObject({
       code: Code.UNAVAILABLE, message: 'The AI vendor is unavailable or overloaded (HTTP 500). Try again in a moment. The vendor said: "Internal server error"',
     });

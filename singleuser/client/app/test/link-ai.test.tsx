@@ -7,7 +7,7 @@
 // earlier names open at. managed-ai.test.tsx has the credits.
 import { act } from 'react';
 import { AI_SOURCE_PART, openLinkAiDialog } from '@microquant/app-shell/link-ai.tsx';
-import { AI_PROVIDERS } from '@microquant/contracts/assistant';
+import { AI_PROVIDERS, DEFAULT_SPEND_LIMIT } from '@microquant/contracts/assistant';
 import { openSettings as openSettingsAt } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { AI_APPS_PART, AI_PART_KEY } from '../src/ai-settings.tsx';
@@ -142,9 +142,23 @@ describe('the Set up AI dialog', () => {
 
     await eventually(() => expect(dialog.isConnected).toBe(false));
     await expect(app.backend.assistantKey!.status()).resolves.toEqual({
-      vendor: 'anthropic', model: 'claude-sonnet-5-5', set: true, remember: true,
+      vendor: 'anthropic', model: 'claude-sonnet-5-5', set: true, remember: true, spendLimit: DEFAULT_SPEND_LIMIT,
     });
     expect(localStorage.getItem(STORED)).toBe(KEY);
+  });
+
+  it('saves the spend limit of a conversion, in dollars, with the default to start', async () => {
+    const { app, dialog } = await openDialog();
+    const { field, button } = within(dialog);
+    const limit = field('Spend limit per conversion');
+    expect(limit.value).toBe(String(DEFAULT_SPEND_LIMIT));
+    await act(async () => limit.focus());
+    await typeInto(limit, '7.5');
+    await typeInto(field('Anthropic API key'), KEY);
+    await click(button('Save')!);
+
+    await eventually(() => expect(dialog.isConnected).toBe(false));
+    await expect(app.backend.assistantKey!.status()).resolves.toMatchObject({ set: true, spendLimit: 7.5 });
   });
 
   it("asks for another provider's own key, with its models, console and prefix and no Remove key, and saves it in place of the one set", async () => {
@@ -174,7 +188,7 @@ describe('the Set up AI dialog', () => {
     await typeInto(field('OpenAI API key'), OPENAI_KEY);
     await click(button('Save')!);
     await eventually(() => expect(dialog.isConnected).toBe(false));
-    await expect(app.backend.assistantKey!.status()).resolves.toEqual({ vendor: 'openai', model: 'gpt-5.5', set: true, remember: true });
+    await expect(app.backend.assistantKey!.status()).resolves.toEqual({ vendor: 'openai', model: 'gpt-5.5', set: true, remember: true, spendLimit: DEFAULT_SPEND_LIMIT });
     expect([sessionStorage.getItem(STORED), localStorage.getItem(STORED)]).toEqual([OPENAI_KEY, OPENAI_KEY]);
   });
 

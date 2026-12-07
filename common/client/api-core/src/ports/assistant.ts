@@ -57,6 +57,8 @@ export interface AssistantKeyStatus {
   source?: AiSource;
   /** The model the user chose for the credits, by its id on the rate card, if any: else the plan's first. */
   creditsModel?: string;
+  /** The most, in US dollars, that one conversion of code may spend with the key, where the backend has a limit. */
+  spendLimit?: number;
 }
 
 /** What `AssistantKey.set` changes. A field left out keeps its value. */
@@ -68,6 +70,8 @@ export interface AssistantKeyUpdate {
   source?: AiSource;
   /** The credits' model, or null for the plan's first. */
   creditsModel?: string | null;
+  /** The most, in US dollars, that one conversion of code may spend with the key. */
+  spendLimit?: number;
 }
 
 /**

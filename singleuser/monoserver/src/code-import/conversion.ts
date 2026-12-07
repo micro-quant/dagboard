@@ -25,12 +25,14 @@ import {
   importCode, instructionSections, instructionsMarkdown, operations as aiOperations, SPECIALIST_TOOL, specialistTool, type Operation, type Specialist,
 } from '@microquant/contracts/ai';
 import { storedArgs } from '@microquant/contracts/ai-refs';
+import type { AiSpend } from '@microquant/contracts/assistant';
 import {
   TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConvertCodeOperation, type ConvertCodeReport, type ConvertCodeResult, type ConvertedRepo, type ImportFile,
 } from '@microquant/contracts/code-import';
 import { textOf, type Engine, type EngineMessage, type EngineTool } from '../assistant/engine.ts';
 import { instructionsIn } from '../assistant/service.ts';
 import { runToolLoop, StopLoop, ToolsFailed, Turns, type ToolOutcome } from '../assistant/loop.ts';
+import type { Meter } from '../assistant/meter.ts';
 import { Operations, resourceId, UnknownOperation, type OperationGateway } from '../assistant/operations.ts';
 import { checkImport, ImportFiles, inReview, objectOf, sizeOf, stringOf, type Args, type CodeAnalyser } from './import-files.ts';
 import { withhold } from './withhold.ts';
@@ -87,6 +89,8 @@ export interface ConversionOptions {
   language?: string | undefined;
   /** The most model turns, the coordinator's and the specialists' together. */
   maxTurns: number;
+  /** Counts what the model calls spend, the coordinator's and the specialists' together, and stops the conversion at its limit. Default: none. */
+  meter?: Meter;
   /** Hears of each operation once it has run, or failed. */
   onOperation(event: ConvertCodeOperation): void;
   signal: AbortSignal;
@@ -115,6 +119,9 @@ class Conversion {
   // The user's own dagboards, by their stored ids, as the draft held them before the first save
   private existing?: Promise<Set<string>>;
   private handed?: { bundle: Uint8Array; report: ConvertCodeReport };
+  // The object id of the last dagboard the agents saved in the draft, which a conversion that stops
+  // early hands over unfinished
+  private saved?: string;
 
   constructor(options: ConversionOptions) {
     this.options = options;
@@ -125,13 +132,48 @@ class Conversion {
   }
 
   async run(): Promise<ConvertCodeResult> {
-    const { engine, signal } = this.options;
-    const { last } = await runToolLoop({
-      engine, instructions: instructionsIn(COORDINATOR_INSTRUCTIONS, this.options.language, READ), tools: COORDINATOR_TOOLS, messages: [said(this.request())], turns: this.turns,
-      who: WHO, signal, run: (name, args) => this.call(COORDINATOR, name, args),
-    });
+    const { engine, meter, signal } = this.options;
+    let last: EngineMessage;
+    try {
+      ({ last } = await runToolLoop({
+        engine, instructions: instructionsIn(COORDINATOR_INSTRUCTIONS, this.options.language, READ), tools: COORDINATOR_TOOLS, messages: [said(this.request())], turns: this.turns,
+        ...(meter !== undefined && { meter }), who: WHO, signal, run: (name, args) => this.call(COORDINATOR, name, args),
+      }));
+    } catch (err) {
+      if (signal.aborted || this.saved === undefined) {
+        throw err;
+      }
+      return this.unfinished(err, this.saved);
+    }
+    return { type: 'result', answer: textOf(last), ...this.handed, ...this.source(), ...this.spent() };
+  }
+
+  // A conversion that stopped early, such as at its spend limit or its turns' limit, or on the
+  // vendor's error, after saving a dagboard: that dagboard, for the user to review or discard
+  // rather than lose what was paid for, with a report that says why it is unfinished. Rejects with
+  // `err` when the dagboard can't be exported.
+  private async unfinished(err: unknown, objectId: string): Promise<ConvertCodeResult> {
+    const why = messageOf(err);
+    let bundle: Uint8Array;
+    try {
+      bundle = await this.options.exportDagboard(objectId);
+    } catch {
+      throw err;
+    }
+    const report: ConvertCodeReport = {
+      dagboard: objectId, summary: `Unfinished: the conversion stopped before it was done, and this is the last dagboard it saved. ${why}`, map: [], checks: [], missingPackages: [],
+    };
+    return { type: 'result', answer: why, bundle, report, unfinished: why, ...this.source(), ...this.spent() };
+  }
+
+  private source(): { source?: ConvertedRepo } {
     const { repo } = this.options;
-    return { type: 'result', answer: textOf(last), ...this.handed, ...(repo !== undefined && { source: repo.source }) };
+    return repo === undefined ? {} : { source: repo.source };
+  }
+
+  private spent(): { spent?: AiSpend } {
+    const { meter } = this.options;
+    return meter === undefined ? {} : { spent: meter.spent() };
   }
 
   // The first message: the files, the specialist for the code, and the user's prompt
@@ -153,11 +195,11 @@ class Conversion {
     const target = targetOf(name, args);
     try {
       const outcome = await this.dispatch(agent, name, args);
-      this.options.onOperation({ type: 'operation', agent, operation: name, target });
+      this.options.onOperation({ type: 'operation', agent, operation: name, target, ...this.spent() });
       return outcome;
     } catch (err) {
       if (!this.options.signal.aborted && !(err instanceof UnknownOperation) && !(err instanceof StopLoop)) {
-        this.options.onOperation({ type: 'operation', agent, operation: name, target, error: messageOf(err) });
+        this.options.onOperation({ type: 'operation', agent, operation: name, target, error: messageOf(err), ...this.spent() });
       }
       throw err;
     }
@@ -186,9 +228,12 @@ class Conversion {
         return { output: await this.files.readSheet(objectOf(args)) };
       case 'import_bundle':
         return this.importBundle(objectOf(args));
-      case 'save_dagboard':
+      case 'save_dagboard': {
         await this.checkFreeName(objectOf(args));
-        return { output: (await this.operations.run(name, args, ROOT_ORG, this.options.signal)).output };
+        const { output } = await this.operations.run(name, args, ROOT_ORG, this.options.signal);
+        this.saved = savedObjectId(args) ?? this.saved;
+        return { output };
+      }
       default: {
         const { output } = await this.operations.run(name, args, ROOT_ORG, this.options.signal);
         return { output: (this.sheet || this.tabled.size > 0) && RESULTS.has(name) ? withhold(output) : output };
@@ -217,6 +262,7 @@ class Conversion {
         tools: toolsOf(specialist),
         messages: [said(`Import \`${file.name}\` (${file.size}).${brief === '' ? '' : `\n\n${brief}`}`)],
         turns: this.turns,
+        ...(this.options.meter !== undefined && { meter: this.options.meter }),
         who: `The ${id} specialist`,
         signal: this.options.signal,
         run: (name, toolArgs) => this.call(id, name, toolArgs),
@@ -309,6 +355,15 @@ class Conversion {
     const { resourceId, objectId, report } = await checkImport(this.operations, args, ROOT_ORG, this.options.signal);
     this.handed = { bundle: await this.options.exportDagboard(objectId), report };
     return { output: inReview(resourceId), done: true };
+  }
+}
+
+// The object id of the dagboard that save_dagboard saved, from its arguments
+function savedObjectId(args: unknown): string | undefined {
+  try {
+    return resourceId(stringOf(storedArgs('save_dagboard', objectOf(args)), 'resource_id')).objectId;
+  } catch {
+    return undefined;
   }
 }
 

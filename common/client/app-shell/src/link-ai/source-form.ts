@@ -15,6 +15,7 @@ export interface FormPicks {
   /** The key typed, which is never the saved one. */
   key: string;
   remember?: boolean;
+  spendLimit?: number;
 }
 
 /** What the form shows. */
@@ -28,6 +29,8 @@ interface ShownForm {
   /** The key's models to pick from: the provider's, and a saved one it doesn't list. */
   keyModels: { value: string; label: string }[];
   remember: boolean;
+  /** The most a conversion may spend with the key, in US dollars: undefined where the backend has no limit. */
+  spendLimit?: number;
   /** Whether a key is set for the provider shown. */
   keySet: boolean;
   /** The credits' models to pick from: the plan's. */
@@ -56,6 +59,7 @@ export function shownForm({ status, linked, credits, offersCredits, picks, card 
   const provider = AI_PROVIDERS[vendor];
   const keyModel = picks.keyModel ?? (vendor === status.vendor ? status.model : provider.models[0]!.id);
   const remember = picks.remember ?? status.remember;
+  const spendLimit = picks.spendLimit ?? status.spendLimit;
   // The key set is the saved provider's: another provider needs its own, which replaces it
   const keySet = status.set && vendor === status.vendor;
   const keyModels = provider.models.map(({ id, label }) => ({ value: id, label }));
@@ -67,7 +71,7 @@ export function shownForm({ status, linked, credits, offersCredits, picks, card 
   const creditsModel = credits ? creditsModelOf(credits.plan, picks.creditsModel ?? status.creditsModel, card) : undefined;
   const onCredits = source === 'credits';
   const ready = onCredits ? credits != null && creditsUsable(credits, card) : keySet || picks.key.trim() !== '';
-  return { source, onCredits, vendor, provider, keyModel, keyModels, remember, keySet, plan, creditsModel, ready };
+  return { source, onCredits, vendor, provider, keyModel, keyModels, remember, ...(spendLimit !== undefined && { spendLimit }), keySet, plan, creditsModel, ready };
 }
 
 /** What Save sends for the form shown and the key typed. */
@@ -76,9 +80,11 @@ export function settingsToSave(shown: ShownForm, key: string, offersCredits: boo
   return {
     ...(typed && { key }),
     ...(offersCredits && { source: shown.source }),
-    // The key's provider, model and Remember go with the key alone: saving the credits after
-    // only looking at another provider would drop the saved key, which is the saved one's
-    ...((!shown.onCredits || typed) && { vendor: shown.vendor, model: shown.keyModel, remember: shown.remember }),
+    // The key's provider, model, Remember and spend limit go with the key alone: saving the credits
+    // after only looking at another provider would drop the saved key, which is the saved one's
+    ...((!shown.onCredits || typed) && {
+      vendor: shown.vendor, model: shown.keyModel, remember: shown.remember, ...(shown.spendLimit !== undefined && { spendLimit: shown.spendLimit }),
+    }),
     ...(shown.onCredits && shown.creditsModel && { creditsModel: shown.creditsModel.id }),
   };
 }

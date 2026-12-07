@@ -2690,5 +2690,8 @@
   "Mailing list": "Mailingliste",
   "Community": "Community",
   "Ask a question, report a bug, or share what you built.": "Stellen Sie eine Frage, melden Sie einen Fehler oder zeigen Sie, was Sie gebaut haben.",
-  "Open a sample": "Beispiel öffnen"
+  "Open a sample": "Beispiel öffnen",
+  "Spend limit per conversion": "Ausgabenlimit pro Umwandlung",
+  "Converting code or a workbook stops once it has spent about this much with your key, as estimated from list prices.": "Das Umwandeln von Code oder einer Arbeitsmappe stoppt, sobald es mit Ihrem Schlüssel etwa so viel ausgegeben hat, geschätzt nach Listenpreisen.",
+  "About {cost} spent so far": "Bisher etwa {cost} ausgegeben"
 }

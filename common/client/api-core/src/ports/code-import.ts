@@ -63,6 +63,13 @@ export interface CodeImportLimits {
   maxRequestBytes?: number;
 }
 
+/** What a conversion's model calls spent: their tokens, as the vendor counted them, and their cost estimated from list prices, in US dollars. */
+export interface CodeImportSpend {
+  tokens: { input: number; cacheRead: number; cacheWrite: number; output: number };
+  /** Absent where the backend doesn't price the calls, such as a subscriber's AI credits. */
+  cost?: number;
+}
+
 /** An operation the conversion ran, once it has run. */
 export interface CodeImportOperation {
   /** Who ran it: `coordinator`, or the specialist the file was handed to, such as `notebook`. */
@@ -73,6 +80,8 @@ export interface CodeImportOperation {
   target: string;
   /** Why it failed, which the model then corrects; absent when it succeeded. */
   error?: string;
+  /** What the conversion has spent so far, where the backend counts it. */
+  spent?: CodeImportSpend;
 }
 
 /** A step of the code, and what it became. */
@@ -123,6 +132,10 @@ export interface CodeImportResult {
   saved?: CodeImportSaved;
   /** The repo it read, for convertRepo. */
   source?: CodeImportSource;
+  /** Why the conversion stopped before it was done, when it gives the last dagboard it saved anyway, with the bundle and a report that says so. */
+  unfinished?: string;
+  /** What the conversion spent, where the backend counts it. */
+  spent?: CodeImportSpend;
 }
 
 /**

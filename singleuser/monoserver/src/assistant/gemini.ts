@@ -7,10 +7,10 @@
 // with the vendor's message after them (vendor.ts), and the body tells a refused key and a too long
 // conversation from other refusals.
 
-import { AI_PROVIDERS } from '@microquant/contracts/assistant';
+import { AI_PROVIDERS, type AiUsage } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
-import { abortableSleep, declined, isObject, postToVendor } from './vendor.ts';
+import { abortableSleep, count, declined, isObject, postToVendor } from './vendor.ts';
 
 /** The one URL the engine fetches, for the model. */
 export const geminiUrl = (model: string): string => `${AI_PROVIDERS.gemini.api}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
@@ -161,5 +161,17 @@ function fromGemini(response: unknown, messages: readonly EngineMessage[]): Engi
   if (candidate.finishReason === 'MAX_TOKENS' && calls > 0) {
     throw new RpcError(Code.RESOURCE_EXHAUSTED, `The model's answer was longer than ${MAX_TOKENS} tokens`);
   }
-  return { role: 'assistant', parts, ...(isObject(candidate.content) ? { vendorContent: candidate.content } : {}) };
+  const usage = usageOf(response.usageMetadata);
+  return { role: 'assistant', parts, ...(isObject(candidate.content) ? { vendorContent: candidate.content } : {}), ...(usage !== undefined && { usage }) };
+}
+
+// The answer's tokens: the prompt's count includes the cached content's, and the thoughts are
+// counted apart from the candidates, though both are billed as output
+function usageOf(usage: unknown): AiUsage | undefined {
+  if (!isObject(usage)) {
+    return undefined;
+  }
+  const prompt = count(usage.promptTokenCount);
+  const cached = Math.min(prompt, count(usage.cachedContentTokenCount));
+  return { input: prompt - cached, cacheRead: cached, cacheWrite: 0, output: count(usage.candidatesTokenCount) + count(usage.thoughtsTokenCount) };
 }

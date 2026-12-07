@@ -904,6 +904,23 @@ describe("a workbook's conversion", () => {
       `spreadsheet analysed ${WORKBOOK}`,
       `spreadsheet read the cells of ${WORKBOOK}`,
     ]);
+    expect(texts('code-import-spent')).toEqual([]);
+  });
+
+  it('shows what the conversion has spent so far, as the latest operation says', async () => {
+    const tokens = { input: 900, cacheRead: 30_000, cacheWrite: 2000, output: 4000 };
+    const convert = vi.fn<CodeImport['convert']>(
+      (_request, onOperation) =>
+        new Promise(() => {
+          onOperation({ agent: 'spreadsheet', operation: 'analyze_sheet', target: WORKBOOK, spent: { tokens, cost: 0.1 } });
+          onOperation({ agent: 'spreadsheet', operation: 'read_sheet', target: WORKBOOK, spent: { tokens, cost: 0.426 } });
+        })
+    );
+    await render('/dashboards', { convert });
+    await click(button('Convert a notebook or code'));
+    await pick('code', [file(WORKBOOK, 'PK')]);
+    await click(button('Convert'));
+    expect(texts('code-import-spent')).toEqual(['About $0.43 spent so far']);
   });
 });
 
