@@ -14,13 +14,13 @@
 // and the create_widgets feature's.
 
 import { createWidgetsOperationNames, importCode, operationNames, SPECIALIST_TOOL } from '@microquant/contracts/ai';
-import { AI_KEY_ERROR_DOMAIN, AI_KEY_MISSING, AI_LANGUAGE_METADATA, AI_SPEND_LIMIT_METADATA } from '@microquant/contracts/assistant';
+import { AI_KEY_ERROR_DOMAIN, AI_KEY_MISSING, AI_LANGUAGE_METADATA, AI_SPEND_LIMIT_METADATA, AI_VENDOR_METADATA } from '@microquant/contracts/assistant';
 import { IMPORT_BUNDLE } from '@microquant/contracts/bundles';
 import { CONVERT_CODE, type ConvertCodeEvent, type ConvertCodeResult } from '@microquant/contracts/code-import';
 import { Code, type Client } from '@microquant/contracts/rpc';
 import { unzipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
-import { calls, says, ScriptedEngine, type EngineRequest } from '../../src/assistant/index.ts';
+import { calls, says, ScriptedEngine, type EngineFactory, type EngineRequest } from '../../src/assistant/index.ts';
 import { unzip } from '../../src/bundles/files.ts';
 import { readRepo } from '../../src/bundles/repo.ts';
 import { convert } from '../../src/code-import/index.ts';
@@ -718,6 +718,60 @@ describe('a conversion', () => {
     ]);
     expect(textOf(engine.requests[3]!)).toContain('x = 1');
     expect((await readRepo(unzip(result.bundle!), [])).bricks.map(({ id }) => id)).toEqual(['_private/double']);
+  });
+
+  it('writes the bricks with Claude Sonnet 5.5 when the key\'s model costs more, and prices each call at its own model\'s prices', async () => {
+    // 100,000 input and 10,000 output tokens a call: $0.60 on Claude Opus 5.5, $0.30 on Claude Sonnet 5.5
+    const usage = { input: 100_000, cacheRead: 0, cacheWrite: 0, output: 10_000 };
+    const script = () => new ScriptedEngine([
+      { ...calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]), usage },
+      { ...calls(['list_runtime_environments', {}]), usage },
+      { ...says('## Bricks\n- none'), usage },
+      { ...says('Done.'), usage },
+    ]);
+    const run = async (metadata: Record<string, string>) => {
+      const engine = script();
+      const models: string[] = [];
+      const factory: EngineFactory = (credentials) => ({
+        reply: (request) => {
+          models.push('managed' in credentials ? 'managed' : credentials.model);
+          return engine.reply(request);
+        },
+      });
+      const { result } = await eventsOf(monoserver(factory, { analyser: new FakeAnalyser() }).client, { code: NOTEBOOK }, metadata);
+      return { models, spent: result.spent };
+    };
+
+    // The coordinator's two calls on the key's model, the specialist's two on Sonnet
+    const opus = await run(keyed('claude-opus-5-5'));
+    expect(opus.models).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']);
+    expect(opus.spent!.cost).toBeCloseTo(1.8, 10);
+    // Sonnet itself, a cheaper model, one the app doesn't list and another vendor's keep the key's model throughout
+    for (const model of ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-next']) {
+      expect((await run(keyed(model))).models).toEqual([model, model, model, model]);
+    }
+    expect((await run({ ...keyed('gpt-5.5'), [AI_VENDOR_METADATA]: 'openai' })).models).toEqual(['gpt-5.5', 'gpt-5.5', 'gpt-5.5', 'gpt-5.5']);
+  });
+
+  it('stops at its one spend limit whichever model\'s call reaches it', async () => {
+    // $0.60 for the coordinator's call on Claude Opus 5.5, then $0.30 for each of the specialist's on Sonnet
+    const usage = { input: 100_000, cacheRead: 0, cacheWrite: 0, output: 10_000 };
+    const engine = new ScriptedEngine([
+      { ...calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]), usage },
+      { ...calls(['list_runtime_environments', {}]), usage },
+      { ...calls(['list_runtime_environments', {}]), usage },
+      { ...says('## Bricks\n- none'), usage },
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    const metadata = { ...keyed('claude-opus-5-5'), [AI_SPEND_LIMIT_METADATA]: '1' };
+    const events: ConvertCodeEvent[] = [];
+    await expect((async () => {
+      for await (const event of server.client.stream(CONVERT_CODE, { code: NOTEBOOK }, { metadata })) {
+        events.push(event as ConvertCodeEvent);
+      }
+    })()).rejects.toMatchObject({ code: Code.RESOURCE_EXHAUSTED, message: expect.stringContaining('spend limit of $1.00, having spent about $1.20') });
+    // $0.60 + $0.30 is under the limit, so the specialist's second call ran, and its third didn't
+    expect(engine.requests).toHaveLength(3);
   });
 
   it('stops at the spend limit before a further model call, and hands over the last dagboard it saved, unfinished', async () => {

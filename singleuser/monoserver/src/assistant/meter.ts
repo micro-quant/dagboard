@@ -23,41 +23,62 @@ export interface MeterOptions {
   who: string;
 }
 
-/** The tokens and the estimated cost of a loop's model calls, shared by the loops of one call. */
+// What the loops of one call have spent together, which every model's meter adds to
+interface Tally {
+  tokens: AiUsage;
+  /** The estimated cost so far, each answer priced at its model's prices. */
+  cost: number;
+}
+
+/**
+ * The tokens and the estimated cost of a loop's model calls, shared by the loops of one call. A
+ * call whose loops use more than one model gives each model's loops a meter priced for it, with
+ * priced(), and they all add to one total and stop at one limit.
+ */
 export class Meter {
   private readonly price?: AiPrice;
   private readonly limit?: number;
   private readonly who: string;
-  private readonly tokens: AiUsage = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
+  private readonly tally: Tally;
 
-  constructor({ price, limit, who }: MeterOptions) {
+  constructor({ price, limit, who }: MeterOptions, tally: Tally = { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }, cost: 0 }) {
     this.price = price;
     this.limit = price === undefined ? undefined : limit;
     this.who = who;
+    this.tally = tally;
   }
 
-  /** Counts an answer's tokens. */
+  /** A meter for another model's calls, at its prices, which adds to this one's total and stops at its limit. */
+  priced(price: AiPrice): Meter {
+    return this.price === undefined ? this : new Meter({ price, limit: this.limit, who: this.who }, this.tally);
+  }
+
+  /** Counts an answer's tokens, and its cost at this meter's prices. */
   add(usage: AiUsage | undefined): void {
     if (usage === undefined) {
       return;
     }
-    this.tokens.input += usage.input;
-    this.tokens.cacheRead += usage.cacheRead;
-    this.tokens.cacheWrite += usage.cacheWrite;
-    this.tokens.output += usage.output;
+    const { tokens } = this.tally;
+    tokens.input += usage.input;
+    tokens.cacheRead += usage.cacheRead;
+    tokens.cacheWrite += usage.cacheWrite;
+    tokens.output += usage.output;
+    if (this.price !== undefined) {
+      this.tally.cost += costOf(usage, this.price);
+    }
   }
 
   /** What the calls have spent so far. */
   spent(): AiSpend {
-    return { tokens: { ...this.tokens }, ...(this.price !== undefined && { cost: costOf(this.tokens, this.price) }) };
+    return { tokens: { ...this.tally.tokens }, ...(this.price !== undefined && { cost: this.tally.cost }) };
   }
 
   /** Throws SpendLimitReached once the estimated cost has reached the limit, before a further call. */
   check(): void {
-    if (this.limit === undefined || this.price === undefined) {
+    if (this.limit === undefined) {
       return;
     }
-    const cost = costOf(this.tokens, this.price);
+    const { cost } = this.tally;
     if (cost >= this.limit) {
       throw new SpendLimitReached(
         `${this.who} stopped at its spend limit of ${dollars(this.limit)}, having spent about ${dollars(cost)} with your AI vendor. Raise the limit in the AI settings to let it go further.`,

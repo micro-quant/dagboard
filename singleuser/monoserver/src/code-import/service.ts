@@ -5,13 +5,13 @@
 // It streams the conversion's events, and drops the draft when the conversion ends, fails or is
 // cancelled. The key goes to the engine and nowhere else.
 
-import { AI_LANGUAGE_METADATA, aiModelPrice, spendLimitOf } from '@microquant/contracts/assistant';
+import { AI_LANGUAGE_METADATA, AI_PROVIDERS, aiModelPrice, spendLimitOf, type AiPrice } from '@microquant/contracts/assistant';
 import {
   CODE_EXTENSIONS, CONVERT_CODE, MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConvertCodeEvent, type ImportFile,
 } from '@microquant/contracts/code-import';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import type { GitHostsOptions } from '../bundles/git-hosts.ts';
-import type { EngineFactory } from '../assistant/engine.ts';
+import type { EngineCredentials, EngineFactory } from '../assistant/engine.ts';
 import { Meter } from '../assistant/meter.ts';
 import type { OperationGateway } from '../assistant/operations.ts';
 import { credentialsOf, vendorEngines } from '../assistant/service.ts';
@@ -20,6 +20,22 @@ import { readRepoProject } from './repo.ts';
 
 // Names the conversion in the spend limit's message
 const WHO = 'The conversion';
+// The model that writes and checks a conversion's bricks with an Anthropic key whose own model costs
+// more: the specialists make most of a conversion's calls, and the user's model still plans the
+// conversion and builds and checks the dagboard
+const WRITER_MODEL = 'claude-sonnet-5-5';
+
+// The writer's credentials, for a key of Anthropic's whose model is listed with dearer output than
+// the writer's; none for any other, whose every agent calls the user's model
+function writerOf(credentials: EngineCredentials): { credentials: EngineCredentials; price: AiPrice } | undefined {
+  if ('managed' in credentials || credentials.vendor !== 'anthropic') {
+    return undefined;
+  }
+  const { models } = AI_PROVIDERS.anthropic;
+  const own = models.find(({ id }) => id === credentials.model)?.price;
+  const price = models.find(({ id }) => id === WRITER_MODEL)?.price;
+  return own === undefined || price === undefined || own.output <= price.output ? undefined : { credentials: { ...credentials, model: WRITER_MODEL }, price };
+}
 
 /** A draft of the workspace, as the router's createDraft makes it. */
 export interface ConversionDraft {
@@ -81,6 +97,8 @@ export class CodeImportService {
     const meter = 'managed' in credentials
       ? new Meter({ who: WHO })
       : new Meter({ price: aiModelPrice(credentials.vendor, credentials.model), limit: spendLimitOf(metadata), who: WHO });
+    const writes = writerOf(credentials);
+    const writer = writes === undefined ? undefined : { engine: this.engines(writes.credentials), meter: meter.priced(writes.price) };
     const request = asked.repo === undefined ? asked : await this.readRepo(asked.repo, asked, signal);
     signal.throwIfAborted();
     // Aborted when the call is cancelled, or when the caller stops reading
@@ -91,7 +109,7 @@ export class CodeImportService {
     const events = new Events();
     const done = convert({
       ...request, engine, language: metadata[AI_LANGUAGE_METADATA], draft: draft.router, exportDagboard: (id) => draft.export(id), writeData: (files) => draft.writeData(files),
-      analyser: this.analyser, maxTurns: this.maxTurns, meter, onOperation: (event) => events.push(event), signal: controller.signal,
+      analyser: this.analyser, maxTurns: this.maxTurns, meter, ...(writer !== undefined && { writer }), onOperation: (event) => events.push(event), signal: controller.signal,
     }).then((result) => events.end(result), (err: unknown) => events.fail(err));
     try {
       yield* events;

@@ -189,6 +189,11 @@ export interface ConversionOptions {
   maxTurns: number;
   /** Counts what the model calls spend, the coordinator's and the specialists' together, and stops the conversion at its limit. Default: none. */
   meter?: Meter;
+  /**
+   * The engine that the specialists, which write and check the bricks, call in place of `engine`,
+   * such as a cheaper model's, with its meter, which adds to `meter`. Default: `engine` and `meter`.
+   */
+  writer?: { engine: Engine; meter?: Meter };
   /** Hears of each operation once it has run, or failed. */
   onOperation(event: ConvertCodeOperation): void;
   signal: AbortSignal;
@@ -393,14 +398,15 @@ class Conversion {
     const brief = stringOf(args, 'brief').trim();
     let last: EngineMessage;
     try {
+      const { engine, meter } = this.options.writer ?? this.options;
       ({ last } = await runToolLoop({
-        engine: this.options.engine,
+        engine,
         instructions: instructionsIn(SPECIALIST_INSTRUCTIONS.get(specialist.id) ?? specialistInstructions(specialist), this.options.language, READ),
         tools: toolsOf(specialist),
         clearToolResults: CLEAR_TOOL_RESULTS,
         messages: [said(`Import \`${file.name}\` (${file.size}).${brief === '' ? '' : `\n\n${brief}`}`)],
         turns: this.turns,
-        ...(this.options.meter !== undefined && { meter: this.options.meter }),
+        ...(meter !== undefined && { meter }),
         who: `The ${id} specialist`,
         signal: this.options.signal,
         run: (name, toolArgs) => this.call(id, name, toolArgs),
