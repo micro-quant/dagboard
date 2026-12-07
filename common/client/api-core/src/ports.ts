@@ -28,7 +28,7 @@ export type {
 } from './ports/storage.ts';
 export type {
   CodeImport, CodeImportCheck, CodeImportFile, CodeImportLimits, CodeImportOperation, CodeImportRepoRequest, CodeImportReport,
-  CodeImportRequest, CodeImportResult, CodeImportSaved, CodeImportSource, CodeImportStep,
+  CodeImportRequest, CodeImportResult, CodeImportSaved, CodeImportSource, CodeImportSpend, CodeImportStep,
 } from './ports/code-import.ts';
 export type {
   CodeReview, CodeReviewBrick, CodeReviewConcern, CodeReviewFile, CodeReviewRequest, CodeReviewResult, CodeReviewUpdate, CodeScan,

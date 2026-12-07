@@ -6,7 +6,8 @@
 // runs each test on a new connection, which must start with no key kept.
 
 import {
-  AI_KEY_METADATA, AI_MODEL_METADATA, AI_VENDOR_METADATA, DEFAULT_AI_MODELS, DEFAULT_AI_VENDOR, KEYED_METHODS,
+  AI_KEY_METADATA, AI_MODEL_METADATA, AI_SPEND_LIMIT_METADATA, AI_VENDOR_METADATA, DEFAULT_AI_MODELS, DEFAULT_AI_VENDOR, DEFAULT_SPEND_LIMIT, KEYED_METHODS,
+  MAX_SPEND_LIMIT,
 } from '@microquant/contracts/assistant';
 import { Code } from '@microquant/contracts/rpc';
 import type { ChatMessageJson, ChatThreadJson } from '@microquant/contracts/shared/ai_chat_subset';
@@ -81,23 +82,34 @@ export function assistantKeyContract(connect: Connect): void {
     it('starts with no key, the default vendor and model, and Remember on', async () => {
       const { assistantKey } = connectKey();
       await expect(assistantKey.status()).resolves.toEqual({
-        vendor: DEFAULT_AI_VENDOR, model: DEFAULT_AI_MODELS[DEFAULT_AI_VENDOR], set: false, remember: true,
+        vendor: DEFAULT_AI_VENDOR, model: DEFAULT_AI_MODELS[DEFAULT_AI_VENDOR], set: false, remember: true, spendLimit: DEFAULT_SPEND_LIMIT,
       });
     });
 
     it('set keeps the key, and resolves with a status that never holds it', async () => {
       const { assistantKey } = connectKey();
       const status = await assistantKey.set({ key: KEY });
-      expect(status).toEqual({ vendor: 'anthropic', model: DEFAULT_AI_MODELS.anthropic, set: true, remember: true });
+      expect(status).toEqual({ vendor: 'anthropic', model: DEFAULT_AI_MODELS.anthropic, set: true, remember: true, spendLimit: DEFAULT_SPEND_LIMIT });
       await expect(assistantKey.status()).resolves.toEqual(status);
       expect(JSON.stringify(status)).not.toContain(KEY);
     });
 
     it('set changes only what it names', async () => {
       const { assistantKey } = connectKey();
-      await expect(assistantKey.set({ model: 'claude-test' })).resolves.toEqual({ vendor: 'anthropic', model: 'claude-test', set: false, remember: true });
+      await expect(assistantKey.set({ model: 'claude-test' })).resolves.toEqual({ vendor: 'anthropic', model: 'claude-test', set: false, remember: true, spendLimit: DEFAULT_SPEND_LIMIT });
       await assistantKey.set({ key: KEY });
-      await expect(assistantKey.set({ remember: false })).resolves.toEqual({ vendor: 'anthropic', model: 'claude-test', set: true, remember: false });
+      await expect(assistantKey.set({ remember: false })).resolves.toEqual({ vendor: 'anthropic', model: 'claude-test', set: true, remember: false, spendLimit: DEFAULT_SPEND_LIMIT });
+    });
+
+    it('set keeps the spend limit of a conversion, which travels with the key, and refuses one out of range', async () => {
+      const { backend, assistantKey, gateway } = connectKey();
+      await expect(assistantKey.set({ key: KEY, spendLimit: 7.5 })).resolves.toMatchObject({ spendLimit: 7.5 });
+      for (const limit of [0, MAX_SPEND_LIMIT + 1, Number.NaN]) {
+        await expect(rejectionCode(assistantKey.set({ spendLimit: limit }))).resolves.toBe(Code.INVALID_ARGUMENT);
+      }
+      await expect(assistantKey.status()).resolves.toMatchObject({ spendLimit: 7.5 });
+      await backend.assistant.ask('t1', 'Write a brick that doubles', '_root', []);
+      expect(gateway.calls.find(({ method }) => KEYED_METHODS.includes(method))?.metadata).toMatchObject({ [AI_SPEND_LIMIT_METADATA]: '7.5' });
     });
 
     it('set rejects an empty key and an unknown vendor with INVALID_ARGUMENT, and keeps what was set', async () => {
@@ -161,7 +173,7 @@ export function assistantKeyContract(connect: Connect): void {
       await assistantKey.set({ key: KEY, model: 'claude-test' });
       await backend.assistant.ask('t1', 'Write a brick that doubles', '_root', []);
       await assistantKey.clear();
-      await expect(assistantKey.status()).resolves.toEqual({ vendor: 'anthropic', model: 'claude-test', set: false, remember: true });
+      await expect(assistantKey.status()).resolves.toEqual({ vendor: 'anthropic', model: 'claude-test', set: false, remember: true, spendLimit: DEFAULT_SPEND_LIMIT });
       await backend.assistant.ask('t1', 'And one that triples?', '_root', []);
       await backend.assistant.suggestCode('triple a float', RUNTIME);
       const [first, ...after] = gateway.calls;

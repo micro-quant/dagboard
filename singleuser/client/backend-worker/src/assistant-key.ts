@@ -10,7 +10,8 @@
 
 import { Code, errorResponse, type AiSource, type AssistantKey, type AssistantKeyStatus, type AssistantKeyUpdate } from '@microquant/api-core';
 import {
-  AI_KEY_METADATA, AI_MODEL_METADATA, AI_VENDOR_METADATA, AI_VENDORS, DEFAULT_AI_MODELS, DEFAULT_AI_VENDOR, type AiVendor,
+  AI_KEY_METADATA, AI_MODEL_METADATA, AI_SPEND_LIMIT_METADATA, AI_VENDOR_METADATA, AI_VENDORS, DEFAULT_AI_MODELS, DEFAULT_AI_VENDOR, DEFAULT_SPEND_LIMIT,
+  MAX_SPEND_LIMIT, MIN_SPEND_LIMIT, type AiVendor,
 } from '@microquant/contracts/assistant';
 
 /** A Storage, such as sessionStorage, or a fake. */
@@ -45,6 +46,8 @@ interface Settings {
   remember: boolean;
   source?: AiSource;
   creditsModel?: string;
+  /** The most a conversion may spend with the key, in US dollars, if the user set it. */
+  spendLimit?: number;
 }
 
 const SOURCES: readonly AiSource[] = ['credits', 'key'];
@@ -104,7 +107,7 @@ export class WindowAssistantKey implements AssistantKey {
     dropEverywhere(storage);
   }
 
-  /** The metadata that carries the key, its vendor and its model to the monoserver: none without a key. */
+  /** The metadata that carries the key, its vendor, its model and the spend limit to the monoserver: none without a key. */
   metadata(): Record<string, string> {
     const storage = this.stores();
     const settings = storage && readSettings(storage.local);
@@ -112,8 +115,8 @@ export class WindowAssistantKey implements AssistantKey {
     if (storage === undefined || key === undefined) {
       return {};
     }
-    const { vendor, model } = statusOf(settings, true);
-    return { [AI_KEY_METADATA]: key, [AI_VENDOR_METADATA]: vendor, [AI_MODEL_METADATA]: model };
+    const { vendor, model, spendLimit } = statusOf(settings, true);
+    return { [AI_KEY_METADATA]: key, [AI_VENDOR_METADATA]: vendor, [AI_MODEL_METADATA]: model, [AI_SPEND_LIMIT_METADATA]: String(spendLimit) };
   }
 
   /** The source and the credits' model the user chose. */
@@ -151,7 +154,7 @@ export class WindowAssistantKey implements AssistantKey {
 }
 
 // Refuses an update with an empty key or model, or a vendor or a source the assistant doesn't know
-function checkUpdate({ key, vendor, model, source, creditsModel }: AssistantKeyUpdate): void {
+function checkUpdate({ key, vendor, model, source, creditsModel, spendLimit }: AssistantKeyUpdate): void {
   if (key !== undefined && key.trim() === '') {
     throw failure(Code.INVALID_ARGUMENT, 'The AI key is empty');
   }
@@ -164,10 +167,16 @@ function checkUpdate({ key, vendor, model, source, creditsModel }: AssistantKeyU
   if (source !== undefined && !SOURCES.includes(source)) {
     throw failure(Code.INVALID_ARGUMENT, `The assistant doesn't know the AI source ${JSON.stringify(source)}`);
   }
+  if (spendLimit !== undefined && !validSpendLimit(spendLimit)) {
+    throw failure(Code.INVALID_ARGUMENT, `The spend limit must be between $${MIN_SPEND_LIMIT.toFixed(2)} and $${MAX_SPEND_LIMIT.toFixed(2)}`);
+  }
 }
 
+const validSpendLimit = (limit: unknown): limit is number =>
+  typeof limit === 'number' && Number.isFinite(limit) && limit >= MIN_SPEND_LIMIT && limit <= MAX_SPEND_LIMIT;
+
 // The settings after the update: what it names, and the rest as they were
-function nextSettings(settings: Settings, { vendor, model, remember, source, creditsModel }: AssistantKeyUpdate, switched: boolean): Settings {
+function nextSettings(settings: Settings, { vendor, model, remember, source, creditsModel, spendLimit }: AssistantKeyUpdate, switched: boolean): Settings {
   return {
     vendor: vendor ?? settings.vendor,
     // Another vendor's model is the one named, or its default
@@ -175,6 +184,7 @@ function nextSettings(settings: Settings, { vendor, model, remember, source, cre
     remember: remember ?? settings.remember,
     source: source ?? settings.source,
     creditsModel: creditsModel === null ? undefined : creditsModel?.trim() ?? settings.creditsModel,
+    spendLimit: spendLimit ?? settings.spendLimit,
   };
 }
 
@@ -297,13 +307,14 @@ function readSettings(local: KeyStore): Settings {
     remember: typeof kept.remember === 'boolean' ? kept.remember : true,
     source: SOURCES.find((source) => source === kept.source),
     creditsModel: typeof kept.creditsModel === 'string' && kept.creditsModel !== '' ? kept.creditsModel : undefined,
+    spendLimit: validSpendLimit(kept.spendLimit) ? kept.spendLimit : undefined,
   };
 }
 
 function statusOf(settings: Settings | undefined, set: boolean): AssistantKeyStatus {
-  const { vendor, model, remember, source, creditsModel } = settings ?? { vendor: DEFAULT_AI_VENDOR, remember: true };
+  const { vendor, model, remember, source, creditsModel, spendLimit } = settings ?? { vendor: DEFAULT_AI_VENDOR, remember: true };
   return {
-    vendor, model: model ?? DEFAULT_AI_MODELS[vendor], set, remember,
+    vendor, model: model ?? DEFAULT_AI_MODELS[vendor], set, remember, spendLimit: spendLimit ?? DEFAULT_SPEND_LIMIT,
     ...(source !== undefined && { source }), ...(creditsModel !== undefined && { creditsModel }),
   };
 }

@@ -26,7 +26,7 @@ export type {
   DagboardShare, WorkspaceChanges, WorkspaceFolder, WorkspaceLocation, WorkspaceRepo, WorkspaceStorage,
     WorkspaceStorageStatus, WorkspaceSyncChange, WorkspaceSyncFirst, WorkspaceSyncReview, WorkspaceSyncUndo,
   CodeImport, CodeImportCheck, CodeImportFile, CodeImportLimits, CodeImportOperation, CodeImportRepoRequest,
-    CodeImportReport, CodeImportRequest, CodeImportResult, CodeImportSaved, CodeImportSource, CodeImportStep,
+    CodeImportReport, CodeImportRequest, CodeImportResult, CodeImportSaved, CodeImportSource, CodeImportSpend, CodeImportStep,
   CodeReview, CodeReviewBrick, CodeReviewConcern, CodeReviewFile, CodeReviewRequest, CodeReviewResult, CodeReviewUpdate,
     CodeScan, CodeScanFile, CodeScanFinding, CodeScanRule,
   AllowedPublishers, ListedPackageSource, PackageSources, Widgets,

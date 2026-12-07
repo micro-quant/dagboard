@@ -309,14 +309,15 @@ export function workerCodeImport(gateway: Gateway, keyMetadata: KeyMetadata): Co
     const events = gateway.stream<ConvertCodeEvent>(CONVERT_CODE, request, { metadata: await keyMetadata(), signal });
     for await (const event of events) {
       if (event.type === 'result') {
-        const { answer, bundle, report, source } = event;
+        const { answer, bundle, report, source, unfinished, spent } = event;
         return {
           answer, ...(bundle !== undefined && { bundle }), ...(report !== undefined && { report }),
           ...(source !== undefined && { source: { ...source, repo: `${source.repo.host}/${source.repo.path}` } }),
+          ...(unfinished !== undefined && { unfinished }), ...(spent !== undefined && { spent }),
         };
       }
-      const { agent, operation, target, error } = event;
-      onOperation({ agent, operation, target, ...(error !== undefined && { error }) });
+      const { agent, operation, target, error, spent } = event;
+      onOperation({ agent, operation, target, ...(error !== undefined && { error }), ...(spent !== undefined && { spent }) });
     }
     const ended: RpcStatus = { code: Code.INTERNAL, message: 'The conversion ended without a result', details: [] };
     throw ended;

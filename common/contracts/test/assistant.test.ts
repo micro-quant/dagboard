@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AI_API_ORIGINS, AI_PROVIDERS, AI_VENDOR_NAMES, AI_VENDORS, aiModelLabel, DEFAULT_AI_MODELS, DEFAULT_AI_VENDOR, withLinkBrickKind,
+  AI_API_ORIGINS, AI_PROVIDERS, AI_SPEND_LIMIT_METADATA, AI_VENDOR_NAMES, AI_VENDORS, aiModelLabel, aiModelPrice, costOf, DEFAULT_AI_MODELS, DEFAULT_AI_VENDOR,
+  DEFAULT_SPEND_LIMIT, MAX_SPEND_LIMIT, MIN_SPEND_LIMIT, spendLimitOf, UNKNOWN_MODEL_PRICE, withLinkBrickKind,
 } from '../src/assistant.ts';
 
 describe('the providers the Link AI dialog lists', () => {
@@ -13,14 +14,36 @@ describe('the providers the Link AI dialog lists', () => {
       keyPrefix: 'sk-ant-',
       api: 'https://api.anthropic.com',
       models: [
-        { id: 'claude-opus-5-5', label: 'Claude Opus 5.5' },
-        { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5' },
-        { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5' },
+        { id: 'claude-opus-5-5', label: 'Claude Opus 5.5', price: { input: 4, cacheRead: 0.2, cacheWrite: 5, output: 20 } },
+        { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', price: { input: 2, cacheRead: 0.1, cacheWrite: 2.5, output: 10 } },
+        { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', price: { input: 0.1, cacheRead: 0.01, cacheWrite: 0.125, output: 0.5 } },
       ],
     });
     expect(DEFAULT_AI_MODELS).toEqual({ anthropic: 'claude-opus-5-5', openai: 'gpt-5.5', gemini: 'gemini-3.1-pro-preview', xai: 'grok-4.5' });
     expect(AI_VENDOR_NAMES).toEqual({ anthropic: 'Anthropic', openai: 'OpenAI', gemini: 'Google Gemini', xai: 'xAI Grok' });
     expect(AI_API_ORIGINS).toEqual(['https://api.anthropic.com', 'https://api.openai.com', 'https://generativelanguage.googleapis.com', 'https://api.x.ai']);
+  });
+
+  it('price a model by its list prices, and a model without them at the dearest rates, so that a spend limit stops it early', () => {
+    const opus = aiModelPrice('anthropic', 'claude-opus-5-5');
+    expect(costOf({ input: 1_000_000, cacheRead: 1_000_000, cacheWrite: 1_000_000, output: 1_000_000 }, opus)).toBeCloseTo(4 + 0.2 + 5 + 20);
+    expect(aiModelPrice('anthropic', 'claude-unknown')).toBe(UNKNOWN_MODEL_PRICE);
+    expect(aiModelPrice('xai', 'grok-4.5')).toBe(UNKNOWN_MODEL_PRICE);
+    for (const vendor of AI_VENDORS) {
+      for (const { id, price } of AI_PROVIDERS[vendor].models) {
+        expect(price?.input ?? 0, id).toBeLessThanOrEqual(UNKNOWN_MODEL_PRICE.input);
+        expect(price?.output ?? 0, id).toBeLessThanOrEqual(UNKNOWN_MODEL_PRICE.output);
+      }
+    }
+  });
+
+  it('read the spend limit from the metadata, the default without one, and within its bounds', () => {
+    expect(spendLimitOf({})).toBe(DEFAULT_SPEND_LIMIT);
+    expect(spendLimitOf({ [AI_SPEND_LIMIT_METADATA]: '' })).toBe(DEFAULT_SPEND_LIMIT);
+    expect(spendLimitOf({ [AI_SPEND_LIMIT_METADATA]: 'lots' })).toBe(DEFAULT_SPEND_LIMIT);
+    expect(spendLimitOf({ [AI_SPEND_LIMIT_METADATA]: '7.5' })).toBe(7.5);
+    expect(spendLimitOf({ [AI_SPEND_LIMIT_METADATA]: '0' })).toBe(MIN_SPEND_LIMIT);
+    expect(spendLimitOf({ [AI_SPEND_LIMIT_METADATA]: '1e9' })).toBe(MAX_SPEND_LIMIT);
   });
 
   it("each have a name, a console on https, their keys' prefix and models with distinct ids, the default first", () => {
