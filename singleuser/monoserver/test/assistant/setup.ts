@@ -77,7 +77,7 @@ export function recorded<T extends object>(target: T, calls: unknown[][]): T {
   });
 }
 
-// Code that doesn't start with `def handle(` fails, as a runtime's syntax check does
+// Code with no line that starts with `def handle(` fails, as a runtime's syntax check does
 const SYNTAX_ERROR = 'SyntaxError at line 1, column 1: invalid syntax';
 
 // Reads `def handle(<names>)` as a runtime host would, each name a float with its fixture from
@@ -85,7 +85,7 @@ const SYNTAX_ERROR = 'SyntaxError at line 1, column 1: invalid syntax';
 // which gives 1, the code that doubles x, the revenue's, the history's and the regional sales'
 const host = (): FakeHost => new FakeHost({
   metadata: (code) => {
-    const args = /^def handle\(([^)]*)\)/.exec(code)?.[1];
+    const args = /^def handle\(([^)]*)\)/m.exec(code)?.[1];
     if (args === undefined) {
       throw new RpcError(Code.INTERNAL, SYNTAX_ERROR);
     }
@@ -99,7 +99,7 @@ const host = (): FakeHost => new FakeHost({
     });
   },
   syntax: (code) => {
-    if (!code.startsWith('def handle(')) {
+    if (!/^def handle\(/m.test(code)) {
       throw new RpcError(Code.INTERNAL, SYNTAX_ERROR);
     }
   },

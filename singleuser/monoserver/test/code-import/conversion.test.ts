@@ -451,8 +451,10 @@ describe('a conversion', () => {
     ]);
     expect(toolNames(specialist!)).toEqual([...BRICK_TOOLS, 'read_code', 'analyze_sheet', 'read_sheet']);
     expect(promptSize(specialist!)).toBeLessThan(34_000);
-    expect(JSON.parse(results(analysed!)[0]!)).toMatchObject({ tables: [{ id: 'Orders!A1:F21', dataFile: ORDERS.path }] });
+    // Each table comes with the brick that the conversion wrote to load it, the second analysis too
+    expect(JSON.parse(results(analysed!)[0]!)).toMatchObject({ tables: [{ id: 'Orders!A1:F21', dataFile: ORDERS.path, loader: 'load_orders' }] });
     expect(JSON.parse(results(read!)[0]!)).toEqual({ file: WORKBOOK.name, cells: [{ cell: 'Inputs!B3', type: 'number', value: 0.25, formula: null }], withheld: 0, truncated: false });
+    expect(JSON.parse(results(read!)[1]!)).toMatchObject({ tables: [{ id: 'Orders!A1:F21', loader: 'load_orders' }] });
 
     // The brick read the table from the draft, in its fixtures' run and compute_dag, and the model got its first ten values, and the rest summed up
     const table = [{ path: ORDERS.path, bytes: new TextEncoder().encode(ORDERS.text), digest: expect.any(String) }];
