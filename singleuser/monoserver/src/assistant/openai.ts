@@ -5,10 +5,10 @@
 // them (vendor.ts), and the body tells a refused key, a used-up credit, an unknown model and a too
 // long conversation from other refusals.
 
-import { AI_PROVIDERS } from '@microquant/contracts/assistant';
+import { AI_PROVIDERS, type AiUsage } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
-import { abortableSleep, declined, isObject, NO_CREDIT, postToVendor } from './vendor.ts';
+import { abortableSleep, count, declined, isObject, NO_CREDIT, postToVendor } from './vendor.ts';
 
 /** The one URL the engine fetches for OpenAI. */
 export const OPENAI_COMPLETIONS_URL = `${AI_PROVIDERS.openai.api}/v1/chat/completions`;
@@ -138,7 +138,19 @@ function fromChat(response: unknown): EngineMessage {
   if (choice.finish_reason === 'length' && parts.some(({ type }) => type === 'tool_call')) {
     throw new RpcError(Code.RESOURCE_EXHAUSTED, `The model's answer was longer than ${MAX_TOKENS} tokens`);
   }
-  return { role: 'assistant', parts };
+  const usage = isObject(response) ? usageOf(response.usage) : undefined;
+  return { role: 'assistant', parts, ...(usage !== undefined && { usage }) };
+}
+
+// The answer's tokens: the prompt's count includes the tokens read from the cache, which the
+// details give, and the completion's includes the reasoning
+function usageOf(usage: unknown): AiUsage | undefined {
+  if (!isObject(usage)) {
+    return undefined;
+  }
+  const prompt = count(usage.prompt_tokens);
+  const cached = Math.min(prompt, count(isObject(usage.prompt_tokens_details) ? usage.prompt_tokens_details.cached_tokens : undefined));
+  return { input: prompt - cached, cacheRead: cached, cacheWrite: 0, output: count(usage.completion_tokens) };
 }
 
 // A tool call's arguments, which the API gives as JSON text: as they came when they aren't JSON,

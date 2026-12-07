@@ -10,6 +10,7 @@ import { Code, RpcError } from '@microquant/contracts/rpc';
 import { messageOf } from '../errors.ts';
 import { toolCallsOf, type Engine, type EngineMessage, type EnginePart, type EngineTool } from './engine.ts';
 import { errorInfo } from './errors.ts';
+import type { Meter } from './meter.ts';
 import { UnknownOperation } from './operations.ts';
 
 const MAX_TOOL_ATTEMPTS = 3;
@@ -82,6 +83,8 @@ interface ToolLoop {
   /** Runs a tool the model called. Throws UnknownOperation for a tool that doesn't exist, or an Error whose message the model reads. */
   run(name: string, args: unknown): Promise<ToolOutcome>;
   turns: Turns;
+  /** Counts what the model calls spend, and stops the loop at its limit. Default: none. */
+  meter?: Meter;
   /** Names what stops in its errors, such as "The assistant". */
   who: string;
   signal: AbortSignal;
@@ -91,18 +94,20 @@ interface ToolLoop {
  * Runs the loop until the model answers without calling a tool, or a tool's outcome is `done`.
  * Resolves to the model's last message, and whether a tool ended the loop. Rejects with the
  * signal's reason when it aborts, ToolsFailed when the model calls a tool that doesn't exist or
- * one fails three times in a row, a StopLoop's reason, and RESOURCE_EXHAUSTED when the turns run
- * out.
+ * one fails three times in a row, a StopLoop's reason, RESOURCE_EXHAUSTED when the turns run
+ * out, and SpendLimitReached when the meter's limit is reached.
  */
-export async function runToolLoop({ engine, instructions, tools, messages, toolChoice, run, turns, who, signal }: ToolLoop): Promise<{
+export async function runToolLoop({ engine, instructions, tools, messages, toolChoice, run, turns, meter, who, signal }: ToolLoop): Promise<{
   last: EngineMessage;
   done: boolean;
 }> {
   const failures = new Map<string, number>();
   for (;;) {
     signal.throwIfAborted();
+    meter?.check();
     turns.take();
     const reply = await engine.reply({ instructions, tools, messages, ...(toolChoice !== undefined && { toolChoice }), signal });
+    meter?.add(reply.usage);
     messages.push(reply);
     const calls = toolCallsOf(reply);
     if (calls.length === 0) {

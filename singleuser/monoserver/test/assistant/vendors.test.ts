@@ -101,6 +101,11 @@ describe.each([
 ])("ChatCompletionsEngine, for %s", (_, url) => {
   const engine = (api: FakeApi, model = 'gpt-test'): Engine => new ChatCompletionsEngine({ url, key: KEY, model, fetch: api.fetch, sleep: noWait });
 
+  it("gives each answer's tokens, the ones read from the cache apart from the rest of the prompt", async () => {
+    const api = new FakeApi([{ ...says('Hello.'), usage: { prompt_tokens: 1000, completion_tokens: 50, prompt_tokens_details: { cached_tokens: 800 } } }]);
+    await expect(engine(api).reply(ask([user('Hi')]))).resolves.toMatchObject({ usage: { input: 200, cacheRead: 800, cacheWrite: 0, output: 50 } });
+  });
+
   it("posts the model, the instructions, the tools and the conversation to the vendor's Chat Completions only, with the key as a bearer token", async () => {
     const api = new FakeApi([says('Hello.')]);
     await expect(engine(api).reply(ask([user('Hi')]))).resolves.toEqual({ role: 'assistant', parts: [{ type: 'text', text: 'Hello.' }] });
@@ -150,18 +155,18 @@ describe.each([
     await expect(engine(api).reply(ask([user('Hi')]))).resolves.toMatchObject({ parts: [{ type: 'tool_call', arguments: '{"a":' }] });
   });
 
-  it('tries three times on a failed connection, the rate limit or a server error', async () => {
+  it('tries three times on a failed connection or a server error, and five on the rate limit', async () => {
     const offline = () => {
       throw new TypeError('Failed to fetch');
     };
     const api = new FakeApi([offline, vendorError(503), says('At last.')]);
     await expect(engine(api).reply(ask([user('Hi')]))).resolves.toMatchObject({ parts: [{ type: 'text', text: 'At last.' }] });
 
-    const limited = new FakeApi([vendorError(429), vendorError(429), vendorError(429)]);
+    const limited = new FakeApi([vendorError(429), vendorError(429), vendorError(429), vendorError(429), vendorError(429)]);
     await expect(statusOf(engine(limited).reply(ask([user('Hi')])))).resolves.toMatchObject({
       code: Code.RESOURCE_EXHAUSTED, message: `The AI vendor's rate limit was reached. Try again in a moment.${SAID}`,
     });
-    expect(limited.requests).toHaveLength(3);
+    expect(limited.requests).toHaveLength(5);
 
     const down = new FakeApi([vendorError(500), vendorError(502), vendorError(503)]);
     await expect(statusOf(engine(down).reply(ask([user('Hi')])))).resolves.toMatchObject({ code: Code.UNAVAILABLE });
@@ -241,6 +246,12 @@ describe.each([
 
 describe('GeminiEngine', () => {
   const engine = (api: FakeApi, model = 'gemini-test'): Engine => new GeminiEngine({ key: KEY, model, fetch: api.fetch, sleep: noWait });
+
+  it("gives each answer's tokens, the cached content's apart from the rest of the prompt, and the thoughts as output", async () => {
+    const usageMetadata = { promptTokenCount: 1000, cachedContentTokenCount: 600, candidatesTokenCount: 40, thoughtsTokenCount: 60 };
+    const api = new FakeApi([{ ...gemini([{ text: 'Hello.' }]), usageMetadata }]);
+    await expect(engine(api).reply(ask([user('Hi')]))).resolves.toMatchObject({ usage: { input: 400, cacheRead: 600, cacheWrite: 0, output: 100 } });
+  });
 
   it("posts the instructions, the tools and the conversation to the model's generateContent only, with the key in its header", async () => {
     const api = new FakeApi([gemini([{ text: 'Hello.' }])]);
@@ -328,9 +339,9 @@ describe('GeminiEngine', () => {
       expect(text(status)).not.toContain(KEY);
       expect(api.requests).toHaveLength(1);
     }
-    const limited = new FakeApi([vendorError(429), vendorError(429), vendorError(429)]);
+    const limited = new FakeApi([vendorError(429), vendorError(429), vendorError(429), vendorError(429), vendorError(429)]);
     await expect(statusOf(engine(limited).reply(ask([user('Hi')])))).resolves.toMatchObject({ code: Code.RESOURCE_EXHAUSTED });
-    expect(limited.requests).toHaveLength(3);
+    expect(limited.requests).toHaveLength(5);
     const down = new FakeApi([vendorError(503), vendorError(503), gemini([{ text: 'Back.' }])]);
     await expect(engine(down).reply(ask([user('Hi')]))).resolves.toMatchObject({ parts: [{ type: 'text', text: 'Back.' }] });
   });

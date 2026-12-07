@@ -5,9 +5,10 @@
 // them (vendor.ts), and the body tells an empty credit balance and a too long conversation from
 // other refusals, which Anthropic sends with 400.
 
+import type { AiUsage } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
-import { abortableSleep, declined, NO_CREDIT, postToVendor } from './vendor.ts';
+import { abortableSleep, count, declined, isObject, NO_CREDIT, postToVendor } from './vendor.ts';
 
 export { vendorError } from './vendor.ts';
 
@@ -147,5 +148,16 @@ function fromAnthropic(response: unknown): EngineMessage {
   if (stopReason === 'max_tokens' && parts.some(({ type }) => type === 'tool_call')) {
     throw new RpcError(Code.RESOURCE_EXHAUSTED, `The model's answer was longer than ${MAX_TOKENS} tokens`);
   }
-  return { role: 'assistant', parts, vendorContent: content };
+  const usage = usageOf((response as { usage?: unknown }).usage);
+  return { role: 'assistant', parts, vendorContent: content, ...(usage !== undefined && { usage }) };
+}
+
+// The answer's tokens: Anthropic counts cache reads and writes apart from the rest of the input
+function usageOf(usage: unknown): AiUsage | undefined {
+  if (!isObject(usage)) {
+    return undefined;
+  }
+  return {
+    input: count(usage.input_tokens), cacheRead: count(usage.cache_read_input_tokens), cacheWrite: count(usage.cache_creation_input_tokens), output: count(usage.output_tokens),
+  };
 }

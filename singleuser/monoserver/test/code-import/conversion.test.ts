@@ -14,7 +14,7 @@
 // and the create_widgets feature's.
 
 import { createWidgetsOperationNames, importCode, operationNames, SPECIALIST_TOOL } from '@microquant/contracts/ai';
-import { AI_KEY_ERROR_DOMAIN, AI_KEY_MISSING, AI_LANGUAGE_METADATA } from '@microquant/contracts/assistant';
+import { AI_KEY_ERROR_DOMAIN, AI_KEY_MISSING, AI_LANGUAGE_METADATA, AI_SPEND_LIMIT_METADATA } from '@microquant/contracts/assistant';
 import { IMPORT_BUNDLE } from '@microquant/contracts/bundles';
 import { CONVERT_CODE, type ConvertCodeEvent, type ConvertCodeResult } from '@microquant/contracts/code-import';
 import { Code, type Client } from '@microquant/contracts/rpc';
@@ -66,6 +66,9 @@ const REPORT = {
 };
 // REPORT as the model writes it, naming the dagboard and the bricks as people see them
 const SHOWN_REPORT = { ...REPORT, resource_id: 'Doubling', map: [REPORT.map[0], { ...REPORT.map[1], bricks: ['double'] }] };
+
+// What a conversion spends with the scripted engine, which reports no tokens, on a model without known prices
+const NOTHING_SPENT = { tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }, cost: 0 };
 
 // What a stream's events say: each operation's agent, name, target and error, and the result
 async function eventsOf(client: Client, body: unknown, metadata = keyed()): Promise<{ operations: string[][]; result: ConvertCodeResult }> {
@@ -335,7 +338,7 @@ describe('a conversion', () => {
     expect(operations).toEqual([['project', 'read_code', 'sales_project.zip/run_report.py'], ['coordinator', SPECIALIST_TOOL, 'project']]);
     expect(result).toEqual({
       type: 'result', answer: 'Nothing to import: the project only runs its report.',
-      source: { repo: SALES_REPO, ref: 'release/2', commit: RELEASE, folder: 'apps/sales' },
+      source: { repo: SALES_REPO, ref: 'release/2', commit: RELEASE, folder: 'apps/sales' }, spent: NOTHING_SPENT,
     });
     expect(textOf(engine.requests[0]!)).toContain(
       `The zip holds the files of the folder apps/sales of the GitHub repo github.com/ada/sales_project at release/2, commit ${RELEASE}, leaving out ${LEFT_OUT.size}`,
@@ -515,7 +518,7 @@ describe('a conversion', () => {
         ['coordinator', SPECIALIST_TOOL, 'spreadsheet'],
         ['coordinator', 'read_code', code.name, refused],
       ]);
-      expect(result).toEqual({ type: 'result', answer: 'Nothing to import.' });
+      expect(result).toEqual({ type: 'result', answer: 'Nothing to import.', spent: NOTHING_SPENT });
       // The analyser read nothing, and no request to the vendor holds the CSV file's last row
       expect(analyser.calls).toEqual([]);
       expect(engine.requests.map(textOf).filter((text) => text.includes(lastRow))).toEqual([]);
@@ -677,6 +680,50 @@ describe('a conversion', () => {
     expect((await readRepo(unzip(result.bundle!), [])).bricks.map(({ id }) => id)).toEqual(['_private/double']);
   });
 
+  it('stops at the spend limit before a further model call, and hands over the last dagboard it saved, unfinished', async () => {
+    // 100,000 output tokens on Claude Opus 5.5, at $20 a million: $2, over a $1.50 limit
+    const costly = { input: 10_000, cacheRead: 0, cacheWrite: 0, output: 100_000 };
+    const engine = new ScriptedEngine([
+      {
+        ...calls(
+          ['create_function', { name: 'double', code: DOUBLE_CODE, runtime: 'microquant/pyodide' }],
+          ['save_dagboard', { resource_id: 'Doubling', dagboard_json: JSON.stringify(SHOWN_DOUBLING) }],
+        ),
+        usage: costly,
+      },
+      calls(['import_bundle', SHOWN_REPORT]),
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    const events: ConvertCodeEvent[] = [];
+    for await (const event of server.client.stream(CONVERT_CODE, { code: NOTEBOOK }, { metadata: { ...keyed('claude-opus-5-5'), [AI_SPEND_LIMIT_METADATA]: '1.5' } })) {
+      events.push(event as ConvertCodeEvent);
+    }
+    const result = events.pop() as ConvertCodeResult;
+
+    expect(engine.requests).toHaveLength(1);
+    // Each operation's event says what the conversion has spent so far
+    const spent = { tokens: costly, cost: 2.04 };
+    expect(events).toEqual([
+      expect.objectContaining({ operation: 'create_function', spent }), expect.objectContaining({ operation: 'save_dagboard', spent }),
+    ]);
+    const why = 'The conversion stopped at its spend limit of $1.50, having spent about $2.04 with your AI vendor. Raise the limit in the AI settings to let it go further.';
+    expect(result).toMatchObject({
+      type: 'result', answer: why, unfinished: why, spent,
+      report: { dagboard: 'Doubling', summary: expect.stringMatching(/^Unfinished: .*spend limit of \$1\.50/), map: [], checks: [], missingPackages: [] },
+    });
+    expect(await readRepo(unzip(result.bundle!), [])).toMatchObject({ dagboards: [{ id: 'Doubling' }], bricks: [{ id: '_private/double', code: DOUBLE_CODE }] });
+    await expectUnchanged(server);
+  });
+
+  it('fails at the spend limit when it has saved no dagboard, saying what it spent', async () => {
+    const engine = new ScriptedEngine([{ ...calls(['list_runtime_environments', {}]), usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 200_000 } }, says('Done.')]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    await expect(streamFailure(server.client, { code: NOTEBOOK }, keyed('claude-opus-5-5'))).resolves.toMatchObject({
+      code: Code.RESOURCE_EXHAUSTED, message: expect.stringMatching(/^The conversion stopped at its spend limit of \$3\.00, having spent about \$4\.00/),
+    });
+    expect(engine.requests).toHaveLength(1);
+  });
+
   it("refuses to save the dagboard under a name the user's workspace has, suggesting a free one, and saves its own again", async () => {
     const engine = new ScriptedEngine([
       calls(['create_function', { name: 'double', code: DOUBLE_CODE, runtime: 'microquant/pyodide' }]),
@@ -724,7 +771,7 @@ describe('a conversion', () => {
     const { operations, result } = await eventsOf(server.client, { code: NOTEBOOK });
     expect(operations).toHaveLength(1);
     expect(operations[0]![3]).toMatch(/^the dagboard doesn't validate: .*Fix it, save it again with save_dagboard, and call import_bundle again$/);
-    expect(result).toEqual({ type: 'result', answer: 'It has a bad arc.' });
+    expect(result).toEqual({ type: 'result', answer: 'It has a bad arc.', spent: NOTHING_SPENT });
   });
 
   it("stops after a brick fails three times, and the workspace doesn't change", async () => {
@@ -755,7 +802,7 @@ describe('a conversion', () => {
       'notebook create_function', 'notebook create_function', 'notebook create_function', `coordinator ${SPECIALIST_TOOL}`,
     ]);
     expect(operations[3]![3]).toMatch(/^The notebook specialist stopped after create_function failed 3 times: /);
-    expect(result).toEqual({ type: 'result', answer: "I couldn't convert it: its bricks don't load." });
+    expect(result).toEqual({ type: 'result', answer: "I couldn't convert it: its bricks don't load.", spent: NOTHING_SPENT });
     await expectUnchanged(server);
   });
 

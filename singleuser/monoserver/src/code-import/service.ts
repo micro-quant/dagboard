@@ -5,17 +5,21 @@
 // It streams the conversion's events, and drops the draft when the conversion ends, fails or is
 // cancelled. The key goes to the engine and nowhere else.
 
-import { AI_LANGUAGE_METADATA } from '@microquant/contracts/assistant';
+import { AI_LANGUAGE_METADATA, aiModelPrice, spendLimitOf } from '@microquant/contracts/assistant';
 import {
   CODE_EXTENSIONS, CONVERT_CODE, MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConvertCodeEvent, type ImportFile,
 } from '@microquant/contracts/code-import';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import type { GitHostsOptions } from '../bundles/git-hosts.ts';
 import type { EngineFactory } from '../assistant/engine.ts';
+import { Meter } from '../assistant/meter.ts';
 import type { OperationGateway } from '../assistant/operations.ts';
 import { credentialsOf, vendorEngines } from '../assistant/service.ts';
 import { convert, type CodeAnalyser, type ConversionDataFile, type ConversionOptions } from './conversion.ts';
 import { readRepoProject } from './repo.ts';
+
+// Names the conversion in the spend limit's message
+const WHO = 'The conversion';
 
 /** A draft of the workspace, as the router's createDraft makes it. */
 export interface ConversionDraft {
@@ -70,7 +74,13 @@ export class CodeImportService {
    */
   async *convert(body: unknown, { metadata, signal }: CallContext): AsyncGenerator<ConvertCodeEvent> {
     const asked = requestOf(body);
-    const engine = this.engines(credentialsOf(metadata));
+    const credentials = credentialsOf(metadata);
+    const engine = this.engines(credentials);
+    // With the user's own key, the conversion's calls are priced at the model's list prices and
+    // stop at the user's spend limit; a subscriber's managed AI counts its own credits
+    const meter = 'managed' in credentials
+      ? new Meter({ who: WHO })
+      : new Meter({ price: aiModelPrice(credentials.vendor, credentials.model), limit: spendLimitOf(metadata), who: WHO });
     const request = asked.repo === undefined ? asked : await this.readRepo(asked.repo, asked, signal);
     signal.throwIfAborted();
     // Aborted when the call is cancelled, or when the caller stops reading
@@ -81,7 +91,7 @@ export class CodeImportService {
     const events = new Events();
     const done = convert({
       ...request, engine, language: metadata[AI_LANGUAGE_METADATA], draft: draft.router, exportDagboard: (id) => draft.export(id), writeData: (files) => draft.writeData(files),
-      analyser: this.analyser, maxTurns: this.maxTurns, onOperation: (event) => events.push(event), signal: controller.signal,
+      analyser: this.analyser, maxTurns: this.maxTurns, meter, onOperation: (event) => events.push(event), signal: controller.signal,
     }).then((result) => events.end(result), (err: unknown) => events.fail(err));
     try {
       yield* events;

@@ -4,7 +4,7 @@
 // so a vendor adds an adapter, not a loop. An engine is made for one call, with that call's key,
 // and dropped when the call ends.
 
-import type { AiVendor } from '@microquant/contracts/assistant';
+import type { AiUsage, AiVendor } from '@microquant/contracts/assistant';
 
 /** A tool the model may call: an AI operation's name, description and input schema. */
 export interface EngineTool {
@@ -28,6 +28,8 @@ export interface EngineMessage {
    * a tool loop's earlier turns come back as they were. Only the engine that made it reads it.
    */
   vendorContent?: unknown;
+  /** The tokens the answer took, as the vendor counted them, on a message an engine gave back. */
+  usage?: AiUsage;
 }
 
 export interface EngineRequest {
