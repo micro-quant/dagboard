@@ -121,6 +121,17 @@ async function expectUnchanged({ client, store }: Monoserver): Promise<void> {
 
 const textOf = (request: EngineRequest): string => JSON.stringify(request.messages);
 const toolNames = (request: EngineRequest): string[] => request.tools.map(({ name }) => name);
+// The instructions' sections, by title
+const titlesOf = (request: EngineRequest): string[] => [...request.instructions.matchAll(/^# (.+)$/gm)].map(([, title]) => title!);
+// Every operation but probe_url, the feature's, and the hand-off
+const COORDINATOR_TOOLS = [
+  ...operationNames.filter((name) => name !== 'probe_url'), 'analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', 'import_bundle', SPECIALIST_TOOL,
+];
+// What each model call resends before any work, in characters: the instructions and the tools.
+// The budgets keep each agent's growth in sight, since a conversion makes many calls.
+const promptSize = (request: EngineRequest): number => request.instructions.length + JSON.stringify(request.tools).length;
+// The operations with which a specialist writes and checks bricks, in the order of every operation
+const BRICK_TOOLS = ['list_runtime_environments', 'create_function', 'list_functions', 'validate_function_syntax', 'get_function', 'call_function'];
 // The results the model got back for its tool calls in a request
 const results = (request: EngineRequest): string[] =>
   (request.messages.at(-1)?.parts ?? []).flatMap((part) => (part.type === 'tool_result' ? [part.output] : []));
@@ -175,17 +186,17 @@ describe('a conversion', () => {
     const [first, specialist] = engine.requests;
     expect(first!.instructions).toContain('# Importing code\n');
     expect(first!.instructions).not.toContain('# Importing a notebook\n');
-    expect(toolNames(first!)).toEqual([...operationNames, 'analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', 'import_bundle', SPECIALIST_TOOL]);
+    expect(toolNames(first!)).toEqual(COORDINATOR_TOOLS);
     expect(textOf(first!)).toContain('`sales_report.ipynb` (57,342 bytes) as a dagboard, with the notebook specialist');
     expect(textOf(first!)).toContain('`sales.csv` (1,200 bytes)');
     expect(textOf(first!)).toContain("The user's prompt:\\n\\nKeep it simple.");
     // The specialist has its own section and context, and doesn't write dagboards or end the import
-    expect(specialist!.instructions).toContain('# Importing a notebook\n');
-    expect(specialist!.instructions).toContain('# Bricks\n');
-    expect(specialist!.instructions).not.toContain('# Importing code\n');
-    expect(toolNames(specialist!)).not.toEqual(expect.arrayContaining(['save_dagboard']));
-    expect(toolNames(specialist!).filter((name) => ['import_bundle', SPECIALIST_TOOL, 'save_dagboard'].includes(name))).toEqual([]);
-    expect(toolNames(specialist!)).toEqual(expect.arrayContaining(['analyze_code', 'read_code', 'create_function', 'call_function']));
+    expect(titlesOf(specialist!)).toEqual([
+      'Using the operations', 'Bricks', 'Link Bricks', 'Apps: Plan the DAG with the reuse ladder', 'Dagboards: Data shapes widgets need', 'Importing a notebook',
+    ]);
+    expect(toolNames(specialist!)).toEqual([...BRICK_TOOLS, 'probe_url', 'analyze_code', 'read_code']);
+    expect(promptSize(first!)).toBeLessThan(60_000);
+    expect(promptSize(specialist!)).toBeLessThan(40_000);
     expect(specialist!.messages).toEqual([{ role: 'user', parts: [{ type: 'text', text: 'Import `sales_report.ipynb` (57,342 bytes).\n\nData: sales.csv' }] }]);
     // The code the specialist read stays out of the coordinator's context: it has the specialist's answer
     const coordinator = engine.requests.at(-1)!;
@@ -264,10 +275,9 @@ describe('a conversion', () => {
     const notebook = engine.requests[4];
     expect(textOf(first!)).toContain('Import the project `sales_project.zip` (6,329 bytes) as a dagboard, with the project specialist.');
     // The project specialist has its section, the operations a specialist has, and a hand-off to the file specialists
-    expect(project!.instructions).toContain('# Importing a project\n');
-    expect(project!.instructions).not.toContain('# Importing a notebook\n');
-    expect(toolNames(project!)).toEqual(expect.arrayContaining(['analyze_project', 'analyze_code', 'read_code', 'create_function', SPECIALIST_TOOL]));
-    expect(toolNames(project!)).not.toEqual(expect.arrayContaining(['save_dagboard']));
+    expect(titlesOf(project!)).toEqual(['Using the operations', 'Bricks', 'Importing a project']);
+    expect(promptSize(project!)).toBeLessThan(32_000);
+    expect(toolNames(project!)).toEqual([...BRICK_TOOLS, 'analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', SPECIALIST_TOOL]);
     const handOff = project!.tools.find(({ name }) => name === SPECIALIST_TOOL)!;
     expect((handOff.inputSchema.properties as Record<string, { enum?: string[] }>).specialist!.enum).toEqual(['notebook', 'python', 'spreadsheet']);
     // The notebook specialist hands nothing on, and hears where its file is
@@ -409,8 +419,13 @@ describe('a conversion', () => {
     ]);
     const [first, specialist, analysed, read, , ran] = engine.requests;
     expect(textOf(first!)).toContain(`Import the workbook \`sales.xlsx\` (${WORKBOOK.data.byteLength.toLocaleString('en-US')} bytes) as a dagboard, with the spreadsheet specialist`);
-    expect(toolNames(first!)).toEqual([...operationNames, 'analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', 'import_bundle', SPECIALIST_TOOL]);
-    expect(specialist!.instructions).toContain('# Importing a spreadsheet\n');
+    expect(toolNames(first!)).toEqual(COORDINATOR_TOOLS);
+    // The spreadsheet specialist writes no API client, and reads no code but a project's
+    expect(titlesOf(specialist!)).toEqual([
+      'Using the operations', 'Bricks', 'Apps: Plan the DAG with the reuse ladder', 'Dagboards: Data shapes widgets need', 'Importing a spreadsheet',
+    ]);
+    expect(toolNames(specialist!)).toEqual([...BRICK_TOOLS, 'read_code', 'analyze_sheet', 'read_sheet']);
+    expect(promptSize(specialist!)).toBeLessThan(34_000);
     expect(JSON.parse(results(analysed!)[0]!)).toMatchObject({ tables: [{ id: 'Orders!A1:F21', dataFile: ORDERS.path }] });
     expect(JSON.parse(results(read!)[0]!)).toEqual({ file: WORKBOOK.name, cells: [{ cell: 'Inputs!B3', type: 'number', value: 0.25, formula: null }], withheld: 0, truncated: false });
 
