@@ -36,6 +36,7 @@ import type { Meter } from '../assistant/meter.ts';
 import { Operations, resourceId, UnknownOperation, type OperationGateway } from '../assistant/operations.ts';
 import { checkImport, ImportFiles, inReview, objectOf, sizeOf, stringOf, type Args, type CodeAnalyser } from './import-files.ts';
 import { loadersOf, tablesOf, type AnalysedTable } from './loaders.ts';
+import { inputsOf, skeletonOf, type LoaderBrick, type Skeleton } from './skeleton.ts';
 import { withhold } from './withhold.ts';
 import { messageOf } from '../errors.ts';
 
@@ -222,6 +223,10 @@ class Conversion {
   private readonly unpacked = new Set<string>();
   // The bricks that load each workbook's tables, by the workbook's name and the table's id
   private readonly loaders = new Map<string, Map<string, string>>();
+  // Each workbook's skeleton (skeleton.ts), by file name, which the coordinator gets once, with the
+  // answer of the specialist that analysed it
+  private readonly skeletons = new Map<string, Skeleton>();
+  private readonly skeletonsGiven = new Set<string>();
   // The user's own dagboards, by their stored ids, as the draft held them before the first save
   private existing?: Promise<Set<string>>;
   private handed?: { bundle: Uint8Array; report: ConvertCodeReport };
@@ -420,7 +425,8 @@ class Conversion {
       }
       throw new StopLoop(err);
     }
-    return textOf(last).trim() || `The ${id} specialist gave no answer.`;
+    const answer = textOf(last).trim() || `The ${id} specialist gave no answer.`;
+    return from === undefined ? `${answer}${this.newSkeletons()}` : answer;
   }
 
   // save_dagboard's name, which must be one the user's workspace didn't have, so the converted
@@ -493,7 +499,9 @@ class Conversion {
       const encoder = new TextEncoder();
       await this.options.writeData(tables.map(({ path, text }) => ({ path, bytes: encoder.encode(text) })));
       this.tabled.add(file.name);
-      this.loaders.set(file.name, await this.createLoaders(tablesOf(analysis)));
+      const loaders = await this.createLoaders(tablesOf(analysis));
+      this.loaders.set(file.name, loaders);
+      this.skeletons.set(file.name, skeletonOf(titleOf(file.name), inputsOf(analysis), await this.loaderBricks(loaders)));
     }
     return withLoaders(analysis, this.loaders.get(file.name));
   }
@@ -532,6 +540,35 @@ class Conversion {
       }
     }
     return created;
+  }
+
+  // The loaders' bricks with their outputs, for their nodes in the skeleton. A loader whose brick
+  // can't be read is left out of it, for the model to add.
+  private async loaderBricks(loaders: Map<string, string>): Promise<LoaderBrick[]> {
+    const bricks: LoaderBrick[] = [];
+    for (const [table, functionId] of loaders) {
+      try {
+        const { output } = await this.operations.run('get_function', { function_id: functionId }, ROOT_ORG, this.options.signal);
+        const { metadata } = JSON.parse(output) as { metadata?: { outputs?: { name?: string; dataType?: unknown }[] } };
+        bricks.push({ table, functionId, outputs: metadata?.outputs ?? [] });
+      } catch {
+        this.options.signal.throwIfAborted();
+      }
+    }
+    return bricks;
+  }
+
+  // The skeletons of the workbooks analysed since the coordinator last got one, to add to a
+  // specialist's answer to the coordinator
+  private newSkeletons(): string {
+    const parts: string[] = [];
+    for (const [file, skeleton] of this.skeletons) {
+      if (!this.skeletonsGiven.has(file)) {
+        this.skeletonsGiven.add(file);
+        parts.push(`\n\n## Skeleton of \`${file}\`\n${JSON.stringify(skeleton)}`);
+      }
+    }
+    return parts.join('');
   }
 
   // import_bundle: the saved dagboard, if it validates, as a bundle for the user's review, with the report
@@ -612,3 +649,6 @@ const PROJECT = 'project';
 // The specialist for a file, by its name's extension
 const specialistFor = (name: string): Specialist | undefined =>
   importCode.specialists.find(({ extensions }) => extensions.some((e) => name.toLowerCase().endsWith(e)));
+
+// A workbook's title, for its dagboard's tab: its file's name, without its folders or its extension
+const titleOf = (name: string): string => name.slice(name.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '') || name;

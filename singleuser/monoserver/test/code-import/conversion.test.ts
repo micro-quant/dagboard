@@ -120,6 +120,13 @@ async function expectUnchanged({ client, store }: Monoserver): Promise<void> {
 }
 
 const textOf = (request: EngineRequest): string => JSON.stringify(request.messages);
+// The skeleton of a workbook's dagboard that came with the specialist's answer in a request
+function skeletonIn(request: EngineRequest, file: string): { dagboard: unknown; nodes: unknown[]; leftOut: unknown[] } {
+  const answer = results(request)[0]!;
+  const heading = `## Skeleton of \`${file}\`\n`;
+  expect(answer).toContain(heading);
+  return JSON.parse(answer.slice(answer.indexOf(heading) + heading.length).split('\n\n## ')[0]!) as never;
+}
 const toolNames = (request: EngineRequest): string[] => request.tools.map(({ name }) => name);
 // The instructions' sections, by title
 const titlesOf = (request: EngineRequest): string[] => [...request.instructions.matchAll(/^# (.+)$/gm)].map(([, title]) => title!);
@@ -417,7 +424,11 @@ describe('a conversion', () => {
       // create_function runs the brick on its fixtures too, so the specialist needs no call_function
       calls(['create_function', { name: 'revenue', code: REVENUE_CODE, runtime: RUNTIME }]),
       says('## Bricks\n- _private/revenue: Orders!E2:E21, checked: its sum is 575.'),
-      // The coordinator again
+      // The coordinator again, which checks the skeleton that came with the answer
+      (request) => {
+        const { dagboard } = skeletonIn(request, WORKBOOK.name);
+        return calls(['validate_dagboard', { dagboard_json: JSON.stringify(dagboard) }], ['compute_dag', { dagboard_json: JSON.stringify(dagboard) }]);
+      },
       calls(['save_dagboard', { resource_id: SALES_ID, dagboard_json: SALES_DAGBOARD }], ['compute_dag', { dagboard_json: SALES_DAGBOARD }]),
       calls(['import_bundle', {
         resource_id: SALES_ID, summary: 'The revenue of each order.',
@@ -434,6 +445,8 @@ describe('a conversion', () => {
       ['spreadsheet', 'analyze_sheet', WORKBOOK.name],
       ['spreadsheet', 'create_function', '_private/revenue'],
       ['coordinator', SPECIALIST_TOOL, 'spreadsheet'],
+      ['coordinator', 'validate_dagboard', ''],
+      ['coordinator', 'compute_dag', ''],
       ['coordinator', 'save_dagboard', SALES_ID],
       ['coordinator', 'compute_dag', ''],
       ['coordinator', 'import_bundle', SALES_ID],
@@ -442,7 +455,24 @@ describe('a conversion', () => {
     expect(analyser.calls).toEqual([
       ['analyzeSheet', WORKBOOK.name], ['sheetTables', WORKBOOK.name], ['readSheet', WORKBOOK.name, ['Inputs!B3']], ['analyzeSheet', WORKBOOK.name],
     ]);
-    const [first, specialist, analysed, read, created] = engine.requests;
+    const [first, specialist, analysed, read, created, answered, checked] = engine.requests;
+    // The specialist's answer came with the skeleton the conversion built: the inputs' widgets with
+    // the workbook's values, and the table's loader, which validates and computes
+    expect(skeletonIn(answered!, WORKBOOK.name)).toMatchObject({
+      nodes: [
+        { node: 1, input: 'Inputs!B3', widget: 'Float Input' },
+        { node: 2, input: 'Inputs!B4', widget: 'Single Select' },
+        { node: 3, table: 'Orders!A1:F21', brick: 'load_orders' },
+      ],
+      leftOut: [],
+    });
+    const [valid, computed] = results(checked!);
+    expect(JSON.parse(valid!)).toEqual({});
+    // Every node computes, and the inputs give the workbook's values: the fake runtime has no run for the loader's code
+    const { results: nodes } = JSON.parse(computed!) as { results: { id: number; results: { items?: { value: unknown }[] } }[] };
+    expect(nodes.map(({ id, results: values }) => [id, values.items?.[0]?.value]).sort()).toEqual([
+      [1, { scalar: { float: 0.25 } }], [2, { scalar: { string: 'North' } }], [3, undefined],
+    ]);
     expect(textOf(first!)).toContain(`Import the workbook \`sales.xlsx\` (${WORKBOOK.data.byteLength.toLocaleString('en-US')} bytes) as a dagboard, with the spreadsheet specialist`);
     expect(toolNames(first!)).toEqual(COORDINATOR_TOOLS);
     // The spreadsheet specialist writes no API client, and reads no code but a project's
