@@ -74,6 +74,27 @@ describe('AnthropicEngine', () => {
     expect(api.requests[0].init.headers).not.toHaveProperty('anthropic-beta');
   });
 
+  it('asks the API to clear old tool results when a request lets it, beside any other beta, and leaves the conversation as it is', async () => {
+    const clearToolResults = { trigger: 40_000, keep: 4, clearAtLeast: 10_000, exclude: ['analyze_code', 'read_code'] };
+    const api = new FakeAnthropic([[textBlock('Hi.')], [textBlock('Hi.')]]);
+    const conversation = [user('Hi')];
+    await engine(api, 'claude-opus-5-5').engine.reply({ ...ask(conversation), clearToolResults });
+    expect(api.requests[0].body).toMatchObject({
+      messages: [{ role: 'user', content: [{ type: 'text', text: 'Hi' }] }],
+      context_management: {
+        edits: [{
+          type: 'clear_tool_uses_20250919', trigger: { type: 'input_tokens', value: 40_000 }, keep: { type: 'tool_uses', value: 4 },
+          clear_at_least: { type: 'input_tokens', value: 10_000 }, exclude_tools: ['analyze_code', 'read_code'],
+        }],
+      },
+    });
+    expect(api.requests[0].init.headers).toMatchObject({ 'anthropic-beta': 'server-side-fallback-2026-07-01,context-management-2025-06-27' });
+    // Without fallbacks, the one beta, and with nothing excluded, no list of tools
+    await engine(api, 'claude-haiku-5-5').engine.reply({ ...ask(conversation), clearToolResults: { ...clearToolResults, exclude: [] } });
+    expect(api.requests[1].init.headers).toMatchObject({ 'anthropic-beta': 'context-management-2025-06-27' });
+    expect((api.requests[1].body as { context_management: { edits: object[] } }).context_management.edits[0]).not.toHaveProperty('exclude_tools');
+  });
+
   it('reads the text and tool calls, and sends its own content back as it came, thinking included', async () => {
     const first = [thinking('Look first.'), textBlock('Looking.'), toolUse('toolu_1', 'list_dagboards', {})];
     const api = new FakeAnthropic([first, [textBlock('None.')]]);
