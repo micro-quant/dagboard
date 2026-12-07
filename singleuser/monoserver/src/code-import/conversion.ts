@@ -35,6 +35,7 @@ import { runToolLoop, StopLoop, ToolsFailed, Turns, type ToolOutcome } from '../
 import type { Meter } from '../assistant/meter.ts';
 import { Operations, resourceId, UnknownOperation, type OperationGateway } from '../assistant/operations.ts';
 import { checkImport, ImportFiles, inReview, objectOf, sizeOf, stringOf, type Args, type CodeAnalyser } from './import-files.ts';
+import { loadersOf, tablesOf, type AnalysedTable } from './loaders.ts';
 import { withhold } from './withhold.ts';
 import { messageOf } from '../errors.ts';
 
@@ -219,6 +220,8 @@ class Conversion {
   private readonly tabled = new Set<string>();
   // The projects whose data files are in the draft
   private readonly unpacked = new Set<string>();
+  // The bricks that load each workbook's tables, by the workbook's name and the table's id
+  private readonly loaders = new Map<string, Map<string, string>>();
   // The user's own dagboards, by their stored ids, as the draft held them before the first save
   private existing?: Promise<Set<string>>;
   private handed?: { bundle: Uint8Array; report: ConvertCodeReport };
@@ -490,8 +493,45 @@ class Conversion {
       const encoder = new TextEncoder();
       await this.options.writeData(tables.map(({ path, text }) => ({ path, bytes: encoder.encode(text) })));
       this.tabled.add(file.name);
+      this.loaders.set(file.name, await this.createLoaders(tablesOf(analysis)));
     }
-    return analysis;
+    return withLoaders(analysis, this.loaders.get(file.name));
+  }
+
+  // The bricks that load the workbook's tables, which the conversion writes itself (loaders.ts), by
+  // table id: in a Python runtime that lists pandas, or the first Python runtime, under names the
+  // user's bricks don't have. A loader that can't be created is left out, for the model to write.
+  private async createLoaders(tables: AnalysedTable[]): Promise<Map<string, string>> {
+    const created = new Map<string, string>();
+    if (tables.length === 0) {
+      return created;
+    }
+    const { signal } = this.options;
+    let runtime: string | undefined;
+    let taken: Set<string>;
+    try {
+      const { items = [] } = JSON.parse((await this.operations.run('list_runtime_environments', {}, ROOT_ORG, signal)).output) as {
+        items?: { runtime?: string; dependencies?: { name?: string }[] }[];
+      };
+      runtime = (items.find(({ dependencies = [] }) => dependencies.some(({ name }) => name?.toLowerCase() === 'pandas')) ?? items[0])?.runtime;
+      const { items: functions = {} } = JSON.parse((await this.operations.run('list_functions', {}, ROOT_ORG, signal)).output) as { items?: Record<string, unknown> };
+      taken = new Set(Object.keys(functions));
+    } catch {
+      signal.throwIfAborted();
+      return created;
+    }
+    if (runtime === undefined) {
+      return created;
+    }
+    for (const { table, name, code } of loadersOf(tables, (n) => taken.has(n))) {
+      try {
+        const { output } = await this.operations.run('create_function', { name, code, runtime }, ROOT_ORG, signal);
+        created.set(table, stringOf(objectOf(JSON.parse(output)), 'function_id'));
+      } catch {
+        signal.throwIfAborted();
+      }
+    }
+    return created;
   }
 
   // import_bundle: the saved dagboard, if it validates, as a bundle for the user's review, with the report
@@ -499,6 +539,25 @@ class Conversion {
     const { resourceId, objectId, report } = await checkImport(this.operations, args, ROOT_ORG, this.options.signal);
     this.handed = { bundle: await this.options.exportDagboard(objectId), report };
     return { output: inReview(resourceId), done: true };
+  }
+}
+
+// The analysis with each table's loader, the brick that the conversion wrote to load it, if any
+function withLoaders(analysis: string, loaders: Map<string, string> | undefined): string {
+  if (loaders === undefined || loaders.size === 0) {
+    return analysis;
+  }
+  try {
+    const parsed = JSON.parse(analysis) as { tables?: { id?: string; loader?: string }[] };
+    for (const table of parsed.tables ?? []) {
+      const loader = table.id === undefined ? undefined : loaders.get(table.id);
+      if (loader !== undefined) {
+        table.loader = loader;
+      }
+    }
+    return JSON.stringify(parsed);
+  } catch {
+    return analysis;
   }
 }
 
