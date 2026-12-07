@@ -1,6 +1,6 @@
 // A dagboard's graph on the release, each in its own browser and a new, empty context:
 // its graph split above it, compact, and its full view in Chromium, the split's three
-// views, its linked selection and its size through a reload, the first run's Graph,
+// views, its linked selection and its size through a reload, the first run's Graph, no graph on a phone,
 // nothing of a view that's off drawn or reached, and the compact graph's colours
 // by kind and their legend. The fixtures check that no request leaves the origin.
 import type { Locator, Page } from '@playwright/test';
@@ -326,11 +326,23 @@ test.describe('on the first run, with no Graph kept', () => {
     await expect(split).toHaveAttribute('data-view', 'split');
   });
 
-  test("a dagboard opens with Graph off on a phone, where the graph would take the dagboard's place", async ({ page }) => {
+  test('a dagboard opens with no graph and no Graph on a phone, where it is only read', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openSample(page, PRICES);
     await expect(page.locator('[data-tour="dagboard-split"]')).toHaveAttribute('data-view', 'dagboard');
-    await expect(page.locator('[data-tour="dagboard-toolbar-graph"]')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('[data-tour="dagboard-toolbar-graph"]')).toHaveCount(0);
+  });
+});
+
+test.describe('with Graph kept on', () => {
+  test.use({ graphShown: true });
+
+  test('a dagboard on a phone shows no graph, though the viewer last left Graph on', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openSample(page, PRICES);
+    await expect(page.locator('[data-tour="dagboard-split"]')).toHaveAttribute('data-view', 'dagboard');
+    await expect(page.locator('[data-tour="dagboard-graph"]')).toHaveCount(0);
+    await expect(page.locator('[data-tour="dagboard-toolbar-graph"]')).toHaveCount(0);
   });
 });
 

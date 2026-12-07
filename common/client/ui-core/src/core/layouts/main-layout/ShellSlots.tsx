@@ -32,7 +32,7 @@ import type {
 import type { RunOnlyBricks } from './shell-slots/run-only-bricks.ts';
 import type { SavePickers } from './shell-slots/save-forms.ts';
 import type { SearchWords } from './shell-slots/search.ts';
-import type { SettingsSection } from './shell-slots/settings.ts';
+import type { EnvironmentTab, SettingsSection } from './shell-slots/settings.ts';
 import type { ShareTabSlot } from './shell-slots/share.ts';
 import type { WidgetSourcesSlot } from './shell-slots/widget-sources.ts';
 
@@ -58,7 +58,7 @@ export type {
 export type { RunOnlyBricks } from './shell-slots/run-only-bricks.ts';
 export type { SavePicker } from './shell-slots/save-forms.ts';
 export type { SearchWords } from './shell-slots/search.ts';
-export type { SettingsSection } from './shell-slots/settings.ts';
+export type { EnvironmentTab, SettingsSection } from './shell-slots/settings.ts';
 export type { ShareTarget } from './shell-slots/share.ts';
 export type {
   WidgetRemoval,
@@ -104,6 +104,11 @@ export interface ShellSlots {
    * ones follow: Data, Appearance and Logic Bricks. Without them it has only the shared ones.
    */
   settingsSections?: SettingsSection[];
+  /**
+   * The edition's tabs of Settings → Environments, after its Info, such as the variables the
+   * bricks get. Without them, the section shows its Info alone, with no tabs.
+   */
+  environmentTabs?: EnvironmentTab[];
   /** The edition's fields of the save forms. Without them, the forms have none. */
   savePickers?: SavePickers;
   /**

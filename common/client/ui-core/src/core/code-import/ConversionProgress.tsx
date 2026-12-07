@@ -23,6 +23,7 @@ export function ConversionProgress({
         <Text size="sm">{t('Converting {name}…', { name })}</Text>
       </Group>
       <Operations operations={operations} what={codeNoun(name)} />
+      <Spent operations={operations} />
       <Group justify="flex-end">
         <Button variant="default" onClick={onCancel} data-step-action>
           {t('Cancel')}
@@ -39,6 +40,19 @@ export function OpeningReview() {
       <Loader size="sm" />
       <Text size="sm">{t('Opening the review…')}</Text>
     </Group>
+  );
+}
+
+/** What the conversion has spent so far, as the latest operation says, where the backend prices its calls. */
+function Spent({ operations }: { operations: CodeImportOperation[] }) {
+  const cost = operations.at(-1)?.spent?.cost;
+  if (cost === undefined) {
+    return null;
+  }
+  return (
+    <Text size="xs" c="dimmed" data-testid="code-import-spent">
+      {t('About {cost} spent so far', { cost: `$${cost.toFixed(2)}` })}
+    </Text>
   );
 }
 

@@ -3,6 +3,7 @@
 // run with.
 
 import type { Fetch } from '@microquant/contracts/npm-registry';
+import type { EnvironmentVariable } from '@microquant/contracts/shared/runtime';
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import type { PythonEnvironment } from '@microquant/pyodide-host/environment';
 import type { EngineFactory, ThreadStore } from '../assistant/index.ts';
@@ -24,6 +25,12 @@ export interface RouterOptions {
    * naming its runtime. The worker entry gives it the pool of Pyodide hosts (worker.ts).
    */
   hosts?: RuntimeHosts;
+  /**
+   * Reads the environment variables the workspace's own bricks get as each runs, such as those the
+   * user keeps in this browser, apart from the workspace. Plain values only. A sandbox's bricks
+   * and an untrusted source's get none. Default: none.
+   */
+  env?: () => Promise<readonly EnvironmentVariable[]>;
   /** Runs the DAG's bricks, for tests whose bricks the registry doesn't have. Default: the registry's bricks on the hosts. */
   executor?: FunctionExecutor;
   /** How many bricks a DAG runs at once. Default: as many as the hosts run, and at least 1. */

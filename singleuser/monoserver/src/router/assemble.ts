@@ -159,7 +159,7 @@ export function assemble(
     }),
   });
   // Bricks read the data files of this store, a draft's in a draft
-  const bricks: BrickExecutor = new BrickExecutor({ hosts, registry, data: store });
+  const bricks: BrickExecutor = new BrickExecutor({ hosts, registry, data: store, ...(options.env !== undefined && { env: options.env }) });
   const bundles: WorkspaceBundles = new WorkspaceBundles({
     store, registry, runtimes, git, pinnedLibrary: (repo, commit) => sources.pinnedLibrary(repo, commit), ...(workspace !== undefined && { environment: workspace }),
   });

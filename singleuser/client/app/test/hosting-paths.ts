@@ -6,7 +6,7 @@ const ROUTES = [
   '/', '/new', '/samples', '/samples/stocks', '/dagboards/microquant/stocks', '/microquant/brickutils/bricks/txt.uppercase', '/docs',
   '/legal', '/docsx/bricks', '/samples/index.htm', '/samplesx/', '/site', '/sitex/a.css',
   '/assets', '/assetsx/index.js', '/pyodide', '/pyodide-frame.htm', '/pyodide-frame.html/x', '/licenses.txt/x', '/logo-d', '/a/assets/x.js',
-  '/account', '/account-sign-in.htm',
+  '/account', '/account-sign-in.htm', '/robots', '/robots.txt/x', '/sitemap.xm', '/sitemap.xmlx',
 ];
 export const FILES = [
   '/index.html', '/pyodide-frame.html', '/widget-frame.html', '/handoff.html', '/drive-sign-in.html', '/git-sign-in.html', '/account-sign-in.html',
@@ -18,16 +18,17 @@ export const FILES = [
 ];
 export const PATHS = [...ROUTES, ...FILES];
 
-/** The site's pages, by their folders' paths, with and without their `/`, and their files, its own files under site/, and a missing page. */
+/** The site's pages, by their folders' paths, with and without their `/`, and their files, its own files under site/ and at the root, and a missing page. */
 export const SITE_PATHS = [
   '/docs/', '/docs/index.html', '/docs/bricks/', '/docs/bricks', '/docs/bricks/index.html', '/docs/nowhere/', '/legal/privacy/', '/legal/privacy',
   '/legal/privacy/index.html', '/samples/', '/samples/index.html', '/site/site-Bx1c2d3e.css', '/site/logo-dark-Bx1c2d3e.svg', '/site/analytics-Bx1c2d3e.js',
+  '/robots.txt', '/sitemap.xml',
 ];
 
 /** The site's files in a release, its pages' and its own, which the hosts that serve one get. */
 export const SITE_FILES = [
   '/docs/index.html', '/docs/bricks/index.html', '/legal/privacy/index.html', '/samples/index.html', '/site/site-Bx1c2d3e.css', '/site/logo-dark-Bx1c2d3e.svg',
-  '/site/analytics-Bx1c2d3e.js',
+  '/site/analytics-Bx1c2d3e.js', '/robots.txt', '/sitemap.xml',
 ];
 
 /** Where a host redirects `path`, when it's a folder of the site's pages without its `/`, such as /docs. */

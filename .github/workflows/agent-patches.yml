@@ -1,0 +1,207 @@
+name: agent-patches
+
+# Applies agent patches once their pull request merges. Agents don't edit the human-only
+# files: .github/, .claude/, AGENTS.md and CLAUDE.md (AGENTS.md, rule 3). So each such change comes
+# as its own pull request into aimain carrying .agent-patches/<name>.patch (.agent-patches/README.md), and a
+# person merging that pull request approves it. On every push to aimain that changes
+# .agent-patches/*.patch, this workflow applies every patch there in name order with git apply, and puts
+# the result, with the applied patches deleted, on $BRANCH as one commit on top of aimain. It opens a
+# pull request from that branch, or updates the one already open, so CI checks the applied change and
+# the merge manager merges it like any other agent's pull request. ai-guard.sh lets that branch, and
+# only it, change the human-only files, and only by exactly the patches it deletes. The branch
+# belongs to this workflow and each run resets it, so a fix goes in a new patch, never on the branch.
+# A patch that doesn't apply stays where it is, and the pull request that added it gets a comment
+# saying why.
+#
+# The branch and the pull request are made through the merge manager's GitHub App (vars.MERGE_APP_ID,
+# secrets.MERGE_APP_PRIVATE_KEY), because GitHub doesn't start CI for pushes and pull requests made
+# with GITHUB_TOKEN. The app needs Contents, Pull requests and Workflows write: GitHub refuses
+# changes to .github/workflows/ without the Workflows permission.
+on:
+  push:
+    branches: [aimain]
+    paths: ['.agent-patches/*.patch']
+  # GitHub sometimes delivers a push late or never, and a later push doesn't match the paths filter,
+  # so an hourly run picks up any patch left behind.
+  schedule:
+    - cron: '47 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+# One run at a time, each on the latest aimain.
+concurrency:
+  group: agent-patches
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ github.token }}
+  BEFORE: ${{ github.event.before }}
+  # Keep in step with APPLY_BRANCH in .github/scripts/ai-guard.sh.
+  BRANCH: ai-co-t-agent-patches-apply
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Without the token in git's config: nothing here pushes with git, and the patches are applied
+      # with no credentials around. The app's token reaches only the GitHub API, below.
+      - uses: actions/checkout@v7
+        with:
+          ref: aimain
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: apply
+        name: Apply the patches
+        run: |
+          mapfile -t patches < <(git ls-files .agent-patches | grep -E '^\.agent-patches/[^/]+\.patch$' | LC_ALL=C sort)
+          applied=()
+          : > "$RUNNER_TEMP/failed"
+          for p in "${patches[@]}"; do
+            if git apply --index "$p" 2> "$RUNNER_TEMP/apply.log"; then
+              applied+=("$p")
+            else
+              printf '%s\t%s\n' "$p" "$(head -c 600 "$RUNNER_TEMP/apply.log" | tr '\n' ' ')" >> "$RUNNER_TEMP/failed"
+            fi
+          done
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$BRANCH&state=open" \
+            --jq '.[0].number // empty')
+          # The open apply pull request was built from these same patches, so leave it and its CI
+          # alone. Most scheduled runs end here or at "Nothing to apply".
+          built_from=$(git rev-parse -q --verify "origin/$BRANCH^:.agent-patches" || true)
+          if [ -n "$pr" ] && [ "$built_from" = "$(git rev-parse HEAD:.agent-patches)" ]; then
+            echo "#$pr already applies these patches."
+            exit 0
+          fi
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+          [ ${#applied[@]} -gt 0 ] || { echo "Nothing to apply."; exit 0; }
+          git rm -q -- "${applied[@]}"
+          printf '%s\n' "${applied[@]}" > "$RUNNER_TEMP/patches"
+          git diff --cached --stat HEAD
+          echo apply=true >> "$GITHUB_OUTPUT"
+
+      # An open apply pull request with nothing left to apply would bring in patches that were
+      # deleted or no longer apply.
+      - name: Close the apply pull request
+        if: steps.apply.outputs.apply != 'true' && steps.apply.outputs.pr != ''
+        env:
+          PR: ${{ steps.apply.outputs.pr }}
+        run: |
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+            --body "No agent patch on aimain applies any more, so this pull request is out of date. Closing it. ([run]($run))"
+          gh pr close "$PR" --repo "$GITHUB_REPOSITORY"
+
+      - id: app
+        if: steps.apply.outputs.apply == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.MERGE_APP_ID }}
+          private-key: ${{ secrets.MERGE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      # Through the Git database API, so the commit is the app's, and its tree is checked against
+      # the one git built here before the branch moves.
+      - id: pr
+        name: Open or update the apply pull request
+        if: steps.apply.outputs.apply == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ steps.apply.outputs.pr }}
+        run: |
+          fail() { echo "$1" > "$RUNNER_TEMP/result"; echo "::error::$1"; exit 1; }
+          repo=repos/$GITHUB_REPOSITORY
+          entries=$RUNNER_TEMP/tree.jsonl
+          : > "$entries"
+          while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
+            read -r old_mode mode _ sha status <<< "${meta#:}"
+            if [ "$status" = D ]; then
+              jq -nc --arg p "$path" --arg m "$old_mode" '{path: $p, mode: $m, type: "blob", sha: null}' >> "$entries"
+            elif [ "$mode" = 160000 ]; then
+              jq -nc --arg p "$path" --arg s "$sha" '{path: $p, mode: "160000", type: "commit", sha: $s}' >> "$entries"
+            else
+              stored=$(git cat-file blob "$sha" | base64 -w0 | jq -Rsc '{content: ., encoding: "base64"}' |
+                gh api -X POST "$repo/git/blobs" --input - --jq .sha) || fail "Couldn't upload $path."
+              [ "$stored" = "$sha" ] || fail "GitHub stored $path differently. Nothing was pushed."
+              jq -nc --arg p "$path" --arg m "$mode" --arg s "$sha" '{path: $p, mode: $m, type: "blob", sha: $s}' >> "$entries"
+            fi
+          done < <(git diff --cached --raw --no-renames --no-abbrev -z HEAD)
+
+          tree=$(jq -s --arg base "$(git rev-parse 'HEAD^{tree}')" '{base_tree: $base, tree: .}' "$entries" |
+            gh api -X POST "$repo/git/trees" --input - --jq .sha) || fail "Couldn't create the tree."
+          [ "$tree" = "$(git write-tree)" ] ||
+            fail "GitHub's tree differs from the one git built from the patches. Nothing was pushed."
+          message="Apply the agent patches merged into aimain
+
+          $(sed 's/^/- /' "$RUNNER_TEMP/patches")"
+          commit=$(jq -n --arg m "$message" --arg t "$tree" --arg p "$(git rev-parse HEAD)" \
+            '{message: $m, tree: $t, parents: [$p]}' | gh api -X POST "$repo/git/commits" --input - --jq .sha) ||
+            fail "Couldn't create the commit."
+          # Reset, not added to: the branch only ever holds this commit on top of aimain.
+          if gh api "$repo/git/ref/heads/$BRANCH" > /dev/null 2>&1; then
+            gh api -X PATCH "$repo/git/refs/heads/$BRANCH" -f sha="$commit" -F force=true > /dev/null
+          else
+            gh api -X POST "$repo/git/refs" -f ref="refs/heads/$BRANCH" -f sha="$commit" > /dev/null
+          fi || fail "Couldn't push $BRANCH."
+
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          title="Apply agent patches: $(sed 's|^\.agent-patches/||' "$RUNNER_TEMP/patches" | paste -sd, - | sed 's/,/, /g')"
+          body="Applies the agent patches that merged into aimain, as one commit on top of it. Merging their pull requests approved them; this pull request is how CI checks the result before it lands, and the merge manager merges it once CI passes."$'\n\n'
+          while read -r p; do
+            from=$(gh api "$repo/commits/$(git log -1 --format=%H --diff-filter=A -- "$p")/pulls" --jq '.[0].number // empty')
+            body+="- \`$p\`${from:+ from #$from}"$'\n'
+          done < "$RUNNER_TEMP/patches"
+          if [ -s "$RUNNER_TEMP/failed" ]; then
+            body+=$'\n'"These don't apply, so they stay on aimain:"$'\n'
+            while IFS=$'\t' read -r p _; do body+="- \`$p\`"$'\n'; done < "$RUNNER_TEMP/failed"
+          fi
+          body+=$'\n'"The [agent-patches workflow]($run) resets this branch whenever a patch merges, so don't push to it. To change a patch, open a pull request that deletes it and adds a new one."
+          if [ -z "$PR" ]; then
+            pr=$(jq -n --arg t "${title:0:120}" --arg b "$body" --arg h "$BRANCH" '{title: $t, body: $b, head: $h, base: "aimain"}' |
+              gh api -X POST "$repo/pulls" --input - --jq .number) || fail "Pushed $BRANCH, but couldn't open a pull request from it."
+            # The area of the branch's name. The merge manager doesn't need it, so a repo without the
+            # label only warns.
+            gh api -X POST "$repo/issues/$pr/labels" -f 'labels[]=CO' > /dev/null ||
+              echo "::warning::Opened #$pr, but couldn't label it CO."
+            echo "Opened #$pr."
+          else
+            jq -n --arg t "${title:0:120}" --arg b "$body" '{title: $t, body: $b}' |
+              gh api -X PATCH "$repo/pulls/$PR" --input - > /dev/null || echo "::warning::Couldn't update #$PR's description."
+            echo "Updated #$PR."
+          fi
+
+      # Comments on the pull requests whose patches this push added: why a patch didn't apply, or why
+      # no apply pull request was opened. Runs started by hand or by the schedule comment nowhere.
+      - name: Report
+        if: ${{ !cancelled() && env.BEFORE != '' }}
+        env:
+          NO_TOKEN: ${{ steps.app.outcome == 'failure' }}
+          OPENED: ${{ steps.pr.outcome == 'success' }}
+        run: |
+          [ "$NO_TOKEN" != true ] ||
+            echo "Couldn't get a token for the merge manager's app. It needs Contents, Pull requests and Workflows write." > "$RUNNER_TEMP/result"
+          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          git diff --name-only --diff-filter=A "$BEFORE" "$GITHUB_SHA" -- .agent-patches |
+            grep -E '^\.agent-patches/[^/]+\.patch$' | while read -r p; do
+            reason=$(awk -F'\t' -v p="$p" '$1 == p {print $2}' "$RUNNER_TEMP/failed" 2> /dev/null)
+            if [ -n "$reason" ]; then
+              body="\`$p\` doesn't apply to aimain, so it stays there unapplied: $reason Open a pull request that deletes it and adds a patch made from the current aimain."
+            elif [ "$OPENED" != true ] && [ -s "$RUNNER_TEMP/patches" ]; then
+              body="\`$p\` applies, but no pull request applying it was opened: $(cat "$RUNNER_TEMP/result" 2> /dev/null || echo "the run failed.")"
+            else
+              continue
+            fi
+            pr=$(gh api "repos/$GITHUB_REPOSITORY/commits/$(git log -1 --format=%H --diff-filter=A -- "$p")/pulls" --jq '.[0].number // empty')
+            if [ -n "$pr" ]; then
+              gh pr comment "$pr" --repo "$GITHUB_REPOSITORY" --body "$body ([run]($run))"
+            else
+              echo "::warning::$body"
+            fi
+          done

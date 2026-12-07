@@ -1,14 +1,14 @@
 // The engine for OpenAI's Chat Completions API, which xAI's API follows too, so one engine
 // serves both, each vendor at its own URL. It's called from the monoserver's worker with the user's
 // own key, as `Authorization: Bearer`, and the fetch it's given, with no SDK, and fetches nothing
-// but its vendor's URL. Errors are the monoserver's own messages, never the vendor's body, which
-// may quote the request: the body is read only to tell a refused key, a used-up credit and a too
+// but its vendor's URL. Errors are the monoserver's own messages, with the vendor's message after
+// them (vendor.ts), and the body tells a refused key, a used-up credit, an unknown model and a too
 // long conversation from other refusals.
 
-import { AI_PROVIDERS } from '@microquant/contracts/assistant';
+import { AI_PROVIDERS, type AiUsage } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
-import { abortableSleep, declined, isObject, NO_CREDIT, postToVendor } from './vendor.ts';
+import { abortableSleep, count, declined, isObject, NO_CREDIT, postToVendor } from './vendor.ts';
 
 /** The one URL the engine fetches for OpenAI. */
 export const OPENAI_COMPLETIONS_URL = `${AI_PROVIDERS.openai.api}/v1/chat/completions`;
@@ -58,7 +58,7 @@ export class ChatCompletionsEngine implements Engine {
     };
     const headers = { 'content-type': 'application/json', authorization: `Bearer ${this.key}` };
     const response = await postToVendor({
-      url: this.url, headers, body, model: this.model, fetch: this.fetch, sleep: this.sleep, signal, classify: classifyChatError,
+      url: this.url, key: this.key, headers, body, model: this.model, fetch: this.fetch, sleep: this.sleep, signal, classify: classifyChatError,
     });
     return fromChat(response);
   }
@@ -66,7 +66,7 @@ export class ChatCompletionsEngine implements Engine {
 
 /**
  * The status that an error answer means: OpenAI says a used-up quota with 429, and xAI a refused key
- * with 400 and used-up credits with 403, which their bodies tell apart.
+ * or a model it doesn't have with 400 and used-up credits with 403, which their bodies tell apart.
  */
 export function classifyChatError(status: number, body: unknown): number {
   const said = JSON.stringify(body ?? '').toLowerCase();
@@ -78,6 +78,9 @@ export function classifyChatError(status: number, body: unknown): number {
   }
   if (status === 400 && /context_length_exceeded|maximum context length|prompt is too long/.test(said)) {
     return 413;
+  }
+  if (status === 400 && /model_not_found|model [^"]* does not exist/.test(said)) {
+    return 404;
   }
   return status;
 }
@@ -135,7 +138,19 @@ function fromChat(response: unknown): EngineMessage {
   if (choice.finish_reason === 'length' && parts.some(({ type }) => type === 'tool_call')) {
     throw new RpcError(Code.RESOURCE_EXHAUSTED, `The model's answer was longer than ${MAX_TOKENS} tokens`);
   }
-  return { role: 'assistant', parts };
+  const usage = isObject(response) ? usageOf(response.usage) : undefined;
+  return { role: 'assistant', parts, ...(usage !== undefined && { usage }) };
+}
+
+// The answer's tokens: the prompt's count includes the tokens read from the cache, which the
+// details give, and the completion's includes the reasoning
+function usageOf(usage: unknown): AiUsage | undefined {
+  if (!isObject(usage)) {
+    return undefined;
+  }
+  const prompt = count(usage.prompt_tokens);
+  const cached = Math.min(prompt, count(isObject(usage.prompt_tokens_details) ? usage.prompt_tokens_details.cached_tokens : undefined));
+  return { input: prompt - cached, cacheRead: cached, cacheWrite: 0, output: count(usage.completion_tokens) };
 }
 
 // A tool call's arguments, which the API gives as JSON text: as they came when they aren't JSON,

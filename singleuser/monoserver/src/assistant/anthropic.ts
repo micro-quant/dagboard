@@ -1,12 +1,14 @@
 // The engine for Anthropic's Messages API, called from the monoserver's worker with the user's own
 // key and the fetch it's given, with no SDK. Browsers may call the API directly only with the
 // anthropic-dangerous-direct-browser-access header, which CORS then allows. It fetches nothing but
-// ANTHROPIC_MESSAGES_URL. Errors are the monoserver's own messages, never the vendor's body, which
-// may quote the request.
+// ANTHROPIC_MESSAGES_URL. Errors are the monoserver's own messages, with the vendor's message after
+// them (vendor.ts), and the body tells an empty credit balance and a too long conversation from
+// other refusals, which Anthropic sends with 400.
 
+import type { AiUsage } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import type { Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
-import { abortableSleep, declined, postToVendor } from './vendor.ts';
+import type { ClearToolResults, Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
+import { abortableSleep, count, declined, isObject, NO_CREDIT, postToVendor } from './vendor.ts';
 
 export { vendorError } from './vendor.ts';
 
@@ -20,6 +22,8 @@ const MAX_TOKENS = 16000;
 // another model in the same call, chosen by why it declined
 const FALLBACK_MODELS = new Set(['claude-fable-5-1', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-5']);
 const FALLBACK_BETA = 'server-side-fallback-2026-07-01';
+// Clearing old tool results on the API's side
+const CONTEXT_MANAGEMENT_BETA = 'context-management-2025-06-27';
 
 export interface AnthropicEngineOptions {
   key: string;
@@ -45,7 +49,7 @@ export class AnthropicEngine implements Engine {
     this.sleep = sleep;
   }
 
-  async reply({ instructions, tools, messages, toolChoice, signal }: EngineRequest): Promise<EngineMessage> {
+  async reply({ instructions, tools, messages, toolChoice, clearToolResults, signal }: EngineRequest): Promise<EngineMessage> {
     const fallbacks = FALLBACK_MODELS.has(this.model);
     const body = {
       model: this.model,
@@ -58,17 +62,49 @@ export class AnthropicEngine implements Engine {
       ...(toolChoice === undefined ? {} : { tool_choice: { type: 'tool', name: toolChoice } }),
       messages: toAnthropic(messages),
       ...(fallbacks ? { fallbacks: 'default' } : {}),
+      ...(clearToolResults === undefined ? {} : { context_management: { edits: [clearToolUses(clearToolResults)] } }),
     };
+    const betas = [...(fallbacks ? [FALLBACK_BETA] : []), ...(clearToolResults === undefined ? [] : [CONTEXT_MANAGEMENT_BETA])];
     const headers: Record<string, string> = {
       'content-type': 'application/json',
       'x-api-key': this.key,
       'anthropic-version': ANTHROPIC_VERSION,
       'anthropic-dangerous-direct-browser-access': 'true',
-      ...(fallbacks ? { 'anthropic-beta': FALLBACK_BETA } : {}),
+      ...(betas.length === 0 ? {} : { 'anthropic-beta': betas.join(',') }),
     };
-    const response = await postToVendor({ url: ANTHROPIC_MESSAGES_URL, headers, body, model: this.model, fetch: this.fetch, sleep: this.sleep, signal });
+    const response = await postToVendor({
+      url: ANTHROPIC_MESSAGES_URL, key: this.key, headers, body, model: this.model, fetch: this.fetch, sleep: this.sleep, signal, classify: classifyAnthropicError,
+    });
     return fromAnthropic(response);
   }
+}
+
+// The context editing that clears old tool results, which the API does before the model reads the
+// conversation, leaving a note in each cleared result's place
+function clearToolUses({ trigger, keep, clearAtLeast, exclude }: ClearToolResults): Record<string, unknown> {
+  return {
+    type: 'clear_tool_uses_20250919',
+    trigger: { type: 'input_tokens', value: trigger },
+    keep: { type: 'tool_uses', value: keep },
+    clear_at_least: { type: 'input_tokens', value: clearAtLeast },
+    ...(exclude.length === 0 ? {} : { exclude_tools: exclude }),
+  };
+}
+
+/**
+ * The status that an error answer means: Anthropic says an empty credit balance, and a prompt
+ * longer than the model's context, with 400 and an invalid_request_error, which its message tells
+ * apart.
+ */
+export function classifyAnthropicError(status: number, body: unknown): number {
+  const said = JSON.stringify(body ?? '').toLowerCase();
+  if (status === 400 && /credit balance is too low|purchase credits/.test(said)) {
+    return NO_CREDIT;
+  }
+  if (status === 400 && /prompt is too long/.test(said)) {
+    return 413;
+  }
+  return status;
 }
 
 // The conversation as Messages API messages. Messages that come back from the API carry their own
@@ -128,5 +164,16 @@ function fromAnthropic(response: unknown): EngineMessage {
   if (stopReason === 'max_tokens' && parts.some(({ type }) => type === 'tool_call')) {
     throw new RpcError(Code.RESOURCE_EXHAUSTED, `The model's answer was longer than ${MAX_TOKENS} tokens`);
   }
-  return { role: 'assistant', parts, vendorContent: content };
+  const usage = usageOf((response as { usage?: unknown }).usage);
+  return { role: 'assistant', parts, vendorContent: content, ...(usage !== undefined && { usage }) };
+}
+
+// The answer's tokens: Anthropic counts cache reads and writes apart from the rest of the input
+function usageOf(usage: unknown): AiUsage | undefined {
+  if (!isObject(usage)) {
+    return undefined;
+  }
+  return {
+    input: count(usage.input_tokens), cacheRead: count(usage.cache_read_input_tokens), cacheWrite: count(usage.cache_creation_input_tokens), output: count(usage.output_tokens),
+  };
 }

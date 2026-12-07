@@ -14,7 +14,7 @@ import MobileInputsDrawer from '../input-panel/MobileInputsDrawer.tsx';
 import { useIsInputPanelShown } from '../input-panel/useIsInputPanelShown.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import TabsComponent from '../tab/TabsComponent.tsx';
-import { useIsToolbarShown } from '../toolbar/useIsToolbarShown.ts';
+import { useIsToolbarRendered } from '../toolbar/useIsToolbarRendered.ts';
 import DashboardComputeFlag from './DashboardComputeFlag.tsx';
 import { useWidth } from '../toolbar/bar/useWidth.ts';
 import DashboardErrorWarning, { VIEW_WIDTH } from './DashboardErrorWarning.tsx';
@@ -40,7 +40,7 @@ const Dashboard = () => {
   }) as { layout: Size | undefined };
   const dashboardInPrintMode = layout === 'report';
   const isInputPanelShown = useIsInputPanelShown();
-  const isToolbarShown = useIsToolbarShown();
+  const isToolbarRendered = useIsToolbarRendered();
   const isRootDagboard = useDagboardContext((s) => s.isRootDagboard);
   const isLayoutMode = useIsLayoutMode();
   // A PDF of the layout on screen, which the report's own print replaces
@@ -54,11 +54,11 @@ const Dashboard = () => {
   // phone in landscape or a tablet shows them in the panel, as a desktop does
   const wide = useWide();
   const inputsInDrawer = getIsMobile() && !wide;
-  // the toolbar holds the run indicator when the page has one, or else the input panel, by
-  // Refresh, when the dagboard shows one
+  // the toolbar holds the run indicator when it's on the page, which a phone's read-only dagboard
+  // has none of, or else the input panel, by Refresh, when the dagboard shows one
   const showsOwnRunIndicator =
     !dashboardInPrintMode &&
-    !isToolbarShown &&
+    !isToolbarRendered &&
     (inputsInDrawer || !isInputPanelShown);
   // The root dagboard scrolls over the gutter to its right, which its padding makes up for, so the
   // scrollbar sits at the page's edge and the grid keeps its width

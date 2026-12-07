@@ -2,8 +2,8 @@
 // and the site take their samples' picture from: each library's folder and version, and the
 // samples. The app's assets hold none of it: the app reads the default sources from their repos.
 // LIBRARY_RELEASE, in library/sources.ts, is the one place that says where the release comes from.
-// It has two kinds:
-// - `tree`: this commit's libraries and samples, in userlibs/;
+// It has two kinds, and LIBRARY_RELEASE is the release's:
+// - `tree`: libraries and samples in a folder, as the tests' fixtures lay them out;
 // - `release`: the published releases of the libraries' repos that the app's default-sources.json
 //   names, each by its tag and the SHA-256 of its source archive, source.zip, the repo's libraries
 //   and samples in the repo's own layout. fetchDefaultSources() (npm run fetch:libraries) fetches

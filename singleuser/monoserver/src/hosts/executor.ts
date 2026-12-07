@@ -7,9 +7,10 @@
 // ValidateSyntax run on it too.
 
 import { create } from '@bufbuild/protobuf';
+import { timestampNow } from '@bufbuild/protobuf/wkt';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import {
-  ComputeRequestSchema, ComputeTmpFnRequestSchema, ComputeWorkerRequestSchema, type ComputeCodeRequest, type ComputeRequest,
+  ComputeRequestSchema, ComputeTmpFnRequestSchema, ComputeWorkerRequestSchema, LogEntry_LogType, LogEntrySchema, type ComputeCodeRequest, type ComputeRequest,
   type ExtractTmpFnMetadataRequest, type FunctionMetadata, type FunctionResponse,
 } from '@microquant/contracts/shared/faasd';
 import { RuntimeEnvironmentIdSchema, type EnvironmentVariable, type RuntimeEnvironmentId } from '@microquant/contracts/shared/runtime';
@@ -27,10 +28,12 @@ export interface BrickExecutorOptions {
   /** Where the bricks are, and the sources the user added keep theirs, with their data files. */
   registry: Pick<FunctionRegistry, 'brick' | 'libraryRuntime'> & Partial<Pick<FunctionRegistry, 'sourceBrick' | 'storedId' | 'namesShort'>>;
   /**
-   * The environment variables every brick gets. Plain values only: a secure one is refused, since
-   * the edition has no secrets, until workspace variables have a home. Default: none.
+   * The environment variables the user's own bricks get, or how to read them as each brick runs,
+   * such as the variables the user keeps in this browser. Plain values only: a secure one is
+   * refused, since a secure value never goes to a brick's worker. An untrusted source's bricks,
+   * which run in that source's own hosts, get none. Default: none.
    */
-  env?: readonly EnvironmentVariable[];
+  env?: readonly EnvironmentVariable[] | (() => Promise<readonly EnvironmentVariable[]>);
   /**
    * The workspace's data files, which a brick reads at `data/<path>` when its code or one of its
    * string inputs names them (data-files.ts). A brick of another source reads that source's.
@@ -48,18 +51,17 @@ export interface BrickExecutorOptions {
 export class BrickExecutor implements FunctionExecutor, MetadataExtractor {
   private readonly hosts: RuntimeHosts;
   private readonly registry: BrickExecutorOptions['registry'];
-  private readonly env: EnvironmentVariable[];
+  private readonly env: () => Promise<EnvironmentVariable[]>;
   private readonly data: BrickExecutorOptions['data'];
   private readonly metadataMilliseconds: number;
 
   constructor({ hosts, registry, env = [], data, metadataMilliseconds = DEFAULT_TIMEOUT_MILLISECONDS }: BrickExecutorOptions) {
-    const secure = env.find((variable) => variable.secure);
-    if (secure !== undefined) {
-      throw new Error(`the environment variable ${secure.name} is secure, and bricks get plain values only`);
+    if (typeof env !== 'function') {
+      plain(env);
     }
     this.hosts = hosts;
     this.registry = registry;
-    this.env = [...env];
+    this.env = typeof env === 'function' ? async () => plain(await env()) : async () => [...env];
     this.data = data;
     this.metadataMilliseconds = metadataMilliseconds;
   }
@@ -119,10 +121,11 @@ export class BrickExecutor implements FunctionExecutor, MetadataExtractor {
     const brick = await this.registry.brick(functionId);
     const host = this.host(brick.info.metadata?.runtimeEnvId, functionId, brick.kind === 'temporary' ? brick.hosts : undefined);
     const files = await this.files(brick.info.code, inputs, brick.kind === 'temporary' ? brick.data : undefined);
+    const envVars = await this.envFor(brick.kind === 'temporary' ? brick.hosts : undefined);
     let response: FunctionResponse;
     if (brick.kind === 'library') {
       const workerRequest = create(ComputeWorkerRequestSchema, {
-        request: { functionId: `${brick.package}.${brick.path}`, inputs, withStdouterr }, envVars: this.env, withStdouterr,
+        request: { functionId: `${brick.package}.${brick.path}`, inputs, withStdouterr }, envVars, withStdouterr,
       });
       try {
         response = await host.compute(workerRequest, signal, files, waiting);
@@ -135,10 +138,13 @@ export class BrickExecutor implements FunctionExecutor, MetadataExtractor {
       }
       response = await host.computeTmpFn(create(ComputeTmpFnRequestSchema, {
         codeHash: brick.info.metadata?.codeHash, code: brick.info.code, functionName: functionId.slice(functionId.lastIndexOf('/') + 1),
-        inputs, envVars: this.env, withStdouterr,
+        inputs, envVars, withStdouterr,
       }), signal, files, waiting);
     }
     response.functionId = functionId;
+    if (brick.kind !== 'temporary' || brick.hosts === undefined) {
+      missingSecrets(response, brick.info.metadata?.secrets ?? [], envVars);
+    }
     return response;
   }
 
@@ -170,8 +176,9 @@ export class BrickExecutor implements FunctionExecutor, MetadataExtractor {
       checkImports(functionId, code, source.imports);
     }
     const files = await this.files(code, inputs, source?.store);
+    const envVars = await this.envFor(source?.hosts);
     const response = await host.computeTmpFn(create(ComputeTmpFnRequestSchema, {
-      code, functionName, inputs, envVars: this.env, withStdouterr,
+      code, functionName, inputs, envVars, withStdouterr,
     }), signal, files);
     response.functionId = functionId;
     return response;
@@ -244,6 +251,12 @@ export class BrickExecutor implements FunctionExecutor, MetadataExtractor {
     return parts.length === 2 && this.registry.namesShort?.(parts[0]) === true ? `${LIBRARY}/${functionId}` : functionId;
   }
 
+  // The env vars of a brick that runs in `hosts`: none for an untrusted source's, which runs in its
+  // own hosts, and the user's for the rest
+  private async envFor(hosts: RuntimeHosts | undefined): Promise<EnvironmentVariable[]> {
+    return hosts === undefined ? this.env() : [];
+  }
+
   // The data files that a brick's code or its string inputs name: its source's, or the workspace's
   private async files(code: string, inputs: ValueMap | undefined, data = this.data): Promise<BrickFile[]> {
     const named = new Set(dataPathsIn(code));
@@ -280,9 +293,33 @@ export class BrickExecutor implements FunctionExecutor, MetadataExtractor {
   }
 }
 
+// The variables, which must all be plain: a secure value never goes to a brick's worker
+function plain(env: readonly EnvironmentVariable[]): EnvironmentVariable[] {
+  const secure = env.find((variable) => variable.secure);
+  if (secure !== undefined) {
+    throw new Error(`the environment variable ${secure.name} is secure, and bricks get plain values only`);
+  }
+  return [...env];
+}
 
 // The bytes' SHA-256, in hex
 async function sha256(bytes: Uint8Array): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as Uint8Array<ArrayBuffer>));
   return hex(digest);
+}
+
+/**
+ * Says first in a response's logs which of the secrets a brick declares, in its module's
+ * brick_secrets, the user has neither as a secret nor as a variable, so the brick's failure to
+ * read one says where to add it.
+ */
+function missingSecrets(response: FunctionResponse, declared: readonly string[], env: readonly EnvironmentVariable[]): void {
+  const missing = declared.filter((name) => !env.some((variable) => variable.name === name));
+  if (missing.length > 0) {
+    response.logs.unshift(create(LogEntrySchema, {
+      timestamp: timestampNow(),
+      type: LogEntry_LogType.STDERR,
+      message: `This brick reads ${missing.length === 1 ? 'the secret' : 'the secrets'} ${missing.join(', ')}, which this browser doesn't have: add ${missing.length === 1 ? 'it' : 'them'} in Settings, Environments, Secrets.\n`,
+    }));
+  }
 }

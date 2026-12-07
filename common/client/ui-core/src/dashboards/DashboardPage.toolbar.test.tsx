@@ -39,7 +39,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { fakeComputeStream } from '../core/backend/fake-compute-stream.ts';
 import useLayoutStore from '../core/hooks/useLayoutStore.ts';
-import { closeShareDialog } from './toolbar/share-dialog.ts';
 import { useViewSwitch } from './toolbar/view-switch.ts';
 
 // html2pdf, which the report's PDF as an image draws with, and the jsPDF document it gives
@@ -193,34 +192,15 @@ describe('the toolbar', () => {
     await waitForPage(() => expect(tooltip()).toBe('Share'));
   });
 
-  it('on a phone, has no Edit, shows Graph as an icon only, and puts Full screen in ⋯, after Share', async () => {
+  it('on a phone, where the dagboard is only read, has no toolbar: no Edit, Graph, Share or ⋯', async () => {
     phoneScreen();
     await openPage();
-    expect(
-      [...toolbar()!.querySelectorAll('button')].map((b) =>
-        b.getAttribute('aria-label')
-      )
-    ).toEqual(['Add to favorites', 'Graph', 'Share', 'More']);
-    expect(
-      [...toolbar()!.querySelectorAll('button')].map((b) => b.textContent)
-    ).toEqual(['', '', '', '']);
-
-    await click(button('More'));
-    const item = () =>
-      document.querySelector<HTMLElement>(
-        "[data-tour='dagboard-more-full-screen']"
-      );
-    await waitForPage(() => expect(item()?.textContent).toBe('Full screen'));
-    expect(
-      document.querySelector(
-        "[data-tour='dagboard-toolbar-more-menu'] [role='menuitem']"
-      )
-    ).toBe(item());
-    await click(item()!);
-    await waitForPage(() =>
-      expect(useLayoutStore.getState().dashboardFullView).toBe(true)
-    );
-    act(() => useLayoutStore.getState().setDashboardFullView(false));
+    expect(toolbar()).toBeNull();
+    for (const tour of ['edit', 'graph', 'share', 'more']) {
+      expect(
+        document.querySelector(`[data-tour='dagboard-toolbar-${tour}']`)
+      ).toBeNull();
+    }
   });
 
   it("on a phone, nothing turns edit mode on, and edit mode on from a wider window keeps Edit, to turn it off, after which it's gone", async () => {
@@ -231,25 +211,20 @@ describe('the toolbar', () => {
     act(() => useLayoutStore.getState().setDashboardEditMode('graph'));
     expect(editMode()).toBeUndefined();
 
-    // Share's PDF tab prints and lays out the report, with no way to edit its layout
-    await openPdf();
-    expect(dialogPart('report')).not.toBeNull();
-    expect(
-      dialog()!.querySelector("[data-tour='pdf-dialog-edit-report']")
-    ).toBeNull();
-    act(() => closeShareDialog());
-    await waitForPage(() => expect(dialog()).toBeNull());
-
-    // As when the window narrowed while editing
+    // As when the window narrowed while editing: the toolbar is back, with Edit and Graph, and
+    // no Share
     act(() => useLayoutStore.setState({ dashboardEditMode: 'layout' }));
     await waitForPage(() => expect(pressed('Edit')).toBe(true));
+    expect(button('Graph')).not.toBeNull();
+    expect(toolbar()!.querySelector("[aria-label='Share']")).toBeNull();
     // switches between the layout and the graph while it's on
     act(() => useLayoutStore.getState().setDashboardEditMode('graph'));
     expect(editMode()).toBe('graph');
     act(() => useLayoutStore.getState().setDashboardEditMode('layout'));
     await click(button('Edit'));
     expect(editMode()).toBeUndefined();
-    expect(toolbar()!.querySelector("[aria-label='Edit']")).toBeNull();
+    // and once it's off, the toolbar goes, with its Edit
+    await waitForPage(() => expect(toolbar()).toBeNull());
   });
 
   it('puts Full screen in ⋯ too where the toolbar itself is under 600 px, as beside a docked panel, on a wide screen', async () => {
@@ -1190,7 +1165,44 @@ describe('the toolbar', () => {
     await waitForPage(() => expect(indicators()).toHaveLength(0));
   });
 
-  it("has a shorter run chip on a phone, which leaves the dagboard's name room, and the way home cut short first", async () => {
+  it("shows the run's progress and its Cancel by the inputs on a phone, where the dagboard is only read and has no toolbar", async () => {
+    const matchMedia = window.matchMedia;
+    // a phone: under 48em
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query.includes('max-width'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    }));
+    try {
+      const { computeStream, calls } = fakeComputeStream();
+      await renderPage({ computeStream }, { slots: { dagboardToolbar: true } });
+      await waitForPage(() => expect(calls).toHaveLength(1));
+      act(() =>
+        calls[0]!.send({ computationUuid: 'c-1' }, { results: { id: 2 } })
+      );
+      const indicators = () =>
+        document.querySelectorAll("[data-tour='dagboard-run-indicator']");
+      await waitForPage(() => expect(indicators()).toHaveLength(1), 3000);
+      expect(toolbar()).toBeNull();
+      // Beside the inputs' Refresh, as without the toolbar
+      expect(
+        indicators()[0]!.closest("[data-tour='dagboard-inputs']")
+      ).not.toBeNull();
+      await click(
+        indicators()[0]!.querySelector("[data-tour='dagboard-run-cancel-button']")!
+      );
+      await waitForPage(() => expect(indicators()).toHaveLength(0));
+    } finally {
+      window.matchMedia = matchMedia;
+    }
+  });
+
+  it("has a shorter run chip on a phone, in edit mode from a wider window, which leaves the dagboard's name room, and the way home cut short first", async () => {
     const matchMedia = window.matchMedia;
     // a phone: under 48em and 37.5em
     window.matchMedia = vi.fn((query: string) => ({
@@ -1207,6 +1219,8 @@ describe('the toolbar', () => {
       const { computeStream, calls } = fakeComputeStream();
       await renderPage({ computeStream }, { slots: { dagboardToolbar: true } });
       await waitForPage(() => expect(calls).toHaveLength(1));
+      // As when the window narrowed while editing, which keeps the toolbar a phone has none of
+      act(() => useLayoutStore.setState({ dashboardEditMode: 'layout' }));
       act(() =>
         calls[0]!.send({ computationUuid: 'c-1' }, { results: { id: 2 } })
       );

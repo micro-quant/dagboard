@@ -8,7 +8,7 @@ import CustomRadioGroup from '@microquant/ui-kit/core/custom/CustomRadioGroup.ts
 import { CreditsSource } from './CreditsSource.tsx';
 import { FormButtons } from './FormButtons.tsx';
 import { KeyFields } from './KeyFields.tsx';
-import { CreditsModelSelect, KeyModelSelect } from './ModelSelect.tsx';
+import { CreditsModelSelect, KeyModelSelect, SpendLimitInput } from './ModelSelect.tsx';
 import { Outcome } from './Outcome.tsx';
 import { Source } from './Source.tsx';
 import { useAiSourceForm, type AiSourceFormOptions } from './useAiSourceForm.ts';
@@ -80,7 +80,10 @@ export function AiSourceForm({ intro, action, dismiss, initialVendor, onLinked, 
         {shown.onCredits ? (
           <CreditsModelSelect plan={shown.plan} model={shown.creditsModel} busy={busy} onPick={form.setCreditsModel} />
         ) : (
-          <KeyModelSelect models={shown.keyModels} value={shown.keyModel} busy={busy} onPick={form.setKeyModel} />
+          <>
+            <KeyModelSelect models={shown.keyModels} value={shown.keyModel} busy={busy} onPick={form.setKeyModel} />
+            {shown.spendLimit !== undefined && <SpendLimitInput value={shown.spendLimit} busy={busy} onChange={form.setSpendLimit} />}
+          </>
         )}
         <Outcome outcome={form.outcome} />
         <FormButtons action={action} dismiss={dismiss} onDismiss={onDismiss} busy={busy} ready={shown.ready} />

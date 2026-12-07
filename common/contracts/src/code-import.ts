@@ -9,6 +9,7 @@
 //
 // Both ends are here because backend-worker and the monoserver may share only the contracts.
 
+import type { AiSpend } from './assistant.ts';
 import type { HostedRepo } from './bundles.ts';
 
 const SERVICE = 'singleuser.CodeImport';
@@ -63,6 +64,8 @@ export interface ConvertCodeOperation {
   target: string;
   /** Why it failed, for the model to correct; absent when it succeeded. */
   error?: string;
+  /** What the conversion has spent so far, its model calls' tokens and estimated cost. */
+  spent?: AiSpend;
 }
 
 /** A step of the code, and what it became. */
@@ -120,6 +123,13 @@ export interface ConvertCodeResult {
   report?: ConvertCodeReport;
   /** The repo it read, when the request named one. */
   source?: ConvertedRepo;
+  /**
+   * Why the conversion stopped before it finished, such as its spend limit, when it hands over the
+   * last dagboard it saved anyway, with `bundle` and a report that says so.
+   */
+  unfinished?: string;
+  /** What the conversion spent in all, its model calls' tokens and estimated cost. */
+  spent?: AiSpend;
 }
 
 export type ConvertCodeEvent = ConvertCodeOperation | ConvertCodeResult;

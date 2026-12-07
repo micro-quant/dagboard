@@ -202,3 +202,21 @@ describe('connectWorker', () => {
     [rpc, spawner, runtimePort.port1].forEach((p) => p.close());
   });
 });
+
+it("passes on what a conversion spent, with each operation and the result, and an unfinished conversion's dagboard", async () => {
+  const gateway = new FakeGateway();
+  const { backend, close } = connect(gateway);
+  const spent = { tokens: { input: 1200, cacheRead: 40_000, cacheWrite: 3000, output: 9000 }, cost: 0.21 };
+  const why = 'The conversion stopped at its spend limit of $0.20, having spent about $0.21 with your AI vendor.';
+  const report = { dagboard: 'Sales', summary: `Unfinished: ${why}`, map: [], checks: [], missingPackages: [] };
+  const bundle = new Uint8Array([0x50, 0x4b, 0x05, 0x06, 0, 0, 0, 0]);
+  gateway.answerStream('singleuser.CodeImport/Convert', async function* () {
+    yield { type: 'operation', agent: 'spreadsheet', operation: 'analyze_sheet', target: 'sales.xlsx', spent };
+    yield { type: 'result', answer: why, bundle, report, unfinished: why, spent };
+  });
+  const seen: unknown[] = [];
+  const result = await backend.codeImport!.convert({ code: { name: 'sales.xlsx', data: new Uint8Array([1]) }, data: [], prompt: '' }, (operation) => seen.push(operation));
+  expect(seen).toEqual([{ agent: 'spreadsheet', operation: 'analyze_sheet', target: 'sales.xlsx', spent }]);
+  expect(result).toEqual({ answer: why, bundle, report, unfinished: why, spent });
+  close?.();
+});

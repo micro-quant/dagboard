@@ -39,6 +39,8 @@
 
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import { RuntimeSpawner, type PackageFile } from '@microquant/contracts/runtime-worker';
+import { create } from '@bufbuild/protobuf';
+import { EnvironmentVariableSchema } from '@microquant/contracts/shared/runtime';
 import { environmentAssets, type EnvironmentAssets } from '@microquant/pyodide-host/environment';
 import { browserSeats, defaultWorkerLimit, runtimeName, WorkerPool, type Locks, type WorkerPoolOptions } from './hosts/index.ts';
 import { listen, type Scope } from './listen.ts';
@@ -105,6 +107,11 @@ export interface MonoserverOptions {
    * that tag where the build has one, so a new workspace asks the host's API for none of them.
    */
   defaultSources: readonly ListedDefaultSource[];
+  /**
+   * Reads the environment variables the workspace's own bricks get as each runs, such as those the
+   * user keeps in this browser, by name and value. Default: none.
+   */
+  env?: () => Promise<readonly { name: string; value: string }[]>;
   /** The git hosts' fetch and API roots, which git sources and default sources are read with. Default: the global fetch, and the hosts' own APIs. */
   git?: GitHostsOptions;
 }
@@ -118,7 +125,7 @@ export interface MonoserverOptions {
 export function startMonoserver(
   scope: Scope,
   {
-    assets, rAssets, fetch = globalThis.fetch, interrupts, trustedRoot, drives, missingBrickHint, releases = {}, rReleases = {}, defaultSources, git,
+    assets, rAssets, fetch = globalThis.fetch, interrupts, trustedRoot, drives, missingBrickHint, releases = {}, rReleases = {}, defaultSources, git, env,
   }: MonoserverOptions,
 ): void {
   // The window that started the worker connects it at once, but the worker can take its CONNECT
@@ -145,9 +152,11 @@ export function startMonoserver(
     const fetching = () => environmentOf(at).prefetch(declared);
     void (locks === undefined ? fetching() : locks.request(PREFETCH_LOCK, {}, fetching).catch(() => {}));
   };
-  const poolOf = (options: Partial<WorkerPoolOptions> = {}) =>
+  // A pool whose workers run the user's own bricks, with `egress`, may send the user's secrets
+  // through the window, as their placeholders ask; a sandbox's and a source's never do
+  const poolOf = ({ egress = false, ...options }: Partial<WorkerPoolOptions> & { egress?: boolean } = {}) =>
     new WorkerPool({
-      spawn: (at) => spawner.spawn(runtimeName(runtime), { assets: at }), assets, ...(interrupts !== undefined && { interrupts }), ...options,
+      spawn: (at) => spawner.spawn(runtimeName(runtime), { assets: at, egress }), assets, ...(interrupts !== undefined && { interrupts }), ...options,
     });
   // R's libraries' bricks run in the R pool, and are listed whether or not it's there
   const languages = { r: WEBR_R.id! };
@@ -166,7 +175,7 @@ export function startMonoserver(
   // other pools, its sandboxes', its git sources', R's and a release check's, run beside it as before,
   // since on one seat, as a 2-core device has, they would take it in turns, each new worker starting
   // again after a 5 s yield
-  const pool = releasePools.pythonPool(seats === undefined ? {} : { seats });
+  const pool = releasePools.pythonPool({ egress: true, ...(seats !== undefined && { seats }) });
   const rPool = rAssets === undefined ? undefined : rPoolOf(rAssets);
   // Each pool's new workers take the library code the workspace's default sources have now
   const pools = new Set<WorkerPool>([pool, ...(rPool === undefined ? [] : [rPool])]);
@@ -189,6 +198,7 @@ export function startMonoserver(
     folder,
     ...(trustedRoot !== undefined && { packageTrustedRoot: trustedRoot }),
     defaultSources, defaultLibraries: { code, describe: { runtime, languages } },
+    ...(env !== undefined && { env: async () => (await env()).map(({ name, value }) => create(EnvironmentVariableSchema, { name, value })) }),
   });
   const router = code.ready.then(() => made);
   listen(scope, {

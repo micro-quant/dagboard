@@ -16,6 +16,7 @@ import { ToolbarActions } from './bar/ToolbarActions.tsx';
 import { useEditGraph } from './bar/useEditGraph.ts';
 import { useToolbarWidth } from './bar/useToolbarWidth.ts';
 import { useFullView } from './useFullView.ts';
+import { useIsToolbarRendered } from './useIsToolbarRendered.ts';
 import { useIsToolbarShown } from './useIsToolbarShown.ts';
 import { useViewSwitch } from './view-switch.ts';
 
@@ -38,6 +39,12 @@ import { useViewSwitch } from './view-switch.ts';
  * with its label as its tooltip and its name, the name is editable while Edit is on, and under
  * 600 px Full screen goes into ⋯.
  *
+ * A phone's screen, where the dagboard is only read, has no toolbar: the header above, with the
+ * menu, the inputs' button and the assistant, is the page's bar there. Edit mode that was on when
+ * the window narrowed keeps it, with Edit to turn it off, as do the unsaved changes it left, with
+ * their Save and Discard, so no change is lost (useIsToolbarRendered.ts). The run's progress and its
+ * Cancel then show where they do without the toolbar.
+ *
  * Its parts are in bar/ beside it: the breadcrumb (DagboardCrumbs.tsx) with the name's field
  * (DagboardName.tsx), the buttons (ToolbarActions.tsx) with ⋯ (MoreMenu.tsx), the strip that
  * takes its place on a page without it (EditStrip.tsx), Edit's and Graph's state and presses
@@ -56,6 +63,7 @@ function DagboardToolbar({ name }: { name: string }) {
   const { narrow, compact, measured } = useToolbarWidth();
   const pending = useViewSwitch((s) => s.pending);
   const editOffered = useEditOffered();
+  const isRendered = useIsToolbarRendered();
 
   // ** local vars ** //
   const home = scope.links.home(scope.rootOrg);
@@ -66,6 +74,9 @@ function DagboardToolbar({ name }: { name: string }) {
   const editingShown = pending?.editing ?? isEditing;
   const graphOnShown = pending?.graphOn ?? isGraphOn;
 
+  if (isShown && !isRendered) {
+    return null;
+  }
   if (!isShown) {
     return (
       <EditStrip

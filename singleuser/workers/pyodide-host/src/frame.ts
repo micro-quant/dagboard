@@ -19,6 +19,10 @@
 //   agent cluster, so the frame relays each worker's port: it gives Start a buffer of its own
 //   where it's isolated, writes SIGINT to it on the Interrupt call while a call runs, and clears it
 //   before a call's answer goes back, so a late Interrupt never reaches the next brick.
+// - **Secrets.** A connect that says the host runs the user's own bricks gives its worker EGRESS,
+//   where the frame is isolated, with a port its requests that carry a secret's placeholder come
+//   on (egress.ts). The frame asks the window for the values with `egress`, and sends each such
+//   request itself.
 //
 // hostWorkers is the program: FRAME_PROGRAM is its source, so it must use only its arguments and
 // the frame's globals.
@@ -26,6 +30,7 @@
 import { Code, CONNECT } from '@microquant/contracts/rpc';
 import { INTERRUPT_RUNTIME_WORKER, SIGINT, START_RUNTIME_WORKER } from '@microquant/contracts/runtime-worker';
 import { PRESTART, PYODIDE_LOADED } from './assets.ts';
+import { EGRESS, egressFrame, type EgressRequest, type EgressResolution } from './egress.ts';
 import { PORT_GLOBAL } from './frame-document.ts';
 import { RELAY } from './relay.ts';
 
@@ -37,14 +42,16 @@ import { RELAY } from './relay.ts';
 export type ToFrame =
   | { type: 'script'; text: string }
   | { type: 'start'; id: number; assets: string; prestart?: string; core?: string }
-  | { type: 'connect'; id: number }
-  | { type: 'terminate'; id: number };
+  | { type: 'connect'; id: number; egress?: boolean }
+  | { type: 'terminate'; id: number }
+  | { type: 'egress'; ask: number; resolution: EgressResolution };
 
 /** What the frame posts on its port. */
 export type FromFrame =
   | { type: 'ready'; opaque: boolean; isolated: boolean }
   | { type: 'loaded'; id: number }
-  | { type: 'exit'; id: number; message: string };
+  | { type: 'exit'; id: number; message: string }
+  | { type: 'egress'; id: number; ask: number; request: EgressRequest };
 
 /** The names the program needs, which it can't import. */
 export interface FrameNames {
@@ -56,6 +63,7 @@ export interface FrameNames {
   interrupt: string;
   sigint: number;
   unimplemented: number;
+  egress: string;
 }
 
 const NAMES: FrameNames = {
@@ -67,6 +75,7 @@ const NAMES: FrameNames = {
   interrupt: INTERRUPT_RUNTIME_WORKER,
   sigint: SIGINT,
   unimplemented: Code.UNIMPLEMENTED,
+  egress: EGRESS,
 };
 
 // A message of the monoserver's RPC (@microquant/contracts/rpc), as the frame relays it
@@ -78,13 +87,19 @@ interface RpcMessage {
   value?: unknown;
 }
 
-/** Starts and relays the hosts' workers as the window asks on `port`. The frame's program. */
-export function hostWorkers(port: MessagePort, names: FrameNames): void {
+/**
+ * Starts and relays the hosts' workers as the window asks on `port`, and sends the requests that
+ * carry a secret's placeholder with `egress`, egressFrame. The frame's program.
+ */
+export function hostWorkers(port: MessagePort, names: FrameNames, egress?: typeof egressFrame): void {
   const opaque = self.origin === 'null';
   const isolated = opaque && self.crossOriginIsolated && typeof SharedArrayBuffer === 'function';
   // Each host's worker once it has started, the ports to close with it, and the monoserver's port
   // until the worker can take it
-  const workers = new Map<number, { worker?: Worker; ports: MessagePort[]; rpc?: MessagePort }>();
+  const workers = new Map<number, { worker?: Worker; ports: MessagePort[]; rpc?: MessagePort; egress?: boolean }>();
+  // The window's answers to the requests that carry a placeholder, by the ask's number
+  const asks = new Map<number, (resolution: EgressResolution) => void>();
+  let nextAsk = 1;
   // The hosts' script, once the window has sent it, the classic worker that imports it, and the
   // script as a data: URL, where workers start from those
   let script: string | undefined;
@@ -182,11 +197,26 @@ export function hostWorkers(port: MessagePort, names: FrameNames): void {
     };
   };
 
-  // Gives the worker the monoserver's port, through the relay
-  const connect = (started: { worker?: Worker; ports: MessagePort[] }, worker: Worker, rpc: MessagePort): void => {
+  // Asks the window to put the secrets' values in a request of the host `id`'s
+  const askWindow = (id: number, request: EgressRequest): Promise<EgressResolution> =>
+    new Promise((resolve) => {
+      const ask = nextAsk++;
+      asks.set(ask, resolve);
+      port.postMessage({ type: 'egress', id, ask, request } satisfies FromFrame);
+    });
+
+  // Gives the worker the monoserver's port, through the relay, and, for a host that runs the user's
+  // own bricks, where the frame is isolated, the port its requests with a placeholder come on
+  const connect = (id: number, started: { worker?: Worker; ports: MessagePort[]; egress?: boolean }, worker: Worker, rpc: MessagePort): void => {
     const inner = new MessageChannel();
     started.ports.push(inner.port1);
     relay(rpc, inner.port1, isolated ? new Uint8Array(new SharedArrayBuffer(1)) : undefined);
+    if (started.egress === true && isolated && egress !== undefined) {
+      const out = new MessageChannel();
+      started.ports.push(out.port1);
+      egress(out.port1, (request) => askWindow(id, request), self.fetch.bind(self));
+      worker.postMessage({ type: names.egress }, [out.port2]);
+    }
     worker.postMessage(names.connect, [inner.port2]);
   };
 
@@ -240,7 +270,7 @@ export function hostWorkers(port: MessagePort, names: FrameNames): void {
       worker.postMessage({ kind: names.prestart, assets: prestart });
     }
     if (started.rpc !== undefined) {
-      connect(started, worker, started.rpc);
+      connect(id, started, worker, started.rpc);
       started.rpc = undefined;
     }
   };
@@ -273,16 +303,19 @@ import(${JSON.stringify(module)}).then(() => {
 
   // Gives a host the monoserver's port: now where its worker has started, once it starts where
   // it's starting, and never for a host the frame doesn't have, whose port it closes
-  const connectHost = (id: number, rpc: MessagePort): void => {
+  const connectHost = (id: number, rpc: MessagePort, sends: boolean): void => {
     const started = workers.get(id);
     if (started === undefined) {
       rpc.close();
-    } else if (started.worker === undefined) {
+      return;
+    }
+    started.egress = sends;
+    if (started.worker === undefined) {
       started.ports.push(rpc);
       started.rpc = rpc;
     } else {
       started.ports.push(rpc);
-      connect(started, started.worker, rpc);
+      connect(id, started, started.worker, rpc);
     }
   };
 
@@ -293,7 +326,10 @@ import(${JSON.stringify(module)}).then(() => {
     } else if (data?.type === 'start' && event.ports.length === 1) {
       void start(data.id, data.assets, event.ports[0]!, data.prestart, data.core);
     } else if (data?.type === 'connect' && event.ports.length === 1) {
-      connectHost(data.id, event.ports[0]!);
+      connectHost(data.id, event.ports[0]!, data.egress === true);
+    } else if (data?.type === 'egress') {
+      asks.get(data.ask)?.(data.resolution);
+      asks.delete(data.ask);
     } else if (data?.type === 'terminate') {
       stop(data.id);
     }
@@ -301,5 +337,5 @@ import(${JSON.stringify(module)}).then(() => {
   port.postMessage({ type: 'ready', opaque, isolated } satisfies FromFrame);
 }
 
-/** The frame's program, which the window sends with LOAD: hostWorkers on the port the bootstrap leaves. */
-export const FRAME_PROGRAM = `(${hostWorkers.toString()})(self[${JSON.stringify(PORT_GLOBAL)}], ${JSON.stringify(NAMES)});\n`;
+/** The frame's program, which the window sends with LOAD: hostWorkers on the port the bootstrap leaves, with egressFrame. */
+export const FRAME_PROGRAM = `(${hostWorkers.toString()})(self[${JSON.stringify(PORT_GLOBAL)}], ${JSON.stringify(NAMES)}, ${egressFrame.toString()});\n`;

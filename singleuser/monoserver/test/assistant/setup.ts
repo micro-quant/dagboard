@@ -20,7 +20,7 @@ import type { RuntimeHost } from '../../src/hosts/index.ts';
 import { createRouter, type Router } from '../../src/router.ts';
 import { ObjectStore } from '../../src/store/index.ts';
 import { arc, brickMeta, fn, t, v, vmJson } from '../engine/builders.ts';
-import { FakeHost, libraryBrick } from '../hosts/fake-host.ts';
+import { FakeHost, libraryBrick, type FakeRun } from '../hosts/fake-host.ts';
 
 export const KEY = 'sk-ant-api03-assistant-test-key-0123456789';
 export const PYODIDE = { org: '_root', bucket: 'lib', name: 'pyodide' };
@@ -49,6 +49,8 @@ export const SHOWN_DOUBLING = {
   tabs: [{ name: 'Main' }],
 };
 export const DOUBLE_CODE = 'def handle(x):\n    return 2 * x\n';
+/** The same brick, with an example input for x in its input_fixtures. */
+export const DOUBLE_FIXTURES_CODE = `${DOUBLE_CODE}\ninput_fixtures = {"x": 21.0}\n`;
 /** A brick that reads the sales workbook's Orders table and gives each order's revenue: 20 values, from 5 to 52.5. */
 export const REVENUE_CODE = 'def handle():\n    orders = pd.read_csv("data/sales/Orders.csv")\n    return orders["Units"] * orders["Price"]\n';
 /** A brick of bridge-core's sample project of two years of orders, which reads them from the workspace's data files. */
@@ -78,7 +80,8 @@ export function recorded<T extends object>(target: T, calls: unknown[][]): T {
 // Code that doesn't start with `def handle(` fails, as a runtime's syntax check does
 const SYNTAX_ERROR = 'SyntaxError at line 1, column 1: invalid syntax';
 
-// Reads `def handle(<names>)` as a runtime host would, each name a float, and runs basics.one,
+// Reads `def handle(<names>)` as a runtime host would, each name a float with its fixture from
+// `input_fixtures = {"<name>": <number>}` if any, and runs basics.one,
 // which gives 1, the code that doubles x, the revenue's, the history's and the regional sales'
 const host = (): FakeHost => new FakeHost({
   metadata: (code) => {
@@ -86,8 +89,13 @@ const host = (): FakeHost => new FakeHost({
     if (args === undefined) {
       throw new RpcError(Code.INTERNAL, SYNTAX_ERROR);
     }
+    const fixtures = new Map([...code.matchAll(/"(\w+)": ([\d.]+)/g)].map(([, name, value]) => [name!, Number(value)]));
     return fromJson(FunctionMetadataSchema, {
-      inputs: args.split(',').filter(Boolean).map((name) => ({ name: name.trim(), spec: { dataType: t.float } })), outputs: [{ name: '', dataType: t.float }],
+      inputs: args.split(',').filter(Boolean).map((name) => {
+        const fixture = fixtures.get(name.trim());
+        return { name: name.trim(), spec: { dataType: t.float, ...(fixture !== undefined && { fixture: v.float(fixture) }) } };
+      }),
+      outputs: [{ name: '', dataType: t.float }],
     });
   },
   syntax: (code) => {
@@ -97,10 +105,8 @@ const host = (): FakeHost => new FakeHost({
   },
   library: { 'basics.one': () => ({ union: { case: 'outputs', value: floats(1) } }) },
   code: {
-    [DOUBLE_CODE]: (inputs) => {
-      const x = inputs?.items[0].value?.union;
-      return { union: { case: 'outputs', value: floats(x?.case === 'scalar' && x.value.union.case === 'float' ? 2 * x.value.union.value : NaN) } };
-    },
+    [DOUBLE_CODE]: doubles,
+    [DOUBLE_FIXTURES_CODE]: doubles,
     // The URL probe, which answers with the URL it was given, and refuses one with a key
     [probeUrlCode]: (inputs) => {
       const url = inputs?.items[0].value?.union;
@@ -130,6 +136,12 @@ const host = (): FakeHost => new FakeHost({
 });
 
 const floats = (x: number) => fromJson(ValueMapSchema, vmJson({ '': v.float(x) }));
+
+// The code that doubles x
+const doubles: FakeRun = (inputs) => {
+  const x = inputs?.items[0]?.value?.union;
+  return { union: { case: 'outputs', value: floats(x?.case === 'scalar' && x.value.union.case === 'float' ? 2 * x.value.union.value : NaN) } };
+};
 
 
 export interface Monoserver {

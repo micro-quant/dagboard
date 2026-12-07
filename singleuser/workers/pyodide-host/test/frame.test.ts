@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { Client, Code, CONNECT, RpcError } from '@microquant/contracts/rpc';
 import { INTERRUPT_RUNTIME_WORKER, SIGINT, START_RUNTIME_WORKER } from '@microquant/contracts/runtime-worker';
 import { PRESTART, PYODIDE_LOADED } from '../src/assets.ts';
+import { decodeAnswer, EGRESS } from '../src/egress.ts';
 import { FRAME_PROGRAM, type FromFrame, type ToFrame } from '../src/frame.ts';
 import { PORT_GLOBAL } from '../src/frame-document.ts';
 import { RELAY } from '../src/relay.ts';
@@ -52,10 +53,12 @@ interface FrameOptions {
   failWorker?: boolean;
   /** Whether a worker starts from a blob: URL, which WebKit's don't in the frame. Default: true. */
   blobWorkers?: boolean;
+  /** The frame's fetch, which sends the requests that carry a secret's placeholder. */
+  fetch?: typeof globalThis.fetch;
 }
 
 // Runs the program in a frame of stubs: the window's end of its port, its workers and its blobs
-function frame({ origin = 'null', isolated = true, failWorker = false, blobWorkers = true }: FrameOptions = {}) {
+function frame({ origin = 'null', isolated = true, failWorker = false, blobWorkers = true, fetch }: FrameOptions = {}) {
   const { port1: window, port2 } = channel();
   const workers: FakeWorker[] = [];
   const probes: FakeWorker[] = [];
@@ -82,7 +85,7 @@ function frame({ origin = 'null', isolated = true, failWorker = false, blobWorke
       return url;
     },
   };
-  const scope = { origin, crossOriginIsolated: isolated, [PORT_GLOBAL]: port2 };
+  const scope = { origin, crossOriginIsolated: isolated, [PORT_GLOBAL]: port2, fetch };
   const received: FromFrame[] = [];
   window.onmessage = ({ data }: MessageEvent<FromFrame>) => received.push(data);
   new Function('self', 'Worker', 'URL', FRAME_PROGRAM)(scope, Worker, URL);
@@ -231,6 +234,52 @@ describe("the Pyodide hosts' frame's program", () => {
     await expect(compute).resolves.toEqual({ error: 'KeyboardInterrupt' });
     expect(interrupt[0]).toBe(0);
     expect(calls.map(({ method }) => method)).toEqual([START_RUNTIME_WORKER, 'mq.Worker/Compute']);
+  });
+
+  it("gives a host that runs the user's own bricks a port for its requests with a placeholder, which it sends as the window resolves them", async () => {
+    const sent: string[] = [];
+    const fetch = (async (url: string) => {
+      sent.push(url);
+      return new Response('key=s3cr3t', { status: 200 });
+    }) as unknown as typeof globalThis.fetch;
+    const started = frame({ fetch });
+    started.post({ type: 'script', text: 'export {};' });
+    const files = channel();
+    started.post({ type: 'start', id: 1, assets: 'https://app.test/pyodide/0123/' }, [files.port2]);
+    started.post({ type: 'connect', id: 1, egress: true }, [channel().port2]);
+    await expect.poll(() => started.workers[0]?.sent.length).toBe(3);
+    const worker = started.workers[0]!;
+    expect(worker.sent.map(({ data }) => data)).toEqual([{ type: RELAY, assets: 'https://app.test/pyodide/0123/' }, { type: EGRESS }, CONNECT]);
+    const egress = worker.sent[1]!.transfer[0] as MessagePort;
+    ports.push(egress);
+
+    // The worker asks, the frame asks the window, which puts the value in, and the frame sends it
+    const control = new SharedArrayBuffer(8);
+    const state = new Int32Array(control);
+    egress.postMessage({ id: 1, request: { method: 'GET', url: 'https://api.example/q?key=mqsec_x', headers: [] }, control });
+    await expect.poll(() => started.received.find((message) => message.type === 'egress')).toBeDefined();
+    const ask = started.received.find((message) => message.type === 'egress')!;
+    expect(ask).toMatchObject({ type: 'egress', id: 1, request: { url: 'https://api.example/q?key=mqsec_x' } });
+    started.post({ type: 'egress', ask: (ask as { ask: number }).ask, resolution: { request: { method: 'GET', url: 'https://api.example/q?key=s3cr3t', headers: [] }, redact: [['s3cr3t', 'mqsec_x']] } });
+    await expect.poll(() => Atomics.load(state, 0)).toBe(1);
+    const data = new SharedArrayBuffer(Atomics.load(state, 1));
+    egress.postMessage({ id: 1, data });
+    await expect.poll(() => Atomics.load(state, 0)).toBe(2);
+    expect(sent).toEqual(['https://api.example/q?key=s3cr3t']);
+    const answer = decodeAnswer(new Uint8Array(data).slice());
+    expect(answer).toMatchObject({ status: 200, url: 'https://api.example/q?key=mqsec_x' });
+    expect(new TextDecoder().decode((answer as { body: Uint8Array }).body)).toBe('key=mqsec_x');
+  });
+
+  it("gives no such port to a host that runs bricks from outside, nor where the frame isn't isolated", async () => {
+    for (const [options, egress] of [[{}, false], [{ isolated: false }, true]] as const) {
+      const started = frame(options);
+      started.post({ type: 'script', text: 'export {};' });
+      started.post({ type: 'start', id: 1, assets: 'https://app.test/pyodide/0123/' }, [channel().port2]);
+      started.post({ type: 'connect', id: 1, egress }, [channel().port2]);
+      await expect.poll(() => started.workers[0]?.sent.length).toBe(2);
+      expect(started.workers[0]!.sent.map(({ data }) => data)).toEqual([{ type: RELAY, assets: 'https://app.test/pyodide/0123/' }, CONNECT]);
+    }
   });
 
   it("fails Interrupt as unimplemented, and leaves Start as it is, where it isn't isolated", async () => {

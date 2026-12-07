@@ -106,7 +106,6 @@ A chart can be an input too: drag across the CO2 chart, and `seasonal_decomposit
 | `singleuser/dev` | `npm run su`, which runs all of it locally |
 | `singleuser/library-checks` | The checks that every pinned sample computes, and that the pinned R libraries' tests pass in webR |
 | `common` | The packages the app builds on: the UI, the widgets, the contracts, and the Python and R bridges that run bricks |
-| `userlibs` | A copy of the default libraries' bricks and samples |
 
 The default libraries have their own repositories, which test them and publish their releases: [brickutils](https://github.com/micro-quant/brickutils), the standard bricks, and [samples](https://github.com/micro-quant/samples), the example bricks in Python and R and the sample dagboards.
 The app takes them from the releases that `singleuser/client/app/default-sources.json` pins.

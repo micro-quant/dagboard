@@ -23,7 +23,7 @@ export interface ReleasePoolsOptions {
   /** The app's own release's environment, which names the release. */
   environment: EnvironmentAssets;
   /** A pool of Pyodide hosts, with `options` over the worker's own. */
-  pool(options: Partial<WorkerPoolOptions>): WorkerPool;
+  pool(options: Partial<WorkerPoolOptions> & { egress?: boolean }): WorkerPool;
   /** A pool of webR hosts on the webR assets at `assets`, with `options` over the worker's own. */
   rPool(assets: string, options?: Partial<WorkerPoolOptions>): WorkerPool;
   /** Fetches ahead, from the release whose assets are at `assets`, the packages a computation's bricks' libraries declare. */
@@ -51,7 +51,7 @@ export class ReleasePools {
    * A Python pool, on the release the workspace runs, with `options` over that. It follows the
    * release where `follow` says so, and fetches ahead from the release it runs.
    */
-  pythonPool(options: Partial<WorkerPoolOptions> = {}, follow = true): WorkerPool {
+  pythonPool(options: Partial<WorkerPoolOptions> & { egress?: boolean } = {}, follow = true): WorkerPool {
     const own: WorkerPool = this.options.pool({
       assets: this.running, prefetch: (declared) => this.options.prefetch(own.runningAssets, declared), libraries: this.options.libraries, ...options,
     });
@@ -63,7 +63,7 @@ export class ReleasePools {
 
   /** The hosts of a sandbox, or of a git source beside the workspace: a Python pool of one host, which follows the release until it closes. */
   sandboxHosts(packages?: readonly PackageFile[]): { hosts: RuntimeHosts; close(): void } {
-    const own = this.pythonPool({ workerLimit: 1, ...(packages !== undefined && { packages }) });
+    const own = this.pythonPool({ workerLimit: 1, egress: false, ...(packages !== undefined && { packages }) });
     return {
       hosts: new Map([[this.python, own]]),
       close: () => {
@@ -92,7 +92,8 @@ export class ReleasePools {
       // in one of their own otherwise, and each git source and pinned commit its draft opens in a
       // Python pool of its own on the release too, which doesn't follow use()
       hosts: (at) => {
-        const own = this.pythonPool({ assets: at, workerLimit: 2 }, false);
+        // The check runs the user's own bricks, which may send their secrets, as the workspace's pool does
+        const own = this.pythonPool({ assets: at, workerLimit: 2, egress: true }, false);
         const rAt = this.rAssetsOf(at);
         const ownR = rPool === undefined || rAt === undefined || rAt === rPool.runningAssets ? undefined : this.options.rPool(rAt, { workerLimit: 1 });
         const checkR = ownR ?? rPool;

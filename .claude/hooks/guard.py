@@ -6,7 +6,7 @@ history rewrites, git subtree, commits and new branches outside ai-*, edits to t
 human-only files (AGENTS.md, CLAUDE.md, .github/ and .claude/), staging or committing
 them in the project's working tree, new markdown other than README.md, and reads of
 .env files. A change to a human-only file is made in a scratch worktree outside the
-project and proposed as a patch in human-only/ (human-only/README.md). Deleting a branch on origin is allowed only for ai-* branches whose work is
+project and proposed as a patch in .agent-patches/ (its README.md). Deleting a branch on origin is allowed only for ai-* branches whose work is
 already in aimain. Exit code 2 blocks the tool call and shows the reason to the agent.
 
 AI_BRANCH is the pattern that rule 1 of AGENTS.md gives for branch names, and
@@ -310,8 +310,8 @@ def check_deletions(branches, cwd):
 
 def in_project(cwd):
     """Whether cwd is in the project's own working tree. Other repositories and other
-    worktrees of this one, such as the scratch worktrees where human-only patches are made
-    (human-only/README.md), aren't."""
+    worktrees of this one, such as the scratch worktrees where agent patches are made
+    (.agent-patches/README.md), aren't."""
     top = git_output(cwd, "rev-parse", "--show-toplevel")
     root = os.environ.get("CLAUDE_PROJECT_DIR") or top
     return bool(top) and os.path.realpath(top) == os.path.realpath(root)
@@ -327,7 +327,7 @@ def check_human_only(paths, verb):
     for path in sorted(paths):
         if HUMAN_ONLY.search(path):
             raise Blocked(f"{verb} {path}, which is human-only. Leave it out, and propose the "
-                          "change as a patch pull request instead (human-only/README.md; "
+                          "change as a patch pull request instead (.agent-patches/README.md; "
                           "AGENTS.md, rule 3)")
 
 
@@ -629,7 +629,7 @@ def check_file(tool, path, cwd):
         return
     if HUMAN_ONLY.search(rel):
         raise Blocked(f"{rel} is human-only: make the change in a scratch worktree outside the "
-                      "project and propose it as a patch pull request (human-only/README.md; "
+                      "project and propose it as a patch pull request (.agent-patches/README.md; "
                       "AGENTS.md, rule 3)")
     full = os.path.join(cwd, path)
     if (re.search(r"\.(md|markdown|mdx)$", rel) and os.path.basename(rel) != "README.md"

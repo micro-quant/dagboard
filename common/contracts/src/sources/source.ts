@@ -86,8 +86,8 @@ export interface SourceRepo {
 
 /**
  * A sample dagboard of a source, as its `dagboards/index.json` lists it, in the default library's
- * index format (userlibs/dagboards/README.md): the gallery shows it in a section of the source's,
- * and it opens as the source's dagboards do.
+ * index format (the samples' repo's dagboards/README.md): the gallery shows it in a section of the
+ * source's, and it opens as the source's dagboards do.
  */
 export interface SourceSample {
   /** Its dagboard's id, which is its title. */

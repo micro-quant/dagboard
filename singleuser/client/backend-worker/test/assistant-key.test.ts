@@ -1,7 +1,7 @@
 // The user's AI key in the window's storage: in this tab's sessionStorage, and in localStorage too
 // while Remember is on, cleared or replaced in every tab, and found in no other storage item.
 
-import { AI_KEY_METADATA, AI_MODEL_METADATA, AI_VENDOR_METADATA } from '@microquant/contracts/assistant';
+import { AI_KEY_METADATA, AI_MODEL_METADATA, AI_SPEND_LIMIT_METADATA, AI_VENDOR_METADATA, DEFAULT_SPEND_LIMIT } from '@microquant/contracts/assistant';
 import { Code, statusOfRejection } from '@microquant/api-core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WindowAssistantKey } from '../src/assistant-key.ts';
@@ -33,7 +33,7 @@ describe('the AI key in the window', () => {
     const key = open(first);
     await key.set({ key: `  ${KEY}\n` });
     expect(has(first)).toEqual({ session: true, device: true });
-    expect(key.metadata()).toEqual({ [AI_KEY_METADATA]: KEY, [AI_VENDOR_METADATA]: 'anthropic', [AI_MODEL_METADATA]: 'claude-opus-5-5' });
+    expect(key.metadata()).toEqual({ [AI_KEY_METADATA]: KEY, [AI_VENDOR_METADATA]: 'anthropic', [AI_MODEL_METADATA]: 'claude-opus-5-5', [AI_SPEND_LIMIT_METADATA]: String(DEFAULT_SPEND_LIMIT) });
 
     const second = device.tab();
     await expect(open(second).status()).resolves.toMatchObject({ set: true, remember: true });
@@ -140,7 +140,7 @@ describe('the AI key in the window', () => {
     await first.set({ remember: false });
     expect([has(one), has(two)]).toEqual([{ session: true, device: false }, { session: true, device: false }]);
 
-    await expect(first.set({ vendor: 'openai' })).resolves.toEqual({ vendor: 'openai', model: 'gpt-5.5', set: false, remember: false });
+    await expect(first.set({ vendor: 'openai' })).resolves.toEqual({ vendor: 'openai', model: 'gpt-5.5', set: false, remember: false, spendLimit: DEFAULT_SPEND_LIMIT });
     for (const key of [first, second]) {
       expect(key.metadata()).toEqual({});
     }
@@ -151,7 +151,7 @@ describe('the AI key in the window', () => {
     await first.set({ vendor: 'xai', key: 'xai-test' });
     await first.set({ vendor: 'openai', key: OPENAI_KEY, model: 'gpt-5.4-mini' });
     await first.set({ vendor: 'openai', remember: true });
-    expect(first.metadata()).toEqual({ [AI_KEY_METADATA]: OPENAI_KEY, [AI_VENDOR_METADATA]: 'openai', [AI_MODEL_METADATA]: 'gpt-5.4-mini' });
+    expect(first.metadata()).toEqual({ [AI_KEY_METADATA]: OPENAI_KEY, [AI_VENDOR_METADATA]: 'openai', [AI_MODEL_METADATA]: 'gpt-5.4-mini', [AI_SPEND_LIMIT_METADATA]: String(DEFAULT_SPEND_LIMIT) });
   });
 
   it.each([true, false])('is dropped, not sent, by a tab that missed the switch to another vendor, with Remember %s', async (remember) => {
@@ -167,7 +167,7 @@ describe('the AI key in the window', () => {
     const reloaded = open(one);
     if (remember) {
       // The device's key, which is the new vendor's
-      expect(reloaded.metadata()).toEqual({ [AI_KEY_METADATA]: OPENAI_KEY, [AI_VENDOR_METADATA]: 'openai', [AI_MODEL_METADATA]: 'gpt-5.5' });
+      expect(reloaded.metadata()).toEqual({ [AI_KEY_METADATA]: OPENAI_KEY, [AI_VENDOR_METADATA]: 'openai', [AI_MODEL_METADATA]: 'gpt-5.5', [AI_SPEND_LIMIT_METADATA]: String(DEFAULT_SPEND_LIMIT) });
       await expect(reloaded.status()).resolves.toMatchObject({ vendor: 'openai', set: true });
     } else {
       expect(reloaded.metadata()).toEqual({});
@@ -218,19 +218,19 @@ describe('the AI key in the window', () => {
     expect(JSON.parse(tab.local.getItem('microquant.assistant.settings')!)).toEqual({ vendor: 'anthropic', model: 'claude-test', remember: true });
 
     tab.local.setItem('microquant.assistant.settings', '{not json');
-    await expect(key.status()).resolves.toEqual({ vendor: 'anthropic', model: 'claude-opus-5-5', set: true, remember: true });
+    await expect(key.status()).resolves.toEqual({ vendor: 'anthropic', model: 'claude-opus-5-5', set: true, remember: true, spendLimit: DEFAULT_SPEND_LIMIT });
     tab.local.setItem('microquant.assistant.settings', JSON.stringify({ vendor: 'nobody', model: 3, remember: 'yes' }));
-    await expect(key.status()).resolves.toEqual({ vendor: 'anthropic', model: 'claude-opus-5-5', set: true, remember: true });
+    await expect(key.status()).resolves.toEqual({ vendor: 'anthropic', model: 'claude-opus-5-5', set: true, remember: true, spendLimit: DEFAULT_SPEND_LIMIT });
   });
 
   it('keeps the source and the credits\' model chosen, which no key needs, and clears the model with null', async () => {
     const tab = new Device().tab();
     const key = open(tab);
-    await expect(key.status()).resolves.toEqual({ vendor: 'anthropic', model: 'claude-opus-5-5', set: false, remember: true });
+    await expect(key.status()).resolves.toEqual({ vendor: 'anthropic', model: 'claude-opus-5-5', set: false, remember: true, spendLimit: DEFAULT_SPEND_LIMIT });
     expect(key.choice()).toEqual({});
 
     await expect(key.set({ source: 'credits', creditsModel: 'claude-haiku-5-5' })).resolves.toEqual({
-      vendor: 'anthropic', model: 'claude-opus-5-5', set: false, remember: true, source: 'credits', creditsModel: 'claude-haiku-5-5',
+      vendor: 'anthropic', model: 'claude-opus-5-5', set: false, remember: true, spendLimit: DEFAULT_SPEND_LIMIT, source: 'credits', creditsModel: 'claude-haiku-5-5',
     });
     expect(key.choice()).toEqual({ source: 'credits', creditsModel: 'claude-haiku-5-5' });
     // A new tab reads them, and a change to the key keeps them

@@ -45,11 +45,11 @@ export async function isAiChatRejection(
 }
 
 /**
- * The codes whose messages the assistant's backends write for people, never quoting an AI vendor:
- * what the user must do first, a key or plan that may not use the model, a limit reached,
- * such as a vendor's rate limit, the steps of an answer, or a conversation too large, and an AI
- * that can't be reached. The monoserver's engines write their own, and ai-assistant and
- * faasd-central pass only theirs through, as Internal otherwise.
+ * The codes whose messages the assistant's backends write for people: what the user must do first,
+ * a key or plan that may not use the model, a limit reached, such as a vendor's rate limit, the
+ * steps of an answer, or a conversation too large, and an AI that can't be reached. The
+ * monoserver's engines write their own, followed by the AI vendor's own message without the user's
+ * key, and ai-assistant and faasd-central pass only theirs through, as Internal otherwise.
  */
 const MESSAGES_FOR_PEOPLE: ReadonlySet<number> = new Set([
   Code.FAILED_PRECONDITION,

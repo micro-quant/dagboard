@@ -319,7 +319,7 @@ class GuardTest(unittest.TestCase):
         self.assertBlocked("Edit", file_path=os.path.join(self.repo, "AGENTS.md"),
                            old_string="a", new_string="b")
         for path in ["src/main.py", "py/README.md", "README.md", "src/.github.txt",
-                     "/tmp/scratch-notes.md", "human-only/agents-rules.patch",
+                     "/tmp/scratch-notes.md", ".agent-patches/agents-rules.patch",
                      "src/AGENTS.md.txt"]:
             self.assertAllowed("Write", file_path=path, content="x")
         self.assertAllowed("Edit", file_path="README.md", old_string="x", new_string="y")

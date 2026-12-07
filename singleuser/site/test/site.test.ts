@@ -4,7 +4,7 @@
 // the docs' menu, the legal pages, from the shared list, and their Termly frames, the Your data page,
 // the press kit's facts, logos and contact,
 // the links, the app on
-// the pages' origin, what the pages load and the placeholders. Then a release build, and a build that
+// the pages' origin, what the pages load, the placeholders, and the sitemap and robots.txt. Then a release build, and a build that
 // counts page views, whose pages load the site's analytics script.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +16,7 @@ import { build, createLogger } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { siteConfig } from '../vite.config.ts';
 import {
-  ABOUT, brokenLinks, COMMUNITY, DOCS, FOOTER, IN_APP_ASSETS, isSitePath, LEGAL, NAV, PRIVACY_EMAIL, sampleData, sampleLanguage, TERMLY, YOUR_DATA,
+  ABOUT, brokenLinks, COMMUNITY, DOCS, FOOTER, IN_APP_ASSETS, IN_APP_FILES, isSitePath, LEGAL, NAV, PRIVACY_EMAIL, sampleData, sampleLanguage, TERMLY, YOUR_DATA,
 } from '../vite/pages.ts';
 import { PRESS, PRESS_FOLDER, PRESS_LOGOS, PRESS_PAGE } from '../vite/press.ts';
 
@@ -108,6 +108,7 @@ describe('the site', () => {
             'site.css',
           ].map((file) => `${IN_APP_ASSETS}${file}`),
           ...PRESS_LOGOS.map(({ name }) => `${PRESS_FOLDER}${name}`),
+          ...IN_APP_FILES,
         ].sort(),
       );
     for (const path of Object.keys(files).filter((path) => path !== 'index.html' && !path.startsWith('assets/'))) expect(isSitePath(`/${path}`), path).toBe(true);
@@ -326,6 +327,15 @@ describe('the site', () => {
     const dark = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(css)![1]!;
     const color = (block: string, name: string) => new RegExp(`${name}:\\s*(#[0-9a-f]{6});`).exec(block)![1]!;
     for (const block of [light, dark]) expect(contrast(color(block, '--accent'), color(block, '--background'))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("lists the app's home and every page in its sitemap, at the app's URL, which robots.txt names", () => {
+    const sitemap = files['sitemap.xml']!.toString('utf8');
+    const urls = [...sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)].map(([, url]) => url);
+    expect(urls).toEqual([APP, ...pages().map(([path]) => `${APP}${path.replace(/index\.html$/, '')}`).sort()]);
+    expect(urls).toContain(`${APP}docs/${DOCS[0]!.path}/`);
+    expect(sitemap).toMatch(/^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">\n/);
+    expect(files['robots.txt']!.toString('utf8')).toBe(`User-agent: *\nAllow: /\n\nSitemap: ${APP}sitemap.xml\n`);
   });
 
   it('has no placeholder left for a human to fill', () => {

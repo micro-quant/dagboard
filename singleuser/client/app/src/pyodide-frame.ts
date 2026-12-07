@@ -19,9 +19,15 @@
 // Service Worker of the app's and takes no frame from another site, the frame is a blob: document
 // and the attribute sandboxes it, with the same checks, and no `allow`, since the
 // client's page isn't isolated and has no isolation to delegate.
+//
+// A host that runs the user's own bricks says so on CONNECT, and the frame then sends its requests
+// that carry a secret's placeholder itself, after asking the window for the values (egress.ts in
+// @microquant/pyodide-host): the window answers with `egress`, and only for such a host. Without
+// `egress`, it refuses each one.
 import { CONNECT } from '@microquant/contracts/rpc';
 import type { WindowWorker } from '@microquant/contracts/runtime-worker';
 import { isPrestart } from '@microquant/pyodide-host/assets';
+import type { EgressRequest, EgressResolution } from '@microquant/pyodide-host/egress';
 import { FRAME_PROGRAM, type FromFrame, type ToFrame } from '@microquant/pyodide-host/frame';
 import { FRAME_LOAD } from '@microquant/pyodide-host/frame-document';
 import { serveFiles, type PinnedFiles } from '@microquant/pyodide-host/relay';
@@ -72,6 +78,19 @@ export interface FramedHostsOptions {
    * brick doesn't wait for it while the page is busy. Default: false.
    */
   eager?: boolean;
+  /**
+   * Puts the values of the user's secrets in a request of a host that runs the user's own bricks,
+   * or says why it may not go. Default: none, so every such request is refused.
+   */
+  egress?(request: EgressRequest): Promise<EgressResolution>;
+}
+
+/** Why a request with a secret's placeholder fails where the window puts no values in. */
+export const NO_EGRESS = "the secrets' values can't be added to requests here";
+
+/** A host in the frame, whose `egress` says whether it runs the user's own bricks, which CONNECT tells the frame. */
+export interface FramedWorker extends WindowWorker {
+  egress: boolean;
 }
 
 // The frame, once its program is ready and has the worker script
@@ -85,7 +104,7 @@ interface Frame {
  * from `options.assets`, or from the assets it's given, a folder under `options.folders`. Throws
  * for any other.
  */
-export function framedHosts(options: FramedHostsOptions): (assets?: string) => WindowWorker {
+export function framedHosts(options: FramedHostsOptions): (assets?: string) => FramedWorker {
   let frame: Promise<Frame> | undefined;
   let next = 1;
   // The hosts waiting for a frame that fails to start fail with why, and the next host opens
@@ -122,7 +141,7 @@ export function isFolderUnder(url: string, folders: string | undefined): boolean
 
 async function openFrame({
   frame: src, sandboxed = false, script, title = 'Pyodide hosts', document = globalThis.document, fetch = globalThis.fetch.bind(globalThis),
-  readyMilliseconds = FRAME_READY_MILLISECONDS, onHeadersMissing,
+  readyMilliseconds = FRAME_READY_MILLISECONDS, onHeadersMissing, egress,
 }: FramedHostsOptions): Promise<Frame> {
   const text = fetch(script).then(async (response) => {
     if (!response.ok) {
@@ -184,13 +203,23 @@ async function openFrame({
       hosts.get(data.id)?.loaded();
     } else if (data.type === 'exit') {
       hosts.get(data.id)?.fail(data.message);
+    } else if (data.type === 'egress') {
+      const answer = (resolution: EgressResolution) => port.postMessage({ type: 'egress', ask: data.ask, resolution } satisfies ToFrame);
+      // Only a host the window connected as one that runs the user's own bricks may send one
+      if (egress === undefined || hosts.get(data.id)?.egress !== true) {
+        answer({ error: NO_EGRESS });
+      } else {
+        egress(data.request).then(answer, (err: unknown) => answer({ error: messageOf(err) }));
+      }
     }
   };
   return { port, hosts };
 }
 
 /** A host in the frame, as startRuntimeWorkers runs it: CONNECT, or a Prestart before it, starts it there. */
-class FramedHost implements WindowWorker {
+class FramedHost implements FramedWorker {
+  /** Whether the host runs the user's own bricks, which CONNECT tells the frame. */
+  egress = false;
   private readonly errors = new Set<(event: Event) => void>();
   private readonly id: number;
   private readonly frame: Promise<Frame>;
@@ -212,7 +241,7 @@ class FramedHost implements WindowWorker {
       this.start(message.assets);
     } else if (message === CONNECT && port !== undefined) {
       this.start();
-      this.send({ type: 'connect', id: this.id }, port);
+      this.send({ type: 'connect', id: this.id, ...(this.egress && { egress: true }) }, port);
     }
   }
 

@@ -38,12 +38,13 @@ export function useAiSourceForm({ initialVendor, onLinked, onLeave }: AiSourceFo
   const [creditsModel, setCreditsModel] = useState<string>();
   const [key, setKey] = useState('');
   const [remember, setRemember] = useState<boolean>();
+  const [spendLimit, setSpendLimit] = useState<number>();
   const { track, rateCard } = useShellSlotsIfAny();
 
   if (status === undefined) {
     return undefined;
   }
-  const shown = shownForm({ status, linked, credits, offersCredits, picks: { source, vendor, keyModel, creditsModel, key, remember }, card: rateCard });
+  const shown = shownForm({ status, linked, credits, offersCredits, picks: { source, vendor, keyModel, creditsModel, key, remember, spendLimit }, card: rateCard });
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
@@ -56,6 +57,7 @@ export function useAiSourceForm({ initialVendor, onLinked, onLeave }: AiSourceFo
         setVendor(undefined);
         setKeyModel(undefined);
         setRemember(undefined);
+        setSpendLimit(undefined);
       }
       if (shown.onCredits && shown.creditsModel) {
         // The panel answers with it next
@@ -85,7 +87,7 @@ export function useAiSourceForm({ initialVendor, onLinked, onLeave }: AiSourceFo
 
   return {
     busy, outcome, offersCredits, credits, shown, key,
-    setSource, pickVendor, setKeyModel, setCreditsModel, setKey, setRemember,
+    setSource, pickVendor, setKeyModel, setCreditsModel, setKey, setRemember, setSpendLimit,
     save, remove, toAccount,
   };
 }

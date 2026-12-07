@@ -25,12 +25,14 @@ import {
   importCode, instructionSections, instructionsMarkdown, operations as aiOperations, SPECIALIST_TOOL, specialistTool, type Operation, type Specialist,
 } from '@microquant/contracts/ai';
 import { storedArgs } from '@microquant/contracts/ai-refs';
+import type { AiSpend } from '@microquant/contracts/assistant';
 import {
   TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConvertCodeOperation, type ConvertCodeReport, type ConvertCodeResult, type ConvertedRepo, type ImportFile,
 } from '@microquant/contracts/code-import';
-import { textOf, type Engine, type EngineMessage, type EngineTool } from '../assistant/engine.ts';
+import { textOf, type ClearToolResults, type Engine, type EngineMessage, type EngineTool } from '../assistant/engine.ts';
 import { instructionsIn } from '../assistant/service.ts';
 import { runToolLoop, StopLoop, ToolsFailed, Turns, type ToolOutcome } from '../assistant/loop.ts';
+import type { Meter } from '../assistant/meter.ts';
 import { Operations, resourceId, UnknownOperation, type OperationGateway } from '../assistant/operations.ts';
 import { checkImport, ImportFiles, inReview, objectOf, sizeOf, stringOf, type Args, type CodeAnalyser } from './import-files.ts';
 import { withhold } from './withhold.ts';
@@ -51,21 +53,119 @@ const WHO = 'The conversion';
 // The operations whose answers hold bricks' results
 const RESULTS = new Set(['call_function', 'compute_dag']);
 
-// Every chat's sections, then the coordinator's or the specialist's own
+// Each agent gets only the instruction sections and the operations that its own work uses, since
+// every model call resends them all, and a conversion makes many calls. The coordinator builds the
+// dagboard from the specialists' bricks, so it gets every chat section but Link Bricks, which is for
+// writing API clients, a specialist's work. A specialist writes and checks bricks from one kind of
+// file, so it gets the sections on bricks, and of the sections on dagboards and apps only the parts
+// that its own section points to: the reuse ladder, and the data shapes that its bricks return for
+// the widgets. It gets the operations that read its kind of file, those that write and check
+// bricks, and none that read or check dagboards.
 const CHAT_SECTIONS = instructionSections.map(({ id }) => id);
-const COORDINATOR_INSTRUCTIONS = instructionsMarkdown([...CHAT_SECTIONS, ...importCode.instructions.map(({ id }) => id)]);
+const COORDINATOR_INSTRUCTIONS = instructionsMarkdown([...CHAT_SECTIONS.filter((id) => id !== 'link-bricks'), ...importCode.instructions.map(({ id }) => id)]);
 // What the user reads of the agents' answers, in the app's language
 const READ = "your answers, and the report's summary and notes";
 
+// The parts of other sections that the notebook, Python module and spreadsheet specialists'
+// sections point to, by the section's id and the part's heading
+const SPECIALIST_PARTS: readonly (readonly [string, string])[] = [
+  ['apps', '## 3. Plan the DAG with the reuse ladder'],
+  ['dagboards', '### Data shapes widgets need'],
+];
+// The operations that write and check bricks
+const BRICK_OPERATIONS = ['list_runtime_environments', 'list_functions', 'get_function', 'create_function', 'validate_function_syntax', 'call_function'];
+
+interface Role {
+  /** The chat sections it gets whole, by id. */
+  sections: readonly string[];
+  /** The parts of other sections it gets, by section id and heading. */
+  parts: readonly (readonly [string, string])[];
+  /** Its operations, by name, besides any hand-off to its own specialists. */
+  operations: readonly string[];
+}
+
+const ROLES: Readonly<Record<string, Role>> = {
+  notebook: {
+    sections: ['operations', 'bricks', 'link-bricks'], parts: SPECIALIST_PARTS, operations: [...BRICK_OPERATIONS, 'probe_url', 'analyze_code', 'read_code'],
+  },
+  python: {
+    sections: ['operations', 'bricks', 'link-bricks'], parts: SPECIALIST_PARTS, operations: [...BRICK_OPERATIONS, 'probe_url', 'analyze_code', 'read_code'],
+  },
+  spreadsheet: {
+    // read_code reads the project's code that reads a project's workbook
+    sections: ['operations', 'bricks'], parts: SPECIALIST_PARTS, operations: [...BRICK_OPERATIONS, 'analyze_sheet', 'read_sheet', 'read_code'],
+  },
+  project: {
+    // It hands the files on, and writes a brick only to join two hand-offs' results
+    sections: ['operations', 'bricks'], parts: [], operations: [...BRICK_OPERATIONS, 'analyze_project', 'read_code', 'analyze_code', 'analyze_sheet', 'read_sheet'],
+  },
+};
+
 const toolOf = ({ name, description, inputSchema }: Operation<string>): EngineTool => ({ name, description, inputSchema });
 const ALL_OPERATIONS: readonly Operation<string>[] = [...aiOperations, ...importCode.operations];
-// The coordinator has every operation, the feature's among them, and the hand-off
-const COORDINATOR_TOOLS: readonly EngineTool[] = [...ALL_OPERATIONS.map(toolOf), specialistTool(importCode)];
-// A specialist has the operations that don't write, and create_function, and one that hands files
-// on in turn, as the project specialist does, the hand-off to its own specialists
-const SPECIALIST_OPERATIONS: readonly EngineTool[] = ALL_OPERATIONS.filter(({ name, writes }) => !writes || name === 'create_function').map(toolOf);
-const toolsOf = (specialist: Specialist): readonly EngineTool[] =>
-  specialist.specialists.length === 0 ? SPECIALIST_OPERATIONS : [...SPECIALIST_OPERATIONS, specialistTool(importCode, specialist)];
+// The coordinator has every operation, the feature's among them, but probe_url, and the hand-off
+const COORDINATOR_TOOLS: readonly EngineTool[] = [...ALL_OPERATIONS.filter(({ name }) => name !== 'probe_url').map(toolOf), specialistTool(importCode)];
+
+// A specialist's role: a specialist this file doesn't know yet gets every chat section, and the
+// operations that don't write, and create_function
+function roleOf(specialist: Specialist): Role {
+  return ROLES[specialist.id] ?? {
+    sections: CHAT_SECTIONS, parts: [], operations: ALL_OPERATIONS.filter(({ name, writes }) => !writes || name === 'create_function').map(({ name }) => name),
+  };
+}
+
+// A specialist's operations, in the order of every operation, and the hand-off to its own
+// specialists, for one that hands files on in turn, as the project specialist does
+function toolsOf(specialist: Specialist): readonly EngineTool[] {
+  const { operations } = roleOf(specialist);
+  const tools = ALL_OPERATIONS.filter(({ name }) => operations.includes(name)).map(toolOf);
+  return specialist.specialists.length === 0 ? tools : [...tools, specialistTool(importCode, specialist)];
+}
+
+// A specialist's instructions: its chat sections, the parts of others, then its own section
+function specialistInstructions(specialist: Specialist): string {
+  const { sections, parts } = roleOf(specialist);
+  return [
+    instructionsMarkdown(sections),
+    ...parts.map(([id, heading]) => partOf(id, heading)),
+    instructionsMarkdown([specialist.section.id]),
+  ].join('\n');
+}
+
+// One part of a chat section, from its heading to the next heading at its level or above, under
+// the section's title and the part's, such as "# Apps: Plan the DAG with the reuse ladder"
+function partOf(id: string, heading: string): string {
+  const section = instructionSections.find((s) => s.id === id);
+  const start = section?.markdown.indexOf(heading) ?? -1;
+  if (section === undefined || start < 0) {
+    throw new Error(`no part ${heading} in the instruction section ${id}`);
+  }
+  const level = heading.indexOf(' ');
+  // A line in a code block, such as a Python comment, is never a heading
+  let fenced = false;
+  const length = section.markdown.slice(start + 1).findIndex((line) => {
+    if (line.trimStart().startsWith('```')) {
+      fenced = !fenced;
+    }
+    return !fenced && /^#+ /.test(line) && line.indexOf(' ') <= level;
+  });
+  const lines = section.markdown.slice(start + 1, length < 0 ? undefined : start + 1 + length);
+  return `# ${section.title}: ${heading.slice(level + 1).replace(/^\d+\. /, '')}\n\n${lines.join('\n')}\n`;
+}
+
+// The old tool results that the vendor may clear as a conversation grows, which every model call
+// would otherwise send again: bricks' runs, the catalogue and the lists, once the agent has moved on.
+// Never the analyses and reads of the user's files, which the checks compare with, nor the
+// specialists' answers, which the dagboard is built from.
+const CLEAR_TOOL_RESULTS: ClearToolResults = {
+  trigger: 40_000,
+  keep: 4,
+  clearAtLeast: 10_000,
+  exclude: ['analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', SPECIALIST_TOOL],
+};
+
+// Every specialist's instructions, so a missing part fails as the module loads, in the tests too
+const SPECIALIST_INSTRUCTIONS = new Map(importCode.specialists.map((specialist) => [specialist.id, specialistInstructions(specialist)]));
 
 export interface ConversionOptions {
   engine: Engine;
@@ -87,6 +187,8 @@ export interface ConversionOptions {
   language?: string | undefined;
   /** The most model turns, the coordinator's and the specialists' together. */
   maxTurns: number;
+  /** Counts what the model calls spend, the coordinator's and the specialists' together, and stops the conversion at its limit. Default: none. */
+  meter?: Meter;
   /** Hears of each operation once it has run, or failed. */
   onOperation(event: ConvertCodeOperation): void;
   signal: AbortSignal;
@@ -115,6 +217,9 @@ class Conversion {
   // The user's own dagboards, by their stored ids, as the draft held them before the first save
   private existing?: Promise<Set<string>>;
   private handed?: { bundle: Uint8Array; report: ConvertCodeReport };
+  // The object id of the last dagboard the agents saved in the draft, which a conversion that stops
+  // early hands over unfinished
+  private saved?: string;
 
   constructor(options: ConversionOptions) {
     this.options = options;
@@ -125,13 +230,49 @@ class Conversion {
   }
 
   async run(): Promise<ConvertCodeResult> {
-    const { engine, signal } = this.options;
-    const { last } = await runToolLoop({
-      engine, instructions: instructionsIn(COORDINATOR_INSTRUCTIONS, this.options.language, READ), tools: COORDINATOR_TOOLS, messages: [said(this.request())], turns: this.turns,
-      who: WHO, signal, run: (name, args) => this.call(COORDINATOR, name, args),
-    });
+    const { engine, meter, signal } = this.options;
+    let last: EngineMessage;
+    try {
+      ({ last } = await runToolLoop({
+        engine, instructions: instructionsIn(COORDINATOR_INSTRUCTIONS, this.options.language, READ), tools: COORDINATOR_TOOLS, messages: [said(this.request())], turns: this.turns,
+        clearToolResults: CLEAR_TOOL_RESULTS,
+        ...(meter !== undefined && { meter }), who: WHO, signal, run: (name, args) => this.call(COORDINATOR, name, args),
+      }));
+    } catch (err) {
+      if (signal.aborted || this.saved === undefined) {
+        throw err;
+      }
+      return this.unfinished(err, this.saved);
+    }
+    return { type: 'result', answer: textOf(last), ...this.handed, ...this.source(), ...this.spent() };
+  }
+
+  // A conversion that stopped early, such as at its spend limit or its turns' limit, or on the
+  // vendor's error, after saving a dagboard: that dagboard, for the user to review or discard
+  // rather than lose what was paid for, with a report that says why it is unfinished. Rejects with
+  // `err` when the dagboard can't be exported.
+  private async unfinished(err: unknown, objectId: string): Promise<ConvertCodeResult> {
+    const why = messageOf(err);
+    let bundle: Uint8Array;
+    try {
+      bundle = await this.options.exportDagboard(objectId);
+    } catch {
+      throw err;
+    }
+    const report: ConvertCodeReport = {
+      dagboard: objectId, summary: `Unfinished: the conversion stopped before it was done, and this is the last dagboard it saved. ${why}`, map: [], checks: [], missingPackages: [],
+    };
+    return { type: 'result', answer: why, bundle, report, unfinished: why, ...this.source(), ...this.spent() };
+  }
+
+  private source(): { source?: ConvertedRepo } {
     const { repo } = this.options;
-    return { type: 'result', answer: textOf(last), ...this.handed, ...(repo !== undefined && { source: repo.source }) };
+    return repo === undefined ? {} : { source: repo.source };
+  }
+
+  private spent(): { spent?: AiSpend } {
+    const { meter } = this.options;
+    return meter === undefined ? {} : { spent: meter.spent() };
   }
 
   // The first message: the files, the specialist for the code, and the user's prompt
@@ -153,11 +294,11 @@ class Conversion {
     const target = targetOf(name, args);
     try {
       const outcome = await this.dispatch(agent, name, args);
-      this.options.onOperation({ type: 'operation', agent, operation: name, target });
+      this.options.onOperation({ type: 'operation', agent, operation: name, target, ...this.spent() });
       return outcome;
     } catch (err) {
       if (!this.options.signal.aborted && !(err instanceof UnknownOperation) && !(err instanceof StopLoop)) {
-        this.options.onOperation({ type: 'operation', agent, operation: name, target, error: messageOf(err) });
+        this.options.onOperation({ type: 'operation', agent, operation: name, target, error: messageOf(err), ...this.spent() });
       }
       throw err;
     }
@@ -166,9 +307,12 @@ class Conversion {
   private async dispatch(agent: string, name: string, args: unknown): Promise<ToolOutcome> {
     const from = importCode.specialists.find(({ id }) => id === agent);
     if (from !== undefined && !toolsOf(from).some((tool) => tool.name === name)) {
-      if (COORDINATOR_TOOLS.some((tool) => tool.name === name)) {
+      if (name === SPECIALIST_TOOL || ALL_OPERATIONS.some((operation) => operation.name === name)) {
         throw new Error(`${name} isn't one of your operations: the coordinator builds the dagboard from your answer`);
       }
+      throw new UnknownOperation(name);
+    }
+    if (from === undefined && !COORDINATOR_TOOLS.some((tool) => tool.name === name)) {
       throw new UnknownOperation(name);
     }
     switch (name) {
@@ -186,14 +330,52 @@ class Conversion {
         return { output: await this.files.readSheet(objectOf(args)) };
       case 'import_bundle':
         return this.importBundle(objectOf(args));
-      case 'save_dagboard':
+      case 'create_function':
+        return { output: await this.createFunction(args) };
+      case 'save_dagboard': {
         await this.checkFreeName(objectOf(args));
-        return { output: (await this.operations.run(name, args, ROOT_ORG, this.options.signal)).output };
+        const { output } = await this.operations.run(name, args, ROOT_ORG, this.options.signal);
+        this.saved = savedObjectId(args) ?? this.saved;
+        return { output };
+      }
       default: {
         const { output } = await this.operations.run(name, args, ROOT_ORG, this.options.signal);
         return { output: (this.sheet || this.tabled.size > 0) && RESULTS.has(name) ? withhold(output) : output };
       }
     }
+  }
+
+  // create_function, which in a conversion also runs the new brick on its input_fixtures, as
+  // call_function would, so that checking a brick takes no model call of its own: the answer holds
+  // the run's outputs or error, or why the brick couldn't run
+  private async createFunction(args: unknown): Promise<string> {
+    const { signal } = this.options;
+    const { output } = await this.operations.run('create_function', args, ROOT_ORG, signal);
+    let created: Args;
+    let functionId: string;
+    try {
+      created = objectOf(JSON.parse(output));
+      functionId = stringOf(created, 'function_id');
+    } catch {
+      return output;
+    }
+    try {
+      const inputs = await this.fixturesOf(functionId);
+      const { output: ran } = await this.operations.run('call_function', { function_id: functionId, inputs_json: JSON.stringify(inputs) }, ROOT_ORG, signal);
+      return JSON.stringify({ ...created, fixtures_run: JSON.parse(this.sheet || this.tabled.size > 0 ? withhold(ran) : ran) as unknown });
+    } catch (err) {
+      signal.throwIfAborted();
+      return JSON.stringify({ ...created, fixtures_run_failed: `it couldn't run on its fixtures: ${messageOf(err)}` });
+    }
+  }
+
+  // A brick's inputs' fixtures, from its module's input_fixtures, as call_function's inputs: an
+  // input with none takes its default
+  private async fixturesOf(functionId: string): Promise<{ items: { name: string; value: unknown }[] }> {
+    const { output } = await this.operations.run('get_function', { function_id: functionId }, ROOT_ORG, this.options.signal);
+    const { metadata } = JSON.parse(output) as { metadata?: { inputs?: { name?: string; spec?: { fixture?: unknown } }[] } };
+    const items = (metadata?.inputs ?? []).flatMap(({ name, spec }) => (name === undefined || spec?.fixture === undefined ? [] : [{ name, value: spec.fixture }]));
+    return { items };
   }
 
   // ask_specialist: the specialist's loop, in its own context, whose answer is the result. A
@@ -213,10 +395,12 @@ class Conversion {
     try {
       ({ last } = await runToolLoop({
         engine: this.options.engine,
-        instructions: instructionsIn(instructionsMarkdown([...CHAT_SECTIONS, specialist.section.id]), this.options.language, READ),
+        instructions: instructionsIn(SPECIALIST_INSTRUCTIONS.get(specialist.id) ?? specialistInstructions(specialist), this.options.language, READ),
         tools: toolsOf(specialist),
+        clearToolResults: CLEAR_TOOL_RESULTS,
         messages: [said(`Import \`${file.name}\` (${file.size}).${brief === '' ? '' : `\n\n${brief}`}`)],
         turns: this.turns,
+        ...(this.options.meter !== undefined && { meter: this.options.meter }),
         who: `The ${id} specialist`,
         signal: this.options.signal,
         run: (name, toolArgs) => this.call(id, name, toolArgs),
@@ -309,6 +493,15 @@ class Conversion {
     const { resourceId, objectId, report } = await checkImport(this.operations, args, ROOT_ORG, this.options.signal);
     this.handed = { bundle: await this.options.exportDagboard(objectId), report };
     return { output: inReview(resourceId), done: true };
+  }
+}
+
+// The object id of the dagboard that save_dagboard saved, from its arguments
+function savedObjectId(args: unknown): string | undefined {
+  try {
+    return resourceId(stringOf(storedArgs('save_dagboard', objectOf(args)), 'resource_id')).objectId;
+  } catch {
+    return undefined;
   }
 }
 

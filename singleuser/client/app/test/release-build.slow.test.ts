@@ -33,7 +33,7 @@ import { PACKAGES_FOLDER, packageLicenseFile, R_PACKAGE_FILES } from '@microquan
 import { strToU8, zipSync } from 'fflate';
 import { build, mergeConfig } from 'vite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { IN_APP_ASSETS, isSitePath } from '../../../site/vite/pages.ts';
+import { IN_APP_ASSETS, IN_APP_FILES, isSitePath } from '../../../site/vite/pages.ts';
 import { PRESS_FOLDER, PRESS_LOGOS } from '../../../site/vite/press.ts';
 import {
   APP, budgetSizes, buildRelease, defaultBuild, earlierReleases, earlierWebRReleases, initialFiles, lockFiles, pyodidePath, RELEASES_FILE, SENTRY_CLI, sizes,
@@ -232,9 +232,11 @@ describe('the release build', () => {
     expect(files).toEqual(expect.arrayContaining(['samples/index.html', ...SAMPLE_FILES]));
     expect(built.release.files.map((file) => file.path)).toEqual(expect.arrayContaining(SAMPLE_FILES));
     expect(read('samples/index.html')).toContain('<li class="card"');
-    // Beside the pages, the site's files are in site/, but the press kit's logos to download, in its own folder
+    // Beside the pages, the site's files are in site/, but the press kit's logos to download, in its own folder,
+    // and the crawlers' files at the root, whose sitemap names the app's host
     const logos = PRESS_LOGOS.map(({ name }) => `${PRESS_FOLDER}${name}`);
-    expect(site.filter((file) => !file.endsWith('/index.html') && !file.startsWith(IN_APP_ASSETS)).sort()).toEqual([...logos].sort());
+    expect(site.filter((file) => !file.endsWith('/index.html') && !file.startsWith(IN_APP_ASSETS)).sort()).toEqual([...logos, ...IN_APP_FILES].sort());
+    expect(read('sitemap.xml')).toContain('<loc>https://dagboard.ai/docs/</loc>');
     expect(built.release.files.filter((file) => isSitePath(`/${file.path}`))).toEqual([]);
     expect(built.release.pages).toEqual(site.filter((file) => file.endsWith('/index.html')).map((file) => file.slice(0, -'index.html'.length)).sort());
     expect(built.release.pages).toEqual(expect.arrayContaining(['docs/', 'legal/privacy/', 'samples/', PRESS_FOLDER]));
