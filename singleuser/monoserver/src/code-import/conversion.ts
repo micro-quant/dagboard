@@ -54,6 +54,12 @@ const COORDINATOR = 'coordinator';
 const WHO = 'The conversion';
 // The operations whose answers hold bricks' results
 const RESULTS = new Set(['call_function', 'compute_dag']);
+// The largest data file the user added that a brick copies whole, as the specialists' Data files
+// says: a larger one is read by URL, so the model needs only its first lines, for its columns and
+// the shape of its rows. read_code's answers stay in every later call of the agent that read them,
+// so a whole large file would be sent again with each.
+const COPIED_DATA_BYTES = 16 * 1024;
+const DATA_PREVIEW_CHARS = 4000;
 
 // Each agent gets only the instruction sections and the operations that its own work uses, since
 // every model call resends them all, and a conversion makes many calls. The coordinator builds the
@@ -468,12 +474,14 @@ class Conversion {
   // read_code, which reads no file in a conversion of a workbook or a CSV file: it would give the
   // model the whole table, though the vendor gets only its first rows, from analyze_sheet and
   // read_sheet, as the app tells the user
-  private readCode(args: Args): Promise<string> {
+  private async readCode(args: Args): Promise<string> {
     if (this.sheet) {
       const { code } = this.options;
       throw new Error(`read_code reads no file in the import of ${code.name}, whose data the AI vendor gets only the first rows of: read it with analyze_sheet and read_sheet`);
     }
-    return this.files.read(args);
+    const output = await this.files.read(args);
+    const data = this.options.data.find(({ name }) => name === args.file);
+    return data !== undefined && data.data.byteLength > COPIED_DATA_BYTES ? firstLinesOf(output, data.data.byteLength) : output;
   }
 
   // analyze_project: the project's overview, once the data files its code reads are in the draft
@@ -652,3 +660,32 @@ const specialistFor = (name: string): Specialist | undefined =>
 
 // A workbook's title, for its dagboard's tab: its file's name, without its folders or its extension
 const titleOf = (name: string): string => name.slice(name.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '') || name;
+
+// read_code's answer for a data file larger than COPIED_DATA_BYTES: each step's first lines, up to
+// DATA_PREVIEW_CHARS, cut at a line end and marked truncated, with a note that says why. An
+// answer that isn't read_code's JSON is given as it came.
+function firstLinesOf(output: string, bytes: number): string {
+  let answer: { steps?: { source?: unknown; truncated?: boolean; lines?: { start?: number; end?: number } }[] } & Record<string, unknown>;
+  try {
+    answer = JSON.parse(output) as typeof answer;
+  } catch {
+    return output;
+  }
+  for (const step of answer.steps ?? []) {
+    const { source } = step;
+    if (typeof source !== 'string' || source.length <= DATA_PREVIEW_CHARS) {
+      continue;
+    }
+    const end = source.lastIndexOf('\n', DATA_PREVIEW_CHARS);
+    const first = source.slice(0, end > 0 ? end + 1 : DATA_PREVIEW_CHARS);
+    step.source = first;
+    step.truncated = true;
+    if (step.lines !== undefined && typeof step.lines.start === 'number') {
+      step.lines.end = step.lines.start + first.split('\n').length - 2;
+    }
+  }
+  return JSON.stringify({
+    ...answer,
+    note: `The file has ${bytes.toLocaleString('en-US')} bytes, more than a brick copies, so only its first lines are given: its brick reads it by URL, as Data files says.`,
+  });
+}

@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import {
   calls, says, ScriptedEngine, ThreadStore, vendorEngines, type EngineMessage, type EnginePart, type EngineRequest,
 } from '../../src/assistant/index.ts';
+import { INSTRUCTIONS } from '../../src/assistant/service/chat.ts';
 import { InstalledWidgets } from '../../src/widgets/index.ts';
 import {
   ASK, CREATE_THREAD, DOUBLE_CODE, DOUBLING, DOUBLING_ID, FakeAnthropic, failure, HISTORY, keyed, monoserver, PYODIDE, SHOWN_DOUBLING, SUGGEST,
@@ -92,11 +93,12 @@ describe('AskQuestion', () => {
     expect(engine.requests[0].instructions).not.toMatch(UNDERSCORE_NAMES);
     expect(JSON.stringify(engine.requests[0].tools)).not.toMatch(UNDERSCORE_NAMES);
 
-    // What the model got: the instructions, the operations, the create_widgets feature's with its
-    // instructions, and the conversation
-    expect(engine.requests[0].instructions).toBe(instructionsMarkdown([...instructionSections, ...createWidgets.instructions].map(({ id }) => id)));
-    expect(engine.requests[0].instructions).toContain('# Input and Viz Bricks');
-    expect(engine.requests[0].tools.map(({ name }) => name)).toEqual([...operations, ...createWidgets.operations].map(({ name }) => name));
+    // What the model got: the Operations section and when to read the others, the operations, the
+    // create_widgets feature's and read_instructions, and the conversation
+    expect(engine.requests[0].instructions).toBe(INSTRUCTIONS);
+    expect(engine.requests[0].instructions).toContain(instructionsMarkdown(['operations']));
+    expect(engine.requests[0].instructions).not.toContain('# Input and Viz Bricks');
+    expect(engine.requests[0].tools.map(({ name }) => name)).toEqual([...[...operations, ...createWidgets.operations].map(({ name }) => name), 'read_instructions']);
     expect(engine.requests[0].messages).toEqual([{ role: 'user', parts: [{ type: 'text', text: 'Make me a dagboard that doubles one' }] }]);
     // The services got the stored ids
     expect((await store.list('mq.dagboard.Dagboard')).map(({ id }) => id)).toEqual(['Doubling']);
@@ -419,6 +421,34 @@ describe('AskQuestion', () => {
     await expect(failure(client.unary(ASK, { threadId: '', question: 'Hi' }, { metadata: keyed() }))).resolves.toMatchObject({ code: Code.INVALID_ARGUMENT });
   });
 
+  it('gives the model the sections it reads with read_instructions, and says why it gives none', async () => {
+    const engine = new ScriptedEngine([
+      calls(['read_instructions', { sections: ['bricks', 'widgets'] }], ['read_instructions', { sections: ['nope'] }]),
+      says('Read.'),
+    ]);
+    const { client } = monoserver(engine.factory());
+    await client.unary(ASK, { threadId: await newThread(client), question: 'Make a brick' }, { metadata: keyed() });
+    const [read, refused] = results(engine.requests[1]);
+    expect(read).toMatchObject({ isError: false, output: instructionsMarkdown(['bricks', 'widgets']) });
+    expect(read!.output).toContain('# Input and Viz Bricks');
+    expect(refused).toMatchObject({ isError: true, output: expect.stringContaining('there is no section nope') });
+    expect(instructionSections.map(({ id }) => id)).toContain('bricks');
+  });
+
+  it('answers the chat on Sonnet 5.5 for a key whose model costs more, and on the key\'s model otherwise', async () => {
+    const engines: string[] = [];
+    const engine = new ScriptedEngine([says('Hi.'), says('Hi.'), says('Hi.')]);
+    const { client } = monoserver((credentials) => {
+      engines.push('managed' in credentials ? 'managed' : credentials.model);
+      return engine;
+    });
+    const threadId = await newThread(client);
+    for (const model of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']) {
+      await client.unary(ASK, { threadId, question: 'Hi' }, { metadata: keyed(model) });
+    }
+    expect(engines).toEqual(['claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']);
+  });
+
   it("answers in the app's language, which the instructions name, unless it's English", async () => {
     const engine = new ScriptedEngine([says('Ciao.'), says('Hello.'), says('Hello.')]);
     const { client } = monoserver(engine.factory());
@@ -426,7 +456,7 @@ describe('AskQuestion', () => {
     for (const language of ['it', 'en', 'en-XA']) {
       await client.unary(ASK, { threadId, question: 'Hi' }, { metadata: { ...keyed(), [AI_LANGUAGE_METADATA]: language } });
     }
-    const english = instructionsMarkdown([...instructionSections, ...createWidgets.instructions].map(({ id }) => id));
+    const english = INSTRUCTIONS;
     expect(engine.requests[0].instructions).toBe(
       `${english}\n\n# Language\n\nThe app is in Italian. Answer in Italian, unless the user writes in another language: then answer in theirs.\n`,
     );

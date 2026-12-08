@@ -2,7 +2,8 @@
 // answers a question, and the helpers that read the history a request resends and write the answer
 // of a question that stopped.
 
-import { createWidgets, instructionSections, instructionsMarkdown, operations as aiOperations } from '@microquant/contracts/ai';
+import { createWidgets, instructionsMarkdown, mcpOperations, operations as aiOperations } from '@microquant/contracts/ai';
+import { clientInstructions, READ_INSTRUCTIONS } from '@microquant/contracts/mcp-app';
 import { refText } from '@microquant/contracts/names';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { JsonFields } from '../../request.ts';
@@ -10,10 +11,18 @@ import type { EngineTool } from '../engine.ts';
 import type { ChatMessage, ChatOperation } from '../threads.ts';
 
 /**
- * The system prompt: every instruction section, in order, and the create_widgets feature's, which
- * the single-user edition adds to its chat, since it installs widget packages.
+ * The system prompt: the Operations section alone, as an AI client's gets it over MCP. Every model
+ * call of a question sends the system prompt and the tools again, so the other sections, on
+ * bricks, dagboards, their layout, apps, and Input and Viz Bricks, which the single-user edition
+ * adds since it installs widget packages, come only when the model reads them with
+ * read_instructions, which the assistant answers itself. A greeting or a question about the
+ * user's work then sends about a third of what it would with every section.
  */
-export const INSTRUCTIONS = instructionsMarkdown([...instructionSections, ...createWidgets.instructions].map(({ id }) => id));
+export const INSTRUCTIONS = `${instructionsMarkdown(['operations'])}
+## Instructions
+
+Before you make or change a brick, a dagboard, its layout, an app, or an Input or Viz Brick, call ${READ_INSTRUCTIONS} once in the conversation with the sections that the work needs, and follow them. A question that changes nothing doesn't need them.
+`;
 
 /**
  * The instructions, with the app's language where it isn't English. The chat answers in it unless
@@ -32,9 +41,18 @@ export function instructionsIn(instructions: string, language: string | undefine
   return `${instructions}\n\n# Language\n\nThe app is in ${name}. ${said}\n`;
 }
 
-export const TOOLS: readonly EngineTool[] = [...aiOperations, ...createWidgets.operations].map(({ name, description, inputSchema }) => ({
-  name, description, inputSchema,
-}));
+export const TOOLS: readonly EngineTool[] = [
+  ...aiOperations, ...createWidgets.operations, ...mcpOperations.filter(({ name }) => name === READ_INSTRUCTIONS),
+].map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+
+/** read_instructions' answer, which the assistant gives itself: the sections' Markdown. Throws, saying why, for sections it doesn't give. */
+export function readInstructions(args: unknown): string {
+  const { sections = null } = (args ?? {}) as { sections?: unknown };
+  if (sections !== null && (!Array.isArray(sections) || sections.some((id) => typeof id !== 'string'))) {
+    throw new Error('sections must be null, or a list of section ids');
+  }
+  return clientInstructions(sections as string[] | null);
+}
 
 // What each operation that writes made, as the stopped answer names it
 const MADE: Record<string, string> = { create_function: 'the Logic Brick', save_dagboard: 'the dagboard', create_widget: 'the widget' };
