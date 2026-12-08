@@ -24,6 +24,10 @@ Or only this package: `npm test --workspace @microquant/monoserver`.
 
 The tests on Pyodide, in `test/pyodide/`, need the Pyodide host's assets ([the host](../workers/pyodide-host/README.md#the-assets)). The root's `npm run test:pyodide` builds them, and runs this package's `test:pyodide` after the host's, with the process in `TZ=America/New_York`.
 
+To estimate what converting a notebook costs with an Anthropic key, without a key, run `ESTIMATE_FILE=path/to/notebook.ipynb npm run estimate:conversion --workspace @microquant/monoserver`.
+It runs the conversion on the notebook with a scripted model, a clean run that writes one brick for every two code cells, and prints each call's tokens and cost ([`test/estimate/`](test/estimate/conversion-cost.estimate.ts)).
+No suite runs it.
+
 ## Layout
 
 - `src/engine/`: the engine (`@microquant/monoserver/engine`).
