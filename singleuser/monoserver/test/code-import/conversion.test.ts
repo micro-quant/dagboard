@@ -11,7 +11,7 @@
 // dagboard named like one of the user's, which the conversion saves under a free name; the
 // failures, a missing key and a cancellation, after
 // which the workspace is unchanged; and the chat, which still offers only the twelve operations,
-// and the create_widgets feature's.
+// the create_widgets feature's and read_instructions.
 
 import { createWidgetsOperationNames, importCode, operationNames, SPECIALIST_TOOL } from '@microquant/contracts/ai';
 import { AI_KEY_ERROR_DOMAIN, AI_KEY_MISSING, AI_LANGUAGE_METADATA, AI_SPEND_LIMIT_METADATA, AI_VENDOR_METADATA } from '@microquant/contracts/assistant';
@@ -144,6 +144,31 @@ const results = (request: EngineRequest): string[] =>
   (request.messages.at(-1)?.parts ?? []).flatMap((part) => (part.type === 'tool_result' ? [part.output] : []));
 
 describe('a conversion', () => {
+  it("gives the model only the first lines of a data file too large to copy, and a small one whole", async () => {
+    const rows = Array.from({ length: 2000 }, (_, i) => `2026-01-${String((i % 28) + 1).padStart(2, '0')},${i},${(i * 1.5).toFixed(2)}`);
+    const big = { name: 'prices.csv', data: new TextEncoder().encode(`date,id,price\n${rows.join('\n')}\n`) };
+    const engine = new ScriptedEngine([
+      calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]),
+      calls(['read_code', { file: big.name, steps: null }], ['read_code', { file: SALES.name, steps: null }]),
+      says('## Bricks\nNone.'),
+      says('Stopped.'),
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    await eventsOf(server.client, { code: NOTEBOOK, data: [big, SALES], prompt: '' });
+
+    const [preview, whole] = results(engine.requests[2]!).map((output) => JSON.parse(output) as {
+      steps: { source: string; truncated: boolean; lines: { start: number; end: number } }[]; note?: string;
+    });
+    const [step] = preview!.steps;
+    expect(step!.source.length).toBeLessThanOrEqual(4000);
+    expect(step!.source.startsWith('date,id,price\n2026-01-01,0,0.00\n')).toBe(true);
+    expect(step!.source.endsWith('\n')).toBe(true);
+    expect(step!).toMatchObject({ truncated: true, lines: { start: 1, end: step!.source.split('\n').length - 1 } });
+    expect(preview!.note).toBe(`The file has ${big.data.byteLength.toLocaleString('en-US')} bytes, more than a brick copies, so only its first lines are given: its brick reads it by URL, as Data files says.`);
+    expect(whole!.steps[0]).toMatchObject({ truncated: false, source: new TextDecoder().decode(SALES.data) });
+    expect(whole!.note).toBeUndefined();
+  });
+
   it('hands the notebook to its specialist, builds and checks the dagboard, and hands it to the user as a bundle that imports', async () => {
     const analyser = new FakeAnalyser();
     const engine = new ScriptedEngine([
@@ -1021,13 +1046,13 @@ describe('a conversion', () => {
 });
 
 describe('a chat', () => {
-  it("still offers only the twelve operations, and the create_widgets feature's, and every chat section", async () => {
+  it("still offers only the twelve operations, the create_widgets feature's and read_instructions, and no import's section", async () => {
     const engine = new ScriptedEngine([says('Hello.')]);
     const { client } = monoserver(engine.factory());
     const { thread } = (await client.unary(CREATE_THREAD, { initialMessage: 'hi' })) as { thread: { id: string } };
     await client.unary(ASK, { threadId: thread.id, question: 'Hi?' }, { metadata: keyed() });
     const [request] = engine.requests;
-    expect(toolNames(request!)).toEqual([...operationNames, ...createWidgetsOperationNames]);
+    expect(toolNames(request!)).toEqual([...operationNames, ...createWidgetsOperationNames, 'read_instructions']);
     for (const section of [...importCode.instructions, ...importCode.specialists.map((s) => s.section)]) {
       expect(request!.instructions).not.toContain(`# ${section.title}\n`);
     }

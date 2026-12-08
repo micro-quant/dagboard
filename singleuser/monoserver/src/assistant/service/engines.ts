@@ -2,7 +2,7 @@
 // one, from the credentials the call's metadata carries.
 
 import {
-  AI_KEY_METADATA, AI_MODEL_METADATA, AI_VENDOR_METADATA, AI_VENDORS, DEFAULT_AI_MODELS, DEFAULT_AI_VENDOR, type AiVendor,
+  AI_KEY_METADATA, AI_MODEL_METADATA, AI_PROVIDERS, AI_VENDOR_METADATA, AI_VENDORS, DEFAULT_AI_MODELS, DEFAULT_AI_VENDOR, type AiPrice, type AiVendor,
 } from '@microquant/contracts/assistant';
 import { AI_ACCOUNT_SERVICE_METADATA, AI_ACCOUNT_TOKEN_METADATA } from '@microquant/contracts/managed-ai';
 import { Code, RpcError } from '@microquant/contracts/rpc';
@@ -55,4 +55,27 @@ export function credentialsOf(metadata: Record<string, string>): EngineCredentia
     throw new RpcError(Code.INVALID_ARGUMENT, `The assistant doesn't support the AI vendor ${vendor}`);
   }
   return { vendor, model: metadata[AI_MODEL_METADATA] || DEFAULT_AI_MODELS[vendor], key };
+}
+
+/**
+ * The model of the everyday calls with an Anthropic key whose own model costs more: the chat,
+ * Suggest Code, and a conversion's specialists, which write and check its bricks. They make most
+ * of the calls, and answer as well on it, while the user's model plans a conversion and builds and
+ * checks its dagboard.
+ */
+export const EVERYDAY_MODEL = 'claude-sonnet-5-5';
+
+/**
+ * The credentials of the everyday calls, with their model's prices, for a key of Anthropic's whose
+ * model is listed with dearer output than EVERYDAY_MODEL; none for any other, whose every call
+ * goes to the user's model.
+ */
+export function everydayCredentials(credentials: EngineCredentials): { credentials: EngineCredentials; price: AiPrice } | undefined {
+  if ('managed' in credentials || credentials.vendor !== 'anthropic') {
+    return undefined;
+  }
+  const { models } = AI_PROVIDERS.anthropic;
+  const own = models.find(({ id }) => id === credentials.model)?.price;
+  const price = models.find(({ id }) => id === EVERYDAY_MODEL)?.price;
+  return own === undefined || price === undefined || own.output <= price.output ? undefined : { credentials: { ...credentials, model: EVERYDAY_MODEL }, price };
 }

@@ -9,7 +9,7 @@
 
 import { AI_PROVIDERS, type AiUsage } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import type { Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
+import { AnswerTooLong, type Engine, type EngineMessage, type EnginePart, type EngineRequest } from './engine.ts';
 import { abortableSleep, count, declined, isObject, postToVendor } from './vendor.ts';
 
 /** The one URL the engine fetches, for the model. */
@@ -157,11 +157,11 @@ function fromGemini(response: unknown, messages: readonly EngineMessage[]): Engi
       parts.push({ type: 'text', text: part.text });
     }
   }
+  const usage = usageOf(response.usageMetadata);
   // A function call cut off at the token limit may have lost part of its arguments
   if (candidate.finishReason === 'MAX_TOKENS' && calls > 0) {
-    throw new RpcError(Code.RESOURCE_EXHAUSTED, `The model's answer was longer than ${MAX_TOKENS} tokens`);
+    throw new AnswerTooLong(MAX_TOKENS, usage);
   }
-  const usage = usageOf(response.usageMetadata);
   return { role: 'assistant', parts, ...(isObject(candidate.content) ? { vendorContent: candidate.content } : {}), ...(usage !== undefined && { usage }) };
 }
 

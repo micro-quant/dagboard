@@ -7,7 +7,7 @@
 
 import { AI_PROVIDERS, type AiUsage } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import type { Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
+import { AnswerTooLong, type Engine, type EngineMessage, type EnginePart, type EngineRequest } from './engine.ts';
 import { abortableSleep, count, declined, isObject, NO_CREDIT, postToVendor } from './vendor.ts';
 
 /** The one URL the engine fetches for OpenAI. */
@@ -134,11 +134,11 @@ function fromChat(response: unknown): EngineMessage {
       parts.push({ type: 'tool_call', id: call.id, name: fn.name, arguments: parsed(fn.arguments) });
     }
   }
+  const usage = isObject(response) ? usageOf(response.usage) : undefined;
   // A tool call cut off at the token limit may have lost part of its arguments
   if (choice.finish_reason === 'length' && parts.some(({ type }) => type === 'tool_call')) {
-    throw new RpcError(Code.RESOURCE_EXHAUSTED, `The model's answer was longer than ${MAX_TOKENS} tokens`);
+    throw new AnswerTooLong(MAX_TOKENS, usage);
   }
-  const usage = isObject(response) ? usageOf(response.usage) : undefined;
   return { role: 'assistant', parts, ...(usage !== undefined && { usage }) };
 }
 
