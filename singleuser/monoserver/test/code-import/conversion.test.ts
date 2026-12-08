@@ -802,8 +802,8 @@ describe('a conversion', () => {
     expect((await readRepo(unzip(result.bundle!), [])).bricks.map(({ id }) => id)).toEqual(['_private/double']);
   });
 
-  it('writes the bricks with Claude Sonnet 5.5 when the key\'s model costs more, and prices each call at its own model\'s prices', async () => {
-    // 100,000 input and 10,000 output tokens a call: $0.60 on Claude Opus 5.5, $0.30 on Claude Sonnet 5.5
+  it('runs on Claude Sonnet 5.5 throughout when the key\'s model costs more, and prices each call at Sonnet\'s prices', async () => {
+    // 100,000 input and 10,000 output tokens a call: $0.30 on Claude Sonnet 5.5
     const usage = { input: 100_000, cacheRead: 0, cacheWrite: 0, output: 10_000 };
     const script = () => new ScriptedEngine([
       { ...calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]), usage },
@@ -824,10 +824,10 @@ describe('a conversion', () => {
       return { models, spent: result.spent };
     };
 
-    // The coordinator's two calls on the key's model, the specialist's two on Sonnet
+    // The coordinator's two calls and the specialist's two, all on Sonnet
     const opus = await run(keyed('claude-opus-5-5'));
-    expect(opus.models).toEqual(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5']);
-    expect(opus.spent!.cost).toBeCloseTo(1.8, 10);
+    expect(opus.models).toEqual(['claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5']);
+    expect(opus.spent!.cost).toBeCloseTo(1.2, 10);
     // Sonnet itself, a cheaper model, one the app doesn't list and another vendor's keep the key's model throughout
     for (const model of ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-next']) {
       expect((await run(keyed(model))).models).toEqual([model, model, model, model]);
@@ -836,7 +836,7 @@ describe('a conversion', () => {
   });
 
   it('stops at its one spend limit whichever model\'s call reaches it', async () => {
-    // $0.60 for the coordinator's call on Claude Opus 5.5, then $0.30 for each of the specialist's on Sonnet
+    // $0.30 for each call, the coordinator's and the specialist's, all on Claude Sonnet 5.5
     const usage = { input: 100_000, cacheRead: 0, cacheWrite: 0, output: 10_000 };
     const engine = new ScriptedEngine([
       { ...calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]), usage },
@@ -852,13 +852,13 @@ describe('a conversion', () => {
         events.push(event as ConvertCodeEvent);
       }
     })()).rejects.toMatchObject({ code: Code.RESOURCE_EXHAUSTED, message: expect.stringContaining('spend limit of $1.00, having spent about $1.20') });
-    // $0.60 + $0.30 is under the limit, so the specialist's second call ran, and its third didn't
-    expect(engine.requests).toHaveLength(3);
+    // $0.90 is under the limit, so the fourth call ran, and the coordinator's next didn't
+    expect(engine.requests).toHaveLength(4);
   });
 
   it('stops at the spend limit before a further model call, and hands over the last dagboard it saved, unfinished', async () => {
-    // 100,000 output tokens on Claude Opus 5.5, at $20 a million: $2, over a $1.50 limit
-    const costly = { input: 10_000, cacheRead: 0, cacheWrite: 0, output: 100_000 };
+    // 200,000 output tokens on Claude Sonnet 5.5, which an Opus key's conversion runs on, at $10 a million: $2, over a $1.50 limit
+    const costly = { input: 20_000, cacheRead: 0, cacheWrite: 0, output: 200_000 };
     const engine = new ScriptedEngine([
       {
         ...calls(
@@ -948,7 +948,7 @@ describe('a conversion', () => {
   });
 
   it("fails at the spend limit when it has saved no dagboard, saying what it spent", async () => {
-    const engine = new ScriptedEngine([{ ...calls(['list_runtime_environments', {}]), usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 400_000 } }, says('Done.')]);
+    const engine = new ScriptedEngine([{ ...calls(['list_runtime_environments', {}]), usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 800_000 } }, says('Done.')]);
     const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
     await expect(streamFailure(server.client, { code: NOTEBOOK }, keyed('claude-opus-5-5'))).resolves.toMatchObject({
       code: Code.RESOURCE_EXHAUSTED, message: expect.stringMatching(/^The conversion stopped at its spend limit of \$7\.00, having spent about \$8\.00/),
