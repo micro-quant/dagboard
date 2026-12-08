@@ -8,7 +8,7 @@
 import { AI_KEY_ERROR_DOMAIN, AI_TOOLS_FAILED } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { messageOf } from '../errors.ts';
-import { AnswerTooLong, toolCallsOf, type ClearToolResults, type Engine, type EngineMessage, type EnginePart, type EngineTool } from './engine.ts';
+import { AnswerTooLong, toolCallsOf, type ClearToolResults, type Effort, type Engine, type EngineMessage, type EnginePart, type EngineTool } from './engine.ts';
 import { errorInfo } from './errors.ts';
 import type { Meter } from './meter.ts';
 import { UnknownOperation } from './operations.ts';
@@ -87,6 +87,8 @@ interface ToolLoop {
   toolChoice?: string;
   /** The old tool results the vendor may clear as the conversation grows. Default: none. */
   clearToolResults?: ClearToolResults;
+  /** The effort each of the model's turns may take. Default: the model's own. */
+  effort?: Effort;
   /** Runs a tool the model called. Throws UnknownOperation for a tool that doesn't exist, or an Error whose message the model reads. */
   run(name: string, args: unknown): Promise<ToolOutcome>;
   turns: Turns;
@@ -106,7 +108,7 @@ interface ToolLoop {
  * SpendLimitReached when the meter's limit is reached. The first answer cut off is dropped, and the
  * model is asked again, for smaller steps, in another turn.
  */
-export async function runToolLoop({ engine, instructions, tools, messages, toolChoice, clearToolResults, run, turns, meter, who, signal }: ToolLoop): Promise<{
+export async function runToolLoop({ engine, instructions, tools, messages, toolChoice, clearToolResults, effort, run, turns, meter, who, signal }: ToolLoop): Promise<{
   last: EngineMessage;
   done: boolean;
 }> {
@@ -119,7 +121,7 @@ export async function runToolLoop({ engine, instructions, tools, messages, toolC
     let reply: EngineMessage;
     try {
       reply = await engine.reply({
-        instructions, tools, messages, ...(toolChoice !== undefined && { toolChoice }), ...(clearToolResults !== undefined && { clearToolResults }), agent: who, signal,
+        instructions, tools, messages, ...(toolChoice !== undefined && { toolChoice }), ...(clearToolResults !== undefined && { clearToolResults }), ...(effort !== undefined && { effort }), agent: who, signal,
       });
     } catch (err) {
       if (!(err instanceof AnswerTooLong)) {
