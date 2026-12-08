@@ -1,5 +1,5 @@
 import { t } from '@microquant/model/core/i18n/locale';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Box,
   Button,
@@ -12,7 +12,7 @@ import {
 } from '@mantine/core';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
-import { DownloadAiCallsButton } from '../../ai-calls/AiCallsLog.tsx';
+import { lazyPart } from '../../common/lazy-part.tsx';
 import { describe, repoLabel } from '../../code-import/conversion.ts';
 import {
   usePanelConversion,
@@ -22,6 +22,9 @@ import useOverlayStore from '../../hooks/useOverlayStore.ts';
 import { useShellSlots } from '../../layouts/main-layout/ShellSlots.tsx';
 import { refocusIfLost, useFocusChecks } from '../../utils/menu-focus.ts';
 import classes from './QuestionsAndAnswers.module.css';
+
+// The log of AI calls loads only when a conversion fails, so it stays out of the app's first load
+const DownloadAiCallsButton = lazyPart(async () => ({ default: (await import('../../ai-calls/AiCallsLog.tsx')).DownloadAiCallsButton }), { fallback: 'none' });
 
 /**
  * A conversion in the assistant's panel: the question in its bubble with its files, or its repo,
@@ -191,20 +194,22 @@ export const ConversionInPanel = ({
             <Button variant="default" radius={10} onClick={retry}>
               {t('Try again')}
             </Button>
-            <DownloadAiCallsButton
-              run={{
-                what: `Convert ${files.join(', ')}`,
-                steps: operations.map(
-                  ({ agent, operation, target, error }) => ({
-                    agent,
-                    operation,
-                    target,
-                    ...(error !== undefined && { error }),
-                  })
-                ),
-                ...(message !== undefined && { error: message }),
-              }}
-            />
+            <Suspense fallback={null}>
+              <DownloadAiCallsButton
+                run={{
+                  what: `Convert ${files.join(', ')}`,
+                  steps: operations.map(
+                    ({ agent, operation, target, error }) => ({
+                      agent,
+                      operation,
+                      target,
+                      ...(error !== undefined && { error }),
+                    })
+                  ),
+                  ...(message !== undefined && { error: message }),
+                }}
+              />
+            </Suspense>
           </Group>
         </Stack>
       )}
