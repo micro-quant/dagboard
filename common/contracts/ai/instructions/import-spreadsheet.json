@@ -57,7 +57,7 @@
     "| radar, surface, ofPie, combo | other |",
     "",
     "## Check each brick",
-    "1. Choose a runtime environment with list_runtime_environments, and create each brick with create_function. Create the bricks you have written in one answer, as several create_function calls, rather than one answer each.",
+    "1. Choose a runtime environment with list_runtime_environments, and create each brick with create_function. Create them a few at a time, as several create_function calls in one answer: at most three bricks in an answer, and a long brick in an answer of its own, since an answer longer than the model's token limit is cut off and none of its calls run.",
     "2. A brick that fails to create because it imports a package no runtime environment has: rewrite it without that package.",
     "3. create_function runs each new brick on its fixtures and answers with the run, its outputs or its error: fix the brick until it runs. Call call_function only to run a brick on other inputs. A result shows each column, of a series, a table or a map, to its first ten rows, and its withheld entries say where each longer column is, with its rows, sum, min and max over all of them. A long log keeps its newest 20 entries, each to its first 10 lines.",
     "4. Compare each brick's results with the values Excel saved, from analyze_sheet: a single cell's value, and a group's count, first ten values, sum, min and max, to the precision Excel saved them. Fix a brick that differs, or say why it differs, such as a volatile function or a formula with no saved value.",

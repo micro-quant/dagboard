@@ -55,10 +55,16 @@ export function checkBrickName(name: string): void {
 export const browserId = (functionId: string): string =>
   (functionId.startsWith(`${BROWSER_NAMESPACE}/`) ? `${PRIVATE_BUCKET}/${functionId.slice(BROWSER_NAMESPACE.length + 1)}` : functionId);
 
-// The edition's one bucket is _private: another bucket's temporary bricks don't exist here
+// The edition's one bucket is _private: another bucket's temporary bricks don't exist here. Such
+// an id is most often a library brick's name with its first part left out, as an AI model may
+// write it, so the error says what the two kinds of names look like.
 export function temporaryName(id: { bucket: string; name: string }): string {
   if (id.bucket !== PRIVATE_BUCKET) {
-    throw new RpcError(Code.NOT_FOUND, `there's no ${bucketLabel(id.bucket)} bucket here: the workspace's bricks are your own`);
+    throw new RpcError(
+      Code.NOT_FOUND,
+      `there's no ${bucketLabel(id.bucket)} bucket here: your own bricks have bare names, such as double, and a library's bricks start with `
+        + 'its owner, such as microquant/brickutils/txt.uppercase',
+    );
   }
   return id.name;
 }
