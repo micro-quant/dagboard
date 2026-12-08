@@ -2694,6 +2694,7 @@
   "Spend limit per conversion": "Limite de gastos por conversão",
   "Converting code or a workbook stops once it has spent about this much with your key, as estimated from list prices.": "A conversão de código ou de uma pasta de trabalho para quando tiver gasto cerca deste valor com sua chave, estimado pelos preços de tabela.",
   "About {cost} spent so far": "Cerca de {cost} gastos até agora",
+  "About {cost} spent in all": "Cerca de {cost} gastos no total",
   "Download the AI log": "Baixar o registro da IA",
   "By": "Por",
   "In": "Entrada",
