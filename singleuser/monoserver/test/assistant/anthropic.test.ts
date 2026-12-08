@@ -96,6 +96,14 @@ describe('AnthropicEngine', () => {
     expect((api.requests[1].body as { context_management: { edits: object[] } }).context_management.edits[0]).not.toHaveProperty('exclude_tools');
   });
 
+  it("sends a request's effort as output_config, and none without one", async () => {
+    const api = new FakeAnthropic([[textBlock('Hi.')], [textBlock('Hi.')]]);
+    await engine(api, 'claude-sonnet-5-5').engine.reply({ ...ask([user('Hi')]), effort: 'medium' });
+    expect(api.requests[0].body).toMatchObject({ output_config: { effort: 'medium' } });
+    await engine(api, 'claude-sonnet-5-5').engine.reply(ask([user('Hi')]));
+    expect(api.requests[1].body).not.toHaveProperty('output_config');
+  });
+
   it('reads the text and tool calls, and sends its own content back as it came, thinking included', async () => {
     const first = [thinking('Look first.'), textBlock('Looking.'), toolUse('toolu_1', 'list_dagboards', {})];
     const api = new FakeAnthropic([first, [textBlock('None.')]]);
