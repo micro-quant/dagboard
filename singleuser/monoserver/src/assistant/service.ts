@@ -13,6 +13,7 @@
 import { create, type JsonValue } from '@bufbuild/protobuf';
 import { instructionsMarkdown } from '@microquant/contracts/ai';
 import { AI_LANGUAGE_METADATA, LINK_BRICK_PROMPT } from '@microquant/contracts/assistant';
+import { READ_INSTRUCTIONS } from '@microquant/contracts/mcp-app';
 import { refText } from '@microquant/contracts/names';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import { FunctionCodeSchema } from '@microquant/contracts/shared/faasd';
@@ -22,13 +23,13 @@ import { textOf, type Engine, type EngineCredentials, type EngineFactory, type E
 import { threadNotFound } from './errors.ts';
 import { runToolLoop, Turns } from './loop.ts';
 import { ASSISTANT_LANGUAGES, Operations, UnknownOperation, type OperationGateway, type SourceNamespaces } from './operations.ts';
-import { historyOf, INSTRUCTIONS, instructionsIn, repeats, stoppedText, TOOLS } from './service/chat.ts';
-import { credentialsOf, vendorEngines } from './service/engines.ts';
+import { historyOf, INSTRUCTIONS, instructionsIn, readInstructions, repeats, stoppedText, TOOLS } from './service/chat.ts';
+import { credentialsOf, everydayCredentials, vendorEngines } from './service/engines.ts';
 import { LINK_BRICK_TURNS, PROBE_TOOL, SUGGEST_TOOL, suggestCall, suggestionOf, withKind } from './service/suggest.ts';
 import { ThreadStore, type ChatMessage, type ChatOperation } from './threads.ts';
 
 export { instructionsIn } from './service/chat.ts';
-export { credentialsOf, vendorEngines } from './service/engines.ts';
+export { credentialsOf, EVERYDAY_MODEL, everydayCredentials, vendorEngines } from './service/engines.ts';
 
 const CHAT = 'mq.ai_chat.AiChatService';
 const SUGGEST = 'mq.faasd.FunctionService/SuggestFunctionCode';
@@ -157,7 +158,8 @@ export class AssistantService {
     const packages = (details.dependencies ?? []).map(({ name, version }) => `${name}==${version}`).join(', ') || 'none';
     const prompt = req.string('prompt');
     const messages: EngineMessage[] = [{ role: 'user', parts: [{ type: 'text', text: prompt }] }];
-    const engine = this.engines(credentials);
+    // A brick's suggestion is everyday work, on the everyday model where the user's costs more
+    const engine = this.engines(everydayCredentials(credentials)?.credentials ?? credentials);
     let suggestion: { name: string; code: string };
     if (prompt.startsWith(LINK_BRICK_PROMPT)) {
       const runtimeRef = refText({ kind: 'function', ...id });
@@ -215,10 +217,14 @@ export class AssistantService {
       { role: 'user', parts: [{ type: 'text', text: question }] },
     ];
     const { last } = await runToolLoop({
-      engine: this.engines(credentials), instructions, tools: TOOLS, messages, signal,
+      // The chat is everyday work, on the everyday model where the user's costs more
+      engine: this.engines(everydayCredentials(credentials)?.credentials ?? credentials), instructions, tools: TOOLS, messages, signal,
       turns: new Turns(this.maxTurns, 'The assistant', 'an answer'),
       who: 'The assistant',
       run: async (name, args) => {
+        if (name === READ_INSTRUCTIONS) {
+          return { output: readInstructions(args) };
+        }
         const { output, operation } = await this.operations.run(name, args, org, signal);
         if (operation !== undefined) {
           operations.push(operation);
