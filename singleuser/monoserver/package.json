@@ -28,6 +28,7 @@
   "scripts": {
     "lint": "eslint .",
     "test": "vitest run",
+    "estimate:conversion": "vitest run --config vitest.estimate.config.ts",
     "test:pyodide": "npm run fetch --workspace @microquant/r-bridge && TZ=America/New_York vitest run --config vitest.pyodide.config.ts",
     "typecheck": "node ../../common/workspace/typecheck.mjs"
   },
