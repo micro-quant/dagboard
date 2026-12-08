@@ -11,6 +11,7 @@ import { MainAsideHeader } from '../layouts/main-layout/aside/MainAsideHeader.ts
 import { useShellSlots } from '../layouts/main-layout/ShellSlots.tsx';
 import { useScope } from '../tenant/TenantProvider.tsx';
 import { AskSection } from './AiAssistantAside/AskSection.tsx';
+import { PastChats } from './AiAssistantAside/PastChats.tsx';
 import { ScrollToBottom } from './AiAssistantAside/ScrollToBottom.tsx';
 import { useAskQuestions } from './AiAssistantAside/useAskQuestions.ts';
 import { useFollowLatest } from './AiAssistantAside/useFollowLatest.ts';
@@ -54,7 +55,7 @@ export const AiAssistantAside = () => {
     [keep, org]
   );
   const { data: threadHistory } = useAiChatHistory(thread?.id);
-  const { codeImport } = useBackend();
+  const { codeImport, savedChats } = useBackend();
   // The managed AI credits the questions are charged to, if any
   const { data: credits, refetch: refetchCredits } = useAssistantCredits(org);
   const {
@@ -170,7 +171,23 @@ export const AiAssistantAside = () => {
 
   return (
     <>
-      <MainAsideHeader title={t('Assistant')} icon={ASSISTANT_ICON} />
+      <MainAsideHeader
+        title={t('Assistant')}
+        icon={ASSISTANT_ICON}
+        actions={
+          savedChats && (
+            <PastChats
+              savedChats={savedChats}
+              threadId={thread?.id}
+              onOpen={(next) => {
+                clearConversion();
+                setThread(next);
+              }}
+              disabled={answering || conversion?.status === 'converting'}
+            />
+          )
+        }
+      />
       <AppShell.Section
         component={ScrollArea}
         viewportRef={scrollAreaViewport}

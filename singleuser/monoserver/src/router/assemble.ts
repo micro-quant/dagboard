@@ -8,7 +8,7 @@ import { DagResultsSchema } from '@microquant/contracts/shared/dag';
 import { FunctionMetadataSchema, type FunctionMetadataJson } from '@microquant/contracts/shared/faasd';
 import { RuntimeEnvironmentIdSchema } from '@microquant/contracts/shared/runtime';
 import type { DefaultSourcePin } from '@microquant/contracts/sources';
-import { AiCallLog, AssistantService, OperationService, vendorEngines } from '../assistant/index.ts';
+import { AiCallLog, AssistantService, Chats, IndexedDBChatStorage, MemoryChatStorage, OperationService, ThreadStore, vendorEngines } from '../assistant/index.ts';
 import {
   BundleService, LIBRARY_RELEASES, libraryVersion, pinnedLibraryVersion, SourceReader, WorkspaceBundles, type LibraryReleases,
 } from '../bundles/index.ts';
@@ -130,7 +130,10 @@ export function assemble(
   given: RouterOptions, { sandboxes = true, shortLibraries = shortLibrariesOf(given.defaultSources) }: { sandboxes?: boolean; shortLibraries?: string[] } = {},
 ): { router: Router; bundles: WorkspaceBundles; sources: Sources } {
   // The workspace's router keeps the log of AI calls, which its drafts' conversions add to
-  const options: RouterOptions = given.aiCalls === undefined && sandboxes ? { ...given, aiCalls: new AiCallLog() } : given;
+  const logged: RouterOptions = given.aiCalls === undefined && sandboxes ? { ...given, aiCalls: new AiCallLog() } : given;
+  // The workspace's router keeps the assistant's chats in the browser, as each thread is saved
+  const chats = sandboxes ? savedChats(logged) : undefined;
+  const options: RouterOptions = chats === undefined ? logged : { ...logged, threads: chats.threads };
   const {
     hosts = new Map(), runtimes = new RuntimeCatalogue(), store: givenStore, folder: folderOptions, library, missingBrickHint, git, libraryReleases = LIBRARY_RELEASES,
     defaultLibraries,
@@ -166,7 +169,7 @@ export function assemble(
     store, registry, runtimes, git, pinnedLibrary: (repo, commit) => sources.pinnedLibrary(repo, commit), ...(workspace !== undefined && { environment: workspace }),
   });
   const gateway = { unary: (method: string, body: unknown, context: CallContext) => router.unary(method, body, context) };
-  const router: Router = new Router(services(assembly, { sources, registry, bricks, bundles, gateway, workspace, sandboxes }));
+  const router: Router = new Router(services(assembly, { sources, registry, bricks, bundles, gateway, workspace, sandboxes, chats: chats?.chats }));
   return { router, bundles, sources };
 }
 
@@ -286,14 +289,23 @@ function libraryUpdatesOf(store: ObjectStore, registry: FunctionRegistry, gatewa
   });
 }
 
+// The assistant's threads, saved as chats in the browser as each changes: in the origin's
+// IndexedDB, or in memory where there's none, as in Node
+function savedChats({ threads = new ThreadStore(), chatStorage }: RouterOptions): { threads: ThreadStore; chats: Chats } {
+  const storage = chatStorage ?? (globalThis.indexedDB === undefined ? new MemoryChatStorage() : new IndexedDBChatStorage());
+  const chats = new Chats({ storage, threads });
+  threads.onSave((state) => void chats.save(state));
+  return { threads, chats };
+}
+
 // What the router serves, over the assembly's store and the sources, registry, bricks and bundles
 // assembled on it. `gateway` calls the router's own methods. A draft's router and a sandbox's open
 // no sandbox, and update no library across the workspace, nor align one as a dagboard is saved or copied
 function services(
   { options, runtimes, store, folder, synced }: Assembly,
-  { sources, registry, bricks, bundles, gateway, workspace, sandboxes }: {
+  { sources, registry, bricks, bundles, gateway, workspace, sandboxes, chats }: {
     sources: Sources; registry: FunctionRegistry; bricks: BrickExecutor; bundles: WorkspaceBundles; gateway: Gateway; workspace: WorkspaceEnvironment | undefined;
-    sandboxes: boolean;
+    sandboxes: boolean; chats: Chats | undefined;
   },
 ): Services {
   const {
@@ -322,12 +334,13 @@ function services(
     // analyser for the files of an import there, whose data files it keeps in the store
     operations: new OperationService(gateway, analyser, (files) => store.write({ data: files }), () => sources.refNamespaces()),
     // Each conversion works in a draft of this store, with these hosts, library and runtimes
-    codeImport: new CodeImportService({ draft: () => createDraft(store, { ...options, runtimes, threads: undefined }), engines, analyser, gitHosts: git }),
+    codeImport: new CodeImportService({ draft: () => createDraft(store, { ...options, runtimes, threads: undefined, chatStorage: undefined }), engines, analyser, gitHosts: git }),
     // A file from outside may import the app's Python libraries, which no runtime's lock holds
     codeReview: new CodeReviewService({ scanner, engines, libraries: () => pythonPackagesOf(library) }),
     sources: new SourcesService(sources, workspace, libraries),
     ...(aiCalls !== undefined && { aiCalls }),
-    ...(sandboxes && { sandboxes: new Sandboxes((bundle) => openSandbox(bundle, { ...options, runtimes })) }),
+    ...(chats !== undefined && { chats }),
+    ...(sandboxes && { sandboxes: new Sandboxes((bundle) => openSandbox(bundle, { ...options, runtimes, threads: undefined, chatStorage: undefined })) }),
     ...(workspace !== undefined && { ready: workspace.start() }),
   };
 }

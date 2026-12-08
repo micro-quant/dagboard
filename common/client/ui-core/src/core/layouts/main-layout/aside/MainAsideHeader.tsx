@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { AppShell, Group, Title } from '@mantine/core';
 import { CustomGroup } from '@microquant/ui-kit/core/custom/CustomGroup.tsx';
 import CustomIconWrapper, {
@@ -8,10 +9,12 @@ interface MainAsideHeaderProps {
   title: string;
   /** An icon before the title, such as the assistant's. */
   icon?: CustomIconProps['icon'];
+  /** Buttons at the header's end, before the drawer's close button. */
+  actions?: ReactNode;
 }
 
 /** The right drawer's title, whose close button the drawer puts at its outer top corner. */
-export const MainAsideHeader = ({ title, icon }: MainAsideHeaderProps) => {
+export const MainAsideHeader = ({ title, icon, actions }: MainAsideHeaderProps) => {
   return (
     <AppShell.Section>
       <CustomGroup
@@ -41,6 +44,7 @@ export const MainAsideHeader = ({ title, icon }: MainAsideHeaderProps) => {
             {title}
           </Title>
         </Group>
+        {actions}
       </CustomGroup>
     </AppShell.Section>
   );

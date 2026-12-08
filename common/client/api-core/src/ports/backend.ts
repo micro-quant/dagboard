@@ -1,6 +1,6 @@
 // Every port of a backend, as an edition provides them.
 
-import type { AiCalls, Assistant, AssistantKey } from './assistant.ts';
+import type { AiCalls, Assistant, AssistantKey, SavedChats } from './assistant.ts';
 import type { Bundles } from './bundles.ts';
 import type { CodeImport } from './code-import.ts';
 import type { CodeReview } from './code-review.ts';
@@ -29,6 +29,8 @@ export interface Backend {
   assistantKey?: AssistantKey;
   /** Only in the single-user edition. */
   aiCalls?: AiCalls;
+  /** Only in the single-user edition. */
+  savedChats?: SavedChats;
   /** Only in the single-user edition. */
   hostTokens?: HostTokens;
   /** Only in the single-user edition. */

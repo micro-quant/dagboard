@@ -5,7 +5,7 @@
 // same methods, with the sandbox's id in their metadata.
 
 import {
-  cleanDagboard, Code, errorInfoOfRejection, statusOfRejection, type AiCall, type AiCalls, type AllowedPublishers, type AskQuestionResponseJson, type Assistant, type AssistantCredits,
+  cleanDagboard, Code, errorInfoOfRejection, statusOfRejection, type AiCall, type AiCalls, type ChatThreadJson, type SavedChats, type AllowedPublishers, type AskQuestionResponseJson, type Assistant, type AssistantCredits,
   type Bundles,
   type CodeImport, type CodeImportOperation, type CodeImportResult, type CodeReview, type DagboardRepository, type DagCompute, type FunctionCatalog,
   type GitHost, type RuntimeCatalog, type RuntimeDescriptor,
@@ -18,7 +18,7 @@ import {
 } from '@microquant/contracts/bundles';
 import { CONVERT_CODE, type ConvertCodeEvent, type ImportFile } from '@microquant/contracts/code-import';
 import { REVIEW_FILES, SCAN_FILES } from '@microquant/contracts/code-review';
-import { AI_CALLS_LIST } from '@microquant/contracts/assistant';
+import { AI_CALLS_LIST, CHATS_DELETE, CHATS_LIST, CHATS_OPEN, type SavedChat } from '@microquant/contracts/assistant';
 import { RUN_OPERATION, type RunOperationResult } from '@microquant/contracts/operations';
 import type { RpcStatus } from '@microquant/contracts/rpc';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
@@ -338,6 +338,17 @@ export function workerCodeReview(gateway: Gateway, keyMetadata: KeyMetadata): Co
 export function workerAiCalls(gateway: Gateway): AiCalls {
   return {
     list: async () => ((await gateway.call(AI_CALLS_LIST, {})) as { calls?: AiCall[] }).calls ?? [],
+  };
+}
+
+/** The assistant's chats that the monoserver keeps in the browser, which take no key. */
+export function workerSavedChats(gateway: Gateway): SavedChats {
+  return {
+    list: async () => ((await gateway.call(CHATS_LIST, {})) as { chats?: SavedChat[] }).chats ?? [],
+    open: async (id) => ((await gateway.call(CHATS_OPEN, { id })) as { thread: ChatThreadJson }).thread,
+    remove: async (id) => {
+      await gateway.call(CHATS_DELETE, { id });
+    },
   };
 }
 

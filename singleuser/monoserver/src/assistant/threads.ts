@@ -1,7 +1,8 @@
-// The assistant's threads, in the monoserver's memory only, as the multi-user edition's ai-assistant
+// The assistant's threads, in the monoserver's memory, as the multi-user edition's ai-assistant
 // keeps them, with its limits, for the one user. A thread holds
 // its messages' text and the operations its answers made, never a vendor's state or the key. After
-// a reload the monoserver has none, and the app resends a thread's text to rebuild it.
+// a reload the monoserver has none, and the app resends a thread's text to rebuild it. Each saved
+// thread is told to a listener, which keeps it in the browser (chats.ts), and restore() puts one back.
 
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { ChatMessageJson, ChatOperationJson, ChatThreadJson } from '@microquant/contracts/shared/ai_chat_subset';
@@ -62,6 +63,7 @@ export class ThreadStore {
   private readonly newId: () => string;
   // By id, least recently used first
   private readonly threads = new Map<string, Stored>();
+  private saved?: (state: ThreadState) => void;
 
   constructor({ limits, now = Date.now, newId = () => crypto.randomUUID() }: ThreadStoreOptions = {}) {
     this.limits = { ...DEFAULT_THREAD_LIMITS, ...limits };
@@ -78,6 +80,21 @@ export class ThreadStore {
     const thread = this.thread(name);
     this.save({ thread, messages });
     return thread;
+  }
+
+  /** Calls `listener` with each thread as it is once it's saved. */
+  onSave(listener: (state: ThreadState) => void): void {
+    this.saved = listener;
+  }
+
+  /** Puts a thread back as it was saved, to ask in again, replacing any the store has under its id. */
+  restore(state: ThreadState): void {
+    this.dropIdle();
+    this.threads.delete(state.thread.id);
+    this.touch(state.thread.id, { state: { thread: state.thread, messages: [...state.messages] }, used: 0 });
+    while (this.threads.size > this.limits.maxThreads) {
+      this.threads.delete(this.threads.keys().next().value!);
+    }
   }
 
   /** A copy of the thread with this id, or undefined when there's none. */
@@ -134,6 +151,7 @@ export class ThreadStore {
     while (this.threads.size > this.limits.maxThreads) {
       this.threads.delete(this.threads.keys().next().value!);
     }
+    this.saved?.({ thread: stored.state.thread, messages: [...stored.state.messages] });
   }
 
   /** A new message, with an id and the time. */

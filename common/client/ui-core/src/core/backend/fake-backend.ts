@@ -44,6 +44,9 @@ export function fakeBackend(ports: FakePorts = {}): Backend {
     ...(ports.aiCalls && {
       aiCalls: fakePort('aiCalls', ports.aiCalls),
     }),
+    ...(ports.savedChats && {
+      savedChats: fakePort('savedChats', ports.savedChats),
+    }),
     ...(ports.hostTokens && {
       hostTokens: fakePort('hostTokens', ports.hostTokens, [
         'signIns',

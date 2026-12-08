@@ -2703,5 +2703,10 @@
   "Out": "Uscita",
   "Cost": "Costo",
   "AI calls since the app opened": "Chiamate all’IA da quando l’app è aperta",
-  "{count} calls, about {cost}: {input} tokens in, {cached} read from the cache, {written} written to it, {output} out.": "{count} chiamate, circa {cost}: {input} token in ingresso, {cached} letti dalla cache, {written} scritti nella cache, {output} in uscita."
+  "{count} calls, about {cost}: {input} tokens in, {cached} read from the cache, {written} written to it, {output} out.": "{count} chiamate, circa {cost}: {input} token in ingresso, {cached} letti dalla cache, {written} scritti nella cache, {output} in uscita.",
+  "Past chats": "Chat precedenti",
+  "New chat": "Nuova chat",
+  "No saved chats yet: each chat is kept in this browser once the assistant answers.": "Nessuna chat salvata per ora: ogni chat viene conservata in questo browser appena l'assistente risponde.",
+  "Untitled chat": "Chat senza titolo",
+  "Delete {title}": "Elimina {title}"
 }

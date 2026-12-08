@@ -6,6 +6,7 @@
 
 export { ANTHROPIC_MESSAGES_URL, AnthropicEngine, classifyAnthropicError, vendorError, type AnthropicEngineOptions } from './anthropic.ts';
 export { AiCallLog, MAX_AI_CALLS } from './calls.ts';
+export { Chats, IndexedDBChatStorage, MAX_CHATS, MemoryChatStorage, type ChatStorage } from './chats.ts';
 export { MAX_VENDOR_SAID, vendorSaid } from './vendor.ts';
 export {
   AnswerTooLong, textOf, toolCallsOf, type Engine, type EngineCredentials, type EngineFactory, type EngineMessage, type EnginePart, type EngineRequest,

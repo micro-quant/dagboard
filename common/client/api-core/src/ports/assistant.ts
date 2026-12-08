@@ -1,8 +1,8 @@
 // The AI assistant, and the user's own AI key it may call the vendor with.
 
-import type { AiVendor } from '@microquant/contracts/assistant';
+import type { AiVendor, SavedChat } from '@microquant/contracts/assistant';
 import type {
-  AskQuestionResponseJson, CreateThreadResponseJson, GetChatHistoryResponseJson, HistoryMessageJson,
+  AskQuestionResponseJson, ChatThreadJson, CreateThreadResponseJson, GetChatHistoryResponseJson, HistoryMessageJson,
 } from '@microquant/contracts/shared/ai_chat_subset';
 import type { FunctionCodeJson } from '@microquant/contracts/shared/faasd';
 import type { AssistantCredits } from './credits.ts';
@@ -116,4 +116,13 @@ export interface AiCall {
 export interface AiCalls {
   /** The calls since the app opened, up to the latest few hundred, oldest first. */
   list(): Promise<AiCall[]>;
+}
+
+/** The assistant's past chats, kept in the browser, which only the single-user edition keeps. */
+export interface SavedChats {
+  /** The saved chats, the latest first. */
+  list(): Promise<SavedChat[]>;
+  /** Puts a saved chat back in the backend to ask in again, and resolves with its thread. NOT_FOUND when it's no longer saved. */
+  open(id: string): Promise<ChatThreadJson>;
+  remove(id: string): Promise<void>;
 }
