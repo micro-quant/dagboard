@@ -1,9 +1,9 @@
 // The log of AI calls as a file to share: JSON with each call's tokens, cost and error, and, for
-// a conversion that failed, its steps and why it stopped. It holds no key and no conversation's
-// text, since the backend keeps neither.
+// a conversion, its steps with what it had spent by each, and why it stopped if it did.
+// It holds no key and no conversation's text, since the backend keeps neither.
 import type { AiCall } from '@microquant/api-core';
 
-/** What a failed run adds to the file: its steps, each with its error if any, and why it stopped. */
+/** What a run adds to the file: its steps, each with its error if any, and why it stopped if it did. */
 export interface AiRunReport {
   what: string;
   steps: {
@@ -11,6 +11,8 @@ export interface AiRunReport {
     operation: string;
     target?: string;
     error?: string;
+    /** What the run had spent by this step, in US dollars, where its calls are priced. */
+    spent?: number;
   }[];
   error?: string;
 }

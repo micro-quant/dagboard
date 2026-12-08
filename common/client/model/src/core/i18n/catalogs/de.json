@@ -2694,6 +2694,7 @@
   "Spend limit per conversion": "Ausgabenlimit pro Umwandlung",
   "Converting code or a workbook stops once it has spent about this much with your key, as estimated from list prices.": "Das Umwandeln von Code oder einer Arbeitsmappe stoppt, sobald es mit Ihrem Schlüssel etwa so viel ausgegeben hat, geschätzt nach Listenpreisen.",
   "About {cost} spent so far": "Bisher etwa {cost} ausgegeben",
+  "About {cost} spent in all": "Insgesamt etwa {cost} ausgegeben",
   "Download the AI log": "KI-Protokoll herunterladen",
   "By": "Von",
   "In": "Ein",

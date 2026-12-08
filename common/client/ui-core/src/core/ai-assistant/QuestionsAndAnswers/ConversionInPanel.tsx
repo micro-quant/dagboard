@@ -23,7 +23,7 @@ import { useShellSlots } from '../../layouts/main-layout/ShellSlots.tsx';
 import { refocusIfLost, useFocusChecks } from '../../utils/menu-focus.ts';
 import classes from './QuestionsAndAnswers.module.css';
 
-// The log of AI calls loads only when a conversion fails, so it stays out of the app's first load
+// The log of AI calls loads only once a conversion ends, so it stays out of the app's first load
 const DownloadAiCallsButton = lazyPart(async () => ({ default: (await import('../../ai-calls/AiCallsLog.tsx')).DownloadAiCallsButton }), { fallback: 'none' });
 
 /**
@@ -31,7 +31,9 @@ const DownloadAiCallsButton = lazyPart(async () => ({ default: (await import('..
  * under it, then, once the assistant can take it, each operation as a step while it works, checked
  * when it succeeded and crossed out in red with its error when it failed, and its summary, whose
  * Review and import opens the conversion's review, where nothing is saved until Import.
- * A failed one offers the log of AI calls to download, with its steps and its error, to share.
+ * Where the backend prices the model's calls, each step says what the calls that led to it cost,
+ * and the conversion what it has spent in all. Once it ends, it offers the log of AI calls to
+ * download, with its steps and any error, to see where its cost went or to share it.
  * Its polite status region, there from the start, tells screen readers "Working on it…" while it
  * runs and then its summary; a failure is said by its alert. Try again gives the focus to Cancel,
  * as Try again goes while it runs.
@@ -74,6 +76,19 @@ export const ConversionInPanel = ({
   ];
   const prompt = picked.prompt.trim();
   const summary = result?.report?.summary ?? result?.answer;
+  const costs = stepCosts(operations);
+  const spent = result?.spent?.cost ?? operations.at(-1)?.spent?.cost;
+  const run = {
+    what: `Convert ${files.join(', ')}`,
+    steps: operations.map(({ agent, operation, target, error, spent: soFar }) => ({
+      agent,
+      operation,
+      target,
+      ...(error !== undefined && { error }),
+      ...(soFar?.cost !== undefined && { spent: soFar.cost }),
+    })),
+    ...(message !== undefined && { error: message }),
+  };
 
   // ** effects ** //
   // Set once the region is on the page, so that screen readers say each change
@@ -133,7 +148,7 @@ export const ConversionInPanel = ({
                   size="xs"
                   className={failed ? classes.failed : classes.check}
                 />
-                <Stack gap={0}>
+                <Stack gap={0} style={{ flex: 1 }}>
                   <Text size="sm" c={failed ? 'dimmed' : undefined}>
                     {sentence(describe(operation))}
                   </Text>
@@ -143,6 +158,11 @@ export const ConversionInPanel = ({
                     </Text>
                   )}
                 </Stack>
+                {costs[index] !== undefined && (
+                  <Text size="xs" c="dimmed" data-testid="step-cost" style={{ whiteSpace: 'nowrap' }}>
+                    {dollars(costs[index])}
+                  </Text>
+                )}
               </Group>
             );
           })}
@@ -156,6 +176,11 @@ export const ConversionInPanel = ({
           <Group gap={10} wrap="nowrap" className={classes.working}>
             <span className={classes.dot} aria-hidden />
             {t('Working on it…')}
+            {spent !== undefined && (
+              <Text size="xs" c="dimmed" data-testid="conversion-spent">
+                {t('About {cost} spent so far', { cost: dollars(spent) })}
+              </Text>
+            )}
           </Group>
           <Button
             ref={cancelButton}
@@ -173,10 +198,20 @@ export const ConversionInPanel = ({
           <Text className={classes.answer} data-testid="conversion-summary">
             {result.report?.summary ?? result.answer}
           </Text>
-          {status === 'converted' && (result.bundle || result.saved) && (
-            <Button radius={10} onClick={review}>
-              {result.bundle ? t('Review and import') : t('Review')}
-            </Button>
+          <Group gap={8}>
+            {status === 'converted' && (result.bundle || result.saved) && (
+              <Button radius={10} onClick={review}>
+                {result.bundle ? t('Review and import') : t('Review')}
+              </Button>
+            )}
+            <Suspense fallback={null}>
+              <DownloadAiCallsButton run={run} />
+            </Suspense>
+          </Group>
+          {spent !== undefined && (
+            <Text size="xs" c="dimmed" data-testid="conversion-spent">
+              {t('About {cost} spent in all', { cost: dollars(spent) })}
+            </Text>
           )}
         </Stack>
       )}
@@ -195,28 +230,38 @@ export const ConversionInPanel = ({
               {t('Try again')}
             </Button>
             <Suspense fallback={null}>
-              <DownloadAiCallsButton
-                run={{
-                  what: `Convert ${files.join(', ')}`,
-                  steps: operations.map(
-                    ({ agent, operation, target, error }) => ({
-                      agent,
-                      operation,
-                      target,
-                      ...(error !== undefined && { error }),
-                    })
-                  ),
-                  ...(message !== undefined && { error: message }),
-                }}
-              />
+              <DownloadAiCallsButton run={run} />
             </Suspense>
           </Group>
+          {spent !== undefined && (
+            <Text size="xs" c="dimmed" data-testid="conversion-spent">
+              {t('About {cost} spent in all', { cost: dollars(spent) })}
+            </Text>
+          )}
         </Stack>
       )}
       {children}
     </Stack>
   );
 };
+
+/**
+ * What the model's calls that led to each step cost, from what the conversion had spent by it and
+ * by the step before: undefined where the backend doesn't price its calls.
+ */
+export function stepCosts(operations: readonly { spent?: { cost?: number } }[]): (number | undefined)[] {
+  let before = 0;
+  return operations.map(({ spent }) => {
+    if (spent?.cost === undefined) return undefined;
+    const cost = Math.max(0, spent.cost - before);
+    before = spent.cost;
+    return cost;
+  });
+}
+
+/** A cost in US dollars, to the cent, and to a tenth of a cent under one. */
+const dollars = (cost: number) =>
+  `$${cost > 0 && cost < 0.01 ? cost.toFixed(3) : cost.toFixed(2)}`;
 
 /** An operation's line, as a sentence. */
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
