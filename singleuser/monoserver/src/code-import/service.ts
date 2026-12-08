@@ -122,15 +122,16 @@ export class CodeImportService {
   async *convert(body: unknown, { metadata, signal }: CallContext): AsyncGenerator<ConvertCodeEvent> {
     const asked = requestOf(body);
     const credentials = credentialsOf(metadata);
-    const engine = this.engines(credentials);
     // With the user's own key, the conversion's calls are priced at the model's list prices and
     // stop at the user's spend limit; a subscriber's managed AI counts its own credits
-    const meter = 'managed' in credentials
+    const keyed = 'managed' in credentials
       ? new Meter({ who: WHO })
       : new Meter({ price: aiModelPrice(credentials.vendor, credentials.model), limit: spendLimitOf(metadata), who: WHO });
-    // The specialists write and check the bricks on the everyday model, the coordinator on the user's
+    // The whole conversion, the dagboard as well as its bricks, runs on the everyday model when
+    // the key's model costs more, priced at the everyday model's prices: the chat keeps the key's
     const writes = everydayCredentials(credentials);
-    const writer = writes === undefined ? undefined : { engine: this.engines(writes.credentials), meter: meter.priced(writes.price) };
+    const engine = this.engines(writes?.credentials ?? credentials);
+    const meter = writes === undefined ? keyed : keyed.priced(writes.price);
     const key = await requestKey(asked);
     const request = asked.repo === undefined ? asked : await this.readRepo(asked.repo, asked, signal);
     signal.throwIfAborted();
@@ -144,7 +145,7 @@ export class CodeImportService {
     let finished = false;
     const done = convert({
       ...request, engine, language: metadata[AI_LANGUAGE_METADATA], draft: draft.router, exportDagboard: (id) => draft.export(id), writeData: (files) => draft.writeData(files),
-      analyser: this.analyser, maxTurns: this.maxTurns, meter, ...(writer !== undefined && { writer }), ...(earlier !== undefined && { earlier }),
+      analyser: this.analyser, maxTurns: this.maxTurns, meter, ...(earlier !== undefined && { earlier }),
       onProgress: (now) => {
         progress = now;
       },
