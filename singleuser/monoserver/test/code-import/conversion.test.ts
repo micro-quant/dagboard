@@ -263,11 +263,36 @@ describe('a conversion', () => {
     await expectUnchanged(server);
   });
 
-  it('lets the vendor clear old tool results, but never the reads of the files or the specialists\' answers', async () => {
+  it('clears no tool results, which would break the cache, and has the specialists write at medium effort', async () => {
     const engine = new ScriptedEngine([calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]), says('Nothing to do.'), says('Done.')]);
     await eventsOf(monoserver(engine.factory(), { analyser: new FakeAnalyser() }).client, { code: NOTEBOOK });
-    const clear = { trigger: 40_000, keep: 4, clearAtLeast: 10_000, exclude: ['analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', SPECIALIST_TOOL] };
-    expect(engine.requests.map(({ clearToolResults }) => clearToolResults)).toEqual([clear, clear, clear]);
+    expect(engine.requests.map(({ clearToolResults, effort }) => [clearToolResults, effort])).toEqual([[undefined, undefined], [undefined, 'medium'], [undefined, undefined]]);
+  });
+
+  it("lists the bricks briefly, and a context that lists again gets only those it hasn't had", async () => {
+    const engine = new ScriptedEngine([
+      calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]),
+      calls(['list_functions', {}]),
+      calls(['create_function', { name: 'double', code: DOUBLE_CODE, runtime: RUNTIME }]),
+      calls(['list_functions', {}]),
+      says('## Bricks\n- double'),
+      says('Done.'),
+    ]);
+    await eventsOf(monoserver(engine.factory(), { analyser: new FakeAnalyser() }).client, { code: NOTEBOOK });
+    type Listing = { items: Record<string, { doc: string; inputs: string[]; outputs: string[] }>; note: string };
+    const first = JSON.parse(results(engine.requests[2]!)[0]!) as Listing;
+    const known = Object.keys(first.items);
+    expect(known.length).toBeGreaterThan(0);
+    for (const { doc, inputs, outputs } of Object.values(first.items)) {
+      expect(doc.length).toBeLessThanOrEqual(160);
+      expect(doc).not.toContain('\n');
+      expect([...inputs, ...outputs].every((entry) => typeof entry === 'string')).toBe(true);
+    }
+    expect(first.note).toMatch(/^Each brick's docstring is cut to its first sentence: get_function gives/);
+    const again = JSON.parse(results(engine.requests[4]!)[0]!) as Listing;
+    expect(Object.keys(again.items)).toEqual([expect.stringMatching(/double$/)]);
+    expect(again.items[Object.keys(again.items)[0]!]).toMatchObject({ inputs: ['x: scalar'] });
+    expect(again.note).toContain(`The other ${known.length} bricks are as listed earlier in this conversation.`);
   });
 
   it("hands a project's zip to the project specialist, which hands its notebook on with the modules it imports, and imports the bundle", async () => {

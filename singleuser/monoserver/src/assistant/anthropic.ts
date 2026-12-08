@@ -49,7 +49,7 @@ export class AnthropicEngine implements Engine {
     this.sleep = sleep;
   }
 
-  async reply({ instructions, tools, messages, toolChoice, clearToolResults, signal }: EngineRequest): Promise<EngineMessage> {
+  async reply({ instructions, tools, messages, toolChoice, clearToolResults, effort, signal }: EngineRequest): Promise<EngineMessage> {
     const fallbacks = FALLBACK_MODELS.has(this.model);
     const body = {
       model: this.model,
@@ -64,6 +64,7 @@ export class AnthropicEngine implements Engine {
       ...(instructions === '' ? {} : { system: [{ type: 'text', text: instructions, cache_control: { type: 'ephemeral' } }] }),
       ...(tools.length === 0 ? {} : { tools: tools.map(({ name, description, inputSchema }) => ({ name, description, input_schema: inputSchema })) }),
       ...(toolChoice === undefined ? {} : { tool_choice: { type: 'tool', name: toolChoice } }),
+      ...(effort === undefined ? {} : { output_config: { effort } }),
       messages: toAnthropic(messages),
       ...(fallbacks ? { fallbacks: 'default' } : {}),
       ...(clearToolResults === undefined ? {} : { context_management: { edits: [clearToolUses(clearToolResults)] } }),

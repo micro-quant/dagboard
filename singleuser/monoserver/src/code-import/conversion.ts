@@ -29,7 +29,7 @@ import type { AiSpend } from '@microquant/contracts/assistant';
 import {
   TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConvertCodeOperation, type ConvertCodeReport, type ConvertCodeResult, type ConvertedRepo, type ImportFile,
 } from '@microquant/contracts/code-import';
-import { textOf, type ClearToolResults, type Engine, type EngineMessage, type EngineTool } from '../assistant/engine.ts';
+import { textOf, type Engine, type EngineMessage, type EngineTool } from '../assistant/engine.ts';
 import { instructionsIn } from '../assistant/service.ts';
 import { runToolLoop, StopLoop, ToolsFailed, Turns, type ToolOutcome } from '../assistant/loop.ts';
 import type { Meter } from '../assistant/meter.ts';
@@ -173,16 +173,18 @@ function partOf(id: string, heading: string): string {
   return `# ${section.title}: ${heading.slice(level + 1).replace(/^\d+\. /, '')}\n\n${lines.join('\n')}\n`;
 }
 
-// The old tool results that the vendor may clear as a conversation grows, which every model call
-// would otherwise send again: bricks' runs, the catalogue and the lists, once the agent has moved on.
-// Never the analyses and reads of the user's files, which the checks compare with, nor the
-// specialists' answers, which the dagboard is built from.
-const CLEAR_TOOL_RESULTS: ClearToolResults = {
-  trigger: 40_000,
-  keep: 4,
-  clearAtLeast: 10_000,
-  exclude: ['analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', SPECIALIST_TOOL],
-};
+// Every model call sends the whole conversation again, and the vendor's cache serves what came
+// back unchanged at a twentieth of the input price. So no old tool result is cleared: a cleared
+// result changes the conversation from that point on, which the next call then pays to cache
+// again, and an agent past a clearing threshold would clear one more result, and pay again, at
+// nearly every call. What keeps the conversation small is that no answer is large: brick lists
+// are brief (briefList), and reads already in the conversation aren't sent again.
+
+// The specialists write and check the bricks at medium effort: the model's own, on the everyday
+// model, has it think at length before each answer, which costs more than the bricks themselves
+const SPECIALIST_EFFORT = 'medium';
+// The most of a brick's docstring that a brick list gives: get_function gives the rest
+const LIST_DOC_CHARS = 160;
 
 // Every specialist's instructions, so a missing part fails as the module loads, in the tests too
 const SPECIALIST_INSTRUCTIONS = new Map(importCode.specialists.map((specialist) => [specialist.id, specialistInstructions(specialist)]));
@@ -260,6 +262,8 @@ class Conversion {
   // The files and steps that each agent's context has read whole, by the context's id: read_code's
   // answers stay in the context, so reading them again would only send them twice with every call
   private readonly reads = new Map<string, Set<string>>();
+  // The bricks that each agent's context has had listed, by the context's id
+  private readonly listed = new Map<string, Set<string>>();
   private contexts = 0;
 
   constructor(options: ConversionOptions) {
@@ -277,7 +281,6 @@ class Conversion {
     try {
       ({ last } = await runToolLoop({
         engine, instructions: instructionsIn(COORDINATOR_INSTRUCTIONS, this.options.language, READ), tools: COORDINATOR_TOOLS, messages: [said(this.request())], turns: this.turns,
-        clearToolResults: CLEAR_TOOL_RESULTS,
         ...(meter !== undefined && { meter }), who: WHO, signal, run: (name, args) => this.call(COORDINATOR, name, args, COORDINATOR),
       }));
     } catch (err) {
@@ -401,6 +404,8 @@ class Conversion {
         return this.importBundle(objectOf(args));
       case 'create_function':
         return { output: await this.createFunction(args) };
+      case 'list_functions':
+        return { output: await this.listFunctions(context) };
       case 'save_dagboard': {
         await this.checkFreeName(objectOf(args));
         const { output } = await this.operations.run(name, args, ROOT_ORG, this.options.signal);
@@ -412,6 +417,22 @@ class Conversion {
         return { output: (this.sheet || this.tabled.size > 0) && RESULTS.has(name) ? withhold(output) : output };
       }
     }
+  }
+
+  // list_functions, brief: with the default libraries, the full metadata of every brick is some
+  // 140,000 tokens, which would stay in the agent's conversation and be sent with every later call.
+  // Each brick gets its name, its docstring's first sentence, its inputs, its outputs and its
+  // runtime, and get_function gives the rest. A context that lists again gets only the bricks it
+  // hasn't had, such as those written since.
+  private async listFunctions(context: string): Promise<string> {
+    const { output } = await this.operations.run('list_functions', {}, ROOT_ORG, this.options.signal);
+    const listed = this.listed.get(context) ?? new Set<string>();
+    const { items, before } = briefList(output, listed);
+    this.listed.set(context, listed);
+    return JSON.stringify({
+      items,
+      note: `Each brick's docstring is cut to its first sentence: get_function gives a brick's whole docstring, its inputs' types and fixtures, and its code.${before === 0 ? '' : ` The other ${before} bricks are as listed earlier in this conversation.`}`,
+    });
   }
 
   // create_function, which in a conversion also runs the new brick on its input_fixtures, as
@@ -472,7 +493,7 @@ class Conversion {
         engine,
         instructions: instructionsIn(SPECIALIST_INSTRUCTIONS.get(specialist.id) ?? specialistInstructions(specialist), this.options.language, READ),
         tools: toolsOf(specialist),
-        clearToolResults: CLEAR_TOOL_RESULTS,
+        effort: SPECIALIST_EFFORT,
         messages: [said(`Import \`${file.name}\` (${file.size}).${brief === '' ? '' : `\n\n${brief}`}${this.bricksNote()}`)],
         turns: this.turns,
         ...(meter !== undefined && { meter }),
@@ -675,6 +696,43 @@ function withLoaders(analysis: string, loaders: Map<string, string> | undefined)
   } catch {
     return analysis;
   }
+}
+
+// list_functions's answer, brief, without the bricks in `listed`, which gains those it gives:
+// each brick's name, its docstring's first sentence, its inputs and outputs with their kinds, and
+// its runtime. An answer it can't read is given as it is.
+function briefList(output: string, listed: Set<string>): { items: Record<string, unknown>; before: number } {
+  let all: Record<string, { doc?: string; inputs?: { name?: string; spec?: { dataType?: object } }[]; outputs?: { name?: string; dataType?: object }[]; runtime?: string }>;
+  try {
+    all = (JSON.parse(output) as { items?: typeof all }).items ?? {};
+  } catch {
+    return { items: { output }, before: 0 };
+  }
+  const kind = (dataType: object | undefined) => Object.keys(dataType ?? {})[0] ?? 'any';
+  const items: Record<string, unknown> = {};
+  let before = 0;
+  for (const [id, { doc = '', inputs = [], outputs = [], runtime }] of Object.entries(all)) {
+    if (listed.has(id)) {
+      before++;
+      continue;
+    }
+    listed.add(id);
+    items[id] = {
+      doc: firstSentence(doc),
+      inputs: inputs.map(({ name = '', spec }) => `${name}: ${kind(spec?.dataType)}`),
+      outputs: outputs.map(({ name = '', dataType }) => (name === '' ? kind(dataType) : `${name}: ${kind(dataType)}`)),
+      ...(runtime !== undefined && { runtime }),
+    };
+  }
+  return { items, before };
+}
+
+// A docstring's first sentence, or its first LIST_DOC_CHARS characters, on one line
+function firstSentence(doc: string): string {
+  const text = doc.trim().split(/\n\s*\n/)[0]!.replace(/\s+/g, ' ');
+  const end = text.search(/[.!?](\s|$)/);
+  const sentence = end < 0 ? text : text.slice(0, end + 1);
+  return sentence.length <= LIST_DOC_CHARS ? sentence : `${sentence.slice(0, LIST_DOC_CHARS - 1)}…`;
 }
 
 // The object id of the dagboard that save_dagboard saved, from its arguments

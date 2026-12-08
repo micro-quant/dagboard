@@ -33,6 +33,9 @@ export interface EngineMessage {
   usage?: AiUsage;
 }
 
+/** How much a model may think and write before it answers, from least to most. */
+export type Effort = 'low' | 'medium' | 'high';
+
 export interface EngineRequest {
   /** The system prompt: the AI instructions (common/contracts/ai/README.md). */
   instructions: string;
@@ -47,6 +50,11 @@ export interface EngineRequest {
    * none cleared.
    */
   clearToolResults?: ClearToolResults;
+  /**
+   * How much the model may think and write before it answers, where its vendor lets the caller say:
+   * a lower effort costs fewer output tokens. Default: the model's own.
+   */
+  effort?: Effort;
   /** What makes the call, such as "The assistant", for the log of AI calls (calls.ts). Default: the assistant. */
   agent?: string;
   /** Aborts the vendor's request. */
