@@ -5,6 +5,7 @@
 // one operation for the app in an AI client's frame among them.
 
 export { ANTHROPIC_MESSAGES_URL, AnthropicEngine, classifyAnthropicError, vendorError, type AnthropicEngineOptions } from './anthropic.ts';
+export { AiCallLog, MAX_AI_CALLS } from './calls.ts';
 export { MAX_VENDOR_SAID, vendorSaid } from './vendor.ts';
 export {
   textOf, toolCallsOf, type Engine, type EngineCredentials, type EngineFactory, type EngineMessage, type EnginePart, type EngineRequest,

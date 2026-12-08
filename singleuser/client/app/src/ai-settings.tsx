@@ -1,7 +1,7 @@
 // Settings → AI, the app's section of ui-core's Settings dialog, in two parts, as two tabs that
 // show one at a time, the last one picked first. "Use AI in dagboard.ai" is the AI that the
 // assistant, the conversion and Make use: AI credits or an own key, and the model (app-shell's
-// link-ai.tsx). "Use dagboard.ai from an AI app" says only that it's coming soon, naming no AI app,
+// link-ai.tsx), then the AI calls since the app opened, with what each cost, to download. "Use dagboard.ai from an AI app" says only that it's coming soon, naming no AI app,
 // until the MCP server is on npm (flags.ts). Then it holds the AI apps that use dagboard.ai through
 // MCP: the local ones, through the MCP server on the user's computer (local-ai/), and the hosted
 // connector in the account service, where the build has one.
@@ -12,6 +12,7 @@ import { useLocalStorage } from '@mantine/hooks';
 import { t } from '@microquant/model/core/i18n/locale';
 import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
 import { AI_SOURCE_PART, AiSourceSettings, useAiStatus } from '@microquant/app-shell/link-ai.tsx';
+import { AiCallsLog } from '@microquant/ui-core/core/ai-calls/AiCallsLog.tsx';
 import type { SettingsSection } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { settingsPartId } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { SectionIntro, SettingsGroup } from '@microquant/ui-core/core/user-settings/SettingsParts.tsx';
@@ -108,6 +109,7 @@ function AiSettings({ part }: { part?: string }) {
         <Tabs.Panel value={AI_SOURCE_PART}>
           <Part id={AI_SOURCE_PART} title={parts[0]!.title} text={t('For the assistant, the conversion and Make.')}>
             <AiSourceSettings />
+            <AiCallsLog />
           </Part>
         </Tabs.Panel>
         <Tabs.Panel value={AI_APPS_PART}>

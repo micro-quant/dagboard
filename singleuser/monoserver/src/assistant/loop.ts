@@ -109,7 +109,7 @@ export async function runToolLoop({ engine, instructions, tools, messages, toolC
     meter?.check();
     turns.take();
     const reply = await engine.reply({
-      instructions, tools, messages, ...(toolChoice !== undefined && { toolChoice }), ...(clearToolResults !== undefined && { clearToolResults }), signal,
+      instructions, tools, messages, ...(toolChoice !== undefined && { toolChoice }), ...(clearToolResults !== undefined && { clearToolResults }), agent: who, signal,
     });
     meter?.add(reply.usage);
     messages.push(reply);

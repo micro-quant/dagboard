@@ -6,7 +6,7 @@ import type { Fetch } from '@microquant/contracts/npm-registry';
 import type { EnvironmentVariable } from '@microquant/contracts/shared/runtime';
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import type { PythonEnvironment } from '@microquant/pyodide-host/environment';
-import type { EngineFactory, ThreadStore } from '../assistant/index.ts';
+import type { AiCallLog, EngineFactory, ThreadStore } from '../assistant/index.ts';
 import type { GitHostsOptions, LibraryReleases } from '../bundles/index.ts';
 import type { CodeAnalyser } from '../code-import/index.ts';
 import type { CodeScanner } from '../code-review/index.ts';
@@ -61,6 +61,8 @@ export interface RouterOptions {
   missingBrickHint?: string;
   /** Makes the assistant's engine for each call that carries a key. Default: vendorEngines(), each vendor's API on the global fetch. */
   engines?: EngineFactory;
+  /** The log of AI calls, which records each model call that the engines make. Default: a new one, for the workspace's router, which its drafts share. */
+  aiCalls?: AiCallLog;
   /** The assistant's threads. Default: new ones, in memory. */
   threads?: ThreadStore;
   /** Reads code to import without running it, for the conversion: the worker entry gives it the pool of Pyodide hosts. Default: none, so a conversion can't read its files. */

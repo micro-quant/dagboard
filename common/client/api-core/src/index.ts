@@ -15,7 +15,7 @@ export type {
   DagCompute,
   FunctionCatalog, UnsavedCode,
   SettingsRepository,
-  AiSource, Assistant, AssistantKey, AssistantKeyStatus, AssistantKeyUpdate,
+  AiCall, AiCalls, AiSource, Assistant, AssistantKey, AssistantKeyStatus, AssistantKeyUpdate,
   AssistantCredits, AssistantPackCredits,
   BundleImportOptions, Bundles, Sandbox,
   Sources,

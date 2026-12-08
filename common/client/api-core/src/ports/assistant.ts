@@ -92,3 +92,28 @@ export interface AssistantKey {
   /** Removes the key, from every tab of the app, and keeps the other settings. */
   clear(): Promise<void>;
 }
+
+/** One model call that the backend made for the user, with what it took and cost, never the key or the conversation's text. */
+export interface AiCall {
+  /** When the answer came, or the call failed, as an ISO 8601 time. */
+  at: string;
+  /** What made the call, such as "The assistant" or "The notebook specialist". */
+  agent: string;
+  /** The vendor, such as anthropic, or managed for credits. */
+  vendor: string;
+  model: string;
+  /** The answer's tokens, as the vendor counted them, where it said. */
+  tokens?: { input: number; cacheRead: number; cacheWrite: number; output: number };
+  /** The estimated cost at the model's list prices, in US dollars. Absent for credits. */
+  cost?: number;
+  /** The request's size, in characters: its instructions, its tools' definitions and its conversation. */
+  sent: { instructions: number; tools: number; conversation: number };
+  /** Why the call failed, when it did. */
+  error?: string;
+}
+
+/** The latest AI calls the backend made, which only the single-user edition keeps. */
+export interface AiCalls {
+  /** The calls since the app opened, up to the latest few hundred, oldest first. */
+  list(): Promise<AiCall[]>;
+}

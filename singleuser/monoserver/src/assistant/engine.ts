@@ -46,6 +46,8 @@ export interface EngineRequest {
    * none cleared.
    */
   clearToolResults?: ClearToolResults;
+  /** What makes the call, such as "The assistant", for the log of AI calls (calls.ts). Default: the assistant. */
+  agent?: string;
   /** Aborts the vendor's request. */
   signal: AbortSignal;
 }
