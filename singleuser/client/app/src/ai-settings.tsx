@@ -12,14 +12,17 @@ import { useLocalStorage } from '@mantine/hooks';
 import { t } from '@microquant/model/core/i18n/locale';
 import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
 import { AI_SOURCE_PART, AiSourceSettings, useAiStatus } from '@microquant/app-shell/link-ai.tsx';
-import { AiCallsLog } from '@microquant/ui-core/core/ai-calls/AiCallsLog.tsx';
+import { lazyPart } from '@microquant/ui-core/core/common/lazy-part.tsx';
 import type { SettingsSection } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { settingsPartId } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { SectionIntro, SettingsGroup } from '@microquant/ui-core/core/user-settings/SettingsParts.tsx';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { ACCOUNT } from './account/config.ts';
 import { localAiOn } from './flags.ts';
 import { LocalAiSettings } from './local-ai/LocalAiSettings.tsx';
+
+// The log of AI calls loads when the AI settings open, so it stays out of the app's first load
+const AiCallsLog = lazyPart(async () => ({ default: (await import('@microquant/ui-core/core/ai-calls/AiCallsLog.tsx')).AiCallsLog }));
 
 /** The part with the AI apps that use dagboard.ai, which `openSettings()` takes. */
 export const AI_APPS_PART = 'ai-to-dagboard';
@@ -109,7 +112,9 @@ function AiSettings({ part }: { part?: string }) {
         <Tabs.Panel value={AI_SOURCE_PART}>
           <Part id={AI_SOURCE_PART} title={parts[0]!.title} text={t('For the assistant, the conversion and Make.')}>
             <AiSourceSettings />
-            <AiCallsLog />
+            <Suspense fallback={null}>
+              <AiCallsLog />
+            </Suspense>
           </Part>
         </Tabs.Panel>
         <Tabs.Panel value={AI_APPS_PART}>
