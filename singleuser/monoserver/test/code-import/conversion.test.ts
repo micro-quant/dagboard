@@ -866,11 +866,67 @@ describe('a conversion', () => {
     await expectUnchanged(server);
   });
 
-  it('fails at the spend limit when it has saved no dagboard, saying what it spent', async () => {
-    const engine = new ScriptedEngine([{ ...calls(['list_runtime_environments', {}]), usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 200_000 } }, says('Done.')]);
+  it('tried again after it stopped, builds on the bricks it wrote in the same draft rather than writing them again', async () => {
+    // 200,000 output tokens on Claude Sonnet 5.5, at $10 a million: $2, over a $1.50 limit
+    const costly = { input: 0, cacheRead: 0, cacheWrite: 0, output: 200_000 };
+    const engine = new ScriptedEngine([
+      calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]),
+      { ...calls(['create_function', { name: 'double', code: DOUBLE_CODE, runtime: RUNTIME }]), usage: costly },
+      // Tried again: the coordinator reads the brick the first attempt wrote, which the draft still has
+      calls(['get_function', { function_id: 'double' }]),
+      says('Done.'),
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    const made = drafts(server);
+    const metadata = { ...keyed('claude-opus-5-5'), [AI_SPEND_LIMIT_METADATA]: '1.5' };
+    await expect(streamFailure(server.client, { code: NOTEBOOK }, metadata)).resolves.toMatchObject({ code: Code.RESOURCE_EXHAUSTED });
+    expect(made).toEqual([{ closed: false }]);
+
+    const { operations } = await eventsOf(server.client, { code: NOTEBOOK }, metadata);
+    expect(made).toEqual([{ closed: true }]);
+    expect(operations).toEqual([['coordinator', 'get_function', '_private/double']]);
+    const first = textOf(engine.requests[2]!);
+    expect(first).toContain('An earlier attempt at this conversion stopped before it was done');
+    expect(first).toMatch(/It wrote and checked these bricks: `[^`]*double`/);
+    await expectUnchanged(server);
+  });
+
+  it('starts afresh in a new draft for another request, and drops the draft it kept', async () => {
+    const engine = new ScriptedEngine([
+      calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]),
+      calls(['create_function', { name: 'double', code: DOUBLE_CODE, runtime: RUNTIME }]),
+      () => Promise.reject(new Error('The vendor failed')),
+      says('Done.'),
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    const made = drafts(server);
+    await streamFailure(server.client, { code: NOTEBOOK });
+    expect(made).toEqual([{ closed: false }]);
+    await eventsOf(server.client, { code: NOTEBOOK, prompt: 'Another one.' });
+    expect(made).toEqual([{ closed: true }, { closed: true }]);
+    expect(textOf(engine.requests[3]!)).not.toContain('An earlier attempt');
+  });
+
+  it("tells an agent that reads the same steps again that it read them already, rather than send them twice", async () => {
+    const engine = new ScriptedEngine([
+      calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]),
+      calls(['read_code', { file: NOTEBOOK.name, steps: null }]),
+      calls(['read_code', { file: NOTEBOOK.name, steps: ['load'] }], ['read_code', { file: SALES.name, steps: null }]),
+      says('Nothing to write.'),
+      says('Done.'),
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    await eventsOf(server.client, { code: NOTEBOOK, data: [SALES] });
+    const [again, sales] = results(engine.requests[3]!);
+    expect(again).toBe(`You have already read all of \`${NOTEBOOK.name}\` earlier in this conversation, and its answer is still above: use that rather than read it again.`);
+    expect(sales).not.toMatch(/already read/);
+  });
+
+  it("fails at the spend limit when it has saved no dagboard, saying what it spent", async () => {
+    const engine = new ScriptedEngine([{ ...calls(['list_runtime_environments', {}]), usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 400_000 } }, says('Done.')]);
     const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
     await expect(streamFailure(server.client, { code: NOTEBOOK }, keyed('claude-opus-5-5'))).resolves.toMatchObject({
-      code: Code.RESOURCE_EXHAUSTED, message: expect.stringMatching(/^The conversion stopped at its spend limit of \$3\.00, having spent about \$4\.00/),
+      code: Code.RESOURCE_EXHAUSTED, message: expect.stringMatching(/^The conversion stopped at its spend limit of \$7\.00, having spent about \$8\.00/),
     });
     expect(engine.requests).toHaveLength(1);
   });
@@ -934,7 +990,8 @@ describe('a conversion', () => {
     const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
     const made = drafts(server);
     const status = await streamFailure(server.client, { code: NOTEBOOK });
-    expect(made).toEqual([{ closed: true }]);
+    // It wrote the brick one, so its draft is kept for trying the conversion again
+    expect(made).toEqual([{ closed: false }]);
     expect(status).toMatchObject({ code: Code.INTERNAL });
     expect(status.message).toMatch(/^The conversion stopped after create_function failed 3 times: failed to save function: /);
     await expectUnchanged(server);
@@ -1002,9 +1059,9 @@ describe('a conversion', () => {
     await vi.waitFor(() => expect(engine.requests).toHaveLength(2));
     cancel.abort();
     await expect(events.next()).rejects.toMatchObject({ name: 'AbortError' });
-    // The model's request was cancelled too, and the brick stayed in the draft
+    // The model's request was cancelled too, and the brick stayed in the draft, which is kept for trying again
     await vi.waitFor(() => expect(engine.requests[1]!.signal.aborted).toBe(true));
-    await vi.waitFor(() => expect(made).toEqual([{ closed: true }]));
+    await vi.waitFor(() => expect(made).toEqual([{ closed: false }]));
     await expectUnchanged(server);
   });
 

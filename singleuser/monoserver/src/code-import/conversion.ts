@@ -42,6 +42,18 @@ import { messageOf } from '../errors.ts';
 
 export type { CodeAnalyser } from './import-files.ts';
 
+/**
+ * What a conversion has done that a later attempt at the same conversion, in the same draft, can
+ * build on rather than pay for again: the bricks it wrote and checked, and the specialists' answers
+ * to the coordinator.
+ */
+export interface ConversionProgress {
+  /** The bricks written, by function id. */
+  bricks: string[];
+  /** Each specialist's answer to the coordinator, with the file it was handed. */
+  answers: { specialist: string; file: string; answer: string }[];
+}
+
 /** A data file to put in the draft, by its path in the workspace's data files. */
 export interface ConversionDataFile {
   path: string;
@@ -202,6 +214,10 @@ export interface ConversionOptions {
    * such as a cheaper model's, with its meter, which adds to `meter`. Default: `engine` and `meter`.
    */
   writer?: { engine: Engine; meter?: Meter };
+  /** What an earlier attempt at this conversion did in the same draft, which this one builds on. Default: nothing. */
+  earlier?: ConversionProgress;
+  /** Hears of what the conversion has done each time it has written a brick or a specialist has answered. */
+  onProgress?(progress: ConversionProgress): void;
   /** Hears of each operation once it has run, or failed. */
   onOperation(event: ConvertCodeOperation): void;
   signal: AbortSignal;
@@ -239,6 +255,12 @@ class Conversion {
   // The object id of the last dagboard the agents saved in the draft, which a conversion that stops
   // early hands over unfinished
   private saved?: string;
+  // What this attempt and any earlier one have done, for a later attempt
+  private readonly progress: ConversionProgress;
+  // The files and steps that each agent's context has read whole, by the context's id: read_code's
+  // answers stay in the context, so reading them again would only send them twice with every call
+  private readonly reads = new Map<string, Set<string>>();
+  private contexts = 0;
 
   constructor(options: ConversionOptions) {
     this.options = options;
@@ -246,6 +268,7 @@ class Conversion {
     this.files = new ImportFiles([options.code, ...options.data], options.analyser, options.signal);
     this.turns = new Turns(options.maxTurns, WHO, 'handing you a dagboard');
     this.sheet = endsIn(options.code.name, WORKBOOK_EXTENSIONS) || endsIn(options.code.name, TABLE_EXTENSIONS);
+    this.progress = { bricks: [...(options.earlier?.bricks ?? [])], answers: [...(options.earlier?.answers ?? [])] };
   }
 
   async run(): Promise<ConvertCodeResult> {
@@ -255,7 +278,7 @@ class Conversion {
       ({ last } = await runToolLoop({
         engine, instructions: instructionsIn(COORDINATOR_INSTRUCTIONS, this.options.language, READ), tools: COORDINATOR_TOOLS, messages: [said(this.request())], turns: this.turns,
         clearToolResults: CLEAR_TOOL_RESULTS,
-        ...(meter !== undefined && { meter }), who: WHO, signal, run: (name, args) => this.call(COORDINATOR, name, args),
+        ...(meter !== undefined && { meter }), who: WHO, signal, run: (name, args) => this.call(COORDINATOR, name, args, COORDINATOR),
       }));
     } catch (err) {
       if (signal.aborted || this.saved === undefined) {
@@ -305,14 +328,41 @@ class Conversion {
       `Import the ${kind} \`${code.name}\` (${sizeOf(code)}) as a dagboard, with the ${specialist?.id ?? 'matching'} specialist.${repo === undefined ? '' : ` ${fromRepo(repo)}`}`,
       data.length === 0 ? 'The user added no data files.' : `The user added these data files: ${data.map((f) => `\`${f.name}\` (${sizeOf(f)})`).join(', ')}.`,
       prompt.trim() === '' ? 'The user gave no prompt.' : `The user's prompt:\n\n${prompt.trim()}`,
+      ...this.earlierNote(),
     ].join('\n\n');
   }
 
+  // What an earlier attempt did, for the coordinator: the specialists' answers, which it needn't
+  // ask for again, and the bricks, which a specialist handed a file again needn't write again
+  private earlierNote(): string[] {
+    const { bricks, answers } = this.options.earlier ?? { bricks: [], answers: [] };
+    if (bricks.length === 0 && answers.length === 0) {
+      return [];
+    }
+    return [
+      'An earlier attempt at this conversion stopped before it was done, and what it did is still in the workspace, so build on it rather than do it again.',
+      ...(bricks.length === 0 ? [] : [`It wrote and checked these bricks: ${bricks.map((id) => `\`${id}\``).join(', ')}. Use them as they are, and read one with get_function only when you need its inputs or outputs. A specialist that you hand a file to is told of them too, and writes only what's missing.`]),
+      ...answers.map(({ specialist, file, answer }) => `The ${specialist} specialist already answered for \`${file}\`, so don't hand it that file again:\n\n${answer}`),
+    ];
+  }
+
+  // What an earlier attempt wrote, for a specialist
+  private bricksNote(): string {
+    const bricks = this.options.earlier?.bricks ?? [];
+    return bricks.length === 0
+      ? ''
+      : `\n\nAn earlier attempt at this conversion already wrote and checked these bricks, which are in the workspace: ${bricks.map((id) => `\`${id}\``).join(', ')}. Reuse those that fit, reading one with get_function only when you need its code, and write only what's missing.`;
+  }
+
+  private remember(): void {
+    this.options.onProgress?.({ bricks: [...this.progress.bricks], answers: [...this.progress.answers] });
+  }
+
   // Runs a tool for an agent, and tells of it
-  private async call(agent: string, name: string, args: unknown): Promise<ToolOutcome> {
+  private async call(agent: string, name: string, args: unknown, context: string): Promise<ToolOutcome> {
     const target = targetOf(name, args);
     try {
-      const outcome = await this.dispatch(agent, name, args);
+      const outcome = await this.dispatch(agent, name, args, context);
       this.options.onOperation({ type: 'operation', agent, operation: name, target, ...this.spent() });
       return outcome;
     } catch (err) {
@@ -323,7 +373,7 @@ class Conversion {
     }
   }
 
-  private async dispatch(agent: string, name: string, args: unknown): Promise<ToolOutcome> {
+  private async dispatch(agent: string, name: string, args: unknown, context: string): Promise<ToolOutcome> {
     const from = importCode.specialists.find(({ id }) => id === agent);
     if (from !== undefined && !toolsOf(from).some((tool) => tool.name === name)) {
       if (name === SPECIALIST_TOOL || ALL_OPERATIONS.some((operation) => operation.name === name)) {
@@ -340,7 +390,7 @@ class Conversion {
       case 'analyze_code':
         return { output: await this.files.analyse(objectOf(args)) };
       case 'read_code':
-        return { output: await this.readCode(objectOf(args)) };
+        return { output: await this.readCode(objectOf(args), context) };
       case 'analyze_project':
         return { output: await this.analyseProject(objectOf(args)) };
       case 'analyze_sheet':
@@ -378,6 +428,10 @@ class Conversion {
     } catch {
       return output;
     }
+    if (!this.progress.bricks.includes(functionId)) {
+      this.progress.bricks.push(functionId);
+    }
+    this.remember();
     try {
       const inputs = await this.fixturesOf(functionId);
       const { output: ran } = await this.operations.run('call_function', { function_id: functionId, inputs_json: JSON.stringify(inputs) }, ROOT_ORG, signal);
@@ -410,6 +464,7 @@ class Conversion {
     }
     const file = this.files.file(stringOf(args, 'file'));
     const brief = stringOf(args, 'brief').trim();
+    const context = `${id}#${++this.contexts}`;
     let last: EngineMessage;
     try {
       const { engine, meter } = this.options.writer ?? this.options;
@@ -418,12 +473,12 @@ class Conversion {
         instructions: instructionsIn(SPECIALIST_INSTRUCTIONS.get(specialist.id) ?? specialistInstructions(specialist), this.options.language, READ),
         tools: toolsOf(specialist),
         clearToolResults: CLEAR_TOOL_RESULTS,
-        messages: [said(`Import \`${file.name}\` (${file.size}).${brief === '' ? '' : `\n\n${brief}`}`)],
+        messages: [said(`Import \`${file.name}\` (${file.size}).${brief === '' ? '' : `\n\n${brief}`}${this.bricksNote()}`)],
         turns: this.turns,
         ...(meter !== undefined && { meter }),
         who: `The ${id} specialist`,
         signal: this.options.signal,
-        run: (name, toolArgs) => this.call(id, name, toolArgs),
+        run: (name, toolArgs) => this.call(id, name, toolArgs, context),
       }));
     } catch (err) {
       if (err instanceof ToolsFailed) {
@@ -432,6 +487,10 @@ class Conversion {
       throw new StopLoop(err);
     }
     const answer = textOf(last).trim() || `The ${id} specialist gave no answer.`;
+    if (from === undefined) {
+      this.progress.answers.push({ specialist: id, file: file.name, answer });
+      this.remember();
+    }
     return from === undefined ? `${answer}${this.newSkeletons()}` : answer;
   }
 
@@ -474,12 +533,24 @@ class Conversion {
   // read_code, which reads no file in a conversion of a workbook or a CSV file: it would give the
   // model the whole table, though the vendor gets only its first rows, from analyze_sheet and
   // read_sheet, as the app tells the user
-  private async readCode(args: Args): Promise<string> {
+  private async readCode(args: Args, context: string): Promise<string> {
     if (this.sheet) {
       const { code } = this.options;
       throw new Error(`read_code reads no file in the import of ${code.name}, whose data the AI vendor gets only the first rows of: read it with analyze_sheet and read_sheet`);
     }
+    const file = typeof args.file === 'string' ? args.file : '';
+    const steps = Array.isArray(args.steps) ? (args.steps as unknown[]).filter((step): step is string => typeof step === 'string') : null;
+    const read = this.reads.get(context) ?? new Set<string>();
+    const asked = steps === null ? [`${file}\n*`] : steps.map((step) => `${file}\n${step}`);
+    const whole = read.has(`${file}\n*`);
+    if (whole || (asked.length > 0 && asked.every((key) => read.has(key)))) {
+      return `You have already read ${whole ? `all of \`${file}\`` : `these steps of \`${file}\``} earlier in this conversation, and its answer is still above: use that rather than read it again.`;
+    }
     const output = await this.files.read(args);
+    for (const key of asked) {
+      read.add(key);
+    }
+    this.reads.set(context, read);
     const data = this.options.data.find(({ name }) => name === args.file);
     return data !== undefined && data.data.byteLength > COPIED_DATA_BYTES ? firstLinesOf(output, data.data.byteLength) : output;
   }
