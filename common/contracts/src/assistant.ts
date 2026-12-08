@@ -166,6 +166,25 @@ export interface AiCallRecord {
 /** The method that lists the latest AI calls, oldest first: `{}` → `{ calls: AiCallRecord[] }`. */
 export const AI_CALLS_LIST = 'singleuser.AiCalls/List';
 
+/** A chat the single-user edition keeps in the browser, as its list of saved chats gives it. */
+export interface SavedChat {
+  /** The chat's thread id, which CHATS_OPEN opens. */
+  id: string;
+  /** Its first question, cut short. */
+  title: string;
+  /** When it last changed, in RFC 3339. */
+  updatedAt: string;
+  /** How many messages it has, questions and answers. */
+  messages: number;
+}
+
+/** The method that lists the saved chats, the latest first: `{}` → `{ chats: SavedChat[] }`. */
+export const CHATS_LIST = 'singleuser.Chats/List';
+/** The method that opens a saved chat to ask in again: `{ id }` → `{ thread: ChatThreadJson }`, or NOT_FOUND. */
+export const CHATS_OPEN = 'singleuser.Chats/Open';
+/** The method that deletes a saved chat: `{ id }` → `{}`. */
+export const CHATS_DELETE = 'singleuser.Chats/Delete';
+
 /** The estimated cost of `usage` at `price`, in US dollars. */
 export const costOf = (usage: AiUsage, price: AiPrice): number =>
   (usage.input * price.input + usage.cacheRead * price.cacheRead + usage.cacheWrite * price.cacheWrite + usage.output * price.output) / 1e6;

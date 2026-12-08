@@ -12,7 +12,7 @@ import { Client, Code, RpcError, serve, type RpcStatus } from '@microquant/contr
 import { FunctionMetadataSchema } from '@microquant/contracts/shared/faasd';
 import { ValueMapSchema } from '@microquant/contracts/shared/wire_types';
 import { afterEach, expect } from 'vitest';
-import { ThreadStore, type EngineFactory } from '../../src/assistant/index.ts';
+import { ThreadStore, type ChatStorage, type EngineFactory } from '../../src/assistant/index.ts';
 import type { GitHostsOptions } from '../../src/bundles/git-hosts.ts';
 import type { CodeAnalyser } from '../../src/code-import/index.ts';
 import type { CodeScanner } from '../../src/code-review/index.ts';
@@ -163,13 +163,13 @@ afterEach(() => open.splice(0).forEach((close) => close()));
  */
 export function monoserver(
   engines: EngineFactory,
-  { threads = new ThreadStore(), analyser, scanner, git }: { threads?: ThreadStore; analyser?: CodeAnalyser; scanner?: CodeScanner; git?: GitHostsOptions } = {},
+  { threads = new ThreadStore(), analyser, scanner, git, chatStorage }: { threads?: ThreadStore; analyser?: CodeAnalyser; scanner?: CodeScanner; git?: GitHostsOptions; chatStorage?: ChatStorage } = {},
 ): Monoserver {
   const indexedDB = new IDBFactory();
   const store = new ObjectStore({ indexedDB, persist: async () => true });
   const hostCalls: unknown[][] = [];
   const router = createRouter({
-    store, engines, threads, analyser, scanner, git, library: [libraryBrick('basics', 'one', brickMeta({}, { '': t.float }))],
+    store, engines, threads, analyser, scanner, git, ...(chatStorage !== undefined && { chatStorage }), library: [libraryBrick('basics', 'one', brickMeta({}, { '': t.float }))],
     hosts: new Map([['_root.lib/pyodide', recorded<RuntimeHost>(host(), hostCalls)]]),
   });
   const { port1, port2 } = new MessageChannel();

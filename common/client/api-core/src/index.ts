@@ -15,7 +15,7 @@ export type {
   DagCompute,
   FunctionCatalog, UnsavedCode,
   SettingsRepository,
-  AiCall, AiCalls, AiSource, Assistant, AssistantKey, AssistantKeyStatus, AssistantKeyUpdate,
+  AiCall, AiCalls, AiSource, Assistant, AssistantKey, AssistantKeyStatus, AssistantKeyUpdate, SavedChats,
   AssistantCredits, AssistantPackCredits,
   BundleImportOptions, Bundles, Sandbox,
   Sources,
@@ -33,7 +33,7 @@ export type {
   Backend,
 } from './ports.ts';
 // The contracts' types that the ports' calls take and give
-export type { AiVendor } from '@microquant/contracts/assistant';
+export type { AiVendor, SavedChat } from '@microquant/contracts/assistant';
 export type {
   BundleConflicts, BundleIds, BundleImport, BundleOrigin, BundlePreview, BundleSearchMetadata, BundleWidget, DagboardSource, HostedRepo, PushRepoRequest,
   RepoPush, SourceRead, SourceUpdate, UntrustedBundle, UntrustedFile, UpdatedFile, UpdateSourceRequest,

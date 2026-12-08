@@ -23,7 +23,7 @@
 // token for (account-drive.ts).
 
 import type {
-  AiCalls, AssistantKey, Backend, Bundles, CodeImport, CodeReview, HostTokens, Snapshots, Sources, Widgets, WorkspaceSources, WorkspaceStorage,
+  AiCalls, AssistantKey, SavedChats, Backend, Bundles, CodeImport, CodeReview, HostTokens, Snapshots, Sources, Widgets, WorkspaceSources, WorkspaceStorage,
 } from '@microquant/api-core';
 import { AI_LANGUAGE_METADATA } from '@microquant/contracts/assistant';
 import { Client, Code, CONNECT, type ClientMessage, type Endpoint, type ServerMessage } from '@microquant/contracts/rpc';
@@ -36,7 +36,7 @@ import { Gateway } from './gateway.ts';
 import { WindowHostTokens, type GitSignInOptions } from './host-tokens.ts';
 import { AiAccess, type AccountAccess } from './managed-ai.ts';
 import {
-  workerAiCalls, workerAllowedPublishers, workerAssistant, workerBundles, workerCodeImport, workerCodeReview, workerDagboardRepository, workerDagCompute,
+  workerAiCalls, workerSavedChats, workerAllowedPublishers, workerAssistant, workerBundles, workerCodeImport, workerCodeReview, workerDagboardRepository, workerDagCompute,
   workerFunctionCatalog, workerOperations, workerPackageSources, workerRuntimeCatalog, workerSettingsRepository, workerSnapshots, workerWidgets,
   type OperationRunner,
 } from './ports.ts';
@@ -61,6 +61,7 @@ export interface WorkerBackend extends Backend {
   bundles: Bundles;
   assistantKey: AssistantKey;
   aiCalls: AiCalls;
+  savedChats: SavedChats;
   hostTokens: HostTokens;
   snapshots: Snapshots;
   storage: WorkspaceStorage;
@@ -183,6 +184,7 @@ export function createWorkerBackend(
     bundles: workerBundles(gateway, (host, path) => hostTokens.metadata(host, path)),
     assistantKey,
     aiCalls: workerAiCalls(gateway),
+    savedChats: workerSavedChats(gateway),
     hostTokens,
     snapshots: workerSnapshots(gateway),
     storage: windowStorage(gateway, storageManager === undefined ? undefined : () => storageManager, folderPicker, driveSignIn, accountDrive),

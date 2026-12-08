@@ -14,7 +14,7 @@ export type { DagboardRef, DagboardRepository } from './ports/dagboards.ts';
 export type { DagCompute } from './ports/compute.ts';
 export type { FunctionCatalog, UnsavedCode } from './ports/functions.ts';
 export type { SettingsRepository } from './ports/settings.ts';
-export type { AiCall, AiCalls, AiSource, Assistant, AssistantKey, AssistantKeyStatus, AssistantKeyUpdate } from './ports/assistant.ts';
+export type { AiCall, AiCalls, AiSource, Assistant, AssistantKey, AssistantKeyStatus, AssistantKeyUpdate, SavedChats } from './ports/assistant.ts';
 export type { AssistantCredits, AssistantPackCredits } from './ports/credits.ts';
 export type { BundleImportOptions, Bundles, Sandbox } from './ports/bundles.ts';
 export type { Sources } from './ports/sources.ts';
