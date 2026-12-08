@@ -8,7 +8,8 @@
 // A report's layout, from a link to it, keeps its paper's width, and scrolls sideways to show all of its page.
 // At 320x256, a 1280x1024 screen at 400% zoom, the menu's sheet scrolls to Settings, and its list
 // of samples and dagboards keeps some height; the rail scrolls to Settings in a short window too.
-// At 320 px the inputs card's fields shrink, so its Refresh and their buttons stay inside it.
+// At 320 px the inputs card's fields shrink, so its Refresh and their buttons stay inside it, and
+// the run's progress takes a line of its own above them while the dagboard computes.
 // At 320 px with the text at 200%, Settings' Sources list fits, and a line too long ends in "…".
 import type { Page } from '@playwright/test';
 import { LOCALE_KEY } from '../src/locale-key.ts';
@@ -169,15 +170,39 @@ test("at 320x256, as 400% zoom, the menu's sheet scrolls to Settings, and its li
   await expect(page.getByRole('navigation', { name: 'Settings sections' })).toBeVisible();
 });
 
-test("at 320 px the inputs card keeps Refresh and a long field's clear button inside it", async ({ page }) => {
+test("at 320 px the inputs card keeps Refresh and a long field's clear button inside it, while the dagboard computes and after", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await openSample(page, 'cluster-analysis');
   const card = page.locator('[data-tour="dagboard-inputs"]');
-  const { x, width } = (await card.boundingBox())!;
-  for (const button of [card.getByRole('button', { name: 'Refresh dagboard' }), card.getByRole('button', { name: 'Clear value' }).first()]) {
-    const box = (await button.boundingBox())!;
-    expect(box.x + box.width).toBeLessThanOrEqual(x + width);
-  }
+  const run = card.locator('[data-tour="dagboard-run-indicator"]');
+  /**
+   * How far past the card's right edge Refresh, the first field's Clear value and the run's
+   * progress, while it shows, reach: measured together, in one frame, since the run's progress
+   * comes and goes as the dagboard computes
+   */
+  const overhangs = () =>
+    card.evaluate((inputs) => {
+      const right = inputs.getBoundingClientRect().right;
+      const parts = {
+        refresh: inputs.querySelector('[aria-label="Refresh dagboard"]'),
+        clear: inputs.querySelector('[aria-label="Clear value"]'),
+        run: inputs.querySelector('[data-tour="dagboard-run-indicator"]'),
+      };
+      return Object.fromEntries(
+        Object.entries(parts).map(([name, part]) => [name, part ? Math.max(0, part.getBoundingClientRect().right - right) : null]),
+      );
+    });
+
+  // The sample opens on its snapshot, and computes again once Pyodide has started, which takes
+  // longer than the second the run's progress waits before it shows
+  await expect(run).toBeVisible();
+  const computing = await overhangs();
+  expect(computing.refresh).toBe(0);
+  expect(computing.clear).toBe(0);
+  expect(computing.run ?? 0).toBe(0);
+
+  await expect(run).toHaveCount(0, { timeout: 120_000 });
+  expect(await overhangs()).toEqual({ refresh: 0, clear: 0, run: null });
 });
 
 test("at 320 px with the text at 200%, Settings' Sources list fits, a line too long ending in …", async ({ page }) => {

@@ -1,14 +1,15 @@
 import { memo, useMemo } from 'react';
-import { Card, Group } from '@mantine/core';
+import { Card, Group, Stack } from '@mantine/core';
 import type { InputWidgetNode } from '@microquant/model/dashboards/types/DashboardWrapper';
 
 import { useShellSlotsIfAny } from '../../core/layouts/main-layout/ShellSlots.tsx';
+import RunIndicator from '../components/run/RunIndicator.tsx';
 import { useIsLayoutMode } from '../edit-mode/useIsLayoutMode.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import InputWidget from '../widgets/inputs/InputWidget.tsx';
 import { useInputWidgetDrop } from '../widgets/inputs/input-widget-drag.ts';
 import { DROP_TARGET } from '../drop-target.ts';
-import { RunButtons } from './RunButtons.tsx';
+import { RunButtons, useInputsRunIndicator } from './RunButtons.tsx';
 import { useIsInputPanelShown } from './useIsInputPanelShown.ts';
 
 function InputPanelComponent() {
@@ -25,6 +26,7 @@ function InputPanelComponent() {
   );
   // The inputs' own card, as dagboard.ai's canvas draws it
   const { dagboardCards = false } = useShellSlotsIfAny();
+  const runIndicator = useInputsRunIndicator();
 
   const inputWidgetsById = useMemo(
     () =>
@@ -52,26 +54,31 @@ function InputPanelComponent() {
       data-tour="dagboard-inputs"
       {...dropHandlers}
     >
-      <Group justify="space-between" wrap="nowrap" align="flex-start">
-        {/* Shrinks below its widest field's width, which then wraps its pills or shortens, so
-            on a narrow screen Refresh and the fields' own buttons stay inside the card */}
-        <Group align="flex-start" miw={0}>
-          {inputWidgetIds.length != 0 &&
-            inputWidgetIds
-              .filter((id) => !hiddenNodeIds.includes(id))
-              .map((widgetId) => {
-                const widget = inputWidgetsById[widgetId]!;
-                return (
-                  <InputWidget
-                    key={widgetId}
-                    inputWidget={widget}
-                    widgetId={widgetId}
-                  />
-                );
-              })}
+      {/* On a phone's screen the run's progress and its Cancel take a line of their own, above
+          the fields and Refresh, while a run shows them */}
+      <Stack gap="xs">
+        {runIndicator === 'own-line' && <RunIndicator ownLine />}
+        <Group justify="space-between" wrap="nowrap" align="flex-start">
+          {/* Shrinks below its widest field's width, which then wraps its pills or shortens, so
+              on a narrow screen Refresh and the fields' own buttons stay inside the card */}
+          <Group align="flex-start" miw={0}>
+            {inputWidgetIds.length != 0 &&
+              inputWidgetIds
+                .filter((id) => !hiddenNodeIds.includes(id))
+                .map((widgetId) => {
+                  const widget = inputWidgetsById[widgetId]!;
+                  return (
+                    <InputWidget
+                      key={widgetId}
+                      inputWidget={widget}
+                      widgetId={widgetId}
+                    />
+                  );
+                })}
+          </Group>
+          <RunButtons />
         </Group>
-        <RunButtons />
-      </Group>
+      </Stack>
     </Card>
   );
 }

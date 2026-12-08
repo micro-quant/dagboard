@@ -1189,10 +1189,16 @@ describe('the toolbar', () => {
         document.querySelectorAll("[data-tour='dagboard-run-indicator']");
       await waitForPage(() => expect(indicators()).toHaveLength(1), 3000);
       expect(toolbar()).toBeNull();
-      // Beside the inputs' Refresh, as without the toolbar
-      expect(
-        indicators()[0]!.closest("[data-tour='dagboard-inputs']")
-      ).not.toBeNull();
+      // In the inputs' card, on a line of its own above the fields and Refresh, since a phone's
+      // card has no room for it beside them: it would leave the fields no width
+      const inputs = indicators()[0]!.closest("[data-tour='dagboard-inputs']");
+      expect(inputs).not.toBeNull();
+      // Its line wraps where it's too short for all of its parts
+      const indicator = indicators()[0] as HTMLElement;
+      const fields = inputs!.querySelector("[data-tour='input-widget-wrapper-1']")!;
+      expect(indicator.contains(fields)).toBe(false);
+      expect(indicator.nextElementSibling!.contains(fields)).toBe(true);
+      expect(indicator.style.getPropertyValue('--group-wrap')).toBe('wrap');
       await click(
         indicators()[0]!.querySelector("[data-tour='dagboard-run-cancel-button']")!
       );
