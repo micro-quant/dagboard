@@ -173,7 +173,7 @@ export const costOf = (usage: AiUsage, price: AiPrice): number =>
 /** The metadata that carries the most, in US dollars, that one conversion of code to import may spend with the user's own key. */
 export const AI_SPEND_LIMIT_METADATA = 'ai-spend-limit';
 /** The spend limit of a conversion when the user has set none, in US dollars. */
-export const DEFAULT_SPEND_LIMIT = 3;
+export const DEFAULT_SPEND_LIMIT = 7;
 /** The least and the most a spend limit may be, in US dollars. */
 export const MIN_SPEND_LIMIT = 0.1;
 export const MAX_SPEND_LIMIT = 100;
