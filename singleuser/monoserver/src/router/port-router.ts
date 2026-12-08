@@ -11,7 +11,7 @@ import {
   ComputeCodeRequestSchema, ComputeRequestSchema as FunctionComputeRequestSchema, ExtractTmpFnMetadataRequestSchema, FunctionResponseSchema,
 } from '@microquant/contracts/shared/faasd';
 import { RuntimeEnvironmentIdSchema } from '@microquant/contracts/shared/runtime';
-import type { AssistantService, OperationService } from '../assistant/index.ts';
+import type { AiCallLog, AssistantService, OperationService } from '../assistant/index.ts';
 import type { BundleService, PortMethods } from '../bundles/index.ts';
 import type { CodeImportService } from '../code-import/index.ts';
 import type { CodeReviewService } from '../code-review/index.ts';
@@ -40,6 +40,8 @@ export interface Services {
   codeImport: CodeImportService;
   codeReview: CodeReviewService;
   sources: SourcesService;
+  /** The log of AI calls, whose List method the router serves. Default: none. */
+  aiCalls?: AiCallLog;
   /** The sandboxes that bundles from outside open in. A draft's router and a sandbox's have none. */
   sandboxes?: Sandboxes;
   /** Settles once the runtime hosts run the workspace's release: the methods that run bricks wait for it. Default: at once. */
@@ -58,7 +60,7 @@ export class Router implements Handler {
   private readonly ready?: Promise<void>;
 
   constructor({
-    dag, runtimes, objects, functions, bricks, bundles, storage, widgets, assistant, operations, codeImport, codeReview, sources, sandboxes, ready,
+    dag, runtimes, objects, functions, bricks, bundles, storage, widgets, assistant, operations, codeImport, codeReview, sources, sandboxes, ready, aiCalls,
   }: Services) {
     this.ready = ready;
     this.unaries = new Map(Object.entries({
@@ -96,7 +98,7 @@ export class Router implements Handler {
     // The review reads the key from its metadata, and stops with its signal, as an operation does
     this.singleUser = new Map(Object.entries({
       ...bundles.methods(), ...storage.methods(), ...widgets.methods(), ...operations.methods(), ...codeReview.methods(), ...sources.methods(),
-      ...sandboxes?.methods(),
+      ...sandboxes?.methods(), ...aiCalls?.methods(),
     }));
     // The conversion reads the key from its metadata, and stops with its signal, as the storage's changes do
     this.singleUserStreams = new Map(Object.entries({ ...codeImport.methods(), ...storage.streams() }));

@@ -12,6 +12,7 @@ import {
 } from '@mantine/core';
 import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 
+import { DownloadAiCallsButton } from '../../ai-calls/AiCallsLog.tsx';
 import { describe, repoLabel } from '../../code-import/conversion.ts';
 import {
   usePanelConversion,
@@ -27,6 +28,7 @@ import classes from './QuestionsAndAnswers.module.css';
  * under it, then, once the assistant can take it, each operation as a step while it works, checked
  * when it succeeded and crossed out in red with its error when it failed, and its summary, whose
  * Review and import opens the conversion's review, where nothing is saved until Import.
+ * A failed one offers the log of AI calls to download, with its steps and its error, to share.
  * Its polite status region, there from the start, tells screen readers "Working on it…" while it
  * runs and then its summary; a failure is said by its alert. Try again gives the focus to Cancel,
  * as Try again goes while it runs.
@@ -189,6 +191,20 @@ export const ConversionInPanel = ({
             <Button variant="default" radius={10} onClick={retry}>
               {t('Try again')}
             </Button>
+            <DownloadAiCallsButton
+              run={{
+                what: `Convert ${files.join(', ')}`,
+                steps: operations.map(
+                  ({ agent, operation, target, error }) => ({
+                    agent,
+                    operation,
+                    target,
+                    ...(error !== undefined && { error }),
+                  })
+                ),
+                ...(message !== undefined && { error: message }),
+              }}
+            />
           </Group>
         </Stack>
       )}

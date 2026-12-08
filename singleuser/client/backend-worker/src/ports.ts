@@ -5,7 +5,7 @@
 // same methods, with the sandbox's id in their metadata.
 
 import {
-  cleanDagboard, Code, errorInfoOfRejection, statusOfRejection, type AllowedPublishers, type AskQuestionResponseJson, type Assistant, type AssistantCredits,
+  cleanDagboard, Code, errorInfoOfRejection, statusOfRejection, type AiCall, type AiCalls, type AllowedPublishers, type AskQuestionResponseJson, type Assistant, type AssistantCredits,
   type Bundles,
   type CodeImport, type CodeImportOperation, type CodeImportResult, type CodeReview, type DagboardRepository, type DagCompute, type FunctionCatalog,
   type GitHost, type RuntimeCatalog, type RuntimeDescriptor,
@@ -18,6 +18,7 @@ import {
 } from '@microquant/contracts/bundles';
 import { CONVERT_CODE, type ConvertCodeEvent, type ImportFile } from '@microquant/contracts/code-import';
 import { REVIEW_FILES, SCAN_FILES } from '@microquant/contracts/code-review';
+import { AI_CALLS_LIST } from '@microquant/contracts/assistant';
 import { RUN_OPERATION, type RunOperationResult } from '@microquant/contracts/operations';
 import type { RpcStatus } from '@microquant/contracts/rpc';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
@@ -330,6 +331,13 @@ export function workerCodeReview(gateway: Gateway, keyMetadata: KeyMetadata): Co
   return {
     scan: (files, modules, signal) => gateway.call(SCAN_FILES, { files, ...(modules !== undefined && { modules }) }, { signal }),
     review: async (request, signal) => gateway.call(REVIEW_FILES, request, { metadata: await keyMetadata(), signal }),
+  };
+}
+
+/** The monoserver's log of AI calls, which takes no key. */
+export function workerAiCalls(gateway: Gateway): AiCalls {
+  return {
+    list: async () => ((await gateway.call(AI_CALLS_LIST, {})) as { calls?: AiCall[] }).calls ?? [],
   };
 }
 

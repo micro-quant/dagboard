@@ -2693,5 +2693,14 @@
   "Open a sample": "Ouvrir un exemple",
   "Spend limit per conversion": "Limite de dépense par conversion",
   "Converting code or a workbook stops once it has spent about this much with your key, as estimated from list prices.": "La conversion de code ou d’un classeur s’arrête dès qu’elle a dépensé environ ce montant avec votre clé, estimé d’après les prix publics.",
-  "About {cost} spent so far": "Environ {cost} dépensés jusqu’ici"
+  "About {cost} spent so far": "Environ {cost} dépensés jusqu’ici",
+  "Download the AI log": "Télécharger le journal de l’IA",
+  "By": "Par",
+  "In": "Entrée",
+  "Cache read": "Lu du cache",
+  "Cache write": "Écrit en cache",
+  "Out": "Sortie",
+  "Cost": "Coût",
+  "AI calls since the app opened": "Appels à l’IA depuis l’ouverture de l’app",
+  "{count} calls, about {cost}: {input} tokens in, {cached} read from the cache, {written} written to it, {output} out.": "{count} appels, environ {cost} : {input} jetons en entrée, {cached} lus du cache, {written} écrits dans le cache, {output} en sortie."
 }

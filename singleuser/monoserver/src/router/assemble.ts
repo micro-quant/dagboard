@@ -8,7 +8,7 @@ import { DagResultsSchema } from '@microquant/contracts/shared/dag';
 import { FunctionMetadataSchema, type FunctionMetadataJson } from '@microquant/contracts/shared/faasd';
 import { RuntimeEnvironmentIdSchema } from '@microquant/contracts/shared/runtime';
 import type { DefaultSourcePin } from '@microquant/contracts/sources';
-import { AssistantService, OperationService } from '../assistant/index.ts';
+import { AiCallLog, AssistantService, OperationService, vendorEngines } from '../assistant/index.ts';
 import {
   BundleService, LIBRARY_RELEASES, libraryVersion, pinnedLibraryVersion, SourceReader, WorkspaceBundles, type LibraryReleases,
 } from '../bundles/index.ts';
@@ -127,20 +127,22 @@ interface Assembly {
 // The app names the bricks of `shortLibraries`, by default the default sources' libraries,
 // `<library>/<module.path>`, in the catalogue, the dagboards it reads and the AI's refs.
 export function assemble(
-  options: RouterOptions, { sandboxes = true, shortLibraries = shortLibrariesOf(options.defaultSources) }: { sandboxes?: boolean; shortLibraries?: string[] } = {},
+  given: RouterOptions, { sandboxes = true, shortLibraries = shortLibrariesOf(given.defaultSources) }: { sandboxes?: boolean; shortLibraries?: string[] } = {},
 ): { router: Router; bundles: WorkspaceBundles; sources: Sources } {
+  // The workspace's router keeps the log of AI calls, which its drafts' conversions add to
+  const options: RouterOptions = given.aiCalls === undefined && sandboxes ? { ...given, aiCalls: new AiCallLog() } : given;
   const {
-    hosts = new Map(), runtimes = new RuntimeCatalogue(), store: given, folder: folderOptions, library, missingBrickHint, git, libraryReleases = LIBRARY_RELEASES,
+    hosts = new Map(), runtimes = new RuntimeCatalogue(), store: givenStore, folder: folderOptions, library, missingBrickHint, git, libraryReleases = LIBRARY_RELEASES,
     defaultLibraries,
   } = options;
   // The folder's lock, bricks' metadata and pinned commits' git objects are the bundles', which it
   // asks for once it syncs, as a source's folder does. The workspace's folder's lock moves its
   // environment release too, and a source's doesn't.
   const repo = repoServices(() => bundles);
-  const folder: FolderDriver | undefined = given === undefined && folderOptions !== undefined
+  const folder: FolderDriver | undefined = givenStore === undefined && folderOptions !== undefined
     ? new FolderDriver({ repo: { ...repo, keepEnvironment: (release) => void workspace?.keep(release) }, ...folderOptions })
     : undefined;
-  const store: ObjectStore = given ?? new ObjectStore(folder && { driver: folder });
+  const store: ObjectStore = givenStore ?? new ObjectStore(folder && { driver: folder });
   const workspace = sandboxes ? workspaceEnvironment(options, runtimes, store, () => sources) : undefined;
   // The sources beside the workspace, whose bricks the registry reads, and whose dagboards the object store's methods do
   const { indexedDB, registry: types, author, now, timers, onError } = folderOptions ?? {};
@@ -295,8 +297,10 @@ function services(
   },
 ): Services {
   const {
-    executor, parallelization, optimistic, folder: folderOptions, library, engines, threads, analyser, scanner, git, packageFetch, packageTrustedRoot,
+    executor, parallelization, optimistic, folder: folderOptions, library, engines: given, threads, analyser, scanner, git, packageFetch, packageTrustedRoot, aiCalls,
   } = options;
+  // Each model call is recorded in the log of AI calls, where there's one
+  const engines = aiCalls === undefined ? given : aiCalls.recording(given ?? vendorEngines());
   const libraries = sandboxes ? libraryUpdatesOf(store, registry, gateway, sources) : undefined;
   return {
     dag: new DagService({ executor: executor ?? bricks, parallelization: parallelization ?? bricks.workerLimit, optimistic }),
@@ -322,6 +326,7 @@ function services(
     // A file from outside may import the app's Python libraries, which no runtime's lock holds
     codeReview: new CodeReviewService({ scanner, engines, libraries: () => pythonPackagesOf(library) }),
     sources: new SourcesService(sources, workspace, libraries),
+    ...(aiCalls !== undefined && { aiCalls }),
     ...(sandboxes && { sandboxes: new Sandboxes((bundle) => openSandbox(bundle, { ...options, runtimes })) }),
     ...(workspace !== undefined && { ready: workspace.start() }),
   };

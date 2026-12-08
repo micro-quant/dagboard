@@ -119,7 +119,7 @@ export async function runToolLoop({ engine, instructions, tools, messages, toolC
     let reply: EngineMessage;
     try {
       reply = await engine.reply({
-        instructions, tools, messages, ...(toolChoice !== undefined && { toolChoice }), ...(clearToolResults !== undefined && { clearToolResults }), signal,
+        instructions, tools, messages, ...(toolChoice !== undefined && { toolChoice }), ...(clearToolResults !== undefined && { clearToolResults }), agent: who, signal,
       });
     } catch (err) {
       if (!(err instanceof AnswerTooLong)) {

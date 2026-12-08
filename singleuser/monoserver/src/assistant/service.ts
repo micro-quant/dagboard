@@ -177,7 +177,7 @@ export class AssistantService {
         `# The runtime\n\nWrite the brick for this runtime: language ${details.language}, version ${details.languageVersion}, packages ${packages}.\n`,
         `# Your answer\n\nCall ${SUGGEST_TOOL.name} once, with the brick's name and its complete code.\n`,
       ].join('\n');
-      suggestion = suggestionOf(await engine.reply({ instructions, tools: [SUGGEST_TOOL], messages, signal }));
+      suggestion = suggestionOf(await engine.reply({ instructions, tools: [SUGGEST_TOOL], messages, agent: 'Suggest Code', signal }));
     }
     const { name, code } = suggestion;
     const functionId = `suggestedcode.${(name.trim() || 'suggestion').replaceAll(' ', '_').toUpperCase()}`;

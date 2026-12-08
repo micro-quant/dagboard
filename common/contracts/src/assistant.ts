@@ -141,6 +141,31 @@ export interface AiSpend {
   cost?: number;
 }
 
+/**
+ * One model call that the monoserver made for the user, as its log of AI calls keeps it
+ * (AI_CALLS_LIST): what it took and cost, never the key or the conversation's text.
+ */
+export interface AiCallRecord {
+  /** When the answer came, or the call failed, as an ISO 8601 time. */
+  at: string;
+  /** What made the call, such as "The assistant" or "The notebook specialist". */
+  agent: string;
+  /** The vendor, or "managed" for a subscriber's credits. */
+  vendor: AiVendor | 'managed';
+  model: string;
+  /** The tokens of the answer, as the vendor counted them, where it said. */
+  tokens?: AiUsage;
+  /** The estimated cost at the model's list prices, in US dollars. Absent for a subscriber's credits. */
+  cost?: number;
+  /** The request's size, in characters: its instructions, its tools' definitions and its conversation. */
+  sent: { instructions: number; tools: number; conversation: number };
+  /** Why the call failed, when it did. */
+  error?: string;
+}
+
+/** The method that lists the latest AI calls, oldest first: `{}` → `{ calls: AiCallRecord[] }`. */
+export const AI_CALLS_LIST = 'singleuser.AiCalls/List';
+
 /** The estimated cost of `usage` at `price`, in US dollars. */
 export const costOf = (usage: AiUsage, price: AiPrice): number =>
   (usage.input * price.input + usage.cacheRead * price.cacheRead + usage.cacheWrite * price.cacheWrite + usage.output * price.output) / 1e6;
