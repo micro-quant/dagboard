@@ -8,13 +8,15 @@
 // local AI apps on started no connection, so turning the switch on, or finding it on, starts one
 // there (started.ts), and its status and the pairing code show without a reload. Until
 // `@micro-quant/mcp` is on npm, it says only that local AI apps are coming soon, unless this browser
-// turns them on (flags.ts).
-import { Button, Code, Group, Stack, Switch, Text, TextInput } from '@mantine/core';
+// turns them on (flags.ts). It offers Claude Desktop's extension first, where the build links one, as
+// it installs with no terminal or Node, then the command, for the other apps.
+import { Anchor, Button, Code, Group, Stack, Switch, Text, TextInput } from '@mantine/core';
 import { DEFAULT_RELAY_PORT, relayUrl } from '@microquant/contracts/mcp-relay';
 import { t } from '@microquant/model/core/i18n/locale';
 import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
 import { SettingsGroup } from '@microquant/ui-core/core/user-settings/SettingsParts.tsx';
 import { useEffect, useState, type FormEvent } from 'react';
+import { APP_CONFIG } from '../config.ts';
 import { useRelayState, type RelayConnection, type RelayState } from './relay-connection.ts';
 import { localAiStore, useLocalAiSettings, type LocalAiStore } from './settings.ts';
 import { startOnPage, useLocalAi as useStartedLocalAi } from './started.ts';
@@ -87,6 +89,29 @@ function Connection({ store, connection }: { store: LocalAiStore; connection: Re
   );
 }
 
+/** How to add the server to an AI app: Claude Desktop's extension first, where the build links one, then the command. */
+function HowToAdd() {
+  const command = <Code>{MCP_COMMAND}</Code>;
+  const url = APP_CONFIG.mcpExtensionUrl;
+  if (url === undefined) {
+    return <>{tNodes(
+      'Claude Desktop, Claude Code, Cursor and others on this computer. Add dagboard.ai’s MCP server to the app with {command}, turn this on, then enter the pairing code the server prints.',
+      { command },
+    )}</>;
+  }
+  return <>{tNodes(
+    'Claude Desktop, Claude Code, Cursor and others on this computer. In Claude Desktop, {extension} and open it with Claude Desktop: it needs no terminal. In other apps, add dagboard.ai’s MCP server with {command}. Then turn this on, and enter the pairing code the server prints.',
+    {
+      command,
+      extension: (
+        <Anchor href={url} size="xs" data-testid="local-ai-extension">
+          {t('download the extension')}
+        </Anchor>
+      ),
+    },
+  )}</>;
+}
+
 /**
  * The settings of the local AI apps started on this page, or else this browser's, with no
  * connection, until the switch is on, when they start, with these settings.
@@ -121,10 +146,7 @@ export function LocalAiSettings() {
             {t('Local AI apps')}
           </Text>
           <Text size="xs" c="dimmed" mt={2}>
-            {tNodes(
-              'Claude Desktop, Claude Code, Cursor and others on this computer. Add dagboard.ai’s MCP server to the app with {command}, turn this on, then enter the pairing code the server prints.',
-              { command: <Code>{MCP_COMMAND}</Code> },
-            )}
+            <HowToAdd />
           </Text>
         </div>
         <Switch

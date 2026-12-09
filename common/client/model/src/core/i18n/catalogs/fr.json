@@ -470,6 +470,7 @@
   "Choose where the AI comes from. Change it anytime in Settings → AI.": "Choisissez d’où vient l’IA. Vous pouvez la changer à tout moment dans Paramètres → IA.",
   "Choose {kinds}": "Choisir {kinds}",
   "Claude Desktop, Claude Code, Cursor and others on this computer. Add dagboard.ai’s MCP server to the app with {command}, turn this on, then enter the pairing code the server prints.": "Claude Desktop, Claude Code, Cursor et d’autres sur cet ordinateur. Ajoutez le serveur MCP de dagboard.ai à l’app avec {command}, activez cette option, puis saisissez le code d’association que le serveur affiche.",
+  "Claude Desktop, Claude Code, Cursor and others on this computer. In Claude Desktop, {extension} and open it with Claude Desktop: it needs no terminal. In other apps, add dagboard.ai’s MCP server with {command}. Then turn this on, and enter the pairing code the server prints.": "Claude Desktop, Claude Code, Cursor et d’autres sur cet ordinateur. Dans Claude Desktop, {extension} et ouvrez-la avec Claude Desktop : aucun terminal n’est nécessaire. Dans les autres apps, ajoutez le serveur MCP de dagboard.ai avec {command}. Puis activez cette option, et saisissez le code d’association que le serveur affiche.",
   "Clear": "Effacer",
   "Clear Column Data": "Effacer les données de la colonne",
   "Clear Row Data": "Effacer les données de la ligne",
@@ -2709,5 +2710,6 @@
   "No saved chats yet: each chat is kept in this browser once the assistant answers.": "Aucun chat enregistré pour l'instant : chaque chat est conservé dans ce navigateur dès que l'assistant répond.",
   "Untitled chat": "Chat sans titre",
   "Delete {title}": "Supprimer {title}",
+  "download the extension": "téléchargez l’extension",
   "Converting this with your AI key may cost about {low} to {high}. A conversion that goes smoothly costs near the lower figure, and one stops at your spend limit.": "Convertir ceci avec votre clé d'IA peut coûter environ {low} à {high}. Une conversion sans accroc coûte près du montant le plus bas, et toute conversion s'arrête à votre limite de dépense."
 }

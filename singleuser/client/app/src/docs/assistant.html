@@ -99,9 +99,12 @@
 </p>
 <ol>
   <li>
-    Add the server to the AI app, with the command <code>npx -y @micro-quant/mcp</code>, which needs Node 20 or
-    later. In Claude Code, that's <code>claude mcp add dagboard-ai -- npx -y @micro-quant/mcp</code>. The AI app
-    starts the server when it needs it.
+    Add the server to the AI app. In Claude Desktop, download the extension, <code>dagboard-ai.mcpb</code>, from
+    Settings, under AI, in dagboard.ai, open it with Claude Desktop and confirm the install: it runs on
+    Claude Desktop's own Node, so it needs no terminal. In other apps, add the command
+    <code>npx -y @micro-quant/mcp</code>, which needs Node 20 or later. In Claude Code, that's
+    <code>claude mcp add dagboard-ai -- npx -y @micro-quant/mcp</code>. The AI app starts the server when it
+    needs it.
   </li>
   <li>
     In <a href="app:settings/ai-to-dagboard">Settings → AI</a>'s <strong>Use dagboard.ai from an AI app</strong>
@@ -111,9 +114,11 @@
   </li>
   <li>
     The first time, enter the pairing code that the server prints when it starts, such as
-    <code>7K2Q-M9XD</code>, and choose <strong>Pair</strong>. An AI app that doesn't show the server's log, such as
-    Claude Code, can't show you the code: with the AI apps closed, run <code>npx -y @micro-quant/mcp</code> in a
-    terminal, pair with the code it prints, then stop it with Ctrl + C. Pairing is once per computer, for every AI app that starts the server.
+    <code>7K2Q-M9XD</code>, and choose <strong>Pair</strong>. Claude Desktop writes it to the server's log, in
+    its logs folder: <code>~/Library/Logs/Claude</code> on a Mac, <code>%APPDATA%\Claude\logs</code> on
+    Windows. An AI app that doesn't keep the server's log, such as Claude Code, can't show you the code: with the AI
+    apps closed, run <code>npx -y @micro-quant/mcp</code> in a terminal, pair with the code it prints, then stop it
+    with Ctrl + C. Pairing is once per computer, for every AI app that starts the server.
   </li>
 </ol>
 <p>

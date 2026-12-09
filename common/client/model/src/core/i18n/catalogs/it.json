@@ -470,6 +470,7 @@
   "Choose where the AI comes from. Change it anytime in Settings → AI.": "Scegli da dove viene l’IA. Puoi cambiarla quando vuoi in Impostazioni → IA.",
   "Choose {kinds}": "Scegli {kinds}",
   "Claude Desktop, Claude Code, Cursor and others on this computer. Add dagboard.ai’s MCP server to the app with {command}, turn this on, then enter the pairing code the server prints.": "Claude Desktop, Claude Code, Cursor e altre app su questo computer. Aggiungi il server MCP di dagboard.ai all’app con {command}, attiva questa opzione, poi inserisci il codice di abbinamento che il server stampa.",
+  "Claude Desktop, Claude Code, Cursor and others on this computer. In Claude Desktop, {extension} and open it with Claude Desktop: it needs no terminal. In other apps, add dagboard.ai’s MCP server with {command}. Then turn this on, and enter the pairing code the server prints.": "Claude Desktop, Claude Code, Cursor e altre su questo computer. In Claude Desktop, {extension} e aprila con Claude Desktop: non serve un terminale. Nelle altre app, aggiungi il server MCP di dagboard.ai con {command}. Poi attiva questa opzione e inserisci il codice di abbinamento che il server mostra.",
   "Clear": "Cancella",
   "Clear Column Data": "Cancella i dati della colonna",
   "Clear Row Data": "Cancella i dati della riga",
@@ -2709,5 +2710,6 @@
   "No saved chats yet: each chat is kept in this browser once the assistant answers.": "Nessuna chat salvata per ora: ogni chat viene conservata in questo browser appena l'assistente risponde.",
   "Untitled chat": "Chat senza titolo",
   "Delete {title}": "Elimina {title}",
+  "download the extension": "scarica l’estensione",
   "Converting this with your AI key may cost about {low} to {high}. A conversion that goes smoothly costs near the lower figure, and one stops at your spend limit.": "Convertire questo con la tua chiave IA può costare circa da {low} a {high}. Una conversione senza intoppi costa vicino alla cifra più bassa, e ogni conversione si ferma al tuo limite di spesa."
 }
