@@ -27,6 +27,7 @@ import {
   convertPicked,
   problemOf,
 } from './conversion.ts';
+import { dearRange, estimatePicked } from './conversion/cost.ts';
 import { PICK, resultStep } from './convert-step.ts';
 import type { ConvertFlow } from './useConvertFlow.ts';
 
@@ -69,13 +70,32 @@ export function useConvertActions({
       scope.links.storedDashboard(scope.rootOrg, scope.privateBucket, dagboard)
     );
 
-  const convert = async () => {
+  // `confirmed` once the user saw what it may cost: a dear conversion asks first
+  const convert = async (confirmed = false) => {
     const convertible = convertibleOf(picked);
     if (
       !convertible ||
       problemOf(picked, codeImport.limits ?? CODE_IMPORT_LIMITS)
     )
       return;
+    if (!confirmed) {
+      const estimating = begin();
+      const range = dearRange(
+        await estimatePicked(
+          codeImport,
+          convertible,
+          scope.assistant,
+          estimating.signal
+        )
+      );
+      estimating.end();
+      // Closed, or started again, meanwhile
+      if (estimating.signal.aborted) return;
+      if (range) {
+        estimating.show({ step: 'confirm-cost', ...range });
+        return;
+      }
+    }
     const { show, signal, end } = begin();
     const operations: CodeImportOperation[] = [];
     const name = convertedName(convertible);
@@ -117,6 +137,8 @@ export function useConvertActions({
     stop();
     setStep(PICK);
   };
+
+  const confirmCost = () => void convert(true);
 
   // A refused key is set again in the edition's setup, over the same pick
   const askForKey = (message: string) => setStep({ step: 'key', message });
@@ -217,6 +239,7 @@ export function useConvertActions({
     conflicts,
     setConflicts,
     convert,
+    confirmCost,
     cancel,
     startOver,
     askForKey,

@@ -17,6 +17,8 @@ export type Step =
   | { step: 'pick'; note?: string }
   /** A conversion the assistant's panel ran, while its review opens. */
   | { step: 'opening' }
+  /** A conversion that may cost more than it runs without asking, with its estimate's range. */
+  | { step: 'confirm-cost'; low: number; high: number }
   | { step: 'converting'; name: string; operations: CodeImportOperation[] }
   | ReviewStep
   | SavedStep

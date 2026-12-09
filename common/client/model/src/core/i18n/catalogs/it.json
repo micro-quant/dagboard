@@ -2708,5 +2708,6 @@
   "New chat": "Nuova chat",
   "No saved chats yet: each chat is kept in this browser once the assistant answers.": "Nessuna chat salvata per ora: ogni chat viene conservata in questo browser appena l'assistente risponde.",
   "Untitled chat": "Chat senza titolo",
-  "Delete {title}": "Elimina {title}"
+  "Delete {title}": "Elimina {title}",
+  "Converting this with your AI key may cost about {low} to {high}. A conversion that goes smoothly costs near the lower figure, and one stops at your spend limit.": "Convertire questo con la tua chiave IA può costare circa da {low} a {high}. Una conversione senza intoppi costa vicino alla cifra più bassa, e ogni conversione si ferma al tuo limite di spesa."
 }

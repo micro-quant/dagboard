@@ -1775,6 +1775,57 @@ describe('a conversion asked from elsewhere', () => {
     await eventually(() => expect(convert).toHaveBeenCalledTimes(2));
   });
 
+  it('says what a dear one may cost and converts once Convert is chosen, and Cancel there converts nothing', async () => {
+    useLinked.setState({ linked: true });
+    const convert = vi.fn<CodeImport['convert']>(async () => CONVERTED);
+    const estimate = vi.fn<NonNullable<CodeImport['estimate']>>(async () => ({
+      low: 1,
+      high: 3.5,
+    }));
+    const button = (text: string) =>
+      [...container.querySelectorAll('button')].find(
+        (it) => it.textContent === text
+      );
+    convertInPanel('Forecast');
+    await renderPanel(LINKED_SETUP, { codeImport: { convert, estimate } });
+    await eventually(() =>
+      expect(texts('[data-testid="conversion-cost"]')[0]).toContain(
+        'may cost about $1.00 to $3.50'
+      )
+    );
+    expect(estimate.mock.calls[0]![0].prompt).toBe('Forecast');
+    expect(convert).not.toHaveBeenCalled();
+
+    act(() => button('Cancel')!.click());
+    await eventually(() =>
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+        'The conversion was cancelled, and nothing was saved.'
+      )
+    );
+    expect(convert).not.toHaveBeenCalled();
+
+    // Try again asks again, and Convert runs it
+    act(() => button('Try again')!.click());
+    await eventually(() => expect(button('Convert')).toBeDefined());
+    expect(estimate).toHaveBeenCalledTimes(2);
+    act(() => button('Convert')!.click());
+    await eventually(() => expect(convert).toHaveBeenCalledTimes(1));
+    expect(estimate).toHaveBeenCalledTimes(2);
+  });
+
+  it('converts a cheap one without asking', async () => {
+    useLinked.setState({ linked: true });
+    const convert = vi.fn<CodeImport['convert']>(async () => CONVERTED);
+    const estimate = vi.fn<NonNullable<CodeImport['estimate']>>(async () => ({
+      low: 0.2,
+      high: 0.9,
+    }));
+    convertInPanel('');
+    await renderPanel(LINKED_SETUP, { codeImport: { convert, estimate } });
+    await eventually(() => expect(convert).toHaveBeenCalledTimes(1));
+    expect(texts('[data-testid="conversion-cost"]')).toEqual([]);
+  });
+
   it("offers the edition's setup when the AI vendor refuses the key, then Try again converts the same files", async () => {
     useLinked.setState({ linked: true });
     const REFUSED = 'The AI vendor refused the key. Check it, or set another.';
