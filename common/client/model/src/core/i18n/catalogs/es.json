@@ -470,6 +470,7 @@
   "Choose where the AI comes from. Change it anytime in Settings → AI.": "Elige de dónde viene la IA. Puedes cambiarlo cuando quieras en Ajustes → IA.",
   "Choose {kinds}": "Elegir {kinds}",
   "Claude Desktop, Claude Code, Cursor and others on this computer. Add dagboard.ai’s MCP server to the app with {command}, turn this on, then enter the pairing code the server prints.": "Claude Desktop, Claude Code, Cursor y otras en este equipo. Añade el servidor MCP de dagboard.ai a la app con {command}, activa esta opción y luego introduce el código de emparejamiento que muestra el servidor.",
+  "Claude Desktop, Claude Code, Cursor and others on this computer. In Claude Desktop, {extension} and open it with Claude Desktop: it needs no terminal. In other apps, add dagboard.ai’s MCP server with {command}. Then turn this on, and enter the pairing code the server prints.": "Claude Desktop, Claude Code, Cursor y otras en este ordenador. En Claude Desktop, {extension} y ábrela con Claude Desktop: no necesita terminal. En otras apps, añade el servidor MCP de dagboard.ai con {command}. Luego activa esta opción e introduce el código de vinculación que muestra el servidor.",
   "Clear": "Borrar",
   "Clear Column Data": "Borrar los datos de la columna",
   "Clear Row Data": "Borrar los datos de la fila",
@@ -2708,5 +2709,6 @@
   "New chat": "Nuevo chat",
   "No saved chats yet: each chat is kept in this browser once the assistant answers.": "Aún no hay chats guardados: cada chat se guarda en este navegador en cuanto el asistente responde.",
   "Untitled chat": "Chat sin título",
-  "Delete {title}": "Eliminar {title}"
+  "Delete {title}": "Eliminar {title}",
+  "download the extension": "descarga la extensión"
 }

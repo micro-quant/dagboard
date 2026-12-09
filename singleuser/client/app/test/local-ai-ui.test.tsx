@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 // Local AI apps in the app, against a fake relay: Settings → AI's local AI apps, on the app's
 // harness, which say they're coming soon until the build says the server is on npm, or the browser
-// turns them on, and then are off by default, say what the browser will ask before the tab first connects,
-// asks for the pairing code the first time, says when it's connected, and disconnects; and the
-// tab's panel, which shows only while an AI app is connected and once it made a call, with the
-// write the user confirms there, whose result goes back to the relay, Close, until the next call,
-// closing itself a few seconds after the calls are done unless the user is reading it, its place
-// above edit mode's + and beside the docked assistant, and Disconnect.
+// turns them on, then lead with Claude Desktop's extension, of the server's own version, and are
+// off by default, say what the browser will ask before the tab first connects, ask for the pairing
+// code the first time, say when it's connected, and disconnect; and the tab's panel, which shows
+// only while an AI app is connected and once it made a call, with the write the user confirms
+// there, whose result goes back to the relay, Close, until the next call, closing itself a few
+// seconds after the calls are done unless the user is reading it, its place above edit mode's +
+// and beside the docked assistant, and Disconnect.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
@@ -47,15 +50,25 @@ describe("Settings → AI's local AI apps", () => {
   const toggle = () => document.querySelector<HTMLInputElement>('[data-testid="local-ai"] input[type="checkbox"]');
 
   const built = APP_CONFIG.mcpOnNpm;
+  const extensionUrl = APP_CONFIG.mcpExtensionUrl;
 
   afterEach(() => {
     closeApp();
     APP_CONFIG.mcpOnNpm = built;
+    APP_CONFIG.mcpExtensionUrl = extensionUrl;
   });
 
   it('are on in the app as built, since the server is on npm', () => {
     expect(APP_CONFIG.mcpOnNpm).toBe(true);
     expect(localAiOn()).toBe(true);
+  });
+
+  it("link the extension of the MCP server's own version, from its release, as the docs do", () => {
+    // The server's own folder, beside the app's, which the test runs from
+    const { version } = JSON.parse(readFileSync(join(process.cwd(), '../../mcp/package.json'), 'utf8')) as { version: string };
+    expect(APP_CONFIG.mcpExtensionUrl).toBe(`https://github.com/micro-quant/dagboard/releases/download/mcp/v${version}/dagboard-ai.mcpb`);
+    // The docs page's setup links the same
+    expect(readFileSync(join(process.cwd(), 'src/docs/assistant.html'), 'utf8')).toContain(`href="${APP_CONFIG.mcpExtensionUrl}"`);
   });
 
   it('say only Coming soon until the server is on npm, and how to add it once the build says it is', async () => {
@@ -78,9 +91,31 @@ describe("Settings → AI's local AI apps", () => {
     await openApp('/');
     await openAiApps();
     shown = await section();
-    await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai’s MCP server to the app with npx -y @micro-quant/mcp'));
+    await eventually(() => expect(shown.textContent).toContain('In other apps, add dagboard.ai’s MCP server with npx -y @micro-quant/mcp'));
     expect(shown.textContent).not.toContain('Coming soon');
     expect(toggle()!.checked).toBe(false);
+  });
+
+  it("lead with Claude Desktop's extension, which needs no terminal, then the command, or give only the command in a build that links none", async () => {
+    APP_CONFIG.mcpOnNpm = true;
+    await openApp('/');
+    await openAiApps();
+    let shown = await section();
+    const extension = await find<HTMLAnchorElement>('[data-testid="local-ai-extension"]');
+    expect(extension.textContent).toBe('download the extension');
+    expect(extension.href).toBe(APP_CONFIG.mcpExtensionUrl);
+    expect(extension.href).toMatch(/\/dagboard-ai\.mcpb$/);
+    const text = shown.textContent!;
+    expect(text).toContain('In Claude Desktop, download the extension and open it with Claude Desktop: it needs no terminal.');
+    expect(text.indexOf('download the extension')).toBeLessThan(text.indexOf('npx -y @micro-quant/mcp'));
+    closeApp();
+
+    delete APP_CONFIG.mcpExtensionUrl;
+    await openApp('/');
+    await openAiApps();
+    shown = await section();
+    await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai’s MCP server to the app with npx -y @micro-quant/mcp'));
+    expect(document.querySelector('[data-testid="local-ai-extension"]')).toBeNull();
   });
 
   it('are on, in a build without the setting, in a browser that turns them on, and off for any other value or with no storage', () => {

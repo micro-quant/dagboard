@@ -49,6 +49,12 @@ export interface AppConfig {
    * browser's flags turn them on (flags.ts), and the page doesn't connect to an MCP server.
    */
   mcpOnNpm?: boolean;
+  /**
+   * Claude Desktop's extension of the MCP server, `dagboard-ai.mcpb`, from the server's release, which
+   * Settings → AI's Local AI apps link first, as it installs with no terminal or Node. Without it,
+   * they give only the command.
+   */
+  mcpExtensionUrl?: string;
 }
 
 export const APP_CONFIG: AppConfig = {
@@ -56,6 +62,8 @@ export const APP_CONFIG: AppConfig = {
   discordUrl: 'https://discord.gg/JAra84ZFuR',
   githubUrl: 'https://github.com/micro-quant/dagboard',
   mcpOnNpm: true,
+  // The release of @micro-quant/mcp's version (config.test.ts)
+  mcpExtensionUrl: 'https://github.com/micro-quant/dagboard/releases/download/mcp/v0.1.0/dagboard-ai.mcpb',
   launch: {
     openSourceDay: '2026-12-03',
     productHuntDay: '2026-12-02',
