@@ -15,8 +15,20 @@ export interface PanelConversion {
   picked: Convertible;
   /** What the panel says under the question while the assistant isn't ready, if anything. */
   note?: string;
-  /** Waiting for the assistant, converting, converted, its result accepted, or failed. */
-  status: 'waiting' | 'converting' | 'converted' | 'accepted' | 'failed';
+  /**
+   * Waiting for the assistant, estimating what it may cost, asking to confirm a dear one,
+   * converting, converted, its result accepted, or failed.
+   */
+  status:
+    | 'waiting'
+    | 'estimating'
+    | 'confirm'
+    | 'converting'
+    | 'converted'
+    | 'accepted'
+    | 'failed';
+  /** What it may cost, as the confirmation says it, while it asks. */
+  cost?: string;
   /** The operations so far, the latest last. */
   operations: CodeImportOperation[];
   result?: CodeImportResult;
@@ -30,8 +42,15 @@ interface PanelConversionState {
   conversion: PanelConversion | undefined;
   /** Shows `picked`'s conversion, waiting for the assistant, in place of the conversation. */
   ask: (picked: Convertible, note?: string) => void;
-  /** Runs the conversion shown, once the assistant is ready, in `org` on a backend with orgs. */
-  run: (codeImport: CodeImport, org: string | undefined) => void;
+  /**
+   * Runs the conversion shown, once the assistant is ready, in `org` on a backend with orgs. A
+   * dear one asks first, unless `confirmed`.
+   */
+  run: (
+    codeImport: CodeImport,
+    org: string | undefined,
+    confirmed?: boolean
+  ) => void;
   /** Stops the conversion that runs, and shows it as failed. */
   cancel: () => void;
   /** Marks the result accepted, once the review imported it or kept it. */
@@ -63,7 +82,7 @@ export const usePanelConversion = create<PanelConversionState>((set, get) => ({
       conversion: { picked, note, status: 'waiting', operations: [] },
     });
   },
-  run: (codeImport, org) => {
+  run: (codeImport, org, confirmed = false) => {
     const asked = get().conversion;
     if (!asked) return;
     stop();
@@ -77,13 +96,32 @@ export const usePanelConversion = create<PanelConversionState>((set, get) => ({
       }
     };
     const operations: CodeImportOperation[] = [];
-    show({
-      status: 'converting',
+    const cleared = {
       operations,
       result: undefined,
       message: undefined,
       keyRefused: undefined,
-    });
+      cost: undefined,
+    };
+    if (!confirmed) {
+      show({ status: 'estimating', ...cleared });
+      void import('./conversion/cost.ts')
+        .then(({ dearCost }) =>
+          dearCost(codeImport, asked.picked, org, controller.signal)
+        )
+        .catch(() => undefined)
+        .then((cost) => {
+          if (running !== controller) return;
+          if (cost) {
+            show({ status: 'confirm', cost });
+            running = undefined;
+          } else {
+            get().run(codeImport, org, true);
+          }
+        });
+      return;
+    }
+    show({ status: 'converting', ...cleared });
     convertPicked(
       codeImport,
       asked.picked,
@@ -109,7 +147,13 @@ export const usePanelConversion = create<PanelConversionState>((set, get) => ({
   cancel: () => {
     const { conversion } = get();
     stop();
-    if (conversion?.status === 'converting') {
+    const status = conversion?.status;
+    if (
+      conversion &&
+      (status === 'converting' ||
+        status === 'estimating' ||
+        status === 'confirm')
+    ) {
       set({
         conversion: {
           ...conversion,

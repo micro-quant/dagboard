@@ -1,7 +1,7 @@
 // The backend ports and what their implementations share. The contract tests are in
 // @microquant/api-core/contract.
 
-export { CODE_IMPORT_LIMITS } from './code-import.ts';
+export { CODE_IMPORT_CONFIRM_ABOVE, CODE_IMPORT_LIMITS } from './code-import.ts';
 export { CODE_REVIEW_LIMITS, isWidgetCode } from './code-review.ts';
 export { cleanDagboard } from './dagboard.ts';
 export {
@@ -25,7 +25,7 @@ export type {
   CloudDriveId, SourceDrive, WorkspaceDrive, WorkspaceDriveFolder, WorkspaceDriveId,
   DagboardShare, WorkspaceChanges, WorkspaceFolder, WorkspaceLocation, WorkspaceRepo, WorkspaceStorage,
     WorkspaceStorageStatus, WorkspaceSyncChange, WorkspaceSyncFirst, WorkspaceSyncReview, WorkspaceSyncUndo,
-  CodeImport, CodeImportCheck, CodeImportFile, CodeImportLimits, CodeImportOperation, CodeImportRepoRequest,
+  CodeImport, CodeImportCheck, CodeImportEstimate, CodeImportFile, CodeImportLimits, CodeImportOperation, CodeImportRepoRequest,
     CodeImportReport, CodeImportRequest, CodeImportResult, CodeImportSaved, CodeImportSource, CodeImportSpend, CodeImportStep,
   CodeReview, CodeReviewBrick, CodeReviewConcern, CodeReviewFile, CodeReviewRequest, CodeReviewResult, CodeReviewUpdate,
     CodeScan, CodeScanFile, CodeScanFinding, CodeScanRule,

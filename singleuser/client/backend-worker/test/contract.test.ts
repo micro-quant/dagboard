@@ -5,12 +5,12 @@
 // connections have the suite's StorageManager. The connections have the widgets' package sources
 // and publishers, which the app asks for only behind its flag.
 
-import { CODE_IMPORT_LIMITS, CODE_REVIEW_LIMITS, isWidgetCode } from '@microquant/api-core';
+import { CODE_IMPORT_CONFIRM_ABOVE, CODE_IMPORT_LIMITS, CODE_REVIEW_LIMITS, isWidgetCode } from '@microquant/api-core';
 import {
   assistantKeyContract, bundlesContract, codeImportContract, codeReviewContract, describeBackendContract, FakeGateway, FakeStorageManager, hostTokensContract,
   snapshotsContract, storageContract, widgetsContract, type Connect, type StorageConnect,
 } from '@microquant/api-core/contract';
-import { CODE_EXTENSIONS, MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS } from '@microquant/contracts/code-import';
+import { CODE_EXTENSIONS, CONFIRM_CONVERSION_ABOVE, MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS } from '@microquant/contracts/code-import';
 import { isWidgetCode as contractsWidgetCode, MAX_REVIEW_CHARACTERS, MAX_SCAN_CHARACTERS } from '@microquant/contracts/code-review';
 import { Code, CONNECT, serve } from '@microquant/contracts/rpc';
 import { STORAGE_STATUS } from '@microquant/contracts/storage';
@@ -48,11 +48,12 @@ describe('backend-worker meets the single-user port contracts', () => {
   widgetsContract(connect);
 });
 
-it("api-core's limits of a conversion are the contracts'", () => {
+it("api-core's limits of a conversion are the contracts', and so is the estimate it asks above", () => {
   expect(CODE_IMPORT_LIMITS).toEqual({
     extensions: CODE_EXTENSIONS, workbookExtensions: WORKBOOK_EXTENSIONS, tableExtensions: TABLE_EXTENSIONS, maxDataFiles: MAX_DATA_FILES,
     maxFileBytes: MAX_FILE_BYTES,
   });
+  expect(CODE_IMPORT_CONFIRM_ABOVE).toBe(CONFIRM_CONVERSION_ABOVE);
 });
 
 it("api-core's limits of a scan and a review are the contracts', and so is what it reads as a widget's code", () => {

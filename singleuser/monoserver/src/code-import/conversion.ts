@@ -70,7 +70,7 @@ const RESULTS = new Set(['call_function', 'compute_dag']);
 // says: a larger one is read by URL, so the model needs only its first lines, for its columns and
 // the shape of its rows. read_code's answers stay in every later call of the agent that read them,
 // so a whole large file would be sent again with each.
-const COPIED_DATA_BYTES = 16 * 1024;
+export const COPIED_DATA_BYTES = 16 * 1024;
 const DATA_PREVIEW_CHARS = 4000;
 
 // Each agent gets only the instruction sections and the operations that its own work uses, since
@@ -188,6 +188,20 @@ const LIST_DOC_CHARS = 160;
 
 // Every specialist's instructions, so a missing part fails as the module loads, in the tests too
 const SPECIALIST_INSTRUCTIONS = new Map(importCode.specialists.map((specialist) => [specialist.id, specialistInstructions(specialist)]));
+
+/**
+ * What every call of an agent sends before its conversation, in characters: its instructions and
+ * its tools, for the coordinator, or for the specialist of that id. Estimates price a conversion
+ * from it (estimate.ts).
+ */
+export function promptChars(agent: string): number {
+  const specialist = importCode.specialists.find(({ id }) => id === agent);
+  if (specialist === undefined) {
+    return COORDINATOR_INSTRUCTIONS.length + JSON.stringify(COORDINATOR_TOOLS).length;
+  }
+  const instructions = SPECIALIST_INSTRUCTIONS.get(specialist.id) ?? specialistInstructions(specialist);
+  return instructions.length + JSON.stringify(toolsOf(specialist)).length;
+}
 
 export interface ConversionOptions {
   engine: Engine;
@@ -784,7 +798,8 @@ const said = (text: string): EngineMessage => ({ role: 'user', parts: [{ type: '
 const PROJECT = 'project';
 
 // The specialist for a file, by its name's extension
-const specialistFor = (name: string): Specialist | undefined =>
+/** The specialist a file of this name goes to, by its name's ending. */
+export const specialistFor = (name: string): Specialist | undefined =>
   importCode.specialists.find(({ extensions }) => extensions.some((e) => name.toLowerCase().endsWith(e)));
 
 // A workbook's title, for its dagboard's tab: its file's name, without its folders or its extension

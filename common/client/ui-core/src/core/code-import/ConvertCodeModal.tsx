@@ -5,8 +5,9 @@
 // which is its data, or, on a backend that reads repos, gives a public GitHub repo's URL, or a
 // folder's, in place of the code, and a prompt, or starts from a file and a prompt they
 // gave elsewhere (the overlay's handedOff), under a line saying what the AI vendor gets;
-// then sees each operation of the conversion as it ends, with Cancel; then reviews the conversion's
-// report, which names the repo and the commit it read. On a backend with bundles, the report is
+// then, when it may cost more than a conversion runs without asking, what it may cost, with
+// Convert to go on; then sees each operation of the conversion as it ends, with Cancel; then
+// reviews the conversion's report, which names the repo and the commit it read. On a backend with bundles, the report is
 // above its bundle's preview, what it holds and what of it the workspace has, with keep or replace: Import saves
 // the dagboard and opens it, and closing saves nothing. On a backend without drafts, such as
 // studio's, the conversion is already saved in the user's private folder: Keep opens
@@ -38,7 +39,11 @@ import {
   KeyRefused,
   NoDagboard,
 } from './ConversionFailed.tsx';
-import { ConversionProgress, OpeningReview } from './ConversionProgress.tsx';
+import {
+  ConfirmCost,
+  ConversionProgress,
+  OpeningReview,
+} from './ConversionProgress.tsx';
 import { PickForm } from './PickForm.tsx';
 import { SavedReview } from './SavedReview.tsx';
 import { useCodeImportStore } from './useCodeImportStore.ts';
@@ -181,6 +186,16 @@ function ConvertSteps({
 
     case 'opening':
       return <OpeningReview />;
+
+    case 'confirm-cost':
+      return (
+        <ConfirmCost
+          low={step.low}
+          high={step.high}
+          onBack={actions.startOver}
+          onConvert={actions.confirmCost}
+        />
+      );
 
     case 'converting':
       return (
