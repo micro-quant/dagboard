@@ -16,7 +16,8 @@
   "license": "Apache-2.0",
   "exports": {
     "./endpoint": "./src/endpoint.ts",
-    "./endpoint-testing": "./src/endpoint-testing.ts"
+    "./endpoint-testing": "./src/endpoint-testing.ts",
+    "./hosted-relay": "./src/hosted-relay.ts"
   },
   "bin": {
     "dagboard-mcp": "dist/server.mjs"

@@ -3,8 +3,9 @@
 // assistant, the conversion and Make use: AI credits or an own key, and the model (app-shell's
 // link-ai.tsx), then the AI calls since the app opened, with what each cost, to download. "Use dagboard.ai from an AI app" says only that it's coming soon, naming no AI app,
 // until the MCP server is on npm (flags.ts). Then it holds the AI apps that use dagboard.ai through
-// MCP: the local ones, through the MCP server on the user's computer (local-ai/), and the hosted
-// connector in the account service, where the build has one.
+// MCP: the local ones, through the MCP server on the user's computer (local-ai/), the ones on the
+// internet, such as Claude on the web and on the phone, through dagboard.ai's hosted relay to this
+// tab, and the hosted connector in the account service, where the build has one.
 // Opened at a part, by its id or by the ids of the two sections it replaced, Link AI and AI
 // clients, it shows that part's tab.
 import { Box, Code, Stack, Tabs, Text } from '@mantine/core';
@@ -24,6 +25,7 @@ import { localAiOn } from './flags.ts';
 // shows, so they stay out of the app's first load
 const AiCallsLog = lazyPart(async () => ({ default: (await import('@microquant/ui-core/core/ai-calls/AiCallsLog.tsx')).AiCallsLog }));
 const LocalAiSettings = lazyPart(async () => ({ default: (await import('./local-ai/LocalAiSettings.tsx')).LocalAiSettings }));
+const RemoteAiSettings = lazyPart(async () => ({ default: (await import('./local-ai/RemoteAiSettings.tsx')).RemoteAiSettings }));
 
 /** The part with the AI apps that use dagboard.ai, which `openSettings()` takes. */
 export const AI_APPS_PART = 'ai-to-dagboard';
@@ -123,6 +125,7 @@ function AiSettings({ part }: { part?: string }) {
             <Part id={AI_APPS_PART} title={parts[1]!.title} text={t('AI apps that use dagboard.ai, through MCP.')}>
               <Suspense fallback={null}>
                 <LocalAiSettings />
+                <RemoteAiSettings />
               </Suspense>
               {connector !== undefined && <HostedConnector url={connector} />}
             </Part>

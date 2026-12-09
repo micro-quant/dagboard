@@ -32,6 +32,8 @@ declare global {
    * Firebase project's public web API key and id, and the account service's origin.
    */
   const __ACCOUNT__: { apiKey: string; projectId: string; service: string; fake?: true } | null;
+  /** dagboard.ai's hosted relay's origin, or null where the build has none (vite/relay.ts). */
+  const __RELAY__: string | null;
   /**
    * The one-click sign-ins to the git hosts, or null for none (vite/git-sign-in.ts): the
    * GitHub App's client ID and name, with the account service's exchange, and the GitLab application's ID.

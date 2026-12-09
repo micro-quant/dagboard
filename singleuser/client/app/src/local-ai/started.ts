@@ -34,15 +34,20 @@ function subscribe(listener: () => void): () => void {
 export const useLocalAi = (): LocalAi | undefined => useSyncExternalStore(subscribe, localAi, localAi);
 
 /**
- * Whether an AI app is connected to this page now, through the relay of dagboard.ai's MCP server: never
+ * Whether an AI app is connected to this page now, through the relay of dagboard.ai's MCP server or the
+ * hosted relay: never
  * before local AI apps start on the page. The sidebar and the assistant say so, since an AI app that
  * uses the workspace is asked in that app, not in the assistant.
  */
 export function useAiAppConnected(): boolean {
   const started = useLocalAi();
   const connection = started?.connection;
-  const follow = useCallback((listener: () => void) => connection?.subscribe(listener) ?? (() => undefined), [connection]);
-  return useSyncExternalStore(follow, () => connection?.state().state === 'connected');
+  const remote = started?.remote?.connection;
+  const follow = useCallback((listener: () => void) => {
+    const stops = [connection?.subscribe(listener), remote?.subscribe(listener)];
+    return () => stops.forEach((stop) => stop?.());
+  }, [connection, remote]);
+  return useSyncExternalStore(follow, () => connection?.state().state === 'connected' || remote?.state().state === 'connected');
 }
 
 /** Gives what local AI apps need to start on this page: the monoserver's operations, and the app's navigation and its reading again. */

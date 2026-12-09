@@ -20,7 +20,8 @@ const CORS = {
   Vary: 'Origin',
 };
 
-const COMMON = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
+/** The headers of every answer. */
+export const COMMON = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -76,6 +77,51 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
+/** Writes a request's answer: its status, its body, as text or JSON, and its headers. */
+export type Send = (status: number, body?: unknown, headers?: Record<string, string>) => void;
+
+/**
+ * Answers a request at the endpoint's path, once the caller has checked who may ask: 204 for a
+ * preflight, 405 but for POST, then the JSON-RPC message, or the batch, of its body, which
+ * `endpoint` answers with `calls`, the calls in the tab that notifications/cancelled finds by id.
+ * The calls of a request stop when its client goes away before their answer.
+ */
+export async function answerMcp(req: IncomingMessage, res: ServerResponse, endpoint: Endpoint, calls: NonNullable<Connection['calls']>, send: Send): Promise<void> {
+  if (req.method === 'OPTIONS') {
+    return send(204);
+  }
+  if (req.method !== 'POST') {
+    return send(405, 'Only POST: this endpoint has no streams or sessions', { Allow: 'POST, OPTIONS' });
+  }
+  const version = req.headers['mcp-protocol-version'];
+  if (typeof version === 'string' && !(PROTOCOL_VERSIONS as readonly string[]).includes(version)) {
+    return send(400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: `Unsupported MCP-Protocol-Version: ${version}` } });
+  }
+  let body: string;
+  try {
+    body = await readBody(req);
+  } catch (error) {
+    res.on('finish', () => req.destroy());
+    return error instanceof TooLarge ? send(413, 'Request too large', { Connection: 'close' }) : send(400, 'Bad request', { Connection: 'close' });
+  }
+  let message: unknown;
+  try {
+    message = JSON.parse(body);
+  } catch {
+    return send(400, { jsonrpc: '2.0', id: null, error: { code: PARSE_ERROR, message: 'Parse error' } });
+  }
+  // No session, so each request is a connection of its own
+  const gone = new AbortController();
+  res.on('close', () => gone.abort());
+  const handle = (one: unknown) => endpoint.handle(one, { calls }, gone.signal);
+  if (Array.isArray(message)) {
+    const answers = (await Promise.all(message.map(handle))).filter((answer): answer is JsonRpcMessage => answer !== undefined);
+    return answers.length === 0 ? send(202) : send(200, answers);
+  }
+  const answer = await handle(message);
+  return answer === undefined ? send(202) : send(200, answer);
+}
+
 /** The request handler for `endpoint`, at `path`, for this machine only. */
 export function httpHandler(endpoint: Endpoint, { path = '/mcp', log = (line) => console.error(line) }: HttpOptions = {}) {
   // The calls in the tab of every request, which notifications/cancelled finds by id
@@ -83,7 +129,7 @@ export function httpHandler(endpoint: Endpoint, { path = '/mcp', log = (line) =>
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const start = performance.now();
     const origin = req.headers.origin;
-    const send = (status: number, body?: unknown, headers: Record<string, string> = {}) => {
+    const send: Send = (status, body, headers = {}) => {
       const text = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
       res.writeHead(status, {
         ...COMMON,
@@ -101,38 +147,6 @@ export function httpHandler(endpoint: Endpoint, { path = '/mcp', log = (line) =>
     if (url.pathname !== path) {
       return send(404, 'Not found');
     }
-    if (req.method === 'OPTIONS') {
-      return send(204);
-    }
-    if (req.method !== 'POST') {
-      return send(405, 'Only POST: this endpoint has no streams or sessions', { Allow: 'POST, OPTIONS' });
-    }
-    const version = req.headers['mcp-protocol-version'];
-    if (typeof version === 'string' && !(PROTOCOL_VERSIONS as readonly string[]).includes(version)) {
-      return send(400, { jsonrpc: '2.0', id: null, error: { code: -32600, message: `Unsupported MCP-Protocol-Version: ${version}` } });
-    }
-    let body: string;
-    try {
-      body = await readBody(req);
-    } catch (error) {
-      res.on('finish', () => req.destroy());
-      return error instanceof TooLarge ? send(413, 'Request too large', { Connection: 'close' }) : send(400, 'Bad request', { Connection: 'close' });
-    }
-    let message: unknown;
-    try {
-      message = JSON.parse(body);
-    } catch {
-      return send(400, { jsonrpc: '2.0', id: null, error: { code: PARSE_ERROR, message: 'Parse error' } });
-    }
-    // No session, so each request is a connection of its own
-    const gone = new AbortController();
-    res.on('close', () => gone.abort());
-    const handle = (one: unknown) => endpoint.handle(one, { calls }, gone.signal);
-    if (Array.isArray(message)) {
-      const answers = (await Promise.all(message.map(handle))).filter((answer): answer is JsonRpcMessage => answer !== undefined);
-      return answers.length === 0 ? send(202) : send(200, answers);
-    }
-    const answer = await handle(message);
-    return answer === undefined ? send(202) : send(200, answer);
+    return answerMcp(req, res, endpoint, calls, send);
   };
 }

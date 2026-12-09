@@ -21,13 +21,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname } from 'node:path';
 import type { Duplex } from 'node:stream';
 import type { Operation } from '@microquant/contracts/ai';
-import { confirmedInApp, readOnlyInApp } from '@microquant/contracts/mcp-app';
-import {
-  MAX_RELAY_MESSAGE_BYTES, readTabMessage, RELAY_PATH, RELAY_SUBPROTOCOL, RelayClose, type CallMessage, type CancelMessage, type ServerMessage,
-} from '@microquant/contracts/mcp-relay';
+import { MAX_RELAY_MESSAGE_BYTES, readTabMessage, RELAY_PATH, RELAY_SUBPROTOCOL, RelayClose } from '@microquant/contracts/mcp-relay';
 import type { RelayOutcome, ToolRelay } from './endpoint.ts';
 import { isLoopbackHost } from './http.ts';
-import { acceptKey, webSocket, type WebSocketConnection } from './websocket.ts';
+import {
+  accept, checkTabHandshake, oneCallPerTool, pathOf, refuse, sendTo, STATUS_TEXT, tabCalls, type Refusal, type TabCalls,
+} from './tab.ts';
+import { webSocket, type WebSocketConnection } from './websocket.ts';
 
 /** Where the paired token's SHA-256 is kept, as hex. */
 interface TokenStore {
@@ -106,12 +106,6 @@ export interface Relay extends ToolRelay {
   close(): void;
 }
 
-const CANCELLED: RelayOutcome = { text: 'Cancelled', isError: true };
-
-// Resolves once `signal` aborts
-const aborted = (signal: AbortSignal): Promise<RelayOutcome> =>
-  new Promise((resolve) => (signal.aborted ? resolve(CANCELLED) : signal.addEventListener('abort', () => resolve(CANCELLED), { once: true })));
-
 /** What the model gets for a call whose turn comes with no tab connected. */
 const notConnected = (title: string, appBase: string): RelayOutcome => ({
   text:
@@ -120,36 +114,9 @@ const notConnected = (title: string, appBase: string): RelayOutcome => ({
   isError: true,
 });
 
-/** What the model gets for a call whose tab disconnected before it answered. */
-const disconnectedMidCall = (title: string): RelayOutcome => ({
-  text:
-    `The user's dagboard.ai tab disconnected before “${title}” finished, so it may or may not have run. ` +
-    'Ask the user to check in the app, and to reconnect it, before calling it again.',
-  isError: true,
-});
-
-/** What the model gets for a call that took longer than `timeoutMs` in the tab. */
-const timedOut = (title: string, timeoutMs: number): RelayOutcome => ({
-  text: `“${title}” didn't finish in the user's dagboard.ai tab within ${Math.round(timeoutMs / 1000)} seconds, so it was stopped, and may have run in part.`,
-  isError: true,
-});
-
-const STATUS_TEXT: Record<number, string> = { 400: 'Bad Request', 403: 'Forbidden', 404: 'Not Found', 426: 'Upgrade Required' };
-
-/** The path a request asks for, without its query. */
-const pathOf = (req: IncomingMessage): string => new URL(req.url ?? '/', 'http://relay').pathname;
-
-/** Why a handshake is refused: its status, its text, and the line the log gets, if any. */
-interface Refusal {
-  status: number;
-  text: string;
-  log?: string;
-}
-
 /**
  * The handshake's Sec-WebSocket-Key, for a request the relay takes, or why it's refused: a Host
- * that isn't this machine, another path, a page that isn't the app's at `appOrigin`, a handshake
- * that isn't WebSocket's version 13, or one without the relay's subprotocol, checked in that order.
+ * that isn't this machine, another path, then what every relay checks (checkTabHandshake), in that order.
  */
 function checkHandshake(req: IncomingMessage, appOrigin: string): { key: string } | Refusal {
   if (!isLoopbackHost(req.headers.host)) {
@@ -158,34 +125,7 @@ function checkHandshake(req: IncomingMessage, appOrigin: string): { key: string 
   if (pathOf(req) !== RELAY_PATH) {
     return { status: 404, text: 'Not found' };
   }
-  if (req.headers.origin !== appOrigin) {
-    return { status: 403, text: "Only for dagboard.ai's tab", log: `Refused a connection from a page that isn't the app's ${appOrigin}` };
-  }
-  const key = req.headers['sec-websocket-key'];
-  const protocols = (req.headers['sec-websocket-protocol'] ?? '').split(',').map((protocol) => protocol.trim());
-  if (req.headers.upgrade?.toLowerCase() !== 'websocket' || req.headers['sec-websocket-version'] !== '13' || typeof key !== 'string') {
-    return { status: 400, text: 'A WebSocket handshake, version 13' };
-  }
-  if (!protocols.includes(RELAY_SUBPROTOCOL)) {
-    return { status: 400, text: `The relay speaks ${RELAY_SUBPROTOCOL}` };
-  }
-  return { key };
-}
-
-// A refusal before the handshake, written to the socket, which then closes
-function refuse(socket: Duplex, status: number, text: string): void {
-  socket.end(
-    `HTTP/1.1 ${status} ${STATUS_TEXT[status]}\r\nConnection: close\r\nCache-Control: no-store\r\n` +
-    `Content-Type: text/plain; charset=utf-8\r\nContent-Length: ${Buffer.byteLength(text)}\r\n\r\n${text}`,
-  );
-}
-
-// The handshake's answer, after which the socket speaks WebSocket with the relay's subprotocol
-function accept(socket: Duplex, key: string): void {
-  socket.write(
-    'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
-    `Sec-WebSocket-Accept: ${acceptKey(key)}\r\nSec-WebSocket-Protocol: ${RELAY_SUBPROTOCOL}\r\n\r\n`,
-  );
+  return checkTabHandshake(req, appOrigin);
 }
 
 /** A plain request's status: 403 for a Host that isn't this machine, 426 on the relay's path, which wants a WebSocket, and 404 elsewhere. */
@@ -196,39 +136,6 @@ const plainStatus = (req: IncomingMessage): number => {
   return pathOf(req) === RELAY_PATH ? 426 : 404;
 };
 
-/**
- * Runs each tool's calls one at a time, in the order they come, while other tools' go on: a call
- * starts once the tool's call before it has its outcome. A call the client cancels while it waits
- * its turn answers at once, and never reaches the tab.
- */
-function oneCallPerTool(): (name: string, signal: AbortSignal | undefined, run: () => Promise<RelayOutcome>) => Promise<RelayOutcome> {
-  // Each tool's last call, after which its next one goes to the tab
-  const tails = new Map<string, Promise<void>>();
-  return (name, signal, run) => {
-    const ran = (tails.get(name) ?? Promise.resolve()).then(run);
-    const answer = signal === undefined ? ran : Promise.race([ran, aborted(signal)]);
-    const tail = ran.then(() => {});
-    tails.set(name, tail);
-    void tail.then(() => {
-      if (tails.get(name) === tail) {
-        tails.delete(name);
-      }
-    });
-    return answer;
-  };
-}
-
-/** The message that asks the tab to run `operation` with `args`, marked when the user confirms it there and when it only reads. */
-const callMessage = (id: string, operation: Operation<string>, args: Record<string, unknown>): CallMessage => ({
-  type: 'call', id, name: operation.name, arguments: args, confirm: confirmedInApp(operation), readOnly: readOnlyInApp(operation),
-});
-
-interface Pending {
-  /** The operation's title. */
-  title: string;
-  settle(outcome: RelayOutcome): void;
-}
-
 export function createRelay({
   appBase, store, log = (line) => console.error(line), callTimeoutMs = 5 * 60_000, helloTimeoutMs = 10_000, pingIntervalMs = 30_000,
   newCode = newPairingCode, callId = randomUUID,
@@ -236,8 +143,7 @@ export function createRelay({
   const appOrigin = new URL(appBase).origin;
   let code = newCode();
   let wrongCodes = 0;
-  let tab: WebSocketConnection | undefined;
-  const pending = new Map<string, Pending>();
+  let tab: { connection: WebSocketConnection; calls: TabCalls } | undefined;
   const inTurn = oneCallPerTool();
 
   const nextCode = (why: string) => {
@@ -246,23 +152,19 @@ export function createRelay({
     log(`${why}. The next pairing code is ${code}`);
   };
 
-  const send = (connection: WebSocketConnection, message: ServerMessage) => connection.send(JSON.stringify(message));
-
   const becomeTab = (connection: WebSocketConnection) => {
-    tab = connection;
+    tab = { connection, calls: tabCalls(connection, { callTimeoutMs, callId }) };
     log('A dagboard.ai tab connected: tools run on its workspace');
   };
 
   const leave = (connection: WebSocketConnection, code: number) => {
-    if (tab !== connection) {
+    if (tab?.connection !== connection) {
       return;
     }
+    const { calls } = tab;
     tab = undefined;
     log(`The dagboard.ai tab disconnected (${code}): tools answer as with no tab`);
-    for (const [id, call] of pending) {
-      pending.delete(id);
-      call.settle(disconnectedMidCall(call.title));
-    }
+    calls.disconnected();
   };
 
   // A tab that pairs with `typed`, the code the user typed: with the right one, it gets a new
@@ -283,7 +185,7 @@ export function createRelay({
       return connection.close(1011, "The server can't keep the pairing");
     }
     becomeTab(connection);
-    send(connection, { type: 'paired', token });
+    sendTo(connection, { type: 'paired', token });
     nextCode('Paired a dagboard.ai tab, in place of any paired before');
   };
 
@@ -295,7 +197,7 @@ export function createRelay({
       return connection.close(RelayClose.UNPAIRED, 'Not paired: pair again');
     }
     becomeTab(connection);
-    send(connection, { type: 'ready' });
+    sendTo(connection, { type: 'ready' });
   };
 
   // The tab's first message, which pairs it or says hello, or the connection ends
@@ -315,9 +217,7 @@ export function createRelay({
     // A type this version doesn't know is ignored, as the contract asks
     const message = readTabMessage(text);
     if (message?.type === 'result') {
-      const call = pending.get(message.id);
-      pending.delete(message.id);
-      call?.settle({ text: message.text, isError: message.isError });
+      tab?.calls.result(message);
     }
   };
 
@@ -332,7 +232,7 @@ export function createRelay({
       }
       clearTimeout(deadline);
       authenticate(connection, text);
-      ready = tab === connection;
+      ready = tab?.connection === connection;
     };
     connection.onClose = (code) => {
       clearTimeout(deadline);
@@ -354,44 +254,8 @@ export function createRelay({
   };
 
   // Sends one call to the tab, and answers its outcome
-  const run = (operation: Operation<string>, args: Record<string, unknown>, signal?: AbortSignal): Promise<RelayOutcome> => {
-    const connection = tab;
-    if (connection === undefined) {
-      return Promise.resolve(notConnected(operation.title, appBase));
-    }
-    if (signal?.aborted) {
-      return Promise.resolve(CANCELLED);
-    }
-    const id = callId();
-    return new Promise((resolve) => {
-      // Ends the call in the tab, unless it settled already
-      const cancel = (reason: CancelMessage['reason']) => {
-        if (pending.delete(id)) {
-          send(connection, { type: 'cancel', id, reason });
-          return true;
-        }
-        return false;
-      };
-      const timer = setTimeout(() => {
-        if (cancel('timeout')) {
-          settle(timedOut(operation.title, callTimeoutMs));
-        }
-      }, callTimeoutMs);
-      const aborted = () => {
-        if (cancel('cancelled')) {
-          settle(CANCELLED);
-        }
-      };
-      const settle = (outcome: RelayOutcome) => {
-        clearTimeout(timer);
-        signal?.removeEventListener('abort', aborted);
-        resolve(outcome);
-      };
-      signal?.addEventListener('abort', aborted, { once: true });
-      pending.set(id, { title: operation.title, settle });
-      send(connection, callMessage(id, operation, args));
-    });
-  };
+  const run = (operation: Operation<string>, args: Record<string, unknown>, signal?: AbortSignal): Promise<RelayOutcome> =>
+    tab === undefined ? Promise.resolve(notConnected(operation.title, appBase)) : tab.calls.run(operation, args, signal);
 
   return {
     connected: () => tab !== undefined,
@@ -406,7 +270,7 @@ export function createRelay({
       return code;
     },
     close() {
-      tab?.close(1001, 'The server is stopping');
+      tab?.connection.close(1001, 'The server is stopping');
     },
   };
 }

@@ -1,5 +1,5 @@
-// The tab's panel of a connected local AI app's calls: while the relay of dagboard.ai's MCP server
-// has the tab, and once the app has made a call, the call panel of the AI client's frame
+// The tab's panel of a connected AI app's calls: while the relay of dagboard.ai's MCP server, or the
+// hosted relay, has the tab, and once the app has made a call, the call panel of the AI client's frame
 // (mcp-app/CallPanel.tsx) shows at the bottom right, headed with the connection, its Disconnect,
 // which turns the setting off, and Close, with the calls the app made, and the writes to confirm.
 // With no call to show, it stays out of the way: the sidebar's foot says the app is connected
@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react';
 import { useStore } from 'zustand';
 import { CallPanel } from '../mcp-app/CallPanel.tsx';
 import type { LocalAi } from './local-ai.ts';
-import { useRelayState } from './relay-connection.ts';
+import { IDLE_CONNECTION, useRelayState } from './relay-connection.ts';
 
 /** What the panel calls the AI app, which the relay doesn't name. */
 const aiApp = () => t('Your AI app');
@@ -24,8 +24,10 @@ export const SHOWN_AFTER_CALLS = 8000;
 /** A call still running or waiting, which keeps the panel up. */
 const busy = (step: string) => step === 'waiting' || step === 'running' || step === 'confirm' || step === 'pick';
 
-export function LocalAiPanel({ localAi: { connection, calls, settings } }: { localAi: LocalAi }) {
-  const connected = useRelayState(connection).state === 'connected';
+export function LocalAiPanel({ localAi: { connection, calls, settings, remote } }: { localAi: LocalAi }) {
+  const local = useRelayState(connection).state === 'connected';
+  const internet = useRelayState(remote?.connection ?? IDLE_CONNECTION).state === 'connected';
+  const connected = local || internet;
   const entries = useStore(calls.store, (state) => state.entries);
   // The latest call when the user closed the panel
   const [closedAt, setClosedAt] = useState<number>();
@@ -58,7 +60,14 @@ export function LocalAiPanel({ localAi: { connection, calls, settings } }: { loc
       onHeld={setHeld}
       actions={
         <>
-          <Button size="compact-xs" variant="subtle" onClick={() => settings.set({ on: false })}>
+          <Button
+            size="compact-xs"
+            variant="subtle"
+            onClick={() => {
+              if (local) settings.set({ on: false });
+              if (internet) remote?.settings.set({ on: false });
+            }}
+          >
             {t('Disconnect')}
           </Button>
           {!asks && (

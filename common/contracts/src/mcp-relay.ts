@@ -1,15 +1,22 @@
-// The relay between dagboard.ai's local MCP server and the user's open app tab: the server (singleuser/mcp) listens on ws://127.0.0.1:<port>/relay, the tab connects out
-// to it, and each tool call that needs the workspace goes to the tab, which runs it as the frame
-// does (mcp-app.ts) and answers what the model gets. The tab and the server share these messages,
-// so both ends are here.
+// The relay between dagboard.ai's MCP server and the user's open app tab. A page can't listen, so
+// the tab connects out to the relay, and each tool call that needs the workspace goes to the tab,
+// which runs it as the frame does (mcp-app.ts) and answers what the model gets. The tab and the
+// relay share these messages, so both ends are here. There are two relays:
+//
+// - The local one: the MCP server on the user's computer (singleuser/mcp) listens on
+//   ws://127.0.0.1:<port>/relay, for AI apps on that computer.
+// - The hosted one, at HOSTED_RELAY's /relay, for AI apps on the internet, such as Claude on the
+//   web and on the phone: the AI app adds the MCP URL that names the tab's key, hostedMcpUrl, and
+//   the relay passes its calls to the tab that said hello with that key.
 //
 // The version is the WebSocket subprotocol, RELAY_SUBPROTOCOL, which the tab asks for and the
 // server answers with, or refuses the connection. Each message is one JSON text frame with a
 // `type`. Either end ignores a type it doesn't know, so a version can grow messages and fields;
 // any other change is a new version.
 //
-// The first message from the tab is `pair`, with the one-time code the server printed, once per
-// machine, or `hello`, with the token pairing gave. The server answers `paired` or `ready`, or
+// The first message from the tab to the local relay is `pair`, with the one-time code the server
+// printed, once per machine, or `hello`, with the token pairing gave. The first to the hosted relay
+// is `hello`, with the key the tab made (isRelayKey). The server answers `paired` or `ready`, or
 // closes the connection with a RelayClose code. Then the server sends `call`s and `cancel`s, and
 // the tab answers each call once with its `result`.
 
@@ -29,13 +36,35 @@ export const DEFAULT_RELAY_PORT = 8787;
 /** The relay's URL on this machine at `port`. */
 export const relayUrl = (port: number = DEFAULT_RELAY_PORT): string => `ws://127.0.0.1:${port}${RELAY_PATH}`;
 
+/** The hosted relay's origin, unless a build names another. */
+export const HOSTED_RELAY = 'https://relay.dagboard.ai';
+
+/** The path of the hosted relay's MCP endpoint, which the key follows: /mcp/<key>. */
+export const HOSTED_MCP_PATH = '/mcp';
+
+/** A tab's key for the hosted relay: 32 random bytes, in base64url without padding. */
+const RELAY_KEY = /^[A-Za-z0-9_-]{43}$/;
+
+/** Whether `key` is a key the hosted relay takes. */
+export const isRelayKey = (key: string): boolean => RELAY_KEY.test(key);
+
+/** The tab's WebSocket URL at the hosted relay at `origin`, such as wss://relay.dagboard.ai/relay. */
+export const hostedRelayUrl = (origin: string = HOSTED_RELAY): string => {
+  const url = new URL(RELAY_PATH, origin);
+  url.protocol = url.protocol === 'http:' ? 'ws:' : 'wss:';
+  return url.href;
+};
+
+/** The MCP URL that an AI app adds for the tab with `key`, at the hosted relay at `origin`. */
+export const hostedMcpUrl = (key: string, origin: string = HOSTED_RELAY): string => new URL(`${HOSTED_MCP_PATH}/${key}`, origin).href;
+
 /** Tab → server, first: pairs this tab with the code the server printed, which works once. */
 export interface PairMessage {
   type: 'pair';
   code: string;
 }
 
-/** Tab → server, first: the token a pairing gave, which the tab keeps for this machine. */
+/** Tab → server, first: the token a pairing gave, which the tab keeps for this machine, or, to the hosted relay, the tab's key. */
 export interface HelloMessage {
   type: 'hello';
   token: string;
@@ -91,14 +120,16 @@ export type ServerMessage = PairedMessage | ReadyMessage | CallMessage | CancelM
 export const RelayClose = {
   /** A message that isn't JSON with a type, or a first one that's neither pair nor hello. */
   PROTOCOL: 4000,
-  /** The token isn't the paired one, or no tab is paired yet: pair again. */
+  /** The token isn't the paired one, or no tab is paired yet: pair again. The hosted relay sends it for a key it doesn't take. */
   UNPAIRED: 4001,
   /** The pairing code is wrong, or spent. */
   BAD_CODE: 4002,
-  /** Another tab is connected. */
+  /** Another tab is connected: with the same key, at the hosted relay. */
   BUSY: 4003,
   /** No first message in time. */
   TIMEOUT: 4004,
+  /** The hosted relay has as many tabs as it takes: try again later. */
+  FULL: 4005,
 } as const;
 
 /** The most the server reads of one message, in bytes. */
