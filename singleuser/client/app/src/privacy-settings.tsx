@@ -7,7 +7,6 @@
 import { useId, type ReactNode } from 'react';
 import { Anchor, Stack, Switch, Text } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
-import type { SettingsSection } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { useUserSettingsMutations } from '@microquant/ui-core/core/user-settings/hooks/useUserSettingsSaver.ts';
 import { CardButton, SettingsGroup } from '@microquant/ui-core/core/user-settings/SettingsParts.tsx';
 import { openConfirmModal } from '@microquant/ui-kit/core/common/modals/useConfirmModal.tsx';
@@ -44,7 +43,8 @@ function DataAction({ label, text, button, children }: { label: string; text?: s
   );
 }
 
-function PrivacySettingsForm() {
+/** The section's content, which settings-sections.tsx loads when Settings shows it. */
+export function PrivacySettingsForm() {
   const on = useErrorReports();
   const { setColorScheme, setSpotlightResults } = useUserSettingsMutations();
 
@@ -108,18 +108,3 @@ function PrivacySettingsForm() {
     </Stack>
   );
 }
-
-/** Whether error reports are on, as the list says it. */
-function usePrivacyStatus(): string {
-  return useErrorReports() ? t('Error reports on') : t('Error reports off');
-}
-
-export const PRIVACY_SETTINGS: SettingsSection = {
-  id: 'privacy',
-  get label() {
-    return t('Privacy');
-  },
-  icon: 'tabler:shield-lock',
-  useStatus: usePrivacyStatus,
-  Component: PrivacySettingsForm,
-};

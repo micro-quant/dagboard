@@ -15,7 +15,6 @@ import {
 } from '@microquant/model/core/i18n/locale';
 import { SearchableSelect } from '@microquant/ui-kit/core/custom/SearchableSelect.tsx';
 import { useLocaleChoice } from '@microquant/ui-kit/core/i18n/useT.ts';
-import type { SettingsSection } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { SettingsGroup } from '@microquant/ui-core/core/user-settings/SettingsParts.tsx';
 import { useMemo } from 'react';
 
@@ -120,7 +119,8 @@ export const zoneFilter: OptionsFilter = ({ options, search, limit }) => {
 /** The browser's own time zone, under its current name. */
 const browserTimeZone = () => currentZoneName(new Intl.DateTimeFormat().resolvedOptions().timeZone);
 
-function LanguageSettingsForm() {
+/** The section's content, which settings-sections.tsx loads when Settings shows it. */
+export function LanguageSettingsForm() {
   const choice = useLocaleChoice();
   const choose = (change: Partial<LocaleChoice>) => void chooseLocale({ ...choice, ...change });
   const languages = useMemo(() => appLanguages().map((language) => ({ value: language, label: languageName(language) })), []);
@@ -176,18 +176,3 @@ function LanguageSettingsForm() {
     </Stack>
   );
 }
-
-/** The language, as the list says it. */
-function useLanguageStatus(): string {
-  return languageName(useLocaleChoice().language);
-}
-
-export const LANGUAGE_SETTINGS: SettingsSection = {
-  id: 'language',
-  get label() {
-    return t('Language');
-  },
-  icon: 'tabler:language',
-  useStatus: useLanguageStatus,
-  Component: LanguageSettingsForm,
-};

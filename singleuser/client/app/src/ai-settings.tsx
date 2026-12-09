@@ -19,10 +19,11 @@ import { SectionIntro, SettingsGroup } from '@microquant/ui-core/core/user-setti
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { ACCOUNT } from './account/config.ts';
 import { localAiOn } from './flags.ts';
-import { LocalAiSettings } from './local-ai/LocalAiSettings.tsx';
 
-// The log of AI calls loads when the AI settings open, so it stays out of the app's first load
+// The log of AI calls loads when the AI settings open, and the local AI apps' settings when their tab
+// shows, so they stay out of the app's first load
 const AiCallsLog = lazyPart(async () => ({ default: (await import('@microquant/ui-core/core/ai-calls/AiCallsLog.tsx')).AiCallsLog }));
+const LocalAiSettings = lazyPart(async () => ({ default: (await import('./local-ai/LocalAiSettings.tsx')).LocalAiSettings }));
 
 /** The part with the AI apps that use dagboard.ai, which `openSettings()` takes. */
 export const AI_APPS_PART = 'ai-to-dagboard';
@@ -120,7 +121,9 @@ function AiSettings({ part }: { part?: string }) {
         <Tabs.Panel value={AI_APPS_PART}>
           {localAiOn() ? (
             <Part id={AI_APPS_PART} title={parts[1]!.title} text={t('AI apps that use dagboard.ai, through MCP.')}>
-              <LocalAiSettings />
+              <Suspense fallback={null}>
+                <LocalAiSettings />
+              </Suspense>
               {connector !== undefined && <HostedConnector url={connector} />}
             </Part>
           ) : (
