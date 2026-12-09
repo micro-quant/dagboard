@@ -2,9 +2,9 @@
 
 The MCP server of the single-user edition, as the npm package `@micro-quant/mcp`.
 It runs on the user's own machine: a local AI client starts it over stdio.
-microQuant hosts no MCP endpoint but one, inside the subscription service: `https://api.dagboard.ai/mcp`, for the clients that connect only to servers on the internet, such as claude.ai's and ChatGPT's.
-It serves this package's endpoint, so the same tools, prompts and resources, once the user signs in to their dagboard.ai account through OAuth, with each tool's scope checked.
-It also keeps the user's dagboards in their account, with tools of its own, which this server doesn't have, since it keeps no user data.
+For the clients that connect only to servers on the internet, such as Claude on the web and on the phone, microQuant hosts two MCP endpoints, which serve this package's endpoint, so the same tools, prompts and resources:
+- **The hosted relay,** `https://relay.dagboard.ai/mcp/<key>`, which passes each call to the user's own open app tab, with no account or sign-in ([below](#the-hosted-relay)). Its code is this package's `@micro-quant/mcp/hosted-relay`.
+- **The subscription service's,** `https://api.dagboard.ai/mcp`, once the user signs in to their dagboard.ai account through OAuth, with each tool's scope checked. It also keeps the user's dagboards in their account, with tools of its own, which this server doesn't have, since it keeps no user data.
 When the model calls one of its tools, a client that shows MCP apps shows the single-user app in a frame of the conversation, and the app runs the call on the workspace in the user's browser ([the app's README](../client/app/README.md#in-an-ai-clients-frame)).
 While the user's own app tab is connected to the server's relay, the call runs in that tab instead, on the user's own workspace, and the answer is its outcome ([below](#the-relay-to-your-tab)).
 
@@ -50,7 +50,7 @@ A client that speaks only HTTP gets it on this machine with `npx @micro-quant/mc
 | Claude Desktop | The tools act on the user's own workspace in their tab, and a frame Claude shows for a call says it ran there, and runs nothing | The app in a frame of the conversation, which runs each call, as Claude's MCP Apps docs describe for local servers. Claude allows no fixed frame origin (`ui.domain`) for a local server, so the frame's origin, and with it the workspace in its storage, is whichever Claude gives it |
 | Claude Code | The tools act on the user's own workspace in their tab ([below](#claude-code-on-your-workspace)) | No app: it shows no MCP app. A tool's answer tells the model that nothing ran and to send the user to the app at `MCP_APP_BASE`, whose own assistant does the same |
 | Cursor, VS Code and other local clients | The tools act on the user's own workspace in their tab | The app where the client shows MCP apps; otherwise what Claude Code gets |
-| claude.ai on the web, Claude's mobile apps and ChatGPT | Nothing: they run in the cloud, and can't reach a server on the user's machine | Nothing: they use the hosted listing instead |
+| claude.ai on the web, Claude's mobile apps and ChatGPT | They can't reach a server on the user's machine, so they reach the tab through [the hosted relay](#the-hosted-relay) instead, which the user turns on in the tab | The hosted relay answers that the tab isn't connected, and how to connect it |
 
 `read_instructions`, the prompts and the resources are the server's own, and work the same in every local client.
 
@@ -108,6 +108,35 @@ The messages, their version and the close codes are in `@microquant/contracts/mc
 5. Ask it to change the dagboard and save it.
    The tab asks you to confirm the save; once you do, the change shows in the tab at once.
 6. Disconnect in the tab when you're done, or close the tab.
+
+## The hosted relay
+
+AI apps on the internet, such as Claude on the web, on the phone and in Claude Desktop, run in their maker's cloud, so they can't reach this server on the user's computer, and the user's tab can't listen.
+So both connect out to dagboard.ai's hosted relay, at `relay.dagboard.ai`: the tab over a WebSocket at `/relay`, with the same messages as the relay above, and the AI app over MCP's Streamable HTTP at `/mcp/<key>`.
+`@micro-quant/mcp/hosted-relay` (`src/hosted-relay.ts`) is its code, which microQuant's service imports and hosts.
+
+**The key:** the user turns on Settings → AI → Let AI apps on the internet use this workspace in the app's tab, which makes 32 random bytes, keeps them in the browser's storage, and says hello with them.
+The tab shows the connector URL that names them, which the user adds in their AI app as a custom connector with no sign-in: in Claude, Settings → Connectors → Add custom connector.
+A client that sends headers may give the key as `Authorization: Bearer <key>` to `/mcp` instead.
+New URL in the tab makes a new key, which ends the old URL.
+
+**Who may connect a tab:** a page whose `Origin` is the app's, with the subprotocol `dagboard-relay.v1`, whose first message, within 10 seconds, is `hello` with a key of 43 base64url characters.
+One tab per key at a time: a second is refused with `4003` while one is connected, and the relay takes at most `maxTabs`, by default 10,000, refusing the next with `4005`.
+A `pair` gets `4000`, and a key of another form `4001`.
+
+**Calls** go to the tab of the URL's key as the relay's above do: one at a time per tool, each stopped in the tab after 5 minutes or when the client cancels it, which only requests with the same key can.
+With no tab connected for the key, a call answers that the user's tab isn't connected, and how to connect it: the relay can't tell a key whose tab is away from one that never had a tab, since it keeps none.
+
+**What it keeps and logs:**
+
+- It keeps the connected tabs in memory alone, by the key's SHA-256, and nothing on disk: no user data, no key and no call.
+- Its log says when a tab connects or leaves, and each MCP request's method, status and time, as `POST /mcp 200 12ms`, never a key, a body, a call's arguments or its outcome.
+- The service in front of it keeps its own request logs, which hold the path, and with it the key, unless they're excluded.
+- Whoever has the URL can use the workspace while the tab is connected, as the user's AI app does: reads go through, and each write waits for the user's confirmation in the tab.
+
+**Plain requests:** `/` answers `200` for health checks, `/relay` without a WebSocket `426`, and any other path, or `/mcp` without a key it takes, `404`.
+MCP's own answers are those of `--http` below, without its checks for this machine: `405` but for POST, `413` over 1 MiB, `400` for JSON that doesn't parse.
+The relay's tab messages are read up to 8 MiB.
 
 ### Later: WebMCP
 
@@ -197,7 +226,7 @@ An answer goes once it's ready, so a call in the tab may answer after a later re
 - a call in the tab stops when the client goes away before its answer;
 - the log has each request's method, status and time, never a body.
 
-`src/relay.ts` is the relay, on the little of WebSocket it needs, in `src/websocket.ts`, so the package keeps no dependencies:
+`src/relay.ts` is the relay, on the little of WebSocket it needs, in `src/websocket.ts`, so the package keeps no dependencies, and with what it shares with the hosted relay, `src/hosted-relay.ts`, in `src/tab.ts`: the handshake's checks and the calls to a connected tab:
 
 - a plain request gets `426` on `/relay` and `404` elsewhere, and a `Host` not on this machine gets `403`, as does an `Origin` that isn't the app's;
 - a handshake without the subprotocol `dagboard-relay.v1` gets `400`;

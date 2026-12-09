@@ -26,6 +26,8 @@ interface AnalyticsEvents extends ShellEvents {
   'Dagboard saved': { kind: StorageKind };
   /** A local AI app connected through dagboard.ai's MCP server, once a page (local-ai/local-ai.ts). */
   'MCP connected': Record<string, never>;
+  /** An AI app on the internet connected through dagboard.ai's hosted relay, once a page (local-ai/local-ai.ts). */
+  'MCP relay connected': Record<string, never>;
 }
 
 /** Where the workspace is kept, as the events name it. */

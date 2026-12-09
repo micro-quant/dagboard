@@ -6,6 +6,10 @@
 // a folder or a cloud copy. The relay's port isn't a setting: the tab connects on
 // DEFAULT_RELAY_PORT only, the one port the page's CSP names (relay-connection.ts), and ignores a
 // port that an earlier version kept in microquant.localAi.port.
+// AI apps on the internet, such as Claude on the web and on the phone, have the same two settings
+// under keys of their own (REMOTE_AI_KEYS): whether they may use the workspace, through
+// dagboard.ai's hosted relay, and the tab's key there, which the tab makes and which names the
+// MCP URL the user adds in their AI app. The key stays in this browser as the token does.
 import { useSyncExternalStore } from 'react';
 
 /** Where this browser keeps each setting: `on`, or nothing for off, and the token, once paired. */
@@ -14,10 +18,19 @@ export const LOCAL_AI_KEYS = {
   token: 'microquant.localAi.token',
 } as const;
 
+/** Where this browser keeps the settings of AI apps on the internet: `on`, and the tab's key at the hosted relay. */
+export const REMOTE_AI_KEYS = {
+  on: 'microquant.remoteAi',
+  token: 'microquant.remoteAi.key',
+} as const;
+
+/** Where a store keeps its two settings. */
+type Keys = { readonly on: string; readonly token: string };
+
 export interface LocalAiSettings {
   /** Whether local AI apps may use the workspace. */
   on: boolean;
-  /** The token that pairing gave, if this browser is paired. */
+  /** The token that pairing gave, if this browser is paired, or the tab's key at the hosted relay. */
   token?: string;
 }
 
@@ -48,10 +61,12 @@ function windowStorage(): Storage | undefined {
 }
 
 /**
- * The settings in `storage`, the window's localStorage by default, whose `storage` events on
- * `events` are another tab's changes. Without storage, they're kept for this page only.
+ * The settings in `storage`, the window's localStorage by default, at `keys`, whose `storage`
+ * events on `events` are another tab's changes. Without storage, they're kept for this page only.
  */
-export function localAiStore(storage: Storage | undefined = windowStorage(), events: Events | undefined = globalThis.window): LocalAiStore {
+export function localAiStore(
+  storage: Storage | undefined = windowStorage(), events: Events | undefined = globalThis.window, keys: Keys = LOCAL_AI_KEYS,
+): LocalAiStore {
   const memory = new Map<string, string>();
   const get = (key: string): string | null => {
     try {
@@ -80,9 +95,9 @@ export function localAiStore(storage: Storage | undefined = windowStorage(), eve
   let last: LocalAiSettings | undefined;
 
   const read = (): LocalAiSettings => {
-    const token = get(LOCAL_AI_KEYS.token) || undefined;
+    const token = get(keys.token) || undefined;
     const settings: LocalAiSettings = {
-      on: get(LOCAL_AI_KEYS.on) === 'on',
+      on: get(keys.on) === 'on',
       ...(token !== undefined && { token }),
     };
     if (last?.on !== settings.on || last.token !== settings.token) {
@@ -94,7 +109,7 @@ export function localAiStore(storage: Storage | undefined = windowStorage(), eve
   const notify = () => listeners.forEach((listener) => listener());
   const fromOtherTab = (event: Event) => {
     const { key } = event as StorageEvent;
-    if (key === null || Object.values<string>(LOCAL_AI_KEYS).includes(key)) {
+    if (key === null || key === keys.on || key === keys.token) {
       notify();
     }
   };
@@ -103,10 +118,10 @@ export function localAiStore(storage: Storage | undefined = windowStorage(), eve
     read,
     set({ on, token }) {
       if (on !== undefined) {
-        put(LOCAL_AI_KEYS.on, on ? 'on' : null);
+        put(keys.on, on ? 'on' : null);
       }
       if (token !== undefined) {
-        put(LOCAL_AI_KEYS.token, token);
+        put(keys.token, token);
       }
       notify();
     },
@@ -129,3 +144,7 @@ export function localAiStore(storage: Storage | undefined = windowStorage(), eve
 export function useLocalAiSettings(store: LocalAiStore): LocalAiSettings {
   return useSyncExternalStore(store.subscribe, store.read);
 }
+
+/** The settings of AI apps on the internet, in `storage`, as localAiStore keeps the local ones'. */
+export const remoteAiStore = (storage: Storage | undefined = windowStorage(), events: Events | undefined = globalThis.window): LocalAiStore =>
+  localAiStore(storage, events, REMOTE_AI_KEYS);

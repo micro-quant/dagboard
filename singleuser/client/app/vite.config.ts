@@ -43,6 +43,7 @@ import type { PinnedFiles } from '@microquant/pyodide-host/relay';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type UserConfig } from 'vite';
 import { accountSettings, accountSignInPage, type AccountSettings } from './vite/account.ts';
+import { relayOrigin } from './vite/relay.ts';
 import { ALIASES } from './vite/aliases.ts';
 import { artifactScan } from './vite/artifact-scan.ts';
 import { brandSplash } from './vite/brand-splash.ts';
@@ -121,6 +122,8 @@ interface AppOptions {
   account?: AccountSettings;
   /** The git hosts' one-click sign-ins. Default: APP_GITHUB_CLIENT_ID's, APP_GITHUB_APP's and APP_GITLAB_CLIENT_ID's, or none. */
   git?: GitSignInSettings;
+  /** dagboard.ai's hosted relay's origin, or null for none. Default: APP_RELAY's, or relay.dagboard.ai. */
+  relay?: string | null;
   /**
    * The trusted root widget packages' provenance is verified against: only the browser
    * tests' release has one, their fake Sigstore's. Default: none, so Sigstore's public-good instance's.
@@ -141,7 +144,7 @@ interface AppOptions {
 /** The app's config, which `vite build` and `vite dev` take with no options. */
 export function appConfig({
   assets, creditedAssets = assets, webr, release, reports = reportSettings(), site = process.env.APP_SITE_URL || DEFAULT_SITE_URL, drives = driveMode(), account = accountSettings(),
-  git = gitSignInSettings(process.env, account), trustedRoot, paid = paidModule(), paidContracts: contracts = paidContracts(),
+  git = gitSignInSettings(process.env, account), relay = relayOrigin(), trustedRoot, paid = paidModule(), paidContracts: contracts = paidContracts(),
 }: AppOptions = {}): UserConfig {
   const pyodidePath = release?.pyodidePath ?? PYODIDE_PATH;
   const webrPath = release?.webrPath ?? WEBR_PATH;
@@ -174,6 +177,8 @@ export function appConfig({
       __DRIVES__: JSON.stringify(drives ?? null),
       // In src/account/ and src/account-sign-in/
       __ACCOUNT__: JSON.stringify(account ?? null),
+      // In src/local-ai/relay-origin.ts
+      __RELAY__: JSON.stringify(relay),
       // In src/git-sign-in.ts
       __GIT_SIGN_IN__: JSON.stringify(git ?? null),
       // In src/monoserver.worker.ts

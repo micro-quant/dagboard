@@ -13,6 +13,12 @@
 // uses, is tried again with backoff, from 1 second up to 30, while the setting stays on. A wrong
 // code, or a token the server no longer knows, asks for the code again. Turning the setting off
 // drops the connection, and with it the calls that run.
+//
+// The same connection goes to dagboard.ai's hosted relay instead (`hosted`), for AI apps on the
+// internet, such as Claude on the web and on the phone: there's no pairing, since the tab makes
+// its own key, 32 random bytes that it keeps in the settings in place of the token, the first time
+// they're on, and says hello with it. The key names the MCP URL the user adds in their AI app
+// (hostedMcpUrl). A relay that doesn't take the key, which no tab makes, gets a new one.
 import { t } from '@microquant/model/core/i18n/locale';
 import {
   DEFAULT_RELAY_PORT, readServerMessage, RELAY_SUBPROTOCOL, RelayClose, relayUrl, type CallMessage, type TabMessage,
@@ -47,8 +53,24 @@ export interface Timers {
   clearTimeout(timer: unknown): void;
 }
 
+/** The hosted relay, which the tab reaches at `url` with a key of its own. */
+export interface HostedRelayTarget {
+  /** The tab's WebSocket URL there (hostedRelayUrl). */
+  url: string;
+  /** Makes a new key. Default: newRelayKey. */
+  newKey?: () => string;
+}
+
+/** A new key for the hosted relay: 32 random bytes, in base64url without padding. */
+export function newRelayKey(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
 export interface RelayConnectionOptions {
   settings: LocalAiStore;
+  /** The hosted relay, in place of the MCP server on the user's computer. Default: none. */
+  hosted?: HostedRelayTarget;
   /**
    * Runs a call on the workspace, and resolves with what the model gets. `signal` aborts once the
    * server cancels it, with the cancel's reason, `cancelled` or `timeout`, or once the connection
@@ -105,6 +127,8 @@ class RelayTab {
   // Whether the socket pairs the tab with a code, until the server has paired it: a connection
   // that drops after that tries again with the token
   private pairing = false;
+  // The token the socket, or the next try, says hello with: a new key for the hosted relay connects again
+  private helloWith: string | undefined;
   private readonly running = new Map<string, AbortController>();
   private readonly settings: LocalAiStore;
   private readonly run: RelayConnectionOptions['run'];
@@ -112,9 +136,11 @@ class RelayTab {
   private readonly timers: Timers;
   private readonly firstMs: number;
   private readonly maxMs: number;
+  private readonly hosted: Required<HostedRelayTarget> | undefined;
 
-  constructor({ settings, run, open = windowSocket, timers = globalThis, backoff: { firstMs = 1_000, maxMs = 30_000 } = {} }: RelayConnectionOptions) {
+  constructor({ settings, hosted, run, open = windowSocket, timers = globalThis, backoff: { firstMs = 1_000, maxMs = 30_000 } = {} }: RelayConnectionOptions) {
     this.settings = settings;
+    this.hosted = hosted === undefined ? undefined : { url: hosted.url, newKey: hosted.newKey ?? newRelayKey };
     this.run = run;
     this.open = open;
     this.timers = timers;
@@ -154,6 +180,15 @@ class RelayTab {
         this.set({ state: 'off' });
       }
       return;
+    }
+    if (token === undefined && this.hosted !== undefined) {
+      // The change follows again, and connects with the key
+      return this.settings.set({ token: this.hosted.newKey() });
+    }
+    if (this.hosted !== undefined && (this.socket !== undefined || this.retry !== undefined) && this.helloWith !== token) {
+      // A new key: the old URL ends with the connection
+      this.tries = 0;
+      return this.connect();
     }
     if (this.socket !== undefined || this.retry !== undefined) {
       return;
@@ -212,9 +247,10 @@ class RelayTab {
     if (code === undefined && token === undefined) {
       return this.unpaired();
     }
+    this.helloWith = token;
     let opened: RelaySocket;
     try {
-      opened = this.open(relayUrl(DEFAULT_RELAY_PORT), RELAY_SUBPROTOCOL);
+      opened = this.open(this.hosted?.url ?? relayUrl(DEFAULT_RELAY_PORT), RELAY_SUBPROTOCOL);
     } catch (error) {
       // Such as a browser that refuses it outright
       return code === undefined ? this.tryAgain(false) : this.unpaired(t("The tab can't reach dagboard.ai's MCP server: {error}", { error: messageOf(error) }));
@@ -269,6 +305,10 @@ class RelayTab {
     }
     this.socket = undefined;
     this.stopCalls();
+    if (closed === RelayClose.UNPAIRED && this.hosted !== undefined) {
+      // A key the relay doesn't take: the change follows again, with a new one
+      return this.settings.set({ token: null });
+    }
     if (closed === RelayClose.UNPAIRED) {
       this.settings.set({ token: null });
       return this.unpaired(t("dagboard.ai's MCP server has been paired again since, maybe with another browser: enter the code it printed last."));
@@ -308,6 +348,14 @@ class RelayTab {
       });
   }
 }
+
+/** A connection that's off and stays off, for one a page hasn't started or a build doesn't have. */
+export const IDLE_CONNECTION: RelayConnection = {
+  state: () => ({ state: 'off' }),
+  subscribe: () => () => undefined,
+  pair: () => undefined,
+  close: () => undefined,
+};
 
 /** The connection's state, which renders again when it changes. */
 export function useRelayState(connection: RelayConnection): RelayState {
