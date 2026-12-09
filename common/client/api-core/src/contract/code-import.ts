@@ -15,6 +15,7 @@ import { failWith } from './values.ts';
 // As @microquant/contracts/code-import declares it. Written out, since studio, which loads these
 // suites, doesn't load that entry.
 const CONVERT_CODE = 'singleuser.CodeImport/Convert';
+const ESTIMATE_CONVERSION = 'singleuser.CodeImport/Estimate';
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 
@@ -94,6 +95,16 @@ export function codeImportContract(connect: Connect): void {
       expect(call).toMatchObject({ method: CONVERT_CODE, body: REQUEST });
       const { code, data } = call!.body as CodeImportRequest;
       expect([code.data, ...data.map((file) => file.data)].every((file) => file instanceof Uint8Array)).toBe(true);
+    });
+
+    it("estimate calls Estimate with the files as bytes, and gives the backend's estimate, or none", async () => {
+      const { codeImport, gateway } = connectCodeImport();
+      expect(codeImport.estimate).toBeDefined();
+      gateway.answer(ESTIMATE_CONVERSION, () => ({ low: 0.4, high: 1.2 }));
+      await expect(codeImport.estimate!(REQUEST)).resolves.toEqual({ low: 0.4, high: 1.2 });
+      expect(gateway.calls).toMatchObject([{ method: ESTIMATE_CONVERSION, body: REQUEST }]);
+      gateway.answer(ESTIMATE_CONVERSION, () => ({}));
+      await expect(codeImport.estimate!(REQUEST)).resolves.toEqual({});
     });
 
     it("convertRepo streams Convert with the repo's URL, and resolves with the result, which names the repo and the commit it read", async () => {

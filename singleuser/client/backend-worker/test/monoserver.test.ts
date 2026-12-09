@@ -225,6 +225,15 @@ describe('the conversion of code on the monoserver', () => {
     expect((await backend.dagboardRepository.listSummaries('_root')).map(({ name }) => name)).toEqual(['Report']);
   });
 
+  it("estimates a conversion's cost with the window's key, asking the model nothing, and gives none without a key", async () => {
+    await expect(backend.codeImport.estimate!({ code, data: [], prompt: '' })).resolves.toEqual({});
+    await backend.assistantKey.set({ key: KEY, model: 'claude-sonnet-5-5' });
+    const { low, high } = await backend.codeImport.estimate!({ code, data: [], prompt: '' });
+    expect(low).toBeGreaterThan(0);
+    expect(high).toBeGreaterThan(low!);
+    expect(engine.requests).toEqual([]);
+  });
+
   it('asks for the key, and asks the model nothing, without one', async () => {
     const reason = await backend.codeImport.convert({ code, data: [], prompt: '' }, () => {}).then(
       () => expect.unreachable('the conversion should have failed'),

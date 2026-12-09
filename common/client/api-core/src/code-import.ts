@@ -14,3 +14,10 @@ export const CODE_IMPORT_LIMITS = {
   /** The largest file a conversion takes, code or data, in bytes. */
   maxFileBytes: 20 * 1024 * 1024,
 } as const;
+
+/**
+ * The estimate of a conversion, in US dollars, above which the app asks the user before it
+ * converts: CodeImportEstimate's `high` is compared with it. As @microquant/contracts/code-import's
+ * CONFIRM_CONVERSION_ABOVE, which backend-worker's tests check.
+ */
+export const CODE_IMPORT_CONFIRM_ABOVE = 2;

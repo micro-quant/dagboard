@@ -100,7 +100,7 @@ export class Router implements Handler {
     // The review reads the key from its metadata, and stops with its signal, as an operation does
     this.singleUser = new Map(Object.entries({
       ...bundles.methods(), ...storage.methods(), ...widgets.methods(), ...operations.methods(), ...codeReview.methods(), ...sources.methods(),
-      ...sandboxes?.methods(), ...aiCalls?.methods(), ...chats?.methods(),
+      ...sandboxes?.methods(), ...aiCalls?.methods(), ...chats?.methods(), ...codeImport.unaries(),
     }));
     // The conversion reads the key from its metadata, and stops with its signal, as the storage's changes do
     this.singleUserStreams = new Map(Object.entries({ ...codeImport.methods(), ...storage.streams() }));
