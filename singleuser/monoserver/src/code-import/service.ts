@@ -9,7 +9,7 @@
 
 import { AI_LANGUAGE_METADATA, aiModelPrice, spendLimitOf } from '@microquant/contracts/assistant';
 import {
-  CODE_EXTENSIONS, CONVERT_CODE, MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConvertCodeEvent, type ImportFile,
+  CODE_EXTENSIONS, CONVERT_CODE, ESTIMATE_CONVERSION, MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConversionEstimate, type ConvertCodeEvent, type ImportFile,
 } from '@microquant/contracts/code-import';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import type { GitHostsOptions } from '../bundles/git-hosts.ts';
@@ -17,6 +17,7 @@ import type { EngineFactory } from '../assistant/engine.ts';
 import { Meter } from '../assistant/meter.ts';
 import type { OperationGateway } from '../assistant/operations.ts';
 import { credentialsOf, everydayCredentials, vendorEngines } from '../assistant/service.ts';
+import { estimateConversion } from './estimate.ts';
 import { convert, type CodeAnalyser, type ConversionDataFile, type ConversionOptions, type ConversionProgress } from './conversion.ts';
 import { readRepoProject } from './repo.ts';
 
@@ -112,6 +113,35 @@ export class CodeImportService {
   /** The streamed methods served, from a request and the call's context to its events. */
   methods(): Record<string, StreamRoute> {
     return { [CONVERT_CODE]: (body, context) => this.convert(body, context) };
+  }
+
+  /** The unary methods served, from a request and the call's context to its answer. */
+  unaries(): Record<string, (body: unknown, context: CallContext) => Promise<unknown>> {
+    return { [ESTIMATE_CONVERSION]: async (body, context) => this.estimate(body, context) };
+  }
+
+  /**
+   * ConvertCodeRequest → ConversionEstimate, priced at the model the conversion runs on, with no
+   * AI call. A repo, which isn't read before it converts, a call without a key, which Convert
+   * refuses itself, and a subscriber's managed AI, which counts credits, get no estimate. A request
+   * that isn't one is INVALID_ARGUMENT, as for Convert.
+   */
+  estimate(body: unknown, { metadata }: CallContext): ConversionEstimate {
+    const asked = requestOf(body);
+    if (asked.repo !== undefined) {
+      return {};
+    }
+    let credentials;
+    try {
+      credentials = credentialsOf(metadata);
+    } catch {
+      return {};
+    }
+    if ('managed' in credentials) {
+      return {};
+    }
+    const price = everydayCredentials(credentials)?.price ?? aiModelPrice(credentials.vendor, credentials.model);
+    return estimateConversion(asked, price);
   }
 
   /**

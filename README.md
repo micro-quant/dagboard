@@ -103,6 +103,7 @@ A chart can be an input too: drag across the CO2 chart, and `seasonal_decomposit
 | `singleuser/samples` | The sample dagboards' saved results, which the app's build packs |
 | `singleuser/site` | The dagboard.ai website and its docs |
 | `singleuser/mcp` | dagboard.ai for AI apps, through MCP |
+| `singleuser/claude-plugin` | dagboard.ai as a Claude plugin, which runs `singleuser/mcp`, with the repo's marketplace in `.claude-plugin/` |
 | `singleuser/dev` | `npm run su`, which runs all of it locally |
 | `singleuser/library-checks` | The checks that every pinned sample computes, and that the pinned R libraries' tests pass in webR |
 | `common` | The packages the app builds on: the UI, the widgets, the contracts, and the Python and R bridges that run bricks |

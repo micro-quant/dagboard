@@ -158,6 +158,14 @@ export interface CodeImportSaved {
  * conversion in the user's private folder, and has `discard`. Its limits say whether it takes
  * workbooks.
  */
+/** What a conversion may cost with the user's own key, in US dollars, before it runs. Both are absent when the backend can't tell, as on a subscriber's managed AI. */
+export interface CodeImportEstimate {
+  /** A clean run's cost: each file read once, and no brick failing. */
+  low?: number;
+  /** A run that checks and fixes its work, as real runs do. */
+  high?: number;
+}
+
 export interface CodeImport {
   /** What a request may hold, when it isn't CODE_IMPORT_LIMITS. */
   limits?: CodeImportLimits;
@@ -179,6 +187,12 @@ export interface CodeImport {
    * without an account are used up for the hour.
    */
   convertRepo?(request: CodeImportRepoRequest, onOperation: (operation: CodeImportOperation) => void, signal?: AbortSignal): Promise<CodeImportResult>;
+  /**
+   * On a backend that runs conversions with the user's own key, as the single-user edition's does:
+   * what converting `request` may cost, computed from what the conversion sends, with no AI call.
+   * The app asks the user before it converts when `high` is over CODE_IMPORT_CONFIRM_ABOVE.
+   */
+  estimate?(request: CodeImportRequest, signal?: AbortSignal): Promise<CodeImportEstimate>;
   /** Deletes what a conversion saved, on a backend without drafts. What's already gone is no failure. */
   discard?(saved: CodeImportSaved): Promise<void>;
 }

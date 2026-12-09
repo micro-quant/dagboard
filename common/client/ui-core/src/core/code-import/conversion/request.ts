@@ -4,6 +4,7 @@ import type {
   CodeImport,
   CodeImportFile,
   CodeImportOperation,
+  CodeImportRequest,
   CodeImportResult,
 } from '@microquant/api-core';
 import { t } from '@microquant/model/core/i18n/locale';
@@ -36,14 +37,25 @@ export async function convertPicked(
     };
     return codeImport.convertRepo(repoRequest, onOperation, signal);
   }
-  const { code, data, prompt } = picked;
-  const request = {
+  return codeImport.convert(
+    await codeRequest(picked, picked.code, org),
+    onOperation,
+    signal
+  );
+}
+
+/** The request that converts the picked code, in `org` on a backend with orgs. */
+export async function codeRequest(
+  picked: Convertible,
+  code: File,
+  org: string | undefined
+): Promise<CodeImportRequest> {
+  return {
     code: await fileOf(code),
     // A workbook holds its data, and a CSV file is its data
-    data: isSheet(code.name) ? [] : await Promise.all(data.map(fileOf)),
-    prompt: prompt.trim(),
+    data: isSheet(code.name) ? [] : await Promise.all(picked.data.map(fileOf)),
+    prompt: picked.prompt.trim(),
     // The org the assistant works in, on a backend with orgs
     ...(org !== undefined && { org }),
   };
-  return codeImport.convert(request, onOperation, signal);
 }

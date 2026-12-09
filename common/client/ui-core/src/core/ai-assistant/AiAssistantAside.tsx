@@ -148,8 +148,9 @@ export const AiAssistantAside = () => {
   }, [ready, pendingQuestion]);
 
   // A conversion asked from elsewhere, once the assistant can take it, in the assistant's org
-  const convert = () => {
-    if (codeImport) runConversion(codeImport, scope.assistant);
+  // A dear one asks first, and Convert there runs it
+  const convert = (confirmed = false) => {
+    if (codeImport) runConversion(codeImport, scope.assistant, confirmed);
   };
   useEffect(() => {
     if (ready && conversion?.status === 'waiting') convert();
@@ -204,7 +205,11 @@ export const AiAssistantAside = () => {
         }}
       >
         {conversion ? (
-          <ConversionInPanel conversion={conversion} onRetry={convert}>
+          <ConversionInPanel
+            conversion={conversion}
+            onRetry={() => convert()}
+            onConfirm={() => convert(true)}
+          >
             {needsSetup && <assistantSetup.Setup />}
           </ConversionInPanel>
         ) : (

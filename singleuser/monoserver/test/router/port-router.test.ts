@@ -20,7 +20,7 @@ function services(overrides: Partial<Record<keyof Services, unknown>> = {}): Ser
   return {
     dag: { validate: () => create(BadNodesSchema) },
     runtimes: { list: () => [] },
-    objects: none, functions: none, bundles: none, widgets: none, assistant: none, operations: none, codeImport: none, codeReview: none, sources: none,
+    objects: none, functions: none, bundles: none, widgets: none, assistant: none, operations: none, codeImport: { ...none, unaries: () => ({}) }, codeReview: none, sources: none,
     storage: { methods: () => ({}), streams: () => ({}) },
     bricks: {},
     ...overrides,
@@ -42,7 +42,7 @@ describe('the port router', () => {
   it('answers a single-user method from its service, and a single-user stream from its own', async () => {
     const router = new Router(services({
       widgets: { methods: () => ({ 'singleuser.Widgets/List': async (body: unknown) => ({ asked: body }) }) },
-      codeImport: { methods: () => ({ 'singleuser.CodeImport/Convert': async function* () { yield 1; yield 2; } }) },
+      codeImport: { methods: () => ({ 'singleuser.CodeImport/Convert': async function* () { yield 1; yield 2; } }), unaries: () => ({}) },
     }));
     await expect(router.unary('singleuser.Widgets/List', { bytes: new Uint8Array([1]) }, context())).resolves.toEqual({ asked: { bytes: new Uint8Array([1]) } });
     await expect(collect(router.stream('singleuser.CodeImport/Convert', {}, context()))).resolves.toEqual([1, 2]);
@@ -54,7 +54,7 @@ describe('the port router', () => {
   it('answers UNIMPLEMENTED for a single-user stream called as a unary call, and a single-user method called as a stream', async () => {
     const router = new Router(services({
       widgets: { methods: () => ({ 'singleuser.Widgets/List': async () => ({}) }) },
-      codeImport: { methods: () => ({ 'singleuser.CodeImport/Convert': async function* () { yield 1; } }) },
+      codeImport: { methods: () => ({ 'singleuser.CodeImport/Convert': async function* () { yield 1; } }), unaries: () => ({}) },
     }));
     await expect(errorOf(router.unary('singleuser.CodeImport/Convert', {}, context())))
       .resolves.toMatchObject({ code: Code.UNIMPLEMENTED, message: 'singleuser.CodeImport/Convert is a server stream' });

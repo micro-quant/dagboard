@@ -27,7 +27,7 @@ export type {
   WorkspaceSyncChange, WorkspaceSyncFirst, WorkspaceSyncReview, WorkspaceSyncUndo,
 } from './ports/storage.ts';
 export type {
-  CodeImport, CodeImportCheck, CodeImportFile, CodeImportLimits, CodeImportOperation, CodeImportRepoRequest, CodeImportReport,
+  CodeImport, CodeImportCheck, CodeImportEstimate, CodeImportFile, CodeImportLimits, CodeImportOperation, CodeImportRepoRequest, CodeImportReport,
   CodeImportRequest, CodeImportResult, CodeImportSaved, CodeImportSource, CodeImportSpend, CodeImportStep,
 } from './ports/code-import.ts';
 export type {

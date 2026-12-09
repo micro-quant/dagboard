@@ -1,10 +1,12 @@
 // The code import's steps while it works: the conversion, with each operation as it ends, and the
-// opening of a review that the assistant's panel converted.
+// opening of a review that the assistant's panel converted, and, before a dear conversion, what it
+// may cost.
 import { Button, Group, Loader, ScrollArea, Stack, Text } from '@mantine/core';
 import type { CodeImportOperation } from '@microquant/api-core';
 import { t } from '@microquant/model/core/i18n/locale';
 
 import { codeNoun, describe } from './conversion.ts';
+import { costQuestion } from './conversion/cost.ts';
 
 /** The conversion of `name`, its operations so far, and Cancel. */
 export function ConversionProgress({
@@ -95,5 +97,34 @@ function Operations({
         ))}
       </Stack>
     </ScrollArea.Autosize>
+  );
+}
+
+/** What a dear conversion may cost, before it runs, with Back and Convert. */
+export function ConfirmCost({
+  low,
+  high,
+  onBack,
+  onConvert,
+}: {
+  low: number;
+  high: number;
+  onBack: () => void;
+  onConvert: () => void;
+}) {
+  return (
+    <Stack>
+      <Text size="sm" data-testid="conversion-cost">
+        {costQuestion({ low, high })}
+      </Text>
+      <Group justify="flex-end">
+        <Button variant="default" onClick={onBack}>
+          {t('Back')}
+        </Button>
+        <Button onClick={onConvert} data-step-action>
+          {t('Convert')}
+        </Button>
+      </Group>
+    </Stack>
   );
 }

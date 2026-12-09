@@ -2710,5 +2710,6 @@
   "No saved chats yet: each chat is kept in this browser once the assistant answers.": "Ainda não há chats salvos: cada chat fica guardado neste navegador assim que o assistente responde.",
   "Untitled chat": "Chat sem título",
   "Delete {title}": "Excluir {title}",
-  "download the extension": "transfira a extensão"
+  "download the extension": "transfira a extensão",
+  "Converting this with your AI key may cost about {low} to {high}. A conversion that goes smoothly costs near the lower figure, and one stops at your spend limit.": "Converter isto com sua chave de IA pode custar cerca de {low} a {high}. Uma conversão sem problemas custa perto do valor mais baixo, e toda conversão para no seu limite de gastos."
 }

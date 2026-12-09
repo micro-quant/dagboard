@@ -1,0 +1,30 @@
+{
+  "name": "dagboard-ai",
+  "displayName": "dagboard.ai",
+  "version": "0.1.0",
+  "description": "Build and run microQuant's Python bricks and dagboards in the dagboard.ai app, through dagboard.ai's MCP server, on a workspace kept in your browser.",
+  "author": {
+    "name": "microQuant",
+    "url": "https://dagboard.ai/"
+  },
+  "homepage": "https://dagboard.ai/",
+  "repository": "https://github.com/micro-quant/dagboard",
+  "license": "Apache-2.0",
+  "keywords": [
+    "dagboard",
+    "microquant",
+    "python",
+    "dashboard",
+    "data"
+  ],
+  "icon": "./assets/icon.png",
+  "documentationUrl": "https://dagboard.ai/docs/assistant/#from-an-ai-app",
+  "supportUrl": "https://github.com/micro-quant/dagboard/issues",
+  "privacyPolicyUrl": "https://dagboard.ai/legal/privacy/",
+  "network": {
+    "hosts": [
+      "registry.npmjs.org",
+      "dagboard.ai"
+    ]
+  }
+}

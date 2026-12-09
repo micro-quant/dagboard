@@ -24,6 +24,7 @@ claude mcp add dagboard-ai -- npx -y @micro-quant/mcp
 ```
 
 Add `--scope user` to have it in every project, or `--scope project` to share it in the project's `.mcp.json`.
+Or install it as a plugin, from this repo's marketplace: `claude plugin marketplace add micro-quant/dagboard`, then `claude plugin install dagboard-ai@dagboard-ai` ([the plugin](https://github.com/micro-quant/dagboard/tree/main/singleuser/claude-plugin)).
 
 **Claude Desktop:** open `dagboard-ai.mcpb`, the extension, from the [release](https://github.com/micro-quant/dagboard/releases/tag/mcp/v0.1.0), with Claude Desktop, and confirm the install.
 It needs no terminal, and the server's log, with the pairing code, is in Claude Desktop's logs folder: `~/Library/Logs/Claude` on a Mac, `%APPDATA%\Claude\logs` on Windows.
