@@ -5,107 +5,20 @@
 // disconnect mid-call; the refusals of a page from another origin, a Host that isn't this machine,
 // another subprotocol, an unpaired token, a wrong code, a second tab and silence; the fallback
 // with no tab; and a log with no token or call in it.
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
-import { createServer, request, type Server } from 'node:http';
+import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import type { Duplex } from 'node:stream';
 import { join } from 'node:path';
 import { APP_OPERATIONS } from '@microquant/contracts/mcp-app';
-import { readServerMessage, RELAY_PATH, RELAY_SUBPROTOCOL, RelayClose, type ServerMessage, type TabMessage } from '@microquant/contracts/mcp-relay';
+import { RELAY_PATH, RelayClose } from '@microquant/contracts/mcp-relay';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createEndpoint, type Connection, type JsonRpcMessage } from '../src/endpoint.ts';
 import { createRelay, fileTokenStore, MAX_CODE_ATTEMPTS, memoryTokenStore, type Relay, type RelayOptions } from '../src/relay.ts';
-import { acceptKey, webSocket } from '../src/websocket.ts';
+import { APP, APP_ORIGIN, closeAll, connect, servers, until } from './fake-tab.ts';
 
-const APP = 'https://app.example/';
-const APP_ORIGIN = 'https://app.example';
-
-interface FakeTab {
-  send(message: TabMessage | Record<string, unknown>): void;
-  /** The server's next message. */
-  next(): Promise<ServerMessage>;
-  /** The messages the server sent that no next() took yet. */
-  readonly unread: ServerMessage[];
-  /** The server's close code and reason, once the connection is over. */
-  closed: Promise<{ code: number; reason: string }>;
-  close(): void;
-  /** Ends the TCP connection at once, as a tab that crashed. */
-  destroy(): void;
-}
-
-type Connected = { tab: FakeTab; status?: undefined } | { status: number; tab?: undefined };
-
-/** A fake app tab that connects to the relay at `port`, as a browser's WebSocket would, with these headers. */
-function connect(port: number, { origin = APP_ORIGIN, host = `127.0.0.1:${port}`, protocol = RELAY_SUBPROTOCOL, path = RELAY_PATH } = {}): Promise<Connected> {
-  const key = randomBytes(16).toString('base64');
-  return new Promise((done, fail) => {
-    const asked = request({
-      host: '127.0.0.1',
-      port,
-      path,
-      headers: {
-        Host: host,
-        Connection: 'Upgrade',
-        Upgrade: 'websocket',
-        'Sec-WebSocket-Version': '13',
-        'Sec-WebSocket-Key': key,
-        ...(protocol !== '' && { 'Sec-WebSocket-Protocol': protocol }),
-        ...(origin !== '' && { Origin: origin }),
-      },
-    });
-    asked.on('response', (res) => {
-      res.resume();
-      done({ status: res.statusCode! });
-    });
-    asked.on('upgrade', (res, socket, head) => {
-      expect(res.headers['sec-websocket-accept']).toBe(acceptKey(key));
-      expect(res.headers['sec-websocket-protocol']).toBe(RELAY_SUBPROTOCOL);
-      const connection = webSocket(socket, head, { client: true, maxMessageBytes: 1 << 26 });
-      const unread: ServerMessage[] = [];
-      const waiting: ((message: ServerMessage) => void)[] = [];
-      connection.onMessage = (text) => {
-        const message = readServerMessage(text);
-        expect(message, text).toBeDefined();
-        const taker = waiting.shift();
-        if (taker) {
-          taker(message!);
-        } else {
-          unread.push(message!);
-        }
-      };
-      const closed = new Promise<{ code: number; reason: string }>((closing) => {
-        connection.onClose = (code, reason) => closing({ code, reason });
-      });
-      done({
-        tab: {
-          send: (message) => connection.send(JSON.stringify(message)),
-          next: () => (unread.length > 0 ? Promise.resolve(unread.shift()!) : new Promise((taking) => waiting.push(taking))),
-          unread,
-          closed,
-          close: () => connection.close(1000, 'bye'),
-          destroy: () => socket.destroy(),
-        },
-      });
-      sockets.push(socket);
-    });
-    asked.on('error', fail);
-    asked.end();
-  });
-}
-
-const servers: Server[] = [];
-const sockets: Duplex[] = [];
-afterEach(async () => {
-  for (const socket of sockets.splice(0)) {
-    socket.destroy();
-  }
-  await Promise.all(servers.splice(0).map((server) => new Promise((done) => {
-    server.closeAllConnections();
-    server.close(done);
-  })));
-});
+afterEach(closeAll);
 
 /** A relay on a port of the test's, with an endpoint that uses it, a client of that endpoint, and the log. */
 async function relayed(options: Partial<RelayOptions> = {}) {
@@ -142,14 +55,6 @@ async function relayed(options: Partial<RelayOptions> = {}) {
     return { tab: tab!, token: (message as { token: string }).token };
   };
   return { relay, port, endpoint, call, cancel, paired, logged };
-}
-
-/** Waits until `check` holds. */
-async function until(check: () => boolean): Promise<void> {
-  for (let i = 0; i < 200 && !check(); i++) {
-    await new Promise((done) => setTimeout(done, 5));
-  }
-  expect(check()).toBe(true);
 }
 
 describe('pairing', () => {
