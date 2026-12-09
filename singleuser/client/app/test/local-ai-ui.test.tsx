@@ -63,12 +63,12 @@ describe("Settings → AI's local AI apps", () => {
     expect(localAiOn()).toBe(true);
   });
 
-  it("link the extension of the MCP server's own version, from its release, as the docs do", () => {
+  it("link the extension of the MCP server's own version, from its release, which the docs name", () => {
     // The server's own folder, beside the app's, which the test runs from
     const { version } = JSON.parse(readFileSync(join(process.cwd(), '../../mcp/package.json'), 'utf8')) as { version: string };
     expect(APP_CONFIG.mcpExtensionUrl).toBe(`https://github.com/micro-quant/dagboard/releases/download/mcp/v${version}/dagboard-ai.mcpb`);
-    // The docs page's setup links the same
-    expect(readFileSync(join(process.cwd(), 'src/docs/assistant.html'), 'utf8')).toContain(`href="${APP_CONFIG.mcpExtensionUrl}"`);
+    // The docs page's setup names the file, and sends the reader to Settings for it, since the docs link no source
+    expect(readFileSync(join(process.cwd(), 'src/docs/assistant.html'), 'utf8')).toContain('<code>dagboard-ai.mcpb</code>');
   });
 
   it('say only Coming soon until the server is on npm, and how to add it once the build says it is', async () => {
