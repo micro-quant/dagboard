@@ -1,0 +1,15 @@
+{
+  "name": "dagboard-ai",
+  "description": "dagboard.ai's plugins for Claude",
+  "owner": {
+    "name": "microQuant",
+    "url": "https://dagboard.ai/"
+  },
+  "plugins": [
+    {
+      "name": "dagboard-ai",
+      "source": "./singleuser/claude-plugin",
+      "description": "Build and run Python bricks and dagboards in the dagboard.ai app, from Claude"
+    }
+  ]
+}
