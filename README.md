@@ -18,14 +18,7 @@
   <a href="https://discord.gg/JAra84ZFuR"><img src="https://img.shields.io/badge/Discord-join%20us-5865F2?logo=discord&amp;logoColor=white" alt="Discord"></a>
 </p>
 
-<!--
-  DEMO GIF PLACEHOLDER: the demo GIF goes here, once it's recorded.
-  - What it shows, in 15 to 20 seconds that loop: a notebook dropped into dagboard.ai becomes a dagboard of bricks; changing an input updates the charts; opening a brick shows its plain Python.
-  - Its size: 800 pixels wide, recorded at twice that, about 12 frames a second, and under 5 MB.
-  - Its file: .github/readme/demo.gif, which nothing builds or ships.
-  Replace this comment with:
-  <p align="center"><img src=".github/readme/demo.gif" width="800" alt="A notebook becomes a dagboard in dagboard.ai: its code becomes Python bricks, changing an input updates the charts, and each brick opens as plain Python, all in the browser."></p>
--->
+<p align="center"><img src="readme/demo.gif" width="800" alt="The Epidemic model sample in dagboard.ai: changing the intervention date reruns the bricks in its graph and refits the chart, the fit brick shows the values it returned, and its page shows its plain Python, all in the browser."></p>
 
 <p align="center">
   <a href="https://dagboard.ai/?ref=github"><strong>Try it in your browser</strong></a>
