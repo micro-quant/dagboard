@@ -5,9 +5,9 @@
 // same methods, with the sandbox's id in their metadata.
 
 import {
-  cleanDagboard, Code, errorInfoOfRejection, statusOfRejection, type AllowedPublishers, type AskQuestionResponseJson, type Assistant, type AssistantCredits,
+  cleanDagboard, Code, errorInfoOfRejection, statusOfRejection, type AiCall, type AiCalls, type ChatThreadJson, type SavedChats, type AllowedPublishers, type AskQuestionResponseJson, type Assistant, type AssistantCredits,
   type Bundles,
-  type CodeImport, type CodeImportOperation, type CodeImportResult, type CodeReview, type DagboardRepository, type DagCompute, type FunctionCatalog,
+  type CodeImport, type CodeImportEstimate, type CodeImportOperation, type CodeImportResult, type CodeReview, type DagboardRepository, type DagCompute, type FunctionCatalog,
   type GitHost, type RuntimeCatalog, type RuntimeDescriptor,
   type PackageSources, type RuntimeEnvironmentId, type Sandbox, type SearchMetadataJson, type SettingsRepository, type Snapshots, type Widgets,
 } from '@microquant/api-core';
@@ -16,8 +16,9 @@ import {
   UPDATE_SOURCE,
   type OpenedSandbox,
 } from '@microquant/contracts/bundles';
-import { CONVERT_CODE, type ConvertCodeEvent, type ImportFile } from '@microquant/contracts/code-import';
+import { CONVERT_CODE, ESTIMATE_CONVERSION, type ConversionEstimate, type ConvertCodeEvent, type ImportFile } from '@microquant/contracts/code-import';
 import { REVIEW_FILES, SCAN_FILES } from '@microquant/contracts/code-review';
+import { AI_CALLS_LIST, CHATS_DELETE, CHATS_LIST, CHATS_OPEN, type SavedChat } from '@microquant/contracts/assistant';
 import { RUN_OPERATION, type RunOperationResult } from '@microquant/contracts/operations';
 import type { RpcStatus } from '@microquant/contracts/rpc';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
@@ -302,7 +303,7 @@ export function workerAllowedPublishers(gateway: Gateway): AllowedPublishers {
 /**
  * The monoserver's conversion of code, or of a GitHub repo's project, a stream of the
  * operations it runs and then its result, with the key's metadata, read at the call, as
- * `assistant.ask` reads it.
+ * `assistant.ask` reads it, and its estimate of what a conversion may cost, with the same metadata.
  */
 export function workerCodeImport(gateway: Gateway, keyMetadata: KeyMetadata): CodeImport {
   const convert = async (request: object, onOperation: (operation: CodeImportOperation) => void, signal?: AbortSignal): Promise<CodeImportResult> => {
@@ -322,7 +323,11 @@ export function workerCodeImport(gateway: Gateway, keyMetadata: KeyMetadata): Co
     const ended: RpcStatus = { code: Code.INTERNAL, message: 'The conversion ended without a result', details: [] };
     throw ended;
   };
-  return { convert, convertRepo: convert };
+  const estimate = async (request: object, signal?: AbortSignal): Promise<CodeImportEstimate> => {
+    const { low, high } = (await gateway.call(ESTIMATE_CONVERSION, request, { metadata: await keyMetadata(), signal })) as ConversionEstimate;
+    return { ...(low !== undefined && { low }), ...(high !== undefined && { high }) };
+  };
+  return { convert, convertRepo: convert, estimate };
 }
 
 // The scan takes no key. The review sends the key's metadata, as the assistant's keyed calls do.
@@ -330,6 +335,24 @@ export function workerCodeReview(gateway: Gateway, keyMetadata: KeyMetadata): Co
   return {
     scan: (files, modules, signal) => gateway.call(SCAN_FILES, { files, ...(modules !== undefined && { modules }) }, { signal }),
     review: async (request, signal) => gateway.call(REVIEW_FILES, request, { metadata: await keyMetadata(), signal }),
+  };
+}
+
+/** The monoserver's log of AI calls, which takes no key. */
+export function workerAiCalls(gateway: Gateway): AiCalls {
+  return {
+    list: async () => ((await gateway.call(AI_CALLS_LIST, {})) as { calls?: AiCall[] }).calls ?? [],
+  };
+}
+
+/** The assistant's chats that the monoserver keeps in the browser, which take no key. */
+export function workerSavedChats(gateway: Gateway): SavedChats {
+  return {
+    list: async () => ((await gateway.call(CHATS_LIST, {})) as { chats?: SavedChat[] }).chats ?? [],
+    open: async (id) => ((await gateway.call(CHATS_OPEN, { id })) as { thread: ChatThreadJson }).thread,
+    remove: async (id) => {
+      await gateway.call(CHATS_DELETE, { id });
+    },
   };
 }
 

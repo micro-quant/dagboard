@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "dagboard-ai": {
+      "command": "npx",
+      "args": ["-y", "@micro-quant/mcp@0.1.0"]
+    }
+  }
+}

@@ -7,7 +7,7 @@
 
 import type { AiUsage } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import type { ClearToolResults, Engine, EngineMessage, EnginePart, EngineRequest } from './engine.ts';
+import { AnswerTooLong, type ClearToolResults, type Engine, type EngineMessage, type EnginePart, type EngineRequest } from './engine.ts';
 import { abortableSleep, count, declined, isObject, NO_CREDIT, postToVendor } from './vendor.ts';
 
 export { vendorError } from './vendor.ts';
@@ -49,17 +49,22 @@ export class AnthropicEngine implements Engine {
     this.sleep = sleep;
   }
 
-  async reply({ instructions, tools, messages, toolChoice, clearToolResults, signal }: EngineRequest): Promise<EngineMessage> {
+  async reply({ instructions, tools, messages, toolChoice, clearToolResults, effort, signal }: EngineRequest): Promise<EngineMessage> {
     const fallbacks = FALLBACK_MODELS.has(this.model);
     const body = {
       model: this.model,
       max_tokens: MAX_TOKENS,
       // Caches the instructions, the tools and the conversation so far, which every turn of a
-      // tool loop sends again
+      // tool loop sends again. The automatic breakpoint moves to the end of the conversation at
+      // each turn, and finds an earlier entry only where the conversation came back unchanged, so
+      // the instructions carry a breakpoint of their own: the tools and the instructions, the
+      // largest part of every call, are read from the cache even when the conversation's start
+      // differs, such as a chat's history replayed as text or old tool results cleared.
       cache_control: { type: 'ephemeral' },
-      ...(instructions === '' ? {} : { system: instructions }),
+      ...(instructions === '' ? {} : { system: [{ type: 'text', text: instructions, cache_control: { type: 'ephemeral' } }] }),
       ...(tools.length === 0 ? {} : { tools: tools.map(({ name, description, inputSchema }) => ({ name, description, input_schema: inputSchema })) }),
       ...(toolChoice === undefined ? {} : { tool_choice: { type: 'tool', name: toolChoice } }),
+      ...(effort === undefined ? {} : { output_config: { effort } }),
       messages: toAnthropic(messages),
       ...(fallbacks ? { fallbacks: 'default' } : {}),
       ...(clearToolResults === undefined ? {} : { context_management: { edits: [clearToolUses(clearToolResults)] } }),
@@ -160,11 +165,11 @@ function fromAnthropic(response: unknown): EngineMessage {
       parts.push({ type: 'tool_call', id: block.id, name: block.name, arguments: block.input });
     }
   }
+  const usage = usageOf((response as { usage?: unknown }).usage);
   // A tool call cut off at the token limit may have lost part of its arguments
   if (stopReason === 'max_tokens' && parts.some(({ type }) => type === 'tool_call')) {
-    throw new RpcError(Code.RESOURCE_EXHAUSTED, `The model's answer was longer than ${MAX_TOKENS} tokens`);
+    throw new AnswerTooLong(MAX_TOKENS, usage);
   }
-  const usage = usageOf((response as { usage?: unknown }).usage);
   return { role: 'assistant', parts, vendorContent: content, ...(usage !== undefined && { usage }) };
 }
 

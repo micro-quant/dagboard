@@ -8,12 +8,17 @@
 import { AI_KEY_ERROR_DOMAIN, AI_TOOLS_FAILED } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { messageOf } from '../errors.ts';
-import { toolCallsOf, type ClearToolResults, type Engine, type EngineMessage, type EnginePart, type EngineTool } from './engine.ts';
+import { AnswerTooLong, toolCallsOf, type ClearToolResults, type Effort, type Engine, type EngineMessage, type EnginePart, type EngineTool } from './engine.ts';
 import { errorInfo } from './errors.ts';
 import type { Meter } from './meter.ts';
 import { UnknownOperation } from './operations.ts';
 
 const MAX_TOOL_ATTEMPTS = 3;
+
+// What the model reads after an answer cut off at the vendor's token limit, which the loop drops:
+// its tool calls may have lost part of their arguments, so none of them ran
+const CUT_OFF = 'Your last answer was cut off at the token limit, so none of its operations ran. Answer again in smaller steps: '
+  + 'fewer operations in one answer, such as one or two bricks at a time, and shorter code or JSON in each.';
 
 /** How many more times the model may answer, shared by the loops of one call. */
 export class Turns {
@@ -82,6 +87,8 @@ interface ToolLoop {
   toolChoice?: string;
   /** The old tool results the vendor may clear as the conversation grows. Default: none. */
   clearToolResults?: ClearToolResults;
+  /** The effort each of the model's turns may take. Default: the model's own. */
+  effort?: Effort;
   /** Runs a tool the model called. Throws UnknownOperation for a tool that doesn't exist, or an Error whose message the model reads. */
   run(name: string, args: unknown): Promise<ToolOutcome>;
   turns: Turns;
@@ -97,20 +104,46 @@ interface ToolLoop {
  * Resolves to the model's last message, and whether a tool ended the loop. Rejects with the
  * signal's reason when it aborts, ToolsFailed when the model calls a tool that doesn't exist or
  * one fails three times in a row, a StopLoop's reason, RESOURCE_EXHAUSTED when the turns run
- * out, and SpendLimitReached when the meter's limit is reached.
+ * out, AnswerTooLong when two answers in a row are cut off at the vendor's token limit, and
+ * SpendLimitReached when the meter's limit is reached. The first answer cut off is dropped, and the
+ * model is asked again, for smaller steps, in another turn.
  */
-export async function runToolLoop({ engine, instructions, tools, messages, toolChoice, clearToolResults, run, turns, meter, who, signal }: ToolLoop): Promise<{
+export async function runToolLoop({ engine, instructions, tools, messages, toolChoice, clearToolResults, effort, run, turns, meter, who, signal }: ToolLoop): Promise<{
   last: EngineMessage;
   done: boolean;
 }> {
   const failures = new Map<string, number>();
+  let cutOff = false;
   for (;;) {
     signal.throwIfAborted();
     meter?.check();
     turns.take();
-    const reply = await engine.reply({
-      instructions, tools, messages, ...(toolChoice !== undefined && { toolChoice }), ...(clearToolResults !== undefined && { clearToolResults }), signal,
-    });
+    let reply: EngineMessage;
+    try {
+      reply = await engine.reply({
+        instructions, tools, messages, ...(toolChoice !== undefined && { toolChoice }), ...(clearToolResults !== undefined && { clearToolResults }), ...(effort !== undefined && { effort }), agent: who, signal,
+      });
+    } catch (err) {
+      if (!(err instanceof AnswerTooLong)) {
+        throw err;
+      }
+      meter?.add(err.usage);
+      if (cutOff) {
+        throw err;
+      }
+      cutOff = true;
+      // The note goes after what the model last read, so the conversation it was sent stays as it
+      // was, which keeps its cache, and models that check their earlier thinking accept it
+      const last = messages.at(-1);
+      const note: EnginePart = { type: 'text', text: CUT_OFF };
+      if (last?.role === 'user') {
+        messages[messages.length - 1] = { ...last, parts: [...last.parts, note] };
+      } else {
+        messages.push({ role: 'user', parts: [note] });
+      }
+      continue;
+    }
+    cutOff = false;
     meter?.add(reply.usage);
     messages.push(reply);
     const calls = toolCallsOf(reply);

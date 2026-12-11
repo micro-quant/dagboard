@@ -14,7 +14,7 @@ export type { DagboardRef, DagboardRepository } from './ports/dagboards.ts';
 export type { DagCompute } from './ports/compute.ts';
 export type { FunctionCatalog, UnsavedCode } from './ports/functions.ts';
 export type { SettingsRepository } from './ports/settings.ts';
-export type { AiSource, Assistant, AssistantKey, AssistantKeyStatus, AssistantKeyUpdate } from './ports/assistant.ts';
+export type { AiCall, AiCalls, AiSource, Assistant, AssistantKey, AssistantKeyStatus, AssistantKeyUpdate, SavedChats } from './ports/assistant.ts';
 export type { AssistantCredits, AssistantPackCredits } from './ports/credits.ts';
 export type { BundleImportOptions, Bundles, Sandbox } from './ports/bundles.ts';
 export type { Sources } from './ports/sources.ts';
@@ -27,7 +27,7 @@ export type {
   WorkspaceSyncChange, WorkspaceSyncFirst, WorkspaceSyncReview, WorkspaceSyncUndo,
 } from './ports/storage.ts';
 export type {
-  CodeImport, CodeImportCheck, CodeImportFile, CodeImportLimits, CodeImportOperation, CodeImportRepoRequest, CodeImportReport,
+  CodeImport, CodeImportCheck, CodeImportEstimate, CodeImportFile, CodeImportLimits, CodeImportOperation, CodeImportRepoRequest, CodeImportReport,
   CodeImportRequest, CodeImportResult, CodeImportSaved, CodeImportSource, CodeImportSpend, CodeImportStep,
 } from './ports/code-import.ts';
 export type {

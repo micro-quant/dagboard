@@ -5,6 +5,7 @@
 // and dropped when the call ends.
 
 import type { AiUsage, AiVendor } from '@microquant/contracts/assistant';
+import { Code, RpcError } from '@microquant/contracts/rpc';
 
 /** A tool the model may call: an AI operation's name, description and input schema. */
 export interface EngineTool {
@@ -32,6 +33,9 @@ export interface EngineMessage {
   usage?: AiUsage;
 }
 
+/** How much a model may think and write before it answers, from least to most. */
+export type Effort = 'low' | 'medium' | 'high';
+
 export interface EngineRequest {
   /** The system prompt: the AI instructions (common/contracts/ai/README.md). */
   instructions: string;
@@ -46,6 +50,13 @@ export interface EngineRequest {
    * none cleared.
    */
   clearToolResults?: ClearToolResults;
+  /**
+   * How much the model may think and write before it answers, where its vendor lets the caller say:
+   * a lower effort costs fewer output tokens. Default: the model's own.
+   */
+  effort?: Effort;
+  /** What makes the call, such as "The assistant", for the log of AI calls (calls.ts). Default: the assistant. */
+  agent?: string;
   /** Aborts the vendor's request. */
   signal: AbortSignal;
 }
@@ -71,6 +82,23 @@ export interface Engine {
    * if any. Rejects with an RpcError whose message is the monoserver's own, never the vendor's.
    */
   reply(request: EngineRequest): Promise<EngineMessage>;
+}
+
+/**
+ * The model's answer reached the vendor's token limit in the middle of a tool call, whose
+ * arguments may be cut short, so none of its calls can run: RESOURCE_EXHAUSTED, with the tokens the
+ * answer took, which are billed all the same. The tool loop asks the model again for smaller steps.
+ */
+export class AnswerTooLong extends RpcError {
+  readonly usage?: AiUsage;
+
+  constructor(limit: number, usage?: AiUsage) {
+    super(Code.RESOURCE_EXHAUSTED, `The model's answer was longer than ${limit} tokens`);
+    this.name = 'AnswerTooLong';
+    if (usage !== undefined) {
+      this.usage = usage;
+    }
+  }
 }
 
 /** What a call with the user's own key carries: the vendor, the model and the key. */

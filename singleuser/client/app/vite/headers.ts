@@ -35,6 +35,7 @@
 import { randomBytes } from 'node:crypto';
 import { AI_API_ORIGINS } from '@microquant/contracts/assistant';
 import { DEFAULT_RELAY_PORT } from '@microquant/contracts/mcp-relay';
+import { HOSTED_RELAY_SOURCE } from './relay.ts';
 import { FRAME_FILE as PYODIDE_FRAME_FILE, FRAME_HEADERS as PYODIDE_FRAME_HEADERS } from '@microquant/pyodide-host/frame-document';
 import { FRAME_FILE, FRAME_HEADERS } from '@microquant/widget-sdk/frame-document.ts';
 import type { Connect, Plugin } from 'vite';
@@ -80,6 +81,14 @@ export const PACKAGE_REGISTRIES = ['https://registry.npmjs.org'] as const;
 const LOOPBACK_RELAY = `ws://127.0.0.1:${DEFAULT_RELAY_PORT}`;
 
 /**
+ * dagboard.ai's hosted relay, wss://relay.dagboard.ai, which AI apps on the internet reach the tab
+ * through (vite/relay.ts). The page connects to it only while the user lets those apps use the
+ * workspace, which is off by default; the policy allows it always, for the same reasons as the
+ * local relay's.
+ */
+const HOSTED_RELAY_SOURCES = [HOSTED_RELAY_SOURCE] as const;
+
+/**
  * Where the monoserver's worker reaches the git servers the user names by their URLs: any
  * https: host, and http: ones, which an https page's mixed-content rules limit to the user's own
  * machine, as the contract's `gitServer` does. Only the worker's own policy names them.
@@ -101,8 +110,8 @@ const PAGE: Readonly<Record<string, readonly string[]>> = {
   // makes, under its own policy (MONOSERVER), which holds these hosts too, and, when the build
   // names them, the error reports' Sentry ingest host and Plausible's, and the folders of Pyodide's own files on jsDelivr:
   // only those folders, since jsDelivr serves any npm package (pagePolicy()), and the relay of the
-  // user's MCP server on their computer
-  'connect-src': ["'self'", ...AI_API_ORIGINS, ...GIT_HOSTS, ...PACKAGE_REGISTRIES, LOOPBACK_RELAY],
+  // user's MCP server on their computer, and the hosted relay
+  'connect-src': ["'self'", ...AI_API_ORIGINS, ...GIT_HOSTS, ...PACKAGE_REGISTRIES, LOOPBACK_RELAY, ...HOSTED_RELAY_SOURCES],
   // The outside widgets' and the Pyodide hosts' frames, which are the app's files. The legal pages,
   // which frame Termly's documents, are the site's, with its own policy
   'frame-src': ["'self'"],

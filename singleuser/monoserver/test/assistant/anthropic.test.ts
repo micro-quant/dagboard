@@ -4,7 +4,7 @@
 import { AI_KEY_ERROR_DOMAIN, AI_KEY_REFUSED } from '@microquant/contracts/assistant';
 import { Code, RpcError, type RpcStatus } from '@microquant/contracts/rpc';
 import { describe, expect, it } from 'vitest';
-import { ANTHROPIC_MESSAGES_URL, AnthropicEngine, type EngineMessage, type EngineRequest } from '../../src/assistant/index.ts';
+import { AnswerTooLong, ANTHROPIC_MESSAGES_URL, AnthropicEngine, type EngineMessage, type EngineRequest } from '../../src/assistant/index.ts';
 import { FakeAnthropic, KEY, textBlock, thinking, toolUse } from './setup.ts';
 
 const TOOL = { name: 'list_dagboards', description: 'Lists the dagboards.', inputSchema: { type: 'object', properties: {} } };
@@ -49,7 +49,8 @@ describe('AnthropicEngine', () => {
       'content-type': 'application/json', 'x-api-key': KEY, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true',
     });
     expect(body).toEqual({
-      model: 'claude-test', max_tokens: 16000, cache_control: { type: 'ephemeral' }, system: 'Be brief.',
+      // The conversation's cache moves on at each turn, and the instructions keep their own
+      model: 'claude-test', max_tokens: 16000, cache_control: { type: 'ephemeral' }, system: [{ type: 'text', text: 'Be brief.', cache_control: { type: 'ephemeral' } }],
       tools: [{ name: 'list_dagboards', description: 'Lists the dagboards.', input_schema: { type: 'object', properties: {} } }],
       messages: [{ role: 'user', content: [{ type: 'text', text: 'Hi' }] }],
     });
@@ -93,6 +94,14 @@ describe('AnthropicEngine', () => {
     await engine(api, 'claude-haiku-5-5').engine.reply({ ...ask(conversation), clearToolResults: { ...clearToolResults, exclude: [] } });
     expect(api.requests[1].init.headers).toMatchObject({ 'anthropic-beta': 'context-management-2025-06-27' });
     expect((api.requests[1].body as { context_management: { edits: object[] } }).context_management.edits[0]).not.toHaveProperty('exclude_tools');
+  });
+
+  it("sends a request's effort as output_config, and none without one", async () => {
+    const api = new FakeAnthropic([[textBlock('Hi.')], [textBlock('Hi.')]]);
+    await engine(api, 'claude-sonnet-5-5').engine.reply({ ...ask([user('Hi')]), effort: 'medium' });
+    expect(api.requests[0].body).toMatchObject({ output_config: { effort: 'medium' } });
+    await engine(api, 'claude-sonnet-5-5').engine.reply(ask([user('Hi')]));
+    expect(api.requests[1].body).not.toHaveProperty('output_config');
   });
 
   it('reads the text and tool calls, and sends its own content back as it came, thinking included', async () => {
@@ -206,14 +215,20 @@ describe('AnthropicEngine', () => {
   it('a refusal is FAILED_PRECONDITION, a tool call cut off at max_tokens RESOURCE_EXHAUSTED, and an unreadable answer INTERNAL', async () => {
     const api = new FakeAnthropic([
       () => Response.json({ content: [], stop_reason: 'refusal' }),
-      () => Response.json({ content: [toolUse('toolu_1', 'save_dagboard', { resource_id: 'mq.' })], stop_reason: 'max_tokens' }),
+      () => Response.json({
+        content: [toolUse('toolu_1', 'save_dagboard', { resource_id: 'mq.' })], stop_reason: 'max_tokens',
+        usage: { input_tokens: 10, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 16_000 },
+      }),
       () => Response.json({ content: [textBlock('A long ans')], stop_reason: 'max_tokens' }),
       () => new Response('<html>', { status: 200 }),
       () => Response.json({ type: 'message' }),
     ]);
     const { engine: claude } = engine(api);
     await expect(statusOf(claude.reply(ask([user('Hi')])))).resolves.toMatchObject({ code: Code.FAILED_PRECONDITION, message: expect.stringContaining('declined') });
-    await expect(statusOf(claude.reply(ask([user('Hi')])))).resolves.toMatchObject({ code: Code.RESOURCE_EXHAUSTED });
+    // The tokens of an answer cut off are billed, so the error carries them for the meter
+    const cutOff = await claude.reply(ask([user('Hi')])).catch((err: unknown) => err);
+    expect(cutOff).toBeInstanceOf(AnswerTooLong);
+    expect(cutOff).toMatchObject({ code: Code.RESOURCE_EXHAUSTED, message: "The model's answer was longer than 16000 tokens", usage: { input: 10, output: 16_000 } });
     // Text cut off is still an answer
     await expect(claude.reply(ask([user('Hi')]))).resolves.toMatchObject({ parts: [{ type: 'text', text: 'A long ans' }] });
     await expect(statusOf(claude.reply(ask([user('Hi')])))).resolves.toEqual({ code: Code.INTERNAL, message: "The AI vendor's answer couldn't be read", details: [] });

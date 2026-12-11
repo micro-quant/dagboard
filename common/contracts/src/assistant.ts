@@ -141,6 +141,50 @@ export interface AiSpend {
   cost?: number;
 }
 
+/**
+ * One model call that the monoserver made for the user, as its log of AI calls keeps it
+ * (AI_CALLS_LIST): what it took and cost, never the key or the conversation's text.
+ */
+export interface AiCallRecord {
+  /** When the answer came, or the call failed, as an ISO 8601 time. */
+  at: string;
+  /** What made the call, such as "The assistant" or "The notebook specialist". */
+  agent: string;
+  /** The vendor, or "managed" for a subscriber's credits. */
+  vendor: AiVendor | 'managed';
+  model: string;
+  /** The tokens of the answer, as the vendor counted them, where it said. */
+  tokens?: AiUsage;
+  /** The estimated cost at the model's list prices, in US dollars. Absent for a subscriber's credits. */
+  cost?: number;
+  /** The request's size, in characters: its instructions, its tools' definitions and its conversation. */
+  sent: { instructions: number; tools: number; conversation: number };
+  /** Why the call failed, when it did. */
+  error?: string;
+}
+
+/** The method that lists the latest AI calls, oldest first: `{}` → `{ calls: AiCallRecord[] }`. */
+export const AI_CALLS_LIST = 'singleuser.AiCalls/List';
+
+/** A chat the single-user edition keeps in the browser, as its list of saved chats gives it. */
+export interface SavedChat {
+  /** The chat's thread id, which CHATS_OPEN opens. */
+  id: string;
+  /** Its first question, cut short. */
+  title: string;
+  /** When it last changed, in RFC 3339. */
+  updatedAt: string;
+  /** How many messages it has, questions and answers. */
+  messages: number;
+}
+
+/** The method that lists the saved chats, the latest first: `{}` → `{ chats: SavedChat[] }`. */
+export const CHATS_LIST = 'singleuser.Chats/List';
+/** The method that opens a saved chat to ask in again: `{ id }` → `{ thread: ChatThreadJson }`, or NOT_FOUND. */
+export const CHATS_OPEN = 'singleuser.Chats/Open';
+/** The method that deletes a saved chat: `{ id }` → `{}`. */
+export const CHATS_DELETE = 'singleuser.Chats/Delete';
+
 /** The estimated cost of `usage` at `price`, in US dollars. */
 export const costOf = (usage: AiUsage, price: AiPrice): number =>
   (usage.input * price.input + usage.cacheRead * price.cacheRead + usage.cacheWrite * price.cacheWrite + usage.output * price.output) / 1e6;
@@ -148,7 +192,7 @@ export const costOf = (usage: AiUsage, price: AiPrice): number =>
 /** The metadata that carries the most, in US dollars, that one conversion of code to import may spend with the user's own key. */
 export const AI_SPEND_LIMIT_METADATA = 'ai-spend-limit';
 /** The spend limit of a conversion when the user has set none, in US dollars. */
-export const DEFAULT_SPEND_LIMIT = 3;
+export const DEFAULT_SPEND_LIMIT = 7;
 /** The least and the most a spend limit may be, in US dollars. */
 export const MIN_SPEND_LIMIT = 0.1;
 export const MAX_SPEND_LIMIT = 100;

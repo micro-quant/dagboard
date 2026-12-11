@@ -6,7 +6,7 @@ import type { Fetch } from '@microquant/contracts/npm-registry';
 import type { EnvironmentVariable } from '@microquant/contracts/shared/runtime';
 import type { TrustedRoot } from '@microquant/contracts/provenance';
 import type { PythonEnvironment } from '@microquant/pyodide-host/environment';
-import type { EngineFactory, ThreadStore } from '../assistant/index.ts';
+import type { AiCallLog, ChatStorage, EngineFactory, ThreadStore } from '../assistant/index.ts';
 import type { GitHostsOptions, LibraryReleases } from '../bundles/index.ts';
 import type { CodeAnalyser } from '../code-import/index.ts';
 import type { CodeScanner } from '../code-review/index.ts';
@@ -61,8 +61,16 @@ export interface RouterOptions {
   missingBrickHint?: string;
   /** Makes the assistant's engine for each call that carries a key. Default: vendorEngines(), each vendor's API on the global fetch. */
   engines?: EngineFactory;
+  /** The log of AI calls, which records each model call that the engines make. Default: a new one, for the workspace's router, which its drafts share. */
+  aiCalls?: AiCallLog;
   /** The assistant's threads. Default: new ones, in memory. */
   threads?: ThreadStore;
+  /**
+   * Where the workspace's router keeps the assistant's chats, which it saves as they change, and
+   * lists, opens and deletes for the app (chats.ts). Default: the origin's IndexedDB where there's
+   * one, else memory. A draft's router and a sandbox's keep none.
+   */
+  chatStorage?: ChatStorage;
   /** Reads code to import without running it, for the conversion: the worker entry gives it the pool of Pyodide hosts. Default: none, so a conversion can't read its files. */
   analyser?: CodeAnalyser;
   /** Scans code from outside the workspace without running it: the worker entry gives it the pool of Pyodide hosts. Default: none, so Scan is UNAVAILABLE. */

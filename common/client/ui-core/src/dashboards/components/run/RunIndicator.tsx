@@ -35,6 +35,11 @@ interface RunIndicatorProps {
    * dagboard's name room beside it: its dot still says that the dagboard builds
    */
   compact?: boolean;
+  /**
+   * On a line of its own, as above a phone's inputs: its parts wrap onto a second line where the
+   * line is too short for them all, as in a long run's time or a longer language's words
+   */
+  ownLine?: boolean;
 }
 
 /**
@@ -45,6 +50,7 @@ function RunIndicator({
   standalone = false,
   chip = false,
   compact = false,
+  ownLine = false,
 }: RunIndicatorProps) {
   // ** global state ** //
   const run = useDagboardContext((s) => s.run);
@@ -118,9 +124,10 @@ function RunIndicator({
   const indicator = (
     <Group
       gap="sm"
-      wrap="nowrap"
+      wrap={ownLine ? 'wrap' : 'nowrap'}
       className="display-none-during-browser-print"
       data-tour="dagboard-run-indicator"
+      style={ownLine ? { rowGap: 4 } : undefined}
     >
       <Loader size="xs" />
       <Text size="sm" style={{ whiteSpace: 'nowrap' }}>

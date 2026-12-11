@@ -11,19 +11,19 @@
 // service sees. Google's sign-in opens the sign-in page, which comes back here (vite/account.ts).
 import { Alert, Anchor, Button, Group, PasswordInput, Stack, Text, TextInput } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
-import type { SettingsSection } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { lazyPart } from '@microquant/ui-core/core/common/lazy-part.tsx';
 import { useBusyFocus } from '@microquant/ui-core/core/hooks/useBusyFocus.ts';
 import { pathOpeningSettings } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { SectionIntro, SettingsGroup } from '@microquant/ui-core/core/user-settings/SettingsParts.tsx';
 import { useRouterState } from '@tanstack/react-router';
-import { Suspense, useCallback, useEffect, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import { PAID } from '#paid';
 import { messageOf } from '../errors.ts';
+import { ACCOUNT_SECTION } from '../settings-sections.tsx';
 import { loadAccountAuth } from './access.ts';
 import { AccountData } from './AccountData.tsx';
 import { AiSuspensionNotice } from './AiSuspension.tsx';
-import { ACCOUNT, googleSignInUrl, onRememberedSignIn, rememberedSignIn, rememberSignIn, type AccountConfig } from './config.ts';
+import { ACCOUNT, googleSignInUrl, rememberedSignIn, rememberSignIn, type AccountConfig } from './config.ts';
 import { whoAmI } from './service.ts';
 import { StoragePanel } from './Storage.tsx';
 import { resetNeedsEmail, resetSent, sendReset } from './password.ts';
@@ -39,11 +39,6 @@ const PaidPanel = loadPaidPanel === null ? null : lazyPart(loadPaidPanel);
 
 /** Where Google's sign-in goes: the sign-in page, which unloads the app. Tests watch it. */
 export const navigation = { assign: (url: string) => location.assign(url) };
-
-/** Whether this browser remembers a session, kept up to date. */
-export function useRememberedSignIn(): boolean {
-  return useSyncExternalStore(onRememberedSignIn, rememberedSignIn);
-}
 
 /** What went wrong, in the chosen language when it's Firebase's, or as the account service said it. */
 const accountMessage = (error: unknown): string => signInMessage(error) ?? messageOf(error);
@@ -211,7 +206,7 @@ function AccountForm({ config }: { config: AccountConfig }) {
   };
 
   const google = () => {
-    navigation.assign(googleSignInUrl(import.meta.env.BASE_URL, pathOpeningSettings(here, ACCOUNT_SETTINGS.id)));
+    navigation.assign(googleSignInUrl(import.meta.env.BASE_URL, pathOpeningSettings(here, ACCOUNT_SECTION)));
   };
 
   return (
@@ -325,22 +320,7 @@ function AccountForm({ config }: { config: AccountConfig }) {
   );
 }
 
-function AccountSettingsForm() {
+/** The section's content, which settings-sections.tsx loads when Settings shows it. */
+export function AccountSettingsForm() {
   return ACCOUNT === null ? null : <AccountForm config={ACCOUNT} />;
 }
-
-/** Whether this browser has a session, as the list says it, with no request. */
-function useAccountStatus(): string {
-  return useRememberedSignIn() ? t('Signed in') : t('Not signed in');
-}
-
-/** The section, where the build offers sign-in. */
-export const ACCOUNT_SETTINGS: SettingsSection = {
-  id: 'account',
-  get label() {
-    return t('Account');
-  },
-  icon: 'tabler:user-circle',
-  useStatus: useAccountStatus,
-  Component: AccountSettingsForm,
-};

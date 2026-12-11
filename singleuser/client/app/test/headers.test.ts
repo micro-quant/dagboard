@@ -75,11 +75,11 @@ async function headersOf(url: string) {
 }
 
 describe('the policies', () => {
-  it("let the page load the app's files, run index.html's one inline script, compile WebAssembly, call the AI vendors, the git hosts' APIs, npm's registry and the local relay, frame its own frames, and be framed by none", () => {
+  it("let the page load the app's files, run index.html's one inline script, compile WebAssembly, call the AI vendors, the git hosts' APIs, npm's registry, the local relay and the hosted one, frame its own frames, and be framed by none", () => {
     expect(pagePolicy()).toBe(
       `default-src 'self'; script-src 'self' 'wasm-unsafe-eval' ${PRERENDER_SCRIPT_HASH}; style-src` +
         " 'self' 'unsafe-inline'; img-src 'self' data: blob:; " +
-        "connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://api.x.ai https://api.github.com https://raw.githubusercontent.com https://gitlab.com/api/v4/ https://gitlab.com/oauth/token https://registry.npmjs.org ws://127.0.0.1:8787; " +
+        "connect-src 'self' https://api.anthropic.com https://api.openai.com https://generativelanguage.googleapis.com https://api.x.ai https://api.github.com https://raw.githubusercontent.com https://gitlab.com/api/v4/ https://gitlab.com/oauth/token https://registry.npmjs.org ws://127.0.0.1:8787 wss://relay.dagboard.ai; " +
         "frame-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
     );
     expect(pagePolicy('abc')).toContain(`script-src 'self' 'wasm-unsafe-eval' ${PRERENDER_SCRIPT_HASH} 'nonce-abc';`);

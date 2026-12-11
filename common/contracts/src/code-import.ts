@@ -16,6 +16,26 @@ const SERVICE = 'singleuser.CodeImport';
 
 /** ConvertCodeRequest → a stream of ConvertCodeEvent, whose last is the result. */
 export const CONVERT_CODE = `${SERVICE}/Convert`;
+/**
+ * ConvertCodeRequest → ConversionEstimate: what converting it may cost with the user's own key,
+ * computed from what the conversion sends, with no AI call. It reads the key's metadata for the
+ * model, as Convert does.
+ */
+export const ESTIMATE_CONVERSION = `${SERVICE}/Estimate`;
+
+/**
+ * The estimate, above which the app asks the user before it converts, in US dollars: the high end
+ * of ConversionEstimate is compared with it.
+ */
+export const CONFIRM_CONVERSION_ABOVE = 2;
+
+/** What a conversion may cost, in US dollars, at the prices of the model it runs on. Both are absent when there's no estimate, as for a repo, which isn't read before it converts, or a subscriber's managed AI, which counts credits. */
+export interface ConversionEstimate {
+  /** A clean run's cost: each file read once, its bricks written in a few answers, none failing. */
+  low?: number;
+  /** A run that checks and fixes its work, as real runs do. */
+  high?: number;
+}
 
 /** The name endings of the code files a conversion takes: a Jupyter notebook, a Python module, a project's zip and an Excel workbook. */
 export const CODE_EXTENSIONS: readonly string[] = ['.ipynb', '.py', '.zip', '.xlsx', '.xlsm'];

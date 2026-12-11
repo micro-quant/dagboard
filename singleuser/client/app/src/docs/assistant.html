@@ -94,14 +94,17 @@
   An AI app on your computer, such as Claude Desktop, Claude Code, Cursor or VS Code, can work on your workspace
   too, through dagboard.ai's MCP server, <code>@micro-quant/mcp</code>. The AI app answers with its own AI and its
   own account, so it needs no key in dagboard.ai, and the assistant still answers only with the AI set up in
-  dagboard.ai. AI apps that run in the cloud, such as Claude or ChatGPT in a web browser, can't reach a server on
-  your computer.
+  dagboard.ai. AI apps that run in the cloud, such as Claude on the web or on your phone, can't reach a server on
+  your computer: they use the tab through dagboard.ai's relay instead, below.
 </p>
 <ol>
   <li>
-    Add the server to the AI app, with the command <code>npx -y @micro-quant/mcp</code>, which needs Node 20 or
-    later. In Claude Code, that's <code>claude mcp add dagboard-ai -- npx -y @micro-quant/mcp</code>. The AI app
-    starts the server when it needs it.
+    Add the server to the AI app. In Claude Desktop, download the extension, <code>dagboard-ai.mcpb</code>, from
+    Settings, under AI, in dagboard.ai, open it with Claude Desktop and confirm the install: it runs on
+    Claude Desktop's own Node, so it needs no terminal. In other apps, add the command
+    <code>npx -y @micro-quant/mcp</code>, which needs Node 20 or later. In Claude Code, that's
+    <code>claude mcp add dagboard-ai -- npx -y @micro-quant/mcp</code>. The AI app starts the server when it
+    needs it.
   </li>
   <li>
     In <a href="app:settings/ai-to-dagboard">Settings → AI</a>'s <strong>Use dagboard.ai from an AI app</strong>
@@ -111,9 +114,11 @@
   </li>
   <li>
     The first time, enter the pairing code that the server prints when it starts, such as
-    <code>7K2Q-M9XD</code>, and choose <strong>Pair</strong>. An AI app that doesn't show the server's log, such as
-    Claude Code, can't show you the code: with the AI apps closed, run <code>npx -y @micro-quant/mcp</code> in a
-    terminal, pair with the code it prints, then stop it with Ctrl + C. Pairing is once per computer, for every AI app that starts the server.
+    <code>7K2Q-M9XD</code>, and choose <strong>Pair</strong>. Claude Desktop writes it to the server's log, in
+    its logs folder: <code>~/Library/Logs/Claude</code> on a Mac, <code>%APPDATA%\Claude\logs</code> on
+    Windows. An AI app that doesn't keep the server's log, such as Claude Code, can't show you the code: with the AI
+    apps closed, run <code>npx -y @micro-quant/mcp</code> in a terminal, pair with the code it prints, then stop it
+    with Ctrl + C. Pairing is once per computer, for every AI app that starts the server.
   </li>
 </ol>
 <p>
@@ -147,4 +152,30 @@
   With no tab connected, an AI app that shows apps in its conversation, such as Claude Desktop, shows dagboard.ai
   there, with a workspace of its own, and asks you to confirm each change in it. R bricks don't run there
   (<a href="r-bricks.html">R bricks</a>).
+</p>
+
+<h3>Claude on the web and on your phone</h3>
+<p>
+  Claude on the web, in its phone apps and in Claude Desktop can use your workspace in an open tab of dagboard.ai
+  on your computer, through dagboard.ai's relay, with no server to install and no sign-in.
+</p>
+<ol>
+  <li>
+    In <a href="app:settings/ai-to-dagboard">Settings → AI</a>'s <strong>Use dagboard.ai from an AI app</strong>
+    tab, turn on <strong>Let AI apps on the internet use this workspace</strong>, and copy the
+    <strong>Connector URL</strong>.
+  </li>
+  <li>
+    In Claude, open Settings → Connectors, choose Add custom connector, name it dagboard.ai, paste the URL, and add
+    it, with no sign-in. Claude's phone apps then have it too.
+  </li>
+  <li>
+    Keep the tab open on your computer, and ask Claude to list your dagboards, compute one or change it. Each change
+    waits until you confirm it in the tab, as for local AI apps.
+  </li>
+</ol>
+<p>
+  The URL holds a key that only this browser has, so anyone with the URL can use your workspace while the tab is
+  connected: keep it private, and choose <strong>New URL</strong> to end it. The relay passes Claude's calls to
+  the tab and their outcome back, and keeps none of your work.
 </p>

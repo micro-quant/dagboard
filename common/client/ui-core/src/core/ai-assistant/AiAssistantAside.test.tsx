@@ -621,6 +621,59 @@ describe("the assistant's panel", () => {
     expect(questionInput()?.value).toBe('');
   });
 
+  it('lists the chats the browser keeps, opens one to ask in again, deletes one, and starts a new one', async () => {
+    const saved = [
+      { id: 't-co2', title: 'Plot CO2 at Mauna Loa', updatedAt: '2026-12-08T10:00:00Z', messages: 2 },
+      { id: 't-old', title: 'Sum the sales', updatedAt: '2026-12-01T10:00:00Z', messages: 2 },
+    ];
+    const list = vi.fn(async () => [...saved]);
+    const open = vi.fn(async (id: string) => ({ id, name: '' }));
+    const remove = vi.fn(async (id: string) => {
+      saved.splice(saved.findIndex((chat) => chat.id === id), 1);
+    });
+    const history = vi.fn(async () => ({
+      messages: [
+        { role: 'user', content: 'Plot CO2 at Mauna Loa', id: 'q-1' },
+        { role: 'assistant', content: 'Here is the CO2 dagboard.', id: 'a-1' },
+      ],
+    }));
+    const ask_ = vi.fn().mockResolvedValue({
+      response: { role: 'assistant', content: 'Now monthly.', id: 'a-2' },
+      thread: { id: 't-co2' },
+    });
+    await renderPanel({}, { assistant: { history, ask: ask_ }, savedChats: { list, open, remove } });
+
+    const pastChats = () => container.querySelector<HTMLButtonElement>('button[aria-label="Past chats"]')!;
+    const rows = () => [...document.querySelectorAll<HTMLElement>('[data-testid="saved-chat"]')];
+    act(() => pastChats().click());
+    await eventually(() => expect(rows().map((row) => row.textContent)).toEqual([
+      expect.stringContaining('Plot CO2 at Mauna Loa'),
+      expect.stringContaining('Sum the sales'),
+    ]));
+
+    act(() => rows()[0]!.querySelector('button')!.click());
+    await eventually(() => expect(container.textContent).toContain('Here is the CO2 dagboard.'));
+    expect(open).toHaveBeenCalledWith('t-co2');
+    ask('Make it monthly');
+    await eventually(() => expect(ask_).toHaveBeenCalledTimes(1));
+    expect(ask_.mock.calls[0]!.slice(0, 2)).toEqual(['t-co2', 'Make it monthly']);
+
+    act(() => pastChats().click());
+    await eventually(() => expect(rows()).toHaveLength(2));
+    act(() => document.querySelector<HTMLButtonElement>('button[aria-label="Delete Sum the sales"]')!.click());
+    await eventually(() => expect(rows()).toHaveLength(1));
+    expect(remove).toHaveBeenCalledWith('t-old');
+
+    act(() => [...document.querySelectorAll('button')].find((button) => button.textContent === 'New chat')!.click());
+    await eventually(() => expect(container.textContent).not.toContain('Here is the CO2 dagboard.'));
+    expect(useAiChatStore.getState().thread).toBeUndefined();
+  });
+
+  it('offers no past chats where the backend keeps none', async () => {
+    await renderPanel({});
+    expect(container.querySelector('button[aria-label="Past chats"]')).toBeNull();
+  });
+
   it("starts a new conversation after switching org, showing and continuing none of the other org's", async () => {
     const inOrg = (org: string): Scope => ({
       ...NO_ORGS,
@@ -1720,6 +1773,57 @@ describe('a conversion asked from elsewhere', () => {
     )!;
     act(() => tryAgain.click());
     await eventually(() => expect(convert).toHaveBeenCalledTimes(2));
+  });
+
+  it('says what a dear one may cost and converts once Convert is chosen, and Cancel there converts nothing', async () => {
+    useLinked.setState({ linked: true });
+    const convert = vi.fn<CodeImport['convert']>(async () => CONVERTED);
+    const estimate = vi.fn<NonNullable<CodeImport['estimate']>>(async () => ({
+      low: 1,
+      high: 3.5,
+    }));
+    const button = (text: string) =>
+      [...container.querySelectorAll('button')].find(
+        (it) => it.textContent === text
+      );
+    convertInPanel('Forecast');
+    await renderPanel(LINKED_SETUP, { codeImport: { convert, estimate } });
+    await eventually(() =>
+      expect(texts('[data-testid="conversion-cost"]')[0]).toContain(
+        'may cost about $1.00 to $3.50'
+      )
+    );
+    expect(estimate.mock.calls[0]![0].prompt).toBe('Forecast');
+    expect(convert).not.toHaveBeenCalled();
+
+    act(() => button('Cancel')!.click());
+    await eventually(() =>
+      expect(container.querySelector('[role="alert"]')?.textContent).toBe(
+        'The conversion was cancelled, and nothing was saved.'
+      )
+    );
+    expect(convert).not.toHaveBeenCalled();
+
+    // Try again asks again, and Convert runs it
+    act(() => button('Try again')!.click());
+    await eventually(() => expect(button('Convert')).toBeDefined());
+    expect(estimate).toHaveBeenCalledTimes(2);
+    act(() => button('Convert')!.click());
+    await eventually(() => expect(convert).toHaveBeenCalledTimes(1));
+    expect(estimate).toHaveBeenCalledTimes(2);
+  });
+
+  it('converts a cheap one without asking', async () => {
+    useLinked.setState({ linked: true });
+    const convert = vi.fn<CodeImport['convert']>(async () => CONVERTED);
+    const estimate = vi.fn<NonNullable<CodeImport['estimate']>>(async () => ({
+      low: 0.2,
+      high: 0.9,
+    }));
+    convertInPanel('');
+    await renderPanel(LINKED_SETUP, { codeImport: { convert, estimate } });
+    await eventually(() => expect(convert).toHaveBeenCalledTimes(1));
+    expect(texts('[data-testid="conversion-cost"]')).toEqual([]);
   });
 
   it("offers the edition's setup when the AI vendor refuses the key, then Try again converts the same files", async () => {

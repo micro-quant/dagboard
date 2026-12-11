@@ -1287,6 +1287,65 @@ describe('a conversion', () => {
   });
 });
 
+describe('a dear conversion', () => {
+  it('says what it may cost before it runs, and converts only once the user chooses Convert there', async () => {
+    const estimate = vi.fn<NonNullable<CodeImport['estimate']>>(async () => ({
+      low: 0.8,
+      high: 2.4,
+    }));
+    const { convert } = await render('/dashboards', {
+      codeImport: { estimate },
+    });
+    await openAndPick();
+    await typePrompt('One region');
+    await click(button('Convert'));
+
+    // It's estimated from the request the conversion would send
+    const [request] = estimate.mock.calls[0]!;
+    expect(request.code.name).toBe(NOTEBOOK);
+    expect(request.data.map(({ name }) => name)).toEqual(['sales.csv']);
+    expect(request.prompt).toBe('One region');
+    expect(convert).not.toHaveBeenCalled();
+    expect(texts('conversion-cost')[0]).toContain(
+      'may cost about $0.80 to $2.40'
+    );
+
+    // Back keeps the files, and the next Convert asks again
+    await click(button('Back'));
+    expect(texts('code-import-code')).toEqual([`${NOTEBOOK} (1 kB)`]);
+    await click(button('Convert'));
+    expect(estimate).toHaveBeenCalledTimes(2);
+    expect(convert).not.toHaveBeenCalled();
+
+    await click(button('Convert'));
+    expect(convert).toHaveBeenCalledTimes(1);
+    expect(estimate).toHaveBeenCalledTimes(2);
+    expect(texts('code-import-summary')).toEqual([
+      'The weekly units and revenue of one region.',
+    ]);
+  });
+
+  it('converts straight away when it may cost little, or when the estimate fails', async () => {
+    const estimate = vi.fn<NonNullable<CodeImport['estimate']>>(async () => ({
+      low: 0.3,
+      high: 1.2,
+    }));
+    const { convert } = await render('/dashboards', {
+      codeImport: { estimate },
+    });
+    await openAndPick();
+    await click(button('Convert'));
+    expect(estimate).toHaveBeenCalledTimes(1);
+    expect(convert).toHaveBeenCalledTimes(1);
+    expect(texts('conversion-cost')).toEqual([]);
+
+    await click(button('Start over'));
+    estimate.mockRejectedValue(new Error('no estimate'));
+    await click(button('Convert'));
+    expect(convert).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('a refused key', () => {
   const REFUSED = 'The AI vendor refused the key. Check it, or set another.';
   const refusing = () =>

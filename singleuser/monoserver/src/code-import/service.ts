@@ -2,24 +2,29 @@
 // stream over the postMessage RPC (@microquant/contracts/code-import). Each call reads the user's
 // key from its metadata, as the assistant's keyed calls do, and makes an engine for the call and a
 // draft of the workspace. A call that names a GitHub repo reads its project first (repo.ts).
-// It streams the conversion's events, and drops the draft when the conversion ends, fails or is
-// cancelled. The key goes to the engine and nowhere else.
+// It streams the conversion's events, and drops the draft when the conversion ends. A conversion
+// that fails or is cancelled after writing bricks keeps its draft for a while instead, so that
+// trying the same conversion again builds on the bricks already paid for rather than writing
+// them again. The key goes to the engine and nowhere else.
 
 import { AI_LANGUAGE_METADATA, aiModelPrice, spendLimitOf } from '@microquant/contracts/assistant';
 import {
-  CODE_EXTENSIONS, CONVERT_CODE, MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConvertCodeEvent, type ImportFile,
+  CODE_EXTENSIONS, CONVERT_CODE, ESTIMATE_CONVERSION, MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConversionEstimate, type ConvertCodeEvent, type ImportFile,
 } from '@microquant/contracts/code-import';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import type { GitHostsOptions } from '../bundles/git-hosts.ts';
 import type { EngineFactory } from '../assistant/engine.ts';
 import { Meter } from '../assistant/meter.ts';
 import type { OperationGateway } from '../assistant/operations.ts';
-import { credentialsOf, vendorEngines } from '../assistant/service.ts';
-import { convert, type CodeAnalyser, type ConversionDataFile, type ConversionOptions } from './conversion.ts';
+import { credentialsOf, everydayCredentials, vendorEngines } from '../assistant/service.ts';
+import { estimateConversion } from './estimate.ts';
+import { convert, type CodeAnalyser, type ConversionDataFile, type ConversionOptions, type ConversionProgress } from './conversion.ts';
 import { readRepoProject } from './repo.ts';
 
 // Names the conversion in the spend limit's message
 const WHO = 'The conversion';
+// How long the draft of a conversion that stopped early is kept for trying it again
+const KEEP_MS = 60 * 60_000;
 
 /** A draft of the workspace, as the router's createDraft makes it. */
 export interface ConversionDraft {
@@ -43,6 +48,17 @@ export interface CodeImportServiceOptions {
   maxTurns?: number;
   /** How a repo to convert is read. Default: from GitHub itself, with the global fetch. */
   gitHosts?: GitHostsOptions;
+  /** How long, in milliseconds, the draft of a conversion that stopped early is kept for trying it again. Default: an hour. */
+  keepMs?: number;
+}
+
+// The draft of the last conversion that stopped early, with what it did, for trying it again
+interface Kept {
+  /** The conversion's request, as requestKey gives it. */
+  key: string;
+  draft: ConversionDraft;
+  progress: ConversionProgress;
+  timer: ReturnType<typeof setTimeout>;
 }
 
 type StreamRoute = (body: unknown, context: CallContext) => AsyncIterable<unknown>;
@@ -53,18 +69,79 @@ export class CodeImportService {
   private readonly analyser?: CodeAnalyser;
   private readonly maxTurns: number;
   private readonly gitHosts?: GitHostsOptions;
+  private readonly keepMs: number;
+  private kept?: Kept;
 
-  constructor({ draft, engines = vendorEngines(), analyser, maxTurns = 100, gitHosts }: CodeImportServiceOptions) {
+  constructor({ draft, engines = vendorEngines(), analyser, maxTurns = 100, gitHosts, keepMs = KEEP_MS }: CodeImportServiceOptions) {
     this.draft = draft;
     this.engines = engines;
     this.analyser = analyser;
     this.maxTurns = maxTurns;
     this.gitHosts = gitHosts;
+    this.keepMs = keepMs;
+  }
+
+  // The kept draft of this request's earlier attempt, taken, or a new draft; any other kept draft is dropped
+  private take(key: string): { draft: ConversionDraft; earlier?: ConversionProgress } {
+    const kept = this.kept;
+    this.kept = undefined;
+    if (kept !== undefined) {
+      clearTimeout(kept.timer);
+      if (kept.key === key) {
+        return { draft: kept.draft, earlier: kept.progress };
+      }
+      kept.draft.close();
+    }
+    return { draft: this.draft() };
+  }
+
+  // Keeps the draft of a conversion that stopped early for a while, or drops it when it did nothing worth keeping
+  private keep(key: string, draft: ConversionDraft, progress: ConversionProgress | undefined): void {
+    if (progress === undefined || (progress.bricks.length === 0 && progress.answers.length === 0)) {
+      draft.close();
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (this.kept?.draft === draft) {
+        this.kept = undefined;
+        draft.close();
+      }
+    }, this.keepMs);
+    this.kept = { key, draft, progress, timer };
   }
 
   /** The streamed methods served, from a request and the call's context to its events. */
   methods(): Record<string, StreamRoute> {
     return { [CONVERT_CODE]: (body, context) => this.convert(body, context) };
+  }
+
+  /** The unary methods served, from a request and the call's context to its answer. */
+  unaries(): Record<string, (body: unknown, context: CallContext) => Promise<unknown>> {
+    return { [ESTIMATE_CONVERSION]: async (body, context) => this.estimate(body, context) };
+  }
+
+  /**
+   * ConvertCodeRequest → ConversionEstimate, priced at the model the conversion runs on, with no
+   * AI call. A repo, which isn't read before it converts, a call without a key, which Convert
+   * refuses itself, and a subscriber's managed AI, which counts credits, get no estimate. A request
+   * that isn't one is INVALID_ARGUMENT, as for Convert.
+   */
+  estimate(body: unknown, { metadata }: CallContext): ConversionEstimate {
+    const asked = requestOf(body);
+    if (asked.repo !== undefined) {
+      return {};
+    }
+    let credentials;
+    try {
+      credentials = credentialsOf(metadata);
+    } catch {
+      return {};
+    }
+    if ('managed' in credentials) {
+      return {};
+    }
+    const price = everydayCredentials(credentials)?.price ?? aiModelPrice(credentials.vendor, credentials.model);
+    return estimateConversion(asked, price);
   }
 
   /**
@@ -75,31 +152,50 @@ export class CodeImportService {
   async *convert(body: unknown, { metadata, signal }: CallContext): AsyncGenerator<ConvertCodeEvent> {
     const asked = requestOf(body);
     const credentials = credentialsOf(metadata);
-    const engine = this.engines(credentials);
     // With the user's own key, the conversion's calls are priced at the model's list prices and
     // stop at the user's spend limit; a subscriber's managed AI counts its own credits
-    const meter = 'managed' in credentials
+    const keyed = 'managed' in credentials
       ? new Meter({ who: WHO })
       : new Meter({ price: aiModelPrice(credentials.vendor, credentials.model), limit: spendLimitOf(metadata), who: WHO });
+    // The whole conversion, the dagboard as well as its bricks, runs on the everyday model when
+    // the key's model costs more, priced at the everyday model's prices: the chat keeps the key's
+    const writes = everydayCredentials(credentials);
+    const engine = this.engines(writes?.credentials ?? credentials);
+    const meter = writes === undefined ? keyed : keyed.priced(writes.price);
+    const key = await requestKey(asked);
     const request = asked.repo === undefined ? asked : await this.readRepo(asked.repo, asked, signal);
     signal.throwIfAborted();
     // Aborted when the call is cancelled, or when the caller stops reading
     const controller = new AbortController();
     const cancel = () => controller.abort(signal.reason);
     signal.addEventListener('abort', cancel, { once: true });
-    const draft = this.draft();
+    const { draft, earlier } = this.take(key);
     const events = new Events();
+    let progress = earlier;
+    let finished = false;
     const done = convert({
       ...request, engine, language: metadata[AI_LANGUAGE_METADATA], draft: draft.router, exportDagboard: (id) => draft.export(id), writeData: (files) => draft.writeData(files),
-      analyser: this.analyser, maxTurns: this.maxTurns, meter, onOperation: (event) => events.push(event), signal: controller.signal,
-    }).then((result) => events.end(result), (err: unknown) => events.fail(err));
+      analyser: this.analyser, maxTurns: this.maxTurns, meter, ...(earlier !== undefined && { earlier }),
+      onProgress: (now) => {
+        progress = now;
+      },
+      onOperation: (event) => events.push(event), signal: controller.signal,
+    }).then((result) => {
+      // A result hands its dagboard over, unfinished or not, so there's nothing to try again
+      finished = true;
+      events.end(result);
+    }, (err: unknown) => events.fail(err));
     try {
       yield* events;
     } finally {
       signal.removeEventListener('abort', cancel);
       controller.abort(new RpcError(Code.CANCELLED, 'The conversion was cancelled'));
       await done;
-      draft.close();
+      if (finished) {
+        draft.close();
+      } else {
+        this.keep(key, draft, progress);
+      }
     }
   }
 
@@ -111,6 +207,30 @@ export class CodeImportService {
     }
     return { code, repo: { source, leftOut }, data, prompt };
   }
+}
+
+// The request's fingerprint, which the same request sent again has: its files' names and bytes,
+// its repo and its prompt
+async function requestKey({ code, repo, data, prompt }: { code?: ImportFile; repo?: string; data: readonly ImportFile[]; prompt: string }): Promise<string> {
+  const text = new TextEncoder();
+  const parts: Uint8Array[] = [];
+  const add = (bytes: Uint8Array) => {
+    parts.push(text.encode(`${bytes.byteLength}:`), bytes);
+  };
+  for (const file of [...(code === undefined ? [] : [code]), ...data]) {
+    add(text.encode(file.name));
+    add(file.data);
+  }
+  add(text.encode(repo ?? ''));
+  add(text.encode(prompt));
+  const all = new Uint8Array(parts.reduce((n, part) => n + part.byteLength, 0));
+  let at = 0;
+  for (const part of parts) {
+    all.set(part, at);
+    at += part.byteLength;
+  }
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', all));
+  return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
 // What a conversion converts: its code, its repo's project among them, with the data files and the prompt

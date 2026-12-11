@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 // Local AI apps in the app, against a fake relay: Settings → AI's local AI apps, on the app's
 // harness, which say they're coming soon until the build says the server is on npm, or the browser
-// turns them on, and then are off by default, say what the browser will ask before the tab first connects,
-// asks for the pairing code the first time, says when it's connected, and disconnects; and the
-// tab's panel, which shows only while an AI app is connected and once it made a call, with the
-// write the user confirms there, whose result goes back to the relay, Close, until the next call,
-// closing itself a few seconds after the calls are done unless the user is reading it, its place
-// above edit mode's + and beside the docked assistant, and Disconnect.
+// turns them on, then lead with Claude Desktop's extension, of the server's own version, and are
+// off by default, say what the browser will ask before the tab first connects, ask for the pairing
+// code the first time, say when it's connected, and disconnect; and the tab's panel, which shows
+// only while an AI app is connected and once it made a call, with the write the user confirms
+// there, whose result goes back to the relay, Close, until the next call, closing itself a few
+// seconds after the calls are done unless the user is reading it, its place above edit mode's +
+// and beside the docked assistant, and Disconnect. And Settings → AI's AI apps on the internet,
+// off by default, which make the connector URL, connect to the hosted relay, and make a new URL.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
@@ -17,7 +21,7 @@ import { LOCAL_AI_KEY, localAiOn } from '../src/flags.ts';
 import { localAi, startLocalAi, type LocalAi } from '../src/local-ai/local-ai.ts';
 import { AssistantSetup } from '../src/local-ai/AssistantSetup.tsx';
 import { LocalAiPanel, SHOWN_AFTER_CALLS } from '../src/local-ai/LocalAiPanel.tsx';
-import { LOCAL_AI_KEYS, localAiStore } from '../src/local-ai/settings.ts';
+import { LOCAL_AI_KEYS, localAiStore, REMOTE_AI_KEYS } from '../src/local-ai/settings.ts';
 import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto } from './app.tsx';
 import { fakeOpen, memoryStorage, type FakeSocket } from './fake-relay.ts';
 
@@ -33,6 +37,7 @@ beforeEach(() => {
 
 afterEach(() => {
   localAi()?.connection.close();
+  localAi()?.remote?.connection.close();
 });
 
 /** Opens Settings → AI from the sidebar, at its tab with the AI apps. */
@@ -41,21 +46,80 @@ async function openAiApps() {
   await click(await find('[data-testid="settings-section"] [role="tab"]', 'Use dagboard.ai from an AI app'));
 }
 
+describe("Settings → AI's AI apps on the internet", () => {
+  const remote = () => find('[data-testid="remote-ai"]');
+  const remoteToggle = () => document.querySelector<HTMLInputElement>('[data-testid="remote-ai-switch"]');
+  const url = () => document.querySelector<HTMLInputElement>('[data-testid="remote-ai-url"]')?.value;
+  const remoteState = () => document.querySelector('[data-testid="remote-ai-state"]')?.textContent;
+
+  afterEach(() => closeApp());
+
+  it('are off by default, then make the connector URL, connect to the hosted relay, and make a new URL that ends the old one', async () => {
+    await openApp('/', (router) =>
+      startLocalAi({ operations: { run: vi.fn() }, navigate: (path) => void router.navigate({ to: path }), changed: vi.fn(), open: fakeOpen(sockets) }),
+    );
+    await openAiApps();
+    const shown = await remote();
+    await eventually(() => expect(shown.textContent).toContain('Let AI apps on the internet use this workspace'));
+    expect(shown.textContent).toContain('Connects to relay.dagboard.ai');
+    expect(remoteToggle()!.checked).toBe(false);
+    expect(url()).toBeUndefined();
+    expect(sockets).toEqual([]);
+
+    await click(remoteToggle()!);
+    const key = localStorage.getItem(REMOTE_AI_KEYS.token)!;
+    expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    await eventually(() => expect(url()).toBe(`https://relay.dagboard.ai/mcp/${key}`));
+    expect(shown.textContent).toContain('Add custom connector');
+    expect(shown.textContent).toContain('Anyone with this URL can use your workspace');
+    expect(latest().url).toBe('wss://relay.dagboard.ai/relay');
+    await act(async () => latest().accept());
+    expect(latest().sent).toEqual([{ type: 'hello', token: key }]);
+    await act(async () => latest().receive({ type: 'ready' }));
+    await eventually(() => expect(remoteState()).toContain('Connected to relay.dagboard.ai'));
+    // The local AI apps stay off
+    expect(localStorage.getItem(LOCAL_AI_KEYS.on)).toBeNull();
+
+    const first = latest();
+    await click(await find('[data-testid="remote-ai-new-url"]'));
+    const next = localStorage.getItem(REMOTE_AI_KEYS.token)!;
+    expect(next).not.toBe(key);
+    await eventually(() => expect(url()).toBe(`https://relay.dagboard.ai/mcp/${next}`));
+    expect(first.closed).toBe(1000);
+    await act(async () => latest().accept());
+    expect(latest().sent).toEqual([{ type: 'hello', token: next }]);
+
+    await click(remoteToggle()!);
+    await eventually(() => expect(url()).toBeUndefined());
+    expect(latest().closed).toBe(1000);
+  });
+});
+
 describe("Settings → AI's local AI apps", () => {
   const section = () => find('#settings-part-ai-to-dagboard');
   const state = () => document.querySelector('[data-testid="local-ai-state"]')?.textContent;
   const toggle = () => document.querySelector<HTMLInputElement>('[data-testid="local-ai"] input[type="checkbox"]');
 
   const built = APP_CONFIG.mcpOnNpm;
+  const extensionUrl = APP_CONFIG.mcpExtensionUrl;
 
   afterEach(() => {
     closeApp();
     APP_CONFIG.mcpOnNpm = built;
+    APP_CONFIG.mcpExtensionUrl = extensionUrl;
   });
 
   it('are on in the app as built, since the server is on npm', () => {
     expect(APP_CONFIG.mcpOnNpm).toBe(true);
     expect(localAiOn()).toBe(true);
+  });
+
+  it("link the extension of the MCP server's own version, from its release, which the docs name", () => {
+    // The server's own folder, beside the app's, which the test runs from
+    const { version } = JSON.parse(readFileSync(join(process.cwd(), '../../mcp/package.json'), 'utf8')) as { version: string };
+    expect(APP_CONFIG.mcpExtensionUrl).toBe(`https://github.com/micro-quant/dagboard/releases/download/mcp/v${version}/dagboard-ai.mcpb`);
+    // The docs page's setup names the file, and sends the reader to Settings for it, since the docs link no source
+    expect(readFileSync(join(process.cwd(), 'src/docs/assistant.html'), 'utf8')).toContain('<code>dagboard-ai.mcpb</code>');
   });
 
   it('say only Coming soon until the server is on npm, and how to add it once the build says it is', async () => {
@@ -78,9 +142,31 @@ describe("Settings → AI's local AI apps", () => {
     await openApp('/');
     await openAiApps();
     shown = await section();
-    await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai’s MCP server to the app with npx -y @micro-quant/mcp'));
+    await eventually(() => expect(shown.textContent).toContain('In other apps, add dagboard.ai’s MCP server with npx -y @micro-quant/mcp'));
     expect(shown.textContent).not.toContain('Coming soon');
     expect(toggle()!.checked).toBe(false);
+  });
+
+  it("lead with Claude Desktop's extension, which needs no terminal, then the command, or give only the command in a build that links none", async () => {
+    APP_CONFIG.mcpOnNpm = true;
+    await openApp('/');
+    await openAiApps();
+    let shown = await section();
+    const extension = await find<HTMLAnchorElement>('[data-testid="local-ai-extension"]');
+    expect(extension.textContent).toBe('download the extension');
+    expect(extension.href).toBe(APP_CONFIG.mcpExtensionUrl);
+    expect(extension.href).toMatch(/\/dagboard-ai\.mcpb$/);
+    const text = shown.textContent!;
+    expect(text).toContain('In Claude Desktop, download the extension and open it with Claude Desktop: it needs no terminal.');
+    expect(text.indexOf('download the extension')).toBeLessThan(text.indexOf('npx -y @micro-quant/mcp'));
+    closeApp();
+
+    delete APP_CONFIG.mcpExtensionUrl;
+    await openApp('/');
+    await openAiApps();
+    shown = await section();
+    await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai’s MCP server to the app with npx -y @micro-quant/mcp'));
+    expect(document.querySelector('[data-testid="local-ai-extension"]')).toBeNull();
   });
 
   it('are on, in a build without the setting, in a browser that turns them on, and off for any other value or with no storage', () => {

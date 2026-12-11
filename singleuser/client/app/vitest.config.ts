@@ -26,6 +26,8 @@ export default mergeConfig(
       __ACCOUNT__: 'null',
       // or one-click sign-in to the git hosts
       __GIT_SIGN_IN__: 'null',
+      // The hosted relay, which the tests reach only through their fake sockets
+      __RELAY__: JSON.stringify('https://relay.dagboard.ai'),
       __PROVENANCE_TRUSTED_ROOT__: 'null',
       // and lists no default sources, since the app's pages run on a monoserver of the tests' own
       // that reads none (test/app.tsx); the tests of the default sources give them where they need

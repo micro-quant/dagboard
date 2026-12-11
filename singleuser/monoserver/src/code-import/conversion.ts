@@ -29,16 +29,30 @@ import type { AiSpend } from '@microquant/contracts/assistant';
 import {
   TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConvertCodeOperation, type ConvertCodeReport, type ConvertCodeResult, type ConvertedRepo, type ImportFile,
 } from '@microquant/contracts/code-import';
-import { textOf, type ClearToolResults, type Engine, type EngineMessage, type EngineTool } from '../assistant/engine.ts';
+import { textOf, type Engine, type EngineMessage, type EngineTool } from '../assistant/engine.ts';
 import { instructionsIn } from '../assistant/service.ts';
 import { runToolLoop, StopLoop, ToolsFailed, Turns, type ToolOutcome } from '../assistant/loop.ts';
 import type { Meter } from '../assistant/meter.ts';
 import { Operations, resourceId, UnknownOperation, type OperationGateway } from '../assistant/operations.ts';
 import { checkImport, ImportFiles, inReview, objectOf, sizeOf, stringOf, type Args, type CodeAnalyser } from './import-files.ts';
+import { loadersOf, tablesOf, type AnalysedTable } from './loaders.ts';
+import { inputsOf, skeletonOf, type LoaderBrick, type Skeleton } from './skeleton.ts';
 import { withhold } from './withhold.ts';
 import { messageOf } from '../errors.ts';
 
 export type { CodeAnalyser } from './import-files.ts';
+
+/**
+ * What a conversion has done that a later attempt at the same conversion, in the same draft, can
+ * build on rather than pay for again: the bricks it wrote and checked, and the specialists' answers
+ * to the coordinator.
+ */
+export interface ConversionProgress {
+  /** The bricks written, by function id. */
+  bricks: string[];
+  /** Each specialist's answer to the coordinator, with the file it was handed. */
+  answers: { specialist: string; file: string; answer: string }[];
+}
 
 /** A data file to put in the draft, by its path in the workspace's data files. */
 export interface ConversionDataFile {
@@ -52,6 +66,12 @@ const COORDINATOR = 'coordinator';
 const WHO = 'The conversion';
 // The operations whose answers hold bricks' results
 const RESULTS = new Set(['call_function', 'compute_dag']);
+// The largest data file the user added that a brick copies whole, as the specialists' Data files
+// says: a larger one is read by URL, so the model needs only its first lines, for its columns and
+// the shape of its rows. read_code's answers stay in every later call of the agent that read them,
+// so a whole large file would be sent again with each.
+export const COPIED_DATA_BYTES = 16 * 1024;
+const DATA_PREVIEW_CHARS = 4000;
 
 // Each agent gets only the instruction sections and the operations that its own work uses, since
 // every model call resends them all, and a conversion makes many calls. The coordinator builds the
@@ -153,19 +173,35 @@ function partOf(id: string, heading: string): string {
   return `# ${section.title}: ${heading.slice(level + 1).replace(/^\d+\. /, '')}\n\n${lines.join('\n')}\n`;
 }
 
-// The old tool results that the vendor may clear as a conversation grows, which every model call
-// would otherwise send again: bricks' runs, the catalogue and the lists, once the agent has moved on.
-// Never the analyses and reads of the user's files, which the checks compare with, nor the
-// specialists' answers, which the dagboard is built from.
-const CLEAR_TOOL_RESULTS: ClearToolResults = {
-  trigger: 40_000,
-  keep: 4,
-  clearAtLeast: 10_000,
-  exclude: ['analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', SPECIALIST_TOOL],
-};
+// Every model call sends the whole conversation again, and the vendor's cache serves what came
+// back unchanged at a twentieth of the input price. So no old tool result is cleared: a cleared
+// result changes the conversation from that point on, which the next call then pays to cache
+// again, and an agent past a clearing threshold would clear one more result, and pay again, at
+// nearly every call. What keeps the conversation small is that no answer is large: brick lists
+// are brief (briefList), and reads already in the conversation aren't sent again.
+
+// The specialists write and check the bricks at medium effort: the model's own, on the everyday
+// model, has it think at length before each answer, which costs more than the bricks themselves
+const SPECIALIST_EFFORT = 'medium';
+// The most of a brick's docstring that a brick list gives: get_function gives the rest
+const LIST_DOC_CHARS = 160;
 
 // Every specialist's instructions, so a missing part fails as the module loads, in the tests too
 const SPECIALIST_INSTRUCTIONS = new Map(importCode.specialists.map((specialist) => [specialist.id, specialistInstructions(specialist)]));
+
+/**
+ * What every call of an agent sends before its conversation, in characters: its instructions and
+ * its tools, for the coordinator, or for the specialist of that id. Estimates price a conversion
+ * from it (estimate.ts).
+ */
+export function promptChars(agent: string): number {
+  const specialist = importCode.specialists.find(({ id }) => id === agent);
+  if (specialist === undefined) {
+    return COORDINATOR_INSTRUCTIONS.length + JSON.stringify(COORDINATOR_TOOLS).length;
+  }
+  const instructions = SPECIALIST_INSTRUCTIONS.get(specialist.id) ?? specialistInstructions(specialist);
+  return instructions.length + JSON.stringify(toolsOf(specialist)).length;
+}
 
 export interface ConversionOptions {
   engine: Engine;
@@ -189,6 +225,15 @@ export interface ConversionOptions {
   maxTurns: number;
   /** Counts what the model calls spend, the coordinator's and the specialists' together, and stops the conversion at its limit. Default: none. */
   meter?: Meter;
+  /**
+   * The engine that the specialists, which write and check the bricks, call in place of `engine`,
+   * such as a cheaper model's, with its meter, which adds to `meter`. Default: `engine` and `meter`.
+   */
+  writer?: { engine: Engine; meter?: Meter };
+  /** What an earlier attempt at this conversion did in the same draft, which this one builds on. Default: nothing. */
+  earlier?: ConversionProgress;
+  /** Hears of what the conversion has done each time it has written a brick or a specialist has answered. */
+  onProgress?(progress: ConversionProgress): void;
   /** Hears of each operation once it has run, or failed. */
   onOperation(event: ConvertCodeOperation): void;
   signal: AbortSignal;
@@ -214,12 +259,26 @@ class Conversion {
   private readonly tabled = new Set<string>();
   // The projects whose data files are in the draft
   private readonly unpacked = new Set<string>();
+  // The bricks that load each workbook's tables, by the workbook's name and the table's id
+  private readonly loaders = new Map<string, Map<string, string>>();
+  // Each workbook's skeleton (skeleton.ts), by file name, which the coordinator gets once, with the
+  // answer of the specialist that analysed it
+  private readonly skeletons = new Map<string, Skeleton>();
+  private readonly skeletonsGiven = new Set<string>();
   // The user's own dagboards, by their stored ids, as the draft held them before the first save
   private existing?: Promise<Set<string>>;
   private handed?: { bundle: Uint8Array; report: ConvertCodeReport };
   // The object id of the last dagboard the agents saved in the draft, which a conversion that stops
   // early hands over unfinished
   private saved?: string;
+  // What this attempt and any earlier one have done, for a later attempt
+  private readonly progress: ConversionProgress;
+  // The files and steps that each agent's context has read whole, by the context's id: read_code's
+  // answers stay in the context, so reading them again would only send them twice with every call
+  private readonly reads = new Map<string, Set<string>>();
+  // The bricks that each agent's context has had listed, by the context's id
+  private readonly listed = new Map<string, Set<string>>();
+  private contexts = 0;
 
   constructor(options: ConversionOptions) {
     this.options = options;
@@ -227,6 +286,7 @@ class Conversion {
     this.files = new ImportFiles([options.code, ...options.data], options.analyser, options.signal);
     this.turns = new Turns(options.maxTurns, WHO, 'handing you a dagboard');
     this.sheet = endsIn(options.code.name, WORKBOOK_EXTENSIONS) || endsIn(options.code.name, TABLE_EXTENSIONS);
+    this.progress = { bricks: [...(options.earlier?.bricks ?? [])], answers: [...(options.earlier?.answers ?? [])] };
   }
 
   async run(): Promise<ConvertCodeResult> {
@@ -235,8 +295,7 @@ class Conversion {
     try {
       ({ last } = await runToolLoop({
         engine, instructions: instructionsIn(COORDINATOR_INSTRUCTIONS, this.options.language, READ), tools: COORDINATOR_TOOLS, messages: [said(this.request())], turns: this.turns,
-        clearToolResults: CLEAR_TOOL_RESULTS,
-        ...(meter !== undefined && { meter }), who: WHO, signal, run: (name, args) => this.call(COORDINATOR, name, args),
+        ...(meter !== undefined && { meter }), who: WHO, signal, run: (name, args) => this.call(COORDINATOR, name, args, COORDINATOR),
       }));
     } catch (err) {
       if (signal.aborted || this.saved === undefined) {
@@ -286,14 +345,41 @@ class Conversion {
       `Import the ${kind} \`${code.name}\` (${sizeOf(code)}) as a dagboard, with the ${specialist?.id ?? 'matching'} specialist.${repo === undefined ? '' : ` ${fromRepo(repo)}`}`,
       data.length === 0 ? 'The user added no data files.' : `The user added these data files: ${data.map((f) => `\`${f.name}\` (${sizeOf(f)})`).join(', ')}.`,
       prompt.trim() === '' ? 'The user gave no prompt.' : `The user's prompt:\n\n${prompt.trim()}`,
+      ...this.earlierNote(),
     ].join('\n\n');
   }
 
+  // What an earlier attempt did, for the coordinator: the specialists' answers, which it needn't
+  // ask for again, and the bricks, which a specialist handed a file again needn't write again
+  private earlierNote(): string[] {
+    const { bricks, answers } = this.options.earlier ?? { bricks: [], answers: [] };
+    if (bricks.length === 0 && answers.length === 0) {
+      return [];
+    }
+    return [
+      'An earlier attempt at this conversion stopped before it was done, and what it did is still in the workspace, so build on it rather than do it again.',
+      ...(bricks.length === 0 ? [] : [`It wrote and checked these bricks: ${bricks.map((id) => `\`${id}\``).join(', ')}. Use them as they are, and read one with get_function only when you need its inputs or outputs. A specialist that you hand a file to is told of them too, and writes only what's missing.`]),
+      ...answers.map(({ specialist, file, answer }) => `The ${specialist} specialist already answered for \`${file}\`, so don't hand it that file again:\n\n${answer}`),
+    ];
+  }
+
+  // What an earlier attempt wrote, for a specialist
+  private bricksNote(): string {
+    const bricks = this.options.earlier?.bricks ?? [];
+    return bricks.length === 0
+      ? ''
+      : `\n\nAn earlier attempt at this conversion already wrote and checked these bricks, which are in the workspace: ${bricks.map((id) => `\`${id}\``).join(', ')}. Reuse those that fit, reading one with get_function only when you need its code, and write only what's missing.`;
+  }
+
+  private remember(): void {
+    this.options.onProgress?.({ bricks: [...this.progress.bricks], answers: [...this.progress.answers] });
+  }
+
   // Runs a tool for an agent, and tells of it
-  private async call(agent: string, name: string, args: unknown): Promise<ToolOutcome> {
+  private async call(agent: string, name: string, args: unknown, context: string): Promise<ToolOutcome> {
     const target = targetOf(name, args);
     try {
-      const outcome = await this.dispatch(agent, name, args);
+      const outcome = await this.dispatch(agent, name, args, context);
       this.options.onOperation({ type: 'operation', agent, operation: name, target, ...this.spent() });
       return outcome;
     } catch (err) {
@@ -304,7 +390,7 @@ class Conversion {
     }
   }
 
-  private async dispatch(agent: string, name: string, args: unknown): Promise<ToolOutcome> {
+  private async dispatch(agent: string, name: string, args: unknown, context: string): Promise<ToolOutcome> {
     const from = importCode.specialists.find(({ id }) => id === agent);
     if (from !== undefined && !toolsOf(from).some((tool) => tool.name === name)) {
       if (name === SPECIALIST_TOOL || ALL_OPERATIONS.some((operation) => operation.name === name)) {
@@ -321,7 +407,7 @@ class Conversion {
       case 'analyze_code':
         return { output: await this.files.analyse(objectOf(args)) };
       case 'read_code':
-        return { output: await this.readCode(objectOf(args)) };
+        return { output: await this.readCode(objectOf(args), context) };
       case 'analyze_project':
         return { output: await this.analyseProject(objectOf(args)) };
       case 'analyze_sheet':
@@ -332,6 +418,8 @@ class Conversion {
         return this.importBundle(objectOf(args));
       case 'create_function':
         return { output: await this.createFunction(args) };
+      case 'list_functions':
+        return { output: await this.listFunctions(context) };
       case 'save_dagboard': {
         await this.checkFreeName(objectOf(args));
         const { output } = await this.operations.run(name, args, ROOT_ORG, this.options.signal);
@@ -343,6 +431,22 @@ class Conversion {
         return { output: (this.sheet || this.tabled.size > 0) && RESULTS.has(name) ? withhold(output) : output };
       }
     }
+  }
+
+  // list_functions, brief: with the default libraries, the full metadata of every brick is some
+  // 140,000 tokens, which would stay in the agent's conversation and be sent with every later call.
+  // Each brick gets its name, its docstring's first sentence, its inputs, its outputs and its
+  // runtime, and get_function gives the rest. A context that lists again gets only the bricks it
+  // hasn't had, such as those written since.
+  private async listFunctions(context: string): Promise<string> {
+    const { output } = await this.operations.run('list_functions', {}, ROOT_ORG, this.options.signal);
+    const listed = this.listed.get(context) ?? new Set<string>();
+    const { items, before } = briefList(output, listed);
+    this.listed.set(context, listed);
+    return JSON.stringify({
+      items,
+      note: `Each brick's docstring is cut to its first sentence: get_function gives a brick's whole docstring, its inputs' types and fixtures, and its code.${before === 0 ? '' : ` The other ${before} bricks are as listed earlier in this conversation.`}`,
+    });
   }
 
   // create_function, which in a conversion also runs the new brick on its input_fixtures, as
@@ -359,6 +463,10 @@ class Conversion {
     } catch {
       return output;
     }
+    if (!this.progress.bricks.includes(functionId)) {
+      this.progress.bricks.push(functionId);
+    }
+    this.remember();
     try {
       const inputs = await this.fixturesOf(functionId);
       const { output: ran } = await this.operations.run('call_function', { function_id: functionId, inputs_json: JSON.stringify(inputs) }, ROOT_ORG, signal);
@@ -391,19 +499,21 @@ class Conversion {
     }
     const file = this.files.file(stringOf(args, 'file'));
     const brief = stringOf(args, 'brief').trim();
+    const context = `${id}#${++this.contexts}`;
     let last: EngineMessage;
     try {
+      const { engine, meter } = this.options.writer ?? this.options;
       ({ last } = await runToolLoop({
-        engine: this.options.engine,
+        engine,
         instructions: instructionsIn(SPECIALIST_INSTRUCTIONS.get(specialist.id) ?? specialistInstructions(specialist), this.options.language, READ),
         tools: toolsOf(specialist),
-        clearToolResults: CLEAR_TOOL_RESULTS,
-        messages: [said(`Import \`${file.name}\` (${file.size}).${brief === '' ? '' : `\n\n${brief}`}`)],
+        effort: SPECIALIST_EFFORT,
+        messages: [said(`Import \`${file.name}\` (${file.size}).${brief === '' ? '' : `\n\n${brief}`}${this.bricksNote()}`)],
         turns: this.turns,
-        ...(this.options.meter !== undefined && { meter: this.options.meter }),
+        ...(meter !== undefined && { meter }),
         who: `The ${id} specialist`,
         signal: this.options.signal,
-        run: (name, toolArgs) => this.call(id, name, toolArgs),
+        run: (name, toolArgs) => this.call(id, name, toolArgs, context),
       }));
     } catch (err) {
       if (err instanceof ToolsFailed) {
@@ -411,7 +521,12 @@ class Conversion {
       }
       throw new StopLoop(err);
     }
-    return textOf(last).trim() || `The ${id} specialist gave no answer.`;
+    const answer = textOf(last).trim() || `The ${id} specialist gave no answer.`;
+    if (from === undefined) {
+      this.progress.answers.push({ specialist: id, file: file.name, answer });
+      this.remember();
+    }
+    return from === undefined ? `${answer}${this.newSkeletons()}` : answer;
   }
 
   // save_dagboard's name, which must be one the user's workspace didn't have, so the converted
@@ -453,12 +568,26 @@ class Conversion {
   // read_code, which reads no file in a conversion of a workbook or a CSV file: it would give the
   // model the whole table, though the vendor gets only its first rows, from analyze_sheet and
   // read_sheet, as the app tells the user
-  private readCode(args: Args): Promise<string> {
+  private async readCode(args: Args, context: string): Promise<string> {
     if (this.sheet) {
       const { code } = this.options;
       throw new Error(`read_code reads no file in the import of ${code.name}, whose data the AI vendor gets only the first rows of: read it with analyze_sheet and read_sheet`);
     }
-    return this.files.read(args);
+    const file = typeof args.file === 'string' ? args.file : '';
+    const steps = Array.isArray(args.steps) ? (args.steps as unknown[]).filter((step): step is string => typeof step === 'string') : null;
+    const read = this.reads.get(context) ?? new Set<string>();
+    const asked = steps === null ? [`${file}\n*`] : steps.map((step) => `${file}\n${step}`);
+    const whole = read.has(`${file}\n*`);
+    if (whole || (asked.length > 0 && asked.every((key) => read.has(key)))) {
+      return `You have already read ${whole ? `all of \`${file}\`` : `these steps of \`${file}\``} earlier in this conversation, and its answer is still above: use that rather than read it again.`;
+    }
+    const output = await this.files.read(args);
+    for (const key of asked) {
+      read.add(key);
+    }
+    this.reads.set(context, read);
+    const data = this.options.data.find(({ name }) => name === args.file);
+    return data !== undefined && data.data.byteLength > COPIED_DATA_BYTES ? firstLinesOf(output, data.data.byteLength) : output;
   }
 
   // analyze_project: the project's overview, once the data files its code reads are in the draft
@@ -484,8 +613,76 @@ class Conversion {
       const encoder = new TextEncoder();
       await this.options.writeData(tables.map(({ path, text }) => ({ path, bytes: encoder.encode(text) })));
       this.tabled.add(file.name);
+      const loaders = await this.createLoaders(tablesOf(analysis));
+      this.loaders.set(file.name, loaders);
+      this.skeletons.set(file.name, skeletonOf(titleOf(file.name), inputsOf(analysis), await this.loaderBricks(loaders)));
     }
-    return analysis;
+    return withLoaders(analysis, this.loaders.get(file.name));
+  }
+
+  // The bricks that load the workbook's tables, which the conversion writes itself (loaders.ts), by
+  // table id: in a Python runtime that lists pandas, or the first Python runtime, under names the
+  // user's bricks don't have. A loader that can't be created is left out, for the model to write.
+  private async createLoaders(tables: AnalysedTable[]): Promise<Map<string, string>> {
+    const created = new Map<string, string>();
+    if (tables.length === 0) {
+      return created;
+    }
+    const { signal } = this.options;
+    let runtime: string | undefined;
+    let taken: Set<string>;
+    try {
+      const { items = [] } = JSON.parse((await this.operations.run('list_runtime_environments', {}, ROOT_ORG, signal)).output) as {
+        items?: { runtime?: string; dependencies?: { name?: string }[] }[];
+      };
+      runtime = (items.find(({ dependencies = [] }) => dependencies.some(({ name }) => name?.toLowerCase() === 'pandas')) ?? items[0])?.runtime;
+      const { items: functions = {} } = JSON.parse((await this.operations.run('list_functions', {}, ROOT_ORG, signal)).output) as { items?: Record<string, unknown> };
+      taken = new Set(Object.keys(functions));
+    } catch {
+      signal.throwIfAborted();
+      return created;
+    }
+    if (runtime === undefined) {
+      return created;
+    }
+    for (const { table, name, code } of loadersOf(tables, (n) => taken.has(n))) {
+      try {
+        const { output } = await this.operations.run('create_function', { name, code, runtime }, ROOT_ORG, signal);
+        created.set(table, stringOf(objectOf(JSON.parse(output)), 'function_id'));
+      } catch {
+        signal.throwIfAborted();
+      }
+    }
+    return created;
+  }
+
+  // The loaders' bricks with their outputs, for their nodes in the skeleton. A loader whose brick
+  // can't be read is left out of it, for the model to add.
+  private async loaderBricks(loaders: Map<string, string>): Promise<LoaderBrick[]> {
+    const bricks: LoaderBrick[] = [];
+    for (const [table, functionId] of loaders) {
+      try {
+        const { output } = await this.operations.run('get_function', { function_id: functionId }, ROOT_ORG, this.options.signal);
+        const { metadata } = JSON.parse(output) as { metadata?: { outputs?: { name?: string; dataType?: unknown }[] } };
+        bricks.push({ table, functionId, outputs: metadata?.outputs ?? [] });
+      } catch {
+        this.options.signal.throwIfAborted();
+      }
+    }
+    return bricks;
+  }
+
+  // The skeletons of the workbooks analysed since the coordinator last got one, to add to a
+  // specialist's answer to the coordinator
+  private newSkeletons(): string {
+    const parts: string[] = [];
+    for (const [file, skeleton] of this.skeletons) {
+      if (!this.skeletonsGiven.has(file)) {
+        this.skeletonsGiven.add(file);
+        parts.push(`\n\n## Skeleton of \`${file}\`\n${JSON.stringify(skeleton)}`);
+      }
+    }
+    return parts.join('');
   }
 
   // import_bundle: the saved dagboard, if it validates, as a bundle for the user's review, with the report
@@ -494,6 +691,62 @@ class Conversion {
     this.handed = { bundle: await this.options.exportDagboard(objectId), report };
     return { output: inReview(resourceId), done: true };
   }
+}
+
+// The analysis with each table's loader, the brick that the conversion wrote to load it, if any
+function withLoaders(analysis: string, loaders: Map<string, string> | undefined): string {
+  if (loaders === undefined || loaders.size === 0) {
+    return analysis;
+  }
+  try {
+    const parsed = JSON.parse(analysis) as { tables?: { id?: string; loader?: string }[] };
+    for (const table of parsed.tables ?? []) {
+      const loader = table.id === undefined ? undefined : loaders.get(table.id);
+      if (loader !== undefined) {
+        table.loader = loader;
+      }
+    }
+    return JSON.stringify(parsed);
+  } catch {
+    return analysis;
+  }
+}
+
+// list_functions's answer, brief, without the bricks in `listed`, which gains those it gives:
+// each brick's name, its docstring's first sentence, its inputs and outputs with their kinds, and
+// its runtime. An answer it can't read is given as it is.
+function briefList(output: string, listed: Set<string>): { items: Record<string, unknown>; before: number } {
+  let all: Record<string, { doc?: string; inputs?: { name?: string; spec?: { dataType?: object } }[]; outputs?: { name?: string; dataType?: object }[]; runtime?: string }>;
+  try {
+    all = (JSON.parse(output) as { items?: typeof all }).items ?? {};
+  } catch {
+    return { items: { output }, before: 0 };
+  }
+  const kind = (dataType: object | undefined) => Object.keys(dataType ?? {})[0] ?? 'any';
+  const items: Record<string, unknown> = {};
+  let before = 0;
+  for (const [id, { doc = '', inputs = [], outputs = [], runtime }] of Object.entries(all)) {
+    if (listed.has(id)) {
+      before++;
+      continue;
+    }
+    listed.add(id);
+    items[id] = {
+      doc: firstSentence(doc),
+      inputs: inputs.map(({ name = '', spec }) => `${name}: ${kind(spec?.dataType)}`),
+      outputs: outputs.map(({ name = '', dataType }) => (name === '' ? kind(dataType) : `${name}: ${kind(dataType)}`)),
+      ...(runtime !== undefined && { runtime }),
+    };
+  }
+  return { items, before };
+}
+
+// A docstring's first sentence, or its first LIST_DOC_CHARS characters, on one line
+function firstSentence(doc: string): string {
+  const text = doc.trim().split(/\n\s*\n/)[0]!.replace(/\s+/g, ' ');
+  const end = text.search(/[.!?](\s|$)/);
+  const sentence = end < 0 ? text : text.slice(0, end + 1);
+  return sentence.length <= LIST_DOC_CHARS ? sentence : `${sentence.slice(0, LIST_DOC_CHARS - 1)}…`;
 }
 
 // The object id of the dagboard that save_dagboard saved, from its arguments
@@ -545,5 +798,38 @@ const said = (text: string): EngineMessage => ({ role: 'user', parts: [{ type: '
 const PROJECT = 'project';
 
 // The specialist for a file, by its name's extension
-const specialistFor = (name: string): Specialist | undefined =>
+/** The specialist a file of this name goes to, by its name's ending. */
+export const specialistFor = (name: string): Specialist | undefined =>
   importCode.specialists.find(({ extensions }) => extensions.some((e) => name.toLowerCase().endsWith(e)));
+
+// A workbook's title, for its dagboard's tab: its file's name, without its folders or its extension
+const titleOf = (name: string): string => name.slice(name.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '') || name;
+
+// read_code's answer for a data file larger than COPIED_DATA_BYTES: each step's first lines, up to
+// DATA_PREVIEW_CHARS, cut at a line end and marked truncated, with a note that says why. An
+// answer that isn't read_code's JSON is given as it came.
+function firstLinesOf(output: string, bytes: number): string {
+  let answer: { steps?: { source?: unknown; truncated?: boolean; lines?: { start?: number; end?: number } }[] } & Record<string, unknown>;
+  try {
+    answer = JSON.parse(output) as typeof answer;
+  } catch {
+    return output;
+  }
+  for (const step of answer.steps ?? []) {
+    const { source } = step;
+    if (typeof source !== 'string' || source.length <= DATA_PREVIEW_CHARS) {
+      continue;
+    }
+    const end = source.lastIndexOf('\n', DATA_PREVIEW_CHARS);
+    const first = source.slice(0, end > 0 ? end + 1 : DATA_PREVIEW_CHARS);
+    step.source = first;
+    step.truncated = true;
+    if (step.lines !== undefined && typeof step.lines.start === 'number') {
+      step.lines.end = step.lines.start + first.split('\n').length - 2;
+    }
+  }
+  return JSON.stringify({
+    ...answer,
+    note: `The file has ${bytes.toLocaleString('en-US')} bytes, more than a brick copies, so only its first lines are given: its brick reads it by URL, as Data files says.`,
+  });
+}

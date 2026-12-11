@@ -60,7 +60,8 @@ describe("the user's key", () => {
       expect(init.headers).toMatchObject({ 'x-api-key': KEY, 'anthropic-dangerous-direct-browser-access': 'true', 'anthropic-version': '2023-06-01' });
       expect(text(body)).not.toContain(KEY);
     }
-    expect(api.requests[0].body).toMatchObject({ model: 'claude-opus-5-5', fallbacks: 'default' });
+    // A key for Opus answers the chat on Sonnet, the everyday model, which costs less
+    expect(api.requests[0].body).toMatchObject({ model: 'claude-sonnet-5-5', fallbacks: 'default' });
     expect(api.requests[0].init.headers).toMatchObject({ 'anthropic-beta': 'server-side-fallback-2026-07-01' });
     expect(api.requests[4].body).toMatchObject({ model: 'claude-test' });
     expect(api.requests[4].body).not.toHaveProperty('fallbacks');

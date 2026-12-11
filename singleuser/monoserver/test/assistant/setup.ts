@@ -12,7 +12,7 @@ import { Client, Code, RpcError, serve, type RpcStatus } from '@microquant/contr
 import { FunctionMetadataSchema } from '@microquant/contracts/shared/faasd';
 import { ValueMapSchema } from '@microquant/contracts/shared/wire_types';
 import { afterEach, expect } from 'vitest';
-import { ThreadStore, type EngineFactory } from '../../src/assistant/index.ts';
+import { ThreadStore, type ChatStorage, type EngineFactory } from '../../src/assistant/index.ts';
 import type { GitHostsOptions } from '../../src/bundles/git-hosts.ts';
 import type { CodeAnalyser } from '../../src/code-import/index.ts';
 import type { CodeScanner } from '../../src/code-review/index.ts';
@@ -77,7 +77,7 @@ export function recorded<T extends object>(target: T, calls: unknown[][]): T {
   });
 }
 
-// Code that doesn't start with `def handle(` fails, as a runtime's syntax check does
+// Code with no line that starts with `def handle(` fails, as a runtime's syntax check does
 const SYNTAX_ERROR = 'SyntaxError at line 1, column 1: invalid syntax';
 
 // Reads `def handle(<names>)` as a runtime host would, each name a float with its fixture from
@@ -85,7 +85,7 @@ const SYNTAX_ERROR = 'SyntaxError at line 1, column 1: invalid syntax';
 // which gives 1, the code that doubles x, the revenue's, the history's and the regional sales'
 const host = (): FakeHost => new FakeHost({
   metadata: (code) => {
-    const args = /^def handle\(([^)]*)\)/.exec(code)?.[1];
+    const args = /^def handle\(([^)]*)\)/m.exec(code)?.[1];
     if (args === undefined) {
       throw new RpcError(Code.INTERNAL, SYNTAX_ERROR);
     }
@@ -99,7 +99,7 @@ const host = (): FakeHost => new FakeHost({
     });
   },
   syntax: (code) => {
-    if (!code.startsWith('def handle(')) {
+    if (!/^def handle\(/m.test(code)) {
       throw new RpcError(Code.INTERNAL, SYNTAX_ERROR);
     }
   },
@@ -163,13 +163,13 @@ afterEach(() => open.splice(0).forEach((close) => close()));
  */
 export function monoserver(
   engines: EngineFactory,
-  { threads = new ThreadStore(), analyser, scanner, git }: { threads?: ThreadStore; analyser?: CodeAnalyser; scanner?: CodeScanner; git?: GitHostsOptions } = {},
+  { threads = new ThreadStore(), analyser, scanner, git, chatStorage }: { threads?: ThreadStore; analyser?: CodeAnalyser; scanner?: CodeScanner; git?: GitHostsOptions; chatStorage?: ChatStorage } = {},
 ): Monoserver {
   const indexedDB = new IDBFactory();
   const store = new ObjectStore({ indexedDB, persist: async () => true });
   const hostCalls: unknown[][] = [];
   const router = createRouter({
-    store, engines, threads, analyser, scanner, git, library: [libraryBrick('basics', 'one', brickMeta({}, { '': t.float }))],
+    store, engines, threads, analyser, scanner, git, ...(chatStorage !== undefined && { chatStorage }), library: [libraryBrick('basics', 'one', brickMeta({}, { '': t.float }))],
     hosts: new Map([['_root.lib/pyodide', recorded<RuntimeHost>(host(), hostCalls)]]),
   });
   const { port1, port2 } = new MessageChannel();

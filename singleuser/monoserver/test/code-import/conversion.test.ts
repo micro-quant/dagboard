@@ -11,16 +11,16 @@
 // dagboard named like one of the user's, which the conversion saves under a free name; the
 // failures, a missing key and a cancellation, after
 // which the workspace is unchanged; and the chat, which still offers only the twelve operations,
-// and the create_widgets feature's.
+// the create_widgets feature's and read_instructions.
 
 import { createWidgetsOperationNames, importCode, operationNames, SPECIALIST_TOOL } from '@microquant/contracts/ai';
-import { AI_KEY_ERROR_DOMAIN, AI_KEY_MISSING, AI_LANGUAGE_METADATA, AI_SPEND_LIMIT_METADATA } from '@microquant/contracts/assistant';
+import { AI_KEY_ERROR_DOMAIN, AI_KEY_MISSING, AI_LANGUAGE_METADATA, AI_SPEND_LIMIT_METADATA, AI_VENDOR_METADATA } from '@microquant/contracts/assistant';
 import { IMPORT_BUNDLE } from '@microquant/contracts/bundles';
 import { CONVERT_CODE, type ConvertCodeEvent, type ConvertCodeResult } from '@microquant/contracts/code-import';
 import { Code, type Client } from '@microquant/contracts/rpc';
 import { unzipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
-import { calls, says, ScriptedEngine, type EngineRequest } from '../../src/assistant/index.ts';
+import { calls, says, ScriptedEngine, type EngineFactory, type EngineRequest } from '../../src/assistant/index.ts';
 import { unzip } from '../../src/bundles/files.ts';
 import { readRepo } from '../../src/bundles/repo.ts';
 import { convert } from '../../src/code-import/index.ts';
@@ -120,6 +120,13 @@ async function expectUnchanged({ client, store }: Monoserver): Promise<void> {
 }
 
 const textOf = (request: EngineRequest): string => JSON.stringify(request.messages);
+// The skeleton of a workbook's dagboard that came with the specialist's answer in a request
+function skeletonIn(request: EngineRequest, file: string): { dagboard: unknown; nodes: unknown[]; leftOut: unknown[] } {
+  const answer = results(request)[0]!;
+  const heading = `## Skeleton of \`${file}\`\n`;
+  expect(answer).toContain(heading);
+  return JSON.parse(answer.slice(answer.indexOf(heading) + heading.length).split('\n\n## ')[0]!) as never;
+}
 const toolNames = (request: EngineRequest): string[] => request.tools.map(({ name }) => name);
 // The instructions' sections, by title
 const titlesOf = (request: EngineRequest): string[] => [...request.instructions.matchAll(/^# (.+)$/gm)].map(([, title]) => title!);
@@ -137,6 +144,31 @@ const results = (request: EngineRequest): string[] =>
   (request.messages.at(-1)?.parts ?? []).flatMap((part) => (part.type === 'tool_result' ? [part.output] : []));
 
 describe('a conversion', () => {
+  it("gives the model only the first lines of a data file too large to copy, and a small one whole", async () => {
+    const rows = Array.from({ length: 2000 }, (_, i) => `2026-01-${String((i % 28) + 1).padStart(2, '0')},${i},${(i * 1.5).toFixed(2)}`);
+    const big = { name: 'prices.csv', data: new TextEncoder().encode(`date,id,price\n${rows.join('\n')}\n`) };
+    const engine = new ScriptedEngine([
+      calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]),
+      calls(['read_code', { file: big.name, steps: null }], ['read_code', { file: SALES.name, steps: null }]),
+      says('## Bricks\nNone.'),
+      says('Stopped.'),
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    await eventsOf(server.client, { code: NOTEBOOK, data: [big, SALES], prompt: '' });
+
+    const [preview, whole] = results(engine.requests[2]!).map((output) => JSON.parse(output) as {
+      steps: { source: string; truncated: boolean; lines: { start: number; end: number } }[]; note?: string;
+    });
+    const [step] = preview!.steps;
+    expect(step!.source.length).toBeLessThanOrEqual(4000);
+    expect(step!.source.startsWith('date,id,price\n2026-01-01,0,0.00\n')).toBe(true);
+    expect(step!.source.endsWith('\n')).toBe(true);
+    expect(step!).toMatchObject({ truncated: true, lines: { start: 1, end: step!.source.split('\n').length - 1 } });
+    expect(preview!.note).toBe(`The file has ${big.data.byteLength.toLocaleString('en-US')} bytes, more than a brick copies, so only its first lines are given: its brick reads it by URL, as Data files says.`);
+    expect(whole!.steps[0]).toMatchObject({ truncated: false, source: new TextDecoder().decode(SALES.data) });
+    expect(whole!.note).toBeUndefined();
+  });
+
   it('hands the notebook to its specialist, builds and checks the dagboard, and hands it to the user as a bundle that imports', async () => {
     const analyser = new FakeAnalyser();
     const engine = new ScriptedEngine([
@@ -231,11 +263,36 @@ describe('a conversion', () => {
     await expectUnchanged(server);
   });
 
-  it('lets the vendor clear old tool results, but never the reads of the files or the specialists\' answers', async () => {
+  it('clears no tool results, which would break the cache, and has the specialists write at medium effort', async () => {
     const engine = new ScriptedEngine([calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]), says('Nothing to do.'), says('Done.')]);
     await eventsOf(monoserver(engine.factory(), { analyser: new FakeAnalyser() }).client, { code: NOTEBOOK });
-    const clear = { trigger: 40_000, keep: 4, clearAtLeast: 10_000, exclude: ['analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', SPECIALIST_TOOL] };
-    expect(engine.requests.map(({ clearToolResults }) => clearToolResults)).toEqual([clear, clear, clear]);
+    expect(engine.requests.map(({ clearToolResults, effort }) => [clearToolResults, effort])).toEqual([[undefined, undefined], [undefined, 'medium'], [undefined, undefined]]);
+  });
+
+  it("lists the bricks briefly, and a context that lists again gets only those it hasn't had", async () => {
+    const engine = new ScriptedEngine([
+      calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]),
+      calls(['list_functions', {}]),
+      calls(['create_function', { name: 'double', code: DOUBLE_CODE, runtime: RUNTIME }]),
+      calls(['list_functions', {}]),
+      says('## Bricks\n- double'),
+      says('Done.'),
+    ]);
+    await eventsOf(monoserver(engine.factory(), { analyser: new FakeAnalyser() }).client, { code: NOTEBOOK });
+    type Listing = { items: Record<string, { doc: string; inputs: string[]; outputs: string[] }>; note: string };
+    const first = JSON.parse(results(engine.requests[2]!)[0]!) as Listing;
+    const known = Object.keys(first.items);
+    expect(known.length).toBeGreaterThan(0);
+    for (const { doc, inputs, outputs } of Object.values(first.items)) {
+      expect(doc.length).toBeLessThanOrEqual(160);
+      expect(doc).not.toContain('\n');
+      expect([...inputs, ...outputs].every((entry) => typeof entry === 'string')).toBe(true);
+    }
+    expect(first.note).toMatch(/^Each brick's docstring is cut to its first sentence: get_function gives/);
+    const again = JSON.parse(results(engine.requests[4]!)[0]!) as Listing;
+    expect(Object.keys(again.items)).toEqual([expect.stringMatching(/double$/)]);
+    expect(again.items[Object.keys(again.items)[0]!]).toMatchObject({ inputs: ['x: scalar'] });
+    expect(again.note).toContain(`The other ${known.length} bricks are as listed earlier in this conversation.`);
   });
 
   it("hands a project's zip to the project specialist, which hands its notebook on with the modules it imports, and imports the bundle", async () => {
@@ -417,7 +474,11 @@ describe('a conversion', () => {
       // create_function runs the brick on its fixtures too, so the specialist needs no call_function
       calls(['create_function', { name: 'revenue', code: REVENUE_CODE, runtime: RUNTIME }]),
       says('## Bricks\n- _private/revenue: Orders!E2:E21, checked: its sum is 575.'),
-      // The coordinator again
+      // The coordinator again, which checks the skeleton that came with the answer
+      (request) => {
+        const { dagboard } = skeletonIn(request, WORKBOOK.name);
+        return calls(['validate_dagboard', { dagboard_json: JSON.stringify(dagboard) }], ['compute_dag', { dagboard_json: JSON.stringify(dagboard) }]);
+      },
       calls(['save_dagboard', { resource_id: SALES_ID, dagboard_json: SALES_DAGBOARD }], ['compute_dag', { dagboard_json: SALES_DAGBOARD }]),
       calls(['import_bundle', {
         resource_id: SALES_ID, summary: 'The revenue of each order.',
@@ -434,6 +495,8 @@ describe('a conversion', () => {
       ['spreadsheet', 'analyze_sheet', WORKBOOK.name],
       ['spreadsheet', 'create_function', '_private/revenue'],
       ['coordinator', SPECIALIST_TOOL, 'spreadsheet'],
+      ['coordinator', 'validate_dagboard', ''],
+      ['coordinator', 'compute_dag', ''],
       ['coordinator', 'save_dagboard', SALES_ID],
       ['coordinator', 'compute_dag', ''],
       ['coordinator', 'import_bundle', SALES_ID],
@@ -442,7 +505,24 @@ describe('a conversion', () => {
     expect(analyser.calls).toEqual([
       ['analyzeSheet', WORKBOOK.name], ['sheetTables', WORKBOOK.name], ['readSheet', WORKBOOK.name, ['Inputs!B3']], ['analyzeSheet', WORKBOOK.name],
     ]);
-    const [first, specialist, analysed, read, created] = engine.requests;
+    const [first, specialist, analysed, read, created, answered, checked] = engine.requests;
+    // The specialist's answer came with the skeleton the conversion built: the inputs' widgets with
+    // the workbook's values, and the table's loader, which validates and computes
+    expect(skeletonIn(answered!, WORKBOOK.name)).toMatchObject({
+      nodes: [
+        { node: 1, input: 'Inputs!B3', widget: 'Float Input' },
+        { node: 2, input: 'Inputs!B4', widget: 'Single Select' },
+        { node: 3, table: 'Orders!A1:F21', brick: 'load_orders' },
+      ],
+      leftOut: [],
+    });
+    const [valid, computed] = results(checked!);
+    expect(JSON.parse(valid!)).toEqual({});
+    // Every node computes, and the inputs give the workbook's values: the fake runtime has no run for the loader's code
+    const { results: nodes } = JSON.parse(computed!) as { results: { id: number; results: { items?: { value: unknown }[] } }[] };
+    expect(nodes.map(({ id, results: values }) => [id, values.items?.[0]?.value]).sort()).toEqual([
+      [1, { scalar: { float: 0.25 } }], [2, { scalar: { string: 'North' } }], [3, undefined],
+    ]);
     expect(textOf(first!)).toContain(`Import the workbook \`sales.xlsx\` (${WORKBOOK.data.byteLength.toLocaleString('en-US')} bytes) as a dagboard, with the spreadsheet specialist`);
     expect(toolNames(first!)).toEqual(COORDINATOR_TOOLS);
     // The spreadsheet specialist writes no API client, and reads no code but a project's
@@ -451,8 +531,10 @@ describe('a conversion', () => {
     ]);
     expect(toolNames(specialist!)).toEqual([...BRICK_TOOLS, 'read_code', 'analyze_sheet', 'read_sheet']);
     expect(promptSize(specialist!)).toBeLessThan(34_000);
-    expect(JSON.parse(results(analysed!)[0]!)).toMatchObject({ tables: [{ id: 'Orders!A1:F21', dataFile: ORDERS.path }] });
+    // Each table comes with the brick that the conversion wrote to load it, the second analysis too
+    expect(JSON.parse(results(analysed!)[0]!)).toMatchObject({ tables: [{ id: 'Orders!A1:F21', dataFile: ORDERS.path, loader: 'load_orders' }] });
     expect(JSON.parse(results(read!)[0]!)).toEqual({ file: WORKBOOK.name, cells: [{ cell: 'Inputs!B3', type: 'number', value: 0.25, formula: null }], withheld: 0, truncated: false });
+    expect(JSON.parse(results(read!)[1]!)).toMatchObject({ tables: [{ id: 'Orders!A1:F21', loader: 'load_orders' }] });
 
     // The brick read the table from the draft, in its fixtures' run and compute_dag, and the model got its first ten values, and the rest summed up
     const table = [{ path: ORDERS.path, bytes: new TextEncoder().encode(ORDERS.text), digest: expect.any(String) }];
@@ -720,9 +802,63 @@ describe('a conversion', () => {
     expect((await readRepo(unzip(result.bundle!), [])).bricks.map(({ id }) => id)).toEqual(['_private/double']);
   });
 
+  it('runs on Claude Sonnet 5.5 throughout when the key\'s model costs more, and prices each call at Sonnet\'s prices', async () => {
+    // 100,000 input and 10,000 output tokens a call: $0.30 on Claude Sonnet 5.5
+    const usage = { input: 100_000, cacheRead: 0, cacheWrite: 0, output: 10_000 };
+    const script = () => new ScriptedEngine([
+      { ...calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]), usage },
+      { ...calls(['list_runtime_environments', {}]), usage },
+      { ...says('## Bricks\n- none'), usage },
+      { ...says('Done.'), usage },
+    ]);
+    const run = async (metadata: Record<string, string>) => {
+      const engine = script();
+      const models: string[] = [];
+      const factory: EngineFactory = (credentials) => ({
+        reply: (request) => {
+          models.push('managed' in credentials ? 'managed' : credentials.model);
+          return engine.reply(request);
+        },
+      });
+      const { result } = await eventsOf(monoserver(factory, { analyser: new FakeAnalyser() }).client, { code: NOTEBOOK }, metadata);
+      return { models, spent: result.spent };
+    };
+
+    // The coordinator's two calls and the specialist's two, all on Sonnet
+    const opus = await run(keyed('claude-opus-5-5'));
+    expect(opus.models).toEqual(['claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5', 'claude-sonnet-5-5']);
+    expect(opus.spent!.cost).toBeCloseTo(1.2, 10);
+    // Sonnet itself, a cheaper model, one the app doesn't list and another vendor's keep the key's model throughout
+    for (const model of ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-next']) {
+      expect((await run(keyed(model))).models).toEqual([model, model, model, model]);
+    }
+    expect((await run({ ...keyed('gpt-5.5'), [AI_VENDOR_METADATA]: 'openai' })).models).toEqual(['gpt-5.5', 'gpt-5.5', 'gpt-5.5', 'gpt-5.5']);
+  });
+
+  it('stops at its one spend limit whichever model\'s call reaches it', async () => {
+    // $0.30 for each call, the coordinator's and the specialist's, all on Claude Sonnet 5.5
+    const usage = { input: 100_000, cacheRead: 0, cacheWrite: 0, output: 10_000 };
+    const engine = new ScriptedEngine([
+      { ...calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]), usage },
+      { ...calls(['list_runtime_environments', {}]), usage },
+      { ...calls(['list_runtime_environments', {}]), usage },
+      { ...says('## Bricks\n- none'), usage },
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    const metadata = { ...keyed('claude-opus-5-5'), [AI_SPEND_LIMIT_METADATA]: '1' };
+    const events: ConvertCodeEvent[] = [];
+    await expect((async () => {
+      for await (const event of server.client.stream(CONVERT_CODE, { code: NOTEBOOK }, { metadata })) {
+        events.push(event as ConvertCodeEvent);
+      }
+    })()).rejects.toMatchObject({ code: Code.RESOURCE_EXHAUSTED, message: expect.stringContaining('spend limit of $1.00, having spent about $1.20') });
+    // $0.90 is under the limit, so the fourth call ran, and the coordinator's next didn't
+    expect(engine.requests).toHaveLength(4);
+  });
+
   it('stops at the spend limit before a further model call, and hands over the last dagboard it saved, unfinished', async () => {
-    // 100,000 output tokens on Claude Opus 5.5, at $20 a million: $2, over a $1.50 limit
-    const costly = { input: 10_000, cacheRead: 0, cacheWrite: 0, output: 100_000 };
+    // 200,000 output tokens on Claude Sonnet 5.5, which an Opus key's conversion runs on, at $10 a million: $2, over a $1.50 limit
+    const costly = { input: 20_000, cacheRead: 0, cacheWrite: 0, output: 200_000 };
     const engine = new ScriptedEngine([
       {
         ...calls(
@@ -755,11 +891,67 @@ describe('a conversion', () => {
     await expectUnchanged(server);
   });
 
-  it('fails at the spend limit when it has saved no dagboard, saying what it spent', async () => {
-    const engine = new ScriptedEngine([{ ...calls(['list_runtime_environments', {}]), usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 200_000 } }, says('Done.')]);
+  it('tried again after it stopped, builds on the bricks it wrote in the same draft rather than writing them again', async () => {
+    // 200,000 output tokens on Claude Sonnet 5.5, at $10 a million: $2, over a $1.50 limit
+    const costly = { input: 0, cacheRead: 0, cacheWrite: 0, output: 200_000 };
+    const engine = new ScriptedEngine([
+      calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]),
+      { ...calls(['create_function', { name: 'double', code: DOUBLE_CODE, runtime: RUNTIME }]), usage: costly },
+      // Tried again: the coordinator reads the brick the first attempt wrote, which the draft still has
+      calls(['get_function', { function_id: 'double' }]),
+      says('Done.'),
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    const made = drafts(server);
+    const metadata = { ...keyed('claude-opus-5-5'), [AI_SPEND_LIMIT_METADATA]: '1.5' };
+    await expect(streamFailure(server.client, { code: NOTEBOOK }, metadata)).resolves.toMatchObject({ code: Code.RESOURCE_EXHAUSTED });
+    expect(made).toEqual([{ closed: false }]);
+
+    const { operations } = await eventsOf(server.client, { code: NOTEBOOK }, metadata);
+    expect(made).toEqual([{ closed: true }]);
+    expect(operations).toEqual([['coordinator', 'get_function', '_private/double']]);
+    const first = textOf(engine.requests[2]!);
+    expect(first).toContain('An earlier attempt at this conversion stopped before it was done');
+    expect(first).toMatch(/It wrote and checked these bricks: `[^`]*double`/);
+    await expectUnchanged(server);
+  });
+
+  it('starts afresh in a new draft for another request, and drops the draft it kept', async () => {
+    const engine = new ScriptedEngine([
+      calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]),
+      calls(['create_function', { name: 'double', code: DOUBLE_CODE, runtime: RUNTIME }]),
+      () => Promise.reject(new Error('The vendor failed')),
+      says('Done.'),
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    const made = drafts(server);
+    await streamFailure(server.client, { code: NOTEBOOK });
+    expect(made).toEqual([{ closed: false }]);
+    await eventsOf(server.client, { code: NOTEBOOK, prompt: 'Another one.' });
+    expect(made).toEqual([{ closed: true }, { closed: true }]);
+    expect(textOf(engine.requests[3]!)).not.toContain('An earlier attempt');
+  });
+
+  it("tells an agent that reads the same steps again that it read them already, rather than send them twice", async () => {
+    const engine = new ScriptedEngine([
+      calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]),
+      calls(['read_code', { file: NOTEBOOK.name, steps: null }]),
+      calls(['read_code', { file: NOTEBOOK.name, steps: ['load'] }], ['read_code', { file: SALES.name, steps: null }]),
+      says('Nothing to write.'),
+      says('Done.'),
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    await eventsOf(server.client, { code: NOTEBOOK, data: [SALES] });
+    const [again, sales] = results(engine.requests[3]!);
+    expect(again).toBe(`You have already read all of \`${NOTEBOOK.name}\` earlier in this conversation, and its answer is still above: use that rather than read it again.`);
+    expect(sales).not.toMatch(/already read/);
+  });
+
+  it("fails at the spend limit when it has saved no dagboard, saying what it spent", async () => {
+    const engine = new ScriptedEngine([{ ...calls(['list_runtime_environments', {}]), usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 800_000 } }, says('Done.')]);
     const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
     await expect(streamFailure(server.client, { code: NOTEBOOK }, keyed('claude-opus-5-5'))).resolves.toMatchObject({
-      code: Code.RESOURCE_EXHAUSTED, message: expect.stringMatching(/^The conversion stopped at its spend limit of \$3\.00, having spent about \$4\.00/),
+      code: Code.RESOURCE_EXHAUSTED, message: expect.stringMatching(/^The conversion stopped at its spend limit of \$7\.00, having spent about \$8\.00/),
     });
     expect(engine.requests).toHaveLength(1);
   });
@@ -823,7 +1015,8 @@ describe('a conversion', () => {
     const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
     const made = drafts(server);
     const status = await streamFailure(server.client, { code: NOTEBOOK });
-    expect(made).toEqual([{ closed: true }]);
+    // It wrote the brick one, so its draft is kept for trying the conversion again
+    expect(made).toEqual([{ closed: false }]);
     expect(status).toMatchObject({ code: Code.INTERNAL });
     expect(status.message).toMatch(/^The conversion stopped after create_function failed 3 times: failed to save function: /);
     await expectUnchanged(server);
@@ -891,9 +1084,9 @@ describe('a conversion', () => {
     await vi.waitFor(() => expect(engine.requests).toHaveLength(2));
     cancel.abort();
     await expect(events.next()).rejects.toMatchObject({ name: 'AbortError' });
-    // The model's request was cancelled too, and the brick stayed in the draft
+    // The model's request was cancelled too, and the brick stayed in the draft, which is kept for trying again
     await vi.waitFor(() => expect(engine.requests[1]!.signal.aborted).toBe(true));
-    await vi.waitFor(() => expect(made).toEqual([{ closed: true }]));
+    await vi.waitFor(() => expect(made).toEqual([{ closed: false }]));
     await expectUnchanged(server);
   });
 
@@ -935,13 +1128,13 @@ describe('a conversion', () => {
 });
 
 describe('a chat', () => {
-  it("still offers only the twelve operations, and the create_widgets feature's, and every chat section", async () => {
+  it("still offers only the twelve operations, the create_widgets feature's and read_instructions, and no import's section", async () => {
     const engine = new ScriptedEngine([says('Hello.')]);
     const { client } = monoserver(engine.factory());
     const { thread } = (await client.unary(CREATE_THREAD, { initialMessage: 'hi' })) as { thread: { id: string } };
     await client.unary(ASK, { threadId: thread.id, question: 'Hi?' }, { metadata: keyed() });
     const [request] = engine.requests;
-    expect(toolNames(request!)).toEqual([...operationNames, ...createWidgetsOperationNames]);
+    expect(toolNames(request!)).toEqual([...operationNames, ...createWidgetsOperationNames, 'read_instructions']);
     for (const section of [...importCode.instructions, ...importCode.specialists.map((s) => s.section)]) {
       expect(request!.instructions).not.toContain(`# ${section.title}\n`);
     }

@@ -5,9 +5,11 @@
 // one operation for the app in an AI client's frame among them.
 
 export { ANTHROPIC_MESSAGES_URL, AnthropicEngine, classifyAnthropicError, vendorError, type AnthropicEngineOptions } from './anthropic.ts';
+export { AiCallLog, MAX_AI_CALLS } from './calls.ts';
+export { Chats, IndexedDBChatStorage, MAX_CHATS, MemoryChatStorage, type ChatStorage } from './chats.ts';
 export { MAX_VENDOR_SAID, vendorSaid } from './vendor.ts';
 export {
-  textOf, toolCallsOf, type Engine, type EngineCredentials, type EngineFactory, type EngineMessage, type EnginePart, type EngineRequest,
+  AnswerTooLong, textOf, toolCallsOf, type Engine, type EngineCredentials, type EngineFactory, type EngineMessage, type EnginePart, type EngineRequest,
   type EngineTool, type KeyCredentials, type ManagedCredentials,
 } from './engine.ts';
 export { AI_CHAT_DOMAIN, THREAD_NOT_FOUND, THREAD_TOO_LONG } from './errors.ts';
