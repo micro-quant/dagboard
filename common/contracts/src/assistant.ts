@@ -70,7 +70,7 @@ export const AI_PROVIDERS: Readonly<Record<AiVendor, AiProvider>> = {
     api: 'https://api.openai.com',
     models: [
       { id: 'gpt-5.5', label: 'GPT-5.5', price: { input: 5, cacheRead: 0.5, cacheWrite: 0, output: 30 } },
-      { id: 'gpt-5.4-mini', label: 'GPT-5.4 mini', price: { input: 0.25, cacheRead: 0.025, cacheWrite: 0, output: 2 } },
+      { id: 'gpt-5.4-mini', label: 'GPT-5.4 mini', price: { input: 0.75, cacheRead: 0.075, cacheWrite: 0, output: 4.5 } },
     ],
   },
   gemini: {
