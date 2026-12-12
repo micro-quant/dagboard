@@ -4,6 +4,7 @@ import {
   features,
   instructionSections,
   instructionsMarkdown,
+  mcpOperations,
   operationIn,
   operations,
   sectionIn,
@@ -68,6 +69,14 @@ describe('instructions', () => {
 
   it('mention every operation', () => {
     for (const op of operations) expect(all, op.name).toContain(op.name);
+  });
+
+  it("name no operation that only an MCP endpoint offers, since not every engine offers it, whatever the variants", () => {
+    const varied = instructionsMarkdown(undefined, variants.map(({ id }) => id));
+    for (const op of mcpOperations) {
+      expect(all, op.name).not.toContain(op.name);
+      expect(varied, op.name).not.toContain(op.name);
+    }
   });
 
   it('match the section titles that operation descriptions refer to', () => {

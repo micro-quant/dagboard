@@ -2,15 +2,17 @@
 // the release tag default-sources.json names, on the Node harness's fake GitHub, which serves the
 // default library's release laid out as their repos are, with each Python library's description
 // (src/node/default-repos.ts), and which a new workspace starts with. Every brick each description
-// lists is listed, so the ids and metadata are the release's; and a Python sample, opened in its
+// lists is listed, so the ids and metadata are the release's; a Python sample, opened in its
 // source, computes from the commit's packages, with its widgets' default values, with no node
-// failing, with no wheel of the library in the worker.
+// failing, with no wheel of the library in the worker; and search_functions, as an MCP app runs it,
+// finds a brick of each library by its name.
 
 import 'fake-indexeddb/auto';
 import { create } from '@bufbuild/protobuf';
 import { IDBFactory } from 'fake-indexeddb';
 import type { JsonObject } from '@bufbuild/protobuf';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
+import { RUN_OPERATION, type RunOperationResult } from '@microquant/contracts/mcp-app';
 import type { ListSourcesResponse } from '@microquant/contracts/sources';
 import { ComputeTmpFnRequestSchema } from '@microquant/contracts/shared/faasd';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -77,5 +79,14 @@ def handle() -> str:
     const found = JSON.stringify(response.union.value);
     expect(found).toContain('/mq/packages/examples/__init__.py');
     expect(found).not.toContain('microquant-examples');
+  }, 180_000);
+
+  it("find each library's bricks with search_functions over MCP, by name, the R library's among them", async () => {
+    for (const { name, bricks } of defaultRepos().libraries) {
+      const { path } = bricks[0]!;
+      const { output, isError } = (await monoserver.client.unary(RUN_OPERATION, { name: 'search_functions', arguments: { query: path } })) as RunOperationResult;
+      expect(isError, name).toBe(false);
+      expect(Object.keys((JSON.parse(output) as { items: object }).items), name).toContain(`${name}/${path}`);
+    }
   }, 180_000);
 });
