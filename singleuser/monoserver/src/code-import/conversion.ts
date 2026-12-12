@@ -23,13 +23,15 @@
 // the first message and the result name the repo and the commit.
 
 import {
-  importCode, instructionSections, instructionsMarkdown, operations as aiOperations, SPECIALIST_TOOL, specialistTool, type Operation, type Specialist,
+  importCode, instructionSections, instructionsMarkdown, operationIn, operations as aiOperations, sectionIn, SPECIALIST_TOOL, specialistTool, type Operation,
+  type Specialist,
 } from '@microquant/contracts/ai';
 import { storedArgs } from '@microquant/contracts/ai-refs';
 import type { AiSpend } from '@microquant/contracts/assistant';
 import {
   TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConvertCodeOperation, type ConvertCodeReport, type ConvertCodeResult, type ConvertedRepo, type ImportFile,
 } from '@microquant/contracts/code-import';
+import { APP_VARIANTS } from '@microquant/contracts/mcp-app';
 import { textOf, type Engine, type EngineMessage, type EngineTool } from '../assistant/engine.ts';
 import { instructionsIn } from '../assistant/service.ts';
 import { runToolLoop, StopLoop, ToolsFailed, Turns, type ToolOutcome } from '../assistant/loop.ts';
@@ -89,9 +91,12 @@ const PROJECT_DATA_NOTE =
 // file, so it gets the sections on bricks, and of the sections on dagboards and apps only the parts
 // that its own section points to: the reuse ladder, and the data shapes that its bricks return for
 // the widgets. It gets the operations that read its kind of file, those that write and check
-// bricks, and none that read or check dagboards.
+// bricks, and none that read or check dagboards. Every agent gets the sections and the operations'
+// descriptions as the app's variants change them (APP_VARIANTS), as the chat does.
 const CHAT_SECTIONS = instructionSections.map(({ id }) => id);
-const COORDINATOR_INSTRUCTIONS = instructionsMarkdown([...CHAT_SECTIONS.filter((id) => id !== 'link-bricks'), ...importCode.instructions.map(({ id }) => id)]);
+const COORDINATOR_INSTRUCTIONS = instructionsMarkdown(
+  [...CHAT_SECTIONS.filter((id) => id !== 'link-bricks'), ...importCode.instructions.map(({ id }) => id)], APP_VARIANTS,
+);
 // What the user reads of the agents' answers, in the app's language
 const READ = "your answers, and the report's summary and notes";
 
@@ -131,7 +136,7 @@ const ROLES: Readonly<Record<string, Role>> = {
 };
 
 const toolOf = ({ name, description, inputSchema }: Operation<string>): EngineTool => ({ name, description, inputSchema });
-const ALL_OPERATIONS: readonly Operation<string>[] = [...aiOperations, ...importCode.operations];
+const ALL_OPERATIONS: readonly Operation<string>[] = [...aiOperations, ...importCode.operations].map((operation) => operationIn(operation, APP_VARIANTS));
 // The coordinator has every operation, the feature's among them, but probe_url, and the hand-off
 const COORDINATOR_TOOLS: readonly EngineTool[] = [...ALL_OPERATIONS.filter(({ name }) => name !== 'probe_url').map(toolOf), specialistTool(importCode)];
 
@@ -155,16 +160,17 @@ function toolsOf(specialist: Specialist): readonly EngineTool[] {
 function specialistInstructions(specialist: Specialist): string {
   const { sections, parts } = roleOf(specialist);
   return [
-    instructionsMarkdown(sections),
+    instructionsMarkdown(sections, APP_VARIANTS),
     ...parts.map(([id, heading]) => partOf(id, heading)),
-    instructionsMarkdown([specialist.section.id]),
+    instructionsMarkdown([specialist.section.id], APP_VARIANTS),
   ].join('\n');
 }
 
 // One part of a chat section, from its heading to the next heading at its level or above, under
 // the section's title and the part's, such as "# Apps: Plan the DAG with the reuse ladder"
 function partOf(id: string, heading: string): string {
-  const section = instructionSections.find((s) => s.id === id);
+  const found = instructionSections.find((s) => s.id === id);
+  const section = found && sectionIn(found, APP_VARIANTS);
   const start = section?.markdown.indexOf(heading) ?? -1;
   if (section === undefined || start < 0) {
     throw new Error(`no part ${heading} in the instruction section ${id}`);

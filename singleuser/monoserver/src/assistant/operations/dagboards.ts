@@ -1,12 +1,15 @@
 // The runs of the operations on dagboards and widgets: the dagboards the model lists, reads,
-// validates, saves and computes, and the widget catalogue. compute_dag's answer gives each value
-// once: a node's input that is its parent's output names that output in place of the value.
+// validates, saves and computes, and the widget catalogue. compute_dag and save_dagboard validate
+// the dagboard's DAG first, and refuse one with bad nodes with an error that gives them as
+// validate_dagboard does, so the model needs no validate_dagboard call before either. compute_dag's
+// answer gives each value once: a node's input that is its parent's output names that output in
+// place of the value.
 
 import { toJson, type JsonValue } from '@bufbuild/protobuf';
 import { describeWidgets, type OperationName } from '@microquant/contracts/ai';
 import { dagboardNameMessage } from '@microquant/contracts/bundles';
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import { BadNodesSchema, DAGSchema, DagResultsSchema, type DAG, type DagResultsJson } from '@microquant/contracts/shared/dag';
+import { BadNodesSchema, DAGSchema, DagResultsSchema, type BadNodes, type DAG, type DagResultsJson } from '@microquant/contracts/shared/dag';
 import { DagboardSchema } from '@microquant/contracts/shared/dagboard';
 import type { NamedValueJson } from '@microquant/contracts/shared/wire_types';
 import { DAGBOARD, dagboardArg, dagOf, resourceId, stringArg } from './args.ts';
@@ -46,7 +49,7 @@ export const DAGBOARD_RUNS = {
     const dagboard = dagboardArg(args);
     checkPanels(dagboard, describeWidgets(null, await installed()).widgets);
     const badNodes = await validate(dagOf(dagboard), call);
-    return { output: compact(BadNodesSchema, message(BadNodesSchema, badNodes)) };
+    return { output: compact(BadNodesSchema, badNodes) };
   },
 
   save_dagboard: async (args, call, _, installed) => {
@@ -62,10 +65,7 @@ export const DAGBOARD_RUNS = {
     }
     const dagboard = dagboardArg(args);
     checkPanels(dagboard, describeWidgets(null, await installed()).widgets);
-    const { items = {} } = (await validate(dagOf(dagboard), call)) as { items?: Record<string, unknown> };
-    if (Object.keys(items).length > 0) {
-      throw new Error('dagboard validation failed; fix the validation errors before saving');
-    }
+    await refuseBadNodes(dagOf(dagboard), call, 'dagboard validation failed; fix the validation errors before saving');
     const bucketRef = { objectType: DAGBOARD, org, name: bucket };
     try {
       await call('mq.object_store.SimpleObjectStore/PutObject', {
@@ -84,12 +84,13 @@ export const DAGBOARD_RUNS = {
   compute_dag: async (args, call) => {
     const dagboard = dagboardArg(args);
     const dag = dagOf(dagboard);
+    await refuseBadNodes(dag, call, "the dag isn't valid, so nothing was computed; fix its bad nodes");
     const { defaultValues = {} } = toJson(DagboardSchema, dagboard) as { defaultValues?: JsonValue };
     let results: unknown;
     try {
       results = await call('mq.dag.DagService/Compute', { dag: toJson(DAGSchema, dag), outputFixtures: defaultValues });
     } catch (err) {
-      throw err instanceof RpcError && err.code === Code.INVALID_ARGUMENT ? new Error("the dag can't be computed; check it with validate_dagboard") : err;
+      throw err instanceof RpcError && err.code === Code.INVALID_ARGUMENT ? new Error(`the dag can't be computed: ${err.message}`, { cause: err }) : err;
     }
     return { output: JSON.stringify(linkInputs(toJson(DagResultsSchema, message(DagResultsSchema, results)), dag)) };
   },
@@ -123,7 +124,19 @@ async function storedSearchMetadata(call: Call, objectRef: { bucket: { objectTyp
   }
 }
 
-const validate = (dag: DAG, call: Call): Promise<unknown> => call('mq.dag.DagService/Validate', toJson(DAGSchema, dag));
+// The DAG's bad nodes, by node ID, empty when it's valid
+const validate = async (dag: DAG, call: Call): Promise<BadNodes> => message(BadNodesSchema, await call('mq.dag.DagService/Validate', toJson(DAGSchema, dag)));
+
+/**
+ * Throws `refusal`, then each bad node of the DAG, as validate_dagboard answers them, when it has
+ * any, so the model can fix them all without validating the dagboard on its own.
+ */
+async function refuseBadNodes(dag: DAG, call: Call, refusal: string): Promise<void> {
+  const badNodes = await validate(dag, call);
+  if (Object.keys(badNodes.items).length > 0) {
+    throw new Error(`${refusal}: ${compact(BadNodesSchema, badNodes)}`);
+  }
+}
 
 /** An input of compute_dag's answer that names the output wired to it in place of its value. */
 interface LinkedInput {

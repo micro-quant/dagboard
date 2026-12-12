@@ -1,12 +1,17 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
+  features,
   instructionSections,
   instructionsMarkdown,
+  operationIn,
   operations,
+  sectionIn,
   sectionMarkdown,
+  variants,
   widgetCatalog,
 } from '../src/ai.ts';
+import { featureSections } from '../src/ai/instructions.ts';
 
 const ai = new URL('../ai/', import.meta.url);
 const index = JSON.parse(readFileSync(new URL('index.json', ai), 'utf8'));
@@ -112,5 +117,86 @@ describe('instructions', () => {
     expect(slots('Card')).toEqual(expect.arrayContaining(['Record', 'Picked Row']));
     for (const name of ['Selections', 'Selected Values', 'Arcs', 'Nodes', 'Record', 'Picked Row'])
       expect(section('dagboards')).toContain(name);
+  });
+});
+
+describe('variants', () => {
+  const sections = [...instructionSections, ...featureSections];
+  // Each section as its file has it, which an engine that turns no variant on renders
+  const fileSections = sections.map(({ id }) => JSON.parse(readFileSync(new URL(`instructions/${id}.json`, ai), 'utf8')) as typeof sections[number]);
+  // The Operations section's step for changing a dagboard, as every engine had it before any variant
+  const VALIDATE_STEP =
+    '5. **Changing dagboards.** To create, copy or change a dagboard, first load any dagboard you start from with get_dagboard. ' +
+    'Check your result with validate_dagboard, and prove it computes with compute_dag, before you save it with save_dagboard.';
+
+  it('are the files in ai/variants, in the order of ai/index.json, and change only sections and operations there are', () => {
+    const files = readdirSync(new URL('variants/', ai)).map((f) => f.replace(/\.json$/, ''));
+    expect([...files].sort()).toEqual([...index.variants].sort());
+    expect(variants.map(({ id }) => id)).toEqual(index.variants);
+    for (const variant of variants) {
+      expect(variant.description).not.toBe('');
+      for (const name of Object.keys(variant.operations)) expect(operations.map((op) => op.name), name).toContain(name);
+      for (const id of Object.keys(variant.instructions)) expect(sections.map((section) => section.id), id).toContain(id);
+      // Every change finds its line once, and each line it gives is well formed
+      for (const section of sections) {
+        for (const line of sectionIn(section, [variant.id]).markdown) {
+          expect(line).not.toMatch(/\n|\s$|^# /);
+        }
+      }
+    }
+  });
+
+  it('leave the sections and the operations as their files have them for an engine that turns none on, as the multi-user edition', () => {
+    expect(instructionSections.map((section) => sectionIn(section, []))).toEqual(instructionSections);
+    expect(instructionsMarkdown()).toBe(instructionsMarkdown(undefined, []));
+    expect(instructionsMarkdown(sections.map(({ id }) => id))).toBe(fileSections.map(sectionMarkdown).join('\n'));
+    expect(instructionsMarkdown(['operations'])).toContain(`${VALIDATE_STEP}\n`);
+    for (const operation of operations) expect(operationIn(operation, [])).toBe(operation);
+    for (const operation of operations) {
+      const file = JSON.parse(readFileSync(new URL(`operations/${operation.name}.json`, ai), 'utf8')) as Record<string, unknown>;
+      expect([operation.description, operation.implementation, operation.gatewayMethods]).toEqual([file.description, file.implementation, file.gatewayMethods]);
+    }
+    expect(Object.values(features).flatMap(({ instructions }) => instructions)).toEqual(
+      Object.values(features).flatMap(({ instructions }) => instructions.map((section) => sectionIn(section, []))),
+    );
+  });
+
+  it('compute_validates proves a dagboard with compute_dag, which validates it first, and then saves it, with no validate_dagboard step', () => {
+    const variant = ['compute_validates'];
+    const operationsSection = sectionIn(instructionSections[0]!, variant).markdown;
+    expect(operationsSection).not.toContain(VALIDATE_STEP);
+    expect(operationsSection).toContain(
+      '5. **Changing dagboards.** To create, copy or change a dagboard, first load any dagboard you start from with get_dagboard. ' +
+        'Prove your result computes with compute_dag, which validates it first and answers with its bad nodes, then save it with save_dagboard.',
+    );
+    // No section of a chat or a feature asks for validate_dagboard before compute_dag or save_dagboard
+    const all = instructionsMarkdown(sections.map(({ id }) => id), variant);
+    expect(all).not.toMatch(/Check your result with validate_dagboard|validate_dagboard(\*\*)? finds no bad nodes|validate_dagboard and compute_dag report/);
+    // and nothing else changes: each section keeps its other lines, in order
+    for (const section of sections) {
+      const changed = sectionIn(section, variant).markdown;
+      const replaced = (variants[0]!.instructions[section.id] ?? []).length;
+      expect(changed.length).toBe(section.markdown.length);
+      expect(changed.filter((line, i) => line !== section.markdown[i])).toHaveLength(replaced);
+    }
+
+    // The operations say so too, and compute_dag calls Validate before Compute
+    const operation = (name: string) => operationIn(operations.find((op) => op.name === name)!, variant);
+    expect(operation('compute_dag').description).toContain("A DAG that isn't valid computes nothing, and the error gives each bad node's ID, code and message, as validate_dagboard does.");
+    expect(operation('compute_dag').gatewayMethods).toEqual(['mq.dag.DagService/Validate', 'mq.dag.DagService/Compute']);
+    expect(operation('save_dagboard').description).toContain("its error gives each bad node's ID, code and message");
+    expect(operation('validate_dagboard').description).toContain("so you don't need this before them");
+    for (const name of ['compute_dag', 'save_dagboard', 'validate_dagboard']) {
+      expect(operation(name).description).not.toMatch(/after validate_dagboard|Call validate_dagboard first|before save_dagboard/);
+      expect(operation(name)).toEqual({ ...operations.find((op) => op.name === name)!, ...variants[0]!.operations[name] });
+    }
+    for (const op of operations.filter(({ name }) => !(name in variants[0]!.operations))) expect(operationIn(op, variant)).toBe(op);
+  });
+
+  it('refuse a variant there isn\'t, and a change whose line the section lacks', () => {
+    expect(() => instructionsMarkdown(['operations'], ['nope'])).toThrow('no variant nope: the variants are compute_validates');
+    expect(() => operationIn(operations[0]!, ['nope'])).toThrow('no variant nope');
+    const moved = { ...instructionSections[0]!, markdown: instructionSections[0]!.markdown.filter((line) => line !== VALIDATE_STEP) };
+    expect(() => sectionIn(moved, ['compute_validates'])).toThrow(/a variant replaces a line that the instruction section operations doesn't have once: 5\. \*\*Changing dagboards/);
   });
 });

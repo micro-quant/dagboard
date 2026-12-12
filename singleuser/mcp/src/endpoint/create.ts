@@ -1,7 +1,7 @@
 // The endpoint itself: its MCP methods, and the answer to each JSON-RPC message.
 import { randomUUID } from 'node:crypto';
-import { instructionSections, sectionMarkdown } from '@microquant/contracts/ai';
-import { ENDPOINT_OPERATIONS, READ_INSTRUCTIONS, type EndpointAnswer } from '@microquant/contracts/mcp-app';
+import { instructionSections, operationIn, sectionIn, sectionMarkdown } from '@microquant/contracts/ai';
+import { APP_VARIANTS, ENDPOINT_OPERATIONS, READ_INSTRUCTIONS, type EndpointAnswer } from '@microquant/contracts/mcp-app';
 import { showsApps } from './apps.ts';
 import { asObject, Cancelled, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PROTOCOL_VERSIONS, RpcError, SERVER_INFO, type JsonRpcMessage } from './protocol.ts';
 import { createRelayed } from './relayed.ts';
@@ -11,9 +11,11 @@ import { instructionsAnswer, toolOf } from './tools.ts';
 import type { Connection, Endpoint, EndpointOptions, Request } from './types.ts';
 
 export function createEndpoint({ appBase = 'https://dagboard.ai/', connectDomains = [], callId = randomUUID, relay }: EndpointOptions = {}): Endpoint {
-  const tools = ENDPOINT_OPERATIONS.map(toolOf);
-  const byName = new Map(ENDPOINT_OPERATIONS.map((operation) => [operation.name, operation]));
-  const sections = new Map(instructionSections.map((section) => [section.id, section]));
+  // The app runs the operations, so its variants give their descriptions and the sections
+  const operations = ENDPOINT_OPERATIONS.map((operation) => operationIn(operation, APP_VARIANTS));
+  const tools = operations.map(toolOf);
+  const byName = new Map(operations.map((operation) => [operation.name, operation]));
+  const sections = new Map(instructionSections.map((section) => [section.id, sectionIn(section, APP_VARIANTS)]));
   const { resources, read } = createResources(appBase, connectDomains, sections);
   const relayed = createRelayed(callId);
 

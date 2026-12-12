@@ -13,8 +13,11 @@
 // The answers that hold bricks' results, call_function's and compute_dag's, reach the model
 // summarised, each column to its first rows (../code-import/withhold.ts), wherever it reads them.
 
-import { createWidgets, getOperation, installedWidgetEntry, type CreateWidgetsOperationName, type Operation, type OperationName, type Widget } from '@microquant/contracts/ai';
+import {
+  createWidgets, getOperation, installedWidgetEntry, operationIn, type CreateWidgetsOperationName, type Operation, type OperationName, type Widget,
+} from '@microquant/contracts/ai';
 import { shownOutput, storedArgs } from '@microquant/contracts/ai-refs';
+import { APP_VARIANTS } from '@microquant/contracts/mcp-app';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import { BROWSER_NAMESPACE } from '@microquant/contracts/sources';
 import { LIST_WIDGETS, type ListWidgetsResponse } from '@microquant/contracts/widget-packages';
@@ -79,7 +82,9 @@ export class Operations {
     }
     // The model writes and reads the refs people see, and the runs the stored ids
     const refs = { sources: [BROWSER_NAMESPACE, ...(await this.namespaces())] };
-    const result = await RUNS[operation!.name](storedArgs(name, args as Args, refs), this.caller(operation!, signal), org, () => this.installedWidgets(signal));
+    // The app's variants say which gateway methods its runs call
+    const caller = this.caller(operationIn(operation!, APP_VARIANTS), signal);
+    const result = await RUNS[operation!.name](storedArgs(name, args as Args, refs), caller, org, () => this.installedWidgets(signal));
     const output = shownOutput(name, result.output, refs);
     return { ...result, output: RESULTS.has(name) ? withhold(output) : output };
   }

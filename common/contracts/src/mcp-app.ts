@@ -39,6 +39,15 @@ export const ENDPOINT_OPERATIONS: readonly Operation<string>[] = [...mcpOperatio
 export const READ_INSTRUCTIONS = 'read_instructions';
 
 /**
+ * The variants of the instructions and the operations' descriptions (ai/variants/) that the app's
+ * operations need, by id: its compute_dag validates the dagboard first and computes nothing when a
+ * node is bad, and save_dagboard's refusal gives the bad nodes, so its model proves a dagboard with
+ * compute_dag and saves it, with no separate validate_dagboard step. The app's own assistant, its
+ * conversions and the endpoint turn them on; every function here leaves them off unless it's given them.
+ */
+export const APP_VARIANTS: readonly string[] = ['compute_validates'];
+
+/**
  * The sections read_instructions gives, by id, in order: every chat's after "Using the operations",
  * which the server's instructions carry, then create_widgets' Input and Viz Bricks. These are the
  * sections the app's own assistant gets.
@@ -48,9 +57,10 @@ export const CLIENT_SECTIONS: readonly string[] = [...instructionSections.slice(
 /**
  * read_instructions' answer: the Markdown of `sections`, in the order given, each under its title,
  * or of every section of CLIENT_SECTIONS for null.
+ * @param variants the variants whose changes the sections take, such as APP_VARIANTS; none when left out
  * @throws on no section, or one it doesn't give, naming those it does
  */
-export function clientInstructions(sections: readonly string[] | null): string {
+export function clientInstructions(sections: readonly string[] | null, variants: readonly string[] = []): string {
   if (sections?.length === 0) {
     throw new Error('sections names no section: pass null for every section');
   }
@@ -58,7 +68,7 @@ export function clientInstructions(sections: readonly string[] | null): string {
   if (unknown.length > 0) {
     throw new Error(`there is no section ${unknown.join(', ')}. The sections are ${CLIENT_SECTIONS.join(', ')}.`);
   }
-  return instructionsMarkdown([...new Set(sections ?? CLIENT_SECTIONS)]);
+  return instructionsMarkdown([...new Set(sections ?? CLIENT_SECTIONS)], variants);
 }
 
 /** The tool of APP_OPERATIONS with this name, or undefined. */
@@ -188,8 +198,9 @@ export function importSpecialist(codeName: string): Specialist | undefined {
  * since a client's model reads no resource by itself: the MCP sections, every chat's sections, as
  * the app's own conversion gives them, then the specialist's section and those of the specialists
  * it hands files on to, then the coordinator's.
+ * @param variants the variants whose changes the sections take, such as APP_VARIANTS; none when left out
  */
-export function importInstructions(specialist: Specialist): string {
+export function importInstructions(specialist: Specialist, variants: readonly string[] = []): string {
   const handedOn = importCode.specialists.filter(({ id }) => specialist.specialists.includes(id));
   return instructionsMarkdown([
     ...importCode.mcp.instructions.map(({ id }) => id),
@@ -197,7 +208,7 @@ export function importInstructions(specialist: Specialist): string {
     specialist.section.id,
     ...handedOn.map(({ section }) => section.id),
     ...importCode.instructions.map(({ id }) => id),
-  ]);
+  ], variants);
 }
 
 /** The UI resource that renders the app, which every tool of the endpoint names in `_meta.ui.resourceUri`. */

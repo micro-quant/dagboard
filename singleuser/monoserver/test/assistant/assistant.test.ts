@@ -3,7 +3,8 @@
 // operations, the key's errors, threads and cancellation.
 
 import { AI_KEY_ERROR_DOMAIN, AI_KEY_MISSING, AI_KEY_REFUSED, AI_LANGUAGE_METADATA, AI_TOOLS_FAILED, LINK_BRICK_PROMPT } from '@microquant/contracts/assistant';
-import { createWidgets, instructionSections, instructionsMarkdown, operations } from '@microquant/contracts/ai';
+import { createWidgets, instructionSections, instructionsMarkdown, operationIn, operations } from '@microquant/contracts/ai';
+import { APP_VARIANTS } from '@microquant/contracts/mcp-app';
 import { Code } from '@microquant/contracts/rpc';
 import { LIST_WIDGETS, writePackageFile, type ListWidgetsResponse } from '@microquant/contracts/widget-packages';
 import type { WidgetPackage } from '@microquant/contracts/widgets';
@@ -98,9 +99,13 @@ describe('AskQuestion', () => {
     // What the model got: the Operations section and when to read the others, the operations, the
     // create_widgets feature's and read_instructions, and the conversation
     expect(engine.requests[0].instructions).toBe(INSTRUCTIONS);
-    expect(engine.requests[0].instructions).toContain(instructionsMarkdown(['operations']));
+    expect(engine.requests[0].instructions).toContain(instructionsMarkdown(['operations'], APP_VARIANTS));
     expect(engine.requests[0].instructions).not.toContain('# Input and Viz Bricks');
     expect(engine.requests[0].tools.map(({ name }) => name)).toEqual([...[...operations, ...createWidgets.operations].map(({ name }) => name), 'read_instructions']);
+    // The operations' descriptions are the app's, as its operations behave
+    for (const tool of engine.requests[0].tools.filter(({ name }) => operations.some((op) => op.name === name))) {
+      expect(tool.description).toBe(operationIn(operations.find(({ name }) => name === tool.name)!, APP_VARIANTS).description);
+    }
     expect(engine.requests[0].messages).toEqual([{ role: 'user', parts: [{ type: 'text', text: 'Make me a dagboard that doubles one' }] }]);
     // The services got the stored ids
     expect((await store.list('mq.dagboard.Dagboard')).map(({ id }) => id)).toEqual(['Doubling']);
@@ -477,6 +482,27 @@ describe('AskQuestion', () => {
     await expect(failure(client.unary(ASK, { threadId: '', question: 'Hi' }, { metadata: keyed() }))).resolves.toMatchObject({ code: Code.INVALID_ARGUMENT });
   });
 
+  it('tells the model to prove a dagboard with compute_dag, which validates it, and then save it, with no validate_dagboard step', async () => {
+    const engine = new ScriptedEngine([calls(['read_instructions', { sections: null }]), says('Read.')]);
+    const { client } = monoserver(engine.factory());
+    await client.unary(ASK, { threadId: await newThread(client), question: 'Make a dagboard' }, { metadata: keyed() });
+    const [request, read] = [engine.requests[0]!, results(engine.requests[1])[0]!.output];
+
+    // The system prompt's Operations section
+    expect(request.instructions).toContain('Prove your result computes with compute_dag, which validates it first and answers with its bad nodes, then save it with save_dagboard.');
+    // read_instructions' sections, every one
+    expect(read).toContain('1. **compute_dag** finds no bad nodes: it validates the dagboard before it computes it.');
+    expect(read).toContain('compute_dag and save_dagboard report errors by node ID.');
+    // and the tools say so too, while validate_dagboard stays one of them
+    const tool = (name: string) => request.tools.find((t) => t.name === name)!.description;
+    expect(tool('compute_dag')).toContain("A DAG that isn't valid computes nothing, and the error gives each bad node's ID, code and message");
+    expect(tool('save_dagboard')).toContain('once compute_dag has proved it');
+    expect(tool('validate_dagboard')).toContain("so you don't need this before them");
+    for (const text of [request.instructions, read, JSON.stringify(request.tools)]) {
+      expect(text).not.toMatch(/Check your result with validate_dagboard|validate_dagboard\*\* finds no bad nodes|Call validate_dagboard first|before save_dagboard/);
+    }
+  });
+
   it('gives the model the sections it reads with read_instructions, and says why it gives none', async () => {
     const engine = new ScriptedEngine([
       calls(['read_instructions', { sections: ['bricks', 'widgets'] }], ['read_instructions', { sections: ['nope'] }]),
@@ -485,7 +511,7 @@ describe('AskQuestion', () => {
     const { client } = monoserver(engine.factory());
     await client.unary(ASK, { threadId: await newThread(client), question: 'Make a brick' }, { metadata: keyed() });
     const [read, refused] = results(engine.requests[1]);
-    expect(read).toMatchObject({ isError: false, output: instructionsMarkdown(['bricks', 'widgets']) });
+    expect(read).toMatchObject({ isError: false, output: instructionsMarkdown(['bricks', 'widgets'], APP_VARIANTS) });
     expect(read!.output).toContain('# Input and Viz Bricks');
     expect(refused).toMatchObject({ isError: true, output: expect.stringContaining('there is no section nope') });
     expect(instructionSections.map(({ id }) => id)).toContain('bricks');

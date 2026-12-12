@@ -1,6 +1,7 @@
 // The authoring instructions, read from ai/instructions/: the sections every chat gets, in the
 // order ai/index.json lists them, the sections of the features that only some engines serve
-// (features.ts), and each as Markdown, such as a system prompt.
+// (features.ts), and each as Markdown, such as a system prompt, with the changes of the variants
+// an engine turns on (variants.ts).
 import index from '../../ai/index.json' with { type: 'json' };
 import apps from '../../ai/instructions/apps.json' with { type: 'json' };
 import bricks from '../../ai/instructions/bricks.json' with { type: 'json' };
@@ -17,6 +18,7 @@ import usingOperations from '../../ai/instructions/operations.json' with { type:
 import reviewing from '../../ai/instructions/review.json' with { type: 'json' };
 import writingWidgets from '../../ai/instructions/widgets.json' with { type: 'json' };
 import { inOrder } from './in-order.ts';
+import { sectionIn } from './variants.ts';
 
 /** One section of the authoring instructions. */
 export interface InstructionSection {
@@ -46,8 +48,9 @@ export function sectionMarkdown(section: InstructionSection): string {
 /**
  * The instructions as one Markdown document, such as a system prompt.
  * @param ids the sections to include, by id, a feature's among them; every section of every chat when left out
+ * @param variants the variants whose changes the sections take, by id (variants.ts); none when left out
  */
-export function instructionsMarkdown(ids?: readonly string[]): string {
+export function instructionsMarkdown(ids?: readonly string[], variants: readonly string[] = []): string {
   const known = [...instructionSections, ...featureSections];
   const sections = ids
     ? ids.map((id) => {
@@ -56,5 +59,5 @@ export function instructionsMarkdown(ids?: readonly string[]): string {
         return section;
       })
     : instructionSections;
-  return sections.map(sectionMarkdown).join('\n');
+  return sections.map((section) => sectionMarkdown(sectionIn(section, variants))).join('\n');
 }
