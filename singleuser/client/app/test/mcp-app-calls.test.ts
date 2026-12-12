@@ -6,7 +6,7 @@
 // can decline it, a replayed call doesn't run again unless the user asks, a client that refuses
 // what the app tells it, and the app's own tools. Then an import: start_import waits for
 // the user's pick, or takes the model's text, confirming its data files, and the import's
-// operations send the files it kept; a workbook's withholds its rows until import_bundle passes.
+// operations send the files it kept, and the others run as they would with no import.
 // And create_widget, which waits for the user, opens no page, and names what it made.
 // A call that ran in the user's own tab, through the local server's relay, runs nothing in the
 // frame; and the tab runs the calls the relay passes it: a read at once, a write, or what
@@ -621,7 +621,6 @@ describe('the runner, for an import', () => {
     expect([name, args, files.map(text)]).toEqual(['start_import', { files: null }, ['{"cells": []}', 'region,units\n']]);
     expect(await names(kept)).toEqual(['sales.ipynb', 'sales.csv']);
     expect(text((await kept.get())![1]!)).toBe('region,units\n');
-    await expect(kept.withholding()).resolves.toBe(false);
     expect(told.context[0]).toMatch(/^dagboard\.ai ran start_import in the user's browser\. Its output:\n\{"files"/);
     expect(told.messages).toEqual(['dagboard.ai ran “Start an import”.']);
     expect(runner.navigate).not.toHaveBeenCalled();
@@ -703,27 +702,19 @@ describe('the runner, for an import', () => {
     expect(none.run).toHaveBeenCalledWith('read_code', { file: 'a.py', steps: null }, {});
   });
 
-  it("withholds a workbook's rows from call_function and compute_dag until import_bundle passes", async () => {
+  it("runs call_function and compute_dag as with no import, and gives the model the monoserver's summary of their results", async () => {
+    // The monoserver summarises each column past its first rows, import or none
+    const summary = { output: JSON.stringify({ outputs: { items: [] }, withheld: [{ at: 'outputs.items[0].value.series.values.doubles', rows: 1000 }] }), isError: false };
     const files = [{ name: 'sales.xlsx', data: new TextEncoder().encode('PK') }];
-    const runner = fakeRunner({ import_bundle: { output: 'import_bundle failed: a check', isError: true } });
-    const kept = await memoryKept(files);
-    const calls = createCalls({ ...runner, kept });
-    await calls.tools.call('call_function', { function_id: '_private/revenue', inputs_json: '{}' });
-    expect(runner.run).toHaveBeenLastCalledWith('call_function', { function_id: '_private/revenue', inputs_json: '{}' }, { withhold: true });
-    await calls.tools.call('list_functions', {});
-    expect(runner.run).toHaveBeenLastCalledWith('list_functions', {});
-
-    // A failed import_bundle leaves the import under way
-    await calls.tools.call('import_bundle', { resource_id: 'mq.dagboard.Dagboard/_root/_private/Sales' });
-    await calls.tools.call('compute_dag', { dagboard_json: '{}' });
-    expect(runner.run).toHaveBeenLastCalledWith('compute_dag', { dagboard_json: '{}' }, { withhold: true });
-
-    const passing = fakeRunner();
-    const after = createCalls({ ...passing, kept });
-    await after.tools.call('import_bundle', { resource_id: 'mq.dagboard.Dagboard/_root/_private/Sales' });
-    await after.tools.call('compute_dag', { dagboard_json: '{}' });
-    expect(passing.run).toHaveBeenLastCalledWith('compute_dag', { dagboard_json: '{}' });
-    // The files stay for the import's operations
-    expect(await names(kept)).toEqual(['sales.xlsx']);
+    for (const kept of [await memoryKept(), await memoryKept(files)]) {
+      const runner = fakeRunner({ call_function: summary, compute_dag: summary });
+      const calls = createCalls({ ...runner, kept });
+      await expect(calls.tools.call('call_function', { function_id: '_private/revenue', inputs_json: '{}' })).resolves.toEqual({
+        content: [{ type: 'text', text: summary.output }], isError: false,
+      });
+      expect(runner.run).toHaveBeenLastCalledWith('call_function', { function_id: '_private/revenue', inputs_json: '{}' });
+      await calls.tools.call('compute_dag', { dagboard_json: '{}' });
+      expect(runner.run).toHaveBeenLastCalledWith('compute_dag', { dagboard_json: '{}' });
+    }
   });
 });

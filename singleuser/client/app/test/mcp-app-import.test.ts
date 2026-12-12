@@ -1,7 +1,7 @@
 // The files of an import in an AI client's frame: kept in the origin's IndexedDB, so the
 // frame of a later call reads them, in place of the last import's, or in the frame's memory without
-// IndexedDB, with whether a workbook's or a CSV file's withholds its rows; the model's text
-// as UTF-8; and start_import, which the monoserver answers, or why it fails.
+// IndexedDB; the model's text as UTF-8; and start_import, which the monoserver answers, or why it
+// fails.
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { filesOfText, keptFiles, pickProblem, startImport } from '../src/mcp-app/import-files.ts';
@@ -19,23 +19,6 @@ describe("an import's kept files", () => {
     expect(new TextDecoder().decode(files![1]!.data)).toBe('n\n1\n');
   });
 
-  it("withhold a workbook's rows, or a CSV file's alone, until import_bundle passes for it", async () => {
-    const indexedDB = new IDBFactory();
-    await expect(keptFiles(indexedDB).withholding()).resolves.toBe(false);
-    await keptFiles(indexedDB).put([{ name: 'sales.XLSX', data: encoded('PK') }]);
-    await expect(keptFiles(indexedDB).withholding()).resolves.toBe(true);
-    await keptFiles(indexedDB).bundled();
-    await expect(keptFiles(indexedDB).withholding()).resolves.toBe(false);
-    await expect(keptFiles(indexedDB).get()).resolves.toHaveLength(1);
-    await keptFiles(indexedDB).put([{ name: 'book.xlsm', data: encoded('PK') }]);
-    await expect(keptFiles(indexedDB).withholding()).resolves.toBe(true);
-    await keptFiles(indexedDB).put([{ name: 'a.py', data: encoded('x') }, { name: 'sales.csv', data: encoded('n\n1\n') }]);
-    await expect(keptFiles(indexedDB).withholding()).resolves.toBe(false);
-    // A CSV file alone is its own data
-    await keptFiles(indexedDB).put([{ name: 'sales.csv', data: encoded('n\n1\n') }]);
-    await expect(keptFiles(indexedDB).withholding()).resolves.toBe(true);
-  });
-
   it('are none where an earlier frame kept the files alone', async () => {
     const indexedDB = new IDBFactory();
     const opening = indexedDB.open('mcp-app.import', 1);
@@ -44,7 +27,6 @@ describe("an import's kept files", () => {
     await new Promise((resolve) => (db.transaction('files', 'readwrite').objectStore('files').put([{ name: 'a.xlsx', data: encoded('PK') }], 'last').onsuccess = resolve));
     db.close();
     await expect(keptFiles(indexedDB).get()).resolves.toBeUndefined();
-    await expect(keptFiles(indexedDB).withholding()).resolves.toBe(false);
   });
 
   it("live in the frame's memory without IndexedDB, or when it refuses them", async () => {

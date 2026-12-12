@@ -1,12 +1,14 @@
 // The runs of the operations on dagboards and widgets: the dagboards the model lists, reads,
-// validates, saves and computes, and the widget catalogue.
+// validates, saves and computes, and the widget catalogue. compute_dag's answer gives each value
+// once: a node's input that is its parent's output names that output in place of the value.
 
 import { toJson, type JsonValue } from '@bufbuild/protobuf';
 import { describeWidgets, type OperationName } from '@microquant/contracts/ai';
 import { dagboardNameMessage } from '@microquant/contracts/bundles';
 import { Code, RpcError } from '@microquant/contracts/rpc';
-import { BadNodesSchema, DAGSchema, DagResultsSchema, type DAG } from '@microquant/contracts/shared/dag';
+import { BadNodesSchema, DAGSchema, DagResultsSchema, type DAG, type DagResultsJson } from '@microquant/contracts/shared/dag';
 import { DagboardSchema } from '@microquant/contracts/shared/dagboard';
+import type { NamedValueJson } from '@microquant/contracts/shared/wire_types';
 import { DAGBOARD, dagboardArg, dagOf, resourceId, stringArg } from './args.ts';
 import { checkPanels } from './panels.ts';
 import { noSourceText, unknownSource } from './refusals.ts';
@@ -89,7 +91,7 @@ export const DAGBOARD_RUNS = {
     } catch (err) {
       throw err instanceof RpcError && err.code === Code.INVALID_ARGUMENT ? new Error("the dag can't be computed; check it with validate_dagboard") : err;
     }
-    return { output: compact(DagResultsSchema, message(DagResultsSchema, results)) };
+    return { output: JSON.stringify(linkInputs(toJson(DagResultsSchema, message(DagResultsSchema, results)), dag)) };
   },
 
   // The built-in widgets and the packages the user installed. subtypes left out reads as null,
@@ -122,3 +124,46 @@ async function storedSearchMetadata(call: Call, objectRef: { bucket: { objectTyp
 }
 
 const validate = (dag: DAG, call: Call): Promise<unknown> => call('mq.dag.DagService/Validate', toJson(DAGSchema, dag));
+
+/** An input of compute_dag's answer that names the output wired to it in place of its value. */
+interface LinkedInput {
+  name?: string;
+  from: { node: number; output: string };
+}
+
+/**
+ * compute_dag's answer with each node's input that has the value of the output wired to it, as the
+ * answer gives that output, naming the output in place of the value: `{name, from: {node, output}}`.
+ * The value is then in the answer once, at the node that gave it, rather than again at each node it
+ * feeds. An input that no single arc feeds, or whose source the answer gives no equal value for,
+ * such as a fixture, a default or a parent that failed, keeps its value.
+ */
+function linkInputs(answer: DagResultsJson, dag: DAG): object {
+  if (answer.results === undefined) {
+    return answer;
+  }
+  // protojson leaves out a zero id and an empty name, such as a brick's one unnamed output
+  const outputs = new Map(answer.results.map(({ id = 0, results }) => [id, new Map((results?.items ?? []).map(({ name = '', value }) => [name, value]))]));
+  const sources = new Map<string, LinkedInput['from'][]>();
+  for (const { source, target } of dag.arcs) {
+    if (source !== undefined && target !== undefined) {
+      const key = slot(target.nodeId, target.slotKey);
+      sources.set(key, [...(sources.get(key) ?? []), { node: source.nodeId, output: source.slotKey }]);
+    }
+  }
+  const linked = (node: number, input: NamedValueJson): NamedValueJson | LinkedInput => {
+    const from = sources.get(slot(node, input.name ?? ''));
+    const source = from?.length === 1 ? from[0]! : undefined;
+    const value = source === undefined ? undefined : outputs.get(source.node)?.get(source.output);
+    return value !== undefined && input.value !== undefined && JSON.stringify(value) === JSON.stringify(input.value)
+      ? { ...(input.name !== undefined && { name: input.name }), from: source! }
+      : input;
+  };
+  return {
+    ...answer,
+    results: answer.results.map((node) =>
+      node.inputs?.items === undefined ? node : { ...node, inputs: { items: node.inputs.items.map((input) => linked(node.id ?? 0, input)) } }),
+  };
+}
+
+const slot = (node: number, key: string): string => `${node}\n${key}`;

@@ -1,13 +1,14 @@
 // The conversion of code to import, called over a MessageChannel as backend-worker
 // calls it, with the scripted engine and a fake analyser: a notebook converted to import_bundle,
-// whose bundle imports; a project's zip, whose specialist hands its notebook on; a
+// whose bundle imports; the summary of the bricks' results that the model gets, whatever the code;
+// a project's zip, whose specialist hands its notebook on; a
 // public GitHub repo's project, or a folder's, read through a fake of GitHub as the repo's zip, and
 // the repos it refuses; a workbook, whose tables its bricks read from the draft, and of
 // whose results the model gets the first rows, and a project's, which its specialist hands
 // on to the spreadsheet specialist; a CSV file alone, converted as a workbook's one table
 // with the user's prompt, and whose read_code is refused, as a workbook's is; a project whose
 // code reads a data file too large to copy into a brick, which goes in the draft where the
-// brick reads it; a conversion from read_code alone, for a file the analyser refuses; a
+// brick reads it, and of which read_code gives the first lines; a conversion from read_code alone, for a file the analyser refuses; a
 // dagboard named like one of the user's, which the conversion saves under a free name; the
 // failures, a missing key and a cancellation, after
 // which the workspace is unchanged; and the chat, which still offers only the twelve operations,
@@ -25,8 +26,8 @@ import { unzip } from '../../src/bundles/files.ts';
 import { readRepo } from '../../src/bundles/repo.ts';
 import { convert } from '../../src/code-import/index.ts';
 import {
-  ASK, CREATE_THREAD, DOUBLE_CODE, DOUBLE_FIXTURES_CODE, DOUBLING, DOUBLING_ID, failure, keyed, monoserver, REGIONAL_REVENUE_CODE, REGIONAL_REVENUES, REVENUE_CODE, SALES_HISTORY_CODE,
-  SALES_HISTORY_REVENUE, SHOWN_DOUBLING, type Monoserver,
+  ASK, CREATE_THREAD, DOUBLE_CODE, DOUBLE_FIXTURES_CODE, DOUBLING, DOUBLING_ID, failure, keyed, monoserver, ORDERS_TABLE_CODE, ORDERS_TABLE_WITHHELD,
+  REGIONAL_REVENUE_CODE, REGIONAL_REVENUES, REVENUE_CODE, SALES_HISTORY_CODE, SALES_HISTORY_REVENUE, SHOWN_DOUBLING, type Monoserver,
 } from '../assistant/setup.ts';
 import { arc, fn, t, widget } from '../engine/builders.ts';
 import { FakeAnalyser, ORDERS, sample } from './fake-analyser.ts';
@@ -47,6 +48,14 @@ const REGIONAL_TABLE = 'regional_sales/regional_sales.csv';
 const HISTORY = { name: 'sales_history.zip', data: sample('projects/sales_history.zip') };
 const HISTORY_ORDERS = 'sales_history/data/orders.csv';
 const SALES_ID = 'mq.dagboard.Dagboard/_root/_private/Sales';
+// bridge-core's sample Python module
+const MODULE = { name: 'portfolio_report.py', data: sample('modules/portfolio_report.py') };
+// A table of 1,000 orders, and a widget that shows it
+const ORDERS_DAGBOARD = JSON.stringify({
+  dag: { nodes: { 1: fn('_private/orders', {}, { '': t.series }), 2: widget({ data: t.series }, {}) }, arcs: [arc(1, '', 2, 'data')] }, tabs: [{ name: 'Orders' }],
+});
+// What the model gets of the table's columns past their first ten rows, with the table at `at`
+const withheldAt = (at: string) => ORDERS_TABLE_WITHHELD.map(({ at: column, ...rest }) => ({ at: `${at}.${column}`, ...rest }));
 const SALES_DAGBOARD = JSON.stringify({
   dag: { nodes: { 1: fn('_private/revenue', {}, { '': t.series }), 2: widget({ data: t.series }, {}) }, arcs: [arc(1, '', 2, 'data')] }, tabs: [{ name: 'Sales' }],
 });
@@ -261,6 +270,34 @@ describe('a conversion', () => {
     expect(doubled).toEqual({ status: 'created', function_id: 'double', fixtures_run: { functionId: 'double', outputs: { items: [{ value: { scalar: { float: 42 } } }] } } });
     expect(echoed).toEqual({ status: 'created', function_id: 'echo', fixtures_run_failed: expect.stringMatching(/^it couldn't run on its fixtures: .*no fake brick has the code/) });
     await expectUnchanged(server);
+  });
+
+  it("gives the model each column's first ten rows of a brick's results, and the rest summed up, in a notebook's and a Python module's conversion", async () => {
+    for (const [code, specialist] of [[NOTEBOOK, 'notebook'], [MODULE, 'python']] as const) {
+      const engine = new ScriptedEngine([
+        calls([SPECIALIST_TOOL, { specialist, file: code.name, brief: '' }]),
+        calls(['create_function', { name: 'orders', code: ORDERS_TABLE_CODE, runtime: RUNTIME }]),
+        calls(['call_function', { function_id: '_private/orders', inputs_json: '{}' }]),
+        says('## Bricks\n- _private/orders: the orders.'),
+        calls(['compute_dag', { dagboard_json: ORDERS_DAGBOARD }]),
+        says('Stopped.'),
+      ]);
+      const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+      await eventsOf(server.client, { code });
+
+      // The brick's run on its fixtures as it was created, call_function's and compute_dag's
+      const [, , created, ran, , computed] = engine.requests;
+      expect(JSON.parse(results(created!)[0]!), specialist).toMatchObject({ fixtures_run: { functionId: 'orders', withheld: withheldAt('outputs.items[0].value') } });
+      expect(JSON.parse(results(ran!)[0]!), specialist).toMatchObject({ functionId: 'orders', withheld: withheldAt('outputs.items[0].value') });
+      expect(JSON.parse(results(computed!)[0]!), specialist).toMatchObject({
+        results: [{ id: 1 }, { id: 2, inputs: { items: [{ name: 'data', from: { node: 1, output: '' } }] } }],
+        withheld: withheldAt('results[0].results.items[0].value'),
+      });
+      // Ten of each column's rows, in each
+      for (const output of [JSON.parse(results(ran!)[0]!).outputs, JSON.parse(results(computed!)[0]!).results[0].results]) {
+        expect(output.items[0].value.dataframe.arrays.map((array: Record<string, { items: unknown[] }>) => Object.values(array)[0]!.items.length)).toEqual([10, 10]);
+      }
+    }
   });
 
   it('clears no tool results, which would break the cache, and has the specialists write at medium effort', async () => {
@@ -545,11 +582,9 @@ describe('a conversion', () => {
       fixtures_run: { functionId: 'revenue', outputs: revenue, withheld: [{ at: 'outputs.items[0].value.series.values.doubles', ...REVENUE_WITHHELD }] },
     });
     const dag = JSON.parse(results(engine.requests.at(-1)!)[1]!) as { results: { results: unknown; inputs: unknown }[]; withheld: unknown[] };
-    expect([dag.results[0]!.results, dag.results[1]!.inputs]).toEqual([revenue, { items: [{ name: 'data', ...revenue.items[0] }] }]);
-    expect(dag.withheld).toEqual([
-      { at: 'results[0].results.items[0].value.series.values.doubles', ...REVENUE_WITHHELD },
-      { at: 'results[1].inputs.items[0].value.series.values.doubles', ...REVENUE_WITHHELD },
-    ]);
+    // The widget's input names the brick's output, which the answer gives once
+    expect([dag.results[0]!.results, dag.results[1]!.inputs]).toEqual([revenue, { items: [{ name: 'data', from: { node: 1, output: '' } }] }]);
+    expect(dag.withheld).toEqual([{ at: 'results[0].results.items[0].value.series.values.doubles', ...REVENUE_WITHHELD }]);
 
     // The bundle carries the table the brick reads, and the workspace has nothing until the user imports it
     expect(await readRepo(unzip(result.bundle!), [])).toMatchObject({ bricks: [{ id: '_private/revenue' }], data: [{ path: ORDERS.path }] });
@@ -704,7 +739,7 @@ describe('a conversion', () => {
     const table = [{ path: ORDERS.path, bytes: new TextEncoder().encode(ORDERS.text), digest: expect.any(String) }];
     expect(server.hostCalls.filter(([method]) => method === 'computeTmpFn').map(([, , , files]) => files)).toEqual([table, table, table]);
     expect(JSON.parse(results(ran!)[0]!).withheld).toEqual([{ at: 'outputs.items[0].value.series.values.doubles', ...REVENUE_WITHHELD }]);
-    expect(JSON.parse(results(engine.requests.at(-1)!)[1]!).withheld).toHaveLength(2);
+    expect(JSON.parse(results(engine.requests.at(-1)!)[1]!).withheld).toEqual([{ at: 'results[0].results.items[0].value.series.values.doubles', ...REVENUE_WITHHELD }]);
 
     // The bundle carries the table, which imports with the dagboard
     expect(await readRepo(unzip(result.bundle!), [])).toMatchObject({ bricks: [{ id: '_private/revenue' }], data: [{ path: ORDERS.path }] });
@@ -773,6 +808,48 @@ describe('a conversion', () => {
     await expect(server.client.unary(IMPORT_BUNDLE, { bundle: result.bundle, conflicts: 'skip' }))
       .resolves.toMatchObject({ imported: { dagboards: ['Sales history'], functions: ['_private/history_revenue'], data: [HISTORY_ORDERS] } });
     await expect(server.store.dataFile(HISTORY_ORDERS)).resolves.toEqual(orders);
+  });
+
+  it("gives the model the first lines of a large data file of a project's zip, as of one the user added, and a summary of the bricks' results", async () => {
+    const inZip = (path: string): string => `${HISTORY.name}/sales_history/${path}`;
+    const engine = new ScriptedEngine([
+      calls([SPECIALIST_TOOL, { specialist: 'project', file: HISTORY.name, brief: '' }]),
+      // The project specialist, whose project holds no workbook
+      calls(['read_code', { file: inZip('data/orders.csv'), steps: null }], ['read_code', { file: inZip('README.md'), steps: null }]),
+      calls(['create_function', { name: 'orders', code: ORDERS_TABLE_CODE, runtime: RUNTIME }]),
+      calls(['call_function', { function_id: '_private/orders', inputs_json: '{}' }]),
+      says('## Bricks\n- _private/orders: the orders.'),
+      // The coordinator again
+      calls(['compute_dag', { dagboard_json: ORDERS_DAGBOARD }]),
+      says('Stopped.'),
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    await eventsOf(server.client, { code: HISTORY });
+
+    // The orders, over 16 KB, to their first lines; the README, which isn't data, whole
+    const unzipped = unzipSync(HISTORY.data);
+    const orders = unzipped['sales_history/data/orders.csv']!;
+    expect(orders.byteLength).toBeGreaterThan(16 * 1024);
+    const [preview, readme] = results(engine.requests[2]!).map((output) => JSON.parse(output) as {
+      steps: { source: string; truncated: boolean; lines: { start: number; end: number } }[]; note?: string;
+    });
+    const [step] = preview!.steps;
+    expect(step!.source.length).toBeLessThanOrEqual(4000);
+    expect(step!.source.endsWith('\n')).toBe(true);
+    expect(new TextDecoder().decode(orders).startsWith(step!.source)).toBe(true);
+    expect(step!).toMatchObject({ truncated: true, lines: { start: 1, end: step!.source.split('\n').length - 1 } });
+    expect(preview!.note).toBe(
+      `The file has ${orders.byteLength.toLocaleString('en-US')} bytes, so only its first lines are given, for its columns and the shape of its rows: ` +
+        "a brick reads it from the workspace's data files, at the dataFile analyze_project gives it.",
+    );
+    expect(readme!.steps[0]).toMatchObject({ truncated: false, source: new TextDecoder().decode(unzipped['sales_history/README.md']) });
+    expect(readme!.note).toBeUndefined();
+
+    // The brick's run on its fixtures as it was created, call_function's and compute_dag's
+    const [, , , created, ran, , computed] = engine.requests;
+    expect(JSON.parse(results(created!)[0]!)).toMatchObject({ fixtures_run: { functionId: 'orders', withheld: withheldAt('outputs.items[0].value') } });
+    expect(JSON.parse(results(ran!)[0]!)).toMatchObject({ functionId: 'orders', withheld: withheldAt('outputs.items[0].value') });
+    expect(JSON.parse(results(computed!)[0]!)).toMatchObject({ withheld: withheldAt('results[0].results.items[0].value') });
   });
 
   it('works from read_code alone when the analyser refuses the file, and hands over only a saved dagboard that validates', async () => {

@@ -1,10 +1,10 @@
 // How a call runs once the user confirmed it, or picked start_import's files: on the user's
-// account, as start_import with its files, with the import's kept files, with its rows withheld
-// from the model while an import is under way, or else plainly, stopped once `signal` aborts.
+// account, as start_import with its files, with the import's kept files, or else plainly, stopped
+// once `signal` aborts. The monoserver summarises bricks' results for the model whatever runs them.
 // A save from the hosted endpoint goes to the user's account too. A failure is the call's error.
 import type { OperationRunner } from '@microquant/backend-worker';
 import { ACCOUNT_TOOLS, accountOperation } from '@microquant/contracts/mcp-account';
-import { IMPORT_FILE_OPERATIONS, WITHHOLDING_OPERATIONS, type RunOperationResult } from '@microquant/contracts/mcp-app';
+import { IMPORT_FILE_OPERATIONS, type RunOperationResult } from '@microquant/contracts/mcp-app';
 import { messageOf } from '../../errors.ts';
 import { applyToAccount, loadOpened, saveToAccount, type AccountSide } from '../account.ts';
 import type { ToolCall } from '../calls.ts';
@@ -37,11 +37,6 @@ export async function operate(call: ToolCall, starting: Starting | undefined, si
     } else if (IMPORT_FILE_OPERATIONS.includes(name)) {
       const files = await kept.get();
       result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...stoppedBy });
-      if (name === 'import_bundle' && !result.isError) {
-        await kept.bundled();
-      }
-    } else if (WITHHOLDING_OPERATIONS.includes(name) && (await kept.withholding())) {
-      result = await operations.run(name, call.arguments, { withhold: true, ...stoppedBy });
     } else if (signal !== undefined) {
       result = await operations.run(name, call.arguments, { signal });
     } else {

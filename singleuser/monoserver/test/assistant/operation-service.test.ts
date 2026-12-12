@@ -3,7 +3,8 @@
 // Then the import's
 // operations there, on the files the app sends, read by a fake analyser: start_import,
 // analyze_sheet and analyze_project keep the data files, a workbook's tables and a project's data
-// files in the workspace, and a workbook's rows are withheld.
+// files in the workspace. Bricks' results reach the model summarised, import or none, whatever the
+// request's withhold says.
 
 import { unzipSync } from 'fflate';
 import { probeUrlCode } from '@microquant/contracts/ai';
@@ -13,7 +14,8 @@ import { Code } from '@microquant/contracts/rpc';
 import { describe, expect, it } from 'vitest';
 import { ScriptedEngine } from '../../src/assistant/index.ts';
 import { FakeAnalyser, ORDERS, sample } from '../code-import/fake-analyser.ts';
-import { DOUBLE_CODE, DOUBLING, DOUBLING_ID, failure, monoserver, REVENUE_CODE, SHOWN_DOUBLING } from './setup.ts';
+import { arc, fn, t, widget } from '../engine/builders.ts';
+import { DOUBLE_CODE, DOUBLING, DOUBLING_ID, failure, monoserver, ORDERS_TABLE, ORDERS_TABLE_CODE, ORDERS_TABLE_WITHHELD, REVENUE_CODE, SHOWN_DOUBLING } from './setup.ts';
 
 const run = (client: ReturnType<typeof monoserver>['client'], name: string, args: Record<string, unknown>, files?: ImportFile[], withhold?: boolean) =>
   client.unary(RUN_OPERATION, { name, arguments: args, ...(files !== undefined && { files }), ...(withhold !== undefined && { withhold }) });
@@ -363,7 +365,7 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     expect(await store.dataPaths()).toEqual([]);
   });
 
-  it("puts a workbook's tables in the workspace when analyze_sheet reads it, reads its ranges, and withholds its rows on asking", async () => {
+  it("puts a workbook's tables in the workspace when analyze_sheet reads it, reads its ranges, and withholds its rows", async () => {
     const analyser = new FakeAnalyser();
     const { client, store } = monoserver(new ScriptedEngine([]).factory(), { analyser });
     const started = (await run(client, 'start_import', { files: null }, [WORKBOOK])) as { output: string };
@@ -379,12 +381,40 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     });
     expect(analyser.calls.map(([method]) => method)).toEqual(['analyzeSheet', 'sheetTables', 'readSheet']);
 
-    // The brick reads the table; its 20 rows reach the model whole, or its first ten and the rest summed up
+    // The brick reads the table; its first ten rows reach the model, and the rest summed up, as an
+    // older app's request that says the import is a workbook's gets them
     await run(client, 'create_function', { name: 'revenue', code: REVENUE_CODE, runtime: '_root.lib/pyodide' });
-    const whole = (await run(client, 'call_function', { function_id: '_private/revenue', inputs_json: '{}' })) as { output: string };
-    expect(JSON.parse(whole.output)).not.toHaveProperty('withheld');
-    const withheld = (await run(client, 'call_function', { function_id: '_private/revenue', inputs_json: '{}' }, undefined, true)) as { output: string };
-    expect(JSON.parse(withheld.output)).toMatchObject({ withheld: [{ at: 'outputs.items[0].value.series.values.doubles', rows: 20, sum: 575, min: 5, max: 52.5 }] });
+    for (const withhold of [undefined, true]) {
+      const ran = (await run(client, 'call_function', { function_id: '_private/revenue', inputs_json: '{}' }, undefined, withhold)) as { output: string };
+      expect(JSON.parse(ran.output)).toMatchObject({ withheld: [{ at: 'outputs.items[0].value.series.values.doubles', rows: 20, sum: 575, min: 5, max: 52.5 }] });
+    }
+  });
+
+  it("gives an AI client the summary of call_function's and compute_dag's results with no import kept, whatever the request's withhold says", async () => {
+    const { client } = monoserver(new ScriptedEngine([]).factory());
+    await run(client, 'create_function', { name: 'orders', code: ORDERS_TABLE_CODE, runtime: 'microquant/pyodide' });
+    // A table, and a widget that shows it
+    const dagboard = JSON.stringify({
+      dag: { nodes: { 1: fn('orders', {}, { '': t.series }), 2: widget({ data: t.series }, {}) }, arcs: [arc(1, '', 2, 'data')] }, tabs: [{ name: 'Main' }],
+    });
+    // A request as older apps send it: without withhold, or with it false, or true for a kept workbook
+    for (const withhold of [undefined, false, true]) {
+      const ran = (await run(client, 'call_function', { function_id: 'orders', inputs_json: '{}' }, undefined, withhold)) as { output: string; isError: boolean };
+      expect(ran.isError).toBe(false);
+      expect(JSON.parse(ran.output)).toMatchObject({
+        functionId: 'orders', withheld: ORDERS_TABLE_WITHHELD.map(({ at, ...rest }) => ({ at: `outputs.items[0].value.${at}`, ...rest })),
+      });
+      const computed = (await run(client, 'compute_dag', { dagboard_json: dagboard }, undefined, withhold)) as { output: string; isError: boolean };
+      expect(computed.isError).toBe(false);
+      // The widget's input names the table rather than repeat it
+      expect(JSON.parse(computed.output)).toMatchObject({
+        results: [
+          { id: 1, results: { items: [{ value: { dataframe: { arrays: [{ ints: { items: ORDERS_TABLE.dataframe.arrays[0]!.ints!.items.slice(0, 10) } }, expect.anything()] } } }] } },
+          { id: 2, inputs: { items: [{ name: 'data', from: { node: 1, output: '' } }] } },
+        ],
+        withheld: ORDERS_TABLE_WITHHELD.map(({ at, ...rest }) => ({ at: `results[0].results.items[0].value.${at}`, ...rest })),
+      });
+    }
   });
 
   it("puts the data files a project's code reads in the workspace when analyze_project reads it, where its overview names them", async () => {
