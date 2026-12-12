@@ -208,6 +208,8 @@ Publishing the package and the extension under microQuant's accounts is a person
   And `_meta`'s `openai/widgetDescription`, which tells ChatGPT's model what the app is, so it doesn't describe what the app shows.
   There's no `openai/outputTemplate` or `text/html+skybridge` resource: ChatGPT shows MCP Apps' resources from their own keys.
 - **Prompts and resources:** the instructions' sections, as prompts named by their ids and as `microquant://instructions/<id>`, and the widget catalogue as `microquant://widget-catalog`. Every microQuant MCP server serves the same names.
+- **The app's variants:** the instructions, the tools' descriptions, `read_instructions`' answer and the prompts and resources are as the contracts' variants that the app's operations need change them (`APP_VARIANTS` in `@microquant/contracts/mcp-app`).
+  So the model proves a dagboard with `compute_dag`, which validates it first, and then saves it, with no `validate_dagboard` step.
 - **Other methods:** `ping` and `resources/templates/list` (none). Any other method gets "method not found". Notifications get no answer.
 
 `src/endpoint.ts` is the module the hosted endpoint shares, which the account service imports as `@micro-quant/mcp/endpoint`, from the workspace: the published package holds only the bundle.

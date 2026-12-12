@@ -9,7 +9,7 @@
 import { unzipSync } from 'fflate';
 import { probeUrlCode } from '@microquant/contracts/ai';
 import type { ImportFile } from '@microquant/contracts/code-import';
-import { RUN_OPERATION } from '@microquant/contracts/mcp-app';
+import { APP_VARIANTS, importInstructions, importSpecialist, RUN_OPERATION } from '@microquant/contracts/mcp-app';
 import { Code } from '@microquant/contracts/rpc';
 import { describe, expect, it } from 'vitest';
 import { ScriptedEngine } from '../../src/assistant/index.ts';
@@ -157,6 +157,42 @@ describe('singleuser.Operations/Run', () => {
     await expect(run(client, 'widget_catalog', { subtypes: 'Line Chart' })).resolves.toEqual({
       output: 'widget_catalog failed: subtypes must be a list of widget subtypes, or null', isError: true,
     });
+  });
+
+  it("validates a dagboard in compute_dag and save_dagboard, which refuse one with bad nodes with validate_dagboard's answer, and compute and save nothing", async () => {
+    const { client, store, hostCalls } = monoserver(new ScriptedEngine([]).factory());
+    await run(client, 'create_function', { name: 'double', code: DOUBLE_CODE, runtime: 'microquant/pyodide' });
+    // An arc to a slot that double doesn't declare
+    const invalid = JSON.stringify({ ...SHOWN_DOUBLING, dag: { ...SHOWN_DOUBLING.dag, arcs: [arc(1, '', 2, 'y')] } });
+
+    // validate_dagboard answers each bad node, as it always has
+    const validated = (await run(client, 'validate_dagboard', { dagboard_json: invalid })) as { output: string; isError: boolean };
+    expect(validated.isError).toBe(false);
+    const badNodes = JSON.parse(validated.output) as { items: Record<string, { code: string; message: string }> };
+    expect(badNodes).toEqual({ items: { 2: { code: 'MISSING_INPUT', message: 'Arc with non-existing target slot', details: { slot: '"y"' } } } });
+
+    // compute_dag runs no brick, and its error gives the same bad nodes
+    const ran = hostCalls.length;
+    await expect(run(client, 'compute_dag', { dagboard_json: invalid })).resolves.toEqual({
+      output: `compute_dag failed: the dag isn't valid, so nothing was computed; fix its bad nodes: ${validated.output}`, isError: true,
+    });
+    expect(hostCalls).toHaveLength(ran);
+
+    // save_dagboard saves nothing, and its error gives them too
+    await expect(run(client, 'save_dagboard', { resource_id: 'Doubling', dagboard_json: invalid })).resolves.toEqual({
+      output: `save_dagboard failed: dagboard validation failed; fix the validation errors before saving: ${validated.output}`, isError: true,
+    });
+    await expect(store.get('mq.dagboard.Dagboard', 'Doubling')).rejects.toThrow('No id `Doubling`');
+
+    // Fixed, it computes as before, and validate_dagboard still answers an empty result
+    const valid = JSON.stringify(SHOWN_DOUBLING);
+    await expect(run(client, 'validate_dagboard', { dagboard_json: valid })).resolves.toEqual({ output: '{}', isError: false });
+    const computed = (await run(client, 'compute_dag', { dagboard_json: valid })) as { output: string; isError: boolean };
+    expect(computed.isError).toBe(false);
+    expect(JSON.parse(computed.output)).toMatchObject({
+      results: expect.arrayContaining([expect.objectContaining({ id: 2, inputs: { items: [{ name: 'x', from: { node: 1, output: '' } }] }, results: { items: [{ value: { scalar: { float: 2 } } }] } })]),
+    });
+    expect(hostCalls.length).toBeGreaterThan(ran);
   });
 
   it("answers a failed operation's reason for the model", async () => {
@@ -349,6 +385,10 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     ]);
     expect(specialist).toBe('notebook');
     expect(instructions).toMatch(/^# Importing code in an AI client\n/);
+    // As the app's own conversion gives them: the dagboard is proved with compute_dag, which validates it, with no validate_dagboard step
+    expect(instructions).toBe(importInstructions(importSpecialist(NOTEBOOK.name)!, APP_VARIANTS));
+    expect(instructions).toContain('1. compute_dag, which validates the dagboard first, finds no bad nodes, and gives every node results');
+    expect(instructions).not.toMatch(/Check your result with validate_dagboard|validate_dagboard(\*\*)? finds no bad nodes/);
     expect(await store.dataFile('sales_report/sales.csv')).toEqual(SALES.data);
     expect(await store.dataPaths()).toEqual(['sales_report/sales.csv']);
   });

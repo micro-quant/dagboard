@@ -6,9 +6,10 @@ The files are plain JSON, so Go, Python and TypeScript engines read them directl
 
 | Path | What |
 |---|---|
-| `index.json` | The operations and instruction sections, in order, the operations that only an MCP endpoint offers, the features, and the catalogue's file name |
+| `index.json` | The operations and instruction sections, in order, the operations that only an MCP endpoint offers, the features, the variants, and the catalogue's file name |
 | `operations/<name>.json` | One operation each: a tool the model can call |
 | `instructions/<id>.json` | One section of the authoring instructions each: using the operations, bricks, Link Bricks, dagboards, layout and apps |
+| `variants/<id>.json` | One variant each: the changes to the sections and the operations for an engine whose operations behave otherwise ([below](#variants)) |
 | `widget-catalog.json` | The default widgets, generated: never edit it by hand |
 | `code-analysis.json` | The analysis of code to import, as bridge-core's `bridge_core.analysis` writes it, and `analyze_code`'s output schema |
 | `project-analysis.json` | The overview of a project to import, uploaded as a zip, as bridge-core's `bridge_core.analysis` writes it, and `analyze_project`'s output schema |
@@ -73,6 +74,23 @@ Each file holds one section, with an `id`, a `title`, a `description` that says 
   dagboard.ai's app runs it, and the single-user edition's own chat offers it too; an engine that doesn't run it leaves it out.
 
 The instructions are for the product's engines. Agents working in this repo keep their own skills, with commands for the local stack.
+
+## Variants
+A variant changes the instructions and the operations for an engine whose operations behave otherwise than their files say.
+`index.json`'s `variants` names them, and each file in `variants/` holds one:
+
+| Field | What |
+|---|---|
+| `id` | Its name, which an engine turns it on by |
+| `description` | For engine authors, not the model: how the engine's operations behave that turn it on |
+| `operations` | By operation name, the fields it gives in place of the operation's own: `description`, `implementation` and `gatewayMethods`, each only where it differs |
+| `instructions` | By section id, a chat's or a feature's, the changes to its lines, in order: each replaces one line, `replace`, which the section must have once, with the lines of `with`, none to drop it |
+
+- **Engines that turn none on,** and those that read the files directly and ignore `variants/`, get the sections and the operations as their files have them, unchanged.
+- **In TypeScript,** `instructionsMarkdown(ids, variants)`, `sectionIn(section, variants)` and `operationIn(operation, variants)` in the loader give them with the variants named, in order.
+- **`compute_validates`:** `compute_dag` validates the dagboard's DAG before it computes it, computes nothing when a node is bad, and fails with each bad node as `validate_dagboard` gives them, and `save_dagboard`'s refusal gives them too.
+  The model then proves a dagboard with `compute_dag` and saves it, with no `validate_dagboard` step, which stays an operation.
+  The single-user edition turns it on for its chat, its conversions and its MCP app (`APP_VARIANTS` in `../src/mcp-app.ts`).
 
 ## Features
 A feature is a task beyond the chat, with operations and instruction sections of its own, which the chat never gets: `index.json`'s `features` names them, and engines that don't run a feature ignore it. Its files sit with the others, in `operations/` and `instructions/`.

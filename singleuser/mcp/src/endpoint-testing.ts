@@ -10,8 +10,8 @@
 // time and no data, and where the app is; the UI resource's page and frame policy; the
 // instructions and the widget catalogue as prompts and resources; and JSON-RPC's errors.
 // The server never imports this module.
-import { createWidgets, importCode, instructionSections, instructionsMarkdown, operations, widgetCatalog } from '@microquant/contracts/ai';
-import { APP_RESOURCE_MIME_TYPE, APP_RESOURCE_URI, CLIENT_SECTIONS, readAnswer } from '@microquant/contracts/mcp-app';
+import { createWidgets, importCode, instructionSections, instructionsMarkdown, operationIn, operations, sectionIn, sectionMarkdown, widgetCatalog } from '@microquant/contracts/ai';
+import { APP_RESOURCE_MIME_TYPE, APP_RESOURCE_URI, APP_VARIANTS, CLIENT_SECTIONS, readAnswer } from '@microquant/contracts/mcp-app';
 import { describe, expect, it } from 'vitest';
 import {
   CHATGPT_TOOL_META, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PROTOCOL_VERSIONS, RESOURCE_NOT_FOUND, SERVER_INFO, WIDGET_DESCRIPTION, type EndpointOptions,
@@ -49,6 +49,10 @@ export function endpointCases(open: OpenEndpoint): void {
         instructions: expect.stringContaining(`# ${instructionSections[0]!.title}\n`),
       });
       expect(initialized.instructions).toContain("Each tool runs in dagboard.ai's app");
+      // The Operations section as the app's operations behave: compute_dag validates, so no validate_dagboard step
+      expect(initialized.instructions).toContain(sectionMarkdown(sectionIn(instructionSections[0]!, APP_VARIANTS)));
+      expect(initialized.instructions).toContain('Prove your result computes with compute_dag, which validates it first and answers with its bad nodes, then save it with save_dagboard.');
+      expect(initialized.instructions).not.toContain('Check your result with validate_dagboard');
       expect(initialized.instructions).toContain("If this client shows no app with a tool's answer, nothing ran: tell the user to open dagboard.ai at https://dagboard.ai/");
       expect((await result('initialize', { protocolVersion: '2099-01-01' })).protocolVersion).toBe(PROTOCOL_VERSIONS[0]);
       expect((await result('initialize')).protocolVersion).toBe(PROTOCOL_VERSIONS[0]);
@@ -74,6 +78,9 @@ export function endpointCases(open: OpenEndpoint): void {
         inputSchema: operations.find(({ name }) => name === 'compute_dag')!.inputSchema,
         annotations: { readOnlyHint: true, openWorldHint: true },
       });
+      // Each with its description as the app runs it
+      for (const operation of operations) expect(named(operation.name).description).toBe(operationIn(operation, APP_VARIANTS).description);
+      expect(named('compute_dag').description).toContain("A DAG that isn't valid computes nothing");
       expect(named('list_dagboards').annotations).toEqual({ readOnlyHint: true, openWorldHint: false });
       expect(named('save_dagboard').annotations).toEqual({ readOnlyHint: false, openWorldHint: false, destructiveHint: true });
       expect(named('create_function').annotations).toEqual({ readOnlyHint: false, openWorldHint: false, destructiveHint: false });
@@ -169,11 +176,14 @@ export function endpointCases(open: OpenEndpoint): void {
 
       // No call for the app: the Markdown itself, every section for null, or those named
       const all = await result('tools/call', { name: 'read_instructions', arguments: { sections: null } });
-      expect(all).toEqual({ content: [{ type: 'text', text: instructionsMarkdown(CLIENT_SECTIONS) }], isError: false });
+      expect(all).toEqual({ content: [{ type: 'text', text: instructionsMarkdown(CLIENT_SECTIONS, APP_VARIANTS) }], isError: false });
+      // As the app's operations behave: compute_dag validates, so no validate_dagboard step
+      expect((all.content as { text: string }[])[0]!.text).toContain('1. **compute_dag** finds no bad nodes: it validates the dagboard before it computes it.');
+      expect((all.content as { text: string }[])[0]!.text).not.toContain('1. **validate_dagboard** finds no bad nodes.');
       expect(all).not.toHaveProperty('structuredContent');
       expect((all.content as { text: string }[])[0]!.text).toContain('# Input and Viz Bricks\n');
       expect(await result('tools/call', { name: 'read_instructions', arguments: { sections: ['link-bricks', 'widgets'] } })).toEqual({
-        content: [{ type: 'text', text: instructionsMarkdown(['link-bricks', 'widgets']) }], isError: false,
+        content: [{ type: 'text', text: instructionsMarkdown(['link-bricks', 'widgets'], APP_VARIANTS) }], isError: false,
       });
       expect((await result('tools/call', { name: 'read_instructions' })).isError).toBe(false);
 
@@ -242,6 +252,11 @@ export function endpointCases(open: OpenEndpoint): void {
         messages: [{ role: 'user', content: { type: 'text', text: expect.stringMatching(new RegExp(`^# ${section.title}\n\n`)) } }],
       });
       expect((await ask('prompts/get', { name: 'nope' }))!.error!.code).toBe(INVALID_PARAMS);
+      // As the app's operations behave, as read_instructions gives them
+      const apps = sectionMarkdown(sectionIn(instructionSections.find(({ id }) => id === 'apps')!, APP_VARIANTS));
+      expect(apps).toContain('1. **compute_dag** finds no bad nodes');
+      expect(await result('prompts/get', { name: 'apps' })).toMatchObject({ messages: [{ content: { text: apps } }] });
+      expect(await result('resources/read', { uri: 'microquant://instructions/apps' })).toEqual({ contents: [{ uri: 'microquant://instructions/apps', mimeType: 'text/markdown', text: apps }] });
 
       const { resources } = (await result('resources/list')) as { resources: { uri: string; mimeType: string }[] };
       expect(resources.map(({ uri }) => uri)).toEqual([

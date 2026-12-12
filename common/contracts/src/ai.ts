@@ -7,7 +7,8 @@
 //
 // The loader is in ai/, one module per area, and re-exported here: the operations and their names
 // in operations.ts; the instruction sections and their Markdown in instructions.ts; the features
-// and the specialist tool in features.ts; and the widget catalogue in widget-catalog.ts.
+// and the specialist tool in features.ts; the widget catalogue in widget-catalog.ts; and the
+// variants that an engine turns on when its operations behave otherwise in variants.ts.
 
 export {
   createWidgetsOperationNames, getOperation, importCodeMcpOperationNames, importCodeOperationNames, mcpOperationNames, mcpOperations,
@@ -21,3 +22,4 @@ export {
 export {
   describeWidgets, installedWidgetEntry, slotDataType, widgetCatalog, type Widget, type WidgetSetting, type WidgetSlot,
 } from './ai/widget-catalog.ts';
+export { operationIn, sectionIn, variants, type LineChange, type OperationChange, type Variant } from './ai/variants.ts';

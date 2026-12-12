@@ -1,6 +1,6 @@
 // The operations as MCP tools, and read_instructions' answer, which the endpoint gives itself.
 import type { Operation } from '@microquant/contracts/ai';
-import { APP_RESOURCE_URI, clientInstructions, DATA_FILE_WRITES, READ_INSTRUCTIONS, readOnlyInApp } from '@microquant/contracts/mcp-app';
+import { APP_RESOURCE_URI, APP_VARIANTS, clientInstructions, DATA_FILE_WRITES, READ_INSTRUCTIONS, readOnlyInApp } from '@microquant/contracts/mcp-app';
 import { CHATGPT_TOOL_META } from './apps.ts';
 
 // The operations that run bricks, which may reach hosts outside the app
@@ -39,7 +39,7 @@ export function instructionsAnswer(args: Record<string, unknown>): Record<string
     return { content: [{ type: 'text', text: 'sections must be null, or a list of section ids.' }], isError: true };
   }
   try {
-    return { content: [{ type: 'text', text: clientInstructions(sections as string[] | null) }], isError: false };
+    return { content: [{ type: 'text', text: clientInstructions(sections as string[] | null, APP_VARIANTS) }], isError: false };
   } catch (error) {
     return { content: [{ type: 'text', text: (error as Error).message }], isError: true };
   }

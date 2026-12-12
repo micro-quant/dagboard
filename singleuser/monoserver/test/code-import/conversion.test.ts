@@ -227,6 +227,12 @@ describe('a conversion', () => {
     const [first, specialist] = engine.requests;
     expect(first!.instructions).toContain('# Importing code\n');
     expect(first!.instructions).not.toContain('# Importing a notebook\n');
+    // It proves the dagboard with compute_dag, which validates it first, and saves it, with no validate_dagboard step
+    expect(first!.instructions).toContain('Prove your result computes with compute_dag, which validates it first and answers with its bad nodes, then save it with save_dagboard.');
+    expect(first!.instructions).toContain('1. compute_dag, which validates the dagboard first, finds no bad nodes, and gives every node results');
+    expect(first!.instructions).toContain('1. **compute_dag** finds no bad nodes: it validates the dagboard before it computes it.');
+    expect(first!.instructions).not.toMatch(/Check your result with validate_dagboard|validate_dagboard(\*\*)? finds no bad nodes/);
+    expect(first!.tools.find(({ name }) => name === 'compute_dag')!.description).toContain("A DAG that isn't valid computes nothing");
     expect(toolNames(first!)).toEqual(COORDINATOR_TOOLS);
     expect(textOf(first!)).toContain('`sales_report.ipynb` (57,342 bytes) as a dagboard, with the notebook specialist');
     expect(textOf(first!)).toContain('`sales.csv` (1,200 bytes)');

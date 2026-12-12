@@ -9,12 +9,12 @@
 // account is the user's too (`account`), and its tools for the account's dagboards are calls
 // the frame runs too (account.ts).
 import { t } from '@microquant/model/core/i18n/locale';
-import type { Operation } from '@microquant/contracts/ai';
+import { operationIn, type Operation } from '@microquant/contracts/ai';
 import type { ConvertCodeReport } from '@microquant/contracts/code-import';
 import { ACCOUNT_TOOLS, accountOperation, readAccountAnswer, type AccountAnswer } from '@microquant/contracts/mcp-account';
 import { PRIVATE_BUCKET, refOfText, routeFor, type Ref } from '@microquant/contracts/names';
 import {
-  APP_OPERATIONS, appOperation, importDataFolder, readAnswer, readOnlyInApp, START_IMPORT, type RunOperationResult,
+  APP_OPERATIONS, APP_VARIANTS, appOperation, importDataFolder, readAnswer, readOnlyInApp, START_IMPORT, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { APP_LINKS } from '../scope.ts';
 import { textOf, type CallToolResult, type HostContext, type ToolDescription } from './bridge.ts';
@@ -86,8 +86,11 @@ function textArgument(args: Record<string, unknown>, key: string): string | unde
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
-/** The app's own tools, as tools/list gives them: the operations, the import's and create_widgets', which the endpoint lists too. */
-export const APP_TOOLS: ToolDescription[] = APP_OPERATIONS.map((operation) => ({
+/**
+ * The app's own tools, as tools/list gives them: the operations, the import's and create_widgets',
+ * which the endpoint lists too, with the descriptions of the app's variants, as the app runs them.
+ */
+export const APP_TOOLS: ToolDescription[] = APP_OPERATIONS.map((operation) => operationIn(operation, APP_VARIANTS)).map((operation) => ({
   name: operation.name,
   title: operation.title,
   description: operation.description,
