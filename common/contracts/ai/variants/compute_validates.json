@@ -1,0 +1,56 @@
+{
+  "$comment": "A variant of the instructions and the operations, for an engine whose operations behave as its description says: see common/contracts/ai/README.md.",
+  "id": "compute_validates",
+  "description": "compute_dag validates a dagboard's DAG before it computes it, and computes nothing when a node is bad, and save_dagboard's refusal of an invalid DAG gives its bad nodes, each as validate_dagboard gives them. The model then proves a dagboard with compute_dag and saves it, with no separate validate_dagboard step.",
+  "operations": {
+    "compute_dag": {
+      "description": "Validate a dagboard's DAG, then compute it with its default values, and return every node's results or error. Use this to prove that a dagboard works: every node should have results, and each visualization widget's inputs should hold data. A DAG that isn't valid computes nothing, and the error gives each bad node's ID, code and message, as validate_dagboard does. Pass the complete dagboard JSON; to try other input values, change its defaultValues. It runs every brick in the DAG, which may call outside services, but saves nothing.",
+      "implementation": "Parse dagboard_json as an mq.dagboard.Dagboard, ignoring unknown fields, and send its dag to Validate. When any node is bad, fail with each bad node, as validate_dagboard gives them, and compute nothing; otherwise request Compute {dag: <its dag>, outputFixtures: <its defaultValues>}. Read the function nodes' ids as functions' refs (Refs in README.md).",
+      "gatewayMethods": [
+        "mq.dag.DagService/Validate",
+        "mq.dag.DagService/Compute"
+      ]
+    },
+    "save_dagboard": {
+      "description": "Save a complete dagboard. Use this only when the user clearly asks you to create, copy, update, save or persist a dagboard. resource_id decides where it's saved: a bare name, such as \"prices\", for one of the user's own dagboards, the only place for one that uses their own bricks, or \"<org>/<bucket>/<name>\" for an org's. Pass the complete dagboard JSON, once compute_dag has proved it. save_dagboard validates it too and refuses an invalid DAG, and its error gives each bad node's ID, code and message. Saving to an existing resource ID replaces that dagboard.",
+      "implementation": "Refuse a _private bucket under any org but _root. Validate the dagboard's dag and refuse to save if any node is bad, with each bad node, as validate_dagboard gives them, in the error. Then read the dagboard's metadata with GetMetadata {bucket: {objectType: \"mq.dagboard.Dagboard\", org, name: <bucket>}, ref: {objectId}}, and request PutObject {bucket, objectId, object: <the dagboard as an Any>, searchMetadata: <the stored searchMetadata>}, so that a saved dagboard keeps its description, icon and tags; a new dagboard (NOT_FOUND), or one with no searchMetadata, gets {singleValue: {description: \"\", icon: \"tabler:layout-dashboard\"}}. Read resource_id as a dagboard's ref and the function nodes' ids as functions' refs, and return resource_id as the dagboard's ref (Refs in README.md)."
+    },
+    "validate_dagboard": {
+      "description": "Check the DAG inside a dagboard without computing or saving it. compute_dag and save_dagboard validate it first and give the same bad nodes, so you don't need this before them. Pass the complete dagboard JSON, not only its dag field. The result maps each bad node's ID to its error, and an empty result means the DAG's structure is valid. It doesn't check that function IDs exist or that the DAG computes: compute_dag does."
+    }
+  },
+  "instructions": {
+    "operations": [
+      {
+        "replace": "5. **Changing dagboards.** To create, copy or change a dagboard, first load any dagboard you start from with get_dagboard. Check your result with validate_dagboard, and prove it computes with compute_dag, before you save it with save_dagboard.",
+        "with": [
+          "5. **Changing dagboards.** To create, copy or change a dagboard, first load any dagboard you start from with get_dagboard. Prove your result computes with compute_dag, which validates it first and answers with its bad nodes, then save it with save_dagboard."
+        ]
+      }
+    ],
+    "dagboards": [
+      {
+        "replace": "validate_dagboard and compute_dag report errors by node ID.",
+        "with": [
+          "compute_dag and save_dagboard report errors by node ID."
+        ]
+      }
+    ],
+    "apps": [
+      {
+        "replace": "1. **validate_dagboard** finds no bad nodes.",
+        "with": [
+          "1. **compute_dag** finds no bad nodes: it validates the dagboard before it computes it."
+        ]
+      }
+    ],
+    "import": [
+      {
+        "replace": "1. validate_dagboard finds no bad nodes, and compute_dag gives every node results, with data in every visualization's inputs.",
+        "with": [
+          "1. compute_dag, which validates the dagboard first, finds no bad nodes, and gives every node results, with data in every visualization's inputs."
+        ]
+      }
+    ]
+  }
+}

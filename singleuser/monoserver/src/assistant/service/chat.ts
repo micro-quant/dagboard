@@ -2,8 +2,8 @@
 // answers a question, and the helpers that read the history a request resends and write the answer
 // of a question that stopped.
 
-import { createWidgets, instructionsMarkdown, mcpOperations, operations as aiOperations } from '@microquant/contracts/ai';
-import { clientInstructions, READ_INSTRUCTIONS } from '@microquant/contracts/mcp-app';
+import { createWidgets, instructionsMarkdown, mcpOperations, operationIn, operations as aiOperations } from '@microquant/contracts/ai';
+import { APP_VARIANTS, clientInstructions, READ_INSTRUCTIONS } from '@microquant/contracts/mcp-app';
 import { refText } from '@microquant/contracts/names';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { JsonFields } from '../../request.ts';
@@ -16,9 +16,10 @@ import type { ChatMessage, ChatOperation } from '../threads.ts';
  * bricks, dagboards, their layout, apps, and Input and Viz Bricks, which the single-user edition
  * adds since it installs widget packages, come only when the model reads them with
  * read_instructions, which the assistant answers itself. A greeting or a question about the
- * user's work then sends about a third of what it would with every section.
+ * user's work then sends about a third of what it would with every section. The sections and the
+ * operations' descriptions are as the app's variants (APP_VARIANTS) change them, as its operations behave.
  */
-export const INSTRUCTIONS = `${instructionsMarkdown(['operations'])}
+export const INSTRUCTIONS = `${instructionsMarkdown(['operations'], APP_VARIANTS)}
 ## Instructions
 
 Before you make or change a brick, a dagboard, its layout, an app, or an Input or Viz Brick, call ${READ_INSTRUCTIONS} once in the conversation with the sections that the work needs, and follow them. A question that changes nothing doesn't need them.
@@ -43,7 +44,7 @@ export function instructionsIn(instructions: string, language: string | undefine
 
 export const TOOLS: readonly EngineTool[] = [
   ...aiOperations, ...createWidgets.operations, ...mcpOperations.filter(({ name }) => name === READ_INSTRUCTIONS),
-].map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+].map((operation) => operationIn(operation, APP_VARIANTS)).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
 
 /** read_instructions' answer, which the assistant gives itself: the sections' Markdown. Throws, saying why, for sections it doesn't give. */
 export function readInstructions(args: unknown): string {
@@ -51,7 +52,7 @@ export function readInstructions(args: unknown): string {
   if (sections !== null && (!Array.isArray(sections) || sections.some((id) => typeof id !== 'string'))) {
     throw new Error('sections must be null, or a list of section ids');
   }
-  return clientInstructions(sections as string[] | null);
+  return clientInstructions(sections as string[] | null, APP_VARIANTS);
 }
 
 // What each operation that writes made, as the stopped answer names it

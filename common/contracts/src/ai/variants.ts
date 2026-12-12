@@ -1,0 +1,69 @@
+// The variants, read from ai/variants/: changes to the instruction sections and to the operations
+// that an engine turns on when its operations behave as a variant says, such as a compute_dag that
+// validates the dagboard first. Each variant keeps its changes in one file, so the sections and the
+// operations stay as they are for every engine that turns none on, and an engine that doesn't read
+// variants, such as one that reads the JSON files directly, gets those.
+import index from '../../ai/index.json' with { type: 'json' };
+import computeValidates from '../../ai/variants/compute_validates.json' with { type: 'json' };
+import { inOrder } from './in-order.ts';
+import type { InstructionSection } from './instructions.ts';
+import type { Operation } from './operations.ts';
+
+/** A change to one line of a section: the line, exactly, and the lines in its place, none to drop it. */
+export interface LineChange {
+  replace: string;
+  with: string[];
+}
+
+/** The fields of an operation that a variant gives in place of its own: the model's description, and how the engine runs it. */
+export type OperationChange = Partial<Pick<Operation<string>, 'description' | 'implementation' | 'gatewayMethods'>>;
+
+/** A variant: what an engine's operations do that the instructions and the operations say otherwise. */
+export interface Variant {
+  id: string;
+  /** For engine authors, not the model: how the operations behave that turn it on. */
+  description: string;
+  /** The operations' fields in place of theirs, by operation name. */
+  operations: Record<string, OperationChange>;
+  /** The changes to the sections' lines, by section id, in order. */
+  instructions: Record<string, LineChange[]>;
+}
+
+/** Every variant, in the order of ai/index.json. */
+export const variants: readonly Variant[] = inOrder<Variant>(index.variants, [computeValidates], 'id');
+
+function variantsOf(ids: readonly string[]): Variant[] {
+  return ids.map((id) => {
+    const variant = variants.find((v) => v.id === id);
+    if (!variant) throw new Error(`no variant ${id}: the variants are ${variants.map((v) => v.id).join(', ')}`);
+    return variant;
+  });
+}
+
+/**
+ * The section with the variants' changes to its lines, in the order given; the section itself
+ * when they change none of it.
+ * @throws on a variant there isn't, or a change whose line the section doesn't have once
+ */
+export function sectionIn<T extends InstructionSection>(section: T, ids: readonly string[]): T {
+  const changes = variantsOf(ids).flatMap((variant) => variant.instructions[section.id] ?? []);
+  if (changes.length === 0) return section;
+  const markdown = changes.reduce((lines, { replace, with: replacement }) => {
+    const at = lines.indexOf(replace);
+    if (at < 0 || lines.indexOf(replace, at + 1) >= 0) {
+      throw new Error(`a variant replaces a line that the instruction section ${section.id} doesn't have once: ${replace}`);
+    }
+    return [...lines.slice(0, at), ...replacement, ...lines.slice(at + 1)];
+  }, section.markdown);
+  return { ...section, markdown };
+}
+
+/**
+ * The operation with the fields the variants give it, a later variant's over an earlier one's; the
+ * operation itself when they change none of it.
+ * @throws on a variant there isn't
+ */
+export function operationIn<T extends Operation<string>>(operation: T, ids: readonly string[]): T {
+  const changes = variantsOf(ids).flatMap((variant) => variant.operations[operation.name] ?? []);
+  return changes.length === 0 ? operation : Object.assign({}, operation, ...changes);
+}

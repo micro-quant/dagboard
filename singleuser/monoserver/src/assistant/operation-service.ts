@@ -19,7 +19,7 @@
 
 import type { ImportFile } from '@microquant/contracts/code-import';
 import {
-  IMPORT_FILE_OPERATIONS, importDataPath, importFilesProblem, importInstructions, importSpecialist, RUN_OPERATION, START_IMPORT,
+  APP_VARIANTS, IMPORT_FILE_OPERATIONS, importDataPath, importFilesProblem, importInstructions, importSpecialist, RUN_OPERATION, START_IMPORT,
   type MadeByOperation, type RunOperationRequest, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
@@ -142,7 +142,7 @@ export class OperationService {
     return JSON.stringify({
       files: files.map(({ name, data: bytes }, i) => ({ name, bytes: bytes.byteLength, path: i === 0 ? null : paths[i - 1]! })),
       specialist: specialist.id,
-      instructions: importInstructions(specialist),
+      instructions: importInstructions(specialist, APP_VARIANTS),
     });
   }
 

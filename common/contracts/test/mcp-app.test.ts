@@ -6,6 +6,7 @@ import {
   APP_OPERATIONS,
   APP_ROOT_ID,
   APP_STYLES,
+  APP_VARIANTS,
   appOperation,
   appResourceHtml,
   CLIENT_SECTIONS,
@@ -107,6 +108,19 @@ describe("the endpoint's operations", () => {
     expect(all).toContain('# Input and Viz Bricks\n');
     expect(all).not.toContain(`# ${instructionSections[0]!.title}\n`);
     expect(clientInstructions(['widgets', 'bricks', 'widgets'])).toBe(instructionsMarkdown(['widgets', 'bricks']));
+  });
+
+  it("give the sections as the app's operations behave with APP_VARIANTS, and as their files have them without", () => {
+    expect(APP_VARIANTS).toEqual(['compute_validates']);
+    expect(clientInstructions(null, APP_VARIANTS)).toBe(instructionsMarkdown(CLIENT_SECTIONS, APP_VARIANTS));
+    expect(clientInstructions(['apps'], APP_VARIANTS)).toContain('1. **compute_dag** finds no bad nodes: it validates the dagboard before it computes it.');
+    expect(clientInstructions(['apps'])).toContain('1. **validate_dagboard** finds no bad nodes.');
+    const notebook = importSpecialist('sales.ipynb')!;
+    expect(importInstructions(notebook, APP_VARIANTS)).toBe(
+      instructionsMarkdown(['import-client', ...instructionSections.map(({ id }) => id), 'import-notebook', 'import'], APP_VARIANTS),
+    );
+    expect(importInstructions(notebook, APP_VARIANTS)).not.toMatch(/Check your result with validate_dagboard|validate_dagboard(\*\*)? finds no bad nodes/);
+    expect(importInstructions(notebook)).toContain('1. validate_dagboard finds no bad nodes, and compute_dag gives every node results');
   });
 
   it('refuse no section, or one read_instructions doesn\'t give, naming those it does', () => {

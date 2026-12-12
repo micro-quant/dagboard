@@ -1,7 +1,7 @@
 // What the endpoint tells the model: a call's answer, the server's instructions, and where the
 // app is for a client that shows none.
-import { instructionSections, sectionMarkdown, type Operation } from '@microquant/contracts/ai';
-import { confirmedInApp, READ_INSTRUCTIONS, START_IMPORT } from '@microquant/contracts/mcp-app';
+import { instructionSections, sectionIn, sectionMarkdown, type Operation } from '@microquant/contracts/ai';
+import { APP_VARIANTS, confirmedInApp, READ_INSTRUCTIONS, START_IMPORT } from '@microquant/contracts/mcp-app';
 
 /** What to tell the user when the client shows no app: nothing ran, and where the app is. */
 export function noAppText(appBase: string): string {
@@ -28,13 +28,13 @@ export function callText(operation: Operation<string>, appBase: string, shows = 
 }
 
 /**
- * The server's instructions: how to use the operations, and where their outcomes come from, and,
- * unless the client said it shows apps, where the app is should none show.
+ * The server's instructions: how to use the operations, as the app's variants say, and where their
+ * outcomes come from, and, unless the client said it shows apps, where the app is should none show.
  */
 export function serverInstructions(appBase: string, shows = false): string {
   const [usage] = instructionSections;
   return (
-    `${sectionMarkdown(usage!)}\n` +
+    `${sectionMarkdown(sectionIn(usage!, APP_VARIANTS))}\n` +
     "Each tool runs in dagboard.ai's app, which this client shows in the conversation, on the workspace in the user's browser: " +
     "a tool's answer only says that it runs there, and the app then tells you its output, in the conversation, once it has run. " +
     'A write runs only once the user confirms it in the app, and its call waits for that: before you make one, tell the user to confirm it in dagboard.ai.\n' +

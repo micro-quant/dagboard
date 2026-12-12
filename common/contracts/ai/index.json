@@ -122,5 +122,8 @@
       }
     }
   },
+  "variants": [
+    "compute_validates"
+  ],
   "widgetCatalog": "widget-catalog.json"
 }
