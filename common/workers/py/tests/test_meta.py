@@ -210,6 +210,17 @@ class Testing(unittest.TestCase):
             ],
         )
 
+    def test_tuple_return_type_says_to_use_a_typeddict(self):
+        """A brick annotated `-> Tuple` can't be described, since a tuple's items have no names for the outputs,
+        and the error says to return a TypedDict with one key for each output"""
+        code = "import typing\n\n\ndef handle(x: int = 1) -> typing.Tuple:\n    return x, x\n"
+        with self.assertRaises(NotImplementedError) as raised:
+            importer.get_fn(code)
+        message = str(raised.exception)
+        self.assertIn("tuple of outputs isn't supported", message)
+        self.assertIn("TypedDict", message)
+        self.assertIn("one key for each output", message)
+
     def test_parse_str_annotation(self):
         """A hint written as text splits into its type's name and its arguments only at the outer brackets' commas,
         each argument keeping its own brackets, and a hint without brackets has no arguments"""
