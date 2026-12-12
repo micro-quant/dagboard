@@ -56,10 +56,19 @@ describe('AnthropicEngine', () => {
     });
   });
 
-  it('makes the model call the tool a request names', async () => {
-    const api = new FakeAnthropic([[toolUse('toolu_1', 'list_dagboards', {})]]);
-    await engine(api).engine.reply({ ...ask([user('Hi')]), toolChoice: 'list_dagboards' });
-    expect(api.requests[0].body).toMatchObject({ tool_choice: { type: 'tool', name: 'list_dagboards' } });
+  it('leaves the choice of tool to the model when a request names one, since newer models refuse a forced tool', async () => {
+    for (const model of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-test']) {
+      const api = new FakeAnthropic([[toolUse('toolu_1', 'list_dagboards', {})], [toolUse('toolu_1', 'list_dagboards', {})]]);
+      const { engine: claude } = engine(api, model);
+      await claude.reply({ ...ask([user('Hi')]), toolChoice: 'list_dagboards' });
+      await claude.reply(ask([user('Hi')]));
+      const [named, unnamed] = api.requests;
+      expect(named.body).not.toHaveProperty('tool_choice');
+      expect(named.body).toMatchObject({ model, tools: [expect.objectContaining({ name: 'list_dagboards' })] });
+      // The same request as without a tool named
+      expect(named.body).toEqual(unnamed.body);
+      expect(named.init.headers).toEqual(unnamed.init.headers);
+    }
   });
 
   it('asks for server-side fallbacks only with the models that take them', async () => {
