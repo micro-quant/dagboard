@@ -112,7 +112,8 @@ describe("a subscriber's managed AI", () => {
   });
 
   it("converts and reviews code in the app's language, as the chat answers in it", async () => {
-    const service = new FakeManagedAi({ turns: [[{ type: 'text', text: 'Fertig.' }], [{ type: 'text', text: 'Keine Prüfung.' }]] });
+    const unreviewed = [{ type: 'text' as const, text: 'Keine Prüfung.' }];
+    const service = new FakeManagedAi({ turns: [[{ type: 'text', text: 'Fertig.' }], unreviewed, unreviewed, unreviewed] });
     windowFetch(service);
     const { backend } = setUp(service, signedIn(), () => 'de');
     const code = { name: 'double.py', data: new TextEncoder().encode('def double(x):\n    return 2 * x\n') };
@@ -121,9 +122,9 @@ describe("a subscriber's managed AI", () => {
       title: 'double', description: '', files: [{ path: 'double.py', text: 'def double(x):\n    return 2 * x\n' }],
       findings: { schemaVersion: 1, files: [], hosts: [] },
     };
-    // The model answers without a review, so the review fails, once it has asked in German
+    // The model answers three times without a review, so the review fails, once it has asked in German each time
     await expect(failure(backend.codeReview.review(request))).resolves.toMatchObject({ code: Code.INTERNAL });
-    expect(service.replies.map(({ instructions }) => instructions.includes('The app is in German.'))).toEqual([true, true]);
+    expect(service.replies.map(({ instructions }) => instructions.includes('The app is in German.'))).toEqual([true, true, true, true]);
   });
 
   it('stops at zero with CREDITS_EXHAUSTED', async () => {
