@@ -5,13 +5,19 @@
 // variants, such as one that reads the JSON files directly, gets those.
 import index from '../../ai/index.json' with { type: 'json' };
 import computeValidates from '../../ai/variants/compute_validates.json' with { type: 'json' };
+import engineFills from '../../ai/variants/engine_fills.json' with { type: 'json' };
 import { inOrder } from './in-order.ts';
 import type { InstructionSection } from './instructions.ts';
 import type { Operation } from './operations.ts';
 
-/** A change to one line of a section: the line, exactly, and the lines in its place, none to drop it. */
+/**
+ * A change to one line of a section, or to a run of lines: the line, exactly, the run's last line
+ * when it changes more than one, and the lines in their place, none to drop them.
+ */
 export interface LineChange {
   replace: string;
+  /** The last line of the run that starts at `replace`, exactly, which must follow it once; the line `replace` alone when left out. */
+  through?: string;
   with: string[];
 }
 
@@ -30,7 +36,7 @@ export interface Variant {
 }
 
 /** Every variant, in the order of ai/index.json. */
-export const variants: readonly Variant[] = inOrder<Variant>(index.variants, [computeValidates], 'id');
+export const variants: readonly Variant[] = inOrder<Variant>(index.variants, [computeValidates, engineFills], 'id');
 
 function variantsOf(ids: readonly string[]): Variant[] {
   return ids.map((id) => {
@@ -48,12 +54,16 @@ function variantsOf(ids: readonly string[]): Variant[] {
 export function sectionIn<T extends InstructionSection>(section: T, ids: readonly string[]): T {
   const changes = variantsOf(ids).flatMap((variant) => variant.instructions[section.id] ?? []);
   if (changes.length === 0) return section;
-  const markdown = changes.reduce((lines, { replace, with: replacement }) => {
+  const markdown = changes.reduce((lines, { replace, through, with: replacement }) => {
     const at = lines.indexOf(replace);
     if (at < 0 || lines.indexOf(replace, at + 1) >= 0) {
       throw new Error(`a variant replaces a line that the instruction section ${section.id} doesn't have once: ${replace}`);
     }
-    return [...lines.slice(0, at), ...replacement, ...lines.slice(at + 1)];
+    const last = through === undefined ? at : lines.indexOf(through, at + 1);
+    if (last < 0 || (through !== undefined && lines.indexOf(through, last + 1) >= 0)) {
+      throw new Error(`a variant replaces lines through one that the instruction section ${section.id} doesn't have once after ${replace}: ${through}`);
+    }
+    return [...lines.slice(0, at), ...replacement, ...lines.slice(last + 1)];
   }, section.markdown);
   return { ...section, markdown };
 }

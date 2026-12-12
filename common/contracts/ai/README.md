@@ -84,13 +84,17 @@ A variant changes the instructions and the operations for an engine whose operat
 | `id` | Its name, which an engine turns it on by |
 | `description` | For engine authors, not the model: how the engine's operations behave that turn it on |
 | `operations` | By operation name, the fields it gives in place of the operation's own: `description`, `implementation` and `gatewayMethods`, each only where it differs |
-| `instructions` | By section id, a chat's or a feature's, the changes to its lines, in order: each replaces one line, `replace`, which the section must have once, with the lines of `with`, none to drop it |
+| `instructions` | By section id, a chat's or a feature's, the changes to its lines, in order: each replaces one line, `replace`, which the section must have once, or the run of lines from it through `through`, which must follow it once, with the lines of `with`, none to drop them |
 
 - **Engines that turn none on,** and those that read the files directly and ignore `variants/`, get the sections and the operations as their files have them, unchanged.
 - **In TypeScript,** `instructionsMarkdown(ids, variants)`, `sectionIn(section, variants)` and `operationIn(operation, variants)` in the loader give them with the variants named, in order.
 - **`compute_validates`:** `compute_dag` validates the dagboard's DAG before it computes it, computes nothing when a node is bad, and fails with each bad node as `validate_dagboard` gives them, and `save_dagboard`'s refusal gives them too.
   The model then proves a dagboard with `compute_dag` and saves it, with no `validate_dagboard` step, which stays an operation.
   The single-user edition turns it on for its chat, its conversions and its MCP app (`APP_VARIANTS` in `../src/mcp-app.ts`).
+- **`engine_fills`:** `compute_dag`, `save_dagboard` and `validate_dagboard` fill a dagboard before they validate it, as `fillDagboard` in `../src/dagboard-fill.ts` does: function nodes' slots from their bricks' metadata, which they read with `GetFunction`, widget nodes' slots from the widget catalogue, the built-in layout modes a visualization widget leaves out, and the empty messages of a dagboard written out in full.
+  The model then leaves them out, and the "Minimal dagboard" shows no default values; the stored dagboard is as complete as one written out in full.
+  It builds on `compute_validates` and repeats its operations' descriptions, so an engine turns it on after that one.
+  The single-user edition turns it on wherever it turns on `compute_validates`.
 
 ## Features
 A feature is a task beyond the chat, with operations and instruction sections of its own, which the chat never gets: `index.json`'s `features` names them, and engines that don't run a feature ignore it. Its files sit with the others, in `operations/` and `instructions/`.

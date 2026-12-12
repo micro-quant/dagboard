@@ -117,7 +117,7 @@ describe("the endpoint's operations", () => {
   });
 
   it("give the sections as the app's operations behave with APP_VARIANTS, and as their files have them without", () => {
-    expect(APP_VARIANTS).toEqual(['compute_validates']);
+    expect(APP_VARIANTS).toEqual(['compute_validates', 'engine_fills']);
     expect(clientInstructions(null, APP_VARIANTS)).toBe(instructionsMarkdown(CLIENT_SECTIONS, APP_VARIANTS));
     expect(clientInstructions(['apps'], APP_VARIANTS)).toContain('1. **compute_dag** finds no bad nodes: it validates the dagboard before it computes it.');
     expect(clientInstructions(['apps'])).toContain('1. **validate_dagboard** finds no bad nodes.');
