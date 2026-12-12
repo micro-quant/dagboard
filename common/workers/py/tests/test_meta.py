@@ -210,6 +210,22 @@ class Testing(unittest.TestCase):
             ],
         )
 
+    def test_dict_with_non_text_keys_says_what_to_write(self):
+        """A dict hint whose keys aren't text, in an input or in the return type, gives an error that says the keys
+        must be text, shows the hint as written and suggests the same hint with text keys, also for a hint kept as
+        text under `from __future__ import annotations`"""
+        for future in ("", "from __future__ import annotations\n\n\n"):
+            for signature in ("x: dict[int, float]", "x: dict[int, float] = None", "x: int = 1"):
+                ret = "dict[int, float]" if signature == "x: int = 1" else "int"
+                code = f"{future}def handle({signature}) -> {ret}:\n    return 1\n"
+                with self.subTest(code=code), self.assertRaises(Exception) as raised:
+                    importer.get_fn(code)
+                message = str(raised.exception)
+                self.assertIn("keys must be text", message)
+                self.assertIn("dict[int, float]", message)
+                self.assertIn("dict[str, float]", message)
+                self.assertNotIn("multimap", message)
+
     def test_parse_str_annotation(self):
         """A hint written as text splits into its type's name and its arguments only at the outer brackets' commas,
         each argument keeping its own brackets, and a hint without brackets has no arguments"""
