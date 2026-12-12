@@ -123,7 +123,8 @@
     }
   },
   "variants": [
-    "compute_validates"
+    "compute_validates",
+    "engine_fills"
   ],
   "widgetCatalog": "widget-catalog.json"
 }

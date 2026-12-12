@@ -1,0 +1,117 @@
+{
+  "$comment": "A variant of the instructions and the operations, for an engine whose operations behave as its description says: see common/contracts/ai/README.md.",
+  "id": "engine_fills",
+  "description": "compute_dag, save_dagboard and validate_dagboard fill a dagboard before they validate it, as fillDagboard does: function nodes' slots from their bricks' metadata, widget nodes' slots from the widget catalogue, the built-in layout modes a visualization widget leaves out, and the empty messages of a dagboard written out in full. The model then writes a dagboard without them, and the stored dagboard is as complete as one written out in full. It builds on compute_validates, whose operations' descriptions it repeats, so an engine turns it on after that one.",
+  "operations": {
+    "compute_dag": {
+      "description": "Validate a dagboard's DAG, then compute it with its default values, and return every node's results or error. Use this to prove that a dagboard works: every node should have results, and each visualization widget's inputs should hold data. A DAG that isn't valid computes nothing, and the error gives each bad node's ID, code and message, as validate_dagboard does. Pass the dagboard JSON; to try other input values, change its defaultValues. Leave out the slots and layout modes the engine fills. It runs every brick in the DAG, which may call outside services, but saves nothing.",
+      "implementation": "Parse dagboard_json as an mq.dagboard.Dagboard, ignoring unknown fields. Fill the dagboard first, as fillDagboard in common/contracts/src/dagboard-fill.ts does: GetFunction {functionId} for each brick that bricksToFill names, and the widget catalogue for the widget nodes and the layout modes. Then send its dag to Validate. When any node is bad, fail with each bad node, as validate_dagboard gives them, and compute nothing; otherwise request Compute {dag: <its dag>, outputFixtures: <its defaultValues>}. Read the function nodes' ids as functions' refs (Refs in README.md).",
+      "gatewayMethods": [
+        "mq.faasd.FunctionService/GetFunction",
+        "mq.dag.DagService/Validate",
+        "mq.dag.DagService/Compute"
+      ]
+    },
+    "save_dagboard": {
+      "description": "Save a dagboard. Use this only when the user clearly asks you to create, copy, update, save or persist a dagboard. resource_id decides where it's saved: a bare name, such as \"prices\", for one of the user's own dagboards, the only place for one that uses their own bricks, or \"<org>/<bucket>/<name>\" for an org's. Pass the dagboard JSON, once compute_dag has proved it. Leave out the slots and layout modes the engine fills. save_dagboard validates it too and refuses an invalid DAG, and its error gives each bad node's ID, code and message. Saving to an existing resource ID replaces that dagboard.",
+      "implementation": "Refuse a _private bucket under any org but _root. Fill the dagboard first, as fillDagboard in common/contracts/src/dagboard-fill.ts does: GetFunction {functionId} for each brick that bricksToFill names, and the widget catalogue for the widget nodes and the layout modes. Validate the filled dagboard's dag and refuse to save if any node is bad, with each bad node, as validate_dagboard gives them, in the error. Then read the dagboard's metadata with GetMetadata {bucket: {objectType: \"mq.dagboard.Dagboard\", org, name: <bucket>}, ref: {objectId}}, and request PutObject {bucket, objectId, object: <the filled dagboard as an Any>, searchMetadata: <the stored searchMetadata>}, so that a saved dagboard keeps its description, icon and tags; a new dagboard (NOT_FOUND), or one with no searchMetadata, gets {singleValue: {description: \"\", icon: \"tabler:layout-dashboard\"}}. Read resource_id as a dagboard's ref and the function nodes' ids as functions' refs, and return resource_id as the dagboard's ref (Refs in README.md).",
+      "gatewayMethods": [
+        "mq.faasd.FunctionService/GetFunction",
+        "mq.dag.DagService/Validate",
+        "mq.object_store.SimpleObjectStore/GetMetadata",
+        "mq.object_store.SimpleObjectStore/PutObject"
+      ]
+    },
+    "validate_dagboard": {
+      "description": "Check the DAG inside a dagboard without computing or saving it. compute_dag and save_dagboard validate it first and give the same bad nodes, so you don't need this before them. Pass the dagboard JSON, not only its dag field, filled as compute_dag fills it. The result maps each bad node's ID to its error, and an empty result means the DAG's structure is valid. It doesn't check that function IDs exist or that the DAG computes: compute_dag does.",
+      "implementation": "Parse dagboard_json as an mq.dagboard.Dagboard, ignoring unknown fields. Fill the dagboard first, as fillDagboard in common/contracts/src/dagboard-fill.ts does: GetFunction {functionId} for each brick that bricksToFill names, and the widget catalogue for the widget nodes and the layout modes. Then send its dag. Read the function nodes' ids as functions' refs (Refs in README.md).",
+      "gatewayMethods": [
+        "mq.faasd.FunctionService/GetFunction",
+        "mq.dag.DagService/Validate"
+      ]
+    }
+  },
+  "instructions": {
+    "dagboards": [
+      {
+        "replace": "Leave out a field you don't need, or set it to null.",
+        "with": [
+          "Leave out a field you don't need or that holds its default, such as 0, `\"\"`, `false` or an empty list, or set it to null."
+        ]
+      },
+      {
+        "replace": "  - Copy the slots from the brick's metadata (list_functions or get_function) as studio does: every input in order, each with its `dataType` and `defaultValue` but no `fixture`, and every output as `{\"name\": ..., \"spec\": {\"dataType\": ...}}`.",
+        "with": [
+          "  - Give a function node its `functionId` alone, such as `{\"function\": {\"functionId\": \"double\"}}`: the engine fills its slots from the brick's metadata, every input in order with its `dataType` and `defaultValue`, and every output."
+        ]
+      },
+      {
+        "replace": "  - List every input of the brick, with the same names. Studio reports a node whose slots differ from its brick's, and arcs are checked against them.",
+        "with": [
+          "  - To set a constant, give that input alone with its fixture: `{\"name\": \"window\", \"spec\": {\"fixture\": <wire value>}}`. A node that names a slot its brick lacks keeps its slots as written, with none added."
+        ]
+      },
+      {
+        "replace": "  - When it computes, the DAG service takes each input's data type and default from the brick itself. From the node it uses only `fixture`.",
+        "with": []
+      },
+      {
+        "replace": "- **Widget nodes** back the widgets in the panels. Take each slot's name and `dataType` from widget_catalog, exactly. Studio rebuilds widget slots from its widget configs when it loads a dagboard, so an arc to any other slot name breaks. Older dagboards may use slot names studio has since renamed, so don't copy widget slots from them.",
+        "with": [
+          "- **Widget nodes** back the widgets in the panels. Write each as `{\"widget\": {}}`: the engine fills its slots from widget_catalog, for the widget its panel entry names. Give an input only to set its fixture. Arcs use the catalogue's slot names exactly, not older dagboards', which studio may have renamed."
+        ]
+      },
+      {
+        "replace": "- **Function slots** copy their data type from the brick's metadata.",
+        "with": [
+          "- **Function slots** have their brick's data types."
+        ]
+      },
+      {
+        "replace": "4. Each function node lists all of its brick's inputs, with the same names.",
+        "with": [
+          "4. Each function node lists all of its brick's inputs, with the same names, as the engine fills them."
+        ]
+      },
+      {
+        "replace": "  \"dag\": {\"nodes\": {}, \"arcs\": [], \"outputSlotAliases\": {}},",
+        "through": "  \"defaultValues\": {}",
+        "with": [
+          "  \"tabs\": [{\"name\": \"Tab 1\"}],",
+          "  \"settings\": {",
+          "    \"layoutModes\": {\"report\": {\"orientation\": \"LANDSCAPE\", \"size\": \"A4\"}},",
+          "    \"refreshOnInputChange\": true",
+          "  }"
+        ]
+      }
+    ],
+    "layout": [
+      {
+        "replace": "Each visualization widget has its own place on a grid in every layout mode, in its `layoutByLayoutmode`: `{\"<mode>\": {\"row\": 0, \"column\": 0, \"width\": 4, \"height\": 4, \"minimumWidth\": 0, \"minimumHeight\": 0}}`.",
+        "with": [
+          "Each visualization widget has its own place on a grid in every layout mode, in its `layoutByLayoutmode`: `{\"<mode>\": {\"row\": 4, \"column\": 6, \"width\": 6, \"height\": 4}}`, where a field left out is 0."
+        ]
+      },
+      {
+        "replace": "- **Give every visualization widget all six built-in keys.** A missing key defaults to 1×1 at (0, 0), and `\"6\"` falls back to `\"5\"`.",
+        "with": [
+          "- **Give mode `\"4\"` alone, unless another mode must differ.** The engine derives the others from the nearest mode given, scaled to their grids, with no overlaps. A widget with no modes gets widget_catalog's default size, placed where it fits."
+        ]
+      },
+      {
+        "replace": "- Keep `column` + `width` within the mode's column count, and use `row` and `column` to avoid overlaps in every mode.",
+        "with": [
+          "- Keep `column` + `width` within the mode's column count, and use `row` and `column` to avoid overlaps in every mode you give."
+        ]
+      }
+    ],
+    "apps": [
+      {
+        "replace": "1. Build function nodes from the bricks' metadata, and widget nodes from widget_catalog.",
+        "with": [
+          "1. Name each function node's brick and each widget's subtype, and let the engine fill their slots."
+        ]
+      }
+    ]
+  }
+}

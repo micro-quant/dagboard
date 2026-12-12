@@ -42,10 +42,12 @@ export const READ_INSTRUCTIONS = 'read_instructions';
  * The variants of the instructions and the operations' descriptions (ai/variants/) that the app's
  * operations need, by id: its compute_dag validates the dagboard first and computes nothing when a
  * node is bad, and save_dagboard's refusal gives the bad nodes, so its model proves a dagboard with
- * compute_dag and saves it, with no separate validate_dagboard step. The app's own assistant, its
+ * compute_dag and saves it, with no separate validate_dagboard step; and its dagboard operations
+ * fill what the model leaves out of a dagboard (dagboard-fill.ts), so its model writes nodes without
+ * their slots and widgets without the layout modes the engine derives. The app's own assistant, its
  * conversions and the endpoint turn them on; every function here leaves them off unless it's given them.
  */
-export const APP_VARIANTS: readonly string[] = ['compute_validates'];
+export const APP_VARIANTS: readonly string[] = ['compute_validates', 'engine_fills'];
 
 /**
  * The sections read_instructions gives, by id, in order: every chat's after "Using the operations",

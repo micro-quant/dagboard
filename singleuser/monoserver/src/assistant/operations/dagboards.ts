@@ -3,14 +3,18 @@
 // the dagboard's DAG first, and refuse one with bad nodes with an error that gives them as
 // validate_dagboard does, so the model needs no validate_dagboard call before either. compute_dag's
 // answer gives each value once: a node's input that is its parent's output names that output in
-// place of the value.
+// place of the value. All three fill the dagboard first (@microquant/contracts/dagboard-fill), so
+// the model may leave out its nodes' slots and the layout modes the engine derives, and the stored
+// dagboard is as complete as one written out in full.
 
 import { toJson, type JsonValue } from '@bufbuild/protobuf';
-import { describeWidgets, type OperationName } from '@microquant/contracts/ai';
+import { describeWidgets, type OperationName, type Widget } from '@microquant/contracts/ai';
 import { dagboardNameMessage } from '@microquant/contracts/bundles';
+import { bricksToFill, fillDagboard } from '@microquant/contracts/dagboard-fill';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { BadNodesSchema, DAGSchema, DagResultsSchema, type BadNodes, type DAG, type DagResultsJson } from '@microquant/contracts/shared/dag';
-import { DagboardSchema } from '@microquant/contracts/shared/dagboard';
+import { DagboardSchema, type Dagboard } from '@microquant/contracts/shared/dagboard';
+import { FunctionInfoSchema, type FunctionMetadata } from '@microquant/contracts/shared/faasd';
 import type { NamedValueJson } from '@microquant/contracts/shared/wire_types';
 import { DAGBOARD, dagboardArg, dagOf, resourceId, stringArg } from './args.ts';
 import { checkPanels } from './panels.ts';
@@ -46,8 +50,9 @@ export const DAGBOARD_RUNS = {
   },
 
   validate_dagboard: async (args, call, _, installed) => {
-    const dagboard = dagboardArg(args);
-    checkPanels(dagboard, describeWidgets(null, await installed()).widgets);
+    const widgets = describeWidgets(null, await installed()).widgets;
+    const dagboard = await filled(dagboardArg(args), call, widgets);
+    checkPanels(dagboard, widgets);
     const badNodes = await validate(dagOf(dagboard), call);
     return { output: compact(BadNodesSchema, badNodes) };
   },
@@ -63,8 +68,9 @@ export const DAGBOARD_RUNS = {
     if (badName !== undefined) {
       throw new Error(badName);
     }
-    const dagboard = dagboardArg(args);
-    checkPanels(dagboard, describeWidgets(null, await installed()).widgets);
+    const widgets = describeWidgets(null, await installed()).widgets;
+    const dagboard = await filled(dagboardArg(args), call, widgets);
+    checkPanels(dagboard, widgets);
     await refuseBadNodes(dagOf(dagboard), call, 'dagboard validation failed; fix the validation errors before saving');
     const bucketRef = { objectType: DAGBOARD, org, name: bucket };
     try {
@@ -81,8 +87,8 @@ export const DAGBOARD_RUNS = {
     return { output: JSON.stringify({ status: 'saved', resource_id: id }), operation: { type: 'save_dagboard', id } };
   },
 
-  compute_dag: async (args, call) => {
-    const dagboard = dagboardArg(args);
+  compute_dag: async (args, call, _, installed) => {
+    const dagboard = await filled(dagboardArg(args), call, describeWidgets(null, await installed()).widgets);
     const dag = dagOf(dagboard);
     await refuseBadNodes(dag, call, "the dag isn't valid, so nothing was computed; fix its bad nodes");
     const { defaultValues = {} } = toJson(DagboardSchema, dagboard) as { defaultValues?: JsonValue };
@@ -122,6 +128,31 @@ async function storedSearchMetadata(call: Call, objectRef: { bucket: { objectTyp
     }
     throw err;
   }
+}
+
+/**
+ * The dagboard with what the model left out filled in: each function node's slots from its brick's
+ * metadata, which GetFunction gives, and the widget nodes' slots and the layout modes from
+ * `widgets`, the catalogue with the installed widgets. A brick GetFunction doesn't give leaves its
+ * nodes as they are, for validation or the computation to report. A dagboard with no dag is
+ * refused, as it was before it was filled.
+ */
+async function filled(dagboard: Dagboard, call: Call, widgets: readonly Widget[]): Promise<Dagboard> {
+  dagOf(dagboard);
+  const bricks = new Map<string, FunctionMetadata>();
+  for (const functionId of bricksToFill(dagboard)) {
+    try {
+      const { metadata } = message(FunctionInfoSchema, await call('mq.faasd.FunctionService/GetFunction', { functionId }));
+      if (metadata !== undefined) {
+        bricks.set(functionId, metadata);
+      }
+    } catch (err) {
+      if (!(err instanceof RpcError) || err.code === Code.INTERNAL) {
+        throw err;
+      }
+    }
+  }
+  return fillDagboard(dagboard, { bricks, widgets });
 }
 
 // The DAG's bad nodes, by node ID, empty when it's valid
