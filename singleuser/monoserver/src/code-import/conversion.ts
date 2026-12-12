@@ -6,7 +6,8 @@
 // checks it, and ends with import_bundle. The operations run on a draft of the workspace, so
 // nothing is saved until the user imports the bundle, and the analyser reads the files without
 // running them. A workbook's tables go in the draft as data files, which its bricks read, and
-// the model gets only their first rows, of the bricks' results too (withhold.ts). A CSV file alone
+// the model gets only their first rows. Of every brick's results, whatever the code, it gets only
+// each column's first rows too (withhold.ts, which the operations apply). A CSV file alone
 // goes to the spreadsheet specialist, which reads it as a workbook with one table, and is withheld
 // as one. read_code reads no file in either, so the model can't read a table whole. The model
 // turns of the coordinator and the specialists come out of one budget.
@@ -14,10 +15,10 @@
 // A project uploaded as a zip goes to the project specialist, which hands its entry
 // points on to the notebook and Python module specialists, and its workbooks to the spreadsheet
 // specialist, each in a context of its own. Every agent names a file of the zip
-// `<zip>/<path>`, which the analyser reads from the zip as it is. Once a workbook's tables are in
-// the draft, the model gets only the first rows of the bricks' results, as for a workbook alone.
+// `<zip>/<path>`, which the analyser reads from the zip as it is.
 // The data files that the project's code reads go in the draft once analyze_project has read it,
-// where its overview names them, `<project>/<path>`, and its bricks read them there.
+// where its overview names them, `<project>/<path>`, and its bricks read them there, so read_code
+// gives only the first lines of a large data file of the zip, as of a data file the user added.
 // A project in a GitHub repo comes as such a zip, of its files at a commit (repo.ts), and
 // the first message and the result name the repo and the commit.
 
@@ -37,7 +38,6 @@ import { Operations, resourceId, UnknownOperation, type OperationGateway } from 
 import { checkImport, ImportFiles, inReview, objectOf, sizeOf, stringOf, type Args, type CodeAnalyser } from './import-files.ts';
 import { loadersOf, tablesOf, type AnalysedTable } from './loaders.ts';
 import { inputsOf, skeletonOf, type LoaderBrick, type Skeleton } from './skeleton.ts';
-import { withhold } from './withhold.ts';
 import { messageOf } from '../errors.ts';
 
 export type { CodeAnalyser } from './import-files.ts';
@@ -64,14 +64,23 @@ const ROOT_ORG = '_root';
 const DAGBOARD = 'mq.dagboard.Dagboard';
 const COORDINATOR = 'coordinator';
 const WHO = 'The conversion';
-// The operations whose answers hold bricks' results
-const RESULTS = new Set(['call_function', 'compute_dag']);
 // The largest data file the user added that a brick copies whole, as the specialists' Data files
 // says: a larger one is read by URL, so the model needs only its first lines, for its columns and
 // the shape of its rows. read_code's answers stay in every later call of the agent that read them,
 // so a whole large file would be sent again with each.
 export const COPIED_DATA_BYTES = 16 * 1024;
 const DATA_PREVIEW_CHARS = 4000;
+// A data file of a project's zip is in the draft's data files, where analyze_project names it, so
+// one larger than COPIED_DATA_BYTES gets the same first lines. Its name ends as the project
+// analyser's data files' do (bridge-core's projectfiles.py).
+const PROJECT_DATA_EXTENSIONS = [
+  '.csv', '.tsv', '.json', '.jsonl', '.ndjson', '.parquet', '.feather', '.arrow', '.xlsx', '.xlsm', '.xls',
+  '.ods', '.h5', '.hdf5', '.pkl', '.pickle', '.npy', '.npz', '.sqlite', '.db', '.dat', '.xml', '.geojson',
+];
+// Why read_code gives a data file's first lines, after its size
+const ADDED_DATA_NOTE = 'more than a brick copies, so only its first lines are given: its brick reads it by URL, as Data files says.';
+const PROJECT_DATA_NOTE =
+  "so only its first lines are given, for its columns and the shape of its rows: a brick reads it from the workspace's data files, at the dataFile analyze_project gives it.";
 
 // Each agent gets only the instruction sections and the operations that its own work uses, since
 // every model call resends them all, and a conversion makes many calls. The coordinator builds the
@@ -252,8 +261,7 @@ class Conversion {
   private readonly operations: Operations;
   private readonly files: ImportFiles;
   private readonly turns: Turns;
-  // Whether the code is a workbook or a CSV file, whose data the model gets only the first rows of,
-  // as it does once a project's workbook's tables are in the draft
+  // Whether the code is a workbook or a CSV file, whose data the model gets only the first rows of
   private readonly sheet: boolean;
   // The workbooks whose tables are in the draft
   private readonly tabled = new Set<string>();
@@ -428,7 +436,7 @@ class Conversion {
       }
       default: {
         const { output } = await this.operations.run(name, args, ROOT_ORG, this.options.signal);
-        return { output: (this.sheet || this.tabled.size > 0) && RESULTS.has(name) ? withhold(output) : output };
+        return { output };
       }
     }
   }
@@ -470,7 +478,7 @@ class Conversion {
     try {
       const inputs = await this.fixturesOf(functionId);
       const { output: ran } = await this.operations.run('call_function', { function_id: functionId, inputs_json: JSON.stringify(inputs) }, ROOT_ORG, signal);
-      return JSON.stringify({ ...created, fixtures_run: JSON.parse(this.sheet || this.tabled.size > 0 ? withhold(ran) : ran) as unknown });
+      return JSON.stringify({ ...created, fixtures_run: JSON.parse(ran) as unknown });
     } catch (err) {
       signal.throwIfAborted();
       return JSON.stringify({ ...created, fixtures_run_failed: `it couldn't run on its fixtures: ${messageOf(err)}` });
@@ -586,8 +594,12 @@ class Conversion {
       read.add(key);
     }
     this.reads.set(context, read);
-    const data = this.options.data.find(({ name }) => name === args.file);
-    return data !== undefined && data.data.byteLength > COPIED_DATA_BYTES ? firstLinesOf(output, data.data.byteLength) : output;
+    const added = this.options.data.find(({ name }) => name === file)?.data.byteLength;
+    if (added !== undefined) {
+      return added > COPIED_DATA_BYTES ? firstLinesOf(output, added, ADDED_DATA_NOTE) : output;
+    }
+    const zipped = endsIn(file, PROJECT_DATA_EXTENSIONS) ? this.files.bytesInZip(file) : undefined;
+    return zipped !== undefined && zipped > COPIED_DATA_BYTES ? firstLinesOf(output, zipped, PROJECT_DATA_NOTE) : output;
   }
 
   // analyze_project: the project's overview, once the data files its code reads are in the draft
@@ -806,9 +818,9 @@ export const specialistFor = (name: string): Specialist | undefined =>
 const titleOf = (name: string): string => name.slice(name.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '') || name;
 
 // read_code's answer for a data file larger than COPIED_DATA_BYTES: each step's first lines, up to
-// DATA_PREVIEW_CHARS, cut at a line end and marked truncated, with a note that says why. An
+// DATA_PREVIEW_CHARS, cut at a line end and marked truncated, with a note of its size and `why`. An
 // answer that isn't read_code's JSON is given as it came.
-function firstLinesOf(output: string, bytes: number): string {
+function firstLinesOf(output: string, bytes: number, why: string): string {
   let answer: { steps?: { source?: unknown; truncated?: boolean; lines?: { start?: number; end?: number } }[] } & Record<string, unknown>;
   try {
     answer = JSON.parse(output) as typeof answer;
@@ -830,6 +842,6 @@ function firstLinesOf(output: string, bytes: number): string {
   }
   return JSON.stringify({
     ...answer,
-    note: `The file has ${bytes.toLocaleString('en-US')} bytes, more than a brick copies, so only its first lines are given: its brick reads it by URL, as Data files says.`,
+    note: `The file has ${bytes.toLocaleString('en-US')} bytes, ${why}`,
   });
 }

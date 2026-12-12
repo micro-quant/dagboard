@@ -4,11 +4,9 @@
 // with no IndexedDB keeps them as long as it lives. start_import takes them from the user's pick,
 // or from the text the model passes, and the monoserver puts their data files in the workspace's
 // and answers their paths, the code file's specialist, and the instructions for importing them.
-// Until import_bundle passes, a workbook's or a CSV file's import withholds its rows from the
-// model.
 import type { OperationRunner } from '@microquant/backend-worker';
 import type { ImportFile } from '@microquant/contracts/code-import';
-import { importFilesProblem, isSheet, START_IMPORT, type RunOperationResult } from '@microquant/contracts/mcp-app';
+import { importFilesProblem, START_IMPORT, type RunOperationResult } from '@microquant/contracts/mcp-app';
 
 /** The import's files, which the app keeps for its operations. */
 export interface KeptFiles {
@@ -16,16 +14,11 @@ export interface KeptFiles {
   get(): Promise<ImportFile[] | undefined>;
   /** Keeps `files` in place of the last import's. */
   put(files: ImportFile[]): Promise<void>;
-  /** Whether the kept import is a workbook's or a CSV file's that import_bundle hasn't passed for, whose rows call_function and compute_dag withhold. */
-  withholding(): Promise<boolean>;
-  /** Notes that import_bundle passed for the kept import. */
-  bundled(): Promise<void>;
 }
 
 // What the store keeps under KEY
 interface Kept {
   files: ImportFile[];
-  bundled: boolean;
 }
 
 const DB = 'mcp-app.import';
@@ -66,7 +59,7 @@ export function keptFiles(indexedDB: IDBFactory | undefined = windowIndexedDB())
     try {
       const kept = (await withStore('readonly', (store) => store.get(KEY))) as Partial<Kept> | undefined;
       // Frames of an earlier release kept the files alone
-      return Array.isArray(kept?.files) ? { files: kept.files, bundled: kept.bundled === true } : memory;
+      return Array.isArray(kept?.files) ? { files: kept.files } : memory;
     } catch {
       return memory;
     }
@@ -84,18 +77,7 @@ export function keptFiles(indexedDB: IDBFactory | undefined = windowIndexedDB())
   };
   return {
     get: async () => (await read())?.files,
-    put: (files) => write({ files, bundled: false }),
-    withholding: async () => {
-      const kept = await read();
-      const code = kept?.bundled === false ? kept.files[0] : undefined;
-      return code !== undefined && isSheet(code.name);
-    },
-    bundled: async () => {
-      const kept = await read();
-      if (kept !== undefined) {
-        await write({ ...kept, bundled: true });
-      }
-    },
+    put: (files) => write({ files }),
   };
 }
 

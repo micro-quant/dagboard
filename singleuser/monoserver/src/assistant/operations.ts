@@ -10,12 +10,15 @@
 // dagboards.ts those on dagboards and widgets, over what every run shares (run.ts), the model's
 // arguments (args.ts), the check of a dagboard's panels (panels.ts) and the router's refusals of
 // a source it doesn't have (refusals.ts). Operations, here, picks the run and gives it its calls.
+// The answers that hold bricks' results, call_function's and compute_dag's, reach the model
+// summarised, each column to its first rows (../code-import/withhold.ts), wherever it reads them.
 
 import { createWidgets, getOperation, installedWidgetEntry, type CreateWidgetsOperationName, type Operation, type OperationName, type Widget } from '@microquant/contracts/ai';
 import { shownOutput, storedArgs } from '@microquant/contracts/ai-refs';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import { BROWSER_NAMESPACE } from '@microquant/contracts/sources';
 import { LIST_WIDGETS, type ListWidgetsResponse } from '@microquant/contracts/widget-packages';
+import { withhold } from '../code-import/withhold.ts';
 import type { ChatOperation } from './threads.ts';
 import type { Args } from './operations/args.ts';
 import { DAGBOARD_RUNS } from './operations/dagboards.ts';
@@ -25,6 +28,9 @@ import { WIDGET_RUNS } from './widget-operations.ts';
 
 export { resourceId } from './operations/args.ts';
 export { ASSISTANT_LANGUAGES } from './operations/functions.ts';
+
+// The operations whose answers hold bricks' results
+const RESULTS: ReadonlySet<string> = new Set(['call_function', 'compute_dag']);
 
 /** Where operations send their calls: the router. */
 export interface OperationGateway {
@@ -74,7 +80,8 @@ export class Operations {
     // The model writes and reads the refs people see, and the runs the stored ids
     const refs = { sources: [BROWSER_NAMESPACE, ...(await this.namespaces())] };
     const result = await RUNS[operation!.name](storedArgs(name, args as Args, refs), this.caller(operation!, signal), org, () => this.installedWidgets(signal));
-    return { ...result, output: shownOutput(name, result.output, refs) };
+    const output = shownOutput(name, result.output, refs);
+    return { ...result, output: RESULTS.has(name) ? withhold(output) : output };
   }
 
   // The widget packages the workspace keeps, from the router's Widgets methods: none

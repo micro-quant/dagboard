@@ -10,7 +10,7 @@ import { probeUrlCode } from '@microquant/contracts/ai';
 import { AI_KEY_METADATA, AI_MODEL_METADATA, AI_VENDOR_METADATA } from '@microquant/contracts/assistant';
 import { Client, Code, RpcError, serve, type RpcStatus } from '@microquant/contracts/rpc';
 import { FunctionMetadataSchema } from '@microquant/contracts/shared/faasd';
-import { ValueMapSchema } from '@microquant/contracts/shared/wire_types';
+import { ValueMapSchema, type ValueJson } from '@microquant/contracts/shared/wire_types';
 import { afterEach, expect } from 'vitest';
 import { ThreadStore, type ChatStorage, type EngineFactory } from '../../src/assistant/index.ts';
 import type { GitHostsOptions } from '../../src/bundles/git-hosts.ts';
@@ -61,6 +61,29 @@ export const SALES_HISTORY_REVENUE = 32895;
 export const REGIONAL_REVENUE_CODE = 'def handle():\n    sales = pd.read_csv("data/regional_sales/regional_sales.csv")\n    return sales["Units"] * sales["Price"]\n';
 /** Its revenues, row by row: 13 weeks of the North's and the South's. */
 export const REGIONAL_REVENUES = Array.from({ length: 13 }, (_, week) => [40 + 2 * week, 30 + 3 * week].map((units) => units * (week < 6 ? 2.5 : 2.75))).flat();
+
+/** A brick that gives a table of 1,000 orders, each one's units, from 1 to 50 and back to 1, and its region. */
+export const ORDERS_TABLE_CODE = 'def handle():\n    return orders\n';
+/** ORDERS_TABLE_CODE's table, as protojson. */
+export const ORDERS_TABLE = {
+  dataframe: {
+    rowsIndex: { dimensions: [{ size: 1000 }] },
+    colsIndex: { dimensions: [{ values: { strings: { items: ['Units', 'Region'] } } }] },
+    arrays: [
+      { ints: { items: Array.from({ length: 1000 }, (_, i) => String((i % 50) + 1)) } },
+      { strings: { items: Array.from({ length: 1000 }, (_, i) => (i % 2 === 0 ? 'South' : 'North')) } },
+    ],
+  },
+};
+/** What ORDERS_TABLE's columns hold past their first ten rows: their rows, and the units' sum, min and max. */
+export const ORDERS_TABLE_WITHHELD = [
+  { at: 'dataframe.arrays[0].ints', rows: 1000, sum: 25_500, min: 1, max: 50 },
+  { at: 'dataframe.arrays[1].strings', rows: 1000 },
+];
+/** A brick that counts a table's rows. */
+export const COUNT_ROWS_CODE = 'def handle(table):\n    return float(len(table))\n';
+/** A brick that gives a series of 1,000 values, from 0 to 999. */
+export const LONG_SERIES_CODE = 'def handle():\n    return pd.Series(range(1000), dtype=float)\n';
 
 /** Records the arguments of every method called on `target`. */
 export function recorded<T extends object>(target: T, calls: unknown[][]): T {
@@ -121,6 +144,19 @@ const host = (): FakeHost => new FakeHost({
         case: 'outputs',
         value: fromJson(ValueMapSchema, {
           items: [{ name: '', value: { series: { index: { dimensions: [{ size: REGIONAL_REVENUES.length }] }, values: { doubles: { items: REGIONAL_REVENUES } } } } }],
+        }),
+      },
+    }),
+    [ORDERS_TABLE_CODE]: () => ({ union: { case: 'outputs', value: fromJson(ValueMapSchema, { items: [{ name: '', value: ORDERS_TABLE as ValueJson }] }) } }),
+    [COUNT_ROWS_CODE]: (inputs) => {
+      const table = inputs?.items[0]?.value?.union;
+      return { union: { case: 'outputs', value: floats(table?.case === 'dataframe' ? Number(table.value.rowsIndex?.dimensions[0]?.size ?? NaN) : NaN) } };
+    },
+    [LONG_SERIES_CODE]: () => ({
+      union: {
+        case: 'outputs',
+        value: fromJson(ValueMapSchema, {
+          items: [{ name: '', value: { series: { index: { dimensions: [{ size: 1000 }] }, values: { doubles: { items: Array.from({ length: 1000 }, (_, i) => i) } } } } }],
         }),
       },
     }),

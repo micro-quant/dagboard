@@ -12,18 +12,18 @@
 // on the workspace: start_import puts the import's data files in the workspace's, under the code
 // file's name, analyze_sheet a workbook's tables, and analyze_project the data files that a
 // project's code reads, where bricks read them; the client's model saved the dagboard
-// there, so import_bundle checks it and hands its report to the app. While the import the app
-// keeps is a workbook's, call_function and compute_dag withhold its rows from the model, as the
-// conversion does.
+// there, so import_bundle checks it and hands its report to the app. call_function's and
+// compute_dag's answers reach the model summarised, each column to its first rows, as everywhere
+// the model reads them (operations.ts), so the request's withhold, which an older app sends for a
+// workbook's or a CSV file's import, changes nothing.
 
 import type { ImportFile } from '@microquant/contracts/code-import';
 import {
   IMPORT_FILE_OPERATIONS, importDataPath, importFilesProblem, importInstructions, importSpecialist, RUN_OPERATION, START_IMPORT,
-  WITHHOLDING_OPERATIONS, type MadeByOperation, type RunOperationRequest, type RunOperationResult,
+  type MadeByOperation, type RunOperationRequest, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import { checkImport, ImportFiles, inReview, objectOf, stringOf, type CodeAnalyser } from '../code-import/import-files.ts';
-import { withhold } from '../code-import/withhold.ts';
 import { messageOf } from '../errors.ts';
 import type { DataFile } from '../store/index.ts';
 import { Operations, UnknownOperation, type OperationGateway, type SourceNamespaces } from './operations.ts';
@@ -60,7 +60,7 @@ export class OperationService {
 
   /** RunOperationRequest → RunOperationResult. A cancelled call rejects with its signal's reason. */
   async run(body: unknown, { signal }: CallContext): Promise<RunOperationResult> {
-    const { name, arguments: args, files, withhold: withholding = false } = requestOf(body);
+    const { name, arguments: args, files } = requestOf(body);
     try {
       if (name === START_IMPORT || IMPORT_FILE_OPERATIONS.includes(name)) {
         return await this.runOnFiles(name, args, files, signal);
@@ -68,8 +68,7 @@ export class OperationService {
       const { output, operation } = await this.operations.run(name, args, ROOT_ORG, signal);
       const type = operation?.type;
       const made: MadeByOperation | undefined = (type === 'create_function' || type === 'save_dagboard') && operation !== undefined ? { type, id: operation.id } : undefined;
-      const shown = withholding && WITHHOLDING_OPERATIONS.includes(name) ? withhold(output) : output;
-      return { output: shown, isError: false, ...(made !== undefined && { made }) };
+      return { output, isError: false, ...(made !== undefined && { made }) };
     } catch (err) {
       signal.throwIfAborted();
       if (err instanceof UnknownOperation) {
