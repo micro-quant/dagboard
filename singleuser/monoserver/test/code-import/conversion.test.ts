@@ -12,7 +12,7 @@
 // dagboard named like one of the user's, which the conversion saves under a free name; the
 // failures, a missing key and a cancellation, after
 // which the workspace is unchanged; and the chat, which still offers only the twelve operations,
-// the create_widgets feature's and read_instructions.
+// the create_widgets feature's, read_instructions and search_functions.
 
 import { createWidgetsOperationNames, importCode, operationNames, SPECIALIST_TOOL } from '@microquant/contracts/ai';
 import { AI_KEY_ERROR_DOMAIN, AI_KEY_MISSING, AI_LANGUAGE_METADATA, AI_SPEND_LIMIT_METADATA, AI_VENDOR_METADATA } from '@microquant/contracts/assistant';
@@ -1205,13 +1205,13 @@ describe('a conversion', () => {
 });
 
 describe('a chat', () => {
-  it("still offers only the twelve operations, the create_widgets feature's and read_instructions, and no import's section", async () => {
+  it("still offers only the twelve operations, the create_widgets feature's, read_instructions and search_functions, and no import's section", async () => {
     const engine = new ScriptedEngine([says('Hello.')]);
     const { client } = monoserver(engine.factory());
     const { thread } = (await client.unary(CREATE_THREAD, { initialMessage: 'hi' })) as { thread: { id: string } };
     await client.unary(ASK, { threadId: thread.id, question: 'Hi?' }, { metadata: keyed() });
     const [request] = engine.requests;
-    expect(toolNames(request!)).toEqual([...operationNames, ...createWidgetsOperationNames, 'read_instructions']);
+    expect(toolNames(request!)).toEqual([...operationNames, ...createWidgetsOperationNames, 'read_instructions', 'search_functions']);
     for (const section of [...importCode.instructions, ...importCode.specialists.map((s) => s.section)]) {
       expect(request!.instructions).not.toContain(`# ${section.title}\n`);
     }

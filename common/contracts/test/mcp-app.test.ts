@@ -24,6 +24,7 @@ import {
   readAnswer,
   READ_INSTRUCTIONS,
   readOnlyInApp,
+  SEARCH_FUNCTIONS,
   START_IMPORT,
   WITHHOLDING_OPERATIONS,
 } from '../src/mcp-app.ts';
@@ -64,8 +65,12 @@ describe("the endpoint's answer", () => {
 });
 
 describe("the app's operations", () => {
-  it("are the chat's, then the import's, with those that read its files after start_import, then create_widgets'", () => {
-    expect(APP_OPERATIONS.map((op) => op.name)).toEqual([...operations, ...importCode.mcp.operations, ...createWidgets.mcp.operations].map((op) => op.name));
+  it("are the chat's, then search_functions, then the import's, with those that read its files after start_import, then create_widgets'", () => {
+    expect(APP_OPERATIONS.map((op) => op.name)).toEqual(
+      [...operations, mcpOperations[1]!, ...importCode.mcp.operations, ...createWidgets.mcp.operations].map((op) => op.name),
+    );
+    expect(appOperation(SEARCH_FUNCTIONS)?.name).toBe('search_functions');
+    expect(readOnlyInApp(appOperation(SEARCH_FUNCTIONS)!)).toBe(true);
     expect(new Set(APP_OPERATIONS.map((op) => op.name)).size).toBe(APP_OPERATIONS.length);
     expect(appOperation(START_IMPORT)?.name).toBe(START_IMPORT);
     expect(appOperation('ask_specialist')).toBeUndefined();
@@ -86,10 +91,11 @@ describe("the app's operations", () => {
 });
 
 describe("the endpoint's operations", () => {
-  it('are read_instructions, which the endpoint answers itself, then those the app runs', () => {
+  it('are read_instructions, which the endpoint answers itself, then those the app runs, search_functions among them', () => {
     expect(ENDPOINT_OPERATIONS.map((op) => op.name)).toEqual([READ_INSTRUCTIONS, ...APP_OPERATIONS.map((op) => op.name)]);
-    expect(ENDPOINT_OPERATIONS).toEqual([...mcpOperations, ...APP_OPERATIONS]);
+    expect(ENDPOINT_OPERATIONS).toEqual([mcpOperations[0], ...APP_OPERATIONS]);
     expect(appOperation(READ_INSTRUCTIONS)).toBeUndefined();
+    expect(ENDPOINT_OPERATIONS.filter((op) => op.name === SEARCH_FUNCTIONS)).toHaveLength(1);
   });
 
   it("give with read_instructions the sections the app's own assistant gets, but the one the server's instructions carry", () => {

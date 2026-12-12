@@ -15,6 +15,7 @@ import listRuntimeEnvironments from '../../ai/operations/list_runtime_environmen
 import probeUrl from '../../ai/operations/probe_url.json' with { type: 'json' };
 import readInstructions from '../../ai/operations/read_instructions.json' with { type: 'json' };
 import saveDagboard from '../../ai/operations/save_dagboard.json' with { type: 'json' };
+import searchFunctions from '../../ai/operations/search_functions.json' with { type: 'json' };
 import validateDagboard from '../../ai/operations/validate_dagboard.json' with { type: 'json' };
 import validateFunctionSyntax from '../../ai/operations/validate_function_syntax.json' with { type: 'json' };
 import widgetCatalogOperation from '../../ai/operations/widget_catalog.json' with { type: 'json' };
@@ -45,8 +46,11 @@ export const operationNames = [
 
 export type OperationName = (typeof operationNames)[number];
 
-/** The chat's operations that only an MCP endpoint offers, and answers itself, in the order of ai/index.json. */
-export const mcpOperationNames = ['read_instructions'] as const;
+/**
+ * The chat's operations that only an MCP endpoint offers, in the order of ai/index.json:
+ * read_instructions, which it answers itself, and search_functions, which its app runs.
+ */
+export const mcpOperationNames = ['read_instructions', 'search_functions'] as const;
 
 export type McpOperationName = (typeof mcpOperationNames)[number];
 
@@ -131,10 +135,14 @@ export const operations: readonly Operation[] = inOrder<Operation>(
 export const probeUrlCode: string = `${probe.code.join('\n')}\n`;
 
 /**
- * The chat's operations that only an MCP endpoint offers, which it answers itself from the build:
- * read_instructions, since a client's model reads no prompt or resource by itself.
+ * The chat's operations that only an MCP endpoint offers: read_instructions, which it answers
+ * itself from the build, since a client's model reads no prompt or resource by itself, and
+ * search_functions, which finds bricks by a word of their name or docstring, so that a client's
+ * model needn't read every brick's metadata. An engine that doesn't run one leaves it out.
  */
-export const mcpOperations: readonly Operation<McpOperationName>[] = inOrder<Operation<McpOperationName>>(index.mcp.operations, [readInstructions], 'name');
+export const mcpOperations: readonly Operation<McpOperationName>[] = inOrder<Operation<McpOperationName>>(
+  index.mcp.operations, [readInstructions, searchFunctions], 'name',
+);
 
 /** The operation with this name, or undefined. */
 export function getOperation(name: string): Operation | undefined {

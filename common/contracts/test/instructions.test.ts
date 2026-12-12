@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   instructionSections,
   instructionsMarkdown,
+  mcpOperations,
   operations,
   sectionMarkdown,
   widgetCatalog,
@@ -63,6 +64,10 @@ describe('instructions', () => {
 
   it('mention every operation', () => {
     for (const op of operations) expect(all, op.name).toContain(op.name);
+  });
+
+  it("name no operation that only an MCP endpoint offers, since not every engine offers it", () => {
+    for (const op of mcpOperations) expect(all, op.name).not.toContain(op.name);
   });
 
   it('match the section titles that operation descriptions refer to', () => {

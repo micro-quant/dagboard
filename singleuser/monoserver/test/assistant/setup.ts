@@ -17,6 +17,7 @@ import type { GitHostsOptions } from '../../src/bundles/git-hosts.ts';
 import type { CodeAnalyser } from '../../src/code-import/index.ts';
 import type { CodeScanner } from '../../src/code-review/index.ts';
 import type { RuntimeHost } from '../../src/hosts/index.ts';
+import type { LibraryBrick } from '../../src/registry/index.ts';
 import { createRouter, type Router } from '../../src/router.ts';
 import { ObjectStore } from '../../src/store/index.ts';
 import { arc, brickMeta, fn, t, v, vmJson } from '../engine/builders.ts';
@@ -195,17 +196,20 @@ afterEach(() => open.splice(0).forEach((close) => close()));
 
 /**
  * A monoserver whose assistant makes its engines with `engines`, whose conversions read code with
- * `analyser`, and whose reviews scan code with `scanner`.
+ * `analyser`, and whose reviews scan code with `scanner`. Its library holds `library`, or else one
+ * brick, basics' one.
  */
 export function monoserver(
   engines: EngineFactory,
-  { threads = new ThreadStore(), analyser, scanner, git, chatStorage }: { threads?: ThreadStore; analyser?: CodeAnalyser; scanner?: CodeScanner; git?: GitHostsOptions; chatStorage?: ChatStorage } = {},
+  { threads = new ThreadStore(), analyser, scanner, git, chatStorage, library = [libraryBrick('basics', 'one', brickMeta({}, { '': t.float }))] }: {
+    threads?: ThreadStore; analyser?: CodeAnalyser; scanner?: CodeScanner; git?: GitHostsOptions; chatStorage?: ChatStorage; library?: LibraryBrick[];
+  } = {},
 ): Monoserver {
   const indexedDB = new IDBFactory();
   const store = new ObjectStore({ indexedDB, persist: async () => true });
   const hostCalls: unknown[][] = [];
   const router = createRouter({
-    store, engines, threads, analyser, scanner, git, ...(chatStorage !== undefined && { chatStorage }), library: [libraryBrick('basics', 'one', brickMeta({}, { '': t.float }))],
+    store, engines, threads, analyser, scanner, git, ...(chatStorage !== undefined && { chatStorage }), library,
     hosts: new Map([['_root.lib/pyodide', recorded<RuntimeHost>(host(), hostCalls)]]),
   });
   const { port1, port2 } = new MessageChannel();

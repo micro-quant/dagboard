@@ -35,6 +35,7 @@ import { instructionsIn } from '../assistant/service.ts';
 import { runToolLoop, StopLoop, ToolsFailed, Turns, type ToolOutcome } from '../assistant/loop.ts';
 import type { Meter } from '../assistant/meter.ts';
 import { Operations, resourceId, UnknownOperation, type OperationGateway } from '../assistant/operations.ts';
+import { briefListing } from '../assistant/operations/brief.ts';
 import { checkImport, ImportFiles, inReview, objectOf, sizeOf, stringOf, type Args, type CodeAnalyser } from './import-files.ts';
 import { loadersOf, tablesOf, type AnalysedTable } from './loaders.ts';
 import { inputsOf, skeletonOf, type LoaderBrick, type Skeleton } from './skeleton.ts';
@@ -187,13 +188,11 @@ function partOf(id: string, heading: string): string {
 // result changes the conversation from that point on, which the next call then pays to cache
 // again, and an agent past a clearing threshold would clear one more result, and pay again, at
 // nearly every call. What keeps the conversation small is that no answer is large: brick lists
-// are brief (briefList), and reads already in the conversation aren't sent again.
+// are brief (briefListing), and reads already in the conversation aren't sent again.
 
 // The specialists write and check the bricks at medium effort: the model's own, on the everyday
 // model, has it think at length before each answer, which costs more than the bricks themselves
 const SPECIALIST_EFFORT = 'medium';
-// The most of a brick's docstring that a brick list gives: get_function gives the rest
-const LIST_DOC_CHARS = 160;
 
 // Every specialist's instructions, so a missing part fails as the module loads, in the tests too
 const SPECIALIST_INSTRUCTIONS = new Map(importCode.specialists.map((specialist) => [specialist.id, specialistInstructions(specialist)]));
@@ -449,12 +448,9 @@ class Conversion {
   private async listFunctions(context: string): Promise<string> {
     const { output } = await this.operations.run('list_functions', {}, ROOT_ORG, this.options.signal);
     const listed = this.listed.get(context) ?? new Set<string>();
-    const { items, before } = briefList(output, listed);
+    const answer = briefListing(output, listed);
     this.listed.set(context, listed);
-    return JSON.stringify({
-      items,
-      note: `Each brick's docstring is cut to its first sentence: get_function gives a brick's whole docstring, its inputs' types and fixtures, and its code.${before === 0 ? '' : ` The other ${before} bricks are as listed earlier in this conversation.`}`,
-    });
+    return answer;
   }
 
   // create_function, which in a conversion also runs the new brick on its input_fixtures, as
@@ -722,43 +718,6 @@ function withLoaders(analysis: string, loaders: Map<string, string> | undefined)
   } catch {
     return analysis;
   }
-}
-
-// list_functions's answer, brief, without the bricks in `listed`, which gains those it gives:
-// each brick's name, its docstring's first sentence, its inputs and outputs with their kinds, and
-// its runtime. An answer it can't read is given as it is.
-function briefList(output: string, listed: Set<string>): { items: Record<string, unknown>; before: number } {
-  let all: Record<string, { doc?: string; inputs?: { name?: string; spec?: { dataType?: object } }[]; outputs?: { name?: string; dataType?: object }[]; runtime?: string }>;
-  try {
-    all = (JSON.parse(output) as { items?: typeof all }).items ?? {};
-  } catch {
-    return { items: { output }, before: 0 };
-  }
-  const kind = (dataType: object | undefined) => Object.keys(dataType ?? {})[0] ?? 'any';
-  const items: Record<string, unknown> = {};
-  let before = 0;
-  for (const [id, { doc = '', inputs = [], outputs = [], runtime }] of Object.entries(all)) {
-    if (listed.has(id)) {
-      before++;
-      continue;
-    }
-    listed.add(id);
-    items[id] = {
-      doc: firstSentence(doc),
-      inputs: inputs.map(({ name = '', spec }) => `${name}: ${kind(spec?.dataType)}`),
-      outputs: outputs.map(({ name = '', dataType }) => (name === '' ? kind(dataType) : `${name}: ${kind(dataType)}`)),
-      ...(runtime !== undefined && { runtime }),
-    };
-  }
-  return { items, before };
-}
-
-// A docstring's first sentence, or its first LIST_DOC_CHARS characters, on one line
-function firstSentence(doc: string): string {
-  const text = doc.trim().split(/\n\s*\n/)[0]!.replace(/\s+/g, ' ');
-  const end = text.search(/[.!?](\s|$)/);
-  const sentence = end < 0 ? text : text.slice(0, end + 1);
-  return sentence.length <= LIST_DOC_CHARS ? sentence : `${sentence.slice(0, LIST_DOC_CHARS - 1)}…`;
 }
 
 // The object id of the dagboard that save_dagboard saved, from its arguments

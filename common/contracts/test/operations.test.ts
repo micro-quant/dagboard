@@ -150,13 +150,38 @@ describe('the schema rules', () => {
 });
 
 describe("the chat's operations that only an MCP endpoint offers", () => {
-  const [read] = mcpOperations;
+  const [read, search] = mcpOperations;
 
-  it('are read_instructions, in the order of ai/index.json, and stay out of what every chat gets', () => {
+  it('are read_instructions and search_functions, in the order of ai/index.json, and stay out of what every chat gets', () => {
     expect(mcpOperations.map((op) => op.name)).toEqual(index.mcp.operations);
-    expect([...mcpOperationNames]).toEqual(['read_instructions']);
-    expect(operationNames).not.toContain('read_instructions');
-    expect(getOperation('read_instructions')).toBeUndefined();
+    expect([...mcpOperationNames]).toEqual(['read_instructions', 'search_functions']);
+    for (const name of mcpOperationNames) {
+      expect(operationNames, name).not.toContain(name);
+      expect(getOperation(name), name).toBeUndefined();
+    }
+  });
+
+  it('leave every chat its operations as they were, with list_functions taking no query', () => {
+    expect(index.operations).toEqual([
+      'list_runtime_environments', 'create_function', 'list_functions', 'validate_function_syntax', 'list_dagboards', 'get_dagboard',
+      'validate_dagboard', 'save_dagboard', 'get_function', 'call_function', 'probe_url', 'compute_dag', 'widget_catalog',
+    ]);
+    expect(operations.map((op) => op.name)).toEqual(index.operations);
+    expect(getOperation('list_functions')!.inputSchema).toEqual({ type: 'object', properties: {}, required: [], additionalProperties: false });
+  });
+
+  it('have search_functions complete, with schemas every engine accepts, writing nothing and calling ListFunctions alone', () => {
+    expect(readFileSync(new URL('operations/search_functions.json', ai), 'utf8')).toMatch(/\n$/);
+    expect(search!.name).toBe('search_functions');
+    expect(search!.title).not.toBe('');
+    expect(search!.description.length).toBeLessThanOrEqual(maxDescription);
+    expect(search!.description).toContain('list_functions');
+    expect(search!.implementation).not.toBe('');
+    expect(search!.writes).toBe(false);
+    expect(search!.gatewayMethods).toEqual(['mq.faasd.FunctionService/ListFunctions']);
+    expect(inputSchemaProblems(search!.inputSchema)).toEqual([]);
+    expect(Object.keys(search!.inputSchema.properties as Schema)).toEqual(['query']);
+    expect(outputSchemaProblems(search!.outputSchema)).toEqual([]);
   });
 
   it('have read_instructions complete, with schemas every engine accepts, writing nothing and calling no gateway method', () => {

@@ -12,15 +12,19 @@
 // a source it doesn't have (refusals.ts). Operations, here, picks the run and gives it its calls.
 // The answers that hold bricks' results, call_function's and compute_dag's, reach the model
 // summarised, each column to its first rows (../code-import/withhold.ts), wherever it reads them.
+// search_functions, which only the single-user chat and an MCP app offer, finds bricks among those
+// list_functions gives, and answers them in brief (operations/brief.ts).
 
 import { createWidgets, getOperation, installedWidgetEntry, type CreateWidgetsOperationName, type Operation, type OperationName, type Widget } from '@microquant/contracts/ai';
 import { shownOutput, storedArgs } from '@microquant/contracts/ai-refs';
+import { SEARCH_FUNCTIONS } from '@microquant/contracts/mcp-app';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import { BROWSER_NAMESPACE } from '@microquant/contracts/sources';
 import { LIST_WIDGETS, type ListWidgetsResponse } from '@microquant/contracts/widget-packages';
 import { withhold } from '../code-import/withhold.ts';
 import type { ChatOperation } from './threads.ts';
-import type { Args } from './operations/args.ts';
+import { stringArg, type Args } from './operations/args.ts';
+import { searchFunctions } from './operations/brief.ts';
 import { DAGBOARD_RUNS } from './operations/dagboards.ts';
 import { FUNCTION_RUNS } from './operations/functions.ts';
 import type { Call, Run } from './operations/run.ts';
@@ -60,9 +64,13 @@ export class Operations {
 
   /**
    * Runs the operation named `name` on the model's arguments, for the user's org: one of the chat's,
-   * or of the create_widgets feature's. Throws an Error whose message the model reads to correct itself.
+   * of the create_widgets feature's, or search_functions, which only the single-user chat and an
+   * MCP app offer. Throws an Error whose message the model reads to correct itself.
    */
   async run(name: string, args: unknown, org: string, signal: AbortSignal): Promise<OperationResult> {
+    if (name === SEARCH_FUNCTIONS) {
+      return { output: await this.search(args, org, signal) };
+    }
     const operation = getOperation(name);
     const widgetOperation = createWidgets.operations.find((op) => op.name === name);
     if (operation === undefined && widgetOperation === undefined) {
@@ -82,6 +90,16 @@ export class Operations {
     const result = await RUNS[operation!.name](storedArgs(name, args as Args, refs), this.caller(operation!, signal), org, () => this.installedWidgets(signal));
     const output = shownOutput(name, result.output, refs);
     return { ...result, output: RESULTS.has(name) ? withhold(output) : output };
+  }
+
+  // search_functions: the matches among the bricks list_functions gives, by the names people see
+  private async search(args: unknown, org: string, signal: AbortSignal): Promise<string> {
+    if (args === null || typeof args !== 'object' || Array.isArray(args)) {
+      throw new Error('the arguments must be a JSON object');
+    }
+    const query = stringArg(args as Args, 'query');
+    const { output } = await this.run('list_functions', {}, org, signal);
+    return searchFunctions(output, query);
   }
 
   // The widget packages the workspace keeps, from the router's Widgets methods: none
