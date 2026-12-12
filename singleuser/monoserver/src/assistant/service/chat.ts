@@ -3,7 +3,7 @@
 // of a question that stopped.
 
 import { createWidgets, instructionsMarkdown, mcpOperations, operationIn, operations as aiOperations } from '@microquant/contracts/ai';
-import { APP_VARIANTS, clientInstructions, READ_INSTRUCTIONS } from '@microquant/contracts/mcp-app';
+import { APP_VARIANTS, clientInstructions, READ_INSTRUCTIONS, SEARCH_FUNCTIONS } from '@microquant/contracts/mcp-app';
 import { refText } from '@microquant/contracts/names';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import { JsonFields } from '../../request.ts';
@@ -18,11 +18,16 @@ import type { ChatMessage, ChatOperation } from '../threads.ts';
  * read_instructions, which the assistant answers itself. A greeting or a question about the
  * user's work then sends about a third of what it would with every section. The sections and the
  * operations' descriptions are as the app's variants (APP_VARIANTS) change them, as its operations behave.
+ * It sends the model to search_functions before list_functions, whose answer, even in brief, lists every brick.
  */
 export const INSTRUCTIONS = `${instructionsMarkdown(['operations'], APP_VARIANTS)}
 ## Instructions
 
 Before you make or change a brick, a dagboard, its layout, an app, or an Input or Viz Brick, call ${READ_INSTRUCTIONS} once in the conversation with the sections that the work needs, and follow them. A question that changes nothing doesn't need them.
+
+## Finding bricks
+
+To find a brick, or to check one you wrote, call ${SEARCH_FUNCTIONS} with a word of its name or of what it does, before you list them all with list_functions: it answers in brief, with the matches alone.
 `;
 
 /**
@@ -43,7 +48,7 @@ export function instructionsIn(instructions: string, language: string | undefine
 }
 
 export const TOOLS: readonly EngineTool[] = [
-  ...aiOperations, ...createWidgets.operations, ...mcpOperations.filter(({ name }) => name === READ_INSTRUCTIONS),
+  ...aiOperations, ...createWidgets.operations, ...mcpOperations.filter(({ name }) => name === READ_INSTRUCTIONS || name === SEARCH_FUNCTIONS),
 ].map((operation) => operationIn(operation, APP_VARIANTS)).map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
 
 /** read_instructions' answer, which the assistant gives itself: the sections' Markdown. Throws, saying why, for sections it doesn't give. */

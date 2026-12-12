@@ -79,8 +79,9 @@ describe('AskQuestion', () => {
     expect(JSON.parse(results(created)[0].output)).toEqual({ status: 'created', function_id: 'double' });
     expect(JSON.parse(results(ran)[0].output)).toEqual({ status: 'valid', function_id: 'microquant/pyodide/double' });
     expect(JSON.parse(results(ran)[1].output)).toEqual({ functionId: 'double', outputs: { items: [{ value: { scalar: { float: 42 } } }] } });
+    // The bricks in brief, as a conversion lists them
     expect(JSON.parse(results(functions)[0].output)).toMatchObject({
-      items: { double: { inputs: [{ name: 'x' }], runtime: 'microquant/pyodide' }, 'microquant/basics/one': { runtime: 'microquant/pyodide' } },
+      items: { double: { inputs: ['x: scalar'], runtime: 'microquant/pyodide' }, 'microquant/basics/one': { runtime: 'microquant/pyodide' } },
     });
     expect(JSON.parse(results(functions)[1].output)).toMatchObject({ metadata: { runtime: 'microquant/pyodide' }, code: DOUBLE_CODE });
     expect(JSON.parse(results(computed)[0].output)).toEqual({});
@@ -97,11 +98,13 @@ describe('AskQuestion', () => {
     expect(JSON.stringify(engine.requests[0].tools)).not.toMatch(UNDERSCORE_NAMES);
 
     // What the model got: the Operations section and when to read the others, the operations, the
-    // create_widgets feature's and read_instructions, and the conversation
+    // create_widgets feature's, read_instructions and search_functions, and the conversation
     expect(engine.requests[0].instructions).toBe(INSTRUCTIONS);
     expect(engine.requests[0].instructions).toContain(instructionsMarkdown(['operations'], APP_VARIANTS));
     expect(engine.requests[0].instructions).not.toContain('# Input and Viz Bricks');
-    expect(engine.requests[0].tools.map(({ name }) => name)).toEqual([...[...operations, ...createWidgets.operations].map(({ name }) => name), 'read_instructions']);
+    expect(engine.requests[0].tools.map(({ name }) => name)).toEqual([
+      ...[...operations, ...createWidgets.operations].map(({ name }) => name), 'read_instructions', 'search_functions',
+    ]);
     // The operations' descriptions are the app's, as its operations behave
     for (const tool of engine.requests[0].tools.filter(({ name }) => operations.some((op) => op.name === name))) {
       expect(tool.description).toBe(operationIn(operations.find(({ name }) => name === tool.name)!, APP_VARIANTS).description);

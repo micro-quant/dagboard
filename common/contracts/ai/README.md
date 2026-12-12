@@ -59,7 +59,7 @@ ai-assistant and the multi-user side's local MCP server port them, and check the
   `runtime` is a runtime's ref, which has no environment, and `resource_id` a dagboard's.
   The function nodes' ids in `dagboard_json`, and the bricks in import_bundle's `map`, are functions' refs, kept as they are when they don't read.
 - **Older clients:** the stored ids still read: `_private/<name>`, `<org>.<bucket>/[<environment>/]<path>` and `mq.dagboard.Dagboard/<org>/<bucket>/<id>`.
-- **Output:** `function_id`, `resource_id` and `functionId` are refs, as are list_dagboards' `dagboards`, list_functions' keys and get_dagboard's function nodes' ids.
+- **Output:** `function_id`, `resource_id` and `functionId` are refs, as are list_dagboards' `dagboards`, list_functions' and search_functions' keys and get_dagboard's function nodes' ids.
   A function's or an environment's runtime is `runtime`, a runtime's ref, in place of its `runtimeEnvId` and `org`, or its `id`.
 - **What stays stored:** the gateway calls, and the operation a write makes, such as create_function's, which the app links to.
 - **The viewer:** neither engine knows the user's handle yet, so a user's own things are their bare names, and the root org's bucket named their handle reads `<handle>/<name>`.
@@ -68,8 +68,10 @@ ai-assistant and the multi-user side's local MCP server port them, and check the
 Each file holds one section, with an `id`, a `title`, a `description` that says when to read it, and its Markdown in `markdown`, one line per item. Sections use `##` headings and below: an engine gives each section its title as a `#` heading, as `instructionsMarkdown()` in the loader does.
 - **API engines** send all of them, in order, as the system prompt.
 - **MCP** serves each section both as a prompt named by its `id`, with no arguments, and as the resource `microquant://instructions/<id>` (`text/markdown`, with its title as the `#` heading). The operations section is also the server's `instructions`.
-  A client's model reads no prompt or resource by itself, so dagboard.ai's endpoint also offers `read_instructions`, the operation in `index.json`'s `mcp`, which only an MCP endpoint offers and answers itself.
+  A client's model reads no prompt or resource by itself, so dagboard.ai's endpoint also offers `read_instructions`, the first operation in `index.json`'s `mcp`, which only an MCP endpoint offers and answers itself.
   It gives the sections after the operations section, then `create_widgets`' `widgets`, as the app's own assistant gets them, or those it names (`clientInstructions()` in `../src/mcp-app.ts`).
+  `search_functions`, the other operation in `index.json`'s `mcp`, finds bricks by every word of a query in their name or docstring, and gives each in brief, so a client's model needn't read every brick's metadata with `list_functions`.
+  dagboard.ai's app runs it, and the single-user edition's own chat offers it too; an engine that doesn't run it leaves it out.
 
 The instructions are for the product's engines. Agents working in this repo keep their own skills, with commands for the local stack.
 
@@ -150,4 +152,4 @@ Three servers offer these files over MCP, with the names and results this README
   - **The dagboard view**, the endpoint's alone: with `mcp.view.origin` set, `show_dagboard` shows a saved dagboard in clients that render MCP Apps, with studio's view, and every operation's tool has `_meta.ui.visibility` `["model"]`.
   - **Reference:** its settings are in ai-assistant's README.
 - **dagboard.ai's server**, for the single-user edition, which the user runs on their own machine and adds to a local AI client: over stdio, or `POST /mcp` over Streamable HTTP on `127.0.0.1`, with no sessions, sign-in or data. Its tools are every operation, then `import_code`'s over MCP, each naming the app's UI resource, and a call's answer only names the operation and a new call id, since the app runs the call in the client's frame and tells the model its output ([`singleuser/mcp/README.md`](../../../singleuser/mcp/README.md)).
-  `read_instructions` comes before them, which the server answers itself with no app, and `create_widgets`' operations after them.
+  `read_instructions` comes before them, which the server answers itself with no app, `search_functions` after the chat's operations, and `create_widgets`' operations after the import's.

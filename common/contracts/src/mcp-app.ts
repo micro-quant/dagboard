@@ -21,22 +21,31 @@ import { MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS }
 export { RUN_OPERATION, type MadeByOperation, type RunOperationRequest, type RunOperationResult } from './operations.ts';
 
 /**
- * The endpoint's tools that the app runs: the chat's operations, then those that an MCP app offers
- * of each feature, in the order of ai/index.json: the import's, then create_widgets'.
- */
-export const APP_OPERATIONS: readonly Operation<string>[] = [
-  ...operations,
-  ...Object.values<Feature>(features).flatMap((feature) => feature.mcp?.operations ?? []),
-];
-
-/** The endpoint's tools: read_instructions, which it answers itself, then APP_OPERATIONS, which the app runs. */
-export const ENDPOINT_OPERATIONS: readonly Operation<string>[] = [...mcpOperations, ...APP_OPERATIONS];
-
-/**
  * The operation that the endpoint answers itself, from the build, with no app: the sections the
  * client's model follows to write bricks and dagboards, which it reads once in a conversation.
  */
 export const READ_INSTRUCTIONS = 'read_instructions';
+
+/**
+ * The chat's operation that only an MCP endpoint offers, which the app runs: the bricks whose name
+ * or docstring holds every word of a query, each in brief, so the client's model finds a brick
+ * without reading every brick's metadata. The single-user edition's own chat offers it too.
+ */
+export const SEARCH_FUNCTIONS = 'search_functions';
+
+/**
+ * The endpoint's tools that the app runs: the chat's operations, then the chat's operations that
+ * only an MCP endpoint offers and the app runs, then those that an MCP app offers of each feature,
+ * in the order of ai/index.json: the import's, then create_widgets'.
+ */
+export const APP_OPERATIONS: readonly Operation<string>[] = [
+  ...operations,
+  ...mcpOperations.filter(({ name }) => name !== READ_INSTRUCTIONS),
+  ...Object.values<Feature>(features).flatMap((feature) => feature.mcp?.operations ?? []),
+];
+
+/** The endpoint's tools: read_instructions, which it answers itself, then APP_OPERATIONS, which the app runs. */
+export const ENDPOINT_OPERATIONS: readonly Operation<string>[] = [...mcpOperations.filter(({ name }) => name === READ_INSTRUCTIONS), ...APP_OPERATIONS];
 
 /**
  * The variants of the instructions and the operations' descriptions (ai/variants/) that the app's
