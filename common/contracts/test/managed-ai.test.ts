@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { microcredits } from '../src/credits.ts';
 import { FAKE_ACCOUNT_SERVICE, FAKE_CREDITS, FAKE_ID_TOKEN, FAKE_RATE_CARD, FakeManagedAi } from '../src/managed-ai-testing.ts';
 import {
-  AI_SUSPENDED, CREDITS_EXHAUSTED, MANAGED_CREDITS_PATH, MANAGED_REPLY_PATH, ManagedShapeError, RATE_LIMITED, readManagedCredits, readManagedRefusal, readManagedReply,
+  AI_SUSPENDED, CREDITS_EXHAUSTED, MANAGED_CREDITS_PATH, MANAGED_EFFORTS, MANAGED_REPLY_PATH, ManagedShapeError, RATE_LIMITED, readManagedCredits, readManagedRefusal, readManagedReply,
   readManagedRequest, readManagedSuspension, type ManagedReplyRequest,
 } from '../src/managed-ai.ts';
 
@@ -35,6 +35,24 @@ describe('the managed AI shapes', () => {
     expect(() => readManagedRequest({ ...REQUEST, messages: [{ role: 'user', parts: [{ type: 'image' }] }] })).toThrow('parts[0].type');
     expect(() => readManagedRequest({ ...REQUEST, messages: [REQUEST.messages[0], { ...REQUEST.messages[1], providerContent: {} }] }))
       .toThrow('request.messages[1].providerContent');
+  });
+
+  it("reads a request's effort when it has one, as before when it has none, and refuses one that isn't low, medium or high", () => {
+    for (const effort of MANAGED_EFFORTS) {
+      expect(readManagedRequest(JSON.parse(JSON.stringify({ ...REQUEST, effort })))).toEqual({ ...REQUEST, effort });
+    }
+    expect(MANAGED_EFFORTS).toEqual(['low', 'medium', 'high']);
+    expect(readManagedRequest(JSON.parse(JSON.stringify(REQUEST)))).not.toHaveProperty('effort');
+    for (const effort of ['max', 'MEDIUM', '', 2, null, {}]) {
+      expect(() => readManagedRequest({ ...REQUEST, effort })).toThrow("request.effort isn't low, medium or high");
+    }
+  });
+
+  it('copies only the fields it knows, so a reader older than a new optional field still reads the request, and leaves the field out', () => {
+    // How a service that reads an older contract sees a field it doesn't know yet, as `effort` was
+    const read = readManagedRequest({ ...REQUEST, laterField: 'from a newer sender' });
+    expect(read).toEqual(REQUEST);
+    expect(read).not.toHaveProperty('laterField');
   });
 
   it('reads credits and replies, and refuses counts that are not whole numbers', () => {

@@ -96,10 +96,11 @@ describe("the vendor's message in an error", () => {
 });
 
 describe.each([
-  ['OpenAI', OPENAI_COMPLETIONS_URL],
-  ['xAI', XAI_COMPLETIONS_URL],
-])("ChatCompletionsEngine, for %s", (_, url) => {
-  const engine = (api: FakeApi, model = 'gpt-test'): Engine => new ChatCompletionsEngine({ url, key: KEY, model, fetch: api.fetch, sleep: noWait });
+  ['OpenAI', OPENAI_COMPLETIONS_URL, true],
+  ['xAI', XAI_COMPLETIONS_URL, false],
+])("ChatCompletionsEngine, for %s", (_, url, reasoningEffort) => {
+  const engine = (api: FakeApi, model = 'gpt-test'): Engine =>
+    new ChatCompletionsEngine({ url, key: KEY, model, fetch: api.fetch, sleep: noWait, ...(reasoningEffort && { reasoningEffort }) });
 
   it("gives each answer's tokens, the ones read from the cache apart from the rest of the prompt", async () => {
     const api = new FakeApi([{ ...says('Hello.'), usage: { prompt_tokens: 1000, completion_tokens: 50, prompt_tokens_details: { cached_tokens: 800 } } }]);
@@ -119,6 +120,25 @@ describe.each([
       tools: [{ type: 'function', function: { name: 'list_dagboards', description: 'Lists the dagboards.', parameters: { type: 'object', properties: {} } } }],
     });
     expect(text(body)).not.toContain(KEY);
+  });
+
+  it.each(['low', 'medium', 'high'] as const)(
+    reasoningEffort ? "sends a request's %s effort as the same reasoning_effort" : "sends no reasoning_effort for a request's %s effort, which the vendor's models don't all take",
+    async (effort) => {
+      const api = new FakeApi([says('Hello.')]);
+      await engine(api).reply({ ...ask([user('Hi')]), effort });
+      if (reasoningEffort) {
+        expect(api.requests[0].body).toMatchObject({ reasoning_effort: effort });
+      } else {
+        expect(api.requests[0].body).not.toHaveProperty('reasoning_effort');
+      }
+    },
+  );
+
+  it('sends no reasoning_effort for a request without an effort, so the model thinks as much as its own default', async () => {
+    const api = new FakeApi([says('Hello.')]);
+    await engine(api).reply(ask([user('Hi')]));
+    expect(api.requests[0].body).not.toHaveProperty('reasoning_effort');
   });
 
   it('makes the model call the tool a request names', async () => {
@@ -274,6 +294,18 @@ describe('GeminiEngine', () => {
     expect(geminiUrl('../../x?y')).toBe('https://generativelanguage.googleapis.com/v1beta/models/..%2F..%2Fx%3Fy:generateContent');
   });
 
+  it.each(['low', 'medium', 'high'] as const)("sends a request's %s effort as the same thinking level, beside the output's limit", async (effort) => {
+    const api = new FakeApi([gemini([{ text: 'Hello.' }])]);
+    await engine(api).reply({ ...ask([user('Hi')]), effort });
+    expect(api.requests[0].body.generationConfig).toEqual({ maxOutputTokens: 32000, thinkingConfig: { thinkingLevel: effort } });
+  });
+
+  it('sends no thinking level for a request without an effort, so the model thinks as much as its own default', async () => {
+    const api = new FakeApi([gemini([{ text: 'Hello.' }])]);
+    await engine(api).reply(ask([user('Hi')]));
+    expect(api.requests[0].body.generationConfig).toEqual({ maxOutputTokens: 32000 });
+  });
+
   it('makes the model call the tool a request names', async () => {
     const api = new FakeApi([gemini([{ functionCall: { name: 'list_dagboards', args: {} } }])]);
     await engine(api).reply({ ...ask([user('Hi')]), toolChoice: 'list_dagboards' });
@@ -393,5 +425,32 @@ describe("the assistant, with each vendor's key", () => {
     await expect(failure(second.client.unary(ASK, { threadId: other.id, question: 'Hi' }, { metadata }))).resolves.toMatchObject({
       code: Code.UNAUTHENTICATED, details: refused,
     });
+  });
+
+  // Anthropic's Messages answers
+  const anthropic = (content: unknown[], stopReason: string) => ({ id: 'msg_1', type: 'message', role: 'assistant', content, stop_reason: stopReason });
+  const efforts: [AiVendor, Turn[], Record<string, unknown> | undefined][] = [
+    ['anthropic', [anthropic([{ type: 'tool_use', id: 'toolu_1', name: 'list_dagboards', input: {} }], 'tool_use'), anthropic([{ type: 'text', text: 'None yet.' }], 'end_turn')],
+      { output_config: { effort: 'medium' } }],
+    ['openai', [calls(['call_1', 'list_dagboards', {}]), says('None yet.')], { reasoning_effort: 'medium' }],
+    ['gemini', [gemini([{ functionCall: { name: 'list_dagboards', args: {} } }]), gemini([{ text: 'None yet.' }])], { generationConfig: { thinkingConfig: { thinkingLevel: 'medium' } } }],
+    // xAI's models don't all take an effort, so none is sent
+    ['xai', [calls(['call_1', 'list_dagboards', {}]), says('None yet.')], undefined],
+  ];
+
+  it.each(efforts)("has the model answer the chat with %s at medium effort, in every request, by the vendor's own setting", async (vendor, turns, setting) => {
+    const api = new FakeApi(turns);
+    const { client } = monoserver(vendorEngines(api.fetch));
+    const metadata = { [AI_KEY_METADATA]: KEY, [AI_VENDOR_METADATA]: vendor, [AI_MODEL_METADATA]: 'model-test', 'mq-org': '_root' };
+    const { thread } = (await client.unary(CREATE_THREAD, { initialMessage: '' })) as { thread: { id: string } };
+    await expect(client.unary(ASK, { threadId: thread.id, question: 'Which dagboards do I have?' }, { metadata })).resolves.toBeDefined();
+    expect(api.requests).toHaveLength(2);
+    for (const { body } of api.requests) {
+      if (setting === undefined) {
+        expect(body).not.toHaveProperty('reasoning_effort');
+      } else {
+        expect(body).toMatchObject(setting);
+      }
+    }
   });
 });

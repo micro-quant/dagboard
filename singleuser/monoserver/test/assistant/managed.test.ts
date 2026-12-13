@@ -74,6 +74,23 @@ describe('ManagedEngine', () => {
     expect(service.replies[0]).not.toHaveProperty('model');
   });
 
+  it("sends a request's effort for the service to pass on to the model, and none without one", async () => {
+    const service = new FakeManagedAi({ turns: [[{ type: 'text', text: 'Hello.' }], [{ type: 'text', text: 'Hello.' }]] });
+    // The bodies as posted, before the service's reader checks them
+    const posted: unknown[] = [];
+    const fetch: typeof globalThis.fetch = (input, init) => {
+      posted.push(JSON.parse(String(init?.body)));
+      return service.fetch(input, init);
+    };
+    const managedEngine = new ManagedEngine({ service: FAKE_ACCOUNT_SERVICE, token: FAKE_ID_TOKEN, fetch });
+    const signal = new AbortController().signal;
+    await managedEngine.reply({ instructions: '', tools: [], messages: [user('Hi')], effort: 'medium', signal });
+    await managedEngine.reply({ instructions: '', tools: [], messages: [user('Hi')], signal });
+    expect(posted[0]).toMatchObject({ effort: 'medium' });
+    expect(service.replies[0]).toMatchObject({ effort: 'medium' });
+    expect(posted[1]).not.toHaveProperty('effort');
+  });
+
   it.each([
     [402, { error: 'out', reason: CREDITS_EXHAUSTED, credits: FAKE_CREDITS }, Code.RESOURCE_EXHAUSTED, CREDITS_EXHAUSTED],
     [400, { error: 'not in plan', reason: MODEL_NOT_IN_PLAN }, Code.PERMISSION_DENIED, MODEL_NOT_IN_PLAN],

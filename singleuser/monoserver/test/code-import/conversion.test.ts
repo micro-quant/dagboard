@@ -306,10 +306,13 @@ describe('a conversion', () => {
     }
   });
 
-  it('clears no tool results, which would break the cache, and has the specialists write at medium effort', async () => {
+  it('clears no tool results, which would break the cache, and has the coordinator and the specialists work at medium effort', async () => {
     const engine = new ScriptedEngine([calls([SPECIALIST_TOOL, { specialist: 'notebook', file: NOTEBOOK.name, brief: '' }]), says('Nothing to do.'), says('Done.')]);
     await eventsOf(monoserver(engine.factory(), { analyser: new FakeAnalyser() }).client, { code: NOTEBOOK });
-    expect(engine.requests.map(({ clearToolResults, effort }) => [clearToolResults, effort])).toEqual([[undefined, undefined], [undefined, 'medium'], [undefined, undefined]]);
+    // The coordinator's call, the specialist's, and the coordinator's again
+    expect(engine.requests.map(({ agent, clearToolResults, effort }) => [agent, clearToolResults, effort])).toEqual([
+      ['The conversion', undefined, 'medium'], ['The notebook specialist', undefined, 'medium'], ['The conversion', undefined, 'medium'],
+    ]);
   });
 
   it("lists the bricks briefly, and a context that lists again gets only those it hasn't had", async () => {

@@ -25,6 +25,12 @@ export interface ChatCompletionsEngineOptions {
   key: string;
   model: string;
   fetch: typeof fetch;
+  /**
+   * Whether the vendor takes a request's effort as `reasoning_effort`, whose low, medium and high
+   * are the engine's own: OpenAI's reasoning models do. xAI's models don't all take it, and refuse
+   * a request that sends it to one that doesn't, so its engine leaves it out. Default: false.
+   */
+  reasoningEffort?: boolean;
   /** Waits between attempts, until the signal aborts. Default: a timer. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
@@ -36,17 +42,19 @@ export class ChatCompletionsEngine implements Engine {
   private readonly key: string;
   private readonly model: string;
   private readonly fetch: typeof fetch;
+  private readonly reasoningEffort: boolean;
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
 
-  constructor({ url, key, model, fetch, sleep = abortableSleep }: ChatCompletionsEngineOptions) {
+  constructor({ url, key, model, fetch, reasoningEffort = false, sleep = abortableSleep }: ChatCompletionsEngineOptions) {
     this.url = url;
     this.key = key;
     this.model = model;
     this.fetch = fetch;
+    this.reasoningEffort = reasoningEffort;
     this.sleep = sleep;
   }
 
-  async reply({ instructions, tools, messages, toolChoice, signal }: EngineRequest): Promise<EngineMessage> {
+  async reply({ instructions, tools, messages, toolChoice, effort, signal }: EngineRequest): Promise<EngineMessage> {
     const body = {
       model: this.model,
       max_completion_tokens: MAX_TOKENS,
@@ -55,6 +63,7 @@ export class ChatCompletionsEngine implements Engine {
         ? {}
         : { tools: tools.map(({ name, description, inputSchema }) => ({ type: 'function', function: { name, description, parameters: inputSchema } })) }),
       ...(toolChoice === undefined ? {} : { tool_choice: { type: 'function', function: { name: toolChoice } } }),
+      ...(effort === undefined || !this.reasoningEffort ? {} : { reasoning_effort: effort }),
     };
     const headers = { 'content-type': 'application/json', authorization: `Bearer ${this.key}` };
     const response = await postToVendor({
