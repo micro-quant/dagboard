@@ -196,9 +196,9 @@ function partOf(id: string, heading: string): string {
 // nearly every call. What keeps the conversation small is that no answer is large: brick lists
 // are brief (briefListing), and reads already in the conversation aren't sent again.
 
-// The specialists write and check the bricks at medium effort: the model's own, on the everyday
+// The coordinator and the specialists work at medium effort: the model's own, on the everyday
 // model, has it think at length before each answer, which costs more than the bricks themselves
-const SPECIALIST_EFFORT = 'medium';
+const CONVERSION_EFFORT = 'medium';
 
 // Every specialist's instructions, so a missing part fails as the module loads, in the tests too
 const SPECIALIST_INSTRUCTIONS = new Map(importCode.specialists.map((specialist) => [specialist.id, specialistInstructions(specialist)]));
@@ -308,6 +308,7 @@ class Conversion {
     try {
       ({ last } = await runToolLoop({
         engine, instructions: instructionsIn(COORDINATOR_INSTRUCTIONS, this.options.language, READ), tools: COORDINATOR_TOOLS, messages: [said(this.request())], turns: this.turns,
+        effort: CONVERSION_EFFORT,
         ...(meter !== undefined && { meter }), who: WHO, signal, run: (name, args) => this.call(COORDINATOR, name, args, COORDINATOR),
       }));
     } catch (err) {
@@ -517,7 +518,7 @@ class Conversion {
         engine,
         instructions: instructionsIn(SPECIALIST_INSTRUCTIONS.get(specialist.id) ?? specialistInstructions(specialist), this.options.language, READ),
         tools: toolsOf(specialist),
-        effort: SPECIALIST_EFFORT,
+        effort: CONVERSION_EFFORT,
         messages: [said(`Import \`${file.name}\` (${file.size}).${brief === '' ? '' : `\n\n${brief}`}${this.bricksNote()}`)],
         turns: this.turns,
         ...(meter !== undefined && { meter }),

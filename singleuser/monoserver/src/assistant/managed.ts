@@ -45,13 +45,15 @@ export class ManagedEngine implements Engine {
     this.sleep = sleep;
   }
 
-  async reply({ instructions, tools, messages, toolChoice, signal }: EngineRequest): Promise<EngineMessage> {
+  async reply({ instructions, tools, messages, toolChoice, effort, signal }: EngineRequest): Promise<EngineMessage> {
     const request: ManagedReplyRequest = {
       ...(this.model === undefined ? {} : { model: this.model }),
       instructions,
       tools: tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
       ...(toolChoice === undefined ? {} : { toolChoice }),
       messages: messages.map(toManaged),
+      // The service passes it on to the provider; one that doesn't know it yet leaves it out
+      ...(effort === undefined ? {} : { effort }),
     };
     const headers = { 'content-type': 'application/json', authorization: `Bearer ${this.token}` };
     const body = JSON.stringify(request);

@@ -47,6 +47,10 @@ export interface ManagedTool {
   inputSchema: Record<string, unknown>;
 }
 
+/** How much the model may think and write before it answers, from least to most. */
+export type ManagedEffort = 'low' | 'medium' | 'high';
+export const MANAGED_EFFORTS: readonly ManagedEffort[] = ['low', 'medium', 'high'];
+
 /** POST /v1/ai/reply's body. */
 export interface ManagedReplyRequest {
   /** The model, by its id on the rate card. Without it, the plan's first answers. */
@@ -58,6 +62,12 @@ export interface ManagedReplyRequest {
   toolChoice?: string;
   /** The conversation, oldest first, from a user message. */
   messages: ManagedMessage[];
+  /**
+   * How much the model may think and write before it answers, which the service passes on in the
+   * provider's own setting. Without it, the model's own default. A reader older than this field
+   * copies only the fields it knows, so it reads the request without it.
+   */
+  effort?: ManagedEffort;
 }
 
 /** The tokens of one call, by the rate card's kinds (credits.ts' TOKEN_KINDS). */
@@ -265,9 +275,13 @@ export function readManagedRequest(body: unknown): ManagedReplyRequest {
   });
   const messages = list(fields, 'messages', 'request').map((message, i) => readMessage(message, `request.messages[${i}]`));
   if (messages[0]?.role !== 'user') throw new ManagedShapeError('request.messages must start with a user message');
+  const { effort } = fields;
+  if (effort !== undefined && !(MANAGED_EFFORTS as readonly unknown[]).includes(effort)) {
+    throw new ManagedShapeError("request.effort isn't low, medium or high");
+  }
   return {
     ...(model !== undefined && { model }), instructions: string(fields, 'instructions', 'request'), tools,
-    ...(toolChoice !== undefined && { toolChoice }), messages,
+    ...(toolChoice !== undefined && { toolChoice }), messages, ...(effort !== undefined && { effort: effort as ManagedEffort }),
   };
 }
 
