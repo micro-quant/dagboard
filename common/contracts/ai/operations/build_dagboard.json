@@ -2,7 +2,7 @@
   "$comment": "AI operation of the chat that only an MCP endpoint offers, which the app runs on the workspace: see common/contracts/ai/README.md for the format.",
   "name": "build_dagboard",
   "title": "Build a dagboard",
-  "description": "Create up to 12 Python bricks, then compute the dagboard and save it if every node computes, with one confirmation: in place of create_function, compute_dag and save_dagboard. On a fix, send only the bricks that changed, with the dagboard. Send bricks or dagboard null to split a large build in two calls. The answer opens with what failed, then gives each brick's result, each node's, the brick outputs and visualizations that show nothing, and whether it saved.",
+  "description": "Create up to 12 Python bricks, then compute the dagboard and save it if every node computes, with one confirmation: in place of create_function, compute_dag and save_dagboard. On a fix, send only the bricks that changed, with the dagboard. Send bricks or dagboard null to split a large build in two calls. The answer opens with what failed, then gives each brick's result, each node's, the brick outputs and visualizations that show nothing, and whether it saved. If every node computes and it saves, the answer is short: a line a node, with its status and the start of its values; detail true gives compute_dag's full results then too. A failure always answers in full.",
   "writes": true,
   "gatewayMethods": [
     "mq.cluster_interface.ClusterInterfaceService/ListRuntimeEnvironmentDetails",
@@ -15,7 +15,7 @@
     "mq.object_store.SimpleObjectStore/GetMetadata",
     "mq.object_store.SimpleObjectStore/PutObject"
   ],
-  "implementation": "Refuse, creating nothing, unless bricks is null or holds 1 to 12 bricks with names of their own, dagboard is null or a JSON object, and one of them isn't null. Then create each brick by create_function's run, on its fixtures too where the dagboard doesn't run it, or replace one that an earlier call of the open import created; a brick of null runtime goes to the Python runtime with pandas. One brick's failure doesn't stop the others. Then compute the dagboard as compute_dag does, and save the dagboard it computed as save_dagboard does, under resource_id, when every node computed. In an import, a name the user's dagboards have that the import didn't save is saved under the first free one, such as sales 2, and the save hands the import to the user's review, as import_bundle does. Read the names as create_function, compute_dag and save_dagboard read them.",
+  "implementation": "Refuse, creating nothing, unless bricks is null or holds 1 to 12 bricks with names of their own, dagboard is null or a JSON object, and one of them isn't null. Then create each brick by create_function's run, on its fixtures too where the dagboard doesn't run it, or replace one that an earlier call of the open import created; a brick of null runtime goes to the Python runtime with pandas. One brick's failure doesn't stop the others. Then compute the dagboard as compute_dag does, and save the dagboard it computed as save_dagboard does, under resource_id, when every node computed. In an import, a name the user's dagboards have that the import didn't save is saved under the first free one, such as sales 2, and the save hands the import to the user's review, as import_bundle does. Read the names as create_function, compute_dag and save_dagboard read them. Answer in full when anything failed, when a brick's run on its fixtures raised, or when detail is true; otherwise, once saved, answer in short: the summary, each brick's line, each node's line by ID, unshown, saved, resource_id and draft.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -62,12 +62,20 @@
           "null"
         ],
         "description": "The mq.dagboard.Dagboard as a JSON object, as compute_dag's dagboard_json holds it as text; null to create the bricks alone."
+      },
+      "detail": {
+        "type": [
+          "boolean",
+          "null"
+        ],
+        "description": "true for the full answer even when every node computes and it saves; false or null for the short one then."
       }
     },
     "required": [
       "resource_id",
       "bricks",
-      "dagboard"
+      "dagboard",
+      "detail"
     ],
     "additionalProperties": false
   },
@@ -104,50 +112,66 @@
       },
       "bricks": {
         "type": "array",
-        "description": "Each brick's result, in the order given: created, replaced or failed, with create_function's answer or refusal.",
+        "description": "Each brick's result, in the order given: created, replaced or failed, with create_function's answer or refusal. In the short answer, each brick's line, such as `double: created`, with its run on its fixtures where no node runs it.",
         "items": {
-          "type": "object",
-          "properties": {
-            "name": {
-              "type": "string"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "created",
-                "replaced",
-                "failed"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "replaced",
+                    "failed"
+                  ]
+                }
+              },
+              "required": [
+                "name",
+                "status"
               ]
+            },
+            {
+              "type": "string",
+              "description": "In the short answer: the brick's name and status."
             }
-          },
-          "required": [
-            "name",
-            "status"
           ]
         }
       },
       "nodes": {
         "type": "array",
-        "description": "Each node's status and its entry of compute_dag's results, by node ID; absent when the dagboard wasn't computed.",
+        "description": "Each node's status and its entry of compute_dag's results, by node ID; absent when the dagboard wasn't computed. In the short answer, each node's line by ID, such as `3 double: computed, 42`: its brick or widget, its status, and the start of each value: a scalar's value, or a series' or a table's rows and first values.",
         "items": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "integer"
-            },
-            "status": {
-              "type": "string",
-              "enum": [
-                "computed",
-                "failed",
-                "parent_failed",
-                "not_computed"
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "computed",
+                    "failed",
+                    "parent_failed",
+                    "not_computed"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "status"
               ]
+            },
+            {
+              "type": "string",
+              "description": "In the short answer: the node's ID, brick or widget, status and values in brief."
             }
-          },
-          "required": [
-            "id",
-            "status"
           ]
         }
       },
