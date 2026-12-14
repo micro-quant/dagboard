@@ -1,10 +1,12 @@
 // How a call runs once the user confirmed it, or picked start_import's files: on the user's
 // account, as start_import with its files, with the import's kept files, or else plainly, stopped
 // once `signal` aborts. The monoserver summarises bricks' results for the model whatever runs them.
-// A save from the hosted endpoint goes to the user's account too. A failure is the call's error.
+// build_dagboard takes the kept import's files, if any, with what its builds made, and keeps what
+// it answers it made. A save from the hosted endpoint goes to the user's account too, build_dagboard's
+// as save_dagboard's. A failure is the call's error.
 import type { OperationRunner } from '@microquant/backend-worker';
 import { ACCOUNT_TOOLS, accountOperation } from '@microquant/contracts/mcp-account';
-import { IMPORT_FILE_OPERATIONS, type RunOperationResult } from '@microquant/contracts/mcp-app';
+import { BUILD_DAGBOARD, IMPORT_FILE_OPERATIONS, type RunOperationResult } from '@microquant/contracts/mcp-app';
 import { messageOf } from '../../errors.ts';
 import { applyToAccount, loadOpened, saveToAccount, type AccountSide } from '../account.ts';
 import type { ToolCall } from '../calls.ts';
@@ -34,6 +36,13 @@ export async function operate(call: ToolCall, starting: Starting | undefined, si
       result = 'problem' in starting
         ? { output: `${name} failed: ${starting.problem}`, isError: true }
         : await startImport(starting.files, { text: starting.text }, operations, kept);
+    } else if (name === BUILD_DAGBOARD) {
+      const files = await kept.get();
+      const built = files === undefined ? undefined : await kept.built();
+      result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...(built !== undefined && { built }), ...stoppedBy });
+      if (result.built !== undefined) {
+        await kept.keepBuilt(result.built);
+      }
     } else if (IMPORT_FILE_OPERATIONS.includes(name)) {
       const files = await kept.get();
       result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...stoppedBy });
@@ -43,13 +52,24 @@ export async function operate(call: ToolCall, starting: Starting | undefined, si
       result = await operations.run(name, call.arguments);
     }
     // A save from the hosted endpoint goes to the user's account too
-    if (call.account !== undefined && name === 'save_dagboard' && !result.isError) {
+    const saved = name === 'save_dagboard' ? (result.isError ? undefined : call.arguments) : name === BUILD_DAGBOARD ? builtDagboard(result) : undefined;
+    if (call.account !== undefined && saved !== undefined) {
       result = side === undefined
         ? { ...result, output: `${result.output}\nIt's saved in this conversation's app, but this app can't reach the user's dagboard.ai account.`, isError: true }
-        : await saveToAccount(call.arguments, result, side);
+        : await saveToAccount(saved, result, side);
     }
   } catch (error) {
     result = { output: `${name} failed: ${messageOf(error)}`, isError: true };
   }
   return result;
+}
+
+// The dagboard build_dagboard saved, as save_dagboard's arguments name it, or undefined when it saved none
+function builtDagboard({ output }: RunOperationResult): Record<string, unknown> | undefined {
+  try {
+    const { saved, resource_id: resourceId } = JSON.parse(output) as { saved?: unknown; resource_id?: unknown };
+    return saved === true && typeof resourceId === 'string' ? { resource_id: resourceId } : undefined;
+  } catch {
+    return undefined;
+  }
 }

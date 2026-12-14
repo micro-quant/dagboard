@@ -4,21 +4,28 @@
 // with no IndexedDB keeps them as long as it lives. start_import takes them from the user's pick,
 // or from the text the model passes, and the monoserver puts their data files in the workspace's
 // and answers their paths, the code file's specialist, and the instructions for importing them.
+// With them, it keeps what the import's build_dagboard calls made, which the next one may replace,
+// and which a new import starts without.
 import type { OperationRunner } from '@microquant/backend-worker';
 import type { ImportFile } from '@microquant/contracts/code-import';
-import { importFilesProblem, START_IMPORT, type RunOperationResult } from '@microquant/contracts/mcp-app';
+import { importFilesProblem, START_IMPORT, type ImportBuilt, type RunOperationResult } from '@microquant/contracts/mcp-app';
 
 /** The import's files, which the app keeps for its operations. */
 export interface KeptFiles {
   /** The last import's files, or undefined when none started here. */
   get(): Promise<ImportFile[] | undefined>;
-  /** Keeps `files` in place of the last import's. */
+  /** Keeps `files` in place of the last import's, which starts with nothing built. */
   put(files: ImportFile[]): Promise<void>;
+  /** What the last import's build_dagboard calls made, or undefined when none ran. */
+  built(): Promise<ImportBuilt | undefined>;
+  /** Keeps what the last import's build_dagboard calls made, with its files. */
+  keepBuilt(built: ImportBuilt): Promise<void>;
 }
 
 // What the store keeps under KEY
 interface Kept {
   files: ImportFile[];
+  built?: ImportBuilt;
 }
 
 const DB = 'mcp-app.import';
@@ -59,7 +66,7 @@ export function keptFiles(indexedDB: IDBFactory | undefined = windowIndexedDB())
     try {
       const kept = (await withStore('readonly', (store) => store.get(KEY))) as Partial<Kept> | undefined;
       // Frames of an earlier release kept the files alone
-      return Array.isArray(kept?.files) ? { files: kept.files } : memory;
+      return Array.isArray(kept?.files) ? { files: kept.files, ...(kept.built !== undefined && { built: kept.built }) } : memory;
     } catch {
       return memory;
     }
@@ -78,6 +85,13 @@ export function keptFiles(indexedDB: IDBFactory | undefined = windowIndexedDB())
   return {
     get: async () => (await read())?.files,
     put: (files) => write({ files }),
+    built: async () => (await read())?.built,
+    keepBuilt: async (built) => {
+      const kept = await read();
+      if (kept !== undefined) {
+        await write({ ...kept, built });
+      }
+    },
   };
 }
 

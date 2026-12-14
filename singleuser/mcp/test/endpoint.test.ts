@@ -3,7 +3,8 @@
 // shows: what initialize learns of whether the client shows apps, and a call's answer with no word
 // on where the app is for one that does; each call's random id by default; and an empty
 // batch, which only a message on its own can be. Then create_functions, a write that replaces no
-// brick, and what it adds to the tools a conversation sends.
+// brick, and build_dagboard, a write that saves a dagboard as save_dagboard does, and what each adds
+// to the tools a conversation sends.
 import { operationIn } from '@microquant/contracts/ai';
 import { APP_RESOURCE_MIME_TYPE, APP_VARIANTS, ENDPOINT_OPERATIONS } from '@microquant/contracts/mcp-app';
 import { describe, expect, it } from 'vitest';
@@ -95,5 +96,37 @@ describe('create_functions', () => {
     const size = (operations: typeof ENDPOINT_OPERATIONS) =>
       JSON.stringify(operations.map(({ name, title, description, inputSchema }) => ({ name, title, description, inputSchema }))).length;
     expect(size(ENDPOINT_OPERATIONS) - size(ENDPOINT_OPERATIONS.filter(({ name }) => name !== 'create_functions'))).toBeLessThanOrEqual(1_600);
+  });
+});
+
+describe('build_dagboard', () => {
+  async function tools() {
+    const answer = await createEndpoint().handle({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, {});
+    return (answer!.result as { tools: Record<string, unknown>[] }).tools;
+  }
+
+  it('is listed after create_functions, a write that may replace a dagboard, as save_dagboard is, which the user confirms in the app', async () => {
+    const listed = await tools();
+    const names = listed.map(({ name }) => name);
+    expect(names.indexOf('build_dagboard')).toBe(names.indexOf('create_functions') + 1);
+    const buildAll = ENDPOINT_OPERATIONS.find(({ name }) => name === 'build_dagboard')!;
+    expect(listed.find(({ name }) => name === 'build_dagboard')).toMatchObject({
+      title: 'Build a dagboard',
+      description: operationIn(buildAll, APP_VARIANTS).description,
+      inputSchema: buildAll.inputSchema,
+      annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: true },
+    });
+    const server = createEndpoint({ callId: () => 'c1' });
+    const answer = await server.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'build_dagboard', arguments: { resource_id: 'sales', bricks: null, dagboard: {} } } }, { showsApps: true });
+    expect((answer!.result as { content: { text: string }[] }).content[0]!.text).toBe(
+      'dagboard.ai runs “Build a dagboard” in the user\'s browser, in the app this client shows with the call, once the user confirms it there. The app tells you what came of it once it has run.',
+    );
+  });
+
+  it("adds at most 2,500 characters to the JSON of the tools' names, titles, descriptions and input schemas", () => {
+    // Every client that loads the tools sends them with each request
+    const size = (operations: typeof ENDPOINT_OPERATIONS) =>
+      JSON.stringify(operations.map(({ name, title, description, inputSchema }) => ({ name, title, description, inputSchema }))).length;
+    expect(size(ENDPOINT_OPERATIONS) - size(ENDPOINT_OPERATIONS.filter(({ name }) => name !== 'build_dagboard'))).toBeLessThanOrEqual(2_500);
   });
 });

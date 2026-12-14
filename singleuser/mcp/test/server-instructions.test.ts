@@ -33,7 +33,7 @@ describe("the server's instructions", () => {
     const line = lineWith(await instructionLines(), 'An import uses ');
     expect(named(line)).toEqual([
       'start_import', 'analyze_code', 'read_code', 'analyze_project', 'read_code', 'analyze_sheet', 'read_sheet',
-      'create_functions', 'create_function', 'call_function', 'compute_dag', 'save_dagboard', 'import_bundle',
+      'build_dagboard', 'create_functions', 'create_function', 'call_function', 'compute_dag', 'save_dagboard', 'import_bundle',
     ]);
     expect(line).toContain('analyze_code and read_code for a notebook or a Python module');
     expect(line).toContain("analyze_project and read_code for a project's zip");

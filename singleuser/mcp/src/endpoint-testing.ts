@@ -5,7 +5,7 @@
 // connection of its own, as over Streamable HTTP with no sessions, so the client never said it shows
 // apps. They check: initialize, with the revision asked for or its latest, and the instructions;
 // the operations as tools that name the app's UI resource, with their hints and no output schema,
-// search_functions and create_functions after the chat's, then the import's, then create_widgets'; read_instructions, which
+// search_functions, create_functions and build_dagboard after the chat's, then the import's, then create_widgets'; read_instructions, which
 // the endpoint answers itself; a call's answer, which the app reads, with a new id each
 // time and no data, and where the app is; the UI resource's page and frame policy; the
 // instructions and the widget catalogue as prompts and resources; and JSON-RPC's errors.
@@ -64,7 +64,7 @@ export function endpointCases(open: OpenEndpoint): void {
       const { tools } = (await endpoint().result('tools/list')) as { tools: Record<string, unknown>[] };
       expect(tools.map(({ name }) => name)).toEqual(
         [
-          'read_instructions', ...operations.map(({ name }) => name), 'search_functions', 'create_functions',
+          'read_instructions', ...operations.map(({ name }) => name), 'search_functions', 'create_functions', 'build_dagboard',
           ...[...importCode.mcp.operations, ...createWidgets.mcp.operations].map(({ name }) => name),
         ],
       );
@@ -111,7 +111,7 @@ export function endpointCases(open: OpenEndpoint): void {
     it("include the import's, from start_import, which hands the app the files, to import_bundle, which saves nothing", async () => {
       const { tools } = (await endpoint().result('tools/list')) as { tools: Record<string, unknown>[] };
       const named = (name: string) => tools.find((tool) => tool.name === name)!;
-      const start = 3 + operations.length;
+      const start = 4 + operations.length;
       expect(tools.slice(start, start + importCode.mcp.operations.length).map(({ name }) => name)).toEqual([
         'start_import', 'analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', 'import_bundle',
       ]);

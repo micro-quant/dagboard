@@ -14,7 +14,7 @@ import type { ConvertCodeReport } from '@microquant/contracts/code-import';
 import { ACCOUNT_TOOLS, accountOperation, readAccountAnswer, type AccountAnswer } from '@microquant/contracts/mcp-account';
 import { PRIVATE_BUCKET, refOfText, routeFor, type Ref } from '@microquant/contracts/names';
 import {
-  APP_OPERATIONS, APP_VARIANTS, appOperation, CREATE_FUNCTIONS, importDataFolder, readAnswer, readOnlyInApp, START_IMPORT, type RunOperationResult,
+  APP_OPERATIONS, APP_VARIANTS, appOperation, BUILD_DAGBOARD, CREATE_FUNCTIONS, importDataFolder, readAnswer, readOnlyInApp, START_IMPORT, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { APP_LINKS } from '../scope.ts';
 import { textOf, type CallToolResult, type HostContext, type ToolDescription } from './bridge.ts';
@@ -86,7 +86,7 @@ function textArgument(args: Record<string, unknown>, key: string): string | unde
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
-// The names of create_functions' bricks, in order, those that have one
+// The names of create_functions' or build_dagboard's bricks, in order, those that have one
 function brickNames(args: Record<string, unknown>): string[] {
   const bricks = Array.isArray(args.bricks) ? (args.bricks as unknown[]) : [];
   return bricks.flatMap((brick) => {
@@ -175,10 +175,20 @@ export function ranContext({ operation }: ToolCall, { output, isError }: RunOper
     : `dagboard.ai ran ${operation.name} in the user's browser. Its output:\n${cut(output)}`;
 }
 
-/** What the model gets once the user declined `call`: for create_functions, that none of its bricks was created. */
+/**
+ * What the model gets once the user declined `call`: for create_functions, that none of its bricks
+ * was created, and for build_dagboard, that its dagboard wasn't saved either.
+ */
 export function declinedContext({ operation }: ToolCall): string {
   const declined = `The user declined ${operation.name}, so dagboard.ai didn't run it.`;
-  return operation.name === CREATE_FUNCTIONS ? `${declined} None of its bricks was created.` : declined;
+  switch (operation.name) {
+    case CREATE_FUNCTIONS:
+      return `${declined} None of its bricks was created.`;
+    case BUILD_DAGBOARD:
+      return `${declined} None of its bricks was created, and no dagboard was saved.`;
+    default:
+      return declined;
+  }
 }
 
 /**
@@ -248,6 +258,23 @@ export function writeSummary({ operation, arguments: args, account }: ToolCall):
         ? t('Create the Logic Brick {name} in your workspace.', { name: names[0]! })
         : t('Create the Logic Bricks {names} in your workspace.', { names: formatList(names) });
     }
+    case BUILD_DAGBOARD: {
+      // Every brick by name, and the dagboard, since the user confirms them all at once
+      const names = brickNames(args);
+      const dagboard = args.dagboard !== null && typeof args.dagboard === 'object' ? named('resource_id') : undefined;
+      if (dagboard === undefined) {
+        return names.length === 0
+          ? t('Create Logic Bricks in your workspace.')
+          : names.length === 1
+            ? t('Create the Logic Brick {name} in your workspace.', { name: names[0]! })
+            : t('Create the Logic Bricks {names} in your workspace.', { names: formatList(names) });
+      }
+      return names.length === 0
+        ? t('Compute and save the dagboard {name} in your workspace.', { name: dagboard })
+        : names.length === 1
+          ? t('Create the Logic Brick {brick} and save the dagboard {name} in your workspace.', { brick: names[0]!, name: dagboard })
+          : t('Create the Logic Bricks {names} and save the dagboard {name} in your workspace.', { names: formatList(names), name: dagboard });
+    }
     case START_IMPORT: {
       const [code, ...data] = Array.isArray(args.files) ? (args.files as { name?: unknown }[]) : [];
       return typeof code?.name === 'string'
@@ -291,7 +318,8 @@ function refOf(text: string, kind: Ref['kind']): Ref | undefined {
 
 /**
  * The page that shows what `call` ran on, with its `result` if it ran: the dagboard it saved, got
- * or imported, the brick it made or ran, the first of the bricks it made, or the dagboards it listed. A call that failed, or reads nothing the
+ * or imported, the brick it made or ran, the first of the bricks it made, what build_dagboard
+ * saved or made, or the dagboards it listed. A call that failed, or reads nothing the
  * app shows, has none.
  */
 export function pageOf({ operation, arguments: args }: ToolCall, result?: RunOperationResult): string | undefined {
@@ -316,6 +344,19 @@ export function pageOf({ operation, arguments: args }: ToolCall, result?: RunOpe
     case CREATE_FUNCTIONS: {
       const [name] = brickNames(args);
       const id = result?.made?.id ?? (name === undefined ? undefined : `${PRIVATE_BUCKET}/${name}`);
+      return id === undefined ? undefined : brickPage(id);
+    }
+    // The dagboard it saved, or else the first brick it made; the dagboard it saves, before it runs
+    case BUILD_DAGBOARD: {
+      if (result?.made?.type === 'save_dagboard') {
+        return dagboardPage(result.made.id);
+      }
+      const [name] = brickNames(args);
+      const id = result?.made?.id ?? (name === undefined ? undefined : `${PRIVATE_BUCKET}/${name}`);
+      if (result === undefined && args.dagboard !== null && typeof args.dagboard === 'object') {
+        const dagboard = text('resource_id');
+        return dagboard === undefined ? undefined : dagboardPage(dagboard);
+      }
       return id === undefined ? undefined : brickPage(id);
     }
     case 'get_function':
@@ -349,11 +390,15 @@ export const dataFilesGo = (codeName: string, count: number): string =>
 
 /**
  * What the call panel says once `call` ran: what start_import started, the Input or Viz Brick that
- * create_widget made, which has no page to open, or import_bundle's report; undefined for any other call.
+ * create_widget made, which has no page to open, the dagboard build_dagboard saved, or
+ * import_bundle's report; undefined for any other call.
  */
 export function doneSummary({ operation }: ToolCall, { output, isError, report }: RunOperationResult): string | undefined {
   if (isError) {
     return undefined;
+  }
+  if (operation.name === BUILD_DAGBOARD) {
+    return dagboardBuilt(output);
   }
   if (operation.name === 'create_widget') {
     return widgetMade(output);
@@ -375,6 +420,16 @@ function widgetMade(output: string): string | undefined {
       name,
       version,
     });
+  } catch {
+    return undefined;
+  }
+}
+
+// The dagboard build_dagboard saved, from its output, or undefined when it saved none
+function dagboardBuilt(output: string): string | undefined {
+  try {
+    const { saved, resource_id: name } = JSON.parse(output) as { saved?: boolean; resource_id?: string };
+    return saved === true && typeof name === 'string' ? t('Built the dagboard {name}.', { name }) : undefined;
   } catch {
     return undefined;
   }

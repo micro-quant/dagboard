@@ -2,7 +2,7 @@
 // app is for a client that shows none.
 import { instructionSections, sectionIn, sectionMarkdown, type Operation } from '@microquant/contracts/ai';
 import {
-  APP_VARIANTS, confirmedInApp, CREATE_FUNCTIONS, ENDPOINT_OPERATIONS, READ_INSTRUCTIONS, SEARCH_FUNCTIONS, START_IMPORT,
+  APP_VARIANTS, BUILD_DAGBOARD, confirmedInApp, CREATE_FUNCTIONS, ENDPOINT_OPERATIONS, READ_INSTRUCTIONS, SEARCH_FUNCTIONS, START_IMPORT,
 } from '@microquant/contracts/mcp-app';
 
 /** What to tell the user when the client shows no app: nothing ran, and where the app is. */
@@ -55,7 +55,7 @@ const listed = (tools: readonly string[]): string => (tools.length < 2 ? tools.j
  */
 function toolsText(): string {
   const reads = (kind: string, tools: readonly string[]) => `${listed(tools.map(tool))} for ${kind}`;
-  const importTools = [CREATE_FUNCTIONS, 'create_function', 'call_function', 'compute_dag', 'save_dagboard', 'import_bundle'].map(tool);
+  const importTools = [BUILD_DAGBOARD, CREATE_FUNCTIONS, 'create_function', 'call_function', 'compute_dag', 'save_dagboard', 'import_bundle'].map(tool);
   const editTools = ['create_function', 'call_function', 'compute_dag', 'save_dagboard'].map(tool);
   return (
     `An import uses ${tool(START_IMPORT)}; the tools that read its files: ` +

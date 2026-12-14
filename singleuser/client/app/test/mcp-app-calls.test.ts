@@ -751,3 +751,85 @@ describe('create_functions in the app', () => {
     expect(creating.told.messages).toEqual(['I declined “Create bricks”.']);
   });
 });
+
+describe('build_dagboard in the app', () => {
+  const brick = (name: string) => ({ name, code: 'def handle() -> int:\n    return 1\n', runtime: null });
+  const build = (bricks: string[] | null, dagboard: Record<string, unknown> | null = { dag: { nodes: {} } }) => ({
+    resource_id: 'sales', bricks: bricks === null ? null : bricks.map(brick), dagboard,
+  });
+  const saved = (name: string, review = false): RunOperationResult => ({
+    output: JSON.stringify({ summary: '', bricks: [], saved: true, resource_id: name, ...(review && { review: 'in_review' }) }),
+    isError: false,
+    made: { type: 'save_dagboard', id: `mq.dagboard.Dagboard/_root/_private/${name}` },
+  });
+
+  it('names every brick and the dagboard for the user to confirm, since they confirm them all at once', () => {
+    expect(writeSummary(call('build_dagboard', build(['a', 'b', 'c'])))).toBe('Create the Logic Bricks a, b, and c and save the dagboard sales in your workspace.');
+    expect(writeSummary(call('build_dagboard', build(['rsi'])))).toBe('Create the Logic Brick rsi and save the dagboard sales in your workspace.');
+    expect(writeSummary(call('build_dagboard', build(null)))).toBe('Compute and save the dagboard sales in your workspace.');
+    expect(writeSummary(call('build_dagboard', build(['sma', 'ema'], null)))).toBe('Create the Logic Bricks sma and ema in your workspace.');
+    expect(writeSummary(call('build_dagboard'))).toBe('Create Logic Bricks in your workspace.');
+  });
+
+  it('opens the dagboard it saved, or else the first brick it made, and no page when it failed', () => {
+    expect(pageOf(call('build_dagboard', build(['sma'])), saved('sales 2'))).toBe('/dagboards/sales%202');
+    expect(pageOf(call('build_dagboard', build(['sma'])))).toBe('/dagboards/sales');
+    expect(pageOf(call('build_dagboard', build(['sma', 'ema'], null)))).toBe('/bricks/sma');
+    expect(pageOf(call('build_dagboard', build(['sma', 'ema'], null)), { output: '{}', isError: false, made: { type: 'create_function', id: '_private/ema' } })).toBe('/bricks/ema');
+    expect(pageOf(call('build_dagboard', build(['sma'])), { output: '{}', isError: true, made: { type: 'create_function', id: '_private/sma' } })).toBeUndefined();
+  });
+
+  it('says which dagboard it built once it saved one', () => {
+    expect(doneSummary(call('build_dagboard', build(['sma'])), saved('sales 2', true))).toBe('Built the dagboard sales 2.');
+    expect(doneSummary(call('build_dagboard', build(['sma'], null)), { output: JSON.stringify({ saved: false }), isError: false })).toBeUndefined();
+  });
+
+  it('runs nothing when the user declines the build, and tells the model nothing was created or saved', async () => {
+    const runner = fakeRunner();
+    const calls = createCalls(runner);
+    const building = fakeBridge(build(['sma', 'ema']), answered({ operation: 'build_dagboard', call: 'd1' }));
+    const built = calls.runShown(building.bridge);
+    await until(() => calls.store.getState().entries[0]?.state.step === 'confirm');
+    calls.answer(1, false);
+    await built;
+    expect(runner.run).not.toHaveBeenCalled();
+    expect(building.told.context).toEqual(["The user declined build_dagboard, so dagboard.ai didn't run it. None of its bricks was created, and no dagboard was saved."]);
+    expect(building.told.messages).toEqual(['I declined “Build a dagboard”.']);
+  });
+
+  it("sends the import's files and what its builds made, keeps what it answers, and a new import starts with nothing built", async () => {
+    const files = [{ name: 'sales.ipynb', data: new TextEncoder().encode('{}') }];
+    const first = { bricks: ['_private/sma'], dagboards: {} };
+    const second = { bricks: ['_private/sma'], dagboards: { sales: 'sales 2' } };
+    const runner = fakeRunner({ build_dagboard: { ...saved('sales 2'), built: first } });
+    const kept = await memoryKept(files);
+    const calls = createCalls({ ...runner, kept });
+    const run = async (args: Record<string, unknown>) => {
+      const running = calls.tools.call('build_dagboard', args);
+      const at = calls.store.getState().entries.length - 1;
+      await until(() => calls.store.getState().entries[at]?.state.step === 'confirm');
+      calls.answer(at + 1, true);
+      return running;
+    };
+    await run(build(['sma']));
+    expect(runner.run).toHaveBeenLastCalledWith('build_dagboard', build(['sma']), { files });
+    await expect(kept.built()).resolves.toEqual(first);
+
+    runner.run.mockResolvedValueOnce({ ...saved('sales 2'), built: second });
+    await run(build(null));
+    expect(runner.run).toHaveBeenLastCalledWith('build_dagboard', build(null), { files, built: first });
+    await expect(kept.built()).resolves.toEqual(second);
+
+    await kept.put(files);
+    await expect(kept.built()).resolves.toBeUndefined();
+
+    // With no import, it sends neither
+    const none = fakeRunner();
+    const outside = createCalls({ ...none, kept: await memoryKept() });
+    const running = outside.tools.call('build_dagboard', build(['sma']));
+    await until(() => outside.store.getState().entries[0]?.state.step === 'confirm');
+    outside.answer(1, true);
+    await running;
+    expect(none.run).toHaveBeenLastCalledWith('build_dagboard', build(['sma']), {});
+  });
+});

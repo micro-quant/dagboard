@@ -179,7 +179,6 @@ export async function build(args: BuildArgs, builder: Builder, importBuilt?: Imp
   const notes: string[] = [];
   let computed: { draft: string; nodes: NodeEntry[]; withheld?: { at?: string }[]; dagboard?: Dagboard } | undefined;
   let saved: string | undefined;
-  let nodesFailed = 0;
   if (args.dagboard === null) {
     notes.push('The dagboard was not computed, since none was sent: send it, with bricks null, to compute and save it.');
   } else if (failures.length > 0) {
@@ -198,7 +197,7 @@ export async function build(args: BuildArgs, builder: Builder, importBuilt?: Imp
 
   if (computed !== undefined) {
     const nodes = nodeStatuses(computed.nodes, computed.dagboard, args.dagboard!);
-    nodesFailed = nodes.filter(({ status }) => status === 'failed' || status === 'parent_failed').length;
+    const nodesFailed = nodes.filter(({ status }) => status === 'failed' || status === 'parent_failed').length;
     for (const node of nodes) {
       if (node.status === 'failed') {
         const brick = brickOf(args.dagboard!, node.id as number);
