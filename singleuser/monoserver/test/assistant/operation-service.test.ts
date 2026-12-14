@@ -433,9 +433,10 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
   it("gives an AI client the summary of call_function's and compute_dag's results with no import kept, whatever the request's withhold says", async () => {
     const { client } = monoserver(new ScriptedEngine([]).factory());
     await run(client, 'create_function', { name: 'orders', code: ORDERS_TABLE_CODE, runtime: 'microquant/pyodide' });
-    // A table, and a widget that shows it
+    // A table, and a widget that shows it; the table's node gives a float, as the fake runtime host
+    // describes every brick's output
     const dagboard = JSON.stringify({
-      dag: { nodes: { 1: fn('orders', {}, { '': t.series }), 2: widget({ data: t.series }, {}) }, arcs: [arc(1, '', 2, 'data')] }, tabs: [{ name: 'Main' }],
+      dag: { nodes: { 1: fn('orders', {}, { '': t.float }), 2: widget({ data: t.series }, {}) }, arcs: [arc(1, '', 2, 'data')] }, tabs: [{ name: 'Main' }],
     });
     // A request as older apps send it: without withhold, or with it false, or true for a kept workbook
     for (const withhold of [undefined, false, true]) {
