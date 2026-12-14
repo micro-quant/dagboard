@@ -33,8 +33,12 @@ export interface RelayOutcome {
 export interface ToolRelay {
   /** Whether a tab is connected now. */
   connected(): boolean;
-  /** Runs `operation` in the tab, and answers its outcome, or why it didn't run, once `signal`, if any, aborts it or it fails. */
-  call(operation: Operation<string>, args: Record<string, unknown>, signal?: AbortSignal): Promise<RelayOutcome>;
+  /**
+   * Runs `operation` in the tab, and answers its outcome, or why it didn't run, once `signal`, if
+   * any, aborts it or it fails. `variants` are the prototype variants the endpoint turned on, which
+   * the tab runs the operations and arguments of; none when left out.
+   */
+  call(operation: Operation<string>, args: Record<string, unknown>, signal?: AbortSignal, variants?: readonly string[]): Promise<RelayOutcome>;
 }
 
 /**

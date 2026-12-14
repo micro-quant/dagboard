@@ -14,7 +14,7 @@ import type { ConvertCodeReport } from '@microquant/contracts/code-import';
 import { ACCOUNT_TOOLS, accountOperation, readAccountAnswer, type AccountAnswer } from '@microquant/contracts/mcp-account';
 import { PRIVATE_BUCKET, refOfText, routeFor, type Ref } from '@microquant/contracts/names';
 import {
-  APP_OPERATIONS, APP_VARIANTS, appOperation, BUILD_DAGBOARD, BUILD_FROM_MODULE, CREATE_FUNCTIONS, importDataFolder, readAnswer, readOnlyInApp, START_IMPORT, type RunOperationResult,
+  APP_OPERATIONS, APP_VARIANTS, appArguments, appOperation, appOperationIn, BUILD_DAGBOARD, BUILD_FROM_MODULE, CREATE_FUNCTIONS, importDataFolder, readAnswer, readOnlyInApp, START_IMPORT, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { APP_LINKS } from '../scope.ts';
 import { textOf, type CallToolResult, type HostContext, type ToolDescription } from './bridge.ts';
@@ -29,6 +29,12 @@ export interface ToolCall {
   ranInTab?: true;
   /** The hosted endpoint's part of the answer: the user's account is where the call saves too, and the dagboard it opened. */
   account?: AccountAnswer;
+  /**
+   * The prototype variants that the endpoint said it turned on (OPT_IN_VARIANTS), whose operations
+   * and arguments the call may use; absent for none, when `operation` is none of theirs and
+   * `arguments` hold none of theirs.
+   */
+  variants?: string[];
 }
 
 /** What the client showed the app for isn't a call the app can run. */
@@ -54,7 +60,8 @@ export function toolCallOf(args: Record<string, unknown>, result: CallToolResult
     throw new NotACall("The AI client didn't say which of dagboard.ai's tools it called.");
   }
   const account = readAccountAnswer(result.structuredContent);
-  const operation = appOperation(name) ?? (account === undefined ? undefined : accountOperation(name));
+  const variants = answer?.variants ?? [];
+  const operation = appOperationIn(name, variants) ?? (account === undefined ? undefined : accountOperation(name));
   if (operation === undefined) {
     throw new NotACall(`dagboard.ai has no tool ${name}.`);
   }
@@ -64,10 +71,11 @@ export function toolCallOf(args: Record<string, unknown>, result: CallToolResult
   const id = callId(answer, context);
   return {
     operation,
-    arguments: args,
+    arguments: appArguments(operation.name, args, variants),
     ...(id !== undefined && { id }),
     ...(answer?.ranInTab === true && { ranInTab: true }),
     ...(account !== undefined && { account }),
+    ...(variants.length > 0 && { variants }),
   };
 }
 

@@ -104,6 +104,11 @@ export interface CallMessage {
   confirm: boolean;
   /** Whether it leaves the workspace as it is, as readOnlyInApp says. */
   readOnly: boolean;
+  /**
+   * The prototype variants that the server turned on (OPT_IN_VARIANTS, mcp-app.ts), whose operations
+   * and arguments the tab then runs; absent for none, when it runs neither.
+   */
+  variants?: string[];
 }
 
 /** Server → tab: the call is over for the model, so the tab stops it, or drops its prompt, and sends no result. */
@@ -183,7 +188,11 @@ export function readServerMessage(text: string): ServerMessage | undefined {
     type === 'call' && typeof message.id === 'string' && typeof message.name === 'string' && isObject(message.arguments) &&
     typeof message.confirm === 'boolean' && typeof message.readOnly === 'boolean'
   ) {
-    return { type, id: message.id, name: message.name, arguments: message.arguments, confirm: message.confirm, readOnly: message.readOnly };
+    const variants = Array.isArray(message.variants) ? message.variants.filter((id): id is string => typeof id === 'string') : [];
+    return {
+      type, id: message.id, name: message.name, arguments: message.arguments, confirm: message.confirm, readOnly: message.readOnly,
+      ...(variants.length > 0 && { variants }),
+    };
   }
   if (type === 'cancel' && typeof message.id === 'string' && (message.reason === 'cancelled' || message.reason === 'timeout')) {
     return { type, id: message.id, reason: message.reason };

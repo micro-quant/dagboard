@@ -5,7 +5,7 @@ import { Cancelled } from './protocol.ts';
 import type { Request, ToolRelay } from './types.ts';
 
 /** The function that runs a call in the tab, whose answer has an id that `callId` makes. */
-export function createRelayed(callId: () => string) {
+export function createRelayed(callId: () => string, variants: readonly string[] = []) {
   // A call that runs in the user's tab, which the client may cancel, by its request's id
   const relayed = async (relay: ToolRelay, operation: Operation<string>, args: Record<string, unknown>, request: Request) => {
     const controller = new AbortController();
@@ -14,7 +14,7 @@ export function createRelayed(callId: () => string) {
     const calls = (request.connection.calls ??= new Map());
     calls.set(request.id, controller);
     try {
-      const { text, isError } = await relay.call(operation, args, controller.signal);
+      const { text, isError } = await relay.call(operation, args, controller.signal, ...(variants.length > 0 ? [variants] : []));
       if (controller.signal.aborted) {
         throw new Cancelled();
       }

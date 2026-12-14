@@ -10,7 +10,7 @@
 // dagboard.ai's hosted relay, where the build names one (RELAY_ORIGIN): a second connection, with
 // settings of its own, whose calls run and show as the local ones do.
 import type { OperationRunner } from '@microquant/backend-worker';
-import { appOperation, readOnlyInApp } from '@microquant/contracts/mcp-app';
+import { appOperationIn, optInVariants, readOnlyInApp } from '@microquant/contracts/mcp-app';
 import { trackEvent } from '../analytics.ts';
 import { createCalls, type Calls } from '../mcp-app/runner.ts';
 import { hostedRelayUrl } from '@microquant/contracts/mcp-relay';
@@ -59,11 +59,11 @@ export function startLocalAi({
   operations, navigate, changed, settings = localAiStore(), open, remoteSettings = remoteAiStore(), relayOrigin = RELAY_ORIGIN,
 }: LocalAiOptions): LocalAi {
   const calls = createCalls({ operations, navigate });
-  const run: RelayConnectionOptions['run'] = async ({ name, arguments: args, confirm }, signal) => {
+  const run: RelayConnectionOptions['run'] = async ({ name, arguments: args, confirm, variants }, signal) => {
     try {
-      return await calls.relayed(name, args, { confirm, signal });
+      return await calls.relayed(name, args, { confirm, signal, ...(variants !== undefined && { variants }) });
     } finally {
-      const operation = appOperation(name);
+      const operation = appOperationIn(name, optInVariants(variants));
       if (operation !== undefined && !readOnlyInApp(operation)) {
         changed();
       }

@@ -2,10 +2,11 @@
 // MCP_VARIANTS does, when the tools, the server's instructions and every answer are as they are
 // without it. On, it adds build_from_module after the other tools, a write that saves a dagboard
 // as save_dagboard does, gives get_dagboard its as_module, and puts the guide to the module format
-// after the server's instructions.
+// after the server's instructions. Its answers, and the calls it relays to the user's tab, say the
+// variant is on, which the app needs to run build_from_module and as_module; off, they say nothing.
 import { addedGuide, operationIn } from '@microquant/contracts/ai';
 import { APP_RESOURCE_URI, APP_VARIANTS, BUILD_FROM_MODULE, ENDPOINT_OPERATIONS, ONE_FILE_BUILD, OPT_IN_VARIANTS } from '@microquant/contracts/mcp-app';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createEndpoint, serverInstructions, toolOf, type EndpointOptions } from '../src/endpoint.ts';
 import { settingsFrom } from '../src/settings.ts';
 
@@ -48,8 +49,22 @@ describe('one_file_build off', () => {
       });
       expect((await call('tools/call', { name: 'get_dagboard', arguments: { resource_id: 'sales' } })).result).toEqual((await endpoint()('tools/call', { name: 'get_dagboard', arguments: { resource_id: 'sales' } })).result);
       expect((await call('tools/call', { name: 'start_import', arguments: {} })).result).toMatchObject({ structuredContent: { operation: 'start_import' } });
+      // The answer says no variant is on, so the app runs get_dagboard without as_module
+      const { result } = await call('tools/call', { name: 'get_dagboard', arguments: { resource_id: 'sales', as_module: true } });
+      expect((result as { structuredContent: Record<string, unknown> }).structuredContent).toMatchObject({ operation: 'get_dagboard' });
+      expect((result as { structuredContent: Record<string, unknown> }).structuredContent).not.toHaveProperty('variants');
     });
   }
+
+  it("relays a call to the tab with no variants, so the tab runs get_dagboard without as_module, and never relays build_from_module", async () => {
+    const relay = { connected: () => true, call: vi.fn(async () => ({ text: '{}', isError: false })) };
+    const call = endpoint({ relay });
+    await call('tools/call', { name: 'get_dagboard', arguments: { resource_id: 'sales', as_module: true } });
+    expect(relay.call).toHaveBeenCalledTimes(1);
+    expect(relay.call.mock.calls[0]).toHaveLength(3);
+    expect((await call('tools/call', { name: BUILD_FROM_MODULE, arguments: { resource_id: 'sales', module: 'x' } })).error).toEqual({ code: -32602, message: 'Unknown tool: build_from_module' });
+    expect(relay.call).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('one_file_build on', () => {
@@ -83,6 +98,15 @@ describe('one_file_build on', () => {
     const { result } = await call('tools/call', { name: BUILD_FROM_MODULE, arguments: { resource_id: 'sales', module: 'from dagboard import brick\n', runtime: null } });
     expect(result).toMatchObject({ structuredContent: { operation: BUILD_FROM_MODULE, call: 'c1' }, isError: false });
     expect((result as { content: { text: string }[] }).content[0]!.text).toMatch(/^dagboard\.ai runs “Build a dagboard from a module” in the user's browser, in the app this client shows with the call, once the user confirms it there\./);
+  });
+
+  it("says the variant is on in its answers and in the calls it relays to the tab", async () => {
+    const { call } = await served({ variants: [ONE_FILE_BUILD] });
+    const { result } = await call('tools/call', { name: 'get_dagboard', arguments: { resource_id: 'sales', as_module: true } });
+    expect((result as { structuredContent: Record<string, unknown> }).structuredContent).toMatchObject({ operation: 'get_dagboard', variants: [ONE_FILE_BUILD] });
+    const relay = { connected: () => true, call: vi.fn(async () => ({ text: '{}', isError: false })) };
+    await endpoint({ relay, variants: [ONE_FILE_BUILD] })('tools/call', { name: BUILD_FROM_MODULE, arguments: { resource_id: 'sales', module: 'x' } });
+    expect(relay.call).toHaveBeenCalledWith(expect.objectContaining({ name: BUILD_FROM_MODULE }), { resource_id: 'sales', module: 'x' }, expect.any(AbortSignal), [ONE_FILE_BUILD]);
   });
 
   it('is turned on by MCP_VARIANTS, which refuses a variant there is none of', () => {

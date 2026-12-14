@@ -122,9 +122,11 @@ export function createHostedRelay({
   // The relay of the tab with `hash`, for as long as that tab is connected
   const tabRelay = (hash: string, calls: TabCalls): ToolRelay => {
     const inTurn = oneCallPerTool();
-    const run = (operation: Operation<string>, args: Record<string, unknown>, signal?: AbortSignal): Promise<RelayOutcome> =>
-      tabs.get(hash)?.calls === calls ? calls.run(operation, args, signal) : Promise.resolve(notConnected(operation.title, appBase));
-    return { connected: () => true, call: (operation, args, signal) => inTurn(operation.name, signal, () => run(operation, args, signal)) };
+    const run = (operation: Operation<string>, args: Record<string, unknown>, signal?: AbortSignal, variants?: readonly string[]): Promise<RelayOutcome> =>
+      tabs.get(hash)?.calls === calls ? calls.run(operation, args, signal, variants) : Promise.resolve(notConnected(operation.title, appBase));
+    return {
+      connected: () => true, call: (operation, args, signal, variants) => inTurn(operation.name, signal, () => run(operation, args, signal, variants)),
+    };
   };
 
   // A tab that says hello with `key`, which becomes the tab of its key, unless another is

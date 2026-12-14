@@ -17,14 +17,16 @@ export function createEndpoint({ appBase = 'https://dagboard.ai/', connectDomain
   }
   // The app runs the operations, so its variants give their descriptions and the sections, with
   // the prototypes' the endpoint was told to turn on, whose operations come after the others
-  const turnedOn = [...APP_VARIANTS, ...new Set(variants)];
+  const optIn = [...new Set(variants)];
+  const turnedOn = [...APP_VARIANTS, ...optIn];
   const operations = [...ENDPOINT_OPERATIONS.map((operation) => operationIn(operation, turnedOn)), ...addedOperations(turnedOn)];
   const guide = addedGuide(turnedOn);
   const tools = operations.map(toolOf);
   const byName = new Map(operations.map((operation) => [operation.name, operation]));
   const sections = new Map(instructionSections.map((section) => [section.id, sectionIn(section, APP_VARIANTS)]));
   const { resources, read } = createResources(appBase, connectDomains, sections);
-  const relayed = createRelayed(callId);
+  // The app runs a prototype's operations and arguments only for a call that says its variant is on
+  const relayed = createRelayed(callId, optIn);
 
   const methods: Record<string, (params: Record<string, unknown>, connection: Connection, request: Request) => unknown> = {
     initialize: ({ protocolVersion, capabilities }, connection) => {
@@ -55,6 +57,7 @@ export function createEndpoint({ appBase = 'https://dagboard.ai/', connectDomain
       const answer: EndpointAnswer = {
         operation: operation.name,
         call: callId(),
+        ...(optIn.length > 0 && { variants: optIn }),
         // For a client that gives the model this in place of the text, such as Claude Code
         ...(!connection.showsApps && { note: noAppText(appBase) }),
       };

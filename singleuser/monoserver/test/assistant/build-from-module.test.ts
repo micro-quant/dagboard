@@ -5,10 +5,12 @@
 // brick's, node's and failure's line in the module. A module the analyser or the vocabulary refuses
 // creates nothing, and its answer names each line. get_dagboard with as_module true gives the
 // dagboard back as the plan the analyser joins into a module, and without it its answer is as it was.
+// Each runs only for a request that says the endpoint turned the variant on: otherwise
+// build_from_module is no operation, and get_dagboard ignores as_module, as before the variant.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { fromJson } from '@bufbuild/protobuf';
-import { RUN_OPERATION, type RunOperationResult } from '@microquant/contracts/mcp-app';
+import { ONE_FILE_BUILD, RUN_OPERATION, type RunOperationResult } from '@microquant/contracts/mcp-app';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { CodeFile, ModuleSplit } from '@microquant/contracts/runtime-worker';
 import { FunctionMetadataSchema, type FunctionMetadataJson } from '@microquant/contracts/shared/faasd';
@@ -146,10 +148,13 @@ function workspace() {
   const analyser = new ModuleAnalyser();
   const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser, runtimeHost: salesHost() });
   const run = async (name: string, args: Record<string, unknown>) =>
-    (await client.unary(RUN_OPERATION, { name, arguments: args })) as RunOperationResult;
+    (await client.unary(RUN_OPERATION, { name, arguments: args, variants: [ONE_FILE_BUILD] })) as RunOperationResult;
+  // A call from an endpoint that didn't turn the variant on
+  const runOff = async (name: string, args: Record<string, unknown>, variants?: string[]) =>
+    (await client.unary(RUN_OPERATION, { name, arguments: args, ...(variants !== undefined && { variants }) })) as RunOperationResult;
   const dagboards = async () => (JSON.parse((await run('list_dagboards', {})).output) as { dagboards: string[] }).dagboards;
   const bricks = async () => (JSON.parse((await run('list_functions', {})).output) as { functions?: unknown[] }).functions ?? [];
-  return { analyser, run, dagboards, bricks };
+  return { analyser, run, runOff, dagboards, bricks };
 }
 
 type Answer = {
@@ -280,6 +285,31 @@ describe('build_from_module over MCP', () => {
     const result = await run('get_dagboard', { resource_id: 'one', as_module: true });
     expect(result.isError).toBe(true);
     expect(result.output).toContain("node 1 runs microquant/basics/one, a library's brick, and a module holds only the user's own");
+  });
+});
+
+describe('build_from_module with the variant off', () => {
+  it('is no operation, creates nothing and never calls the analyser', async () => {
+    const { analyser, runOff, dagboards, bricks } = workspace();
+    for (const variants of [undefined, [], ['engine_fills']]) {
+      // As for any name that's no operation
+      await expect(runOff('no_such_operation', {}, variants)).rejects.toThrow('there is no operation no_such_operation');
+      await expect(runOff('build_from_module', { resource_id: 'sales', module: SALES, runtime: null }, variants)).rejects.toThrow('there is no operation build_from_module');
+    }
+    expect(analyser.calls).toEqual([]);
+    expect(await dagboards()).toEqual([]);
+    expect(await bricks()).toEqual([]);
+  });
+
+  it('answers get_dagboard with as_module as without it, and never calls the analyser', async () => {
+    const { analyser, run, runOff } = workspace();
+    await run('build_from_module', { resource_id: 'sales', module: SALES, runtime: null });
+    analyser.calls.length = 0;
+    const plain = await runOff('get_dagboard', { resource_id: 'sales' });
+    expect(plain.isError).toBe(false);
+    expect(await runOff('get_dagboard', { resource_id: 'sales', as_module: true })).toEqual(plain);
+    expect(await runOff('get_dagboard', { resource_id: 'sales', as_module: true }, [])).toEqual(plain);
+    expect(analyser.calls).toEqual([]);
   });
 });
 

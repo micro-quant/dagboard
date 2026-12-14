@@ -21,6 +21,11 @@ export interface RunOperationRequest {
   withhold?: boolean;
   /** For build_dagboard, with the import's files: what its earlier build_dagboard calls made, as the last one answered it. */
   built?: ImportBuilt;
+  /**
+   * The prototype variants that the MCP endpoint turned on (OPT_IN_VARIANTS, mcp-app.ts), whose
+   * operations and arguments the app runs only then; absent for none.
+   */
+  variants?: string[];
 }
 
 /**

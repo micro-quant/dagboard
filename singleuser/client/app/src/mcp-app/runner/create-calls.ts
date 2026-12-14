@@ -1,6 +1,6 @@
 // Creates the runner of the calls: the call the client shows the app for, the fallback where the
 // frame can't run bricks, the app's own tools, and the calls the local server's relay passes the tab.
-import { appOperation } from '@microquant/contracts/mcp-app';
+import { appArguments, appOperation, appOperationIn, optInVariants } from '@microquant/contracts/mcp-app';
 import { createStore } from 'zustand';
 import { appBaseUrl } from '../../app-origin.ts';
 import { messageOf } from '../../errors.ts';
@@ -80,12 +80,13 @@ export function createCalls({ operations, navigate, ran = ranCalls(), kept = kep
     store,
     tools: {
       list: () => APP_TOOLS,
+      // The app's own tools come with no endpoint's answer, so no prototype variant is on for them
       call: async (name, args) => {
         const operation = appOperation(name);
         if (operation === undefined) {
           throw new Error(`dagboard.ai has no tool ${name}`);
         }
-        const call: ToolCall = { operation, arguments: args };
+        const call: ToolCall = { operation, arguments: appArguments(name, args) };
         if (cantRunReason !== undefined) {
           return { content: [{ type: 'text', text: cantRunContext(call, cantRunReason, appLink(call, appBase)) }], isError: true };
         }
@@ -132,12 +133,13 @@ export function createCalls({ operations, navigate, ran = ranCalls(), kept = kep
         await runAndTell(key, call, shownBridge);
       }
     },
-    relayed: async (name, args, { confirm = false, signal } = {}) => {
-      const operation = appOperation(name);
+    relayed: async (name, args, { confirm = false, signal, variants: asked } = {}) => {
+      const variants = optInVariants(asked);
+      const operation = appOperationIn(name, variants);
       if (operation === undefined) {
         return { text: `dagboard.ai has no tool ${name}.`, isError: true };
       }
-      const call: ToolCall = { operation, arguments: args };
+      const call: ToolCall = { operation, arguments: appArguments(name, args, variants), ...(variants.length > 0 && { variants }) };
       const result = await run(add({ shown: false, call, state: { step: 'running' } }), call, { confirm, ...(signal !== undefined && { signal }) });
       return result === undefined ? { text: declinedContext(call), isError: true } : { text: cut(result.output), isError: result.isError };
     },

@@ -363,18 +363,24 @@ export interface OperationRunner {
    * `files` are the import's, for start_import, an operation that reads them (IMPORT_FILE_OPERATIONS)
    * or build_dagboard, `withhold` whether the import is a workbook's, whose rows an operation of
    * WITHHOLDING_OPERATIONS withholds from the model, and `built` what the import's build_dagboard
-   * calls made, for the next.
+   * calls made, for the next. `variants` are the prototype variants the MCP endpoint turned on,
+   * whose operations and arguments the monoserver runs only then (OPT_IN_VARIANTS).
    */
-  run(name: string, args: Record<string, unknown>, options?: { files?: ImportFile[]; withhold?: boolean; built?: ImportBuilt; signal?: AbortSignal }): Promise<RunOperationResult>;
+  run(
+    name: string, args: Record<string, unknown>, options?: { files?: ImportFile[]; withhold?: boolean; built?: ImportBuilt; signal?: AbortSignal; variants?: readonly string[] },
+  ): Promise<RunOperationResult>;
 }
 
 // The AI client runs the conversation, so the call takes no key
 export function workerOperations(gateway: Gateway): OperationRunner {
   return {
-    run: (name, args, { files, withhold, built, signal } = {}) =>
+    run: (name, args, { files, withhold, built, signal, variants } = {}) =>
       gateway.call(
         RUN_OPERATION,
-        { name, arguments: args, ...(files !== undefined && { files }), ...(withhold !== undefined && { withhold }), ...(built !== undefined && { built }) },
+        {
+          name, arguments: args, ...(files !== undefined && { files }), ...(withhold !== undefined && { withhold }), ...(built !== undefined && { built }),
+          ...(variants !== undefined && variants.length > 0 && { variants: [...variants] }),
+        },
         { signal },
       ),
   };

@@ -24,6 +24,8 @@ export interface OperateWith {
 export async function operate(call: ToolCall, starting: Starting | undefined, signal: AbortSignal | undefined, { operations, kept, side }: OperateWith): Promise<RunOperationResult> {
   const { name } = call.operation;
   const stoppedBy = signal === undefined ? {} : { signal };
+  // The prototype variants the endpoint turned on, which the monoserver runs the operations and arguments of
+  const turnedOn = call.variants === undefined ? {} : { variants: call.variants };
   let result: RunOperationResult;
   try {
     if (call.account !== undefined && accountOperation(name) !== undefined) {
@@ -39,15 +41,15 @@ export async function operate(call: ToolCall, starting: Starting | undefined, si
     } else if (name === BUILD_DAGBOARD || name === BUILD_FROM_MODULE) {
       const files = await kept.get();
       const built = files === undefined ? undefined : await kept.built();
-      result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...(built !== undefined && { built }), ...stoppedBy });
+      result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...(built !== undefined && { built }), ...stoppedBy, ...turnedOn });
       if (result.built !== undefined) {
         await kept.keepBuilt(result.built);
       }
     } else if (IMPORT_FILE_OPERATIONS.includes(name)) {
       const files = await kept.get();
       result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...stoppedBy });
-    } else if (signal !== undefined) {
-      result = await operations.run(name, call.arguments, { signal });
+    } else if (signal !== undefined || call.variants !== undefined) {
+      result = await operations.run(name, call.arguments, { ...stoppedBy, ...turnedOn });
     } else {
       result = await operations.run(name, call.arguments);
     }

@@ -13,8 +13,8 @@
 // Input and Viz Bricks too, and the endpoint itself answers read_instructions, which gives
 // the model the sections it follows to write bricks and dagboards.
 import {
-  addedOperations, createWidgets, features, importCode, instructionSections, instructionsMarkdown, mcpOperations, operations, type Feature,
-  type Operation, type Specialist,
+  addedOperations, createWidgets, features, importCode, instructionSections, instructionsMarkdown, mcpOperations, operationIn, operations,
+  type Feature, type Operation, type Specialist,
 } from './ai.ts';
 import { MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS } from './code-import.ts';
 
@@ -142,12 +142,52 @@ export function clientInstructions(sections: readonly string[] | null, variants:
   return instructionsMarkdown([...new Set(sections ?? CLIENT_SECTIONS)], variants);
 }
 
-/**
- * The tool of APP_OPERATIONS with this name, or of OPT_IN_OPERATIONS, which only an endpoint that
- * turned their variant on calls, or undefined.
- */
+// The names of the operations each of OPT_IN_VARIANTS adds, by the variant's id
+const OPT_IN_ADDED = new Map(OPT_IN_VARIANTS.map((id) => [id, addedOperations([id]).map(({ name }) => name)]));
+
+// The names of the arguments each of OPT_IN_VARIANTS adds to an operation of APP_OPERATIONS, by
+// the variant's id, then by the operation's name
+const OPT_IN_ARGUMENTS = new Map(OPT_IN_VARIANTS.map((id) => [id, new Map(APP_OPERATIONS.flatMap((operation) => {
+  const before = Object.keys(argumentsOf(operationIn(operation, APP_VARIANTS)));
+  const added = Object.keys(argumentsOf(operationIn(operation, [...APP_VARIANTS, id]))).filter((key) => !before.includes(key));
+  return added.length === 0 ? [] : [[operation.name, added] as const];
+}))]));
+
+function argumentsOf({ inputSchema }: Operation<string>): Record<string, unknown> {
+  const properties = inputSchema.properties;
+  return typeof properties === 'object' && properties !== null ? (properties as Record<string, unknown>) : {};
+}
+
+/** The tool of APP_OPERATIONS with this name, or undefined: none of OPT_IN_OPERATIONS (appOperationIn). */
 export function appOperation(name: string): Operation<string> | undefined {
-  return APP_OPERATIONS.find((operation) => operation.name === name) ?? OPT_IN_OPERATIONS.find((operation) => operation.name === name);
+  return APP_OPERATIONS.find((operation) => operation.name === name);
+}
+
+/**
+ * The tool of APP_OPERATIONS with this name, or of OPT_IN_OPERATIONS when the endpoint that called
+ * it turned on the variant that adds it, or undefined. A call of an operation whose variant is off
+ * is none of the app's, as it was before the variant.
+ * @param variants the OPT_IN_VARIANTS that the endpoint said it turned on
+ */
+export function appOperationIn(name: string, variants: readonly string[]): Operation<string> | undefined {
+  return appOperation(name)
+    ?? OPT_IN_OPERATIONS.find((operation) => operation.name === name && variants.some((id) => OPT_IN_ADDED.get(id)?.includes(name) === true));
+}
+
+/**
+ * The model's arguments to the operation `name` as the app runs them: without those that a variant
+ * of OPT_IN_VARIANTS adds to it, such as get_dagboard's as_module, unless the endpoint turned that
+ * variant on, so the operation ignores them as it did before the variant.
+ * @param variants the OPT_IN_VARIANTS that the endpoint said it turned on; none when left out
+ */
+export function appArguments(name: string, args: Record<string, unknown>, variants: readonly string[] = []): Record<string, unknown> {
+  const off = OPT_IN_VARIANTS.filter((id) => !variants.includes(id)).flatMap((id) => OPT_IN_ARGUMENTS.get(id)?.get(name) ?? []);
+  return off.some((key) => Object.hasOwn(args, key)) ? Object.fromEntries(Object.entries(args).filter(([key]) => !off.includes(key))) : args;
+}
+
+/** Of `variants`, those of OPT_IN_VARIANTS, once each, in OPT_IN_VARIANTS' order; [] for anything that isn't a list. */
+export function optInVariants(variants: unknown): string[] {
+  return Array.isArray(variants) ? OPT_IN_VARIANTS.filter((id) => variants.includes(id)) : [];
 }
 
 /**
@@ -369,6 +409,11 @@ export interface EndpointAnswer {
    * as JSON, rather than as a string in which every quote is escaped.
    */
   outputJson?: Record<string, unknown> | unknown[];
+  /**
+   * The variants of OPT_IN_VARIANTS that the endpoint turned on, whose operations and arguments the
+   * app then runs; absent for none, when the app runs neither (appOperation, appArguments).
+   */
+  variants?: string[];
 }
 
 // A key that a JavaScript object puts first, in numeric order, whatever its place in the text
@@ -414,13 +459,16 @@ export function ranInTabAnswer(operation: string, call: string, text: string): E
 }
 
 /** The answer's parts that `structured` has, or undefined when it has no operation. */
-export function readAnswer(structured: unknown): { operation: string; call?: string; ranInTab?: boolean } | undefined {
+export function readAnswer(structured: unknown): { operation: string; call?: string; ranInTab?: boolean; variants?: string[] } | undefined {
   if (typeof structured !== 'object' || structured === null) {
     return undefined;
   }
-  const { operation, call, ranInTab } = structured as Partial<EndpointAnswer>;
+  const { operation, call, ranInTab, variants } = structured as Partial<EndpointAnswer>;
   if (typeof operation !== 'string' || operation === '') {
     return undefined;
   }
-  return { operation, ...(typeof call === 'string' && call !== '' && { call }), ...(ranInTab === true && { ranInTab }) };
+  const turnedOn = optInVariants(variants);
+  return {
+    operation, ...(typeof call === 'string' && call !== '' && { call }), ...(ranInTab === true && { ranInTab }), ...(turnedOn.length > 0 && { variants: turnedOn }),
+  };
 }

@@ -4,7 +4,11 @@
 // only where it's on. Its operation and guide keep to the rules every operation's schema does.
 import { describe, expect, it } from 'vitest';
 import { addedGuide, addedOperations, instructionsMarkdown, operationIn, operations, variants } from '../src/ai.ts';
-import { APP_OPERATIONS, APP_VARIANTS, appOperation, BUILD_DAGBOARD, BUILD_FROM_MODULE, ENDPOINT_OPERATIONS, ONE_FILE_BUILD, OPT_IN_OPERATIONS, OPT_IN_VARIANTS } from '../src/mcp-app.ts';
+import {
+  APP_OPERATIONS, APP_VARIANTS, appArguments, appOperation, appOperationIn, BUILD_DAGBOARD, BUILD_FROM_MODULE, ENDPOINT_OPERATIONS, ONE_FILE_BUILD, OPT_IN_OPERATIONS,
+  OPT_IN_VARIANTS, optInVariants, readAnswer,
+} from '../src/mcp-app.ts';
+import { readServerMessage } from '../src/mcp-relay.ts';
 import { inputSchemaProblems, maxDescription, namePattern, outputSchemaProblems, type Schema } from './schema-rules.ts';
 
 const ON = [...APP_VARIANTS, ONE_FILE_BUILD];
@@ -21,9 +25,40 @@ describe('one_file_build', () => {
     expect(operations.map(({ name }) => name)).not.toContain(BUILD_FROM_MODULE);
     expect(addedOperations(APP_VARIANTS)).toEqual([]);
     expect(addedGuide(APP_VARIANTS)).toBe('');
-    // The app knows the operation by name, to run it when an endpoint that turned the variant on calls it
     expect(OPT_IN_OPERATIONS.map(({ name }) => name)).toEqual([BUILD_FROM_MODULE]);
-    expect(appOperation(BUILD_FROM_MODULE)).toBe(OPT_IN_OPERATIONS[0]);
+  });
+
+  it('gives the app build_from_module only for a call whose endpoint turned the variant on', () => {
+    expect(appOperation(BUILD_FROM_MODULE)).toBeUndefined();
+    expect(appOperationIn(BUILD_FROM_MODULE, [])).toBeUndefined();
+    expect(appOperationIn(BUILD_FROM_MODULE, ['engine_fills'])).toBeUndefined();
+    expect(appOperationIn(BUILD_FROM_MODULE, [ONE_FILE_BUILD])).toBe(OPT_IN_OPERATIONS[0]);
+    // The app's own operations are as appOperation gives them, whatever is on
+    expect(appOperationIn('get_dagboard', [])).toBe(appOperation('get_dagboard'));
+    expect(appOperationIn('get_dagboard', [ONE_FILE_BUILD])).toBe(appOperation('get_dagboard'));
+  });
+
+  it("drops get_dagboard's as_module, so get_dagboard ignores it, unless the variant is on", () => {
+    const args = { resource_id: 'sales', with_code: null, as_module: true };
+    expect(appArguments('get_dagboard', args)).toEqual({ resource_id: 'sales', with_code: null });
+    expect(appArguments('get_dagboard', args, [])).toEqual({ resource_id: 'sales', with_code: null });
+    expect(appArguments('get_dagboard', args, [ONE_FILE_BUILD])).toBe(args);
+    // Other operations' arguments, and get_dagboard's without as_module, stay as they are
+    const plain = { resource_id: 'sales', with_code: true };
+    expect(appArguments('get_dagboard', plain)).toBe(plain);
+    const saved = { resource_id: 'sales', as_module: true };
+    expect(appArguments('save_dagboard', saved)).toBe(saved);
+  });
+
+  it("reads the variants an endpoint turned on from its answer and its relay's call, keeping only those it has", () => {
+    expect(optInVariants([ONE_FILE_BUILD, 'nope', ONE_FILE_BUILD, 3])).toEqual([ONE_FILE_BUILD]);
+    expect(optInVariants('one_file_build')).toEqual([]);
+    expect(readAnswer({ operation: 'get_dagboard', call: 'c1' })).toEqual({ operation: 'get_dagboard', call: 'c1' });
+    expect(readAnswer({ operation: 'get_dagboard', call: 'c1', variants: ['nope'] })).toEqual({ operation: 'get_dagboard', call: 'c1' });
+    expect(readAnswer({ operation: BUILD_FROM_MODULE, call: 'c1', variants: [ONE_FILE_BUILD] })).toEqual({ operation: BUILD_FROM_MODULE, call: 'c1', variants: [ONE_FILE_BUILD] });
+    const call = { type: 'call', id: 'r1', name: 'get_dagboard', arguments: {}, confirm: false, readOnly: true };
+    expect(readServerMessage(JSON.stringify(call))).toEqual(call);
+    expect(readServerMessage(JSON.stringify({ ...call, variants: [ONE_FILE_BUILD, 2] }))).toEqual({ ...call, variants: [ONE_FILE_BUILD] });
   });
 
   it("changes neither get_dagboard nor the instructions where it's off", () => {
