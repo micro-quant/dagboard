@@ -34,6 +34,16 @@ export const READ_INSTRUCTIONS = 'read_instructions';
 export const SEARCH_FUNCTIONS = 'search_functions';
 
 /**
+ * The chat's operation that only an MCP endpoint offers, which the app runs: up to
+ * MAX_BATCH_BRICKS bricks in one call, which the user confirms once, each created as
+ * create_function creates one, so the client's model needn't call a tool per brick.
+ */
+export const CREATE_FUNCTIONS = 'create_functions';
+
+/** The most bricks one create_functions call creates. */
+export const MAX_BATCH_BRICKS = 6;
+
+/**
  * The endpoint's tools that the app runs: the chat's operations, then the chat's operations that
  * only an MCP endpoint offers and the app runs, then those that an MCP app offers of each feature,
  * in the order of ai/index.json: the import's, then create_widgets'.

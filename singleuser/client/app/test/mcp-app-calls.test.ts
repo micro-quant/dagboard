@@ -718,3 +718,36 @@ describe('the runner, for an import', () => {
     }
   });
 });
+
+describe('create_functions in the app', () => {
+  const bricks = (...names: string[]) => ({ bricks: names.map((name) => ({ name, code: 'def handle() -> int:\n    return 1\n', runtime: 'microquant/pyodide' })) });
+
+  it('names every brick for the user to confirm, since they confirm them all at once', () => {
+    expect(writeSummary(call('create_functions', bricks('a', 'b', 'c')))).toBe('Create the Logic Bricks a, b, and c in your workspace.');
+    expect(writeSummary(call('create_functions', bricks('sma', 'ema')))).toBe('Create the Logic Bricks sma and ema in your workspace.');
+    expect(writeSummary(call('create_functions', bricks('rsi')))).toBe('Create the Logic Brick rsi in your workspace.');
+    expect(writeSummary(call('create_functions', { bricks: [{ code: '' }, 'rsi'] }))).toBe('Create Logic Bricks in your workspace.');
+    expect(writeSummary(call('create_functions'))).toBe('Create Logic Bricks in your workspace.');
+  });
+
+  it('opens the first brick it made, and no page when a brick failed', () => {
+    expect(pageOf(call('create_functions', bricks('sma', 'ema')))).toBe('/bricks/sma');
+    expect(pageOf(call('create_functions', bricks('sma', 'ema')), { output: '{}', isError: false, made: { type: 'create_function', id: '_private/ema' } })).toBe('/bricks/ema');
+    expect(pageOf(call('create_functions', bricks('sma', 'ema')), { output: '{}', isError: true, made: { type: 'create_function', id: '_private/ema' } })).toBeUndefined();
+    expect(pageOf(call('create_functions'))).toBeUndefined();
+  });
+
+  it('runs nothing when the user declines the batch, and tells the model none of its bricks was created', async () => {
+    const runner = fakeRunner();
+    const calls = createCalls(runner);
+    const creating = fakeBridge(bricks('sma', 'ema'), answered({ operation: 'create_functions', call: 'b1' }));
+    const created = calls.runShown(creating.bridge);
+    await until(() => calls.store.getState().entries[0]?.state.step === 'confirm');
+    calls.answer(1, false);
+    await created;
+    expect(runner.run).not.toHaveBeenCalled();
+    expect(calls.store.getState().entries[0]!.state).toEqual({ step: 'declined' });
+    expect(creating.told.context).toEqual(["The user declined create_functions, so dagboard.ai didn't run it. None of its bricks was created."]);
+    expect(creating.told.messages).toEqual(['I declined “Create bricks”.']);
+  });
+});

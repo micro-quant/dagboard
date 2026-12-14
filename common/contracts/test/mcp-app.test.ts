@@ -66,9 +66,9 @@ describe("the endpoint's answer", () => {
 });
 
 describe("the app's operations", () => {
-  it("are the chat's, then search_functions, then the import's, with those that read its files after start_import, then create_widgets'", () => {
+  it("are the chat's, then search_functions and create_functions, then the import's, with those that read its files after start_import, then create_widgets'", () => {
     expect(APP_OPERATIONS.map((op) => op.name)).toEqual(
-      [...operations, mcpOperations[1]!, ...importCode.mcp.operations, ...createWidgets.mcp.operations].map((op) => op.name),
+      [...operations, ...mcpOperations.slice(1), ...importCode.mcp.operations, ...createWidgets.mcp.operations].map((op) => op.name),
     );
     expect(appOperation(SEARCH_FUNCTIONS)?.name).toBe('search_functions');
     expect(readOnlyInApp(appOperation(SEARCH_FUNCTIONS)!)).toBe(true);
@@ -80,13 +80,13 @@ describe("the app's operations", () => {
   });
 
   it("are confirmed by the user when they write, apart from import_bundle, which saves nothing there", () => {
-    expect(APP_OPERATIONS.filter(confirmedInApp).map((op) => op.name)).toEqual(['create_function', 'save_dagboard', 'create_widget']);
+    expect(APP_OPERATIONS.filter(confirmedInApp).map((op) => op.name)).toEqual(['create_function', 'save_dagboard', 'create_functions', 'create_widget']);
   });
 
   it('are read-only unless they write, or put data files in the workspace', () => {
     expect(DATA_FILE_WRITES.map(appOperation).map((op) => op?.name)).toEqual(['start_import', 'analyze_project', 'analyze_sheet']);
     expect(APP_OPERATIONS.filter((op) => !readOnlyInApp(op)).map((op) => op.name)).toEqual([
-      'create_function', 'save_dagboard', 'start_import', 'analyze_project', 'analyze_sheet', 'import_bundle', 'create_widget',
+      'create_function', 'save_dagboard', 'create_functions', 'start_import', 'analyze_project', 'analyze_sheet', 'import_bundle', 'create_widget',
     ]);
   });
 });

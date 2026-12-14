@@ -1,0 +1,92 @@
+{
+  "$comment": "AI operation of the chat that only an MCP endpoint offers, which the app runs on the workspace: see common/contracts/ai/README.md for the format.",
+  "name": "create_functions",
+  "title": "Create bricks",
+  "description": "Create and save up to 6 Python bricks in one call, each as create_function creates one, with one confirmation. Use it in place of several create_function calls in one answer, and give a long brick a create_function call of its own. One brick's failure doesn't stop the others: summary says which failed, and results gives each brick's result, in order.",
+  "writes": true,
+  "gatewayMethods": [
+    "mq.faasd.FunctionService/SaveTmpFunction"
+  ],
+  "implementation": "Refuse, creating nothing, unless bricks holds 1 to 6 bricks, each with a name, code and runtime, and no two with one name. Then run create_function on each brick, in order, going on when one fails. Return summary, which opens with how many were created and names each that failed, and results: per brick, its name and create_function's output, or status failed and create_function's refusal as error.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "bricks": {
+        "type": "array",
+        "description": "1 to 6 bricks, each with a name of its own, as create_function takes one.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "As create_function's name: a short name none of the user's bricks has, such as moving_average."
+            },
+            "code": {
+              "type": "string",
+              "description": "As create_function's code: complete Python source following the Bricks instructions."
+            },
+            "runtime": {
+              "type": "string",
+              "description": "As create_function's runtime, such as microquant/pyodide, from list_runtime_environments."
+            }
+          },
+          "required": [
+            "name",
+            "code",
+            "runtime"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "bricks"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "summary": {
+        "type": "string",
+        "description": "How many bricks were created, and each that failed, by name."
+      },
+      "results": {
+        "type": "array",
+        "description": "Each brick's result, in the order given.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The brick's name, as given."
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "created",
+                "failed"
+              ]
+            },
+            "function_id": {
+              "type": "string",
+              "description": "For a brick created, the new brick's name, as the other operations take it."
+            },
+            "error": {
+              "type": "string",
+              "description": "For a brick that failed, why, as create_function refuses it."
+            }
+          },
+          "required": [
+            "name",
+            "status"
+          ]
+        }
+      }
+    },
+    "required": [
+      "summary",
+      "results"
+    ]
+  }
+}

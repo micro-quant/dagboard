@@ -7,6 +7,7 @@ import index from '../../ai/index.json' with { type: 'json' };
 import callFunction from '../../ai/operations/call_function.json' with { type: 'json' };
 import computeDag from '../../ai/operations/compute_dag.json' with { type: 'json' };
 import createFunction from '../../ai/operations/create_function.json' with { type: 'json' };
+import createFunctions from '../../ai/operations/create_functions.json' with { type: 'json' };
 import getDagboard from '../../ai/operations/get_dagboard.json' with { type: 'json' };
 import getFunction from '../../ai/operations/get_function.json' with { type: 'json' };
 import listDagboards from '../../ai/operations/list_dagboards.json' with { type: 'json' };
@@ -48,9 +49,9 @@ export type OperationName = (typeof operationNames)[number];
 
 /**
  * The chat's operations that only an MCP endpoint offers, in the order of ai/index.json:
- * read_instructions, which it answers itself, and search_functions, which its app runs.
+ * read_instructions, which it answers itself, and search_functions and create_functions, which its app runs.
  */
-export const mcpOperationNames = ['read_instructions', 'search_functions'] as const;
+export const mcpOperationNames = ['read_instructions', 'search_functions', 'create_functions'] as const;
 
 export type McpOperationName = (typeof mcpOperationNames)[number];
 
@@ -136,12 +137,14 @@ export const probeUrlCode: string = `${probe.code.join('\n')}\n`;
 
 /**
  * The chat's operations that only an MCP endpoint offers: read_instructions, which it answers
- * itself from the build, since a client's model reads no prompt or resource by itself, and
+ * itself from the build, since a client's model reads no prompt or resource by itself,
  * search_functions, which finds bricks by a word of their name or docstring, so that a client's
- * model needn't read every brick's metadata. An engine that doesn't run one leaves it out.
+ * model needn't read every brick's metadata, and create_functions, which creates several bricks in
+ * one call, each as create_function does, so that a client's model needn't call a tool per brick.
+ * An engine that doesn't run one leaves it out.
  */
 export const mcpOperations: readonly Operation<McpOperationName>[] = inOrder<Operation<McpOperationName>>(
-  index.mcp.operations, [readInstructions, searchFunctions], 'name',
+  index.mcp.operations, [readInstructions, searchFunctions, createFunctions], 'name',
 );
 
 /** The operation with this name, or undefined. */
