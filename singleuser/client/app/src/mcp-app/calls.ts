@@ -14,7 +14,7 @@ import type { ConvertCodeReport } from '@microquant/contracts/code-import';
 import { ACCOUNT_TOOLS, accountOperation, readAccountAnswer, type AccountAnswer } from '@microquant/contracts/mcp-account';
 import { PRIVATE_BUCKET, refOfText, routeFor, type Ref } from '@microquant/contracts/names';
 import {
-  APP_OPERATIONS, APP_VARIANTS, appOperation, BUILD_DAGBOARD, CREATE_FUNCTIONS, importDataFolder, readAnswer, readOnlyInApp, START_IMPORT, type RunOperationResult,
+  APP_OPERATIONS, APP_VARIANTS, appOperation, BUILD_DAGBOARD, BUILD_FROM_MODULE, CREATE_FUNCTIONS, importDataFolder, readAnswer, readOnlyInApp, START_IMPORT, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { APP_LINKS } from '../scope.ts';
 import { textOf, type CallToolResult, type HostContext, type ToolDescription } from './bridge.ts';
@@ -93,6 +93,17 @@ function brickNames(args: Record<string, unknown>): string[] {
     const name = typeof brick === 'object' && brick !== null ? textArgument(brick as Record<string, unknown>, 'name') : undefined;
     return name === undefined ? [] : [name];
   });
+}
+
+/**
+ * build_from_module's call as the build_dagboard call it makes, for what the user confirms and the
+ * page it opens: the dagboard, and the bricks that its module's functions marked @brick name. An
+ * endpoint offers it only with the one_file_build variant on.
+ */
+function asBuild(call: ToolCall): ToolCall {
+  const module = typeof call.arguments.module === 'string' ? call.arguments.module : '';
+  const names = [...module.matchAll(/^@(?:\w+\.)?brick[ \t]*\r?\n(?:@.*\r?\n)*def[ \t]+(\w+)/gm)].map(([, name]) => ({ name }));
+  return { ...call, operation: appOperation(BUILD_DAGBOARD)!, arguments: { resource_id: call.arguments.resource_id, bricks: names, dagboard: {} } };
 }
 
 /**
@@ -185,6 +196,7 @@ export function declinedContext({ operation }: ToolCall): string {
     case CREATE_FUNCTIONS:
       return `${declined} None of its bricks was created.`;
     case BUILD_DAGBOARD:
+    case BUILD_FROM_MODULE:
       return `${declined} None of its bricks was created, and no dagboard was saved.`;
     default:
       return declined;
@@ -223,7 +235,11 @@ export function followUp({ operation }: ToolCall, outcome: 'ran' | 'failed' | 'd
 const WIDGET_BRICKS: Record<string, string> = { input: 'Input Brick', visualization: 'Viz Brick' };
 
 /** What a write changes, for the user to confirm. */
-export function writeSummary({ operation, arguments: args, account }: ToolCall): string {
+export function writeSummary(call: ToolCall): string {
+  const { operation, arguments: args, account } = call;
+  if (operation.name === BUILD_FROM_MODULE) {
+    return writeSummary(asBuild(call));
+  }
   const named = (key: string) => textArgument(args, key);
   switch (operation.name) {
     case 'save_dagboard': {
@@ -322,9 +338,13 @@ function refOf(text: string, kind: Ref['kind']): Ref | undefined {
  * saved or made, or the dagboards it listed. A call that failed, or reads nothing the
  * app shows, has none.
  */
-export function pageOf({ operation, arguments: args }: ToolCall, result?: RunOperationResult): string | undefined {
+export function pageOf(call: ToolCall, result?: RunOperationResult): string | undefined {
+  const { operation, arguments: args } = call;
   if (result?.isError) {
     return undefined;
+  }
+  if (operation.name === BUILD_FROM_MODULE) {
+    return pageOf(asBuild(call), result);
   }
   const text = (key: string) => textArgument(args, key);
   switch (operation.name) {
@@ -397,7 +417,7 @@ export function doneSummary({ operation }: ToolCall, { output, isError, report }
   if (isError) {
     return undefined;
   }
-  if (operation.name === BUILD_DAGBOARD) {
+  if (operation.name === BUILD_DAGBOARD || operation.name === BUILD_FROM_MODULE) {
     return dagboardBuilt(output);
   }
   if (operation.name === 'create_widget') {

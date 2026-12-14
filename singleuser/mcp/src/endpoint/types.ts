@@ -15,6 +15,12 @@ export interface EndpointOptions {
   callId?: () => string;
   /** The relay to the user's app tab, which runs the calls while a tab is connected. Default: none. */
   relay?: ToolRelay;
+  /**
+   * The prototype variants to turn on beside the app's, of OPT_IN_VARIANTS
+   * (@microquant/contracts/mcp-app), whose operations the endpoint then offers too, with their guide
+   * after its instructions. Default: none, so the endpoint offers what it does without them.
+   */
+  variants?: readonly string[];
 }
 
 /** What a call that ran in the user's tab gives the model. */
