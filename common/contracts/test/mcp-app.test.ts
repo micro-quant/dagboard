@@ -22,6 +22,7 @@ import {
   importSpecialist,
   isSheet,
   isWorkbook,
+  ranInTabAnswer,
   readAnswer,
   READ_INSTRUCTIONS,
   readOnlyInApp,
@@ -55,6 +56,43 @@ describe("the endpoint's answer", () => {
   it("says when the call already ran in the user's tab, through the relay", () => {
     expect(readAnswer({ operation: 'compute_dag', call: 'c1', ranInTab: true, output: '{}' })).toEqual({ operation: 'compute_dag', call: 'c1', ranInTab: true });
     expect(readAnswer({ operation: 'compute_dag', ranInTab: 'yes' })).toEqual({ operation: 'compute_dag' });
+  });
+
+  it("gives a call that ran in the tab its JSON output once, as JSON, with the same keys, order and values", () => {
+    for (const text of [
+      '{"items":[{"runtime":"microquant/pyodide","label":"Python \\"3.13\\""}],"next":null}',
+      '{"nodes": 3, "z": {"b": 1.5, "a": [true, "x"]}, "id": "12345678901234567890"}',
+      '[]',
+      ' [1, {"é": "\\u00e9"}]\n',
+    ]) {
+      const answer = ranInTabAnswer('compute_dag', 'c1', text);
+      expect(answer).toEqual({ operation: 'compute_dag', call: 'c1', ranInTab: true, outputJson: JSON.parse(text) });
+      expect(answer).not.toHaveProperty('output');
+      expect(JSON.stringify(answer.outputJson)).toBe(JSON.stringify(JSON.parse(text)));
+      // No escaped copy of the output in what such a client gives the model
+      expect(JSON.stringify(answer)).toBe(`{"operation":"compute_dag","call":"c1","ranInTab":true,"outputJson":${JSON.stringify(JSON.parse(text))}}`);
+      expect(readAnswer(answer)).toEqual({ operation: 'compute_dag', call: 'c1', ranInTab: true });
+    }
+  });
+
+  it("gives a call that ran in the tab any other text as it is, in output", () => {
+    for (const text of [
+      '# Writing bricks\n\nA brick is a function.',
+      'The user declined to save the dagboard.',
+      'compute_dag failed: {"nodes": 3} is not a dagboard',
+      '{"nodes": 3',
+      '"a string"',
+      '42',
+      'null',
+      '',
+      // What a parsed object or number wouldn't give back the same
+      '{"b": 1, "2": 2}',
+      '[{"rows": {"10": "x"}}]',
+      '{"count": 12345678901234567890}',
+      '{"big": 1e400}',
+    ]) {
+      expect(ranInTabAnswer('compute_dag', 'c1', text)).toEqual({ operation: 'compute_dag', call: 'c1', ranInTab: true, output: text });
+    }
   });
 
   it('is nothing without an operation', () => {

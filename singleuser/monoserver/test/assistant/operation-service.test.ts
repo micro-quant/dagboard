@@ -9,7 +9,7 @@
 import { unzipSync } from 'fflate';
 import { probeUrlCode } from '@microquant/contracts/ai';
 import type { ImportFile } from '@microquant/contracts/code-import';
-import { APP_VARIANTS, importInstructions, importSpecialist, RUN_OPERATION, type EndpointAnswer } from '@microquant/contracts/mcp-app';
+import { APP_VARIANTS, importInstructions, importSpecialist, ranInTabAnswer, RUN_OPERATION } from '@microquant/contracts/mcp-app';
 import { Code } from '@microquant/contracts/rpc';
 import { describe, expect, it } from 'vitest';
 import { ScriptedEngine } from '../../src/assistant/index.ts';
@@ -400,8 +400,7 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     const relayed = async (file: ImportFile) => {
       const { output, isError } = (await run(client, 'start_import', { files: null }, [file])) as { output: string; isError: boolean };
       expect(isError).toBe(false);
-      const answer: EndpointAnswer = { operation: 'start_import', call: crypto.randomUUID(), ranInTab: true, output };
-      return JSON.stringify(answer).length;
+      return JSON.stringify(ranInTabAnswer('start_import', crypto.randomUUID(), output)).length;
     };
     // A CSV file's answer doesn't depend on what it holds, only on its name and size
     expect(await relayed({ name: 'sales.csv', data: new TextEncoder().encode('x\n'.repeat(600)) })).toBeLessThan(25_000);
