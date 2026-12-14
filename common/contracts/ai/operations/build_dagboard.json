@@ -1,0 +1,202 @@
+{
+  "$comment": "AI operation of the chat that only an MCP endpoint offers, which the app runs on the workspace: see common/contracts/ai/README.md for the format.",
+  "name": "build_dagboard",
+  "title": "Build a dagboard",
+  "description": "Create up to 12 Python bricks, then compute the dagboard and save it if every node computes, with one confirmation: in place of create_function, compute_dag and save_dagboard. On a fix, send only the bricks that changed, with the dagboard. Send bricks or dagboard null to split a large build in two calls. The answer opens with what failed, then gives each brick's result, each node's, the brick outputs and visualizations that show nothing, and whether it saved.",
+  "writes": true,
+  "gatewayMethods": [
+    "mq.cluster_interface.ClusterInterfaceService/ListRuntimeEnvironmentDetails",
+    "mq.faasd.FunctionService/SaveTmpFunction",
+    "mq.faasd.FunctionService/GetFunction",
+    "mq.faasd.FunctionService/Compute",
+    "mq.dag.DagService/Validate",
+    "mq.dag.DagService/Compute",
+    "mq.object_store.SimpleObjectStore/ListObjects",
+    "mq.object_store.SimpleObjectStore/GetMetadata",
+    "mq.object_store.SimpleObjectStore/PutObject"
+  ],
+  "implementation": "Refuse, creating nothing, unless bricks is null or holds 1 to 12 bricks with names of their own, dagboard is null or a JSON object, and one of them isn't null. Then create each brick by create_function's run, on its fixtures too where the dagboard doesn't run it, or replace one that an earlier call of the open import created; a brick of null runtime goes to the Python runtime with pandas. One brick's failure doesn't stop the others. Then compute the dagboard as compute_dag does, and save the dagboard it computed as save_dagboard does, under resource_id, when every node computed. In an import, a name the user's dagboards have that the import didn't save is saved under the first free one, such as sales 2, and the save hands the import to the user's review, as import_bundle does. Read the names as create_function, compute_dag and save_dagboard read them.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "resource_id": {
+        "type": "string",
+        "description": "The dagboard's name, as save_dagboard takes it, such as sales."
+      },
+      "bricks": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "description": "The bricks to create, 1 to 12, or on a fix those that changed; null for none.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "As create_function's name."
+            },
+            "code": {
+              "type": "string",
+              "description": "As create_function's code."
+            },
+            "runtime": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "As create_function's runtime, or null for the Python runtime with pandas."
+            }
+          },
+          "required": [
+            "name",
+            "code",
+            "runtime"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "dagboard": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "description": "The mq.dagboard.Dagboard as a JSON object, as compute_dag's dagboard_json holds it as text; null to create the bricks alone."
+      }
+    },
+    "required": [
+      "resource_id",
+      "bricks",
+      "dagboard"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "failures": {
+        "type": "array",
+        "description": "First, when anything failed: each brick that wasn't created and each node that failed, with its brick, and why.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "brick": {
+              "type": "string",
+              "description": "The brick's name."
+            },
+            "node": {
+              "type": "integer",
+              "description": "The node's ID."
+            },
+            "error": {
+              "type": "string",
+              "description": "Why it failed."
+            }
+          },
+          "required": [
+            "error"
+          ]
+        }
+      },
+      "summary": {
+        "type": "string",
+        "description": "What was created, computed and saved."
+      },
+      "bricks": {
+        "type": "array",
+        "description": "Each brick's result, in the order given: created, replaced or failed, with create_function's answer or refusal.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "created",
+                "replaced",
+                "failed"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "status"
+          ]
+        }
+      },
+      "nodes": {
+        "type": "array",
+        "description": "Each node's status and its entry of compute_dag's results, by node ID; absent when the dagboard wasn't computed.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "computed",
+                "failed",
+                "parent_failed",
+                "not_computed"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "status"
+          ]
+        }
+      },
+      "unshown": {
+        "type": "array",
+        "description": "Each brick output wired to nothing, and each visualization widget whose inputs hold no data.",
+        "items": {
+          "type": "object",
+          "properties": {
+            "node": {
+              "type": "integer"
+            },
+            "brick": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "widget": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "node"
+          ]
+        }
+      },
+      "saved": {
+        "type": "boolean",
+        "description": "Whether the dagboard was saved."
+      },
+      "resource_id": {
+        "type": "string",
+        "description": "The name it was saved under."
+      },
+      "draft": {
+        "type": "string",
+        "description": "The draft of the dagboard computed, which save_dagboard takes."
+      },
+      "review": {
+        "type": "string",
+        "const": "in_review",
+        "description": "In an import, once saved: the import is in the user's review."
+      }
+    },
+    "required": [
+      "summary",
+      "bricks",
+      "saved"
+    ]
+  }
+}

@@ -19,7 +19,7 @@ import {
 import { CONVERT_CODE, ESTIMATE_CONVERSION, type ConversionEstimate, type ConvertCodeEvent, type ImportFile } from '@microquant/contracts/code-import';
 import { REVIEW_FILES, SCAN_FILES } from '@microquant/contracts/code-review';
 import { AI_CALLS_LIST, CHATS_DELETE, CHATS_LIST, CHATS_OPEN, type SavedChat } from '@microquant/contracts/assistant';
-import { RUN_OPERATION, type RunOperationResult } from '@microquant/contracts/operations';
+import { RUN_OPERATION, type ImportBuilt, type RunOperationResult } from '@microquant/contracts/operations';
 import type { RpcStatus } from '@microquant/contracts/rpc';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
 import type {
@@ -360,18 +360,23 @@ export function workerSavedChats(gateway: Gateway): SavedChats {
 export interface OperationRunner {
   /**
    * Resolves with the operation's output for the model, whether it failed, and what it made.
-   * `files` are the import's, for start_import or an operation that reads them (IMPORT_FILE_OPERATIONS),
-   * and `withhold` whether the import is a workbook's, whose rows an operation of
-   * WITHHOLDING_OPERATIONS withholds from the model.
+   * `files` are the import's, for start_import, an operation that reads them (IMPORT_FILE_OPERATIONS)
+   * or build_dagboard, `withhold` whether the import is a workbook's, whose rows an operation of
+   * WITHHOLDING_OPERATIONS withholds from the model, and `built` what the import's build_dagboard
+   * calls made, for the next.
    */
-  run(name: string, args: Record<string, unknown>, options?: { files?: ImportFile[]; withhold?: boolean; signal?: AbortSignal }): Promise<RunOperationResult>;
+  run(name: string, args: Record<string, unknown>, options?: { files?: ImportFile[]; withhold?: boolean; built?: ImportBuilt; signal?: AbortSignal }): Promise<RunOperationResult>;
 }
 
 // The AI client runs the conversation, so the call takes no key
 export function workerOperations(gateway: Gateway): OperationRunner {
   return {
-    run: (name, args, { files, withhold, signal } = {}) =>
-      gateway.call(RUN_OPERATION, { name, arguments: args, ...(files !== undefined && { files }), ...(withhold !== undefined && { withhold }) }, { signal }),
+    run: (name, args, { files, withhold, built, signal } = {}) =>
+      gateway.call(
+        RUN_OPERATION,
+        { name, arguments: args, ...(files !== undefined && { files }), ...(withhold !== undefined && { withhold }), ...(built !== undefined && { built }) },
+        { signal },
+      ),
   };
 }
 

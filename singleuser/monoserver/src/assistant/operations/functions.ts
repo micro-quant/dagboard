@@ -7,8 +7,9 @@ import { FunctionInfoSchema, FunctionResponseSchema, FunctionsMetadataSchema } f
 import { RuntimeDescriptorSchema } from '@microquant/contracts/shared/runtime';
 import { ValueMapSchema } from '@microquant/contracts/shared/wire_types';
 import { messageOf } from '../../errors.ts';
-import { requiredArg, runtimeArg, stringArg } from './args.ts';
-import { compact, message, type Run } from './run.ts';
+import { requiredArg, runtimeArg, stringArg, type Args } from './args.ts';
+import type { OperationResult } from '../operations.ts';
+import { compact, message, type Call, type Run } from './run.ts';
 
 /**
  * The languages the assistant writes bricks in: Python, until its instructions cover R,
@@ -30,21 +31,7 @@ export const FUNCTION_RUNS = {
     return { output: JSON.stringify({ items: environments }) };
   },
 
-  create_function: async (args, call) => {
-    const name = stringArg(args, 'name');
-    const code = stringArg(args, 'code');
-    const runtimeEnvId = runtimeArg(args);
-    const functionId = `_private/${name}`;
-    try {
-      await call('mq.faasd.FunctionService/SaveTmpFunction', {
-        disallowOverwrite: true,
-        functionCode: { functionId, code, runtimeEnvId },
-      });
-    } catch (err) {
-      throw new Error(`failed to save function: ${messageOf(err)}`, { cause: err });
-    }
-    return { output: JSON.stringify({ status: 'created', function_id: functionId }), operation: { type: 'create_function', id: functionId } };
-  },
+  create_function: (args, call) => saveFunction(args, call, { replace: false }),
 
   list_functions: async (_, call, org) => {
     const metadata = message(FunctionsMetadataSchema, await call('mq.faasd.FunctionService/ListFunctions', { org, query: '.*', queryIsRegex: true }));
@@ -110,3 +97,34 @@ export const FUNCTION_RUNS = {
     return { output: scalar.value };
   },
 } satisfies Partial<Record<OperationName, Run>>;
+
+/**
+ * create_function's run: the brick `args` give, saved as the user's own, `_private/<name>`. With
+ * `replace`, it saves in place of the brick of that name, which only build_dagboard asks for, for
+ * a brick its import made, and answers status replaced; without it, it refuses a name taken.
+ */
+export async function saveFunction(args: Args, call: Call, { replace }: { replace: boolean }): Promise<OperationResult> {
+  const name = stringArg(args, 'name');
+  const code = stringArg(args, 'code');
+  const runtimeEnvId = runtimeArg(args);
+  const functionId = `_private/${name}`;
+  try {
+    await call('mq.faasd.FunctionService/SaveTmpFunction', {
+      disallowOverwrite: !replace,
+      functionCode: { functionId, code, runtimeEnvId },
+    });
+  } catch (err) {
+    throw new Error(`failed to save function: ${messageOf(err)}`, { cause: err });
+  }
+  return { output: JSON.stringify({ status: replace ? 'replaced' : 'created', function_id: functionId }), operation: { type: 'create_function', id: functionId } };
+}
+
+/**
+ * The runtime of list_runtime_environments' answer `output`, as the model reads it, that lists
+ * pandas, or else its first, which the import's conversion gives the loaders it writes, and
+ * build_dagboard a brick of no runtime; undefined when it lists none.
+ */
+export function pandasRuntime(output: string): string | undefined {
+  const { items = [] } = JSON.parse(output) as { items?: { runtime?: string; dependencies?: { name?: string }[] }[] };
+  return (items.find(({ dependencies = [] }) => dependencies.some(({ name }) => name?.toLowerCase() === 'pandas')) ?? items[0])?.runtime;
+}

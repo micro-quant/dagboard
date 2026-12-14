@@ -31,11 +31,19 @@
 // which the user confirmed once in the app (operations/batch.ts), each with its run on its
 // fixtures. Its answer is an error when any brick failed, though the others were created, so the
 // model reads which failed.
+//
+// build_dagboard, which only an MCP app offers, creates the bricks, then computes and saves the
+// dagboard, by create_function's, compute_dag's and save_dagboard's runs, which the user confirmed
+// once in the app (operations/build.ts). The app sends it the import's files while one is open,
+// with what the import's builds made, which only those builds replace, and which its answer gives
+// back for the app to keep. Then a build that saved the dagboard also hands the import to the
+// user's review, as import_bundle does, with a report of the build, after the same check of the
+// saved dagboard; import_bundle still gives the fuller report.
 
 import type { ImportFile } from '@microquant/contracts/code-import';
 import {
-  APP_VARIANTS, CREATE_FUNCTIONS, IMPORT_FILE_OPERATIONS, importDataPath, importFilesProblem, importInstructions, importSpecialist, RUN_OPERATION, START_IMPORT,
-  ranInTabAnswer, type MadeByOperation, type RunOperationRequest, type RunOperationResult,
+  APP_VARIANTS, BUILD_DAGBOARD, CREATE_FUNCTIONS, IMPORT_FILE_OPERATIONS, importDataPath, importFilesProblem, importInstructions, importSpecialist, RUN_OPERATION, START_IMPORT,
+  ranInTabAnswer, type ImportBuilt, type MadeByOperation, type RunOperationRequest, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import { checkImport, ImportFiles, inReview, objectOf, stringOf, type CodeAnalyser } from '../code-import/import-files.ts';
@@ -43,6 +51,7 @@ import { messageOf } from '../errors.ts';
 import type { DataFile } from '../store/index.ts';
 import { Operations, UnknownOperation, type OperationGateway, type OperationResult, type SourceNamespaces } from './operations.ts';
 import { batchBricks, createFunctions } from './operations/batch.ts';
+import { build, buildArgs } from './operations/build.ts';
 import { createdBrick, withFixturesRun } from './operations/fixtures.ts';
 
 // The one workspace's org
@@ -107,13 +116,16 @@ export class OperationService {
 
   /** RunOperationRequest → RunOperationResult. A cancelled call rejects with its signal's reason. */
   async run(body: unknown, { signal }: CallContext): Promise<RunOperationResult> {
-    const { name, arguments: args, files } = requestOf(body);
+    const { name, arguments: args, files, built } = requestOf(body);
     try {
       if (name === START_IMPORT || IMPORT_FILE_OPERATIONS.includes(name)) {
         return await this.runOnFiles(name, args, files, signal);
       }
       if (name === CREATE_FUNCTIONS) {
         return await this.createFunctions(args, signal);
+      }
+      if (name === BUILD_DAGBOARD) {
+        return await this.build(args, files, built, signal);
       }
       const { output, operation } = name === 'create_function' ? await this.createFunction(args, signal) : await this.operations.run(name, args, ROOT_ORG, signal);
       const type = operation?.type;
@@ -142,6 +154,41 @@ export class OperationService {
     const bricks = batchBricks(args);
     const { output, isError, made } = await createFunctions(bricks, (brick) => this.createFunction(brick, signal), signal);
     return { output, isError, ...(made !== undefined && { made: { type: 'create_function', id: made.id } }) };
+  }
+
+  // build_dagboard, once the arguments pass. With the import's files, the import is open: its builds
+  // replace the bricks they made, save under a free name, and hand the saved dagboard to the review.
+  private async build(args: Record<string, unknown>, files: ImportFile[] | undefined, built: ImportBuilt | undefined, signal: AbortSignal): Promise<RunOperationResult> {
+    const inImport = files !== undefined && files.length > 0;
+    const result = await build(buildArgs(args), {
+      run: (name, operationArgs) => this.operations.run(name, operationArgs, ROOT_ORG, signal),
+      save: (brick, replace) => (replace ? this.operations.replaceFunction(brick, signal) : this.operations.run('create_function', brick, ROOT_ORG, signal)),
+      withFixturesRun: async (output) => {
+        const brick = createdBrick(output);
+        return brick === undefined ? output : withFixturesRun(this.operations, brick, ROOT_ORG, signal);
+      },
+      storedDagboardId: (id) => this.operations.storedDagboardId(id),
+      signal,
+    }, inImport ? (built ?? { bricks: [], dagboards: {} }) : undefined);
+    const type = result.made?.type;
+    const made: MadeByOperation | undefined = (type === 'create_function' || type === 'save_dagboard') ? { type, id: result.made!.id } : undefined;
+    const answer: RunOperationResult = {
+      output: result.output, isError: result.isError, ...(made !== undefined && { made }), ...(result.built !== undefined && { built: result.built }),
+    };
+    if (!inImport || result.saved === undefined) {
+      return answer;
+    }
+    const output = JSON.parse(result.output) as Record<string, unknown>;
+    try {
+      const { report } = await checkImport(this.operations, {
+        resource_id: result.saved, summary: result.reviewSummary ?? '', map: [], checks: [], missing_packages: [],
+      }, ROOT_ORG, signal);
+      return { ...answer, output: JSON.stringify({ ...output, review: 'in_review' }), report };
+    } catch (err) {
+      signal.throwIfAborted();
+      const notes = [`It wasn't handed to the user's review: ${messageOf(err)}. Call import_bundle once it's fixed.`];
+      return { ...answer, output: JSON.stringify({ ...output, notes }), isError: true };
+    }
   }
 
   // An import's operation, on the files the app keeps, or start_import's
@@ -277,7 +324,7 @@ function relayedLength(output: string): number {
 }
 
 function requestOf(body: unknown): RunOperationRequest {
-  const { name, arguments: args, files, withhold: withholding } = (body ?? {}) as Partial<RunOperationRequest>;
+  const { name, arguments: args, files, withhold: withholding, built } = (body ?? {}) as Partial<RunOperationRequest>;
   if (typeof name !== 'string' || name === '') {
     throw new RpcError(Code.INVALID_ARGUMENT, 'name must be the name of an AI operation');
   }
@@ -290,5 +337,16 @@ function requestOf(body: unknown): RunOperationRequest {
   if (withholding !== undefined && typeof withholding !== 'boolean') {
     throw new RpcError(Code.INVALID_ARGUMENT, 'withhold must be a boolean');
   }
-  return { name, arguments: args, ...(files !== undefined && { files }), ...(withholding !== undefined && { withhold: withholding }) };
+  if (built !== undefined && !isBuilt(built)) {
+    throw new RpcError(Code.INVALID_ARGUMENT, 'built must be what build_dagboard answered: {bricks, dagboards}');
+  }
+  return {
+    name, arguments: args, ...(files !== undefined && { files }), ...(withholding !== undefined && { withhold: withholding }), ...(built !== undefined && { built }),
+  };
+}
+
+function isBuilt(value: unknown): value is ImportBuilt {
+  const { bricks, dagboards } = (value ?? {}) as Partial<Record<keyof ImportBuilt, unknown>>;
+  return Array.isArray(bricks) && bricks.every((id) => typeof id === 'string')
+    && dagboards !== null && typeof dagboards === 'object' && !Array.isArray(dagboards) && Object.values(dagboards).every((id) => typeof id === 'string');
 }

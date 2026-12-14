@@ -1,13 +1,14 @@
 // The operations as MCP tools, and read_instructions' answer, which the endpoint gives itself.
 import type { Operation } from '@microquant/contracts/ai';
-import { APP_RESOURCE_URI, APP_VARIANTS, clientInstructions, DATA_FILE_WRITES, READ_INSTRUCTIONS, readOnlyInApp } from '@microquant/contracts/mcp-app';
+import { APP_RESOURCE_URI, APP_VARIANTS, BUILD_DAGBOARD, clientInstructions, DATA_FILE_WRITES, READ_INSTRUCTIONS, readOnlyInApp } from '@microquant/contracts/mcp-app';
 import { CHATGPT_TOOL_META } from './apps.ts';
 
 // The operations that run bricks, which may reach hosts outside the app
 const OPEN_WORLD = new Set(['call_function', 'probe_url', 'compute_dag']);
 // The writes that may replace what's there: create_function never overwrites a brick, the
-// import's data files replace any at their paths, and create_widget a widget it made before
-const DESTRUCTIVE = new Set(['save_dagboard', ...DATA_FILE_WRITES, 'create_widget']);
+// import's data files replace any at their paths, create_widget a widget it made before, and
+// build_dagboard saves a dagboard as save_dagboard does
+const DESTRUCTIVE = new Set(['save_dagboard', ...DATA_FILE_WRITES, 'create_widget', BUILD_DAGBOARD]);
 
 /**
  * An operation as an MCP tool, as common/contracts/ai/README.md maps it, which the app renders,

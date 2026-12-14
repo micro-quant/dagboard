@@ -72,8 +72,13 @@ Each file holds one section, with an `id`, a `title`, a `description` that says 
   It gives the sections after the operations section, then `create_widgets`' `widgets`, as the app's own assistant gets them, or those it names (`clientInstructions()` in `../src/mcp-app.ts`).
   `search_functions`, the next operation in `index.json`'s `mcp`, finds bricks by every word of a query in their name or docstring, and gives each in brief, so a client's model needn't read every brick's metadata with `list_functions`.
   dagboard.ai's app runs it, and the single-user edition's own chat offers it too; an engine that doesn't run it leaves it out.
-  `create_functions`, the last, creates up to 6 bricks in one call, which the user confirms once, each as `create_function` creates one, so a client's model needn't call a tool per brick.
+  `create_functions`, the next, creates up to 6 bricks in one call, which the user confirms once, each as `create_function` creates one, so a client's model needn't call a tool per brick.
   One brick's failure doesn't stop the others, and its answer names each brick that failed first, then gives every brick's result in order.
+  dagboard.ai's app runs it, and no chat offers it; an engine that doesn't run it leaves it out.
+  `build_dagboard`, the last, creates up to 12 bricks, then computes the dagboard and saves it when every node computes, each as `create_function`, `compute_dag` and `save_dagboard` would, with one confirmation, so a client's model builds a dagboard in one call.
+  Its `dagboard` is the dagboard as a JSON object, not as text, so it's the one input schema with an open object, which only an MCP client reads.
+  Its answer opens with what failed, then gives each brick's result, each node's status with `compute_dag`'s entry for it, the brick outputs and visualizations that show nothing, and whether it saved.
+  In an import, a later call replaces only the bricks the import's calls made, the dagboard goes under the first name the user's dagboards don't have, and a save hands the import to the user's review, as `import_bundle` does.
   dagboard.ai's app runs it, and no chat offers it; an engine that doesn't run it leaves it out.
 
 The instructions are for the product's engines. Agents working in this repo keep their own skills, with commands for the local stack.
@@ -161,4 +166,4 @@ Three servers offer these files over MCP, with the names and results this README
   - **The dagboard view**, the endpoint's alone: with `mcp.view.origin` set, `show_dagboard` shows a saved dagboard in clients that render MCP Apps, with studio's view, and every operation's tool has `_meta.ui.visibility` `["model"]`.
   - **Reference:** its settings are in ai-assistant's README.
 - **dagboard.ai's server**, for the single-user edition, which the user runs on their own machine and adds to a local AI client: over stdio, or `POST /mcp` over Streamable HTTP on `127.0.0.1`, with no sessions, sign-in or data. Its tools are every operation, then `import_code`'s over MCP, each naming the app's UI resource, and a call's answer only names the operation and a new call id, since the app runs the call in the client's frame and tells the model its output ([`singleuser/mcp/README.md`](../../../singleuser/mcp/README.md)).
-  `read_instructions` comes before them, which the server answers itself with no app, `search_functions` and `create_functions` after the chat's operations, and `create_widgets`' operations after the import's.
+  `read_instructions` comes before them, which the server answers itself with no app, `search_functions`, `create_functions` and `build_dagboard` after the chat's operations, and `create_widgets`' operations after the import's.
