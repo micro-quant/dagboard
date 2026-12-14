@@ -96,11 +96,13 @@ describe("the vendor's message in an error", () => {
 });
 
 describe.each([
-  ['OpenAI', OPENAI_COMPLETIONS_URL, true],
-  ['xAI', XAI_COMPLETIONS_URL, false],
-])("ChatCompletionsEngine, for %s", (_, url, reasoningEffort) => {
+  ['OpenAI', OPENAI_COMPLETIONS_URL, true, true],
+  ['xAI', XAI_COMPLETIONS_URL, false, false],
+])("ChatCompletionsEngine, for %s", (_, url, reasoningEffort, promptCacheKey) => {
   const engine = (api: FakeApi, model = 'gpt-test'): Engine =>
-    new ChatCompletionsEngine({ url, key: KEY, model, fetch: api.fetch, sleep: noWait, ...(reasoningEffort && { reasoningEffort }) });
+    new ChatCompletionsEngine({
+      url, key: KEY, model, fetch: api.fetch, sleep: noWait, ...(reasoningEffort && { reasoningEffort }), ...(promptCacheKey && { promptCacheKey }),
+    });
 
   it("gives each answer's tokens, the ones read from the cache apart from the rest of the prompt", async () => {
     const api = new FakeApi([{ ...says('Hello.'), usage: { prompt_tokens: 1000, completion_tokens: 50, prompt_tokens_details: { cached_tokens: 800 } } }]);
@@ -118,9 +120,60 @@ describe.each([
       model: 'gpt-test', max_completion_tokens: 32000,
       messages: [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'Hi' }],
       tools: [{ type: 'function', function: { name: 'list_dagboards', description: 'Lists the dagboards.', parameters: { type: 'object', properties: {} } } }],
+      ...(promptCacheKey && { prompt_cache_key: expect.stringMatching(/^[0-9a-f]{32}$/) }),
     });
     expect(text(body)).not.toContain(KEY);
   });
+
+  if (promptCacheKey) {
+    const keyOf = async (request: EngineRequest): Promise<unknown> => {
+      const api = new FakeApi([says('Hello.')]);
+      await engine(api).reply(request);
+      return api.requests[0].body.prompt_cache_key;
+    };
+
+    it('sends one prompt_cache_key for every request with the same system prompt and tools, whatever their conversation', async () => {
+      const api = new FakeApi([calls(['call_1', 'list_dagboards', {}]), says('None.')]);
+      const llm = engine(api);
+      const reply = await llm.reply(ask([user('Any dagboards?')]));
+      await llm.reply({ ...ask([user('Any dagboards?'), reply, results(['call_1', '{"dagboards":[]}'])]), toolChoice: 'list_dagboards', effort: 'high' });
+      const [first, second] = api.requests.map(({ body }) => body.prompt_cache_key);
+      expect(first).toEqual(expect.any(String));
+      expect(second).toBe(first);
+      await expect(keyOf(ask([user('Something else entirely')]))).resolves.toBe(first);
+      await expect(keyOf(ask([]))).resolves.toBe(first);
+    });
+
+    it('sends another prompt_cache_key when the system prompt or the tools differ', async () => {
+      const base = await keyOf(ask([user('Hi')]));
+      const others = await Promise.all([
+        keyOf({ ...ask([user('Hi')]), instructions: 'Be thorough.' }),
+        keyOf({ ...ask([user('Hi')]), instructions: '' }),
+        keyOf({ ...ask([user('Hi')]), tools: [] }),
+        keyOf({ ...ask([user('Hi')]), tools: [TOOL, { ...TOOL, name: 'get_dagboard' }] }),
+        keyOf({ ...ask([user('Hi')]), tools: [{ ...TOOL, description: 'Lists every dagboard.' }] }),
+        keyOf({ ...ask([user('Hi')]), tools: [{ ...TOOL, inputSchema: { type: 'object', properties: { limit: { type: 'integer' } } } }] }),
+      ]);
+      expect(new Set([base, ...others]).size).toBe(others.length + 1);
+    });
+
+    it('makes the prompt_cache_key a short hash of the prefix, holding nothing of the key, the instructions, the tools or the conversation', async () => {
+      const secret = 'My workspace Acme, user Jane Doe';
+      const cacheKey = await keyOf({ ...ask([user(secret)]), instructions: `You help ${secret}.`, tools: [{ ...TOOL, description: secret }] });
+      expect(cacheKey).toMatch(/^[0-9a-f]+$/);
+      // Chat Completions takes a key of up to 64 characters
+      expect((cacheKey as string).length).toBeLessThanOrEqual(64);
+      for (const word of [KEY, ...secret.split(/[ ,]+/), 'list_dagboards']) {
+        expect(cacheKey).not.toContain(word.toLowerCase());
+      }
+    });
+  } else {
+    it("sends no prompt_cache_key, which the vendor's API isn't documented to take", async () => {
+      const api = new FakeApi([says('Hello.')]);
+      await engine(api).reply({ ...ask([user('Hi')]), toolChoice: 'list_dagboards', effort: 'high' });
+      expect(api.requests[0].body).not.toHaveProperty('prompt_cache_key');
+    });
+  }
 
   it.each(['low', 'medium', 'high'] as const)(
     reasoningEffort ? "sends a request's %s effort as the same reasoning_effort" : "sends no reasoning_effort for a request's %s effort, which the vendor's models don't all take",
@@ -426,6 +479,25 @@ describe("the assistant, with each vendor's key", () => {
       code: Code.UNAUTHENTICATED, details: refused,
     });
   });
+
+  it.each([['openai', true], ['xai', false]] as const)(
+    'sends the same prompt_cache_key in every request of a chat with %s only where the vendor takes it',
+    async (vendor, sent) => {
+      const api = new FakeApi([calls(['call_1', 'list_dagboards', {}]), says('None yet.')]);
+      const { client } = monoserver(vendorEngines(api.fetch));
+      const metadata = { [AI_KEY_METADATA]: KEY, [AI_VENDOR_METADATA]: vendor, [AI_MODEL_METADATA]: 'model-test', 'mq-org': '_root' };
+      const { thread } = (await client.unary(CREATE_THREAD, { initialMessage: '' })) as { thread: { id: string } };
+      await expect(client.unary(ASK, { threadId: thread.id, question: 'Which dagboards do I have?' }, { metadata })).resolves.toBeDefined();
+      const [first, second] = api.requests.map(({ body }) => body);
+      if (sent) {
+        expect(first.prompt_cache_key).toEqual(expect.stringMatching(/^[0-9a-f]{32}$/));
+        expect(second.prompt_cache_key).toBe(first.prompt_cache_key);
+      } else {
+        expect(first).not.toHaveProperty('prompt_cache_key');
+        expect(second).not.toHaveProperty('prompt_cache_key');
+      }
+    },
+  );
 
   // Anthropic's Messages answers
   const anthropic = (content: unknown[], stopReason: string) => ({ id: 'msg_1', type: 'message', role: 'assistant', content, stop_reason: stopReason });
