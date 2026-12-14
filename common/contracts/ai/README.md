@@ -86,7 +86,7 @@ A variant changes the instructions and the operations for an engine whose operat
 |---|---|
 | `id` | Its name, which an engine turns it on by |
 | `description` | For engine authors, not the model: how the engine's operations behave that turn it on |
-| `operations` | By operation name, the fields it gives in place of the operation's own: `description`, `implementation` and `gatewayMethods`, each only where it differs |
+| `operations` | By operation name, the fields it gives in place of the operation's own: `description`, `implementation`, `gatewayMethods`, and `inputSchema` and `outputSchema` for an argument or a result field it adds, each only where it differs |
 | `instructions` | By section id, a chat's or a feature's, the changes to its lines, in order: each replaces one line, `replace`, which the section must have once, or the run of lines from it through `through`, which must follow it once, with the lines of `with`, none to drop them |
 
 - **Engines that turn none on,** and those that read the files directly and ignore `variants/`, get the sections and the operations as their files have them, unchanged.
@@ -98,6 +98,11 @@ A variant changes the instructions and the operations for an engine whose operat
   The model then leaves them out, and the "Minimal dagboard" shows no default values; the stored dagboard is as complete as one written out in full.
   It builds on `compute_validates` and repeats its operations' descriptions, so an engine turns it on after that one.
   The single-user edition turns it on wherever it turns on `compute_validates`.
+- **`save_by_draft`:** `compute_dag` keeps the filled dagboard it computed by its `draft`, a short reference derived from its content, which its answer gives, and `save_dagboard` takes a `draft` in place of `dagboard_json`, nullable, and saves that dagboard as it was computed, with the same checks.
+  A draft the engine doesn't keep is refused, saving nothing, with a message to send `dagboard_json`.
+  The model then saves a dagboard it computed and didn't change without writing it out again.
+  It builds on `engine_fills` and repeats its operations' descriptions, so an engine turns it on after that one.
+  The single-user edition turns it on wherever it turns on `engine_fills`.
 
 ## Features
 A feature is a task beyond the chat, with operations and instruction sections of its own, which the chat never gets: `index.json`'s `features` names them, and engines that don't run a feature ignore it. Its files sit with the others, in `operations/` and `instructions/`.

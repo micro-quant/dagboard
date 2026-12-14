@@ -1,0 +1,163 @@
+{
+  "$comment": "A variant of the instructions and the operations, for an engine whose operations behave as its description says: see common/contracts/ai/README.md.",
+  "id": "save_by_draft",
+  "description": "compute_dag keeps the filled dagboard it computed by its draft, a short reference derived from its content, and its answer gives the draft, and save_dagboard takes a draft in place of dagboard_json and saves that dagboard, as compute_dag computed it, with the same checks. The model then saves a dagboard it computed and didn't change without writing it out again. It builds on engine_fills, whose operations' descriptions it repeats, so an engine turns it on after that one.",
+  "operations": {
+    "compute_dag": {
+      "description": "Validate a dagboard's DAG, then compute it with its default values, and return every node's results or error. Use this to prove that a dagboard works: every node should have results, and each visualization widget's inputs should hold data. A DAG that isn't valid computes nothing, and the error gives each bad node's ID, code and message, as validate_dagboard does. Pass the dagboard JSON; to try other input values, change its defaultValues. Leave out the slots and layout modes the engine fills. It runs every brick in the DAG, which may call outside services, but saves nothing. Its answer's draft names the dagboard it computed: to save that dagboard unchanged, pass the draft to save_dagboard in place of the dagboard JSON.",
+      "implementation": "Parse dagboard_json as an mq.dagboard.Dagboard, ignoring unknown fields. Fill the dagboard first, as fillDagboard in common/contracts/src/dagboard-fill.ts does: GetFunction {functionId} for each brick that bricksToFill names, and the widget catalogue for the widget nodes and the layout modes. Then send its dag to Validate. When any node is bad, fail with each bad node, as validate_dagboard gives them, and compute nothing; otherwise request Compute {dag: <its dag>, outputFixtures: <its defaultValues>}. When it computes, keep the filled dagboard by its draft, the first 12 hex digits of the SHA-256 of its protobuf JSON with each object's fields in order, keeping the 16 latest, and answer with draft first, then the results. Read the function nodes' ids as functions' refs (Refs in README.md).",
+      "outputSchema": {
+        "type": "object",
+        "description": "mq.dag.DagResults. Results arrive in completion order.",
+        "properties": {
+          "draft": {
+            "type": "string",
+            "description": "The computed dagboard's draft, which save_dagboard takes in place of the dagboard JSON to save it."
+          },
+          "results": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "mq.dag.NodeResults: results, or error when the node failed.",
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "description": "The node ID."
+                },
+                "inputs": {
+                  "type": "object",
+                  "description": "mq.wire_types.ValueMap.",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "object",
+                            "description": "mq.wire_types.Value: exactly one of scalar, series, multimap, dataframe, error or none."
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "results": {
+                  "type": "object",
+                  "description": "mq.wire_types.ValueMap.",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "object",
+                            "description": "mq.wire_types.Value: exactly one of scalar, series, multimap, dataframe, error or none."
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "error": {
+                  "type": "object",
+                  "description": "mq.wire_types.Error.",
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "For a brick that raised, stacktrace holds the trace."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "computationUuid": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "save_dagboard": {
+      "description": "Save a dagboard. Use this only when the user clearly asks you to create, copy, update, save or persist a dagboard. resource_id decides where it's saved: a bare name, such as \"prices\", for one of the user's own dagboards, the only place for one that uses their own bricks, or \"<org>/<bucket>/<name>\" for an org's. Pass the dagboard JSON, once compute_dag has proved it. Leave out the slots and layout modes the engine fills. If you haven't changed the dagboard since compute_dag computed it, pass the draft from compute_dag's answer instead, with dagboard_json null, and the dagboard it computed is saved. save_dagboard validates it too and refuses an invalid DAG, and its error gives each bad node's ID, code and message. Saving to an existing resource ID replaces that dagboard.",
+      "implementation": "Refuse a _private bucket under any org but _root. With draft in place of dagboard_json, take the filled dagboard that compute_dag kept by that draft, and fill nothing: refuse a draft given with dagboard_json, and one that names no dagboard kept, saving nothing and asking for dagboard_json. Check and save it as one from dagboard_json, and answer with the draft too. Fill the dagboard first, as fillDagboard in common/contracts/src/dagboard-fill.ts does: GetFunction {functionId} for each brick that bricksToFill names, and the widget catalogue for the widget nodes and the layout modes. Validate the filled dagboard's dag and refuse to save if any node is bad, with each bad node, as validate_dagboard gives them, in the error. Then read the dagboard's metadata with GetMetadata {bucket: {objectType: \"mq.dagboard.Dagboard\", org, name: <bucket>}, ref: {objectId}}, and request PutObject {bucket, objectId, object: <the filled dagboard as an Any>, searchMetadata: <the stored searchMetadata>}, so that a saved dagboard keeps its description, icon and tags; a new dagboard (NOT_FOUND), or one with no searchMetadata, gets {singleValue: {description: \"\", icon: \"tabler:layout-dashboard\"}}. Read resource_id as a dagboard's ref and the function nodes' ids as functions' refs, and return resource_id as the dagboard's ref (Refs in README.md).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "description": "The dagboard's name, as people see it: a bare name, such as prices, for one of the user's own, or <org>/<bucket>/<name> for an org's."
+          },
+          "dagboard_json": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The mq.dagboard.Dagboard as protobuf JSON, as the Dagboards instructions describe; null when you pass draft."
+          },
+          "draft": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The draft from compute_dag's answer, to save the dagboard it computed, unchanged; null when you pass dagboard_json."
+          }
+        },
+        "required": [
+          "resource_id",
+          "dagboard_json",
+          "draft"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "saved"
+          },
+          "resource_id": {
+            "type": "string",
+            "description": "Where the dagboard was saved: its name."
+          },
+          "draft": {
+            "type": "string",
+            "description": "The draft the dagboard was saved by, when it was."
+          }
+        },
+        "required": [
+          "status",
+          "resource_id"
+        ]
+      }
+    }
+  },
+  "instructions": {
+    "dagboards": [
+      {
+        "replace": "- **Editing:** keep every field you aren't changing.",
+        "with": [
+          "- **Editing:** keep every field you aren't changing.",
+          "- **By draft:** compute_dag's answer gives the dagboard it computed a `draft`. To save that dagboard unchanged, pass save_dagboard the `draft` in place of `dagboard_json`; if you've changed it since, pass `dagboard_json`."
+        ]
+      }
+    ]
+  }
+}

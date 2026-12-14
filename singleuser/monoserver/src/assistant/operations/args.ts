@@ -26,6 +26,15 @@ export function booleanArg(args: Args, name: string): boolean {
   return value;
 }
 
+/** A string the model may leave out, or pass as null or empty, which then reads as undefined. */
+export function optionalArg(args: Args, name: string): string | undefined {
+  const value = args[name] ?? '';
+  if (typeof value !== 'string') {
+    throw new Error(`${name} must be a string, or null`);
+  }
+  return value.trim() === '' ? undefined : value;
+}
+
 export function requiredArg(args: Args, name: string): string {
   const value = stringArg(args, name);
   if (value.trim() === '') {
