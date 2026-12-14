@@ -18,7 +18,7 @@ describe("the build guide's worked example", () => {
     const { client } = monoserver(new ScriptedEngine([]).factory());
     const result = (await client.unary(RUN_OPERATION, {
       name: 'build_dagboard',
-      arguments: { resource_id: 'sales', bricks: [{ name: 'revenue', code: TAXED_ORDERS_CODE, runtime: 'microquant/pyodide' }], dagboard },
+      arguments: { resource_id: 'sales', bricks: [{ name: 'revenue', code: TAXED_ORDERS_CODE, runtime: 'microquant/pyodide' }], dagboard, detail: true },
     })) as RunOperationResult;
     expect(result.isError, result.output).toBe(false);
     const built = JSON.parse(result.output) as { saved: boolean; nodes: { id: number; status: string }[] };
