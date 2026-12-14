@@ -28,6 +28,7 @@ import {
   readOnlyInApp,
   SEARCH_FUNCTIONS,
   START_IMPORT,
+  START_IMPORT_FIRST,
   WITHHOLDING_OPERATIONS,
 } from '../src/mcp-app.ts';
 
@@ -115,6 +116,18 @@ describe("the app's operations", () => {
     expect(appOperation('ask_specialist')).toBeUndefined();
     expect(IMPORT_FILE_OPERATIONS).toEqual(['analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', 'import_bundle']);
     expect(WITHHOLDING_OPERATIONS.map(appOperation).map((op) => op?.name)).toEqual(['call_function', 'compute_dag']);
+  });
+
+  it("that read the import's files say to call start_import first, and the import's operations as the app's own conversion gets them don't", () => {
+    expect(START_IMPORT_FIRST).toBe('Call start_import first, which hands the app the files.');
+    for (const name of IMPORT_FILE_OPERATIONS) {
+      const own = importCode.operations.find((op) => op.name === name)!;
+      expect(appOperation(name), name).toEqual({ ...own, description: `${own.description} ${START_IMPORT_FIRST}` });
+      expect(own.description, name).not.toContain('start_import');
+    }
+    for (const op of APP_OPERATIONS.filter(({ name }) => !IMPORT_FILE_OPERATIONS.includes(name))) {
+      expect(op.description, op.name).not.toContain(START_IMPORT_FIRST);
+    }
   });
 
   it("are confirmed by the user when they write, apart from import_bundle, which saves nothing there", () => {

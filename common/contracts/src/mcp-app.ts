@@ -44,14 +44,24 @@ export const CREATE_FUNCTIONS = 'create_functions';
 export const MAX_BATCH_BRICKS = 6;
 
 /**
+ * The sentence that ends the description of each of the import's operations that read its files,
+ * over MCP: the app refuses them until start_import hands it the files, so the client's model calls
+ * start_import first. The app's own conversion hands its specialists the files itself, so its
+ * operations, as their files have them, don't say it.
+ */
+export const START_IMPORT_FIRST = 'Call start_import first, which hands the app the files.';
+
+/**
  * The endpoint's tools that the app runs: the chat's operations, then the chat's operations that
  * only an MCP endpoint offers and the app runs, then those that an MCP app offers of each feature,
- * in the order of ai/index.json: the import's, then create_widgets'.
+ * in the order of ai/index.json: the import's, each that reads its files ending with
+ * START_IMPORT_FIRST, then create_widgets'.
  */
 export const APP_OPERATIONS: readonly Operation<string>[] = [
   ...operations,
   ...mcpOperations.filter(({ name }) => name !== READ_INSTRUCTIONS),
-  ...Object.values<Feature>(features).flatMap((feature) => feature.mcp?.operations ?? []),
+  ...Object.values<Feature>(features).flatMap((feature) => feature.mcp?.operations ?? []).map((operation) =>
+    importCode.operations.some(({ name }) => name === operation.name) ? { ...operation, description: `${operation.description} ${START_IMPORT_FIRST}` } : operation),
 ];
 
 /** The endpoint's tools: read_instructions, which it answers itself, then APP_OPERATIONS, which the app runs. */

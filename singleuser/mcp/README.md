@@ -194,6 +194,7 @@ Publishing the package and the extension under microQuant's accounts is a person
   Another line says to call `read_instructions` once in a conversation before making or changing a brick or a dagboard, and another where the app is if no app shows.
   It notes whether the client shows MCP apps, for the rest of the connection, and leaves that last line out for one that does.
 - **`tools/list`:** `read_instructions`, then the 13 AI operations of `common/contracts/ai/`, then the 7 of `import_code` that an MCP app offers, from `start_import` to `import_bundle`, then the 3 of `create_widgets`, as [its README](../../common/contracts/ai/README.md) maps them to MCP tools (`ENDPOINT_OPERATIONS`).
+  The description of each `import_code` tool that reads the import's files, from `analyze_code` to `import_bundle`, ends by saying to call `start_import` first, since the app refuses them until it has the files (`START_IMPORT_FIRST`); the app's own conversion, which hands its specialists the files itself, gets the descriptions as the contracts have them.
   Each tool but `read_instructions` names the app's UI resource in `_meta.ui.resourceUri`.
   ChatGPT reads the same key, and each of those tools also has its status lines, `openai/toolInvocation/invoking` and `openai/toolInvocation/invoked` (`CHATGPT_TOOL_META`), which MCP Apps has no key for and other clients ignore.
   None has an `outputSchema`, since the answer isn't the operation's output.
