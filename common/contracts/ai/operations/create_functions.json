@@ -72,6 +72,14 @@
               "type": "string",
               "description": "For a brick created, the new brick's name, as the other operations take it."
             },
+            "fixtures_run": {
+              "type": "object",
+              "description": "For a brick created, as create_function's fixtures_run: its run on its input_fixtures, where the app runs it."
+            },
+            "fixtures_run_failed": {
+              "type": "string",
+              "description": "For a brick created, as create_function's fixtures_run_failed: why it couldn't run on its input_fixtures, where the app runs it."
+            },
             "error": {
               "type": "string",
               "description": "For a brick that failed, why, as create_function refuses it."

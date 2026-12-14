@@ -21,7 +21,7 @@ import type { LibraryBrick } from '../../src/registry/index.ts';
 import { createRouter, type Router } from '../../src/router.ts';
 import { ObjectStore } from '../../src/store/index.ts';
 import { arc, brickMeta, fn, t, v, vmJson } from '../engine/builders.ts';
-import { FakeHost, libraryBrick, type FakeRun } from '../hosts/fake-host.ts';
+import { FakeHost, hang, libraryBrick, type FakeRun } from '../hosts/fake-host.ts';
 
 export const KEY = 'sk-ant-api03-assistant-test-key-0123456789';
 export const PYODIDE = { org: '_root', bucket: 'lib', name: 'pyodide' };
@@ -86,6 +86,15 @@ export const COUNT_ROWS_CODE = 'def handle(table):\n    return float(len(table))
 /** A brick that gives a series of 1,000 values, from 0 to 999. */
 export const LONG_SERIES_CODE = 'def handle():\n    return pd.Series(range(1000), dtype=float)\n';
 
+/** A brick that raises on its fixture: its run answers with the error it raised. */
+export const RAISING_CODE = 'def handle(x):\n    raise ValueError("x must be positive")\n\ninput_fixtures = {"x": 1.0}\n';
+/** The message of RAISING_CODE's error. */
+export const RAISED = 'ValueError: x must be positive';
+/** A brick that scales x by factor, with a fixture for x alone, so factor takes its default, 10. */
+export const SCALE_CODE = 'def handle(x, factor):\n    return factor * x\n\ninput_fixtures = {"x": 4.0}\n';
+/** A brick whose run never ends by itself, until its call is cancelled. */
+export const HANGING_CODE = 'def handle():\n    while True:\n        pass\n';
+
 /** Records the arguments of every method called on `target`. */
 export function recorded<T extends object>(target: T, calls: unknown[][]): T {
   return new Proxy(target, {
@@ -139,6 +148,15 @@ const host = (): FakeHost => new FakeHost({
         ? { union: { case: 'error', value: { message: 'ValueError: probe_url sends no secrets: give the URL without its apikey parameter' } } }
         : { union: { case: 'outputs', value: fromJson(ValueMapSchema, { items: [{ name: '', value: { scalar: { string: JSON.stringify({ url: text, reached: true }) } } }] }) } };
     },
+    [RAISING_CODE]: () => ({ union: { case: 'error', value: { message: RAISED } } }),
+    [SCALE_CODE]: (inputs) => {
+      const scalar = (name: string) => {
+        const value = inputs?.items.find((item) => item.name === name)?.value?.union;
+        return value?.case === 'scalar' && value.value.union.case === 'float' ? value.value.union.value : undefined;
+      };
+      return { union: { case: 'outputs', value: floats((scalar('factor') ?? 10) * (scalar('x') ?? NaN)) } };
+    },
+    [HANGING_CODE]: hang,
     [SALES_HISTORY_CODE]: () => ({ union: { case: 'outputs', value: floats(SALES_HISTORY_REVENUE) } }),
     [REGIONAL_REVENUE_CODE]: () => ({
       union: {

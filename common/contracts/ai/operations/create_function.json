@@ -41,6 +41,14 @@
       "function_id": {
         "type": "string",
         "description": "The new brick's name, as the other operations take it."
+      },
+      "fixtures_run": {
+        "type": "object",
+        "description": "Where the app runs the new brick on its input_fixtures: the run, as call_function answers it with those fixtures as its inputs, its outputs or the error it raised. An input with no fixture takes its default."
+      },
+      "fixtures_run_failed": {
+        "type": "string",
+        "description": "Where the app runs the new brick on its input_fixtures: why it couldn't run. The brick was created all the same."
       }
     },
     "required": [
