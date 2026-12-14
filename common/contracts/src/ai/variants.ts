@@ -2,10 +2,13 @@
 // that an engine turns on when its operations behave as a variant says, such as a compute_dag that
 // validates the dagboard first. Each variant keeps its changes in one file, so the sections and the
 // operations stay as they are for every engine that turns none on, and an engine that doesn't read
-// variants, such as one that reads the JSON files directly, gets those.
+// variants, such as one that reads the JSON files directly, gets those. A variant may also add
+// operations of its own, which only an engine that turns it on offers, and a guide to them, so an
+// engine that turns it off offers what it did before.
 import index from '../../ai/index.json' with { type: 'json' };
 import computeValidates from '../../ai/variants/compute_validates.json' with { type: 'json' };
 import engineFills from '../../ai/variants/engine_fills.json' with { type: 'json' };
+import oneFileBuild from '../../ai/variants/one_file_build.json' with { type: 'json' };
 import saveByDraft from '../../ai/variants/save_by_draft.json' with { type: 'json' };
 import { inOrder } from './in-order.ts';
 import type { InstructionSection } from './instructions.ts';
@@ -37,10 +40,19 @@ export interface Variant {
   operations: Record<string, OperationChange>;
   /** The changes to the sections' lines, by section id, in order. */
   instructions: Record<string, LineChange[]>;
+  /** What it adds: operations of its own, and the guide to them that an engine gives the model beside its instructions. */
+  adds?: VariantAdds;
+}
+
+/** The operations a variant adds, which only an engine that turns it on offers, and their guide. */
+export interface VariantAdds {
+  operations: Operation<string>[];
+  /** Markdown lines, for the model, on when and how to use the operations. */
+  guide: string[];
 }
 
 /** Every variant, in the order of ai/index.json. */
-export const variants: readonly Variant[] = inOrder<Variant>(index.variants, [computeValidates, engineFills, saveByDraft], 'id');
+export const variants: readonly Variant[] = inOrder<Variant>(index.variants, [computeValidates, engineFills, saveByDraft, oneFileBuild], 'id');
 
 function variantsOf(ids: readonly string[]): Variant[] {
   return ids.map((id) => {
@@ -80,4 +92,22 @@ export function sectionIn<T extends InstructionSection>(section: T, ids: readonl
 export function operationIn<T extends Operation<string>>(operation: T, ids: readonly string[]): T {
   const changes = variantsOf(ids).flatMap((variant) => variant.operations[operation.name] ?? []);
   return changes.length === 0 ? operation : Object.assign({}, operation, ...changes);
+}
+
+/**
+ * The operations the variants add, in the order given, each with the fields the variants give it,
+ * as operationIn gives them; none for variants that add none.
+ * @throws on a variant there isn't
+ */
+export function addedOperations(ids: readonly string[]): Operation<string>[] {
+  return variantsOf(ids).flatMap((variant) => variant.adds?.operations ?? []).map((operation) => operationIn(operation, ids));
+}
+
+/**
+ * The Markdown of the guides of the variants' added operations, in the order given, or '' for
+ * variants that add none.
+ * @throws on a variant there isn't
+ */
+export function addedGuide(ids: readonly string[]): string {
+  return variantsOf(ids).flatMap((variant) => (variant.adds === undefined ? [] : [variant.adds.guide.join('\n')])).join('\n\n');
 }

@@ -13,7 +13,8 @@
 // Input and Viz Bricks too, and the endpoint itself answers read_instructions, which gives
 // the model the sections it follows to write bricks and dagboards.
 import {
-  createWidgets, features, importCode, instructionSections, instructionsMarkdown, mcpOperations, operations, type Feature, type JsonSchema,
+  addedOperations, createWidgets, features, importCode, instructionSections, instructionsMarkdown, mcpOperations, operations, type Feature,
+  type JsonSchema,
   type Operation, type Specialist,
 } from './ai.ts';
 import { MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS } from './code-import.ts';
@@ -88,6 +89,33 @@ export const APP_OPERATIONS: readonly Operation<string>[] = [
  * conversions and the endpoint turn them on; every function here leaves them off unless it's given them.
  */
 export const APP_VARIANTS: readonly string[] = ['compute_validates', 'engine_fills', 'save_by_draft'];
+
+/**
+ * The variant that has an MCP endpoint offer build_from_module, which builds a dagboard from one
+ * Python module, and get_dagboard give such a dagboard back as its module. It's a prototype, which
+ * an endpoint turns on beside APP_VARIANTS only when it's told to (OPT_IN_VARIANTS).
+ */
+export const ONE_FILE_BUILD = 'one_file_build';
+
+/**
+ * The operation that ONE_FILE_BUILD adds, which the app runs: one Python module of bricks and the
+ * calls that make a dagboard, split into bricks and a dagboard without running it, then built as
+ * build_dagboard builds them, with one confirmation.
+ */
+export const BUILD_FROM_MODULE = 'build_from_module';
+
+/**
+ * The variants that an endpoint turns on beside APP_VARIANTS only when it's told to, and the app's
+ * own assistant and conversions never: prototypes, whose operations it then offers too. With none
+ * turned on, the endpoint offers what it did without them.
+ */
+export const OPT_IN_VARIANTS: readonly string[] = [ONE_FILE_BUILD];
+
+/**
+ * The operations that OPT_IN_VARIANTS add, which the app runs when an endpoint that turned their
+ * variant on calls them, with the fields the variants give them.
+ */
+export const OPT_IN_OPERATIONS: readonly Operation<string>[] = addedOperations([...APP_VARIANTS, ...OPT_IN_VARIANTS]);
 
 /**
  * The sections the app's own assistant reads with read_instructions, by id, in order: every chat's
@@ -178,6 +206,35 @@ export const ENDPOINT_OPERATIONS: readonly Operation<string>[] = [endpointReadIn
 export function appOperation(name: string): Operation<string> | undefined {
   return APP_OPERATIONS.find((operation) => operation.name === name);
 }
+
+/**
+ * The tool with this name for a call that an endpoint marked with the variants of OPT_IN_VARIANTS it
+ * turned on (readVariants): one of APP_OPERATIONS, or one those variants add, or undefined. A call
+ * that carries no such mark, such as one of the app's own tools, gets only APP_OPERATIONS', so an
+ * operation that a prototype adds runs only where an endpoint offered it.
+ */
+export function appOperationIn(name: string, variants: readonly string[] | undefined): Operation<string> | undefined {
+  const turnedOn = readVariants(variants);
+  return appOperation(name) ?? (turnedOn === undefined ? undefined : OPT_IN_OPERATIONS.find((operation) => operation.name === name && addedBy(operation, turnedOn)));
+}
+
+/**
+ * The variants of OPT_IN_VARIANTS that `value` names, in order and once each, or undefined when it
+ * names none: the mark with which an endpoint that turned them on sends its calls to the app
+ * (EndpointAnswer, the relay's CallMessage), and the app sends them to the monoserver
+ * (RunOperationRequest). Anything else in it is dropped.
+ */
+export function readVariants(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const known = [...new Set(value.filter((id): id is string => typeof id === 'string' && OPT_IN_VARIANTS.includes(id)))];
+  return known.length === 0 ? undefined : known;
+}
+
+// Whether one of the variants `turnedOn` adds `operation`
+const addedBy = (operation: Operation<string>, turnedOn: readonly string[]): boolean =>
+  addedOperations([...APP_VARIANTS, ...turnedOn]).some((added) => added.name === operation.name);
 
 /**
  * The operation that starts an import, which the app runs with the files the user picks there, or
@@ -443,6 +500,12 @@ export interface EndpointAnswer {
    * as JSON, rather than as a string in which every quote is escaped.
    */
   outputJson?: Record<string, unknown> | unknown[];
+  /**
+   * The variants of OPT_IN_VARIANTS that the endpoint turned on, absent when it turned on none: the
+   * app runs an operation that one of them adds, or a field that one of them gives, only for a call
+   * that carries them (appOperationIn).
+   */
+  variants?: string[];
 }
 
 // A key that a JavaScript object puts first, in numeric order, whatever its place in the text
@@ -488,13 +551,16 @@ export function ranInTabAnswer(operation: string, call: string, text: string): E
 }
 
 /** The answer's parts that `structured` has, or undefined when it has no operation. */
-export function readAnswer(structured: unknown): { operation: string; call?: string; ranInTab?: boolean } | undefined {
+export function readAnswer(structured: unknown): { operation: string; call?: string; ranInTab?: boolean; variants?: string[] } | undefined {
   if (typeof structured !== 'object' || structured === null) {
     return undefined;
   }
-  const { operation, call, ranInTab } = structured as Partial<EndpointAnswer>;
+  const { operation, call, ranInTab, variants } = structured as Partial<EndpointAnswer>;
   if (typeof operation !== 'string' || operation === '') {
     return undefined;
   }
-  return { operation, ...(typeof call === 'string' && call !== '' && { call }), ...(ranInTab === true && { ranInTab }) };
+  const turnedOn = readVariants(variants);
+  return {
+    operation, ...(typeof call === 'string' && call !== '' && { call }), ...(ranInTab === true && { ranInTab }), ...(turnedOn !== undefined && { variants: turnedOn }),
+  };
 }

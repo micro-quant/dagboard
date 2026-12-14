@@ -18,7 +18,9 @@ ANALYZE_PROJECT = "singleuser.RuntimeWorker/AnalyzeProject"
 ANALYZE_SHEET = "singleuser.RuntimeWorker/AnalyzeSheet"
 READ_SHEET = "singleuser.RuntimeWorker/ReadSheet"
 SHEET_TABLES = "singleuser.RuntimeWorker/SheetTables"
-CODE_METHODS = (ANALYZE_CODE, READ_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, READ_SHEET, SHEET_TABLES)
+SPLIT_MODULE = "singleuser.RuntimeWorker/SplitModule"
+JOIN_MODULE = "singleuser.RuntimeWorker/JoinModule"
+CODE_METHODS = (ANALYZE_CODE, READ_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, READ_SHEET, SHEET_TABLES, SPLIT_MODULE, JOIN_MODULE)
 SCAN_CODE = "singleuser.RuntimeWorker/ScanCode"
 
 # What a call answers: its status code, and its result or the failure's message

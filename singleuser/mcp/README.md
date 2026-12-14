@@ -167,6 +167,7 @@ The rest come from the environment, and none is secret:
 | `MCP_RELAY_PORT` | `8787` | The relay's port, or `off`, as `--relay-port`, which wins |
 | `MCP_RELAY_TIMEOUT` | `300` | How long a call may take in the tab, the user's confirmation included, in seconds, at most `2147483` (about 24 days), which a timer can hold |
 | `MCP_RELAY_FILE` | `$XDG_CONFIG_HOME/dagboard-mcp/relay.json`, or `~/.config/…` | The file that keeps the paired token's hash |
+| `MCP_VARIANTS` | none | Prototype variants to turn on, comma-separated. `one_file_build` adds `build_from_module`, which builds a dagboard from one Python module, and `as_module` to `get_dagboard`. With none, the tools and the instructions are as without the setting |
 
 `MCP_APP_BASE` and `MCP_CONNECT_DOMAINS` must be `https`, except on this machine.
 

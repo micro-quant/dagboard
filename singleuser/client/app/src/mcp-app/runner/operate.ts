@@ -1,12 +1,12 @@
 // How a call runs once the user confirmed it, or picked start_import's files: on the user's
 // account, as start_import with its files, with the import's kept files, or else plainly, stopped
 // once `signal` aborts. The monoserver summarises bricks' results for the model whatever runs them.
-// build_dagboard takes the kept import's files, if any, with what its builds made, and keeps what
-// it answers it made. A save from the hosted endpoint goes to the user's account too, build_dagboard's
-// as save_dagboard's. A failure is the call's error.
+// build_dagboard and build_from_module take the kept import's files, if any, with what their
+// builds made, and keep what they answer they made. A save from the hosted endpoint goes to the
+// user's account too, theirs as save_dagboard's. A failure is the call's error.
 import type { OperationRunner } from '@microquant/backend-worker';
 import { ACCOUNT_TOOLS, accountOperation } from '@microquant/contracts/mcp-account';
-import { BUILD_DAGBOARD, IMPORT_FILE_OPERATIONS, type RunOperationResult } from '@microquant/contracts/mcp-app';
+import { BUILD_DAGBOARD, BUILD_FROM_MODULE, IMPORT_FILE_OPERATIONS, type RunOperationResult } from '@microquant/contracts/mcp-app';
 import { messageOf } from '../../errors.ts';
 import { applyToAccount, loadOpened, saveToAccount, type AccountSide } from '../account.ts';
 import type { ToolCall } from '../calls.ts';
@@ -23,7 +23,8 @@ export interface OperateWith {
 /** Runs `call`, with start_import's files when it has them, and answers what came of it. */
 export async function operate(call: ToolCall, starting: Starting | undefined, signal: AbortSignal | undefined, { operations, kept, side }: OperateWith): Promise<RunOperationResult> {
   const { name } = call.operation;
-  const stoppedBy = signal === undefined ? {} : { signal };
+  // The endpoint's opt-in variants go with the call, so the monoserver runs what they add only for it
+  const ofCall = { ...(signal !== undefined && { signal }), ...(call.variants !== undefined && { variants: call.variants }) };
   let result: RunOperationResult;
   try {
     if (call.account !== undefined && accountOperation(name) !== undefined) {
@@ -36,23 +37,23 @@ export async function operate(call: ToolCall, starting: Starting | undefined, si
       result = 'problem' in starting
         ? { output: `${name} failed: ${starting.problem}`, isError: true }
         : await startImport(starting.files, { text: starting.text }, operations, kept);
-    } else if (name === BUILD_DAGBOARD) {
+    } else if (name === BUILD_DAGBOARD || name === BUILD_FROM_MODULE) {
       const files = await kept.get();
       const built = files === undefined ? undefined : await kept.built();
-      result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...(built !== undefined && { built }), ...stoppedBy });
+      result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...(built !== undefined && { built }), ...ofCall });
       if (result.built !== undefined) {
         await kept.keepBuilt(result.built);
       }
     } else if (IMPORT_FILE_OPERATIONS.includes(name)) {
       const files = await kept.get();
-      result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...stoppedBy });
-    } else if (signal !== undefined) {
-      result = await operations.run(name, call.arguments, { signal });
+      result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...ofCall });
+    } else if (signal !== undefined || call.variants !== undefined) {
+      result = await operations.run(name, call.arguments, ofCall);
     } else {
       result = await operations.run(name, call.arguments);
     }
     // A save from the hosted endpoint goes to the user's account too
-    const saved = name === 'save_dagboard' ? (result.isError ? undefined : call.arguments) : name === BUILD_DAGBOARD ? builtDagboard(result) : undefined;
+    const saved = name === 'save_dagboard' ? (result.isError ? undefined : call.arguments) : name === BUILD_DAGBOARD || name === BUILD_FROM_MODULE ? builtDagboard(result) : undefined;
     if (call.account !== undefined && saved !== undefined) {
       result = side === undefined
         ? { ...result, output: `${result.output}\nIt's saved in this conversation's app, but this app can't reach the user's dagboard.ai account.`, isError: true }
