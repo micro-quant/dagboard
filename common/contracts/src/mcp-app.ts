@@ -18,7 +18,7 @@ import {
 } from './ai.ts';
 import { MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS } from './code-import.ts';
 
-export { RUN_OPERATION, type MadeByOperation, type RunOperationRequest, type RunOperationResult } from './operations.ts';
+export { RUN_OPERATION, type ImportBuilt, type MadeByOperation, type RunOperationRequest, type RunOperationResult } from './operations.ts';
 
 /**
  * The operation that the endpoint answers itself, from the build, with no app: the sections the
@@ -42,6 +42,17 @@ export const CREATE_FUNCTIONS = 'create_functions';
 
 /** The most bricks one create_functions call creates. */
 export const MAX_BATCH_BRICKS = 6;
+
+/**
+ * The chat's operation that only an MCP endpoint offers, which the app runs: up to
+ * MAX_BUILD_BRICKS bricks and a dagboard in one call, which the user confirms once. It creates the
+ * bricks as create_function does, then computes the dagboard as compute_dag does and saves it as
+ * save_dagboard does, when every node computes, so the client's model builds a dagboard in one call.
+ */
+export const BUILD_DAGBOARD = 'build_dagboard';
+
+/** The most bricks one build_dagboard call creates. */
+export const MAX_BUILD_BRICKS = 12;
 
 /**
  * The sentence that ends the description of each of the import's operations that read its files,

@@ -39,6 +39,7 @@ import type { Meter } from '../assistant/meter.ts';
 import { Operations, resourceId, UnknownOperation, type OperationGateway } from '../assistant/operations.ts';
 import { briefListing } from '../assistant/operations/brief.ts';
 import { createdBrick, withFixturesRun } from '../assistant/operations/fixtures.ts';
+import { pandasRuntime } from '../assistant/operations/functions.ts';
 import { checkImport, ImportFiles, inReview, objectOf, sizeOf, stringOf, type Args, type CodeAnalyser } from './import-files.ts';
 import { loadersOf, tablesOf, type AnalysedTable } from './loaders.ts';
 import { inputsOf, skeletonOf, type LoaderBrick, type Skeleton } from './skeleton.ts';
@@ -628,10 +629,7 @@ class Conversion {
     let runtime: string | undefined;
     let taken: Set<string>;
     try {
-      const { items = [] } = JSON.parse((await this.operations.run('list_runtime_environments', {}, ROOT_ORG, signal)).output) as {
-        items?: { runtime?: string; dependencies?: { name?: string }[] }[];
-      };
-      runtime = (items.find(({ dependencies = [] }) => dependencies.some(({ name }) => name?.toLowerCase() === 'pandas')) ?? items[0])?.runtime;
+      runtime = pandasRuntime((await this.operations.run('list_runtime_environments', {}, ROOT_ORG, signal)).output);
       const { items: functions = {} } = JSON.parse((await this.operations.run('list_functions', {}, ROOT_ORG, signal)).output) as { items?: Record<string, unknown> };
       taken = new Set(Object.keys(functions));
     } catch {
