@@ -11,7 +11,7 @@
 // instructions and the widget catalogue as prompts and resources; and JSON-RPC's errors.
 // The server never imports this module.
 import { createWidgets, importCode, instructionSections, instructionsMarkdown, operationIn, operations, sectionIn, sectionMarkdown, widgetCatalog } from '@microquant/contracts/ai';
-import { APP_RESOURCE_MIME_TYPE, APP_RESOURCE_URI, APP_VARIANTS, CLIENT_SECTIONS, readAnswer } from '@microquant/contracts/mcp-app';
+import { APP_RESOURCE_MIME_TYPE, APP_RESOURCE_URI, APP_VARIANTS, CLIENT_SECTIONS, IMPORT_FILE_OPERATIONS, readAnswer, START_IMPORT_FIRST } from '@microquant/contracts/mcp-app';
 import { describe, expect, it } from 'vitest';
 import {
   CHATGPT_TOOL_META, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PROTOCOL_VERSIONS, RESOURCE_NOT_FOUND, SERVER_INFO, WIDGET_DESCRIPTION, type EndpointOptions,
@@ -124,6 +124,15 @@ export function endpointCases(open: OpenEndpoint): void {
       }
       expect(named('import_bundle').annotations).toEqual({ readOnlyHint: false, openWorldHint: false, destructiveHint: false });
       expect(named('start_import').inputSchema).toEqual(importCode.mcp.operations[0]!.inputSchema);
+    });
+
+    it("say in each of the import's that read its files to call start_import first, which the app needs before them", async () => {
+      const { tools } = (await endpoint().result('tools/list')) as { tools: { name: string; description: string }[] };
+      for (const name of IMPORT_FILE_OPERATIONS) {
+        const own = importCode.operations.find((operation) => operation.name === name)!;
+        expect(tools.find((tool) => tool.name === name)!.description, name).toBe(`${operationIn(own, APP_VARIANTS).description} ${START_IMPORT_FIRST}`);
+      }
+      expect(tools.find((tool) => tool.name === 'start_import')!.description).not.toContain(START_IMPORT_FIRST);
     });
 
     it("include create_widgets', with create_widget a write that may replace a widget the user made before", async () => {
