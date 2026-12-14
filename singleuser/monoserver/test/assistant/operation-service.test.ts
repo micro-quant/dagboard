@@ -557,6 +557,36 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     expect(parsed.notes).toContain(`widgets is left out, to keep this answer short enough to show whole. Instead, call widget_catalog with ${JSON.stringify(COMMON_WIDGETS)} for them.`);
   });
 
+  it("keeps a project's lookups as before it gave an analysis, leaving the analysis out first, even for a project that holds every kind of file", async () => {
+    // A project of notebooks, modules and a workbook gets every specialist's section, the longest
+    // instructions an import has
+    class Mixed extends FakeAnalyser {
+      override async analyzeProject(file: { name: string; data: Uint8Array }, signal: AbortSignal): Promise<string> {
+        const overview = JSON.parse(await super.analyzeProject({ ...file, name: PROJECT.name }, signal)) as { files: unknown[] };
+        overview.files.push({ path: 'sales_project/budget.xlsx', kind: 'workbook', bytes: 1000 });
+        return JSON.stringify(overview);
+      }
+    }
+    const leftOut = (field: string, instead: string) => `${field} is left out, to keep this answer short enough to show whole. Instead, ${instead}.`;
+    // The lookups it kept before: the runtimes, and the dagboards when the user has few
+    for (const [count, kept] of [[0, ['runtimes', 'dagboards']], [50, ['runtimes']]] as const) {
+      const { client, store } = monoserver(new ScriptedEngine([]).factory(), { analyser: new Mixed() });
+      await saveDagboards(store, count);
+      const { output, isError } = (await run(client, 'start_import', { files: null }, [{ name: 'mixed.zip', data: PROJECT.data }])) as { output: string; isError: boolean };
+      expect(isError).toBe(false);
+      expect(JSON.stringify(ranInTabAnswer('start_import', crypto.randomUUID(), output)).length, `${count}`).toBeLessThan(44_000);
+      const parsed = JSON.parse(output) as Record<string, unknown>;
+      expect((parsed.instructions as string).match(/^# Importing a .*/gm)).toEqual(['# Importing a project', '# Importing a notebook', '# Importing a Python module', '# Importing a spreadsheet']);
+      expect(Object.keys(parsed), `${count}`).toEqual(['files', 'specialist', 'instructions', ...kept, 'notes']);
+      expect(parsed.notes).toContain(leftOut('analysis', 'call analyze_project as the instructions say'));
+      expect(parsed.notes).toContain(leftOut('widgets', `call widget_catalog with ${JSON.stringify(COMMON_WIDGETS)} for them`));
+    }
+    // A project of notebooks and modules keeps its analysis where the widgets don't fit
+    const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
+    const { output } = (await run(client, 'start_import', { files: null }, [PROJECT])) as { output: string };
+    expect(Object.keys(JSON.parse(output) as object)).toEqual(['files', 'specialist', 'instructions', 'analysis', 'runtimes', 'dagboards', 'notes']);
+  });
+
   it("still starts an import when one of its lookups fails, leaving that field out and naming the tool to call instead", async () => {
     const { router } = monoserver(new ScriptedEngine([]).factory());
     const { OperationService } = await import('../../src/assistant/operation-service.ts');

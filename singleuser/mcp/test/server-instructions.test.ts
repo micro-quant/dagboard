@@ -48,7 +48,7 @@ describe("the server's instructions", () => {
   it('name the tools a build uses, from start_import to build_dagboard, in one line, and ask for no read_instructions before it', async () => {
     const line = lineWith(await instructionLines(), 'Build: ');
     expect(named(line)).toEqual(['start_import', 'read_instructions', 'build_dagboard', 'read_code', 'read_sheet']);
-    expect(line).toContain("a notebook, a Python module, a project's zip, an Excel workbook or a CSV file, call start_import first");
+    expect(line).toContain("a notebook, a module, a project's zip, a workbook or a CSV file, call start_import first");
     expect(line).toContain("Its answer gives a build guide, the file's analysis and the import's steps, so you needn't call read_instructions.");
     const all = (await instructionLines()).join('\n');
     expect(all).not.toMatch(/before you (make|build)[^.]*call read_instructions/i);
@@ -62,9 +62,15 @@ describe("the server's instructions", () => {
 
   it('say compute_dag and save_dagboard validate first, as validate_dagboard says, so it needs no call before them', async () => {
     const line = lineWith(await instructionLines(), 'Change: ');
-    expect(line).toContain('then create_function, compute_dag and save_dagboard: the last two validate the dagboard first.');
+    expect(line).toContain('then create_function, compute_dag and save_dagboard: the last two validate first.');
     const validate = (await tools()).find(({ name }) => name === 'validate_dagboard')!;
     expect(validate.description).toContain("compute_dag and save_dagboard validate it first and give the same bad nodes, so you don't need this before them");
+  });
+
+  it("have a client that loads each tool before calling it load a path's tools together", async () => {
+    for (const params of [{ capabilities: {} }, SHOWS_APPS]) {
+      expect(await instructionLines(params)).toContain("If this client has you load a tool before calling it, load a path's tools together.");
+    }
   });
 
   it('send the model to search_functions before list_functions, whose answer is long', async () => {

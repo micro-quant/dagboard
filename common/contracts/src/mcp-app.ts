@@ -303,20 +303,54 @@ export function importSpecialist(codeName: string): Specialist | undefined {
  * it hands files on to, then the coordinator's. Every chat's sections, which the app's own
  * conversion gives with these, stay out: the build guide gives Bricks, Dagboards, Layout and Apps
  * in brief, at most MAX_GUIDE_CHARS, and says which full section read_instructions gives for what it
- * leaves out. That keeps the answer short enough for a client to show it whole, where a client saves
- * a longer one to a file the model must read back.
+ * leaves out. The parts the client's model skips, since it does the coordinator's and each
+ * specialist's work itself, stay out too (CLIENT_SKIPS). That keeps the answer short enough for a
+ * client to show it whole, with the lookups start_import gives, even for a project that holds every
+ * kind of file, where a client saves a longer one to a file the model must read back.
  * @param variants the variants whose changes the sections take, such as APP_VARIANTS; none when left out
  * @param handedOn the specialists, by id, that the files are handed on to, of those the specialist
  * hands files to, such as only notebook for a project of notebooks; every one when left out
  */
 export function importInstructions(specialist: Specialist, variants: readonly string[] = [], handedOn?: readonly string[]): string {
   const handed = importCode.specialists.filter(({ id }) => specialist.specialists.includes(id) && (handedOn === undefined || handedOn.includes(id)));
-  return instructionsMarkdown([
+  const ids = [
     ...importCode.mcp.instructions.map(({ id }) => id),
     specialist.section.id,
     ...handed.map(({ section }) => section.id),
     ...importCode.instructions.map(({ id }) => id),
-  ], variants);
+  ];
+  return ids.map((id) => without(instructionsMarkdown([id], variants), CLIENT_SKIPS[id])).join('\n');
+}
+
+/**
+ * The part of each import section, by its `##` heading, that a client's model skips, as
+ * import-client says, since it coordinates the import and does each specialist's work itself:
+ * Importing code's hand-off to a specialist, and each specialist's answer to the coordinator.
+ */
+export const CLIENT_SKIPS: Readonly<Record<string, string>> = Object.fromEntries([
+  ...importCode.instructions.map(({ id }) => [id, '## 1. Hand the code to its specialist']),
+  ...importCode.specialists.map(({ section }) => [section.id, '## Answer']),
+]);
+
+// A section's Markdown without the part under `heading`, through the line before the next `##`
+// heading or the end; a heading the section doesn't have is an error, so a renamed one fails here
+// rather than leave the part in
+function without(markdown: string, heading: string | undefined): string {
+  if (heading === undefined) {
+    return markdown;
+  }
+  const lines = markdown.split('\n');
+  const start = lines.indexOf(heading);
+  if (start < 0) {
+    throw new Error(`The import's instructions have no ${heading} to leave out.`);
+  }
+  const next = lines.findIndex((line, i) => i > start && line.startsWith('## '));
+  if (next >= 0) {
+    // Its lines, through the blank line before the next part
+    return [...lines.slice(0, start), ...lines.slice(next)].join('\n');
+  }
+  // The last part: its lines and the blank line before it, keeping the section's closing newline
+  return [...lines.slice(0, lines[start - 1] === '' ? start - 1 : start), ''].join('\n');
 }
 
 /** The longest build guide that start_import gives, as its section's Markdown, in characters. */

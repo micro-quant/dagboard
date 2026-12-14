@@ -23,8 +23,9 @@
 // the workspace too, and its instructions give a project only the sections of the specialists for
 // the kinds of file it holds; and each as the model gets that operation's own answer, the runtimes,
 // the names of the user's dagboards and the catalogue entries of the widgets an import uses most.
-// It leaves out an analysis or a lookup that fails, and the widgets first when the answer would grow
-// too long for a client to show whole, saying in its notes what to call instead.
+// It leaves out an analysis or a lookup that fails, and the widgets first, or the analysis rather
+// than a lookup, when the answer would grow too long for a client to show whole, saying in its
+// notes what to call instead.
 //
 // create_function also runs the new brick on its fixtures, as the app's own conversion does, and
 // its answer carries the run, summarised as call_function's, or why the brick couldn't run, which
@@ -85,7 +86,7 @@ interface ImportLookup {
 }
 
 // In the order the answer gives them, after the analysis; it leaves them out from the last when
-// it's too long, then the analysis
+// it's too long even without the analysis
 const IMPORT_LOOKUPS: readonly ImportLookup[] = [
   { field: 'runtimes', operation: 'list_runtime_environments', args: {}, list: 'items', instead: 'call list_runtime_environments for them' },
   { field: 'dagboards', operation: 'list_dagboards', args: {}, list: 'dagboards', instead: "call list_dagboards before you first save the import's dagboard" },
@@ -337,8 +338,10 @@ export class OperationService {
 
 // start_import's answer with its analysis and what its lookups gave: the first IMPORT_DAGBOARDS
 // dagboards' names, and a note on each field it leaves out or cuts short, saying what to call
-// instead. It leaves out the widgets, then the dagboards, then the runtimes, then the analysis,
-// while it's longer than IMPORT_ANSWER_CAP as the endpoint relays it.
+// instead. To keep it shorter than IMPORT_ANSWER_CAP as the endpoint relays it, it gives the
+// lookups that fit with the analysis left out, leaving out the widgets, then the dagboards, then
+// the runtimes, and then the analysis only if it fits with them: so the analysis, which the model
+// can get from its own tool, never takes a lookup's place.
 function importAnswer(answer: Record<string, unknown>, kind: AnalysisKind, analysed: ImportAnalysis, looked: Map<ImportLookup, unknown[] | string>): string {
   const operation = ANALYSIS_OPERATIONS[kind];
   const instead = `call ${operation} as the instructions say${kind === 'code' ? ', or read the file with read_code' : ''}`;
@@ -367,13 +370,24 @@ function importAnswer(answer: Record<string, unknown>, kind: AnalysisKind, analy
       ...(said.length > 0 && { notes: said }),
     });
   };
+  // The lookups that fit with the analysis left out, then the analysis if it fits with them
+  const brief = analysis;
+  const leftOut = `analysis is left out, to keep this answer short enough to show whole. Instead, ${instead}.`;
+  if (brief !== undefined) {
+    analysis = undefined;
+    analysisNote = leftOut;
+  }
   while (given.length > 0 && relayedLength(text()) >= IMPORT_ANSWER_CAP) {
     const [lookup] = given.pop()!;
     notes.set(lookup, `${lookup.field} is left out, to keep this answer short enough to show whole. Instead, ${lookup.instead}.`);
   }
-  if (analysis !== undefined && relayedLength(text()) >= IMPORT_ANSWER_CAP) {
-    analysis = undefined;
-    analysisNote = `analysis is left out, to keep this answer short enough to show whole. Instead, ${instead}.`;
+  if (brief !== undefined) {
+    analysis = brief;
+    analysisNote = undefined;
+    if (relayedLength(text()) >= IMPORT_ANSWER_CAP) {
+      analysis = undefined;
+      analysisNote = leftOut;
+    }
   }
   return text();
 }

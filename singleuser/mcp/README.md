@@ -192,6 +192,7 @@ Publishing the package and the extension under microQuant's accounts is a person
 
 - **`initialize`:** the revision asked for, or the latest. Its capabilities are tools, prompts and resources, none of which change. The instructions, at most 1,200 characters (`MAX_SERVER_INSTRUCTIONS`), say where the tools run, then the build path: an import, of code, of a workbook or of a CSV file, starts with `start_import`, whose answer gives a build guide, the file's analysis and the import's steps, with no `read_instructions` call first, then one `build_dagboard` call.
   Then the change path: `get_dagboard`, `read_instructions` for the sections the change needs, then `create_function`, `compute_dag` and `save_dagboard`.
+  Another line says that a client that has the model load a tool before calling it should load a path's tools together.
   The rest, such as the contracts' "Using the operations" section, is in `read_instructions` and the tools' descriptions.
   A last line says where the app is if no app shows.
   It notes whether the client shows MCP apps, for the rest of the connection, and leaves that last line out for one that does.

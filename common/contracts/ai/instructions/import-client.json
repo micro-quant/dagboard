@@ -7,7 +7,7 @@
     "You're importing code as a dagboard through dagboard.ai's app, which this conversation shows, on the workspace in the user's browser. The Build guide, next, gives the Bricks, Dagboards, Layout and Apps sections in brief, which the import's sections build on and name: build from it, with no read_instructions call first. Call read_instructions only for a section the guide sends you to, for what it leaves out. The import's sections, which follow it, are written for dagboard.ai's own assistant, where a coordinator hands each file to a specialist and builds in a draft. Here you do it all yourself, in this conversation, with these differences.",
     "",
     "## You're the coordinator and the specialist",
-    "- Where Importing code says to call ask_specialist, follow the specialist's section yourself instead, from Analyse to Check each brick: for the code file, and for a project, for each file it hands on. Skip the specialist's Answer, and go on with Importing code's step 2.",
+    "- Importing code's step 1, which calls ask_specialist, is left out here: follow the specialist's section yourself instead, from Analyse to Check each brick, for the code file, and for a project, for each file it hands on where its section says to call ask_specialist. Each specialist's Answer, to the coordinator, is left out too. Then go on with Importing code's step 2.",
     "- Where a section speaks of the coordinator, the specialist or the brief, read you and the user's request.",
     "",
     "## There's no draft",

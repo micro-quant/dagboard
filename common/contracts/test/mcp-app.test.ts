@@ -35,6 +35,12 @@ import {
   WITHHOLDING_OPERATIONS,
 } from '../src/mcp-app.ts';
 
+// The import's sections as a client's model follows them: without Importing code's hand-off to a
+// specialist, step 1, and a specialist's Answer, which the model skips, since it coordinates the
+// import and does the specialist's work itself
+const followed = (markdown: string) =>
+  markdown.replace(/\n## 1\. Hand the code to its specialist\n[^]*?\n(?=## )/, '\n').replace(/\n\n## Answer\n[^]*?\n(?=\n# |$)/, '\n');
+
 describe("the UI resource's page", () => {
   it('loads the entry and its CSS from the app’s files, by absolute URLs, and has the root', () => {
     const html = appResourceHtml('https://dagboard.ai/');
@@ -195,7 +201,7 @@ describe("the endpoint's operations", () => {
     expect(clientInstructions(['apps'])).toContain('1. **validate_dagboard** finds no bad nodes.');
     const notebook = importSpecialist('sales.ipynb')!;
     expect(importInstructions(notebook, APP_VARIANTS)).toBe(
-      instructionsMarkdown(['import-client', 'build-guide', 'import-notebook', 'import'], APP_VARIANTS),
+      followed(instructionsMarkdown(['import-client', 'build-guide', 'import-notebook', 'import'], APP_VARIANTS)),
     );
     expect(importInstructions(notebook, APP_VARIANTS)).not.toMatch(/Check your result with validate_dagboard|validate_dagboard(\*\*)? finds no bad nodes/);
     expect(importInstructions(notebook)).toContain('1. validate_dagboard finds no bad nodes, and compute_dag gives every node results');
@@ -295,7 +301,7 @@ describe("an import's files", () => {
       '# Importing code',
     ]);
     const notebook = importSpecialist('a.ipynb')!;
-    expect(importInstructions(notebook)).toBe(instructionsMarkdown(['import-client', 'build-guide', 'import-notebook', 'import']));
+    expect(importInstructions(notebook)).toBe(followed(instructionsMarkdown(['import-client', 'build-guide', 'import-notebook', 'import'])));
     // A project's, with only the specialists its files go to, in their order
     expect(titles(importInstructions(project, [], ['spreadsheet', 'notebook']))).toEqual([
       '# Importing code in an AI client', '# Build guide', '# Importing a project', '# Importing a notebook', '# Importing a spreadsheet', '# Importing code',
