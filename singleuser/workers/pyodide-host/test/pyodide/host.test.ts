@@ -3,17 +3,18 @@
 // test:pyodide): Start, bricks in UTC, the four methods on bridge-core's fixture library and on
 // temporary bricks, a brick's logging, faasd-worker's errors, an interrupt, a Pyodide that fails,
 // the analyser's methods on bridge-core's samples (common/workers/py/tests/analysis): notebooks,
-// modules, a project's zip, a workbook and a CSV file, ScanCode on the scan's fixtures
+// modules, a project's zip, a workbook and a CSV file, one module split into bricks and a plan and a
+// plan joined back into one (onefile), ScanCode on the scan's fixtures
 // (common/workers/py/tests/scan), and the data files a brick reads. Hosts of their own keep the
 // managed Python environment: its base loaded at start, an allow-listed package loaded on first
 // import, imports refused by name unless the code guards them, and a git library's declaration read
 // from Start.
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { COMMON } from '@microquant/bridge-core-pyodide';
 import { Code } from '@microquant/contracts/rpc';
 import {
-  ANALYZE_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, PUT_DATA_FILES, READ_CODE, READ_SHEET, SCAN_CODE, SHEET_TABLES, SIGINT,
+  ANALYZE_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, JOIN_MODULE, PUT_DATA_FILES, READ_CODE, READ_SHEET, SCAN_CODE, SHEET_TABLES, SIGINT, SPLIT_MODULE,
   START_RUNTIME_WORKER, WORKER_COMPUTE, WORKER_EXTRACT_TMP_FN_METADATA, WORKER_VALIDATE_SYNTAX, type CodeSteps, type PackageFile,
   type SheetCells, type SheetTable,
 } from '@microquant/contracts/runtime-worker';
@@ -416,6 +417,31 @@ def handle() -> str:
     await expect(errorOf(host.client.unary(ANALYZE_SHEET, { name: 'latin.csv', data: new Uint8Array([0x52, 0xe9, 0x67, 0x0a]) }))).resolves.toMatchObject({
       code: Code.INVALID_ARGUMENT, message: "latin.csv isn't UTF-8 text, or UTF-16 text with a byte order mark, which are what a CSV file can be read in: save it as CSV UTF-8",
     });
+  });
+
+  it("splits bridge-core's one-module samples as CPython does, refusing the one it refuses, and joins the sales plan into its module", async () => {
+    const onefile = `${COMMON}/workers/py/tests/analysis/onefile`;
+    const samples = readdirSync(onefile).filter((name) => name.endsWith('.py') && !name.endsWith('.joined.py'));
+    expect(samples).toEqual(['gauge.py', 'refused.py', 'sales.py']);
+    for (const name of samples) {
+      const data = new Uint8Array(readFileSync(`${onefile}/${name}`));
+      const expected = `${onefile}/${name.replace(/\.py$/, '.split.json')}`;
+      if (existsSync(expected)) {
+        expect(JSON.parse((await host.client.unary(SPLIT_MODULE, { name, data })) as string), name).toEqual(JSON.parse(readFileSync(expected, 'utf8')));
+      } else {
+        await expect(errorOf(host.client.unary(SPLIT_MODULE, { name, data })), name).resolves.toMatchObject({
+          code: Code.INVALID_ARGUMENT, message: readFileSync(`${onefile}/${name.replace(/\.py$/, '.error.txt')}`, 'utf8').trimEnd(),
+        });
+      }
+    }
+    const plan = new Uint8Array(readFileSync(`${onefile}/sales.join.json`));
+    const { module } = JSON.parse((await host.client.unary(JOIN_MODULE, { name: 'sales.join.json', data: plan })) as string) as { module: string };
+    expect(module).toBe(readFileSync(`${onefile}/sales.joined.py`, 'utf8'));
+    // The joined module splits into the same bricks, in the order it writes them
+    const resplit = JSON.parse((await host.client.unary(SPLIT_MODULE, { name: 'sales.joined.py', data: encode(module) })) as string) as { bricks: { name: string; code: string }[] };
+    const split = JSON.parse(readFileSync(`${onefile}/sales.split.json`, 'utf8')) as { bricks: { name: string; code: string }[] };
+    const byName = ({ bricks }: { bricks: { name: string; code: string }[] }) => Object.fromEntries(bricks.map(({ name, code }) => [name, code]));
+    expect(byName(resplit)).toEqual(byName(split));
   });
 
   it("gives bridge-core's sample of workbooks' overview as CPython does, and reads its workbook from the zip as one alone", async () => {
