@@ -89,7 +89,9 @@ describe('a tab and its MCP URL', () => {
     tab.send({ type: 'result', id: 'r1', text: '{"nodes": 3}', isError: false });
     const answer = resultOf(await read.answer);
     expect(answer.content).toEqual([{ type: 'text', text: '{"nodes": 3}' }]);
-    expect(answer.structuredContent).toMatchObject({ operation: 'compute_dag', ranInTab: true, output: '{"nodes": 3}' });
+    expect(answer.structuredContent).toMatchObject({ operation: 'compute_dag', ranInTab: true, outputJson: { nodes: 3 } });
+    // The same answer as the local relay's
+    expect(answer.structuredContent).toEqual({ operation: 'compute_dag', call: expect.any(String), ranInTab: true, outputJson: { nodes: 3 } });
     expect(answer.isError).toBe(false);
 
     const write = call(key, 'save_dagboard', { dagboard_json: '{}' });
@@ -97,6 +99,10 @@ describe('a tab and its MCP URL', () => {
     expect(saving).toMatchObject({ type: 'call', name: 'save_dagboard', confirm: true, readOnly: false });
     tab.send({ type: 'result', id: (saving as { id: string }).id, text: 'The user declined to save the dagboard.', isError: true });
     expect(resultOf(await write.answer).isError).toBe(true);
+    expect(resultOf(await write.answer).content).toEqual([{ type: 'text', text: 'The user declined to save the dagboard.' }]);
+    expect(resultOf(await write.answer).structuredContent).toEqual({
+      operation: 'save_dagboard', call: expect.any(String), ranInTab: true, output: 'The user declined to save the dagboard.',
+    });
 
     // Another key's call never reaches this tab
     const other = resultOf(await call(newKey(), 'compute_dag', { dagboard_json: '{}' }).answer);

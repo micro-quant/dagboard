@@ -9,7 +9,7 @@
 import { unzipSync } from 'fflate';
 import { probeUrlCode } from '@microquant/contracts/ai';
 import type { ImportFile } from '@microquant/contracts/code-import';
-import { APP_VARIANTS, importInstructions, importSpecialist, RUN_OPERATION, type EndpointAnswer } from '@microquant/contracts/mcp-app';
+import { APP_VARIANTS, importInstructions, importSpecialist, ranInTabAnswer, RUN_OPERATION } from '@microquant/contracts/mcp-app';
 import { Code, type CallContext } from '@microquant/contracts/rpc';
 import { LIST_WIDGETS } from '@microquant/contracts/widget-packages';
 import { describe, expect, it } from 'vitest';
@@ -449,8 +449,7 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     const relayed = async (file: ImportFile) => {
       const { output, isError } = (await run(client, 'start_import', { files: null }, [file])) as { output: string; isError: boolean };
       expect(isError).toBe(false);
-      const answer: EndpointAnswer = { operation: 'start_import', call: crypto.randomUUID(), ranInTab: true, output };
-      return { length: JSON.stringify(answer).length, parsed: JSON.parse(output) as { widgets?: unknown[]; notes?: string[] } };
+      return { length: JSON.stringify(ranInTabAnswer('start_import', crypto.randomUUID(), output)).length, parsed: JSON.parse(output) as { widgets?: unknown[]; notes?: string[] } };
     };
     const module = { name: 'model.py', data: new TextEncoder().encode('x = 1\n') };
     // A CSV file's answer doesn't depend on what it holds, only on its name and size

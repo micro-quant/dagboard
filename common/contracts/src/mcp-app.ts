@@ -304,8 +304,60 @@ export interface EndpointAnswer {
    * (mcp-relay.ts): a frame the client shows for it runs nothing.
    */
   ranInTab?: boolean;
-  /** For a call that ran in the tab, what the model gets, as in the answer's text, for a client that gives the model this in place of the text. */
+  /**
+   * For a call that ran in the tab, what the model gets, as in the answer's text, for a client that
+   * gives the model this in place of the text, when that text isn't a JSON object or array, such as
+   * an error's message. When it is one, it's in `outputJson` instead (`ranInTabAnswer`).
+   */
   output?: string;
+  /**
+   * For a call that ran in the tab whose text is a JSON object or array, as most operations' outputs
+   * are: that output, parsed, with the same keys, order and values. Such a client then shows it once,
+   * as JSON, rather than as a string in which every quote is escaped.
+   */
+  outputJson?: Record<string, unknown> | unknown[];
+}
+
+// A key that a JavaScript object puts first, in numeric order, whatever its place in the text
+const INDEX_KEY = /^(?:0|[1-9]\d{0,9})$/;
+const MAX_INDEX = 2 ** 32 - 2;
+
+/**
+ * `text` parsed, when it's a JSON object or array that comes back as the same JSON once parsed:
+ * none of its numbers is past what a number holds, none of its integers past what it holds exactly,
+ * and none of its objects has a key such as "2", which a parsed object moves to its front.
+ * Otherwise undefined, and the text stays as it is.
+ */
+function jsonOutput(text: string): Record<string, unknown> | unknown[] | undefined {
+  const start = text.trimStart()[0];
+  if (start !== '{' && start !== '[') {
+    return undefined;
+  }
+  let exact = true;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text, function (this: unknown, key: string, value: unknown) {
+      if (typeof value === 'number' && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) {
+        exact = false;
+      } else if (!Array.isArray(this) && INDEX_KEY.test(key) && Number(key) <= MAX_INDEX) {
+        exact = false;
+      }
+      return value;
+    });
+  } catch {
+    return undefined;
+  }
+  return exact && typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown> | unknown[]) : undefined;
+}
+
+/**
+ * The structuredContent of the answer to a call that ran in the user's tab, whose text, what the
+ * model gets, is `text`: a JSON object or array goes in `outputJson` as it is, and any other text
+ * in `output`, so a client that gives the model this in place of the text shows the output once.
+ */
+export function ranInTabAnswer(operation: string, call: string, text: string): EndpointAnswer {
+  const json = jsonOutput(text);
+  return { operation, call, ranInTab: true, ...(json === undefined ? { output: text } : { outputJson: json }) };
 }
 
 /** The answer's parts that `structured` has, or undefined when it has no operation. */

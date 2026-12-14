@@ -30,7 +30,7 @@
 import type { ImportFile } from '@microquant/contracts/code-import';
 import {
   APP_VARIANTS, CREATE_FUNCTIONS, IMPORT_FILE_OPERATIONS, importDataPath, importFilesProblem, importInstructions, importSpecialist, RUN_OPERATION, START_IMPORT,
-  type EndpointAnswer, type MadeByOperation, type RunOperationRequest, type RunOperationResult,
+  ranInTabAnswer, type MadeByOperation, type RunOperationRequest, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import { checkImport, ImportFiles, inReview, objectOf, stringOf, type CodeAnalyser } from '../code-import/import-files.ts';
@@ -259,8 +259,7 @@ function importAnswer(answer: Record<string, unknown>, looked: Map<ImportLookup,
 
 // How long an answer is as the endpoint relays it, with a call's id as long as any
 function relayedLength(output: string): number {
-  const relayed: EndpointAnswer = { operation: START_IMPORT, call: crypto.randomUUID(), ranInTab: true, output };
-  return JSON.stringify(relayed).length;
+  return JSON.stringify(ranInTabAnswer(START_IMPORT, crypto.randomUUID(), output)).length;
 }
 
 function requestOf(body: unknown): RunOperationRequest {
