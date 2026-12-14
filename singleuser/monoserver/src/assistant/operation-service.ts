@@ -15,7 +15,9 @@
 // there, so import_bundle checks it and hands its report to the app. call_function's and
 // compute_dag's answers reach the model summarised, each column to its first rows, as everywhere
 // the model reads them (operations.ts), so the request's withhold, which an older app sends for a
-// workbook's or a CSV file's import, changes nothing.
+// workbook's or a CSV file's import, changes nothing. list_functions answers every brick in brief,
+// as the chat's does, and only each brick's name where the brief list would be too long for the
+// AI client to show the model whole (operations/brief.ts).
 
 import type { ImportFile } from '@microquant/contracts/code-import';
 import {
@@ -27,6 +29,7 @@ import { checkImport, ImportFiles, inReview, objectOf, stringOf, type CodeAnalys
 import { messageOf } from '../errors.ts';
 import type { DataFile } from '../store/index.ts';
 import { Operations, UnknownOperation, type OperationGateway, type SourceNamespaces } from './operations.ts';
+import { mcpListing } from './operations/brief.ts';
 
 // The one workspace's org
 const ROOT_ORG = '_root';
@@ -65,7 +68,9 @@ export class OperationService {
       if (name === START_IMPORT || IMPORT_FILE_OPERATIONS.includes(name)) {
         return await this.runOnFiles(name, args, files, signal);
       }
-      const { output, operation } = await this.operations.run(name, args, ROOT_ORG, signal);
+      const { output: full, operation } = await this.operations.run(name, args, ROOT_ORG, signal);
+      // Every brick's full metadata would pass what the AI client shows the model of one answer
+      const output = name === 'list_functions' ? mcpListing(full) : full;
       const type = operation?.type;
       const made: MadeByOperation | undefined = (type === 'create_function' || type === 'save_dagboard') && operation !== undefined ? { type, id: operation.id } : undefined;
       return { output, isError: false, ...(made !== undefined && { made }) };
