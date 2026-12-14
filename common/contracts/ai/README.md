@@ -93,9 +93,10 @@ A variant changes the instructions and the operations for an engine whose operat
 | `description` | For engine authors, not the model: how the engine's operations behave that turn it on |
 | `operations` | By operation name, the fields it gives in place of the operation's own: `description`, `implementation`, `gatewayMethods`, and `inputSchema` and `outputSchema` for an argument or a result field it adds, each only where it differs |
 | `instructions` | By section id, a chat's or a feature's, the changes to its lines, in order: each replaces one line, `replace`, which the section must have once, or the run of lines from it through `through`, which must follow it once, with the lines of `with`, none to drop them |
+| `adds` | Optional: what it adds, `operations`, whole operations in the format of `operations/`, which only an engine that turns it on offers, and `guide`, Markdown lines on them that the engine gives the model beside its instructions |
 
 - **Engines that turn none on,** and those that read the files directly and ignore `variants/`, get the sections and the operations as their files have them, unchanged.
-- **In TypeScript,** `instructionsMarkdown(ids, variants)`, `sectionIn(section, variants)` and `operationIn(operation, variants)` in the loader give them with the variants named, in order.
+- **In TypeScript,** `instructionsMarkdown(ids, variants)`, `sectionIn(section, variants)` and `operationIn(operation, variants)` in the loader give them with the variants named, in order, and `addedOperations(variants)` and `addedGuide(variants)` what they add.
 - **`compute_validates`:** `compute_dag` validates the dagboard's DAG before it computes it, computes nothing when a node is bad, and fails with each bad node as `validate_dagboard` gives them, and `save_dagboard`'s refusal gives them too.
   The model then proves a dagboard with `compute_dag` and saves it, with no `validate_dagboard` step, which stays an operation.
   The single-user edition turns it on for its chat, its conversions and its MCP app (`APP_VARIANTS` in `../src/mcp-app.ts`).
@@ -109,6 +110,11 @@ A variant changes the instructions and the operations for an engine whose operat
   The model then saves a dagboard it computed and didn't change without writing it out again.
   It builds on `engine_fills` and repeats its operations' descriptions, so an engine turns it on after that one.
   The single-user edition turns it on wherever it turns on `engine_fills`.
+- **`one_file_build`:** a prototype, which adds `build_from_module`: one Python module of bricks, functions marked `@brick`, then the dagboard's calls, which the engine splits without running it, as bridge-core's `split_module` does, and builds as `build_dagboard` does, its answer's entries with their lines in the module.
+  `get_dagboard` takes `as_module`, to give a dagboard back as such a module, which bridge-core's `join_module` writes.
+  Its guide to the module format goes after the instructions.
+  It builds on `save_by_draft`, as `build_dagboard` does, so an engine turns it on after that one.
+  The single-user edition's MCP endpoint turns it on only when it's told to (`OPT_IN_VARIANTS` in `../src/mcp-app.ts`, and `MCP_VARIANTS`), and its chat and conversions never.
 
 ## Features
 A feature is a task beyond the chat, with operations and instruction sections of its own, which the chat never gets: `index.json`'s `features` names them, and engines that don't run a feature ignore it. Its files sit with the others, in `operations/` and `instructions/`.

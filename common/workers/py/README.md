@@ -124,6 +124,21 @@ PYTHONPATH=common/workers/py python -m bridge_core.analysis model.xlsx > model.a
 - **The last workbook is kept,** by its name and its bytes' hash, so the agent's later reads don't parse it again.
 - **In the browser:** the Pyodide host serves the three as `singleuser.RuntimeWorker/AnalyzeSheet`, `ReadSheet` and `SheetTables`, in JSON text.
 
+## Building a dagboard from one module
+
+`split_module(filename, data)` (`onefile.py`) reads one Python module, `build_from_module`'s, without running it, and splits it into a dagboard's bricks and its plan.
+
+- **The module:** imports, constants, helper functions and classes, and functions marked `@brick`, imported from `dagboard`, then the dagboard, a call a line: calls of the bricks, of the inputs and outputs imported from `dagboard`, and `tab(...)`, each assigned to a name or not.
+- **The bricks:** each `@brick` function's code as a brick module, its entry point `handle`, with the imports, constants and helpers it reads, in the module's order, and its parameters' literal defaults as its `input_fixtures`.
+  Each brick also gives its line, its parameters, and the keys of the TypedDict it returns where the module defines it.
+- **The plan:** the nodes, each a brick's call, with its arguments by parameter, or a widget's, with its arguments as the module gives them, at its line; each argument a node's value, an output of it, or a literal.
+  A brick's name alone is its call with no arguments, and `x.key` or `x["key"]` the output `key` of a brick that returns a TypedDict.
+  Which widgets there are, and what their arguments mean, is the app's: it only reads that they come from `dagboard`.
+- **What it refuses:** a line that can't become a node, such as a loop, or a call of a function that is neither a brick nor a widget, naming each line, and then what a module may hold.
+- **The way back:** `join_module(data)` writes the module of a plan of the same shape, `{bricks: [{name, code}], nodes, tabs}`, so a dagboard built from a module can be changed as one.
+  It writes each shared import and definition once, and refuses bricks that define a name differently.
+- **In the browser:** the Pyodide host serves them as `singleuser.RuntimeWorker/SplitModule` and `JoinModule`, in JSON text.
+
 ## Scanning code before it's trusted
 
 Bricks and dagboards from outside the workspace, such as a repo at a commit, open untrusted. `bridge_core.scan` checks their Python files with `ast` first, with no key and no network, so the trust dialog can show what each does and anything risky. It informs the user's decision: it never says code is safe.
