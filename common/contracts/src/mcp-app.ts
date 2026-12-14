@@ -63,10 +63,12 @@ export const ENDPOINT_OPERATIONS: readonly Operation<string>[] = [...mcpOperatio
  * node is bad, and save_dagboard's refusal gives the bad nodes, so its model proves a dagboard with
  * compute_dag and saves it, with no separate validate_dagboard step; and its dagboard operations
  * fill what the model leaves out of a dagboard (dagboard-fill.ts), so its model writes nodes without
- * their slots and widgets without the layout modes the engine derives. The app's own assistant, its
+ * their slots and widgets without the layout modes the engine derives; and its compute_dag keeps the
+ * dagboard it computed by a draft, which its save_dagboard takes in place of the dagboard, so its
+ * model needn't write out again a dagboard it computed and didn't change. The app's own assistant, its
  * conversions and the endpoint turn them on; every function here leaves them off unless it's given them.
  */
-export const APP_VARIANTS: readonly string[] = ['compute_validates', 'engine_fills'];
+export const APP_VARIANTS: readonly string[] = ['compute_validates', 'engine_fills', 'save_by_draft'];
 
 /**
  * The sections read_instructions gives, by id, in order: every chat's after "Using the operations",

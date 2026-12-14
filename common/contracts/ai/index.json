@@ -126,7 +126,8 @@
   },
   "variants": [
     "compute_validates",
-    "engine_fills"
+    "engine_fills",
+    "save_by_draft"
   ],
   "widgetCatalog": "widget-catalog.json"
 }
