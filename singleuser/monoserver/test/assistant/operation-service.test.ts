@@ -7,9 +7,9 @@
 // request's withhold says.
 
 import { unzipSync } from 'fflate';
-import { probeUrlCode } from '@microquant/contracts/ai';
+import { importCode, probeUrlCode, sectionIn, sectionMarkdown } from '@microquant/contracts/ai';
 import type { ImportFile } from '@microquant/contracts/code-import';
-import { APP_VARIANTS, importInstructions, importSpecialist, ranInTabAnswer, RUN_OPERATION } from '@microquant/contracts/mcp-app';
+import { APP_VARIANTS, importInstructions, importSpecialist, MAX_ANALYSIS_CHARS, MAX_GUIDE_CHARS, ranInTabAnswer, RUN_OPERATION } from '@microquant/contracts/mcp-app';
 import { Code, type CallContext } from '@microquant/contracts/rpc';
 import { LIST_WIDGETS } from '@microquant/contracts/widget-packages';
 import { describe, expect, it } from 'vitest';
@@ -37,6 +37,9 @@ const PROJECT = { name: 'sales_project.zip', data: sample('projects/sales_projec
 const SALES = { name: 'sales.csv', data: sample('notebooks/sales.csv') };
 const WORKBOOK = { name: 'sales.xlsx', data: sample('workbooks/sales.xlsx') };
 const HISTORY = { name: 'sales_history.zip', data: sample('projects/sales_history.zip') };
+const BOOK = { name: 'sales_book.zip', data: sample('projects/sales_book.zip') };
+const MODULE = { name: 'portfolio_report.py', data: sample('modules/portfolio_report.py') };
+const REGIONAL = { name: 'regional_sales.csv', data: sample('workbooks/regional_sales.csv') };
 // The model names the dagboard and the bricks as people see them
 const REPORT = {
   resource_id: 'Doubling',
@@ -416,8 +419,8 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     const started = (await run(client, 'start_import', { files: null }, [SALES])) as { output: string; isError: boolean };
     expect(started.isError).toBe(false);
     const parsed = JSON.parse(started.output) as Record<string, unknown>;
-    // The answer as before, then the lookups, with nothing left out
-    expect(Object.keys(parsed)).toEqual(['files', 'specialist', 'instructions', 'runtimes', 'dagboards', 'widgets']);
+    // The answer as before, with the analysis, then the lookups, with nothing left out
+    expect(Object.keys(parsed)).toEqual(['files', 'specialist', 'instructions', 'analysis', 'runtimes', 'dagboards', 'widgets']);
     expect(parsed.instructions).toBe(importInstructions(importSpecialist(SALES.name)!, APP_VARIANTS));
     const runtimes = (await answer('list_runtime_environments', {})).items as { runtime: string }[];
     expect(runtimes.length).toBeGreaterThan(0);
@@ -427,6 +430,93 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     expect((parsed.widgets as { subType: string }[]).map(({ subType }) => subType).sort()).toEqual([...COMMON_WIDGETS].sort());
     // The lookups answer as ever
     await expect(run(client, 'list_dagboards', {})).resolves.toEqual({ output: JSON.stringify({ dagboards: [] }), isError: false });
+  });
+
+  it(`gives the build guide and the code file's analysis, each at most ${MAX_GUIDE_CHARS} characters, for every kind of import, each naming where the rest is`, async () => {
+    const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
+    const guide = sectionMarkdown(sectionIn(importCode.mcp.instructions.find(({ id }) => id === 'build-guide')!, APP_VARIANTS));
+    expect(guide.length).toBeLessThanOrEqual(MAX_GUIDE_CHARS);
+    expect(guide).toContain('read_instructions gives a full section for what it leaves out');
+    const kinds = [
+      [NOTEBOOK, 'notebook', 'analyze_code', 'read_code'], [MODULE, 'python', 'analyze_code', 'read_code'],
+      [WORKBOOK, 'spreadsheet', 'analyze_sheet', 'read_sheet'], [REGIONAL, 'spreadsheet', 'analyze_sheet', 'read_sheet'],
+      [PROJECT, 'project', 'analyze_project', 'read_code'], [HISTORY, 'project', 'analyze_project', 'read_code'], [BOOK, 'project', 'analyze_project', 'read_sheet'],
+    ] as const;
+    expect(new Set(kinds.map(([, specialist]) => specialist))).toEqual(new Set(importCode.specialists.map(({ id }) => id)));
+    for (const [file, specialist, whole, read] of kinds) {
+      const { output, isError } = (await run(client, 'start_import', { files: null }, [file])) as { output: string; isError: boolean };
+      expect(isError, file.name).toBe(false);
+      const parsed = JSON.parse(output) as { specialist: string; instructions: string; analysis: string; notes?: string[] };
+      expect(parsed.specialist, file.name).toBe(specialist);
+      // The guide, once, right after the section on importing in an AI client
+      expect(parsed.instructions.match(/^# .*/gm)!.slice(0, 2), file.name).toEqual(['# Importing code in an AI client', '# Build guide']);
+      expect(parsed.instructions.split(guide), file.name).toHaveLength(2);
+      // The analysis, in brief, whose last line names the tool that gives it whole and the one that reads the rest
+      expect(parsed.analysis.length, file.name).toBeLessThanOrEqual(MAX_ANALYSIS_CHARS);
+      expect(parsed.analysis.startsWith(`${file.name}: `), file.name).toBe(true);
+      const last = parsed.analysis.slice(parsed.analysis.lastIndexOf('\n') + 1);
+      expect(last, file.name).toContain(`${whole} gives the whole`);
+      expect(last, file.name).toContain(read);
+      expect(parsed.notes ?? [], file.name).not.toContainEqual(expect.stringMatching(/^analysis /));
+    }
+  });
+
+  it("gives a project the sections of the specialists for the kinds of file it holds, and every one when its analysis fails", async () => {
+    const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
+    const titles = async (file: ImportFile) => {
+      const { output } = (await run(client, 'start_import', { files: null }, [file])) as { output: string };
+      return (JSON.parse(output) as { instructions: string }).instructions.match(/^# .*/gm);
+    };
+    const project = importSpecialist(PROJECT.name)!;
+    // Notebooks and modules, but no workbook
+    expect(await titles(PROJECT)).toEqual(['# Importing code in an AI client', '# Build guide', '# Importing a project', '# Importing a notebook', '# Importing a Python module', '# Importing code']);
+    expect(await titles(BOOK)).toEqual(['# Importing code in an AI client', '# Build guide', '# Importing a project', '# Importing a spreadsheet', '# Importing code']);
+    // A zip the analyser refuses: every specialist's, as before, and why the analysis is left out
+    const { output } = (await run(client, 'start_import', { files: null }, [{ name: 'broken.zip', data: PROJECT.data }])) as { output: string };
+    const parsed = JSON.parse(output) as Record<string, unknown>;
+    expect(parsed.instructions).toBe(importInstructions(project, APP_VARIANTS));
+    expect(parsed).not.toHaveProperty('analysis');
+    expect(parsed.notes).toContain(
+      "analysis is left out, since analyze_project failed: broken.zip isn't a zip that can be read. Instead, call analyze_project as the instructions say.",
+    );
+  });
+
+  it("still starts an import when the analysis fails, naming the tool to call instead", async () => {
+    const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
+    const { output, isError } = (await run(client, 'start_import', { files: null }, [{ name: 'old.ipynb', data: NOTEBOOK.data }])) as { output: string; isError: boolean };
+    expect(isError).toBe(false);
+    const parsed = JSON.parse(output) as Record<string, unknown>;
+    expect(Object.keys(parsed)).toEqual(['files', 'specialist', 'instructions', 'runtimes', 'dagboards', 'widgets', 'notes']);
+    expect(parsed.notes).toEqual([
+      'analysis is left out, since analyze_code failed: old.ipynb is in nbformat 3, and only nbformat 4 can be analysed. Instead, call analyze_code as the instructions say, or read the file with read_code.',
+    ]);
+    // With no analyser, the same
+    const alone = monoserver(new ScriptedEngine([]).factory());
+    const without = JSON.parse(((await run(alone.client, 'start_import', { files: null }, [NOTEBOOK])) as { output: string }).output) as { notes: string[] };
+    expect(without.notes).toEqual([
+      "analysis is left out, since analyze_code failed: the analyser isn't available here, so the files can't be read. Instead, call analyze_code as the instructions say, or read the file with read_code.",
+    ]);
+  });
+
+  it("puts the data files a project's code reads in the workspace when start_import analyses it, as analyze_project does", async () => {
+    const { client, store } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
+    const { output } = (await run(client, 'start_import', { files: null }, [HISTORY])) as { output: string };
+    expect((JSON.parse(output) as { analysis: string }).analysis).toContain('in data/sales_history/data/orders.csv');
+    expect(await store.dataPaths()).toEqual(['sales_history/data/orders.csv']);
+    expect(await store.dataFile('sales_history/data/orders.csv')).toEqual(unzipSync(HISTORY.data)['sales_history/data/orders.csv']);
+  });
+
+  it(`cuts a long analysis to ${MAX_ANALYSIS_CHARS} characters, saying what it left out and which tools give it`, async () => {
+    // A workbook of 2,000 formula groups, whose analysis alone is longer than a client shows whole
+    const groups = Array.from({ length: 2000 }, (_, i) => ({ id: `Model!B${i + 1}`, direction: 'single', cells: 1, formula: `=Data!C${i + 1}*Rate`, label: `Line ${i + 1}`, output: true, value: i, values: null }));
+    const analyser = new FakeAnalyser();
+    analyser.analyzeSheet = async () => JSON.stringify({ source: { kind: 'workbook', name: WORKBOOK.name, format: 'xlsx' }, sheets: [], tables: [], inputs: [], groups, charts: [], issues: [], names: [] });
+    const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser });
+    const { output } = (await run(client, 'start_import', { files: null }, [WORKBOOK])) as { output: string };
+    const { analysis } = JSON.parse(output) as { analysis: string };
+    expect(analysis.length).toBeLessThanOrEqual(MAX_ANALYSIS_CHARS);
+    expect(analysis).toContain('- Model!B1 "Line 1": =Data!C1*Rate');
+    expect(analysis.slice(analysis.lastIndexOf('\n') + 1)).toMatch(/^Left out: \d+ of 2000 formula groups\. analyze_sheet gives the whole analysis, .* and read_sheet the cells of the ranges you name\.$/);
   });
 
   it("gives the first 50 of the user's dagboards' names, and says how many more list_dagboards lists", async () => {
@@ -467,6 +557,36 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     expect(parsed.notes).toContain(`widgets is left out, to keep this answer short enough to show whole. Instead, call widget_catalog with ${JSON.stringify(COMMON_WIDGETS)} for them.`);
   });
 
+  it("keeps a project's lookups as before it gave an analysis, leaving the analysis out first, even for a project that holds every kind of file", async () => {
+    // A project of notebooks, modules and a workbook gets every specialist's section, the longest
+    // instructions an import has
+    class Mixed extends FakeAnalyser {
+      override async analyzeProject(file: { name: string; data: Uint8Array }, signal: AbortSignal): Promise<string> {
+        const overview = JSON.parse(await super.analyzeProject({ ...file, name: PROJECT.name }, signal)) as { files: unknown[] };
+        overview.files.push({ path: 'sales_project/budget.xlsx', kind: 'workbook', bytes: 1000 });
+        return JSON.stringify(overview);
+      }
+    }
+    const leftOut = (field: string, instead: string) => `${field} is left out, to keep this answer short enough to show whole. Instead, ${instead}.`;
+    // The lookups it kept before: the runtimes, and the dagboards when the user has few
+    for (const [count, kept] of [[0, ['runtimes', 'dagboards']], [50, ['runtimes']]] as const) {
+      const { client, store } = monoserver(new ScriptedEngine([]).factory(), { analyser: new Mixed() });
+      await saveDagboards(store, count);
+      const { output, isError } = (await run(client, 'start_import', { files: null }, [{ name: 'mixed.zip', data: PROJECT.data }])) as { output: string; isError: boolean };
+      expect(isError).toBe(false);
+      expect(JSON.stringify(ranInTabAnswer('start_import', crypto.randomUUID(), output)).length, `${count}`).toBeLessThan(44_000);
+      const parsed = JSON.parse(output) as Record<string, unknown>;
+      expect((parsed.instructions as string).match(/^# Importing a .*/gm)).toEqual(['# Importing a project', '# Importing a notebook', '# Importing a Python module', '# Importing a spreadsheet']);
+      expect(Object.keys(parsed), `${count}`).toEqual(['files', 'specialist', 'instructions', ...kept, 'notes']);
+      expect(parsed.notes).toContain(leftOut('analysis', 'call analyze_project as the instructions say'));
+      expect(parsed.notes).toContain(leftOut('widgets', `call widget_catalog with ${JSON.stringify(COMMON_WIDGETS)} for them`));
+    }
+    // A project of notebooks and modules keeps its analysis where the widgets don't fit
+    const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
+    const { output } = (await run(client, 'start_import', { files: null }, [PROJECT])) as { output: string };
+    expect(Object.keys(JSON.parse(output) as object)).toEqual(['files', 'specialist', 'instructions', 'analysis', 'runtimes', 'dagboards', 'notes']);
+  });
+
   it("still starts an import when one of its lookups fails, leaving that field out and naming the tool to call instead", async () => {
     const { router } = monoserver(new ScriptedEngine([]).factory());
     const { OperationService } = await import('../../src/assistant/operation-service.ts');
@@ -479,11 +599,12 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
       const gateway = {
         unary: (called: string, body: unknown, context: CallContext) => (called === method ? Promise.reject(new Error('the store is closed')) : router.unary(called, body, context)),
       };
-      const service = new OperationService(gateway, new FakeAnalyser());
+      // The analysis puts the CSV file's table in the workspace, which takes it
+      const service = new OperationService(gateway, new FakeAnalyser(), async () => {});
       const { output, isError } = await service.run({ name: 'start_import', arguments: { files: null }, files: [SALES] }, { metadata: {}, signal: new AbortController().signal });
       expect(isError, field).toBe(false);
       const parsed = JSON.parse(output) as Record<string, unknown>;
-      expect(Object.keys(parsed), field).toEqual(['files', 'specialist', 'instructions', ...['runtimes', 'dagboards', 'widgets'].filter((f) => f !== field), 'notes']);
+      expect(Object.keys(parsed), field).toEqual(['files', 'specialist', 'instructions', 'analysis', ...['runtimes', 'dagboards', 'widgets'].filter((f) => f !== field), 'notes']);
       expect(parsed.notes, field).toEqual([`${field} is left out, since ${operation} failed: the store is closed. Instead, ${instead}.`]);
     }
   });
@@ -500,12 +621,16 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     expect(await store.dataPaths()).toEqual([]);
   });
 
-  it("puts a workbook's tables in the workspace when analyze_sheet reads it, reads its ranges, and withholds its rows", async () => {
+  it("puts a workbook's tables in the workspace when start_import's analysis or analyze_sheet reads it, reads its ranges, and withholds its rows", async () => {
     const analyser = new FakeAnalyser();
     const { client, store } = monoserver(new ScriptedEngine([]).factory(), { analyser });
+    // start_import analyses the workbook, as analyze_sheet does, so its tables are there for the bricks
     const started = (await run(client, 'start_import', { files: null }, [WORKBOOK])) as { output: string };
-    expect(JSON.parse(started.output)).toMatchObject({ files: [{ name: WORKBOOK.name, path: null }], specialist: 'spreadsheet' });
-    expect(await store.dataPaths()).toEqual([]);
+    expect(JSON.parse(started.output)).toMatchObject({ files: [{ name: WORKBOOK.name, path: null }], specialist: 'spreadsheet', analysis: expect.stringContaining(`data/${ORDERS.path}`) });
+    expect(new TextDecoder().decode(await store.dataFile(ORDERS.path))).toBe(ORDERS.text);
+    expect(analyser.calls.map(([method]) => method)).toEqual(['analyzeSheet', 'sheetTables']);
+    // analyze_sheet still gives the whole analysis, and puts them there again, in place of what's there
+    await store.write({ data: [{ path: ORDERS.path, bytes: new TextEncoder().encode('stale\n') }] });
 
     const analysed = (await run(client, 'analyze_sheet', { file: WORKBOOK.name }, [WORKBOOK])) as { output: string; isError: boolean };
     expect(JSON.parse(analysed.output)).toMatchObject({ tables: [{ dataFile: ORDERS.path }] });
@@ -514,7 +639,7 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
       output: JSON.stringify({ file: WORKBOOK.name, cells: [{ cell: 'Inputs!B3', type: 'number', value: 0.25, formula: null }], withheld: 0, truncated: false }),
       isError: false,
     });
-    expect(analyser.calls.map(([method]) => method)).toEqual(['analyzeSheet', 'sheetTables', 'readSheet']);
+    expect(analyser.calls.map(([method]) => method)).toEqual(['analyzeSheet', 'sheetTables', 'analyzeSheet', 'sheetTables', 'readSheet']);
 
     // The brick reads the table; its first ten rows reach the model, and the rest summed up, as an
     // older app's request that says the import is a workbook's gets them

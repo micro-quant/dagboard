@@ -92,7 +92,8 @@
           "import_bundle"
         ],
         "instructions": [
-          "import-client"
+          "import-client",
+          "build-guide"
         ]
       }
     },

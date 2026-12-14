@@ -5,6 +5,7 @@
 import index from '../../ai/index.json' with { type: 'json' };
 import apps from '../../ai/instructions/apps.json' with { type: 'json' };
 import bricks from '../../ai/instructions/bricks.json' with { type: 'json' };
+import buildGuide from '../../ai/instructions/build-guide.json' with { type: 'json' };
 import dagboards from '../../ai/instructions/dagboards.json' with { type: 'json' };
 import importClient from '../../ai/instructions/import-client.json' with { type: 'json' };
 import importNotebook from '../../ai/instructions/import-notebook.json' with { type: 'json' };
@@ -38,7 +39,7 @@ export const instructionSections: readonly InstructionSection[] = inOrder<Instru
 );
 
 /** The features' sections, which each feature picks its own from by id. */
-export const featureSections = [importing, importNotebook, importPython, importSpreadsheet, importProject, importClient, reviewing, writingWidgets];
+export const featureSections = [importing, importNotebook, importPython, importSpreadsheet, importProject, importClient, buildGuide, reviewing, writingWidgets];
 
 /** A section as one Markdown document, under its title. */
 export function sectionMarkdown(section: InstructionSection): string {
