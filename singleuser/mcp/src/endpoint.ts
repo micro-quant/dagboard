@@ -30,6 +30,6 @@ export { createEndpoint } from './endpoint/create.ts';
 export {
   INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, PROTOCOL_VERSIONS, RESOURCE_NOT_FOUND, SERVER_INFO, type JsonRpcMessage,
 } from './endpoint/protocol.ts';
-export { callText, noAppText, serverInstructions } from './endpoint/texts.ts';
+export { callText, MAX_SERVER_INSTRUCTIONS, noAppText, serverInstructions } from './endpoint/texts.ts';
 export { toolOf } from './endpoint/tools.ts';
 export type { Connection, Endpoint, EndpointOptions, RelayOutcome, ToolRelay } from './endpoint/types.ts';
