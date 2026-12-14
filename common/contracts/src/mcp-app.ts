@@ -14,7 +14,7 @@
 // the model the sections it follows to write bricks and dagboards.
 import {
   addedOperations, createWidgets, features, importCode, instructionSections, instructionsMarkdown, mcpOperations, operationIn, operations,
-  type Feature, type Operation, type Specialist,
+  type Feature, type JsonSchema, type Operation, type Specialist,
 } from './ai.ts';
 import { MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS } from './code-import.ts';
 
@@ -75,8 +75,6 @@ export const APP_OPERATIONS: readonly Operation<string>[] = [
     importCode.operations.some(({ name }) => name === operation.name) ? { ...operation, description: `${operation.description} ${START_IMPORT_FIRST}` } : operation),
 ];
 
-/** The endpoint's tools: read_instructions, which it answers itself, then APP_OPERATIONS, which the app runs. */
-export const ENDPOINT_OPERATIONS: readonly Operation<string>[] = [...mcpOperations.filter(({ name }) => name === READ_INSTRUCTIONS), ...APP_OPERATIONS];
 
 /**
  * The variants of the instructions and the operations' descriptions (ai/variants/) that the app's
@@ -119,11 +117,17 @@ export const OPT_IN_VARIANTS: readonly string[] = [ONE_FILE_BUILD];
 export const OPT_IN_OPERATIONS: readonly Operation<string>[] = addedOperations([...APP_VARIANTS, ...OPT_IN_VARIANTS]);
 
 /**
- * The sections read_instructions gives, by id, in order: every chat's after "Using the operations",
- * which the server's instructions carry, then create_widgets' Input and Viz Bricks. These are the
- * sections the app's own assistant gets.
+ * The sections the app's own assistant reads with read_instructions, by id, in order: every chat's
+ * after "Using the operations", which its system prompt carries, then create_widgets' Input and Viz
+ * Bricks.
  */
 export const CLIENT_SECTIONS: readonly string[] = [...instructionSections.slice(1), ...createWidgets.instructions].map(({ id }) => id);
+
+/**
+ * The sections the endpoint's read_instructions gives, by id, in order: "Using the operations",
+ * which the server's instructions, kept short, leave out, then CLIENT_SECTIONS.
+ */
+export const ENDPOINT_SECTIONS: readonly string[] = [instructionSections[0]!.id, ...CLIENT_SECTIONS];
 
 /**
  * read_instructions' answer: the Markdown of `sections`, in the order given, each under its title,
@@ -132,14 +136,29 @@ export const CLIENT_SECTIONS: readonly string[] = [...instructionSections.slice(
  * @throws on no section, or one it doesn't give, naming those it does
  */
 export function clientInstructions(sections: readonly string[] | null, variants: readonly string[] = []): string {
+  return sectionsOf(CLIENT_SECTIONS, sections, variants);
+}
+
+/**
+ * The endpoint's read_instructions' answer: as clientInstructions, of ENDPOINT_SECTIONS, so every
+ * section for null opens with "Using the operations".
+ * @param variants the variants whose changes the sections take, such as APP_VARIANTS; none when left out
+ * @throws on no section, or one it doesn't give, naming those it does
+ */
+export function endpointInstructions(sections: readonly string[] | null, variants: readonly string[] = []): string {
+  return sectionsOf(ENDPOINT_SECTIONS, sections, variants);
+}
+
+// The Markdown of `sections` of `given`, in the order asked, or of every one of `given` for null
+function sectionsOf(given: readonly string[], sections: readonly string[] | null, variants: readonly string[]): string {
   if (sections?.length === 0) {
     throw new Error('sections names no section: pass null for every section');
   }
-  const unknown = (sections ?? []).filter((id) => !CLIENT_SECTIONS.includes(id));
+  const unknown = (sections ?? []).filter((id) => !given.includes(id));
   if (unknown.length > 0) {
-    throw new Error(`there is no section ${unknown.join(', ')}. The sections are ${CLIENT_SECTIONS.join(', ')}.`);
+    throw new Error(`there is no section ${unknown.join(', ')}. The sections are ${given.join(', ')}.`);
   }
-  return instructionsMarkdown([...new Set(sections ?? CLIENT_SECTIONS)], variants);
+  return instructionsMarkdown([...new Set(sections ?? given)], variants);
 }
 
 // The names of the operations each of OPT_IN_VARIANTS adds, by the variant's id
@@ -157,6 +176,46 @@ function argumentsOf({ inputSchema }: Operation<string>): Record<string, unknown
   const properties = inputSchema.properties;
   return typeof properties === 'object' && properties !== null ? (properties as Record<string, unknown>) : {};
 }
+
+/**
+ * read_instructions as the endpoint offers it: as its file has it, but that it gives
+ * ENDPOINT_SECTIONS, "Using the operations" among them, and says that an import reads start_import's
+ * build guide in their place.
+ */
+function endpointReadInstructions(): Operation<string> {
+  const read = mcpOperations.find(({ name }) => name === READ_INSTRUCTIONS)!;
+  const { sections } = read.inputSchema.properties as Record<string, JsonSchema & { items: JsonSchema }>;
+  return {
+    ...read,
+    description:
+      'Read how to use these tools and write bricks and dagboards here: the tools, Logic Bricks, Link Bricks that fetch outside data, ' +
+      'dagboards and their layout, apps, and Input and Viz Bricks. Call it once in a conversation, before you make or change a brick or a dagboard, ' +
+      'and follow what it says. Pass null for every section, or the ids of only those you need. An import doesn\'t need it first: start_import ' +
+      'gives a build guide, which says when to read a section, and the import\'s instructions.',
+    implementation:
+      'No gateway call: the MCP endpoint answers it from the build, with no app. Return the Markdown of the sections named, in the order given, ' +
+      'each under its title as a # heading, as instructionsMarkdown() joins them; for null, every chat section, operations first, since the ' +
+      "server's instructions leave it out, then the create_widgets feature's widgets. Fail on a section id it doesn't give, naming those it does.",
+    inputSchema: {
+      ...read.inputSchema,
+      properties: {
+        sections: {
+          ...sections,
+          description:
+            'null for every section, or the ids of those to read: operations for how to use the tools, bricks for Logic Bricks, link-bricks for ' +
+            'Link Bricks, dagboards, layout, apps for a whole app from a request, and widgets for Input and Viz Bricks.',
+          items: { ...sections!.items, enum: [...ENDPOINT_SECTIONS] },
+        },
+      },
+    },
+  };
+}
+
+/**
+ * The endpoint's tools: read_instructions, which it answers itself, with ENDPOINT_SECTIONS, then
+ * APP_OPERATIONS, which the app runs.
+ */
+export const ENDPOINT_OPERATIONS: readonly Operation<string>[] = [endpointReadInstructions(), ...APP_OPERATIONS];
 
 /** The tool of APP_OPERATIONS with this name, or undefined: none of OPT_IN_OPERATIONS (appOperationIn). */
 export function appOperation(name: string): Operation<string> | undefined {
@@ -310,23 +369,68 @@ export function importSpecialist(codeName: string): Specialist | undefined {
 /**
  * The instructions for importing a code file through the app, which start_import gives the model,
  * since a client's model reads no resource by itself: the import's own sections only, the MCP
- * sections, then the specialist's section and those of the specialists it hands files on to, then
- * the coordinator's. Every chat's sections, which the app's own conversion gives with these, stay
- * out: the server's instructions carry "Using the operations", and the MCP section's first
- * paragraph has the model call read_instructions for the rest, as CLIENT_SECTIONS gives them,
- * unless it already has them. That keeps the answer short enough for a client to show it whole,
- * where a client saves a longer one to a file the model must read back.
+ * sections, the build guide among them, then the specialist's section and those of the specialists
+ * it hands files on to, then the coordinator's. Every chat's sections, which the app's own
+ * conversion gives with these, stay out: the build guide gives Bricks, Dagboards, Layout and Apps
+ * in brief, at most MAX_GUIDE_CHARS, and says which full section read_instructions gives for what it
+ * leaves out. The parts the client's model skips, since it does the coordinator's and each
+ * specialist's work itself, stay out too (CLIENT_SKIPS). That keeps the answer short enough for a
+ * client to show it whole, with the lookups start_import gives, even for a project that holds every
+ * kind of file, where a client saves a longer one to a file the model must read back.
  * @param variants the variants whose changes the sections take, such as APP_VARIANTS; none when left out
+ * @param handedOn the specialists, by id, that the files are handed on to, of those the specialist
+ * hands files to, such as only notebook for a project of notebooks; every one when left out
  */
-export function importInstructions(specialist: Specialist, variants: readonly string[] = []): string {
-  const handedOn = importCode.specialists.filter(({ id }) => specialist.specialists.includes(id));
-  return instructionsMarkdown([
+export function importInstructions(specialist: Specialist, variants: readonly string[] = [], handedOn?: readonly string[]): string {
+  const handed = importCode.specialists.filter(({ id }) => specialist.specialists.includes(id) && (handedOn === undefined || handedOn.includes(id)));
+  const ids = [
     ...importCode.mcp.instructions.map(({ id }) => id),
     specialist.section.id,
-    ...handedOn.map(({ section }) => section.id),
+    ...handed.map(({ section }) => section.id),
     ...importCode.instructions.map(({ id }) => id),
-  ], variants);
+  ];
+  return ids.map((id) => without(instructionsMarkdown([id], variants), CLIENT_SKIPS[id])).join('\n');
 }
+
+/**
+ * The part of each import section, by its `##` heading, that a client's model skips, as
+ * import-client says, since it coordinates the import and does each specialist's work itself:
+ * Importing code's hand-off to a specialist, and each specialist's answer to the coordinator.
+ */
+export const CLIENT_SKIPS: Readonly<Record<string, string>> = Object.fromEntries([
+  ...importCode.instructions.map(({ id }) => [id, '## 1. Hand the code to its specialist']),
+  ...importCode.specialists.map(({ section }) => [section.id, '## Answer']),
+]);
+
+// A section's Markdown without the part under `heading`, through the line before the next `##`
+// heading or the end; a heading the section doesn't have is an error, so a renamed one fails here
+// rather than leave the part in
+function without(markdown: string, heading: string | undefined): string {
+  if (heading === undefined) {
+    return markdown;
+  }
+  const lines = markdown.split('\n');
+  const start = lines.indexOf(heading);
+  if (start < 0) {
+    throw new Error(`The import's instructions have no ${heading} to leave out.`);
+  }
+  const next = lines.findIndex((line, i) => i > start && line.startsWith('## '));
+  if (next >= 0) {
+    // Its lines, through the blank line before the next part
+    return [...lines.slice(0, start), ...lines.slice(next)].join('\n');
+  }
+  // The last part: its lines and the blank line before it, keeping the section's closing newline
+  return [...lines.slice(0, lines[start - 1] === '' ? start - 1 : start), ''].join('\n');
+}
+
+/** The longest build guide that start_import gives, as its section's Markdown, in characters. */
+export const MAX_GUIDE_CHARS = 4000;
+
+/**
+ * The longest analysis that start_import gives, in characters: the code file's analysis in brief,
+ * whose last line names the tools that give the rest.
+ */
+export const MAX_ANALYSIS_CHARS = 4000;
 
 /** The UI resource that renders the app, which every tool of the endpoint names in `_meta.ui.resourceUri`. */
 export const APP_RESOURCE_URI = 'ui://dagboard.ai/app';

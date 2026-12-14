@@ -17,11 +17,15 @@
 // the model reads them (operations.ts), so the request's withhold, which an older app sends for a
 // workbook's or a CSV file's import, changes nothing.
 //
-// start_import's answer also gives what an import otherwise looks up first, each as the model gets
-// that operation's own answer: the runtimes, the names of the user's dagboards and the catalogue
-// entries of the widgets an import uses most. It leaves out a lookup that fails, and the widgets
-// first when the answer would grow too long for a client to show whole, saying in its notes what
-// to call instead.
+// start_import's answer also gives what an import otherwise reads first: the code file's analysis
+// in brief (code-import/analysis-brief.ts), from running analyze_code, analyze_sheet or
+// analyze_project as that operation runs, so a workbook's tables and a project's data files go in
+// the workspace too, and its instructions give a project only the sections of the specialists for
+// the kinds of file it holds; and each as the model gets that operation's own answer, the runtimes,
+// the names of the user's dagboards and the catalogue entries of the widgets an import uses most.
+// It leaves out an analysis or a lookup that fails, and the widgets first, or the analysis rather
+// than a lookup, when the answer would grow too long for a client to show whole, saying in its
+// notes what to call instead.
 //
 // create_function also runs the new brick on its fixtures, as the app's own conversion does, and
 // its answer carries the run, summarised as call_function's, or why the brick couldn't run, which
@@ -53,6 +57,7 @@ import {
   ONE_FILE_BUILD, optInVariants, ranInTabAnswer, type ImportBuilt, type MadeByOperation, type RunOperationRequest, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
+import { analysisBrief, ANALYSIS_OPERATIONS, projectKinds, type AnalysisKind } from '../code-import/analysis-brief.ts';
 import { checkImport, ImportFiles, inReview, objectOf, stringOf, type CodeAnalyser } from '../code-import/import-files.ts';
 import { messageOf } from '../errors.ts';
 import type { DataFile } from '../store/index.ts';
@@ -88,12 +93,24 @@ interface ImportLookup {
   instead: string;
 }
 
-// In the order the answer gives them; it leaves them out from the last when it's too long
+// In the order the answer gives them, after the analysis; it leaves them out from the last when
+// it's too long even without the analysis
 const IMPORT_LOOKUPS: readonly ImportLookup[] = [
   { field: 'runtimes', operation: 'list_runtime_environments', args: {}, list: 'items', instead: 'call list_runtime_environments for them' },
   { field: 'dagboards', operation: 'list_dagboards', args: {}, list: 'dagboards', instead: "call list_dagboards before you first save the import's dagboard" },
   { field: 'widgets', operation: 'widget_catalog', args: { subtypes: IMPORT_WIDGETS }, list: 'widgets', instead: `call widget_catalog with ${JSON.stringify(IMPORT_WIDGETS)} for them` },
 ];
+
+// The analysis that start_import gives for each specialist's code file
+const ANALYSIS_KINDS: Readonly<Record<string, AnalysisKind>> = { notebook: 'code', python: 'code', spreadsheet: 'sheet', project: 'project' };
+
+// The specialist for each kind of file a project's overview lists, which the project specialist
+// hands files of that kind to
+const PROJECT_KIND_SPECIALISTS: Readonly<Record<string, string>> = { notebook: 'notebook', module: 'python', workbook: 'spreadsheet' };
+
+// start_import's analysis: the brief, with the specialists a project hands its files on to, or why
+// the analysis failed
+type ImportAnalysis = { brief: string; handedOn?: string[] } | { failed: string };
 
 type Route = (body: unknown, context: CallContext) => Promise<unknown>;
 
@@ -273,12 +290,44 @@ export class OperationService {
     if (data.length > 0) {
       await this.write(data.map(({ data: bytes }, i) => ({ path: paths[i]!, bytes })));
     }
+    const kind = ANALYSIS_KINDS[specialist.id]!;
+    const [analysed, looked] = await Promise.all([this.importAnalysis(kind, files, signal), this.importLookups(signal)]);
     const answer = {
       files: files.map(({ name, data: bytes }, i) => ({ name, bytes: bytes.byteLength, path: i === 0 ? null : paths[i - 1]! })),
       specialist: specialist.id,
-      instructions: importInstructions(specialist, APP_VARIANTS),
+      instructions: importInstructions(specialist, APP_VARIANTS, 'handedOn' in analysed ? analysed.handedOn : undefined),
     };
-    return importAnswer(answer, await this.importLookups(signal));
+    return importAnswer(answer, kind, analysed, looked);
+  }
+
+  // start_import's analysis of the code file, as the operation for its kind runs it, putting a
+  // workbook's tables or a project's data files in the workspace, in brief; for a project, also the
+  // specialists for the kinds of file it holds. A failure is the analysis's reason.
+  private async importAnalysis(kind: AnalysisKind, files: ImportFile[], signal: AbortSignal): Promise<ImportAnalysis> {
+    const kept = new ImportFiles(files, this.analyser, signal);
+    const args = { file: files[0]!.name };
+    try {
+      if (kind === 'code') {
+        return { brief: analysisBrief(kind, await kept.analyse(args)) };
+      }
+      if (kind === 'sheet') {
+        const analysis = await kept.analyseSheet(args);
+        const tables = await kept.sheetTables(kept.file(args.file));
+        const encoder = new TextEncoder();
+        await this.write(tables.map(({ path, text }) => ({ path, bytes: encoder.encode(text) })));
+        return { brief: analysisBrief(kind, analysis) };
+      }
+      const overview = await kept.analyseProject(args);
+      const data = kept.projectData(args.file, overview);
+      if (data.length > 0) {
+        await this.write(data);
+      }
+      const handedOn = projectKinds(overview).flatMap((fileKind) => PROJECT_KIND_SPECIALISTS[fileKind] ?? []);
+      return { brief: analysisBrief(kind, overview), handedOn };
+    } catch (err) {
+      signal.throwIfAborted();
+      return { failed: messageOf(err).replace(/\.$/, '') };
+    }
   }
 
   // Each of start_import's lookups, run together, as the model would get its operation's answer:
@@ -308,11 +357,17 @@ export class OperationService {
   }
 }
 
-// start_import's answer with what its lookups gave: the first IMPORT_DAGBOARDS dagboards' names,
-// and a note on each field it leaves out or cuts short, saying what to call instead. It leaves out
-// the widgets, then the dagboards, then the runtimes, while it's longer than IMPORT_ANSWER_CAP as
-// the endpoint relays it.
-function importAnswer(answer: Record<string, unknown>, looked: Map<ImportLookup, unknown[] | string>): string {
+// start_import's answer with its analysis and what its lookups gave: the first IMPORT_DAGBOARDS
+// dagboards' names, and a note on each field it leaves out or cuts short, saying what to call
+// instead. To keep it shorter than IMPORT_ANSWER_CAP as the endpoint relays it, it gives the
+// lookups that fit with the analysis left out, leaving out the widgets, then the dagboards, then
+// the runtimes, and then the analysis only if it fits with them: so the analysis, which the model
+// can get from its own tool, never takes a lookup's place.
+function importAnswer(answer: Record<string, unknown>, kind: AnalysisKind, analysed: ImportAnalysis, looked: Map<ImportLookup, unknown[] | string>): string {
+  const operation = ANALYSIS_OPERATIONS[kind];
+  const instead = `call ${operation} as the instructions say${kind === 'code' ? ', or read the file with read_code' : ''}`;
+  let analysis = 'brief' in analysed ? analysed.brief : undefined;
+  let analysisNote = 'failed' in analysed ? `analysis is left out, since ${operation} failed: ${analysed.failed}. Instead, ${instead}.` : undefined;
   const given: [ImportLookup, unknown[]][] = [];
   const notes = new Map<ImportLookup, string>();
   for (const lookup of IMPORT_LOOKUPS) {
@@ -327,14 +382,33 @@ function importAnswer(answer: Record<string, unknown>, looked: Map<ImportLookup,
     }
     given.push([lookup, lookup.field === 'dagboards' ? list.slice(0, IMPORT_DAGBOARDS) : list]);
   }
-  const text = () => JSON.stringify({
-    ...answer,
-    ...Object.fromEntries(given.map(([{ field }, list]) => [field, list])),
-    ...(notes.size > 0 && { notes: IMPORT_LOOKUPS.flatMap((lookup) => notes.get(lookup) ?? []) }),
-  });
+  const text = () => {
+    const said = [...(analysisNote === undefined ? [] : [analysisNote]), ...IMPORT_LOOKUPS.flatMap((lookup) => notes.get(lookup) ?? [])];
+    return JSON.stringify({
+      ...answer,
+      ...(analysis !== undefined && { analysis }),
+      ...Object.fromEntries(given.map(([{ field }, list]) => [field, list])),
+      ...(said.length > 0 && { notes: said }),
+    });
+  };
+  // The lookups that fit with the analysis left out, then the analysis if it fits with them
+  const brief = analysis;
+  const leftOut = `analysis is left out, to keep this answer short enough to show whole. Instead, ${instead}.`;
+  if (brief !== undefined) {
+    analysis = undefined;
+    analysisNote = leftOut;
+  }
   while (given.length > 0 && relayedLength(text()) >= IMPORT_ANSWER_CAP) {
     const [lookup] = given.pop()!;
     notes.set(lookup, `${lookup.field} is left out, to keep this answer short enough to show whole. Instead, ${lookup.instead}.`);
+  }
+  if (brief !== undefined) {
+    analysis = brief;
+    analysisNote = undefined;
+    if (relayedLength(text()) >= IMPORT_ANSWER_CAP) {
+      analysis = undefined;
+      analysisNote = leftOut;
+    }
   }
   return text();
 }
