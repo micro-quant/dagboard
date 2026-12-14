@@ -12,14 +12,17 @@ import {
 const ai = new URL('../ai/', import.meta.url);
 const index = JSON.parse(readFileSync(new URL('index.json', ai), 'utf8'));
 
-/** The parameters of ai-assistant's eight tools, which these operations keep as they are. */
+/**
+ * The parameters of ai-assistant's eight tools, which these operations keep, with get_dagboard's
+ * with_code beside them, which an engine that doesn't add the bricks' code ignores.
+ */
 const assistantTools: Record<string, string[]> = {
   list_runtime_environments: [],
   create_function: ['name', 'code', 'runtime'],
   list_functions: [],
   validate_function_syntax: ['function_id', 'code'],
   list_dagboards: [],
-  get_dagboard: ['resource_id'],
+  get_dagboard: ['resource_id', 'with_code'],
   validate_dagboard: ['dagboard_json'],
   save_dagboard: ['resource_id', 'dagboard_json'],
 };

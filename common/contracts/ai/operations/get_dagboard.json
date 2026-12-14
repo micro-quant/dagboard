@@ -2,27 +2,36 @@
   "$comment": "AI operation: see common/contracts/ai/README.md for the format.",
   "name": "get_dagboard",
   "title": "Load a dagboard",
-  "description": "Load one dagboard by resource ID. Use this before explaining, modifying, validating, copying or saving changes to an existing dagboard. resource_id is the dagboard's name, from list_dagboards or the user: a bare name, such as \"prices\", for one of the user's own, or \"<org>/<bucket>/<name>\". The result is the full dagboard as protobuf JSON, as the Dagboards instructions describe. Treat it as the source of truth, and keep the fields you aren't asked to change.",
+  "description": "Load one dagboard by resource ID. Use this before explaining, modifying, validating, copying or saving changes to an existing dagboard. resource_id is the dagboard's name, from list_dagboards or the user: a bare name, such as \"prices\", for one of the user's own, or \"<org>/<bucket>/<name>\". The result is the full dagboard as protobuf JSON, as the Dagboards instructions describe. Treat it as the source of truth, and keep the fields you aren't asked to change. Pass with_code true when you'll change or explain the dagboard's bricks: you then needn't call get_function for them. The result then also has brickCode, each brick's code by its ref, and brickCodeLeftOut, the bricks left out to keep it short; save the dagboard without them.",
   "writes": false,
   "gatewayMethods": [
-    "mq.object_store.SimpleObjectStore/GetObject"
+    "mq.object_store.SimpleObjectStore/GetObject",
+    "mq.faasd.FunctionService/GetFunction"
   ],
-  "implementation": "Request {objectRef: {bucket: {objectType: \"mq.dagboard.Dagboard\", org, name: <bucket>}, ref: {objectId}}}, unpack the Any into an mq.dagboard.Dagboard and return it as protobuf JSON with lowerCamel names. Read resource_id as a dagboard's ref, and return its function nodes' ids as functions' refs (Refs in README.md).",
+  "implementation": "Request {objectRef: {bucket: {objectType: \"mq.dagboard.Dagboard\", org, name: <bucket>}, ref: {objectId}}}, unpack the Any into an mq.dagboard.Dagboard and return it as protobuf JSON with lowerCamel names. With with_code true, also request GetFunction {functionId} once for each brick its function nodes name, and add two fields beside the dagboard's: brickCode, by function id, {code: <the FunctionInfo's code>}, or {error: <the reason GetFunction failed>}; and, when the code would take the answer to 40,000 characters, brickCodeLeftOut, {bricks: <the function ids left out>, note: <to call get_function for them>}, with the bricks added in node order while the answer stays under 40,000, and none when the dagboard alone reaches it. Read resource_id as a dagboard's ref, and return its function nodes' ids, brickCode's keys and brickCodeLeftOut's bricks as functions' refs (Refs in README.md).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "resource_id": {
         "type": "string",
         "description": "The dagboard's name, as people see it: a bare name, such as prices, for one of the user's own, or <org>/<bucket>/<name> for an org's."
+      },
+      "with_code": {
+        "type": [
+          "boolean",
+          "null"
+        ],
+        "description": "true to add the code of the dagboard's bricks, for changing or explaining them; false or null for the dagboard alone."
       }
     },
     "required": [
-      "resource_id"
+      "resource_id",
+      "with_code"
     ],
     "additionalProperties": false
   },
   "outputSchema": {
     "type": "object",
-    "description": "mq.dagboard.Dagboard as protobuf JSON: dag, subdagboardSelector, inputPanel, tabs, modals, settings and defaultValues."
+    "description": "mq.dagboard.Dagboard as protobuf JSON: dag, subdagboardSelector, inputPanel, tabs, modals, settings and defaultValues. With with_code true, also brickCode and, when some code was left out, brickCodeLeftOut."
   }
 }
