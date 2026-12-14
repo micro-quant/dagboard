@@ -119,15 +119,19 @@ describe('the dagboard operations, on a dagboard without what the engine fills',
     });
   });
 
-  it("keep the slots a node gives, and report an arc to a slot they don't have as before; a brick there isn't leaves its node as it is", async () => {
+  it("keep the slots a node gives, and report the slot that isn't its brick's; a brick there isn't leaves its node as it is, its arc to a slot it doesn't have reported as before", async () => {
     const { client } = await withDouble();
-    // double's input written as y: the node's slots are its own, so the arc to x is to a slot it doesn't have
+    // double's input written as y: the node's slots are its own, so it doesn't match its brick
     const misnamed = { ...SLIM, dag: { ...SLIM.dag, nodes: { ...SLIM.dag.nodes, 2: fn('double', { y: t.float }, { '': t.float }) } } };
     // a brick GetFunction doesn't find, whose node then declares no slot
     const missing = { ...SLIM, dag: { ...SLIM.dag, nodes: { ...SLIM.dag.nodes, 2: { function: { functionId: 'nope' } } } } };
-    for (const dagboard of [misnamed, missing]) {
+    const errors = [
+      { code: 'OUT_OF_SYNC', message: expect.stringContaining('the brick has input "x", which the node lacks; the brick has no input "y"') as unknown },
+      { code: 'MISSING_INPUT', message: 'Arc with non-existing target slot', details: { slot: '"x"' } },
+    ];
+    for (const [i, dagboard] of [misnamed, missing].entries()) {
       const validated = await run(client, 'validate_dagboard', { dagboard_json: JSON.stringify(dagboard) });
-      expect(JSON.parse(validated.output)).toEqual({ items: { 2: { code: 'MISSING_INPUT', message: 'Arc with non-existing target slot', details: { slot: '"x"' } } } });
+      expect(JSON.parse(validated.output)).toEqual({ items: { 2: errors[i] } });
       await expect(run(client, 'compute_dag', { dagboard_json: JSON.stringify(dagboard) })).resolves.toEqual({
         output: `compute_dag failed: the dag isn't valid, so nothing was computed; fix its bad nodes: ${validated.output}`, isError: true,
       });

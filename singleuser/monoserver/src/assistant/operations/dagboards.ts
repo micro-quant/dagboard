@@ -5,7 +5,9 @@
 // answer gives each value once: a node's input that is its parent's output names that output in
 // place of the value. All three fill the dagboard first (@microquant/contracts/dagboard-fill), so
 // the model may leave out its nodes' slots and the layout modes the engine derives, and the stored
-// dagboard is as complete as one written out in full.
+// dagboard is as complete as one written out in full. Then they check its function nodes against
+// their bricks, as the editor does when the dagboard opens (brick-sync.ts), and give a node whose
+// slots don't match its brick's among the bad nodes, so a saved dagboard opens in sync.
 
 import { toJson, type JsonValue } from '@bufbuild/protobuf';
 import { describeWidgets, type OperationName, type Widget } from '@microquant/contracts/ai';
@@ -16,7 +18,8 @@ import { BadNodesSchema, DAGSchema, DagResultsSchema, type BadNodes, type DAG, t
 import { DagboardSchema, type Dagboard } from '@microquant/contracts/shared/dagboard';
 import { FunctionInfoSchema, type FunctionMetadata } from '@microquant/contracts/shared/faasd';
 import type { NamedValueJson } from '@microquant/contracts/shared/wire_types';
-import { DAGBOARD, dagboardArg, dagOf, resourceId, stringArg } from './args.ts';
+import { booleanArg, DAGBOARD, dagboardArg, dagOf, resourceId, stringArg } from './args.ts';
+import { outOfSyncErrors } from './brick-sync.ts';
 import { checkPanels } from './panels.ts';
 import { noSourceText, unknownSource } from './refusals.ts';
 import { compact, message, type Call, type Run } from './run.ts';
@@ -32,6 +35,7 @@ export const DAGBOARD_RUNS = {
 
   get_dagboard: async (args, call) => {
     const { org, bucket, objectId } = resourceId(stringArg(args, 'resource_id'));
+    const withCode = booleanArg(args, 'with_code');
     let answer: { object?: Record<string, JsonValue> | null };
     try {
       answer = (await call('mq.object_store.SimpleObjectStore/GetObject', {
@@ -46,14 +50,15 @@ export const DAGBOARD_RUNS = {
     // The object is a google.protobuf.Any: its fields, with its type
     const dagboard = { ...answer.object };
     delete dagboard['@type'];
-    return { output: compact(DagboardSchema, message(DagboardSchema, dagboard)) };
+    const read = message(DagboardSchema, dagboard);
+    return { output: withCode ? await withBrickCode(read, call) : compact(DagboardSchema, read) };
   },
 
   validate_dagboard: async (args, call, _, installed) => {
     const widgets = describeWidgets(null, await installed()).widgets;
-    const dagboard = await filled(dagboardArg(args), call, widgets);
+    const { dagboard, bricks } = await filled(dagboardArg(args), call, widgets);
     checkPanels(dagboard, widgets);
-    const badNodes = await validate(dagOf(dagboard), call);
+    const badNodes = await validate(dagOf(dagboard), bricks, call);
     return { output: compact(BadNodesSchema, badNodes) };
   },
 
@@ -69,9 +74,9 @@ export const DAGBOARD_RUNS = {
       throw new Error(badName);
     }
     const widgets = describeWidgets(null, await installed()).widgets;
-    const dagboard = await filled(dagboardArg(args), call, widgets);
+    const { dagboard, bricks } = await filled(dagboardArg(args), call, widgets);
     checkPanels(dagboard, widgets);
-    await refuseBadNodes(dagOf(dagboard), call, 'dagboard validation failed; fix the validation errors before saving');
+    await refuseBadNodes(dagOf(dagboard), bricks, call, 'dagboard validation failed; fix the validation errors before saving');
     const bucketRef = { objectType: DAGBOARD, org, name: bucket };
     try {
       await call('mq.object_store.SimpleObjectStore/PutObject', {
@@ -88,9 +93,9 @@ export const DAGBOARD_RUNS = {
   },
 
   compute_dag: async (args, call, _, installed) => {
-    const dagboard = await filled(dagboardArg(args), call, describeWidgets(null, await installed()).widgets);
+    const { dagboard, bricks } = await filled(dagboardArg(args), call, describeWidgets(null, await installed()).widgets);
     const dag = dagOf(dagboard);
-    await refuseBadNodes(dag, call, "the dag isn't valid, so nothing was computed; fix its bad nodes");
+    await refuseBadNodes(dag, bricks, call, "the dag isn't valid, so nothing was computed; fix its bad nodes");
     const { defaultValues = {} } = toJson(DagboardSchema, dagboard) as { defaultValues?: JsonValue };
     let results: unknown;
     try {
@@ -130,40 +135,104 @@ async function storedSearchMetadata(call: Call, objectRef: { bucket: { objectTyp
   }
 }
 
+// The most characters get_dagboard's answer with its bricks' code takes, so that a client keeps it
+// in the model's context rather than saving a long answer aside for the model to read again
+const MAX_WITH_CODE = 40_000;
+
+// What brickCodeLeftOut says of the bricks it names
+const LEFT_OUT_NOTE = "These bricks' code was left out to keep the answer short: call get_function for each one you need.";
+
+/**
+ * get_dagboard's answer with its bricks' code beside the dagboard's fields, where a model that sends
+ * the whole answer back as dagboard_json still saves the same dagboard, since the unknown fields are
+ * ignored. `brickCode` gives each brick that the function nodes name, once, by its id, with the code
+ * GetFunction gives, or the reason it couldn't, as get_function would fail. `brickCodeLeftOut`
+ * names the bricks whose code would take the answer to MAX_WITH_CODE: bricks are added in node order
+ * while it stays under, and none when the dagboard alone reaches it.
+ */
+async function withBrickCode(dagboard: Dagboard, call: Call): Promise<string> {
+  const nodeIds = Object.values(dagboard.dag?.nodes ?? {}).flatMap((node) => (node.union.case === 'function' && node.union.value.functionId !== '' ? [node.union.value.functionId] : []));
+  const ids = [...new Set(nodeIds)];
+  const entries = await Promise.all(ids.map(async (functionId): Promise<{ code: string } | { error: string }> => {
+    try {
+      return { code: message(FunctionInfoSchema, await call('mq.faasd.FunctionService/GetFunction', { functionId })).code };
+    } catch (err) {
+      if (!(err instanceof RpcError)) {
+        throw err;
+      }
+      return { error: err.message };
+    }
+  }));
+  const fields = toJson(DagboardSchema, dagboard) as Record<string, JsonValue>;
+  const answer = (added: number): string => JSON.stringify({
+    ...fields,
+    brickCode: Object.fromEntries(ids.slice(0, added).map((id, i) => [id, entries[i]])),
+    ...(added < ids.length && { brickCodeLeftOut: { bricks: ids.slice(added), note: LEFT_OUT_NOTE } }),
+  });
+  // The model reads refs in place of these ids, and a ref is at most one character longer than the
+  // id it shows, as `microquant/` is than `_root.lib/`: at each function node, and at each brick
+  const limit = MAX_WITH_CODE - nodeIds.length - ids.length;
+  // Each brick added makes the answer longer, but the last, whose adding drops brickCodeLeftOut too:
+  // so the most bricks that fit are those added in node order while the answer stays under the limit
+  for (let added = ids.length; added > 0; added--) {
+    const text = answer(added);
+    if (text.length < limit) {
+      return text;
+    }
+  }
+  return answer(0);
+}
+
 /**
  * The dagboard with what the model left out filled in: each function node's slots from its brick's
  * metadata, which GetFunction gives, and the widget nodes' slots and the layout modes from
  * `widgets`, the catalogue with the installed widgets. A brick GetFunction doesn't give leaves its
  * nodes as they are, for validation or the computation to report. A dagboard with no dag is
- * refused, as it was before it was filled.
+ * refused, as it was before it was filled. With it, the metadata of every brick its function nodes
+ * name that GetFunction gives, to check the nodes against; only the bricks that bricksToFill names
+ * fill nodes, so a node that gives all its slots is left as it is.
  */
-async function filled(dagboard: Dagboard, call: Call, widgets: readonly Widget[]): Promise<Dagboard> {
-  dagOf(dagboard);
+async function filled(dagboard: Dagboard, call: Call, widgets: readonly Widget[]): Promise<{ dagboard: Dagboard; bricks: Map<string, FunctionMetadata> }> {
+  const toFill = new Set(bricksToFill(dagboard));
+  const named = new Set(Object.values(dagOf(dagboard).nodes).map(({ union }) => (union.case === 'function' ? union.value.functionId : '')));
+  named.delete('');
   const bricks = new Map<string, FunctionMetadata>();
-  for (const functionId of bricksToFill(dagboard)) {
+  for (const functionId of named) {
     try {
       const { metadata } = message(FunctionInfoSchema, await call('mq.faasd.FunctionService/GetFunction', { functionId }));
       if (metadata !== undefined) {
         bricks.set(functionId, metadata);
       }
     } catch (err) {
-      if (!(err instanceof RpcError) || err.code === Code.INTERNAL) {
+      // A brick that only the check needs is left unchecked whatever GetFunction's error
+      if (!(err instanceof RpcError) || (err.code === Code.INTERNAL && toFill.has(functionId))) {
         throw err;
       }
     }
   }
-  return fillDagboard(dagboard, { bricks, widgets });
+  const filling = new Map([...bricks].filter(([functionId]) => toFill.has(functionId)));
+  return { dagboard: fillDagboard(dagboard, { bricks: filling, widgets }), bricks };
 }
 
-// The DAG's bad nodes, by node ID, empty when it's valid
-const validate = async (dag: DAG, call: Call): Promise<BadNodes> => message(BadNodesSchema, await call('mq.dag.DagService/Validate', toJson(DAGSchema, dag)));
+/**
+ * The DAG's bad nodes, by node ID, empty when it's valid: the engine's, and each function node
+ * whose slots don't match its brick's in `bricks`. A node that is both gives the mismatch, since
+ * the engine checks the arcs against the slots that the fix changes.
+ */
+async function validate(dag: DAG, bricks: ReadonlyMap<string, FunctionMetadata>, call: Call): Promise<BadNodes> {
+  const badNodes = message(BadNodesSchema, await call('mq.dag.DagService/Validate', toJson(DAGSchema, dag)));
+  for (const [id, error] of outOfSyncErrors(dag, bricks)) {
+    badNodes.items[id] = error;
+  }
+  return badNodes;
+}
 
 /**
  * Throws `refusal`, then each bad node of the DAG, as validate_dagboard answers them, when it has
  * any, so the model can fix them all without validating the dagboard on its own.
  */
-async function refuseBadNodes(dag: DAG, call: Call, refusal: string): Promise<void> {
-  const badNodes = await validate(dag, call);
+async function refuseBadNodes(dag: DAG, bricks: ReadonlyMap<string, FunctionMetadata>, call: Call, refusal: string): Promise<void> {
+  const badNodes = await validate(dag, bricks, call);
   if (Object.keys(badNodes.items).length > 0) {
     throw new Error(`${refusal}: ${compact(BadNodesSchema, badNodes)}`);
   }

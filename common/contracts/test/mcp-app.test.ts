@@ -273,6 +273,17 @@ describe("an import's files", () => {
     expect(instructions).toMatch(/save_dagboard refuses it/);
     const client = instructions.slice(0, instructions.indexOf('\n# ', 1));
     expect(client).toMatch(/Importing code says save_dagboard refuses a name the user's workspace already has\. Here it doesn't/);
-    expect(client).toMatch(/before you first save the import's dagboard, call list_dagboards, and save it under a name that list doesn't have/);
+    expect(client).toContain("save the import's dagboard under a name that start_import's `dagboards` list, the names of the user's dagboards, doesn't have");
+    expect(client).toContain("Call list_dagboards before you first save it only when start_import's `notes` say that list is left out or cut short.");
+  });
+
+  it("say to use start_import's runtimes, dagboards and widgets in place of looking them up, and to call those tools only for what it leaves out", () => {
+    for (const specialist of importCode.specialists) {
+      const instructions = importInstructions(specialist, APP_VARIANTS);
+      const client = instructions.slice(0, instructions.indexOf('\n# ', 1));
+      expect(client, specialist.id).toContain(
+        "start_import's output also gives `runtimes`, `dagboards` and `widgets`: use them in place of calling list_runtime_environments, list_dagboards and widget_catalog, wherever a section says to call those. Call them only for what the output leaves out: what its `notes` name, and widget_catalog for any other widget.",
+      );
+    }
   });
 });
