@@ -61,7 +61,7 @@ describe('one_file_build on', () => {
     const build = tools.at(-1)!;
     expect(build).toMatchObject({
       name: BUILD_FROM_MODULE, title: 'Build a dagboard from a module',
-      inputSchema: { type: 'object', required: ['resource_id', 'module', 'runtime'], additionalProperties: false },
+      inputSchema: { type: 'object', required: ['resource_id', 'module', 'runtime', 'detail'], additionalProperties: false },
       annotations: { readOnlyHint: false, openWorldHint: false, destructiveHint: true },
       _meta: { ui: { resourceUri: APP_RESOURCE_URI } },
     });

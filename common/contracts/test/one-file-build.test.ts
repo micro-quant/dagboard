@@ -53,10 +53,17 @@ describe('one_file_build', () => {
     expect(build!.description.length).toBeLessThanOrEqual(maxDescription);
     expect(inputSchemaProblems(build!.inputSchema as Schema)).toEqual([]);
     expect(outputSchemaProblems(build!.outputSchema as Schema)).toEqual([]);
-    expect(Object.keys(properties(build!.inputSchema))).toEqual(['resource_id', 'module', 'runtime']);
+    expect(Object.keys(properties(build!.inputSchema))).toEqual(['resource_id', 'module', 'runtime', 'detail']);
+    expect(properties(build!.inputSchema).detail).toEqual(properties(dagboardBuild.inputSchema).detail);
     expect(Object.keys(properties(build!.outputSchema as Schema))).toEqual(Object.keys(properties(dagboardBuild.outputSchema as Schema)));
+    // Each entry that names a brick or a node has its line, in the short answer's lines too
+    const items = (field: string) => properties(build!.outputSchema as Schema)[field]!.items as Schema;
+    const object = (field: string) => ((items(field).anyOf as Schema[] | undefined)?.[0] ?? items(field));
     for (const field of ['failures', 'bricks', 'nodes', 'unshown']) {
-      expect(Object.keys(properties(properties(build!.outputSchema as Schema)[field]!.items as Schema))).toContain('line');
+      expect(Object.keys(properties(object(field)))).toContain('line');
+    }
+    for (const field of ['bricks', 'nodes']) {
+      expect((items(field).anyOf as Schema[])[1]!.description).toContain('its line in the module');
     }
   });
 

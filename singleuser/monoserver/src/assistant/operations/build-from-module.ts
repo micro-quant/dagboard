@@ -34,7 +34,7 @@ type WidgetNode = PlanNode & Extract<PlanCall, { widget: string }>;
 
 /** build_from_module's arguments split into build_dagboard's, with each brick's and node's line in the module. */
 export interface ModuleToBuild extends Pick<ModuleBuild, 'brickLines' | 'nodeLines'> {
-  /** build_dagboard's arguments: resource_id, the bricks and the dagboard. */
+  /** build_dagboard's arguments: resource_id, the bricks, the dagboard and detail. */
   args: Args;
 }
 
@@ -50,7 +50,7 @@ export async function splitToBuild(args: Args, analyser: CodeAnalyser | undefine
   }
   const split = JSON.parse(await analyser.splitModule({ name: 'module.py', data: encoder.encode(module) }, signal)) as ModuleSplit;
   const { bricks, dagboard, brickLines, nodeLines } = moduleBuild(split, resourceId, runtime);
-  return { args: { resource_id: resourceId, bricks, dagboard }, brickLines, nodeLines };
+  return { args: { resource_id: resourceId, bricks, dagboard, detail: args.detail ?? null }, brickLines, nodeLines };
 }
 
 /**
@@ -407,7 +407,10 @@ function literalValue(literal: unknown, annotation: string | null): unknown {
   return stringValue(literal) ?? boolValue(literal) ?? stringsValue(literal);
 }
 
-/** build_dagboard's answer with each brick's, node's and failure's line in the module, after the field that names it. */
+/**
+ * build_dagboard's answer with each brick's, node's and failure's line in the module, after the
+ * field that names it, or, in its short answer's lines, after the brick or the node it names.
+ */
 export function withLines(output: string, { brickLines, nodeLines }: Pick<ModuleBuild, 'brickLines' | 'nodeLines'>): string {
   let answer: Record<string, unknown>;
   try {
@@ -426,13 +429,20 @@ export function withLines(output: string, { brickLines, nodeLines }: Pick<Module
     const at = fields.findIndex(([key]) => key === after) + 1;
     return Object.fromEntries([...fields.slice(0, at), ['line', line], ...fields.slice(at)]);
   };
-  const each = (field: string, map: (entry: Record<string, unknown>) => Record<string, unknown>) => {
+  // A short answer's line, such as `totals: created` or `4 totals: computed, ...`, with its line after what it names
+  const linedText = (text: string, line: number | undefined) => {
+    const at = text.indexOf(': ');
+    return line === undefined || at < 0 ? text : `${text.slice(0, at)} (line ${line})${text.slice(at)}`;
+  };
+  const each = (field: string, map: (entry: Record<string, unknown>) => Record<string, unknown>, text?: (entry: string) => string) => {
     const list = answer[field];
-    if (Array.isArray(list)) answer[field] = list.map((entry) => (entry !== null && typeof entry === 'object' ? map(entry as Record<string, unknown>) : entry));
+    if (Array.isArray(list)) {
+      answer[field] = list.map((entry) => (entry !== null && typeof entry === 'object' ? map(entry as Record<string, unknown>) : typeof entry === 'string' && text !== undefined ? text(entry) : entry));
+    }
   };
   each('failures', (entry) => (entry.node !== undefined ? lined(entry, entry.brick === undefined ? 'node' : 'brick', lineOf(entry, 'node')) : lined(entry, 'brick', lineOf(entry, 'brick'))));
-  each('bricks', (entry) => lined(entry, 'status', lineOf(entry, 'name')));
-  each('nodes', (entry) => lined(entry, 'status', lineOf(entry, 'id')));
+  each('bricks', (entry) => lined(entry, 'status', lineOf(entry, 'name')), (text) => linedText(text, brickLines.get(text.slice(0, text.indexOf(': ')))));
+  each('nodes', (entry) => lined(entry, 'status', lineOf(entry, 'id')), (text) => linedText(text, nodeLines.get(Number(/^\d+/.exec(text)?.[0]))));
   each('unshown', (entry) => lined(entry, 'node', lineOf(entry, 'node')));
   return JSON.stringify(answer);
 }

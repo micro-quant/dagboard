@@ -164,7 +164,7 @@ type Answer = {
 describe('build_from_module over MCP', () => {
   it("creates the module's bricks, and computes and saves its dagboard, with an input, two numbers and a line chart, answering as build_dagboard with lines", async () => {
     const { analyser, run, dagboards } = workspace();
-    const result = await run('build_from_module', { resource_id: 'sales', module: SALES, runtime: null });
+    const result = await run('build_from_module', { resource_id: 'sales', module: SALES, runtime: null, detail: true });
     expect(result.isError, result.output).toBe(false);
     expect(analyser.calls).toEqual(['splitModule']);
     expect(result.made).toEqual({ type: 'save_dagboard', id: 'mq.dagboard.Dagboard/_root/_private/sales' });
@@ -209,6 +209,19 @@ describe('build_from_module over MCP', () => {
       { id: 6, widgetSubtype: 'Float Output', label: 'Revenue', jsonSettings: { 'Number Format': '$0,0.00' } },
       { id: 8, widgetSubtype: 'Line Chart', label: 'Daily units', jsonSettings: {} },
     ]);
+  });
+
+  it("answers a build that computed and saved in short, as build_dagboard does, each brick's and node's line with its line in the module", async () => {
+    const { run } = workspace();
+    const result = await run('build_from_module', { resource_id: 'sales', module: SALES, runtime: null, detail: null });
+    expect(result.isError, result.output).toBe(false);
+    const answer = JSON.parse(result.output) as { bricks: string[]; nodes: string[]; saved: boolean };
+    expect(answer.saved).toBe(true);
+    expect(answer.bricks).toEqual(['sales (line 18): created', 'regions (line 24): created', 'totals (line 30): created', 'daily (line 37): created']);
+    expect(answer.nodes.map((line) => line.replace(/: computed.*$/, ''))).toEqual([
+      '1 regions (line 45)', '2 Single Select (line 45)', '3 sales (line 46)', '4 totals (line 46)', '5 Float Output (line 47)', '6 Float Output (line 47)', '7 daily (line 48)', '8 Line Chart (line 48)',
+    ]);
+    expect(answer.nodes[3]).toBe('4 totals (line 46): computed, units=18; revenue=41');
   });
 
   it('creates nothing for a module with a loop and a call of a helper, and names each line and what a module may hold', async () => {
@@ -271,6 +284,14 @@ describe('build_from_module over MCP', () => {
 });
 
 describe('the lines of a build from a module', () => {
+  it("puts a short answer's line after the brick or the node it names, and leaves a line it can't place as it is", () => {
+    const output = JSON.stringify({ summary: 'x', bricks: ['totals: created', 'other: created'], nodes: ['4 totals: computed, 2', '9 widget: computed'], saved: true });
+    const lines = { brickLines: new Map([['totals', 30]]), nodeLines: new Map([[4, 46]]) };
+    expect(JSON.parse(withLines(output, lines))).toEqual({
+      summary: 'x', bricks: ['totals (line 30): created', 'other: created'], nodes: ['4 totals (line 46): computed, 2', '9 widget: computed'], saved: true,
+    });
+  });
+
   it("puts each failure's, brick's, node's and unshown output's line after the field that names it, and leaves the rest as it is", () => {
     const output = JSON.stringify({
       failures: [{ node: 4, brick: 'totals', error: 'ValueError' }, { brick: 'daily', error: 'SyntaxError' }, { error: 'save_dagboard failed' }],
