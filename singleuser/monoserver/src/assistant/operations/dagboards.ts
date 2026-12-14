@@ -8,6 +8,9 @@
 // dagboard is as complete as one written out in full. Then they check its function nodes against
 // their bricks, as the editor does when the dagboard opens (brick-sync.ts), and give a node whose
 // slots don't match its brick's among the bad nodes, so a saved dagboard opens in sync.
+// compute_dag keeps the filled dagboard it computed by its draft (drafts.ts), which its answer
+// gives first, so save_dagboard can save that dagboard by its draft, with the same checks, and the
+// model needn't write it out again.
 
 import { toJson, type JsonValue } from '@bufbuild/protobuf';
 import { describeWidgets, type OperationName, type Widget } from '@microquant/contracts/ai';
@@ -18,8 +21,9 @@ import { BadNodesSchema, DAGSchema, DagResultsSchema, type BadNodes, type DAG, t
 import { DagboardSchema, type Dagboard } from '@microquant/contracts/shared/dagboard';
 import { FunctionInfoSchema, type FunctionMetadata } from '@microquant/contracts/shared/faasd';
 import type { NamedValueJson } from '@microquant/contracts/shared/wire_types';
-import { booleanArg, DAGBOARD, dagboardArg, dagOf, resourceId, stringArg } from './args.ts';
+import { booleanArg, DAGBOARD, dagboardArg, dagOf, optionalArg, resourceId, stringArg, type Args } from './args.ts';
 import { outOfSyncErrors } from './brick-sync.ts';
+import { keepDraft, keptDraft } from './drafts.ts';
 import { checkPanels } from './panels.ts';
 import { noSourceText, unknownSource } from './refusals.ts';
 import { compact, message, type Call, type Run } from './run.ts';
@@ -74,7 +78,7 @@ export const DAGBOARD_RUNS = {
       throw new Error(badName);
     }
     const widgets = describeWidgets(null, await installed()).widgets;
-    const { dagboard, bricks } = await filled(dagboardArg(args), call, widgets);
+    const { dagboard, bricks, draft } = await toSave(args, call, widgets);
     checkPanels(dagboard, widgets);
     await refuseBadNodes(dagOf(dagboard), bricks, call, 'dagboard validation failed; fix the validation errors before saving');
     const bucketRef = { objectType: DAGBOARD, org, name: bucket };
@@ -89,7 +93,7 @@ export const DAGBOARD_RUNS = {
       const text = noSourceText(err);
       throw text === undefined ? err : new Error(text, { cause: err });
     }
-    return { output: JSON.stringify({ status: 'saved', resource_id: id }), operation: { type: 'save_dagboard', id } };
+    return { output: JSON.stringify({ status: 'saved', resource_id: id, ...(draft !== undefined && { draft }) }), operation: { type: 'save_dagboard', id } };
   },
 
   compute_dag: async (args, call, _, installed) => {
@@ -103,7 +107,9 @@ export const DAGBOARD_RUNS = {
     } catch (err) {
       throw err instanceof RpcError && err.code === Code.INVALID_ARGUMENT ? new Error(`the dag can't be computed: ${err.message}`, { cause: err }) : err;
     }
-    return { output: JSON.stringify(linkInputs(toJson(DagResultsSchema, message(DagResultsSchema, results)), dag)) };
+    // The draft first, so an answer a client cuts short still has it
+    const draft = await keepDraft(dagboard);
+    return { output: JSON.stringify({ draft, ...linkInputs(toJson(DagResultsSchema, message(DagResultsSchema, results)), dag) }) };
   },
 
   // The built-in widgets and the packages the user installed. subtypes left out reads as null,
@@ -181,6 +187,29 @@ async function withBrickCode(dagboard: Dagboard, call: Call): Promise<string> {
     }
   }
   return answer(0);
+}
+
+/**
+ * The dagboard save_dagboard saves, filled, with its bricks to check it against: the one compute_dag
+ * computed with the `draft` given, as it computed it, or else `dagboard_json`, filled as compute_dag
+ * fills it. A draft that names no dagboard kept, or one given with dagboard_json, is refused, so
+ * nothing is saved.
+ */
+async function toSave(args: Args, call: Call, widgets: readonly Widget[]): Promise<{ dagboard: Dagboard; bricks: Map<string, FunctionMetadata>; draft?: string }> {
+  const draft = optionalArg(args, 'draft');
+  if (draft === undefined) {
+    return filled(dagboardArg(args), call, widgets);
+  }
+  if (optionalArg(args, 'dagboard_json') !== undefined) {
+    throw new Error('give draft or dagboard_json, not both: draft saves the dagboard compute_dag computed with it, and dagboard_json the dagboard you send');
+  }
+  const dagboard = keptDraft(draft);
+  if (dagboard === undefined) {
+    throw new Error(`no dagboard compute_dag computed has the draft ${draft} now: it may be from before the app started, or too old to be kept. Nothing was saved; send the dagboard as dagboard_json, with draft null`);
+  }
+  // Its bricks as they are now, so it's checked against them as the dagboard's JSON would be
+  const { bricks } = await filled(dagboard, call, widgets);
+  return { dagboard, bricks, draft: draft.trim() };
 }
 
 /**

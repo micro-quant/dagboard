@@ -6,6 +6,7 @@
 import index from '../../ai/index.json' with { type: 'json' };
 import computeValidates from '../../ai/variants/compute_validates.json' with { type: 'json' };
 import engineFills from '../../ai/variants/engine_fills.json' with { type: 'json' };
+import saveByDraft from '../../ai/variants/save_by_draft.json' with { type: 'json' };
 import mapGroups from '../../ai/variants/map_groups.json' with { type: 'json' };
 import { inOrder } from './in-order.ts';
 import type { InstructionSection } from './instructions.ts';
@@ -22,8 +23,11 @@ export interface LineChange {
   with: string[];
 }
 
-/** The fields of an operation that a variant gives in place of its own: the model's description, and how the engine runs it. */
-export type OperationChange = Partial<Pick<Operation<string>, 'description' | 'implementation' | 'gatewayMethods'>>;
+/**
+ * The fields of an operation that a variant gives in place of its own: the model's description, how
+ * the engine runs it, and its arguments and result, for a variant that adds one.
+ */
+export type OperationChange = Partial<Pick<Operation<string>, 'description' | 'implementation' | 'gatewayMethods' | 'inputSchema' | 'outputSchema'>>;
 
 /** A variant: what an engine's operations do that the instructions and the operations say otherwise. */
 export interface Variant {
@@ -37,7 +41,7 @@ export interface Variant {
 }
 
 /** Every variant, in the order of ai/index.json. */
-export const variants: readonly Variant[] = inOrder<Variant>(index.variants, [computeValidates, engineFills, mapGroups], 'id');
+export const variants: readonly Variant[] = inOrder<Variant>(index.variants, [computeValidates, engineFills, saveByDraft, mapGroups], 'id');
 
 function variantsOf(ids: readonly string[]): Variant[] {
   return ids.map((id) => {

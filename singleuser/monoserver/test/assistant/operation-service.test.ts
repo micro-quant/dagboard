@@ -9,7 +9,7 @@
 import { unzipSync } from 'fflate';
 import { probeUrlCode } from '@microquant/contracts/ai';
 import type { ImportFile } from '@microquant/contracts/code-import';
-import { APP_VARIANTS, importInstructions, importSpecialist, RUN_OPERATION, type EndpointAnswer } from '@microquant/contracts/mcp-app';
+import { APP_VARIANTS, importInstructions, importSpecialist, ranInTabAnswer, RUN_OPERATION } from '@microquant/contracts/mcp-app';
 import { Code, type CallContext } from '@microquant/contracts/rpc';
 import { LIST_WIDGETS } from '@microquant/contracts/widget-packages';
 import { describe, expect, it } from 'vitest';
@@ -52,9 +52,10 @@ describe('singleuser.Operations/Run', () => {
     const { client, store } = monoserver(engine.factory());
     const dagboard = JSON.stringify(SHOWN_DOUBLING);
 
-    // The client's model writes and reads the refs people see, and the app gets the stored ids
+    // The client's model writes and reads the refs people see, and the app gets the stored ids.
+    // create_function's answer goes on with the brick's run on its fixtures (create-function-fixtures.test.ts)
     await expect(run(client, 'create_function', { name: 'double', code: DOUBLE_CODE, runtime: 'microquant/pyodide' })).resolves.toEqual({
-      output: JSON.stringify({ status: 'created', function_id: 'double' }), isError: false, made: { type: 'create_function', id: '_private/double' },
+      output: expect.stringMatching(/^\{"status":"created","function_id":"double",/), isError: false, made: { type: 'create_function', id: '_private/double' },
     });
     await expect(run(client, 'save_dagboard', { resource_id: 'Doubling', dagboard_json: dagboard })).resolves.toEqual({
       output: JSON.stringify({ status: 'saved', resource_id: 'Doubling' }), isError: false, made: { type: 'save_dagboard', id: DOUBLING_ID },
@@ -501,8 +502,7 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     const relayed = async (file: ImportFile) => {
       const { output, isError } = (await run(client, 'start_import', { files: null }, [file])) as { output: string; isError: boolean };
       expect(isError).toBe(false);
-      const answer: EndpointAnswer = { operation: 'start_import', call: crypto.randomUUID(), ranInTab: true, output };
-      return { length: JSON.stringify(answer).length, parsed: JSON.parse(output) as { widgets?: unknown[]; notes?: string[] } };
+      return { length: JSON.stringify(ranInTabAnswer('start_import', crypto.randomUUID(), output)).length, parsed: JSON.parse(output) as { widgets?: unknown[]; notes?: string[] } };
     };
     const module = { name: 'model.py', data: new TextEncoder().encode('x = 1\n') };
     // A CSV file's answer doesn't depend on what it holds, only on its name and size

@@ -181,7 +181,7 @@ describe('calls', () => {
       id: read.id,
       result: {
         content: [{ type: 'text', text: '{"nodes": 3}' }],
-        structuredContent: { operation: 'compute_dag', call: 'c', ranInTab: true, output: '{"nodes": 3}' },
+        structuredContent: { operation: 'compute_dag', call: 'c', ranInTab: true, outputJson: { nodes: 3 } },
         isError: false,
       },
     });
@@ -190,6 +190,12 @@ describe('calls', () => {
     expect(await tab.next()).toMatchObject({ type: 'call', id: 'r2', name: 'save_dagboard', confirm: true, readOnly: false });
     tab.send({ type: 'result', id: 'r2', text: 'The user declined to save the dagboard.', isError: true });
     expect(((await write.answer)!.result as { isError: boolean }).isError).toBe(true);
+    // Text that isn't JSON, such as an error's message, is the answer's output as it is
+    expect((await write.answer)!.result).toEqual({
+      content: [{ type: 'text', text: 'The user declined to save the dagboard.' }],
+      structuredContent: { operation: 'save_dagboard', call: 'c', ranInTab: true, output: 'The user declined to save the dagboard.' },
+      isError: true,
+    });
 
     // The import's data files and import_bundle: a write that isn't confirmed, and one that saves nothing
     call('start_import', { files: null });

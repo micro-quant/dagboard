@@ -116,6 +116,20 @@ describe('the runner, for the hosted endpoint', () => {
     expect(f.navigate).toHaveBeenCalledWith('/dagboards/Prices');
   });
 
+  it("saves to the account the dagboard the frame saved by compute_dag's draft, as the frame's workspace has it", async () => {
+    const f = frame({ resource_id: 'Prices', dagboard_json: null, draft: '0123456789ab' }, { operation: 'save_dagboard', call: 's4', account: true }, () => said('Saved.'));
+    f.bricks.set('_private/double', { code: DOUBLE });
+    const saving = f.run.getMockImplementation()!;
+    f.run.mockImplementation(async (name: string) => (name === 'get_dagboard' ? { output: DAGBOARD, isError: false } : saving(name)));
+    const running = f.calls.runShown(f.bridge);
+    await until(() => f.step() === 'confirm');
+    f.calls.answer(1, true);
+    await running;
+    expect(f.run).toHaveBeenCalledWith('save_dagboard', { resource_id: 'Prices', dagboard_json: null, draft: '0123456789ab' });
+    expect(f.run).toHaveBeenCalledWith('get_dagboard', { resource_id: 'Prices' });
+    expect(f.server).toHaveBeenCalledWith(ACCOUNT_APP_TOOLS.save, { resource_id: 'Prices', dagboard_json: DAGBOARD, bricks: [{ name: 'double', code: DOUBLE }] });
+  });
+
   it("says when the account refused a save, which stays in the frame, and saves nothing to it when the user declines", async () => {
     const full = 'Your dagboard.ai storage is full. More storage comes with SU Subscription: https://dagboard.ai/pro';
     const f = frame({ resource_id: 'Prices', dagboard_json: DAGBOARD }, { operation: 'save_dagboard', call: 's2', account: true }, () => said(full, true));

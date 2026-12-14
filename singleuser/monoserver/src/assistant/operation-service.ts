@@ -23,21 +23,27 @@
 // first when the answer would grow too long for a client to show whole, saying in its notes what
 // to call instead.
 //
+// create_function also runs the new brick on its fixtures, as the app's own conversion does, and
+// its answer carries the run, summarised as call_function's, or why the brick couldn't run, which
+// doesn't fail the create (operations/fixtures.ts).
+//
 // create_functions, which only an MCP app offers, runs create_function on each of several bricks,
-// which the user confirmed once in the app (operations/batch.ts). Its answer is an error when any
-// brick failed, though the others were created, so the model reads which failed.
+// which the user confirmed once in the app (operations/batch.ts), each with its run on its
+// fixtures. Its answer is an error when any brick failed, though the others were created, so the
+// model reads which failed.
 
 import type { ImportFile } from '@microquant/contracts/code-import';
 import {
   APP_VARIANTS, CREATE_FUNCTIONS, IMPORT_FILE_OPERATIONS, importDataPath, importFilesProblem, importInstructions, importSpecialist, RUN_OPERATION, START_IMPORT,
-  type EndpointAnswer, type MadeByOperation, type RunOperationRequest, type RunOperationResult,
+  ranInTabAnswer, type MadeByOperation, type RunOperationRequest, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import { checkImport, ImportFiles, inReview, objectOf, stringOf, type CodeAnalyser } from '../code-import/import-files.ts';
 import { messageOf } from '../errors.ts';
 import type { DataFile } from '../store/index.ts';
-import { Operations, UnknownOperation, type OperationGateway, type SourceNamespaces } from './operations.ts';
+import { Operations, UnknownOperation, type OperationGateway, type OperationResult, type SourceNamespaces } from './operations.ts';
 import { batchBricks, createFunctions } from './operations/batch.ts';
+import { createdBrick, withFixturesRun } from './operations/fixtures.ts';
 
 // The one workspace's org
 const ROOT_ORG = '_root';
@@ -109,7 +115,7 @@ export class OperationService {
       if (name === CREATE_FUNCTIONS) {
         return await this.createFunctions(args, signal);
       }
-      const { output, operation } = await this.operations.run(name, args, ROOT_ORG, signal);
+      const { output, operation } = name === 'create_function' ? await this.createFunction(args, signal) : await this.operations.run(name, args, ROOT_ORG, signal);
       const type = operation?.type;
       const made: MadeByOperation | undefined = (type === 'create_function' || type === 'save_dagboard') && operation !== undefined ? { type, id: operation.id } : undefined;
       return { output, isError: false, ...(made !== undefined && { made }) };
@@ -122,11 +128,19 @@ export class OperationService {
     }
   }
 
-  // create_functions: each brick through create_function's own run, once the arguments pass, and
-  // the first brick it made, which the app opens
+  // create_function, then the new brick's run on its fixtures, as the app's own conversion runs it
+  // (operations/fixtures.ts). A refused create runs nothing, and fails with its refusal.
+  private async createFunction(args: unknown, signal: AbortSignal): Promise<OperationResult> {
+    const { output, operation } = await this.operations.run('create_function', args, ROOT_ORG, signal);
+    const brick = createdBrick(output);
+    return { output: brick === undefined ? output : await withFixturesRun(this.operations, brick, ROOT_ORG, signal), ...(operation !== undefined && { operation }) };
+  }
+
+  // create_functions: each brick through create_function's own run and its run on its fixtures,
+  // once the arguments pass, and the first brick it made, which the app opens
   private async createFunctions(args: Record<string, unknown>, signal: AbortSignal): Promise<RunOperationResult> {
     const bricks = batchBricks(args);
-    const { output, isError, made } = await createFunctions(bricks, (brick) => this.operations.run('create_function', brick, ROOT_ORG, signal), signal);
+    const { output, isError, made } = await createFunctions(bricks, (brick) => this.createFunction(brick, signal), signal);
     return { output, isError, ...(made !== undefined && { made: { type: 'create_function', id: made.id } }) };
   }
 
@@ -259,8 +273,7 @@ function importAnswer(answer: Record<string, unknown>, looked: Map<ImportLookup,
 
 // How long an answer is as the endpoint relays it, with a call's id as long as any
 function relayedLength(output: string): number {
-  const relayed: EndpointAnswer = { operation: START_IMPORT, call: crypto.randomUUID(), ranInTab: true, output };
-  return JSON.stringify(relayed).length;
+  return JSON.stringify(ranInTabAnswer(START_IMPORT, crypto.randomUUID(), output)).length;
 }
 
 function requestOf(body: unknown): RunOperationRequest {

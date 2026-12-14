@@ -5,7 +5,7 @@
   "description": "End the import: hand the dagboard you built from the user's files, with the bricks it uses, to the user to review before it's saved in their work, with your report. Call it once, last, after save_dagboard saved the dagboard and compute_dag computed it. It fails while the dagboard isn't saved or doesn't validate. The report maps each step of the files to the bricks and widgets it became, or says why it was left out, gives each check against a saved output, and lists the packages the code imports that no runtime environment has.",
   "writes": true,
   "gatewayMethods": [],
-  "implementation": "No gateway call: the engine builds the import in a draft of the user's work, where save_dagboard and create_function write. Read a map entry that names several steps in steps as one entry per step, in their order, each with the entry's file, bricks, widgets and note, and refuse an entry with both step and steps, neither, or an empty steps. Read the dagboard from the draft, fail if it isn't there or its DAG has bad nodes, then export it as a bundle with the temporary bricks it uses, and give the bundle and the report to the user's review. The user's work changes only when they import the bundle. Read resource_id as a dagboard's ref and the map's bricks as functions' refs, and return resource_id as the dagboard's ref (Refs in README.md).",
+  "implementation": "No gateway call: the engine builds the import in a draft of the user's work, where save_dagboard and create_function write. Read the dagboard from the draft, fail if it isn't there or its DAG has bad nodes, then export it as a bundle with the temporary bricks it uses, and give the bundle and the report to the user's review. The user's work changes only when they import the bundle. Read resource_id as a dagboard's ref and the map's bricks as functions' refs, and return resource_id as the dagboard's ref (Refs in README.md).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -19,7 +19,7 @@
       },
       "map": {
         "type": "array",
-        "description": "Every step of the files, in their order, including the steps left out: for a workbook, every table, input and formula group.",
+        "description": "One entry per step of the files, in their order, including the steps left out: for a workbook, one per table, input and formula group.",
         "items": {
           "type": "object",
           "properties": {
@@ -28,21 +28,8 @@
               "description": "The file the step is in."
             },
             "step": {
-              "type": [
-                "string",
-                "null"
-              ],
-              "description": "The step's id, from analyze_code or read_code, or a workbook part's, from analyze_sheet; null when steps names the steps."
-            },
-            "steps": {
-              "type": [
-                "array",
-                "null"
-              ],
-              "description": "The ids of several steps, in their order, that became the same bricks and widgets with the same note, in place of step; null when step names the step.",
-              "items": {
-                "type": "string"
-              }
+              "type": "string",
+              "description": "The step's id, from analyze_code or read_code, or a workbook part's, from analyze_sheet."
             },
             "bricks": {
               "type": "array",
@@ -69,7 +56,6 @@
           "required": [
             "file",
             "step",
-            "steps",
             "bricks",
             "widgets",
             "note"

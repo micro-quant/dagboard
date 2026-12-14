@@ -1,10 +1,163 @@
 {
   "$comment": "A variant of the instructions and the operations, for an engine whose operations behave as its description says: see common/contracts/ai/README.md.",
   "id": "map_groups",
-  "description": "import_bundle reads a map entry that names several steps in steps as one entry per step, in their order, each with the entry's file, bricks, widgets and note, before it checks and stores the report. The model then writes one entry for steps that became the same bricks and widgets with the same note, such as a formula's groups across a sheet, and the report the user reviews is the same as with one entry per step.",
+  "description": "import_bundle's map entries take a nullable steps beside a nullable step, and import_bundle reads an entry that names several steps in steps as one entry per step, in their order, each with the entry's file, bricks, widgets and note, before it checks and stores the report; it refuses an entry with both step and steps, neither, or an empty steps. The model then writes one entry for steps that became the same bricks and widgets with the same note, such as a formula's groups across a sheet, and the report the user reviews is the same as with one entry per step.",
   "operations": {
     "import_bundle": {
-      "description": "End the import: hand the dagboard you built from the user's files, with the bricks it uses, to the user to review before it's saved in their work, with your report. Call it once, last, after save_dagboard saved the dagboard and compute_dag computed it. It fails while the dagboard isn't saved or doesn't validate. The report maps every step of the files to the bricks and widgets it became, or says why it was left out, with one entry for steps that became the same bricks and widgets with the same note, gives each check against a saved output, and lists the packages the code imports that no runtime environment has."
+      "description": "End the import: hand the dagboard you built from the user's files, with the bricks it uses, to the user to review before it's saved in their work, with your report. Call it once, last, after save_dagboard saved the dagboard and compute_dag computed it. It fails while the dagboard isn't saved or doesn't validate. The report maps every step of the files to the bricks and widgets it became, or says why it was left out, with one entry for steps that became the same bricks and widgets with the same note, gives each check against a saved output, and lists the packages the code imports that no runtime environment has.",
+      "implementation": "No gateway call: the engine builds the import in a draft of the user's work, where save_dagboard and create_function write. Read a map entry that names several steps in steps as one entry per step, in their order, each with the entry's file, bricks, widgets and note, and refuse an entry with both step and steps, neither, or an empty steps. Read the dagboard from the draft, fail if it isn't there or its DAG has bad nodes, then export it as a bundle with the temporary bricks it uses, and give the bundle and the report to the user's review. The user's work changes only when they import the bundle. Read resource_id as a dagboard's ref and the map's bricks as functions' refs, and return resource_id as the dagboard's ref (Refs in README.md).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "description": "The dagboard's name, as you saved it with save_dagboard."
+          },
+          "summary": {
+            "type": "string",
+            "description": "For the user, in a few sentences: what the dagboard does, its inputs, and what the import changed or left out of the files."
+          },
+          "map": {
+            "type": "array",
+            "description": "Every step of the files, in their order, including the steps left out: for a workbook, every table, input and formula group.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "description": "The file the step is in."
+                },
+                "step": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The step's id, from analyze_code or read_code, or a workbook part's, from analyze_sheet; null when steps names the steps."
+                },
+                "steps": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "description": "The ids of several steps, in their order, that became the same bricks and widgets with the same note, in place of step; null when step names the step.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "bricks": {
+                  "type": "array",
+                  "description": "The names of the bricks its logic became, such as double or microquant/brickutils/txt.uppercase.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "widgets": {
+                  "type": "array",
+                  "description": "The IDs of the widget nodes its inputs and outputs became.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why the step was left out, such as markdown or an import that the bricks make again, or how it changed; null when it needs no note."
+                }
+              },
+              "required": [
+                "file",
+                "step",
+                "steps",
+                "bricks",
+                "widgets",
+                "note"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "checks": {
+            "type": "array",
+            "description": "One entry per saved output that a node of the dagboard stands for, in the files' order: a notebook's saved outputs, or a workbook's outputs with the values Excel saved. Empty when the files have no saved outputs.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": {
+                  "type": "string",
+                  "description": "The id of the step whose saved output it is, or of the workbook's output."
+                },
+                "output": {
+                  "type": "integer",
+                  "description": "The output's place in the step's saved outputs, from 0, and 0 for a workbook's output."
+                },
+                "node": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The ID of the node whose result was compared with it, or null when no node gives it."
+                },
+                "status": {
+                  "type": "string",
+                  "description": "matched, differed, or unchecked when it couldn't be compared, such as an image.",
+                  "enum": [
+                    "matched",
+                    "differed",
+                    "unchecked"
+                  ]
+                },
+                "expected": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The saved output's value, short, for differed; else null."
+                },
+                "actual": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The node's value, short, for differed; else null."
+                },
+                "note": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Why it differed or couldn't be checked, or null when it matched."
+                }
+              },
+              "required": [
+                "step",
+                "output",
+                "node",
+                "status",
+                "expected",
+                "actual",
+                "note"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "missing_packages": {
+            "type": "array",
+            "description": "The packages the files import that no runtime environment has, apart from the charting packages that widgets replace, such as matplotlib, seaborn and plotly. Empty when there are none.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "resource_id",
+          "summary",
+          "map",
+          "checks",
+          "missing_packages"
+        ],
+        "additionalProperties": false
+      }
     }
   },
   "instructions": {

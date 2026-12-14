@@ -86,7 +86,7 @@ A variant changes the instructions and the operations for an engine whose operat
 |---|---|
 | `id` | Its name, which an engine turns it on by |
 | `description` | For engine authors, not the model: how the engine's operations behave that turn it on |
-| `operations` | By operation name, the fields it gives in place of the operation's own: `description`, `implementation` and `gatewayMethods`, each only where it differs |
+| `operations` | By operation name, the fields it gives in place of the operation's own: `description`, `implementation`, `gatewayMethods`, and `inputSchema` and `outputSchema` for an argument or a result field it adds, each only where it differs |
 | `instructions` | By section id, a chat's or a feature's, the changes to its lines, in order: each replaces one line, `replace`, which the section must have once, or the run of lines from it through `through`, which must follow it once, with the lines of `with`, none to drop them |
 
 - **Engines that turn none on,** and those that read the files directly and ignore `variants/`, get the sections and the operations as their files have them, unchanged.
@@ -99,9 +99,14 @@ A variant changes the instructions and the operations for an engine whose operat
   The model then leaves them out, and the "Minimal dagboard" shows no default values; the stored dagboard is as complete as one written out in full.
   It builds on `compute_validates` and repeats its operations' descriptions, so an engine turns it on after that one.
   The single-user edition turns it on wherever it turns on `compute_validates`.
-- **`map_groups`:** `import_bundle`'s instructions and description say that steps which became the same bricks and widgets with the same note may share one map entry, which names them in its `steps`.
-  Every engine that runs `import_bundle` reads such an entry as one entry per step, in their order, each with the entry's `file`, `bricks`, `widgets` and `note`, as its implementation says, so the report is the same as with one entry per step.
-  The variant only invites the model to write such entries, so an engine turns it on once its `import_bundle` reads them.
+- **`save_by_draft`:** `compute_dag` keeps the filled dagboard it computed by its `draft`, a short reference derived from its content, which its answer gives, and `save_dagboard` takes a `draft` in place of `dagboard_json`, nullable, and saves that dagboard as it was computed, with the same checks.
+  A draft the engine doesn't keep is refused, saving nothing, with a message to send `dagboard_json`.
+  The model then saves a dagboard it computed and didn't change without writing it out again.
+  It builds on `engine_fills` and repeats its operations' descriptions, so an engine turns it on after that one.
+  The single-user edition turns it on wherever it turns on `engine_fills`.
+- **`map_groups`:** `import_bundle`'s map entries take a `steps` list, nullable, beside a nullable `step`, and `import_bundle` reads an entry that names several steps in `steps` as one entry per step, in their order, each with the entry's `file`, `bricks`, `widgets` and `note`, before it checks and stores the report.
+  It refuses an entry with both `step` and `steps`, neither, or an empty `steps`, naming the entry.
+  The model then writes one entry for steps that became the same bricks and widgets with the same note, such as a formula's groups across a sheet, and still maps every step; the report is the same as with one entry per step.
   The single-user edition turns it on wherever it turns on `compute_validates`.
 
 ## Features
