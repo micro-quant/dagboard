@@ -50,14 +50,15 @@ const HISTORY_ORDERS = 'sales_history/data/orders.csv';
 const SALES_ID = 'mq.dagboard.Dagboard/_root/_private/Sales';
 // bridge-core's sample Python module
 const MODULE = { name: 'portfolio_report.py', data: sample('modules/portfolio_report.py') };
-// A table of 1,000 orders, and a widget that shows it
+// A table of 1,000 orders, and a widget that shows it. The bricks' nodes give a float, as the fake
+// runtime host describes every brick's output
 const ORDERS_DAGBOARD = JSON.stringify({
-  dag: { nodes: { 1: fn('_private/orders', {}, { '': t.series }), 2: widget({ data: t.series }, {}) }, arcs: [arc(1, '', 2, 'data')] }, tabs: [{ name: 'Orders' }],
+  dag: { nodes: { 1: fn('_private/orders', {}, { '': t.float }), 2: widget({ data: t.series }, {}) }, arcs: [arc(1, '', 2, 'data')] }, tabs: [{ name: 'Orders' }],
 });
 // What the model gets of the table's columns past their first ten rows, with the table at `at`
 const withheldAt = (at: string) => ORDERS_TABLE_WITHHELD.map(({ at: column, ...rest }) => ({ at: `${at}.${column}`, ...rest }));
 const SALES_DAGBOARD = JSON.stringify({
-  dag: { nodes: { 1: fn('_private/revenue', {}, { '': t.series }), 2: widget({ data: t.series }, {}) }, arcs: [arc(1, '', 2, 'data')] }, tabs: [{ name: 'Sales' }],
+  dag: { nodes: { 1: fn('_private/revenue', {}, { '': t.float }), 2: widget({ data: t.series }, {}) }, arcs: [arc(1, '', 2, 'data')] }, tabs: [{ name: 'Sales' }],
 });
 // The revenue's first ten values, and what the rest of the 20 sum to
 const REVENUE_SHOWN = Array.from({ length: 10 }, (_, i) => 2.5 * (2 + i));
