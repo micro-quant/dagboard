@@ -125,11 +125,12 @@ describe('AskQuestion', () => {
   });
 
   it("gives the model each column's first ten rows of a brick's results, and the rest summed up, and a parent's output once", async () => {
-    // The table feeds the count, and the double's x, which nothing feeds, takes its fixture
+    // The table feeds the count, and the double's x, which nothing feeds, takes its fixture. Each
+    // node's slots are floats, as the fake runtime host describes every brick
     const dagboard = JSON.stringify({
       dag: {
         nodes: {
-          1: fn('orders', {}, { '': t.series }), 2: fn('count_rows', { table: t.series }, { '': t.float }), 3: fn('double', { x: { type: t.float, fixture: v.float(4) } }, { '': t.float }),
+          1: fn('orders', {}, { '': t.float }), 2: fn('count_rows', { table: t.float }, { '': t.float }), 3: fn('double', { x: { type: t.float, fixture: v.float(4) } }, { '': t.float }),
         },
         arcs: [arc(1, '', 2, 'table')],
       },

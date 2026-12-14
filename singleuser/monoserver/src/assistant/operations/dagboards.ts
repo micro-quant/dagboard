@@ -5,9 +5,12 @@
 // answer gives each value once: a node's input that is its parent's output names that output in
 // place of the value. All three fill the dagboard first (@microquant/contracts/dagboard-fill), so
 // the model may leave out its nodes' slots and the layout modes the engine derives, and the stored
-// dagboard is as complete as one written out in full. compute_dag keeps the filled dagboard it
-// computed by its draft (drafts.ts), which its answer gives first, so save_dagboard can save that
-// dagboard by its draft, with the same checks, and the model needn't write it out again.
+// dagboard is as complete as one written out in full. Then they check its function nodes against
+// their bricks, as the editor does when the dagboard opens (brick-sync.ts), and give a node whose
+// slots don't match its brick's among the bad nodes, so a saved dagboard opens in sync.
+// compute_dag keeps the filled dagboard it computed by its draft (drafts.ts), which its answer
+// gives first, so save_dagboard can save that dagboard by its draft, with the same checks, and the
+// model needn't write it out again.
 
 import { toJson, type JsonValue } from '@bufbuild/protobuf';
 import { describeWidgets, type OperationName, type Widget } from '@microquant/contracts/ai';
@@ -19,6 +22,7 @@ import { DagboardSchema, type Dagboard } from '@microquant/contracts/shared/dagb
 import { FunctionInfoSchema, type FunctionMetadata } from '@microquant/contracts/shared/faasd';
 import type { NamedValueJson } from '@microquant/contracts/shared/wire_types';
 import { booleanArg, DAGBOARD, dagboardArg, dagOf, optionalArg, resourceId, stringArg, type Args } from './args.ts';
+import { outOfSyncErrors } from './brick-sync.ts';
 import { keepDraft, keptDraft } from './drafts.ts';
 import { checkPanels } from './panels.ts';
 import { noSourceText, unknownSource } from './refusals.ts';
@@ -56,9 +60,9 @@ export const DAGBOARD_RUNS = {
 
   validate_dagboard: async (args, call, _, installed) => {
     const widgets = describeWidgets(null, await installed()).widgets;
-    const dagboard = await filled(dagboardArg(args), call, widgets);
+    const { dagboard, bricks } = await filled(dagboardArg(args), call, widgets);
     checkPanels(dagboard, widgets);
-    const badNodes = await validate(dagOf(dagboard), call);
+    const badNodes = await validate(dagOf(dagboard), bricks, call);
     return { output: compact(BadNodesSchema, badNodes) };
   },
 
@@ -74,9 +78,9 @@ export const DAGBOARD_RUNS = {
       throw new Error(badName);
     }
     const widgets = describeWidgets(null, await installed()).widgets;
-    const { dagboard, draft } = await toSave(args, call, widgets);
+    const { dagboard, bricks, draft } = await toSave(args, call, widgets);
     checkPanels(dagboard, widgets);
-    await refuseBadNodes(dagOf(dagboard), call, 'dagboard validation failed; fix the validation errors before saving');
+    await refuseBadNodes(dagOf(dagboard), bricks, call, 'dagboard validation failed; fix the validation errors before saving');
     const bucketRef = { objectType: DAGBOARD, org, name: bucket };
     try {
       await call('mq.object_store.SimpleObjectStore/PutObject', {
@@ -93,9 +97,9 @@ export const DAGBOARD_RUNS = {
   },
 
   compute_dag: async (args, call, _, installed) => {
-    const dagboard = await filled(dagboardArg(args), call, describeWidgets(null, await installed()).widgets);
+    const { dagboard, bricks } = await filled(dagboardArg(args), call, describeWidgets(null, await installed()).widgets);
     const dag = dagOf(dagboard);
-    await refuseBadNodes(dag, call, "the dag isn't valid, so nothing was computed; fix its bad nodes");
+    await refuseBadNodes(dag, bricks, call, "the dag isn't valid, so nothing was computed; fix its bad nodes");
     const { defaultValues = {} } = toJson(DagboardSchema, dagboard) as { defaultValues?: JsonValue };
     let results: unknown;
     try {
@@ -186,14 +190,15 @@ async function withBrickCode(dagboard: Dagboard, call: Call): Promise<string> {
 }
 
 /**
- * The dagboard save_dagboard saves, filled: the one compute_dag computed with the `draft` given, as
- * it computed it, or else `dagboard_json`, filled as compute_dag fills it. A draft that names no
- * dagboard kept, or one given with dagboard_json, is refused, so nothing is saved.
+ * The dagboard save_dagboard saves, filled, with its bricks to check it against: the one compute_dag
+ * computed with the `draft` given, as it computed it, or else `dagboard_json`, filled as compute_dag
+ * fills it. A draft that names no dagboard kept, or one given with dagboard_json, is refused, so
+ * nothing is saved.
  */
-async function toSave(args: Args, call: Call, widgets: readonly Widget[]): Promise<{ dagboard: Dagboard; draft?: string }> {
+async function toSave(args: Args, call: Call, widgets: readonly Widget[]): Promise<{ dagboard: Dagboard; bricks: Map<string, FunctionMetadata>; draft?: string }> {
   const draft = optionalArg(args, 'draft');
   if (draft === undefined) {
-    return { dagboard: await filled(dagboardArg(args), call, widgets) };
+    return filled(dagboardArg(args), call, widgets);
   }
   if (optionalArg(args, 'dagboard_json') !== undefined) {
     throw new Error('give draft or dagboard_json, not both: draft saves the dagboard compute_dag computed with it, and dagboard_json the dagboard you send');
@@ -202,7 +207,9 @@ async function toSave(args: Args, call: Call, widgets: readonly Widget[]): Promi
   if (dagboard === undefined) {
     throw new Error(`no dagboard compute_dag computed has the draft ${draft} now: it may be from before the app started, or too old to be kept. Nothing was saved; send the dagboard as dagboard_json, with draft null`);
   }
-  return { dagboard, draft: draft.trim() };
+  // Its bricks as they are now, so it's checked against them as the dagboard's JSON would be
+  const { bricks } = await filled(dagboard, call, widgets);
+  return { dagboard, bricks, draft: draft.trim() };
 }
 
 /**
@@ -210,35 +217,51 @@ async function toSave(args: Args, call: Call, widgets: readonly Widget[]): Promi
  * metadata, which GetFunction gives, and the widget nodes' slots and the layout modes from
  * `widgets`, the catalogue with the installed widgets. A brick GetFunction doesn't give leaves its
  * nodes as they are, for validation or the computation to report. A dagboard with no dag is
- * refused, as it was before it was filled.
+ * refused, as it was before it was filled. With it, the metadata of every brick its function nodes
+ * name that GetFunction gives, to check the nodes against; only the bricks that bricksToFill names
+ * fill nodes, so a node that gives all its slots is left as it is.
  */
-async function filled(dagboard: Dagboard, call: Call, widgets: readonly Widget[]): Promise<Dagboard> {
-  dagOf(dagboard);
+async function filled(dagboard: Dagboard, call: Call, widgets: readonly Widget[]): Promise<{ dagboard: Dagboard; bricks: Map<string, FunctionMetadata> }> {
+  const toFill = new Set(bricksToFill(dagboard));
+  const named = new Set(Object.values(dagOf(dagboard).nodes).map(({ union }) => (union.case === 'function' ? union.value.functionId : '')));
+  named.delete('');
   const bricks = new Map<string, FunctionMetadata>();
-  for (const functionId of bricksToFill(dagboard)) {
+  for (const functionId of named) {
     try {
       const { metadata } = message(FunctionInfoSchema, await call('mq.faasd.FunctionService/GetFunction', { functionId }));
       if (metadata !== undefined) {
         bricks.set(functionId, metadata);
       }
     } catch (err) {
-      if (!(err instanceof RpcError) || err.code === Code.INTERNAL) {
+      // A brick that only the check needs is left unchecked whatever GetFunction's error
+      if (!(err instanceof RpcError) || (err.code === Code.INTERNAL && toFill.has(functionId))) {
         throw err;
       }
     }
   }
-  return fillDagboard(dagboard, { bricks, widgets });
+  const filling = new Map([...bricks].filter(([functionId]) => toFill.has(functionId)));
+  return { dagboard: fillDagboard(dagboard, { bricks: filling, widgets }), bricks };
 }
 
-// The DAG's bad nodes, by node ID, empty when it's valid
-const validate = async (dag: DAG, call: Call): Promise<BadNodes> => message(BadNodesSchema, await call('mq.dag.DagService/Validate', toJson(DAGSchema, dag)));
+/**
+ * The DAG's bad nodes, by node ID, empty when it's valid: the engine's, and each function node
+ * whose slots don't match its brick's in `bricks`. A node that is both gives the mismatch, since
+ * the engine checks the arcs against the slots that the fix changes.
+ */
+async function validate(dag: DAG, bricks: ReadonlyMap<string, FunctionMetadata>, call: Call): Promise<BadNodes> {
+  const badNodes = message(BadNodesSchema, await call('mq.dag.DagService/Validate', toJson(DAGSchema, dag)));
+  for (const [id, error] of outOfSyncErrors(dag, bricks)) {
+    badNodes.items[id] = error;
+  }
+  return badNodes;
+}
 
 /**
  * Throws `refusal`, then each bad node of the DAG, as validate_dagboard answers them, when it has
  * any, so the model can fix them all without validating the dagboard on its own.
  */
-async function refuseBadNodes(dag: DAG, call: Call, refusal: string): Promise<void> {
-  const badNodes = await validate(dag, call);
+async function refuseBadNodes(dag: DAG, bricks: ReadonlyMap<string, FunctionMetadata>, call: Call, refusal: string): Promise<void> {
+  const badNodes = await validate(dag, bricks, call);
   if (Object.keys(badNodes.items).length > 0) {
     throw new Error(`${refusal}: ${compact(BadNodesSchema, badNodes)}`);
   }
