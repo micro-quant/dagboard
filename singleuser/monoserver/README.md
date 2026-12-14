@@ -733,6 +733,7 @@ The assistant and "Suggest Code" answer with the user's own AI key, as ai-assist
 - **One module**: an endpoint with the `one_file_build` variant on offers `build_from_module`, which splits one Python module into the bricks and the dagboard that `build_dagboard` takes, with the analyser's `SplitModule`, and builds them as it does, its answer's bricks, nodes and failures at their lines in the module (`assistant/operations/build-from-module.ts`).
   A module that the analyser or the widget vocabulary refuses creates nothing, and its answer names each line.
   `get_dagboard` with `as_module` true gives a dagboard of the user's own bricks back as the module, with the analyser's `JoinModule`, and without it answers as before.
+  Both run only for a request whose `variants` hold `one_file_build`, as the app passes on the endpoint's mark; any other request answers as with the variant off.
 
 ### Threat model
 

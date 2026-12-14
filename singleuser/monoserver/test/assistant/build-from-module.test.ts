@@ -5,10 +5,13 @@
 // brick's, node's and failure's line in the module. A module the analyser or the vocabulary refuses
 // creates nothing, and its answer names each line. get_dagboard with as_module true gives the
 // dagboard back as the plan the analyser joins into a module, and without it its answer is as it was.
+// Each runs only for a request that carries the variant, as the endpoint that turned it on marks its
+// calls; without it, build_from_module is an operation there isn't and as_module is an argument
+// get_dagboard doesn't read, as with the variant off.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { fromJson } from '@bufbuild/protobuf';
-import { RUN_OPERATION, type RunOperationResult } from '@microquant/contracts/mcp-app';
+import { ONE_FILE_BUILD, RUN_OPERATION, type RunOperationResult } from '@microquant/contracts/mcp-app';
 import { Code, RpcError } from '@microquant/contracts/rpc';
 import type { CodeFile, ModuleSplit } from '@microquant/contracts/runtime-worker';
 import { FunctionMetadataSchema, type FunctionMetadataJson } from '@microquant/contracts/shared/faasd';
@@ -145,11 +148,14 @@ const salesHost = () => new FakeHost({
 function workspace() {
   const analyser = new ModuleAnalyser();
   const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser, runtimeHost: salesHost() });
+  // A call of an endpoint that turned the variant on, and one that carries no variant, as any other does
   const run = async (name: string, args: Record<string, unknown>) =>
+    (await client.unary(RUN_OPERATION, { name, arguments: args, variants: [ONE_FILE_BUILD] })) as RunOperationResult;
+  const unmarked = async (name: string, args: Record<string, unknown>) =>
     (await client.unary(RUN_OPERATION, { name, arguments: args })) as RunOperationResult;
   const dagboards = async () => (JSON.parse((await run('list_dagboards', {})).output) as { dagboards: string[] }).dagboards;
   const bricks = async () => (JSON.parse((await run('list_functions', {})).output) as { functions?: unknown[] }).functions ?? [];
-  return { analyser, run, dagboards, bricks };
+  return { analyser, run, unmarked, client, dagboards, bricks };
 }
 
 type Answer = {
@@ -271,6 +277,35 @@ describe('build_from_module over MCP', () => {
     expect(await run('get_dagboard', { resource_id: 'sales', as_module: false })).toEqual(plain);
     expect(await run('get_dagboard', { resource_id: 'sales', as_module: null })).toEqual(plain);
     expect(await run('get_dagboard', { resource_id: 'sales', with_code: true, as_module: false })).toEqual(await run('get_dagboard', { resource_id: 'sales', with_code: true }));
+    expect(analyser.calls).toEqual([]);
+  });
+
+  it('refuses build_from_module without the variant, as it refuses an operation there isn\'t, and splits and creates nothing', async () => {
+    const { analyser, unmarked, client, dagboards, bricks } = workspace();
+    const args = { resource_id: 'sales', module: SALES, runtime: null, detail: null };
+    const refusal = (name: string, variants?: unknown) => client.unary(RUN_OPERATION, { name, arguments: args, ...(variants !== undefined && { variants }) }).then(
+      () => undefined,
+      (error: unknown) => (error instanceof RpcError ? { code: error.code, message: error.message.replace(name, '<name>') } : error),
+    );
+    const unknown = await refusal('drop_tables');
+    expect(unknown).toMatchObject({ code: Code.INVALID_ARGUMENT });
+    await expect(unmarked('build_from_module', args)).rejects.toThrow(RpcError);
+    expect(await refusal('build_from_module')).toEqual(unknown);
+    expect(await refusal('build_from_module', [])).toEqual(unknown);
+    expect(await refusal('build_from_module', ['compute_validates'])).toEqual(unknown);
+    expect(analyser.calls).toEqual([]);
+    expect(await dagboards()).toEqual([]);
+    expect(await bricks()).toEqual([]);
+  });
+
+  it('answers get_dagboard with as_module true but without the variant as it answers without as_module, and never calls the analyser', async () => {
+    const { analyser, run, unmarked } = workspace();
+    await run('build_from_module', { resource_id: 'sales', module: SALES, runtime: null });
+    analyser.calls.length = 0;
+    const plain = await unmarked('get_dagboard', { resource_id: 'sales' });
+    expect(plain.isError, plain.output).toBe(false);
+    expect(await unmarked('get_dagboard', { resource_id: 'sales', as_module: true })).toEqual(plain);
+    expect(await unmarked('get_dagboard', { resource_id: 'sales', with_code: true, as_module: true })).toEqual(await unmarked('get_dagboard', { resource_id: 'sales', with_code: true }));
     expect(analyser.calls).toEqual([]);
   });
 

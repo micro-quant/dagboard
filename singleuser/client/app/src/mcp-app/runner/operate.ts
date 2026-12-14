@@ -23,7 +23,8 @@ export interface OperateWith {
 /** Runs `call`, with start_import's files when it has them, and answers what came of it. */
 export async function operate(call: ToolCall, starting: Starting | undefined, signal: AbortSignal | undefined, { operations, kept, side }: OperateWith): Promise<RunOperationResult> {
   const { name } = call.operation;
-  const stoppedBy = signal === undefined ? {} : { signal };
+  // The endpoint's opt-in variants go with the call, so the monoserver runs what they add only for it
+  const ofCall = { ...(signal !== undefined && { signal }), ...(call.variants !== undefined && { variants: call.variants }) };
   let result: RunOperationResult;
   try {
     if (call.account !== undefined && accountOperation(name) !== undefined) {
@@ -39,15 +40,15 @@ export async function operate(call: ToolCall, starting: Starting | undefined, si
     } else if (name === BUILD_DAGBOARD || name === BUILD_FROM_MODULE) {
       const files = await kept.get();
       const built = files === undefined ? undefined : await kept.built();
-      result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...(built !== undefined && { built }), ...stoppedBy });
+      result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...(built !== undefined && { built }), ...ofCall });
       if (result.built !== undefined) {
         await kept.keepBuilt(result.built);
       }
     } else if (IMPORT_FILE_OPERATIONS.includes(name)) {
       const files = await kept.get();
-      result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...stoppedBy });
-    } else if (signal !== undefined) {
-      result = await operations.run(name, call.arguments, { signal });
+      result = await operations.run(name, call.arguments, { ...(files !== undefined && { files }), ...ofCall });
+    } else if (signal !== undefined || call.variants !== undefined) {
+      result = await operations.run(name, call.arguments, ofCall);
     } else {
       result = await operations.run(name, call.arguments);
     }

@@ -142,13 +142,39 @@ export function clientInstructions(sections: readonly string[] | null, variants:
   return instructionsMarkdown([...new Set(sections ?? CLIENT_SECTIONS)], variants);
 }
 
-/**
- * The tool of APP_OPERATIONS with this name, or of OPT_IN_OPERATIONS, which only an endpoint that
- * turned their variant on calls, or undefined.
- */
+/** The tool of APP_OPERATIONS with this name, or undefined. */
 export function appOperation(name: string): Operation<string> | undefined {
-  return APP_OPERATIONS.find((operation) => operation.name === name) ?? OPT_IN_OPERATIONS.find((operation) => operation.name === name);
+  return APP_OPERATIONS.find((operation) => operation.name === name);
 }
+
+/**
+ * The tool with this name for a call that an endpoint marked with the variants of OPT_IN_VARIANTS it
+ * turned on (readVariants): one of APP_OPERATIONS, or one those variants add, or undefined. A call
+ * that carries no such mark, such as one of the app's own tools, gets only APP_OPERATIONS', so an
+ * operation that a prototype adds runs only where an endpoint offered it.
+ */
+export function appOperationIn(name: string, variants: readonly string[] | undefined): Operation<string> | undefined {
+  const turnedOn = readVariants(variants);
+  return appOperation(name) ?? (turnedOn === undefined ? undefined : OPT_IN_OPERATIONS.find((operation) => operation.name === name && addedBy(operation, turnedOn)));
+}
+
+/**
+ * The variants of OPT_IN_VARIANTS that `value` names, in order and once each, or undefined when it
+ * names none: the mark with which an endpoint that turned them on sends its calls to the app
+ * (EndpointAnswer, the relay's CallMessage), and the app sends them to the monoserver
+ * (RunOperationRequest). Anything else in it is dropped.
+ */
+export function readVariants(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const known = [...new Set(value.filter((id): id is string => typeof id === 'string' && OPT_IN_VARIANTS.includes(id)))];
+  return known.length === 0 ? undefined : known;
+}
+
+// Whether one of the variants `turnedOn` adds `operation`
+const addedBy = (operation: Operation<string>, turnedOn: readonly string[]): boolean =>
+  addedOperations([...APP_VARIANTS, ...turnedOn]).some((added) => added.name === operation.name);
 
 /**
  * The operation that starts an import, which the app runs with the files the user picks there, or
@@ -369,6 +395,12 @@ export interface EndpointAnswer {
    * as JSON, rather than as a string in which every quote is escaped.
    */
   outputJson?: Record<string, unknown> | unknown[];
+  /**
+   * The variants of OPT_IN_VARIANTS that the endpoint turned on, absent when it turned on none: the
+   * app runs an operation that one of them adds, or a field that one of them gives, only for a call
+   * that carries them (appOperationIn).
+   */
+  variants?: string[];
 }
 
 // A key that a JavaScript object puts first, in numeric order, whatever its place in the text
@@ -414,13 +446,16 @@ export function ranInTabAnswer(operation: string, call: string, text: string): E
 }
 
 /** The answer's parts that `structured` has, or undefined when it has no operation. */
-export function readAnswer(structured: unknown): { operation: string; call?: string; ranInTab?: boolean } | undefined {
+export function readAnswer(structured: unknown): { operation: string; call?: string; ranInTab?: boolean; variants?: string[] } | undefined {
   if (typeof structured !== 'object' || structured === null) {
     return undefined;
   }
-  const { operation, call, ranInTab } = structured as Partial<EndpointAnswer>;
+  const { operation, call, ranInTab, variants } = structured as Partial<EndpointAnswer>;
   if (typeof operation !== 'string' || operation === '') {
     return undefined;
   }
-  return { operation, ...(typeof call === 'string' && call !== '' && { call }), ...(ranInTab === true && { ranInTab }) };
+  const turnedOn = readVariants(variants);
+  return {
+    operation, ...(typeof call === 'string' && call !== '' && { call }), ...(ranInTab === true && { ranInTab }), ...(turnedOn !== undefined && { variants: turnedOn }),
+  };
 }

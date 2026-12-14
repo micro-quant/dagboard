@@ -2,9 +2,14 @@
 // a prototype that no engine turns on unless it's told to, so it's in none of the app's variants,
 // the endpoint's operations and the chat's are as they are without it, and get_dagboard changes
 // only where it's on. Its operation and guide keep to the rules every operation's schema does.
+// The app runs what it adds only for a call that an endpoint which turned it on marked with it.
 import { describe, expect, it } from 'vitest';
 import { addedGuide, addedOperations, instructionsMarkdown, operationIn, operations, variants } from '../src/ai.ts';
-import { APP_OPERATIONS, APP_VARIANTS, appOperation, BUILD_DAGBOARD, BUILD_FROM_MODULE, ENDPOINT_OPERATIONS, ONE_FILE_BUILD, OPT_IN_OPERATIONS, OPT_IN_VARIANTS } from '../src/mcp-app.ts';
+import {
+  APP_OPERATIONS, APP_VARIANTS, appOperation, appOperationIn, BUILD_DAGBOARD, BUILD_FROM_MODULE, ENDPOINT_OPERATIONS, ONE_FILE_BUILD, OPT_IN_OPERATIONS, OPT_IN_VARIANTS,
+  readAnswer, readVariants,
+} from '../src/mcp-app.ts';
+import { readServerMessage } from '../src/mcp-relay.ts';
 import { inputSchemaProblems, maxDescription, namePattern, outputSchemaProblems, type Schema } from './schema-rules.ts';
 
 const ON = [...APP_VARIANTS, ONE_FILE_BUILD];
@@ -21,9 +26,36 @@ describe('one_file_build', () => {
     expect(operations.map(({ name }) => name)).not.toContain(BUILD_FROM_MODULE);
     expect(addedOperations(APP_VARIANTS)).toEqual([]);
     expect(addedGuide(APP_VARIANTS)).toBe('');
-    // The app knows the operation by name, to run it when an endpoint that turned the variant on calls it
     expect(OPT_IN_OPERATIONS.map(({ name }) => name)).toEqual([BUILD_FROM_MODULE]);
-    expect(appOperation(BUILD_FROM_MODULE)).toBe(OPT_IN_OPERATIONS[0]);
+  });
+
+  it("is an operation of the app's only for a call an endpoint marked with the variant", () => {
+    expect(appOperation(BUILD_FROM_MODULE)).toBeUndefined();
+    expect(appOperationIn(BUILD_FROM_MODULE, undefined)).toBeUndefined();
+    expect(appOperationIn(BUILD_FROM_MODULE, [])).toBeUndefined();
+    expect(appOperationIn(BUILD_FROM_MODULE, ['compute_validates', 'other'])).toBeUndefined();
+    expect(appOperationIn(BUILD_FROM_MODULE, [ONE_FILE_BUILD])).toBe(OPT_IN_OPERATIONS[0]);
+    // The app's own operations are as they are, marked or not
+    for (const { name } of APP_OPERATIONS) {
+      expect(appOperationIn(name, undefined), name).toBe(appOperation(name));
+      expect(appOperationIn(name, [ONE_FILE_BUILD]), name).toBe(appOperation(name));
+    }
+    expect(appOperationIn('drop_tables', [ONE_FILE_BUILD])).toBeUndefined();
+  });
+
+  it('reads the mark as the opt-in variants it names, once each, and nothing else', () => {
+    expect(readVariants([ONE_FILE_BUILD, 'compute_validates', 7, ONE_FILE_BUILD])).toEqual([ONE_FILE_BUILD]);
+    expect(readVariants(['compute_validates'])).toBeUndefined();
+    expect(readVariants([])).toBeUndefined();
+    expect(readVariants(ONE_FILE_BUILD)).toBeUndefined();
+    expect(readVariants(undefined)).toBeUndefined();
+    expect(readAnswer({ operation: BUILD_FROM_MODULE, call: 'c1', variants: [ONE_FILE_BUILD] })).toEqual({ operation: BUILD_FROM_MODULE, call: 'c1', variants: [ONE_FILE_BUILD] });
+    expect(readAnswer({ operation: BUILD_FROM_MODULE, call: 'c1', variants: ['other'] })).toEqual({ operation: BUILD_FROM_MODULE, call: 'c1' });
+    const call = { type: 'call', id: 'r1', name: BUILD_FROM_MODULE, arguments: {}, confirm: true, readOnly: false };
+    expect(readServerMessage(JSON.stringify({ ...call, variants: [ONE_FILE_BUILD] }))).toEqual({ ...call, variants: [ONE_FILE_BUILD] });
+    expect(readServerMessage(JSON.stringify(call))).toEqual(call);
+    expect(readServerMessage(JSON.stringify({ ...call, variants: [] }))).toEqual(call);
+    expect(readServerMessage(JSON.stringify({ ...call, variants: [1] }))).toEqual(call);
   });
 
   it("changes neither get_dagboard nor the instructions where it's off", () => {

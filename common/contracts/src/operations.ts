@@ -21,6 +21,12 @@ export interface RunOperationRequest {
   withhold?: boolean;
   /** For build_dagboard, with the import's files: what its earlier build_dagboard calls made, as the last one answered it. */
   built?: ImportBuilt;
+  /**
+   * The variants of OPT_IN_VARIANTS (mcp-app.ts) that the endpoint whose call this is turned on, as
+   * its answer marks them. The monoserver runs an operation or a field that one of them adds only
+   * with it, and otherwise answers as it does with none turned on.
+   */
+  variants?: string[];
 }
 
 /**

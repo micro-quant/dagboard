@@ -44,11 +44,13 @@
 // Python module into build_dagboard's bricks and dagboard with the analyser, without running it, and
 // builds them as build_dagboard does, its answer's entries at their lines in the module; and
 // get_dagboard with as_module true gives a dagboard as such a module (operations/build-from-module.ts).
+// Both run only for a request that the endpoint's mark gives that variant; without it, they answer
+// as they do with the variant off.
 
 import type { ImportFile } from '@microquant/contracts/code-import';
 import {
-  APP_VARIANTS, BUILD_DAGBOARD, BUILD_FROM_MODULE, CREATE_FUNCTIONS, IMPORT_FILE_OPERATIONS, importDataPath, importFilesProblem, importInstructions, importSpecialist, RUN_OPERATION, START_IMPORT,
-  ranInTabAnswer, type ImportBuilt, type MadeByOperation, type RunOperationRequest, type RunOperationResult,
+  APP_VARIANTS, BUILD_DAGBOARD, BUILD_FROM_MODULE, CREATE_FUNCTIONS, IMPORT_FILE_OPERATIONS, importDataPath, importFilesProblem, importInstructions, importSpecialist, ONE_FILE_BUILD,
+  RUN_OPERATION, START_IMPORT, ranInTabAnswer, type ImportBuilt, type MadeByOperation, type RunOperationRequest, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import { checkImport, ImportFiles, inReview, objectOf, stringOf, type CodeAnalyser } from '../code-import/import-files.ts';
@@ -122,7 +124,10 @@ export class OperationService {
 
   /** RunOperationRequest → RunOperationResult. A cancelled call rejects with its signal's reason. */
   async run(body: unknown, { signal }: CallContext): Promise<RunOperationResult> {
-    const { name, arguments: args, files, built } = requestOf(body);
+    const { name, arguments: args, files, built, variants } = requestOf(body);
+    // What one_file_build adds runs only for a call that an endpoint which turned it on marked so;
+    // any other answers as it does with the variant off
+    const oneFileBuild = variants?.includes(ONE_FILE_BUILD) === true;
     try {
       if (name === START_IMPORT || IMPORT_FILE_OPERATIONS.includes(name)) {
         return await this.runOnFiles(name, args, files, signal);
@@ -133,12 +138,12 @@ export class OperationService {
       if (name === BUILD_DAGBOARD) {
         return await this.build(args, files, built, signal);
       }
-      if (name === BUILD_FROM_MODULE) {
+      if (oneFileBuild && name === BUILD_FROM_MODULE) {
         const split = await splitToBuild(args, this.analyser, signal);
         const answer = await this.build(split.args, files, built, signal);
         return { ...answer, output: withLines(answer.output, split) };
       }
-      if (name === 'get_dagboard' && args.as_module === true) {
+      if (oneFileBuild && name === 'get_dagboard' && args.as_module === true) {
         return { output: await dagboardAsModule(args, (operation, operationArgs) => this.operations.run(operation, operationArgs, ROOT_ORG, signal), this.analyser, signal), isError: false };
       }
       const { output, operation } = name === 'create_function' ? await this.createFunction(args, signal) : await this.operations.run(name, args, ROOT_ORG, signal);
@@ -338,7 +343,7 @@ function relayedLength(output: string): number {
 }
 
 function requestOf(body: unknown): RunOperationRequest {
-  const { name, arguments: args, files, withhold: withholding, built } = (body ?? {}) as Partial<RunOperationRequest>;
+  const { name, arguments: args, files, withhold: withholding, built, variants } = (body ?? {}) as Partial<RunOperationRequest>;
   if (typeof name !== 'string' || name === '') {
     throw new RpcError(Code.INVALID_ARGUMENT, 'name must be the name of an AI operation');
   }
@@ -354,8 +359,12 @@ function requestOf(body: unknown): RunOperationRequest {
   if (built !== undefined && !isBuilt(built)) {
     throw new RpcError(Code.INVALID_ARGUMENT, 'built must be what build_dagboard answered: {bricks, dagboards}');
   }
+  if (variants !== undefined && (!Array.isArray(variants) || variants.some((id) => typeof id !== 'string'))) {
+    throw new RpcError(Code.INVALID_ARGUMENT, 'variants must be a list of variant ids');
+  }
   return {
     name, arguments: args, ...(files !== undefined && { files }), ...(withholding !== undefined && { withhold: withholding }), ...(built !== undefined && { built }),
+    ...(variants !== undefined && { variants }),
   };
 }
 

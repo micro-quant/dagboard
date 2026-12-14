@@ -116,6 +116,7 @@ A variant changes the instructions and the operations for an engine whose operat
   Its guide to the module format goes after the instructions.
   It builds on `save_by_draft`, as `build_dagboard` does, so an engine turns it on after that one.
   The single-user edition's MCP endpoint turns it on only when it's told to (`OPT_IN_VARIANTS` in `../src/mcp-app.ts`, and `MCP_VARIANTS`), and its chat and conversions never.
+  That endpoint then marks each call it sends the app with the variant (`variants`), and the app and the monoserver run `build_from_module` and `as_module` only for a call with that mark.
 
 ## Features
 A feature is a task beyond the chat, with operations and instruction sections of its own, which the chat never gets: `index.json`'s `features` names them, and engines that don't run a feature ignore it. Its files sit with the others, in `operations/` and `instructions/`.
