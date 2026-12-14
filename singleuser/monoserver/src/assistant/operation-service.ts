@@ -17,6 +17,12 @@
 // the model reads them (operations.ts), so the request's withhold, which an older app sends for a
 // workbook's or a CSV file's import, changes nothing.
 //
+// start_import's answer also gives what an import otherwise looks up first, each as the model gets
+// that operation's own answer: the runtimes, the names of the user's dagboards and the catalogue
+// entries of the widgets an import uses most. It leaves out a lookup that fails, and the widgets
+// first when the answer would grow too long for a client to show whole, saying in its notes what
+// to call instead.
+//
 // create_functions, which only an MCP app offers, runs create_function on each of several bricks,
 // which the user confirmed once in the app (operations/batch.ts). Its answer is an error when any
 // brick failed, though the others were created, so the model reads which failed.
@@ -24,7 +30,7 @@
 import type { ImportFile } from '@microquant/contracts/code-import';
 import {
   APP_VARIANTS, CREATE_FUNCTIONS, IMPORT_FILE_OPERATIONS, importDataPath, importFilesProblem, importInstructions, importSpecialist, RUN_OPERATION, START_IMPORT,
-  type MadeByOperation, type RunOperationRequest, type RunOperationResult,
+  type EndpointAnswer, type MadeByOperation, type RunOperationRequest, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
 import { checkImport, ImportFiles, inReview, objectOf, stringOf, type CodeAnalyser } from '../code-import/import-files.ts';
@@ -35,6 +41,36 @@ import { batchBricks, createFunctions } from './operations/batch.ts';
 
 // The one workspace's org
 const ROOT_ORG = '_root';
+
+// The widgets an import uses most, whose catalogue entries start_import gives
+const IMPORT_WIDGETS: readonly string[] = [
+  'Table', 'Float Output', 'Bar Chart', 'Line Chart', 'Markdown', 'Text Output', 'Single Select', 'Multi Select', 'Int Input',
+];
+
+// The most names of the user's dagboards that start_import gives
+const IMPORT_DAGBOARDS = 50;
+
+// The longest start_import answer, as the endpoint relays it to the client (EndpointAnswer): a
+// client such as Claude Code saves a tool's answer of over 50,000 characters to a file, which the
+// model must then read back
+const IMPORT_ANSWER_CAP = 44_000;
+
+// A lookup that start_import's answer gives: the operation it runs, the list of its answer that
+// the field holds, and what the model calls for the field when the answer leaves it out
+interface ImportLookup {
+  field: 'runtimes' | 'dagboards' | 'widgets';
+  operation: string;
+  args: Record<string, unknown>;
+  list: string;
+  instead: string;
+}
+
+// In the order the answer gives them; it leaves them out from the last when it's too long
+const IMPORT_LOOKUPS: readonly ImportLookup[] = [
+  { field: 'runtimes', operation: 'list_runtime_environments', args: {}, list: 'items', instead: 'call list_runtime_environments for them' },
+  { field: 'dagboards', operation: 'list_dagboards', args: {}, list: 'dagboards', instead: "call list_dagboards before you first save the import's dagboard" },
+  { field: 'widgets', operation: 'widget_catalog', args: { subtypes: IMPORT_WIDGETS }, list: 'widgets', instead: `call widget_catalog with ${JSON.stringify(IMPORT_WIDGETS)} for them` },
+];
 
 type Route = (body: unknown, context: CallContext) => Promise<unknown>;
 
@@ -104,7 +140,7 @@ export class OperationService {
       );
     }
     if (name === START_IMPORT) {
-      return { output: await this.startImport(files), isError: false };
+      return { output: await this.startImport(files, signal), isError: false };
     }
     const kept = new ImportFiles(files, this.analyser, signal);
     switch (name) {
@@ -141,7 +177,7 @@ export class OperationService {
   }
 
   // start_import: the import's data files in the workspace, and what the model gets of them
-  private async startImport(files: ImportFile[]): Promise<string> {
+  private async startImport(files: ImportFile[], signal: AbortSignal): Promise<string> {
     const [code, ...data] = files;
     const problem = importFilesProblem(files.map(({ name, data: bytes }) => ({ name, size: bytes.byteLength })), { text: false });
     const specialist = importSpecialist(code!.name);
@@ -155,11 +191,31 @@ export class OperationService {
     if (data.length > 0) {
       await this.write(data.map(({ data: bytes }, i) => ({ path: paths[i]!, bytes })));
     }
-    return JSON.stringify({
+    const answer = {
       files: files.map(({ name, data: bytes }, i) => ({ name, bytes: bytes.byteLength, path: i === 0 ? null : paths[i - 1]! })),
       specialist: specialist.id,
       instructions: importInstructions(specialist, APP_VARIANTS),
-    });
+    };
+    return importAnswer(answer, await this.importLookups(signal));
+  }
+
+  // Each of start_import's lookups, run together, as the model would get its operation's answer:
+  // the field's list, or why the operation failed
+  private async importLookups(signal: AbortSignal): Promise<Map<ImportLookup, unknown[] | string>> {
+    const looked = await Promise.all(IMPORT_LOOKUPS.map(async (lookup): Promise<[ImportLookup, unknown[] | string]> => {
+      try {
+        const { output } = await this.operations.run(lookup.operation, lookup.args, ROOT_ORG, signal);
+        const list = (JSON.parse(output) as Record<string, unknown>)[lookup.list];
+        if (!Array.isArray(list)) {
+          throw new Error(`its answer has no ${lookup.list}`);
+        }
+        return [lookup, list];
+      } catch (err) {
+        return [lookup, messageOf(err).replace(/\.$/, '')];
+      }
+    }));
+    signal.throwIfAborted();
+    return new Map(looked);
   }
 
   private write(files: DataFile[]): Promise<void> {
@@ -168,6 +224,43 @@ export class OperationService {
     }
     return this.writeData(files);
   }
+}
+
+// start_import's answer with what its lookups gave: the first IMPORT_DAGBOARDS dagboards' names,
+// and a note on each field it leaves out or cuts short, saying what to call instead. It leaves out
+// the widgets, then the dagboards, then the runtimes, while it's longer than IMPORT_ANSWER_CAP as
+// the endpoint relays it.
+function importAnswer(answer: Record<string, unknown>, looked: Map<ImportLookup, unknown[] | string>): string {
+  const given: [ImportLookup, unknown[]][] = [];
+  const notes = new Map<ImportLookup, string>();
+  for (const lookup of IMPORT_LOOKUPS) {
+    const list = looked.get(lookup)!;
+    if (typeof list === 'string') {
+      notes.set(lookup, `${lookup.field} is left out, since ${lookup.operation} failed: ${list}. Instead, ${lookup.instead}.`);
+      continue;
+    }
+    if (lookup.field === 'dagboards' && list.length > IMPORT_DAGBOARDS) {
+      const more = list.length - IMPORT_DAGBOARDS;
+      notes.set(lookup, `dagboards names ${IMPORT_DAGBOARDS} of the user's ${list.length} dagboards: ${more} more exist, and list_dagboards lists them all. Call it before you first save the import's dagboard.`);
+    }
+    given.push([lookup, lookup.field === 'dagboards' ? list.slice(0, IMPORT_DAGBOARDS) : list]);
+  }
+  const text = () => JSON.stringify({
+    ...answer,
+    ...Object.fromEntries(given.map(([{ field }, list]) => [field, list])),
+    ...(notes.size > 0 && { notes: IMPORT_LOOKUPS.flatMap((lookup) => notes.get(lookup) ?? []) }),
+  });
+  while (given.length > 0 && relayedLength(text()) >= IMPORT_ANSWER_CAP) {
+    const [lookup] = given.pop()!;
+    notes.set(lookup, `${lookup.field} is left out, to keep this answer short enough to show whole. Instead, ${lookup.instead}.`);
+  }
+  return text();
+}
+
+// How long an answer is as the endpoint relays it, with a call's id as long as any
+function relayedLength(output: string): number {
+  const relayed: EndpointAnswer = { operation: START_IMPORT, call: crypto.randomUUID(), ranInTab: true, output };
+  return JSON.stringify(relayed).length;
 }
 
 function requestOf(body: unknown): RunOperationRequest {

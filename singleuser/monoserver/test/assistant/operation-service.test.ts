@@ -10,12 +10,24 @@ import { unzipSync } from 'fflate';
 import { probeUrlCode } from '@microquant/contracts/ai';
 import type { ImportFile } from '@microquant/contracts/code-import';
 import { APP_VARIANTS, importInstructions, importSpecialist, RUN_OPERATION, type EndpointAnswer } from '@microquant/contracts/mcp-app';
-import { Code } from '@microquant/contracts/rpc';
+import { Code, type CallContext } from '@microquant/contracts/rpc';
+import { LIST_WIDGETS } from '@microquant/contracts/widget-packages';
 import { describe, expect, it } from 'vitest';
 import { ScriptedEngine } from '../../src/assistant/index.ts';
 import { FakeAnalyser, ORDERS, sample } from '../code-import/fake-analyser.ts';
 import { arc, fn, t, widget } from '../engine/builders.ts';
 import { DOUBLE_CODE, DOUBLING, DOUBLING_ID, failure, monoserver, ORDERS_TABLE, ORDERS_TABLE_CODE, ORDERS_TABLE_WITHHELD, REVENUE_CODE, SHOWN_DOUBLING } from './setup.ts';
+
+// The widgets whose catalogue entries start_import gives, which an import uses most
+const COMMON_WIDGETS = ['Table', 'Float Output', 'Bar Chart', 'Line Chart', 'Markdown', 'Text Output', 'Single Select', 'Multi Select', 'Int Input'];
+
+// Keeps `count` of the user's dagboards in the workspace, each with a long name
+const saveDagboards = (store: ReturnType<typeof monoserver>['store'], count: number) =>
+  store.write({
+    save: Array.from({ length: count }, (_, i) => ({
+      type: 'mq.dagboard.Dagboard', id: `Quarterly sales by region ${i + 1}`, object: { '@type': 'type.googleapis.com/mq.dagboard.Dagboard', ...DOUBLING },
+    })),
+  });
 
 const run = (client: ReturnType<typeof monoserver>['client'], name: string, args: Record<string, unknown>, files?: ImportFile[], withhold?: boolean) =>
   client.unary(RUN_OPERATION, { name, arguments: args, ...(files !== undefined && { files }), ...(withhold !== undefined && { withhold }) });
@@ -393,21 +405,86 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     expect(await store.dataPaths()).toEqual(['sales_report/sales.csv']);
   });
 
-  it("answers short enough for an AI client to show whole, as the endpoint relays it, for every specialist", async () => {
-    // A client such as Claude Code saves a tool's answer of over 50,000 characters to a file, which
-    // the model then reads back: the relayed answer stays well under that, with room to grow
+  it("gives the runtimes, the user's dagboards and the most-used widgets, as their operations answer the model, in place of looking them up", async () => {
     const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
+    const answer = async (name: string, args: Record<string, unknown>) => {
+      const { output, isError } = (await run(client, name, args)) as { output: string; isError: boolean };
+      expect(isError).toBe(false);
+      return JSON.parse(output) as Record<string, unknown>;
+    };
+    const started = (await run(client, 'start_import', { files: null }, [SALES])) as { output: string; isError: boolean };
+    expect(started.isError).toBe(false);
+    const parsed = JSON.parse(started.output) as Record<string, unknown>;
+    // The answer as before, then the lookups, with nothing left out
+    expect(Object.keys(parsed)).toEqual(['files', 'specialist', 'instructions', 'runtimes', 'dagboards', 'widgets']);
+    expect(parsed.instructions).toBe(importInstructions(importSpecialist(SALES.name)!, APP_VARIANTS));
+    const runtimes = (await answer('list_runtime_environments', {})).items as { runtime: string }[];
+    expect(runtimes.length).toBeGreaterThan(0);
+    expect(parsed.runtimes).toEqual(runtimes);
+    expect(parsed.dagboards).toEqual([]);
+    expect(parsed.widgets).toEqual((await answer('widget_catalog', { subtypes: COMMON_WIDGETS })).widgets);
+    expect((parsed.widgets as { subType: string }[]).map(({ subType }) => subType).sort()).toEqual([...COMMON_WIDGETS].sort());
+    // The lookups answer as ever
+    await expect(run(client, 'list_dagboards', {})).resolves.toEqual({ output: JSON.stringify({ dagboards: [] }), isError: false });
+  });
+
+  it("gives the first 50 of the user's dagboards' names, and says how many more list_dagboards lists", async () => {
+    const { client, store } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
+    await saveDagboards(store, 60);
+    const { dagboards } = JSON.parse(((await run(client, 'list_dagboards', {})) as { output: string }).output) as { dagboards: string[] };
+    expect(dagboards).toHaveLength(60);
+    const { output } = (await run(client, 'start_import', { files: null }, [SALES])) as { output: string };
+    const parsed = JSON.parse(output) as { dagboards: string[]; notes: string[] };
+    expect(parsed.dagboards).toEqual(dagboards.slice(0, 50));
+    expect(parsed.notes).toEqual([
+      "dagboards names 50 of the user's 60 dagboards: 10 more exist, and list_dagboards lists them all. Call it before you first save the import's dagboard.",
+    ]);
+  });
+
+  it("answers short enough for an AI client to show whole, as the endpoint relays it, for every specialist, leaving out the widgets first", async () => {
+    // A client such as Claude Code saves a tool's answer of over 50,000 characters to a file, which
+    // the model then reads back: the relayed answer stays well under that
+    const { client, store } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
+    await saveDagboards(store, 50);
     const relayed = async (file: ImportFile) => {
       const { output, isError } = (await run(client, 'start_import', { files: null }, [file])) as { output: string; isError: boolean };
       expect(isError).toBe(false);
       const answer: EndpointAnswer = { operation: 'start_import', call: crypto.randomUUID(), ranInTab: true, output };
-      return JSON.stringify(answer).length;
+      return { length: JSON.stringify(answer).length, parsed: JSON.parse(output) as { widgets?: unknown[]; notes?: string[] } };
     };
-    // A CSV file's answer doesn't depend on what it holds, only on its name and size
-    expect(await relayed({ name: 'sales.csv', data: new TextEncoder().encode('x\n'.repeat(600)) })).toBeLessThan(25_000);
     const module = { name: 'model.py', data: new TextEncoder().encode('x = 1\n') };
-    for (const file of [NOTEBOOK, module, WORKBOOK, SALES, PROJECT]) {
-      expect(await relayed(file)).toBeLessThan(44_000);
+    // A CSV file's answer doesn't depend on what it holds, only on its name and size
+    const csv = { name: 'sales.csv', data: new TextEncoder().encode('x\n'.repeat(600)) };
+    for (const file of [csv, NOTEBOOK, module, WORKBOOK, SALES]) {
+      const { length, parsed } = await relayed(file);
+      expect(length, file.name).toBeLessThan(44_000);
+      expect(parsed.widgets, file.name).toHaveLength(COMMON_WIDGETS.length);
+    }
+    // A project's sections are the longest: its answer leaves the widgets out, and names them for widget_catalog
+    const { length, parsed } = await relayed(PROJECT);
+    expect(length).toBeLessThan(44_000);
+    expect(parsed).not.toHaveProperty('widgets');
+    expect(parsed.notes).toContain(`widgets is left out, to keep this answer short enough to show whole. Instead, call widget_catalog with ${JSON.stringify(COMMON_WIDGETS)} for them.`);
+  });
+
+  it("still starts an import when one of its lookups fails, leaving that field out and naming the tool to call instead", async () => {
+    const { router } = monoserver(new ScriptedEngine([]).factory());
+    const { OperationService } = await import('../../src/assistant/operation-service.ts');
+    const failing = [
+      ['runtimes', 'mq.cluster_interface.ClusterInterfaceService/ListRuntimeEnvironmentDetails', 'list_runtime_environments', 'call list_runtime_environments for them'],
+      ['dagboards', 'mq.object_store.SimpleObjectStore/ListObjects', 'list_dagboards', "call list_dagboards before you first save the import's dagboard"],
+      ['widgets', LIST_WIDGETS, 'widget_catalog', `call widget_catalog with ${JSON.stringify(COMMON_WIDGETS)} for them`],
+    ] as const;
+    for (const [field, method, operation, instead] of failing) {
+      const gateway = {
+        unary: (called: string, body: unknown, context: CallContext) => (called === method ? Promise.reject(new Error('the store is closed')) : router.unary(called, body, context)),
+      };
+      const service = new OperationService(gateway, new FakeAnalyser());
+      const { output, isError } = await service.run({ name: 'start_import', arguments: { files: null }, files: [SALES] }, { metadata: {}, signal: new AbortController().signal });
+      expect(isError, field).toBe(false);
+      const parsed = JSON.parse(output) as Record<string, unknown>;
+      expect(Object.keys(parsed), field).toEqual(['files', 'specialist', 'instructions', ...['runtimes', 'dagboards', 'widgets'].filter((f) => f !== field), 'notes']);
+      expect(parsed.notes, field).toEqual([`${field} is left out, since ${operation} failed: the store is closed. Instead, ${instead}.`]);
     }
   });
 

@@ -2,10 +2,10 @@
   "$comment": "AI operation of the import_code feature, which only an MCP app that holds the import's files offers: see common/contracts/ai/README.md for the format.",
   "name": "start_import",
   "title": "Start an import",
-  "description": "Start importing what the user gives you as a dagboard: a notebook, a Python module or a project as a zip, with the data files it reads, or an Excel workbook, or a CSV file alone. Call it first, once per import. With files null, the app asks the user to pick the files, which costs you nothing and takes a zip or a workbook; pass files only for a short notebook, module or CSV file whose text you hold, such as code or data the user pasted. Its output names the files as the import's other tools read them, gives each data file's path in the workspace's data files, and gives the instructions for importing them, which you follow.",
+  "description": "Start importing what the user gives you as a dagboard: a notebook, a Python module or a project as a zip, with the data files it reads, or an Excel workbook, or a CSV file alone. Call it first, once per import. With files null, the app asks the user to pick the files, which costs you nothing and takes a zip or a workbook; pass files only for a short notebook, module or CSV file whose text you hold, such as code or data the user pasted. Its output names the files as the import's other tools read them, gives each data file's path in the workspace's data files, and gives the instructions for importing them, which you follow. It also gives the runtimes, the names of the user's dagboards and the common widgets' catalogue entries, which you use in place of calling list_runtime_environments, list_dagboards and widget_catalog.",
   "writes": false,
   "gatewayMethods": [],
-  "implementation": "No gateway call: the app that runs the import's operations keeps the files for them, in place of the last import's, from the user's pick when files is null, or else from the text given, as UTF-8, once the user confirms that data files go in the workspace. The code file comes first: a .ipynb, .py or .csv file, or a .zip, .xlsx or .xlsm when picked. Then up to 10 data files, none for a workbook or a CSV file, every name unique and without a folder, each file at most 20 MB. The data files go in the workspace's data files under the code file's name without its extension, as <folder>/<name>, replacing any there, as a workbook's or a CSV file's tables do once analyze_sheet reads it. The result names each file with its size and, for a data file, its path, the code file's specialist, and the instructions: import-client, which says to call read_instructions first for every chat's sections that the server's instructions don't carry, then the specialist's section and those of the specialists it hands files to, then import. Fail when the user declines, saying so, and for files that break these rules, saying which.",
+  "implementation": "No gateway call: the app that runs the import's operations keeps the files for them, in place of the last import's, from the user's pick when files is null, or else from the text given, as UTF-8, once the user confirms that data files go in the workspace. The code file comes first: a .ipynb, .py or .csv file, or a .zip, .xlsx or .xlsm when picked. Then up to 10 data files, none for a workbook or a CSV file, every name unique and without a folder, each file at most 20 MB. The data files go in the workspace's data files under the code file's name without its extension, as <folder>/<name>, replacing any there, as a workbook's or a CSV file's tables do once analyze_sheet reads it. The result names each file with its size and, for a data file, its path, the code file's specialist, and the instructions: import-client, which says to call read_instructions first for every chat's sections that the server's instructions don't carry, then the specialist's section and those of the specialists it hands files to, then import. It also gives runtimes, list_runtime_environments' items, dagboards, list_dagboards' names, the first 50 of them, and widgets, widget_catalog's widgets for Table, Float Output, Bar Chart, Line Chart, Markdown, Text Output, Single Select, Multi Select and Int Input, each from running that operation, together, as the model gets its answer. notes says what these leave out and what to call instead: a field whose operation failed, and why, how many dagboards there are past the first 50, and a field left out while the answer, as the endpoint relays it, would be 44,000 characters or more: widgets first, then dagboards, then runtimes. Fail when the user declines, saying so, and for files that break these rules, saying which.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -85,6 +85,34 @@
       "instructions": {
         "type": "string",
         "description": "How to import these files, in Markdown: follow it."
+      },
+      "runtimes": {
+        "type": "array",
+        "description": "The runtime environments, as list_runtime_environments gives their items: each one's runtime, which create_function takes, and its packages. Left out when notes says so.",
+        "items": {
+          "type": "object"
+        }
+      },
+      "dagboards": {
+        "type": "array",
+        "description": "The names of the user's dagboards, as list_dagboards gives them, at most 50. Left out when notes says so.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "widgets": {
+        "type": "array",
+        "description": "widget_catalog's entries for the widgets an import uses most: Table, Float Output, Bar Chart, Line Chart, Markdown, Text Output, Single Select, Multi Select and Int Input. Left out when notes says so.",
+        "items": {
+          "type": "object"
+        }
+      },
+      "notes": {
+        "type": "array",
+        "description": "What runtimes, dagboards and widgets leave out, each with what to call instead; absent when they leave out nothing.",
+        "items": {
+          "type": "string"
+        }
       }
     },
     "required": [
