@@ -95,6 +95,7 @@ A variant changes the instructions and the operations for an engine whose operat
   The model then proves a dagboard with `compute_dag` and saves it, with no `validate_dagboard` step, which stays an operation.
   The single-user edition turns it on for its chat, its conversions and its MCP app (`APP_VARIANTS` in `../src/mcp-app.ts`).
 - **`engine_fills`:** `compute_dag`, `save_dagboard` and `validate_dagboard` fill a dagboard before they validate it, as `fillDagboard` in `../src/dagboard-fill.ts` does: function nodes' slots from their bricks' metadata, which they read with `GetFunction`, widget nodes' slots from the widget catalogue, the built-in layout modes a visualization widget leaves out, and the empty messages of a dagboard written out in full.
+  They then check the function nodes against their bricks, as the editor does when a dagboard opens (`outOfSyncNodes`), and give a node whose slots differ from its brick's as a bad node, `OUT_OF_SYNC`, so a saved dagboard opens in sync.
   The model then leaves them out, and the "Minimal dagboard" shows no default values; the stored dagboard is as complete as one written out in full.
   It builds on `compute_validates` and repeats its operations' descriptions, so an engine turns it on after that one.
   The single-user edition turns it on wherever it turns on `compute_validates`.
