@@ -13,8 +13,8 @@
 // Input and Viz Bricks too, and the endpoint itself answers read_instructions, which gives
 // the model the sections it follows to write bricks and dagboards.
 import {
-  createWidgets, features, importCode, instructionSections, instructionsMarkdown, mcpOperations, operations, type Feature, type Operation,
-  type Specialist,
+  addedOperations, createWidgets, features, importCode, instructionSections, instructionsMarkdown, mcpOperations, operations, type Feature,
+  type Operation, type Specialist,
 } from './ai.ts';
 import { MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS } from './code-import.ts';
 
@@ -92,6 +92,33 @@ export const ENDPOINT_OPERATIONS: readonly Operation<string>[] = [...mcpOperatio
 export const APP_VARIANTS: readonly string[] = ['compute_validates', 'engine_fills', 'save_by_draft'];
 
 /**
+ * The variant that has an MCP endpoint offer build_from_module, which builds a dagboard from one
+ * Python module, and get_dagboard give such a dagboard back as its module. It's a prototype, which
+ * an endpoint turns on beside APP_VARIANTS only when it's told to (OPT_IN_VARIANTS).
+ */
+export const ONE_FILE_BUILD = 'one_file_build';
+
+/**
+ * The operation that ONE_FILE_BUILD adds, which the app runs: one Python module of bricks and the
+ * calls that make a dagboard, split into bricks and a dagboard without running it, then built as
+ * build_dagboard builds them, with one confirmation.
+ */
+export const BUILD_FROM_MODULE = 'build_from_module';
+
+/**
+ * The variants that an endpoint turns on beside APP_VARIANTS only when it's told to, and the app's
+ * own assistant and conversions never: prototypes, whose operations it then offers too. With none
+ * turned on, the endpoint offers what it did without them.
+ */
+export const OPT_IN_VARIANTS: readonly string[] = [ONE_FILE_BUILD];
+
+/**
+ * The operations that OPT_IN_VARIANTS add, which the app runs when an endpoint that turned their
+ * variant on calls them, with the fields the variants give them.
+ */
+export const OPT_IN_OPERATIONS: readonly Operation<string>[] = addedOperations([...APP_VARIANTS, ...OPT_IN_VARIANTS]);
+
+/**
  * The sections read_instructions gives, by id, in order: every chat's after "Using the operations",
  * which the server's instructions carry, then create_widgets' Input and Viz Bricks. These are the
  * sections the app's own assistant gets.
@@ -115,9 +142,12 @@ export function clientInstructions(sections: readonly string[] | null, variants:
   return instructionsMarkdown([...new Set(sections ?? CLIENT_SECTIONS)], variants);
 }
 
-/** The tool of APP_OPERATIONS with this name, or undefined. */
+/**
+ * The tool of APP_OPERATIONS with this name, or of OPT_IN_OPERATIONS, which only an endpoint that
+ * turned their variant on calls, or undefined.
+ */
 export function appOperation(name: string): Operation<string> | undefined {
-  return APP_OPERATIONS.find((operation) => operation.name === name);
+  return APP_OPERATIONS.find((operation) => operation.name === name) ?? OPT_IN_OPERATIONS.find((operation) => operation.name === name);
 }
 
 /**

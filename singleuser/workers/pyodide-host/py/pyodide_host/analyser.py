@@ -1,7 +1,8 @@
 """The calls that read code without importing or running any of it, so the worker loads no package
 for them. code() answers the analyser's methods with bridge_core.analysis: AnalyzeCode and ReadCode
 read a notebook, a module or a file of a project's zip, AnalyzeProject a project's zip, and
-AnalyzeSheet, ReadSheet and SheetTables an Excel workbook, or one of a project's zip. scan()
+AnalyzeSheet, ReadSheet and SheetTables an Excel workbook, or one of a project's zip, and
+SplitModule and JoinModule split one module into bricks and a dagboard's plan and write it back. scan()
 answers ScanCode with bridge_core.scan's static checks of code from outside the workspace."""
 
 from collections.abc import Iterable
@@ -14,9 +15,12 @@ from pyodide_host.protocol import (
     CODE_METHODS,
     INTERNAL,
     INVALID_ARGUMENT,
+    JOIN_MODULE,
     OK,
     READ_CODE,
     READ_SHEET,
+    SHEET_TABLES,
+    SPLIT_MODULE,
     UNIMPLEMENTED,
     Answer,
     bytes_of,
@@ -31,8 +35,9 @@ def code(method: str, name: str, data: Any, steps: Iterable[Any] | None = None, 
     AnalyzeCode gives the file's analysis, and ReadCode the source of its steps, by their ids, or
     of every step when `steps` is None. AnalyzeProject gives a project's overview, from its zip.
     AnalyzeSheet gives a workbook's analysis, ReadSheet the cells of its `ranges`, or of every sheet
-    when they're None, and SheetTables its tables' data files. All but AnalyzeProject read the file
-    at `member` in a project's zip when it's given."""
+    when they're None, and SheetTables its tables' data files. All but AnalyzeProject and the module
+    methods read the file at `member` in a project's zip when it's given. SplitModule gives a
+    module's bricks and plan, and JoinModule {module}, the module of the plan that `data` holds."""
     if method not in CODE_METHODS:
         return UNIMPLEMENTED, f"{method} is not served"
     # Imported on the first call, so a worker that only runs bricks doesn't start slower
@@ -50,8 +55,14 @@ def code(method: str, name: str, data: Any, steps: Iterable[Any] | None = None, 
             result = analysis.analyze_sheet(name, bytes_of(data), member)
         elif method == READ_SHEET:
             result = analysis.read_sheet(name, bytes_of(data), None if ranges is None else [str(r) for r in ranges], member)
-        else:
+        elif method == SHEET_TABLES:
             result = analysis.sheet_tables(name, bytes_of(data), member)
+        elif method == SPLIT_MODULE:
+            result = analysis.split_module(name, bytes_of(data))
+        elif method == JOIN_MODULE:
+            result = {"module": analysis.join_module(bytes_of(data))}
+        else:
+            return UNIMPLEMENTED, f"{method} is not served"
         return OK, compact_json(result)
     except analysis.AnalysisError as err:
         return INVALID_ARGUMENT, str(err)

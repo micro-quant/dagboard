@@ -128,7 +128,8 @@
   "variants": [
     "compute_validates",
     "engine_fills",
-    "save_by_draft"
+    "save_by_draft",
+    "one_file_build"
   ],
   "widgetCatalog": "widget-catalog.json"
 }
