@@ -15,6 +15,7 @@ import { SPECIALIST_TOOL } from '@microquant/contracts/ai';
 import { IMPORT_BUNDLE } from '@microquant/contracts/bundles';
 import { CONVERT_CODE, type ConvertCodeEvent, type ConvertCodeResult } from '@microquant/contracts/code-import';
 import type { DagResultsJson } from '@microquant/contracts/shared/dag';
+import type { DataTypeJson } from '@microquant/contracts/shared/type_system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { calls, says, ScriptedEngine, type EnginePart, type EngineRequest } from '../../src/assistant/index.ts';
 import { unzip } from '../../src/bundles/files.ts';
@@ -164,8 +165,12 @@ def handle(revenue: pd.Series) -> float:
 
 input_fixtures = {"revenue": pd.Series([1.0, 2.0])}
 `;
+// A pd.Series without type arguments, as bridge-core describes the bricks' revenue: a series whose
+// values' type isn't given. The nodes' slots give the bricks' types, or the assistant refuses the
+// dagboard as out of sync with its bricks
+const SERIES = { series: { index: [], container: 'SERIES' } } satisfies DataTypeJson;
 const SALES_DAG = {
-  nodes: { 1: fn('_private/revenue', {}, { '': t.series }), 2: fn('_private/total_revenue', { revenue: t.series }, { '': t.float }) },
+  nodes: { 1: fn('_private/revenue', {}, { '': SERIES }), 2: fn('_private/total_revenue', { revenue: SERIES }, { '': t.float }) },
   arcs: [arc(1, '', 2, 'revenue')],
 };
 const SALES_JSON = JSON.stringify({ dag: SALES_DAG, tabs: [{ name: 'Sales' }] });
@@ -373,7 +378,7 @@ describe('a conversion on Pyodide', () => {
     const inZip = (path: string): string => `${BOOK.name}/sales_book/${path}`;
     const dagboard = 'mq.dagboard.Dagboard/_root/_private/Sales book';
     const dag = {
-      nodes: { 1: fn('_private/book_revenue', {}, { '': t.series }), 2: fn('_private/book_total', { revenue: t.series }, { '': t.float }) },
+      nodes: { 1: fn('_private/book_revenue', {}, { '': SERIES }), 2: fn('_private/book_total', { revenue: SERIES }, { '': t.float }) },
       arcs: [arc(1, '', 2, 'revenue')],
     };
     const dagboardJson = JSON.stringify({ dag, tabs: [{ name: 'Sales book' }] });
