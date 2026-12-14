@@ -52,9 +52,10 @@ describe('singleuser.Operations/Run', () => {
     const { client, store } = monoserver(engine.factory());
     const dagboard = JSON.stringify(SHOWN_DOUBLING);
 
-    // The client's model writes and reads the refs people see, and the app gets the stored ids
+    // The client's model writes and reads the refs people see, and the app gets the stored ids.
+    // create_function's answer goes on with the brick's run on its fixtures (create-function-fixtures.test.ts)
     await expect(run(client, 'create_function', { name: 'double', code: DOUBLE_CODE, runtime: 'microquant/pyodide' })).resolves.toEqual({
-      output: JSON.stringify({ status: 'created', function_id: 'double' }), isError: false, made: { type: 'create_function', id: '_private/double' },
+      output: expect.stringMatching(/^\{"status":"created","function_id":"double",/), isError: false, made: { type: 'create_function', id: '_private/double' },
     });
     await expect(run(client, 'save_dagboard', { resource_id: 'Doubling', dagboard_json: dagboard })).resolves.toEqual({
       output: JSON.stringify({ status: 'saved', resource_id: 'Doubling' }), isError: false, made: { type: 'save_dagboard', id: DOUBLING_ID },

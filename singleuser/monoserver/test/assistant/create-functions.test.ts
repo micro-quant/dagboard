@@ -39,14 +39,15 @@ describe('create_functions over MCP', () => {
     expect(result.made).toEqual({ type: 'create_function', id: '_private/double' });
     const answer = JSON.parse(result.output) as Answer;
     expect(answer.summary).toBe('Created all 3 bricks.');
-    expect(answer.results).toEqual([
+    // Each goes on with the brick's run on its fixtures (create-function-fixtures.test.ts)
+    expect(answer.results).toMatchObject([
       { name: 'double', status: 'created', function_id: 'double' },
       { name: 'triple', status: 'created', function_id: 'triple' },
       { name: 'math.half', status: 'created', function_id: 'math.half' },
     ]);
     // Each entry is create_function's own answer, by the name the other operations take
     const { run: runAlone } = workspace();
-    expect(JSON.parse((await runAlone('create_function', brick('double'))).output)).toEqual({ status: 'created', function_id: 'double' });
+    expect(JSON.parse((await runAlone('create_function', brick('double'))).output)).toMatchObject({ status: 'created', function_id: 'double' });
     expect(await code('double')).toBe(DOUBLE_CODE);
     expect(await code('triple')).toBe(TRIPLE_CODE);
     expect(await code('math.half')).toBe(HALF_CODE);
@@ -63,7 +64,7 @@ describe('create_functions over MCP', () => {
     const result = await run('create_functions', { bricks: [brick('double'), brick('triple', HALF_CODE), brick('half', HALF_CODE)] });
     expect(result.isError).toBe(true);
     const answer = JSON.parse(result.output) as Answer;
-    expect(answer.results).toEqual([
+    expect(answer.results).toMatchObject([
       { name: 'double', status: 'created', function_id: 'double' },
       { name: 'triple', status: 'failed', error: refused.output.replace(/^create_function failed: /, '') },
       { name: 'half', status: 'created', function_id: 'half' },

@@ -38,6 +38,7 @@ import { runToolLoop, StopLoop, ToolsFailed, Turns, type ToolOutcome } from '../
 import type { Meter } from '../assistant/meter.ts';
 import { Operations, resourceId, UnknownOperation, type OperationGateway } from '../assistant/operations.ts';
 import { briefListing } from '../assistant/operations/brief.ts';
+import { createdBrick, withFixturesRun } from '../assistant/operations/fixtures.ts';
 import { checkImport, ImportFiles, inReview, objectOf, sizeOf, stringOf, type Args, type CodeAnalyser } from './import-files.ts';
 import { loadersOf, tablesOf, type AnalysedTable } from './loaders.ts';
 import { inputsOf, skeletonOf, type LoaderBrick, type Skeleton } from './skeleton.ts';
@@ -462,39 +463,19 @@ class Conversion {
 
   // create_function, which in a conversion also runs the new brick on its input_fixtures, as
   // call_function would, so that checking a brick takes no model call of its own: the answer holds
-  // the run's outputs or error, or why the brick couldn't run
+  // the run's outputs or error, or why the brick couldn't run (../assistant/operations/fixtures.ts)
   private async createFunction(args: unknown): Promise<string> {
     const { signal } = this.options;
     const { output } = await this.operations.run('create_function', args, ROOT_ORG, signal);
-    let created: Args;
-    let functionId: string;
-    try {
-      created = objectOf(JSON.parse(output));
-      functionId = stringOf(created, 'function_id');
-    } catch {
+    const brick = createdBrick(output);
+    if (brick === undefined) {
       return output;
     }
-    if (!this.progress.bricks.includes(functionId)) {
-      this.progress.bricks.push(functionId);
+    if (!this.progress.bricks.includes(brick.functionId)) {
+      this.progress.bricks.push(brick.functionId);
     }
     this.remember();
-    try {
-      const inputs = await this.fixturesOf(functionId);
-      const { output: ran } = await this.operations.run('call_function', { function_id: functionId, inputs_json: JSON.stringify(inputs) }, ROOT_ORG, signal);
-      return JSON.stringify({ ...created, fixtures_run: JSON.parse(ran) as unknown });
-    } catch (err) {
-      signal.throwIfAborted();
-      return JSON.stringify({ ...created, fixtures_run_failed: `it couldn't run on its fixtures: ${messageOf(err)}` });
-    }
-  }
-
-  // A brick's inputs' fixtures, from its module's input_fixtures, as call_function's inputs: an
-  // input with none takes its default
-  private async fixturesOf(functionId: string): Promise<{ items: { name: string; value: unknown }[] }> {
-    const { output } = await this.operations.run('get_function', { function_id: functionId }, ROOT_ORG, this.options.signal);
-    const { metadata } = JSON.parse(output) as { metadata?: { inputs?: { name?: string; spec?: { fixture?: unknown } }[] } };
-    const items = (metadata?.inputs ?? []).flatMap(({ name, spec }) => (name === undefined || spec?.fixture === undefined ? [] : [{ name, value: spec.fixture }]));
-    return { items };
+    return withFixturesRun(this.operations, brick, ROOT_ORG, signal);
   }
 
   // ask_specialist: the specialist's loop, in its own context, whose answer is the result. A
