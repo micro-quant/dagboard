@@ -59,7 +59,7 @@ ai-assistant and the multi-user side's local MCP server port them, and check the
   `runtime` is a runtime's ref, which has no environment, and `resource_id` a dagboard's.
   The function nodes' ids in `dagboard_json`, and the bricks in import_bundle's `map`, are functions' refs, kept as they are when they don't read.
 - **Older clients:** the stored ids still read: `_private/<name>`, `<org>.<bucket>/[<environment>/]<path>` and `mq.dagboard.Dagboard/<org>/<bucket>/<id>`.
-- **Output:** `function_id`, `resource_id` and `functionId` are refs, as are list_dagboards' `dagboards`, list_functions' and search_functions' keys and get_dagboard's function nodes' ids.
+- **Output:** `function_id`, `resource_id` and `functionId` are refs, as are list_dagboards' `dagboards`, list_functions' and search_functions' keys, get_dagboard's function nodes' ids, and, with `with_code`, its `brickCode` keys and `brickCodeLeftOut` bricks.
   A function's or an environment's runtime is `runtime`, a runtime's ref, in place of its `runtimeEnvId` and `org`, or its `id`.
 - **What stays stored:** the gateway calls, and the operation a write makes, such as create_function's, which the app links to.
 - **The viewer:** neither engine knows the user's handle yet, so a user's own things are their bare names, and the root org's bucket named their handle reads `<handle>/<name>`.

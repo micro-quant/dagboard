@@ -17,6 +17,15 @@ export function stringArg(args: Args, name: string): string {
   return value;
 }
 
+/** A flag the model may leave out or pass as null, which then reads as false. */
+export function booleanArg(args: Args, name: string): boolean {
+  const value = args[name] ?? false;
+  if (typeof value !== 'boolean') {
+    throw new Error(`${name} must be true, false or null`);
+  }
+  return value;
+}
+
 export function requiredArg(args: Args, name: string): string {
   const value = stringArg(args, name);
   if (value.trim() === '') {
