@@ -78,6 +78,7 @@ Each file holds one section, with an `id`, a `title`, a `description` that says 
   `build_dagboard`, the last, creates up to 12 bricks, then computes the dagboard and saves it when every node computes, each as `create_function`, `compute_dag` and `save_dagboard` would, with one confirmation, so a client's model builds a dagboard in one call.
   Its `dagboard` is the dagboard as a JSON object, not as text, so it's the one input schema with an open object, which only an MCP client reads.
   Its answer opens with what failed, then gives each brick's result, each node's status with `compute_dag`'s entry for it, the brick outputs and visualizations that show nothing, and whether it saved.
+  When every node computes and it saves, the answer is short, unless its `detail` is true: a line a brick, a line a node with its status and the start of each value, what shows nothing, and where it saved.
   In an import, a later call replaces only the bricks the import's calls made, the dagboard goes under the first name the user's dagboards don't have, and a save hands the import to the user's review, as `import_bundle` does.
   dagboard.ai's app runs it, and no chat offers it; an engine that doesn't run it leaves it out.
 

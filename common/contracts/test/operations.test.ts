@@ -225,8 +225,11 @@ describe("the chat's operations that only an MCP endpoint offers", () => {
     // Its dagboard is an open object, the dagboard's JSON, which only an MCP client reads: the rest is as strict as every engine's
     const { dagboard, ...strict } = buildAll!.inputSchema.properties as Record<string, Schema>;
     expect(dagboard).toEqual({ type: ['object', 'null'], description: expect.stringContaining('mq.dagboard.Dagboard as a JSON object') });
-    expect(inputSchemaProblems({ ...buildAll!.inputSchema, properties: strict, required: ['resource_id', 'bricks'] })).toEqual([]);
-    expect(buildAll!.inputSchema.required).toEqual(['resource_id', 'bricks', 'dagboard']);
+    expect(inputSchemaProblems({ ...buildAll!.inputSchema, properties: strict, required: ['resource_id', 'bricks', 'detail'] })).toEqual([]);
+    expect(buildAll!.inputSchema.required).toEqual(['resource_id', 'bricks', 'dagboard', 'detail']);
+    // A build that computes and saves answers in short, unless detail asks for the full answer
+    expect(strict.detail!.type).toEqual(['boolean', 'null']);
+    expect(buildAll!.description).toMatch(/the answer is short: .*detail true gives compute_dag's full results/);
     expect(outputSchemaProblems(buildAll!.outputSchema)).toEqual([]);
     const brick = strict.bricks!.items as Schema;
     expect(Object.keys(brick.properties as Schema)).toEqual(Object.keys(getOperation('create_function')!.inputSchema.properties as Schema));
