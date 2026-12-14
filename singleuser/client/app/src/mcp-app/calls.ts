@@ -8,13 +8,13 @@
 // says so (`ranInTab`), and the frame runs nothing for it. The hosted endpoint's answers say the
 // account is the user's too (`account`), and its tools for the account's dagboards are calls
 // the frame runs too (account.ts).
-import { t } from '@microquant/model/core/i18n/locale';
+import { formatList, t } from '@microquant/model/core/i18n/locale';
 import { operationIn, type Operation } from '@microquant/contracts/ai';
 import type { ConvertCodeReport } from '@microquant/contracts/code-import';
 import { ACCOUNT_TOOLS, accountOperation, readAccountAnswer, type AccountAnswer } from '@microquant/contracts/mcp-account';
 import { PRIVATE_BUCKET, refOfText, routeFor, type Ref } from '@microquant/contracts/names';
 import {
-  APP_OPERATIONS, APP_VARIANTS, appOperation, importDataFolder, readAnswer, readOnlyInApp, START_IMPORT, type RunOperationResult,
+  APP_OPERATIONS, APP_VARIANTS, appOperation, CREATE_FUNCTIONS, importDataFolder, readAnswer, readOnlyInApp, START_IMPORT, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { APP_LINKS } from '../scope.ts';
 import { textOf, type CallToolResult, type HostContext, type ToolDescription } from './bridge.ts';
@@ -84,6 +84,15 @@ function callId(answer: ReturnType<typeof readAnswer>, context: HostContext): st
 function textArgument(args: Record<string, unknown>, key: string): string | undefined {
   const value = args[key];
   return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+// The names of create_functions' bricks, in order, those that have one
+function brickNames(args: Record<string, unknown>): string[] {
+  const bricks = Array.isArray(args.bricks) ? (args.bricks as unknown[]) : [];
+  return bricks.flatMap((brick) => {
+    const name = typeof brick === 'object' && brick !== null ? textArgument(brick as Record<string, unknown>, 'name') : undefined;
+    return name === undefined ? [] : [name];
+  });
 }
 
 /**
@@ -166,9 +175,10 @@ export function ranContext({ operation }: ToolCall, { output, isError }: RunOper
     : `dagboard.ai ran ${operation.name} in the user's browser. Its output:\n${cut(output)}`;
 }
 
-/** What the model gets once the user declined `call`. */
+/** What the model gets once the user declined `call`: for create_functions, that none of its bricks was created. */
 export function declinedContext({ operation }: ToolCall): string {
-  return `The user declined ${operation.name}, so dagboard.ai didn't run it.`;
+  const declined = `The user declined ${operation.name}, so dagboard.ai didn't run it.`;
+  return operation.name === CREATE_FUNCTIONS ? `${declined} None of its bricks was created.` : declined;
 }
 
 /**
@@ -228,6 +238,16 @@ export function writeSummary({ operation, arguments: args, account }: ToolCall):
       const name = named('name');
       return name === undefined ? t('Create a Logic Brick in your workspace.') : t('Create the Logic Brick {name} in your workspace.', { name });
     }
+    case CREATE_FUNCTIONS: {
+      // Every brick by name, since the user confirms them all at once
+      const names = brickNames(args);
+      if (names.length === 0) {
+        return t('Create Logic Bricks in your workspace.');
+      }
+      return names.length === 1
+        ? t('Create the Logic Brick {name} in your workspace.', { name: names[0]! })
+        : t('Create the Logic Bricks {names} in your workspace.', { names: formatList(names) });
+    }
     case START_IMPORT: {
       const [code, ...data] = Array.isArray(args.files) ? (args.files as { name?: unknown }[]) : [];
       return typeof code?.name === 'string'
@@ -271,7 +291,7 @@ function refOf(text: string, kind: Ref['kind']): Ref | undefined {
 
 /**
  * The page that shows what `call` ran on, with its `result` if it ran: the dagboard it saved, got
- * or imported, the brick it made or ran, or the dagboards it listed. A call that failed, or reads nothing the
+ * or imported, the brick it made or ran, the first of the bricks it made, or the dagboards it listed. A call that failed, or reads nothing the
  * app shows, has none.
  */
 export function pageOf({ operation, arguments: args }: ToolCall, result?: RunOperationResult): string | undefined {
@@ -289,6 +309,12 @@ export function pageOf({ operation, arguments: args }: ToolCall, result?: RunOpe
     }
     case 'create_function': {
       const name = text('name');
+      const id = result?.made?.id ?? (name === undefined ? undefined : `${PRIVATE_BUCKET}/${name}`);
+      return id === undefined ? undefined : brickPage(id);
+    }
+    // The first brick it made, or else its first brick's
+    case CREATE_FUNCTIONS: {
+      const [name] = brickNames(args);
       const id = result?.made?.id ?? (name === undefined ? undefined : `${PRIVATE_BUCKET}/${name}`);
       return id === undefined ? undefined : brickPage(id);
     }

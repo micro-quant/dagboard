@@ -236,6 +236,15 @@ describe("what an MCP app offers of the import_code feature", () => {
     expect(client).toContain('pd.read_csv("data/sales_report/sales.csv")');
     expect(client).toContain('Never copy a data file into a brick.');
   });
+
+  it('has the client create the bricks of one answer with one create_functions call, at most 6, and a long brick in a call of its own', () => {
+    expect(client).toContain(
+      'Where a section would have you create bricks with several create_function calls in one answer, create them with one create_functions call instead: at most 6, and a long brick in a call of its own.',
+    );
+    // Every chat's sections and the feature's own, which engines without create_functions read, don't name it
+    expect(instructionsMarkdown()).not.toContain('create_functions');
+    expect(importCode.instructions.map((s) => s.markdown.join('\n')).join('\n')).not.toContain('create_functions');
+  });
 });
 
 describe('the specialist tool', () => {

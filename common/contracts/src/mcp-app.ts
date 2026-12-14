@@ -34,6 +34,16 @@ export const READ_INSTRUCTIONS = 'read_instructions';
 export const SEARCH_FUNCTIONS = 'search_functions';
 
 /**
+ * The chat's operation that only an MCP endpoint offers, which the app runs: up to
+ * MAX_BATCH_BRICKS bricks in one call, which the user confirms once, each created as
+ * create_function creates one, so the client's model needn't call a tool per brick.
+ */
+export const CREATE_FUNCTIONS = 'create_functions';
+
+/** The most bricks one create_functions call creates. */
+export const MAX_BATCH_BRICKS = 6;
+
+/**
  * The endpoint's tools that the app runs: the chat's operations, then the chat's operations that
  * only an MCP endpoint offers and the app runs, then those that an MCP app offers of each feature,
  * in the order of ai/index.json: the import's, then create_widgets'.
@@ -206,16 +216,19 @@ export function importSpecialist(codeName: string): Specialist | undefined {
 
 /**
  * The instructions for importing a code file through the app, which start_import gives the model,
- * since a client's model reads no resource by itself: the MCP sections, every chat's sections, as
- * the app's own conversion gives them, then the specialist's section and those of the specialists
- * it hands files on to, then the coordinator's.
+ * since a client's model reads no resource by itself: the import's own sections only, the MCP
+ * sections, then the specialist's section and those of the specialists it hands files on to, then
+ * the coordinator's. Every chat's sections, which the app's own conversion gives with these, stay
+ * out: the server's instructions carry "Using the operations", and the MCP section's first
+ * paragraph has the model call read_instructions for the rest, as CLIENT_SECTIONS gives them,
+ * unless it already has them. That keeps the answer short enough for a client to show it whole,
+ * where a client saves a longer one to a file the model must read back.
  * @param variants the variants whose changes the sections take, such as APP_VARIANTS; none when left out
  */
 export function importInstructions(specialist: Specialist, variants: readonly string[] = []): string {
   const handedOn = importCode.specialists.filter(({ id }) => specialist.specialists.includes(id));
   return instructionsMarkdown([
     ...importCode.mcp.instructions.map(({ id }) => id),
-    ...instructionSections.map(({ id }) => id),
     specialist.section.id,
     ...handedOn.map(({ section }) => section.id),
     ...importCode.instructions.map(({ id }) => id),

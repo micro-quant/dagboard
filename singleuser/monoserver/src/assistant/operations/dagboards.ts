@@ -18,7 +18,7 @@ import { BadNodesSchema, DAGSchema, DagResultsSchema, type BadNodes, type DAG, t
 import { DagboardSchema, type Dagboard } from '@microquant/contracts/shared/dagboard';
 import { FunctionInfoSchema, type FunctionMetadata } from '@microquant/contracts/shared/faasd';
 import type { NamedValueJson } from '@microquant/contracts/shared/wire_types';
-import { DAGBOARD, dagboardArg, dagOf, resourceId, stringArg } from './args.ts';
+import { booleanArg, DAGBOARD, dagboardArg, dagOf, resourceId, stringArg } from './args.ts';
 import { outOfSyncErrors } from './brick-sync.ts';
 import { checkPanels } from './panels.ts';
 import { noSourceText, unknownSource } from './refusals.ts';
@@ -35,6 +35,7 @@ export const DAGBOARD_RUNS = {
 
   get_dagboard: async (args, call) => {
     const { org, bucket, objectId } = resourceId(stringArg(args, 'resource_id'));
+    const withCode = booleanArg(args, 'with_code');
     let answer: { object?: Record<string, JsonValue> | null };
     try {
       answer = (await call('mq.object_store.SimpleObjectStore/GetObject', {
@@ -49,7 +50,8 @@ export const DAGBOARD_RUNS = {
     // The object is a google.protobuf.Any: its fields, with its type
     const dagboard = { ...answer.object };
     delete dagboard['@type'];
-    return { output: compact(DagboardSchema, message(DagboardSchema, dagboard)) };
+    const read = message(DagboardSchema, dagboard);
+    return { output: withCode ? await withBrickCode(read, call) : compact(DagboardSchema, read) };
   },
 
   validate_dagboard: async (args, call, _, installed) => {
@@ -131,6 +133,54 @@ async function storedSearchMetadata(call: Call, objectRef: { bucket: { objectTyp
     }
     throw err;
   }
+}
+
+// The most characters get_dagboard's answer with its bricks' code takes, so that a client keeps it
+// in the model's context rather than saving a long answer aside for the model to read again
+const MAX_WITH_CODE = 40_000;
+
+// What brickCodeLeftOut says of the bricks it names
+const LEFT_OUT_NOTE = "These bricks' code was left out to keep the answer short: call get_function for each one you need.";
+
+/**
+ * get_dagboard's answer with its bricks' code beside the dagboard's fields, where a model that sends
+ * the whole answer back as dagboard_json still saves the same dagboard, since the unknown fields are
+ * ignored. `brickCode` gives each brick that the function nodes name, once, by its id, with the code
+ * GetFunction gives, or the reason it couldn't, as get_function would fail. `brickCodeLeftOut`
+ * names the bricks whose code would take the answer to MAX_WITH_CODE: bricks are added in node order
+ * while it stays under, and none when the dagboard alone reaches it.
+ */
+async function withBrickCode(dagboard: Dagboard, call: Call): Promise<string> {
+  const nodeIds = Object.values(dagboard.dag?.nodes ?? {}).flatMap((node) => (node.union.case === 'function' && node.union.value.functionId !== '' ? [node.union.value.functionId] : []));
+  const ids = [...new Set(nodeIds)];
+  const entries = await Promise.all(ids.map(async (functionId): Promise<{ code: string } | { error: string }> => {
+    try {
+      return { code: message(FunctionInfoSchema, await call('mq.faasd.FunctionService/GetFunction', { functionId })).code };
+    } catch (err) {
+      if (!(err instanceof RpcError)) {
+        throw err;
+      }
+      return { error: err.message };
+    }
+  }));
+  const fields = toJson(DagboardSchema, dagboard) as Record<string, JsonValue>;
+  const answer = (added: number): string => JSON.stringify({
+    ...fields,
+    brickCode: Object.fromEntries(ids.slice(0, added).map((id, i) => [id, entries[i]])),
+    ...(added < ids.length && { brickCodeLeftOut: { bricks: ids.slice(added), note: LEFT_OUT_NOTE } }),
+  });
+  // The model reads refs in place of these ids, and a ref is at most one character longer than the
+  // id it shows, as `microquant/` is than `_root.lib/`: at each function node, and at each brick
+  const limit = MAX_WITH_CODE - nodeIds.length - ids.length;
+  // Each brick added makes the answer longer, but the last, whose adding drops brickCodeLeftOut too:
+  // so the most bricks that fit are those added in node order while the answer stays under the limit
+  for (let added = ids.length; added > 0; added--) {
+    const text = answer(added);
+    if (text.length < limit) {
+      return text;
+    }
+  }
+  return answer(0);
 }
 
 /**

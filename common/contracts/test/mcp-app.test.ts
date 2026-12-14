@@ -66,9 +66,9 @@ describe("the endpoint's answer", () => {
 });
 
 describe("the app's operations", () => {
-  it("are the chat's, then search_functions, then the import's, with those that read its files after start_import, then create_widgets'", () => {
+  it("are the chat's, then search_functions and create_functions, then the import's, with those that read its files after start_import, then create_widgets'", () => {
     expect(APP_OPERATIONS.map((op) => op.name)).toEqual(
-      [...operations, mcpOperations[1]!, ...importCode.mcp.operations, ...createWidgets.mcp.operations].map((op) => op.name),
+      [...operations, ...mcpOperations.slice(1), ...importCode.mcp.operations, ...createWidgets.mcp.operations].map((op) => op.name),
     );
     expect(appOperation(SEARCH_FUNCTIONS)?.name).toBe('search_functions');
     expect(readOnlyInApp(appOperation(SEARCH_FUNCTIONS)!)).toBe(true);
@@ -80,13 +80,13 @@ describe("the app's operations", () => {
   });
 
   it("are confirmed by the user when they write, apart from import_bundle, which saves nothing there", () => {
-    expect(APP_OPERATIONS.filter(confirmedInApp).map((op) => op.name)).toEqual(['create_function', 'save_dagboard', 'create_widget']);
+    expect(APP_OPERATIONS.filter(confirmedInApp).map((op) => op.name)).toEqual(['create_function', 'save_dagboard', 'create_functions', 'create_widget']);
   });
 
   it('are read-only unless they write, or put data files in the workspace', () => {
     expect(DATA_FILE_WRITES.map(appOperation).map((op) => op?.name)).toEqual(['start_import', 'analyze_project', 'analyze_sheet']);
     expect(APP_OPERATIONS.filter((op) => !readOnlyInApp(op)).map((op) => op.name)).toEqual([
-      'create_function', 'save_dagboard', 'start_import', 'analyze_project', 'analyze_sheet', 'import_bundle', 'create_widget',
+      'create_function', 'save_dagboard', 'create_functions', 'start_import', 'analyze_project', 'analyze_sheet', 'import_bundle', 'create_widget',
     ]);
   });
 });
@@ -123,7 +123,7 @@ describe("the endpoint's operations", () => {
     expect(clientInstructions(['apps'])).toContain('1. **validate_dagboard** finds no bad nodes.');
     const notebook = importSpecialist('sales.ipynb')!;
     expect(importInstructions(notebook, APP_VARIANTS)).toBe(
-      instructionsMarkdown(['import-client', ...instructionSections.map(({ id }) => id), 'import-notebook', 'import'], APP_VARIANTS),
+      instructionsMarkdown(['import-client', 'import-notebook', 'import'], APP_VARIANTS),
     );
     expect(importInstructions(notebook, APP_VARIANTS)).not.toMatch(/Check your result with validate_dagboard|validate_dagboard(\*\*)? finds no bad nodes/);
     expect(importInstructions(notebook)).toContain('1. validate_dagboard finds no bad nodes, and compute_dag gives every node results');
@@ -204,7 +204,6 @@ describe("an import's files", () => {
     const project = importCode.specialists.find((s) => s.id === 'project')!;
     expect(titles(importInstructions(project))).toEqual([
       '# Importing code in an AI client',
-      ...instructionSections.map(({ title }) => `# ${title}`),
       '# Importing a project',
       '# Importing a notebook',
       '# Importing a Python module',
@@ -212,9 +211,22 @@ describe("an import's files", () => {
       '# Importing code',
     ]);
     const notebook = importSpecialist('a.ipynb')!;
-    expect(importInstructions(notebook)).toBe(instructionsMarkdown(['import-client', ...instructionSections.map(({ id }) => id), 'import-notebook', 'import']));
+    expect(importInstructions(notebook)).toBe(instructionsMarkdown(['import-client', 'import-notebook', 'import']));
     // All of it reaches the model
     expect(importInstructions(project).length).toBeLessThan(80_000);
+  });
+
+  it("have the model call read_instructions first for every chat's sections that the server's instructions don't carry, which come back short enough to show whole", () => {
+    const chat = instructionSections.slice(1).map(({ id }) => id);
+    expect(chat).toEqual(['bricks', 'link-bricks', 'dagboards', 'layout', 'apps']);
+    for (const specialist of importCode.specialists) {
+      const instructions = importInstructions(specialist, APP_VARIANTS);
+      const [title, , first] = instructions.split('\n');
+      expect(title).toBe('# Importing code in an AI client');
+      expect(first).toContain(`Before anything else, call ${READ_INSTRUCTIONS} with \`[${chat.map((id) => `"${id}"`).join(', ')}]\`, unless you already have those sections in this conversation`);
+    }
+    // A client such as Claude Code saves a tool's answer of over 50,000 characters to a file
+    expect(clientInstructions(chat, APP_VARIANTS).length).toBeLessThan(44_000);
   });
 
   it("say that save_dagboard saves over a dagboard of its name here, so the import's dagboard goes under a name the user's workspace doesn't have", () => {
@@ -223,6 +235,17 @@ describe("an import's files", () => {
     expect(instructions).toMatch(/save_dagboard refuses it/);
     const client = instructions.slice(0, instructions.indexOf('\n# ', 1));
     expect(client).toMatch(/Importing code says save_dagboard refuses a name the user's workspace already has\. Here it doesn't/);
-    expect(client).toMatch(/before you first save the import's dagboard, call list_dagboards, and save it under a name that list doesn't have/);
+    expect(client).toContain("save the import's dagboard under a name that start_import's `dagboards` list, the names of the user's dagboards, doesn't have");
+    expect(client).toContain("Call list_dagboards before you first save it only when start_import's `notes` say that list is left out or cut short.");
+  });
+
+  it("say to use start_import's runtimes, dagboards and widgets in place of looking them up, and to call those tools only for what it leaves out", () => {
+    for (const specialist of importCode.specialists) {
+      const instructions = importInstructions(specialist, APP_VARIANTS);
+      const client = instructions.slice(0, instructions.indexOf('\n# ', 1));
+      expect(client, specialist.id).toContain(
+        "start_import's output also gives `runtimes`, `dagboards` and `widgets`: use them in place of calling list_runtime_environments, list_dagboards and widget_catalog, wherever a section says to call those. Call them only for what the output leaves out: what its `notes` name, and widget_catalog for any other widget.",
+      );
+    }
   });
 });
