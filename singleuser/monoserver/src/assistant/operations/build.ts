@@ -17,6 +17,12 @@
 // answer opens with what failed, then gives each brick's result in order, each node's status and
 // results, the brick outputs and visualizations that show nothing, and whether it saved, so a model
 // that reads only its first lines doesn't take a broken build for a saved one.
+// A build that computed and saved, with every brick's run clean, answers in short unless `detail`
+// asks for it in full: a line a brick, a line a node with its status and the start of each of its
+// values (a scalar's value, a series' or a table's shape and first values), what shows nothing,
+// and where it saved. Every answer stays in the model's context for the rest of its conversation,
+// and a build that worked needs no more to be checked; one that failed answers in full, since its
+// fix needs the values.
 
 import type { ImportBuilt } from '@microquant/contracts/mcp-app';
 import { MAX_BUILD_BRICKS } from '@microquant/contracts/mcp-app';
@@ -40,6 +46,8 @@ export interface BuildArgs {
   resourceId: string;
   bricks: BuildBrick[];
   dagboard: Record<string, unknown> | null;
+  /** Whether a build that computed and saved answers in full, as a failed one does, rather than in short. */
+  detail: boolean;
 }
 
 /** What a build runs on: the operations, as the model's calls run them, for the workspace. */
@@ -73,7 +81,7 @@ const BRICK_FIELDS = '{name, code, runtime}';
 
 /** build_dagboard's arguments, or an Error that says which rule they break, for the model. */
 export function buildArgs(args: Args): BuildArgs {
-  const { resource_id: resourceId, bricks = null, dagboard = null } = args;
+  const { resource_id: resourceId, bricks = null, dagboard = null, detail = null } = args;
   if (bricks === null && dagboard === null) {
     throw new Error('bricks and dagboard are both null: give the bricks to create, the dagboard to compute and save, or both');
   }
@@ -83,7 +91,15 @@ export function buildArgs(args: Args): BuildArgs {
   if (dagboard !== null && (typeof resourceId !== 'string' || resourceId.trim() === '')) {
     throw new Error("resource_id must be the dagboard's name, such as sales");
   }
-  return { resourceId: typeof resourceId === 'string' ? resourceId.trim() : '', bricks: bricks === null ? [] : bricksOf(bricks), dagboard: dagboard as Record<string, unknown> | null };
+  if (detail !== null && typeof detail !== 'boolean') {
+    throw new Error('detail must be true for the full answer, or false or null for the short one on a build that computes and saves');
+  }
+  return {
+    resourceId: typeof resourceId === 'string' ? resourceId.trim() : '',
+    bricks: bricks === null ? [] : bricksOf(bricks),
+    dagboard: dagboard as Record<string, unknown> | null,
+    detail: detail === true,
+  };
 }
 
 function bricksOf(bricks: unknown): BuildBrick[] {
@@ -133,6 +149,9 @@ type NodeEntry = { id?: number; error?: { code?: string; message?: string }; inp
 type ValueEntry = { name?: string; value?: unknown };
 type InputEntry = ValueEntry & { from?: { node: number; output: string } };
 
+/** A column or a log that an answer of bricks' results cut, where it is and its rows (withhold.ts). */
+type Cut = { at?: string; rows?: number } & Record<string, unknown>;
+
 /** A brick output or a visualization that shows nothing. */
 interface Unshown {
   node: number;
@@ -177,7 +196,8 @@ export async function build(args: BuildArgs, builder: Builder, importBuilt?: Imp
 
   const answer: Record<string, unknown> = {};
   const notes: string[] = [];
-  let computed: { draft: string; nodes: NodeEntry[]; withheld?: { at?: string }[]; dagboard?: Dagboard } | undefined;
+  let computed: { draft: string; nodes: NodeEntry[]; withheld?: Cut[]; dagboard?: Dagboard } | undefined;
+  let nodes: Record<string, unknown>[] = [];
   let saved: string | undefined;
   if (args.dagboard === null) {
     notes.push('The dagboard was not computed, since none was sent: send it, with bricks null, to compute and save it.');
@@ -186,7 +206,7 @@ export async function build(args: BuildArgs, builder: Builder, importBuilt?: Imp
   } else {
     try {
       const { output } = await builder.run('compute_dag', { dagboard_json: JSON.stringify(args.dagboard) });
-      const { draft, results = [], withheld } = JSON.parse(output) as { draft: string; results?: NodeEntry[]; withheld?: { at?: string }[] };
+      const { draft, results = [], withheld } = JSON.parse(output) as { draft: string; results?: NodeEntry[]; withheld?: Cut[] };
       computed = { draft, nodes: results, ...(withheld !== undefined && { withheld }), dagboard: keptDraft(draft) };
     } catch (err) {
       builder.signal.throwIfAborted();
@@ -196,7 +216,7 @@ export async function build(args: BuildArgs, builder: Builder, importBuilt?: Imp
   }
 
   if (computed !== undefined) {
-    const nodes = nodeStatuses(computed.nodes, computed.dagboard, args.dagboard!);
+    nodes = nodeStatuses(computed.nodes, computed.dagboard, args.dagboard!);
     const nodesFailed = nodes.filter(({ status }) => status === 'failed' || status === 'parent_failed').length;
     for (const node of nodes) {
       if (node.status === 'failed') {
@@ -241,15 +261,27 @@ export async function build(args: BuildArgs, builder: Builder, importBuilt?: Imp
   }
 
   const summary = [bricksSummary(bricks), ...notes].filter((line) => line !== '').join(' ');
-  const output = {
-    ...(failures.length > 0 && { failures }),
-    summary,
-    bricks,
-    ...answer,
-    saved: saved !== undefined,
-    ...(saved !== undefined && { resource_id: saved }),
-    ...(computed !== undefined && { draft: computed.draft }),
-  };
+  // In short when it computed and saved, and nothing failed, unless the model asks for detail
+  const short = !args.detail && failures.length === 0 && saved !== undefined && bricks.every(ranClean);
+  const output = short && computed !== undefined
+    ? {
+      summary,
+      bricks: bricks.map(brickLine),
+      nodes: nodeLines(nodes, computed.withheld ?? [], computed.dagboard, args.dagboard!),
+      ...(answer.unshown !== undefined && { unshown: answer.unshown }),
+      saved: true,
+      resource_id: saved,
+      draft: computed.draft,
+    }
+    : {
+      ...(failures.length > 0 && { failures }),
+      summary,
+      bricks,
+      ...answer,
+      saved: saved !== undefined,
+      ...(saved !== undefined && { resource_id: saved }),
+      ...(computed !== undefined && { draft: computed.draft }),
+    };
   const built = importBuilt === undefined
     ? undefined
     : {
@@ -458,4 +490,177 @@ function bricksSummary(bricks: readonly Record<string, unknown>[]): string {
   ].filter((part): part is string => part !== false);
   const done = made.length === 0 ? 'No brick was created' : made.join(' and ').replace(/^c/, 'C').replace(/^r/, 'R');
   return failed.length === 0 ? `${done}.` : `${done}: ${failed.join(', ')} failed, as failures says.`;
+}
+
+// The short answer's lines: what each brick and each node is, its status, and the start of each of
+// its values, so that a wrong result shows without its values in full
+
+// A line's longest, and a value's in a line, past which it's cut, and the values a column shows
+const LINE_CHARS = 120;
+const ITEM_CHARS = 24;
+const SHOWN_VALUES = 2;
+
+// Whether a brick was created or replaced, and its run on its fixtures, if any, raised nothing
+function ranClean(brick: Record<string, unknown>): boolean {
+  const run = brick.fixtures_run as { error?: unknown } | undefined;
+  return (brick.status === 'created' || brick.status === 'replaced') && brick.fixtures_run_failed === undefined && run?.error === undefined
+    && valuesOf(run).every(({ value }) => !isFields(value) || value.error === undefined);
+}
+
+// A brick's line: its name, its status, the ref it got where that isn't its name, and its run on
+// its fixtures, for a brick that no node of the dagboard runs
+function brickLine(brick: Record<string, unknown>): string {
+  const { name, status, function_id: ref, fixtures_run: run } = brick;
+  const as = typeof ref === 'string' && ref !== name ? ` as ${ref}` : '';
+  const ran = run === undefined ? '' : `, on its fixtures ${valuesLine(valuesOf(run), cutsOf((run as { withheld?: Cut[] }).withheld, /^outputs\.items\[(\d+)\]\.value\./))}`;
+  return cut(`${String(name)}: ${String(status)}${as}${ran}`, LINE_CHARS);
+}
+
+/**
+ * Each node's line, by ID: `<id> <brick or widget>: <status>`, then each of its values. `withheld`
+ * is compute_dag's answer's, whose cuts give the rows of the values it cut, by their place in the
+ * answer's results, which `nodes` keeps.
+ */
+function nodeLines(nodes: readonly Record<string, unknown>[], withheld: readonly Cut[], filled: Dagboard | undefined, sent: Record<string, unknown>): string[] {
+  const widgets = widgetSubtypes(filled);
+  return nodes
+    .map((node, i) => {
+      const id = node.id as number;
+      const union = filled?.dag?.nodes[id]?.union;
+      const kind = union?.case === 'function' ? (brickOf(sent, id) ?? union.value.functionId) : union?.case === 'widget' ? (widgets.get(id) ?? 'widget') : union?.case;
+      const values = valuesLine(valuesOf(node), cutsOf(withheld, new RegExp(`^results\\[${i}\\]\\.results\\.items\\[(\\d+)\\]\\.value\\.`)));
+      return { id, line: cut(`${id}${kind === undefined ? '' : ` ${kind}`}: ${String(node.status)}${values === '' ? '' : `, ${values}`}`, LINE_CHARS) };
+    })
+    .sort((a, b) => a.id - b.id)
+    .map(({ line }) => line);
+}
+
+// The values of a node's entry or of a brick's run: its results' or its outputs' items
+function valuesOf(entry: unknown): ValueEntry[] {
+  const { results, outputs } = (isFields(entry) ? entry : {}) as { results?: { items?: ValueEntry[] }; outputs?: { items?: ValueEntry[] } };
+  return results?.items ?? outputs?.items ?? [];
+}
+
+// The cuts of an answer's values, by the value's place among them, each with its path in the value
+function cutsOf(withheld: readonly Cut[] | undefined, at: RegExp): Map<number, Cut[]> {
+  const cuts = new Map<number, Cut[]>();
+  for (const each of withheld ?? []) {
+    const found = typeof each.at === 'string' ? at.exec(each.at) : null;
+    if (found !== null) {
+      const place = Number(found[1]);
+      cuts.set(place, [...(cuts.get(place) ?? []), { ...each, at: each.at!.slice(found[0].length) }]);
+    }
+  }
+  return cuts;
+}
+
+// Values in a line: one alone, or each with its name
+function valuesLine(values: readonly ValueEntry[], cuts: Map<number, Cut[]>): string {
+  const shown = values.map(({ value }, i) => preview(value, cuts.get(i) ?? []));
+  return values.length === 1 ? shown[0]! : values.map(({ name = '' }, i) => `${name === '' ? `[${i}]` : name}=${shown[i]}`).join('; ');
+}
+
+/**
+ * The start of a value of compute_dag's answer: a scalar's value; a series' rows and its first
+ * values; a table's rows and columns, its first column's name and first values; a map's entries
+ * and its first. `cuts` are the columns the answer cut in it, whose rows are their own.
+ */
+function preview(value: unknown, cuts: readonly Cut[]): string {
+  const [kind, body] = isFields(value) ? (Object.entries(value)[0] ?? []) : [];
+  const fields = (isFields(body) ? body : {}) as {
+    index?: unknown; values?: unknown; rowsIndex?: unknown; colsIndex?: unknown; arrays?: unknown[]; message?: unknown; code?: unknown;
+  };
+  const cutRows = (...paths: string[]) => Math.max(0, ...cuts.filter(({ at = '' }) => paths.some((path) => at.startsWith(path))).map(({ rows = 0 }) => rows));
+  switch (kind) {
+    case 'scalar': {
+      const [type, item] = Object.entries(fields)[0] ?? [];
+      return type === undefined ? 'none' : shownItem(type, item);
+    }
+    case 'series': {
+      const rows = Math.max(indexRows(fields.index), columnOf(fields.values).length, cutRows('series.'));
+      return `series of ${rows}${firstValues(fields.values, rows)}`;
+    }
+    case 'dataframe': {
+      const columns = fields.arrays ?? [];
+      const rows = Math.max(indexRows(fields.rowsIndex), ...columns.map((array) => columnOf(array).length), cutRows('dataframe.rowsIndex', 'dataframe.arrays'));
+      const [first] = columnOf(((fields.colsIndex ?? {}) as { dimensions?: { values?: unknown }[] }).dimensions?.[0]?.values);
+      return `table ${rows}×${columns.length}${first === undefined ? '' : `, ${first}`}${firstValues(columns[0], rows)}`;
+    }
+    case 'multimap': {
+      const [type, map] = Object.entries(fields)[0] ?? [];
+      const entries = ((isFields(map) ? map.items : undefined) ?? []) as { name?: string; value?: unknown }[];
+      const size = Math.max(entries.length, cutRows('multimap.'));
+      const shown = entries.slice(0, SHOWN_VALUES).map(({ name = '', value: item }) => `${cut(name, ITEM_CHARS)}=${shownItem(type ?? '', item)}`);
+      return `map of ${size}${shown.length === 0 ? '' : `: ${shown.join(', ')}${size > shown.length ? ', …' : ''}`}`;
+    }
+    case 'error':
+      return `error: ${cut(String(fields.message ?? fields.code ?? ''), 2 * ITEM_CHARS)}`;
+    case 'none':
+      return 'none';
+    default:
+      return kind ?? 'none';
+  }
+}
+
+// The first values of an mq.wire_types.Array of `rows` rows, after a colon, and an ellipsis for the rest
+function firstValues(array: unknown, rows: number): string {
+  const [type] = Object.keys((isFields(array) ? array : {})).filter((key) => key !== 'masked');
+  const masked = isFields(array) && isFields(array.masked) ? array.masked : {};
+  const shown = columnOf(array).slice(0, SHOWN_VALUES).map((item, i) => (i in masked ? 'null' : shownItem(type ?? '', item)));
+  return shown.length === 0 ? '' : `: ${shown.join(', ')}${rows > shown.length ? ', …' : ''}`;
+}
+
+// A value of a column or a scalar, by its type: a number to 6 significant digits, a timestamp at
+// midnight as its date, a string quoted, each cut
+function shownItem(type: string, item: unknown): string {
+  if (typeof item === 'number') {
+    return Number.isInteger(item) ? String(item) : String(Number(item.toPrecision(6)));
+  }
+  if (type === 'bytes') {
+    return 'bytes';
+  }
+  if (typeof item === 'string') {
+    if (type === 'string' || type === 'strings') {
+      return cut(JSON.stringify(item), ITEM_CHARS);
+    }
+    return cut(type === 'timestamp' || type === 'timestamps' ? item.replace(/T00:00:00(\.0+)?Z$/, '') : item, ITEM_CHARS);
+  }
+  return cut(JSON.stringify(item) ?? 'none', ITEM_CHARS);
+}
+
+// The items of an mq.wire_types.Array, whatever their type
+function columnOf(array: unknown): unknown[] {
+  const list = Object.entries((isFields(array) ? array : {})).find(([key]) => key !== 'masked')?.[1];
+  return isFields(list) && Array.isArray(list.items) ? list.items : [];
+}
+
+// The rows of an index: its first dimension's size, or its values
+function indexRows(index: unknown): number {
+  const [first] = ((isFields(index) ? index : {}) as { dimensions?: { size?: number; values?: unknown }[] }).dimensions ?? [];
+  return Math.max(first?.size ?? 0, columnOf(first?.values).length);
+}
+
+// The subtypes of the dagboard's widgets, by their nodes' IDs
+function widgetSubtypes(dagboard: Dagboard | undefined): Map<number, string> {
+  const subtypes = new Map<number, string>();
+  if (dagboard === undefined) {
+    return subtypes;
+  }
+  const panels = [...dagboard.tabs.flatMap(({ outputPanels }) => outputPanels), ...dagboard.modals];
+  const inputs = [dagboard.inputPanel, ...dagboard.tabs.map(({ inputPanel }) => inputPanel), ...panels.map(({ inputPanel }) => inputPanel)];
+  for (const { widget } of [...inputs.flatMap((panel) => panel?.inputWidgets ?? []), ...panels.flatMap(({ visualizationWidgets }) => visualizationWidgets)]) {
+    if (widget !== undefined && widget.widgetSubtype !== '') {
+      subtypes.set(widget.id, widget.widgetSubtype);
+    }
+  }
+  return subtypes;
+}
+
+// `text`, cut to `chars` characters with an ellipsis, between whole characters
+function cut(text: string, chars: number): string {
+  return text.length <= chars ? text : `${text.slice(0, chars - 1).replace(/[\uD800-\uDBFF]$/u, '')}…`;
+}
+
+function isFields(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
