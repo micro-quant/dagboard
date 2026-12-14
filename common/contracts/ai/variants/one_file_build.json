@@ -255,7 +255,7 @@
     ],
     "guide": [
       "## Building from one module",
-      "To build a dagboard, write one Python module and call build_from_module with it, in place of build_dagboard: one call creates the bricks, computes the dagboard and saves it. Write the bricks as functions marked @brick, with the imports, constants and helpers they read, then the dagboard as calls, one a line, as build_from_module's description says:",
+      "To build a dagboard, write one Python module and call build_from_module with it, in place of build_dagboard: one call creates the bricks, computes the dagboard and saves it. To build from a file, call start_import first, as above, for its data files and analysis, then call build_from_module where its build guide says build_dagboard. Write the bricks as functions marked @brick, with the imports, constants and helpers they read, then the dagboard as calls, one a line, as build_from_module's description says:",
       "```python",
       "from typing import TypedDict",
       "",

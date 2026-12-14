@@ -11,11 +11,11 @@
 // instructions and the widget catalogue as prompts and resources; and JSON-RPC's errors.
 // The server never imports this module.
 import { createWidgets, importCode, instructionSections, instructionsMarkdown, operationIn, operations, sectionIn, sectionMarkdown, widgetCatalog } from '@microquant/contracts/ai';
-import { APP_RESOURCE_MIME_TYPE, APP_RESOURCE_URI, APP_VARIANTS, CLIENT_SECTIONS, IMPORT_FILE_OPERATIONS, readAnswer, START_IMPORT_FIRST } from '@microquant/contracts/mcp-app';
+import { APP_RESOURCE_MIME_TYPE, APP_RESOURCE_URI, APP_VARIANTS, ENDPOINT_SECTIONS, IMPORT_FILE_OPERATIONS, readAnswer, START_IMPORT_FIRST } from '@microquant/contracts/mcp-app';
 import { describe, expect, it } from 'vitest';
 import {
-  CHATGPT_TOOL_META, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PROTOCOL_VERSIONS, RESOURCE_NOT_FOUND, SERVER_INFO, WIDGET_DESCRIPTION, type EndpointOptions,
-  type JsonRpcMessage,
+  CHATGPT_TOOL_META, INVALID_PARAMS, INVALID_REQUEST, MAX_SERVER_INSTRUCTIONS, METHOD_NOT_FOUND, PROTOCOL_VERSIONS, RESOURCE_NOT_FOUND, SERVER_INFO, WIDGET_DESCRIPTION,
+  type EndpointOptions, type JsonRpcMessage,
 } from './endpoint.ts';
 
 /**
@@ -46,14 +46,18 @@ export function endpointCases(open: OpenEndpoint): void {
         protocolVersion: '2025-06-18',
         capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: expect.stringContaining(`# ${instructionSections[0]!.title}\n`),
+        instructions: expect.stringContaining("Each tool runs in dagboard.ai's app"),
       });
-      expect(initialized.instructions).toContain("Each tool runs in dagboard.ai's app");
+      // Short, since a client sends them with every request: the Operations section is read_instructions'
+      expect((initialized.instructions as string).length).toBeLessThanOrEqual(MAX_SERVER_INSTRUCTIONS);
+      expect(initialized.instructions).not.toContain(`# ${instructionSections[0]!.title}\n`);
+      expect(initialized.instructions).toContain('gives the other sections too, such as operations');
       // The Operations section as the app's operations behave: compute_dag validates, so no validate_dagboard step
-      expect(initialized.instructions).toContain(sectionMarkdown(sectionIn(instructionSections[0]!, APP_VARIANTS)));
-      expect(initialized.instructions).toContain('Prove your result computes with compute_dag, which validates it first and answers with its bad nodes, then save it with save_dagboard.');
-      expect(initialized.instructions).not.toContain('Check your result with validate_dagboard');
-      expect(initialized.instructions).toContain("If this client shows no app with a tool's answer, nothing ran: tell the user to open dagboard.ai at https://dagboard.ai/");
+      const usage = ((await result('tools/call', { name: 'read_instructions', arguments: { sections: ['operations'] } })).content as { text: string }[])[0]!.text;
+      expect(usage).toBe(sectionMarkdown(sectionIn(instructionSections[0]!, APP_VARIANTS)));
+      expect(usage).toContain('Prove your result computes with compute_dag, which validates it first and answers with its bad nodes, then save it with save_dagboard.');
+      expect(usage).not.toContain('Check your result with validate_dagboard');
+      expect(initialized.instructions).toContain("If no app shows with a tool's answer, nothing ran: tell the user to open dagboard.ai at https://dagboard.ai/");
       expect((await result('initialize', { protocolVersion: '2099-01-01' })).protocolVersion).toBe(PROTOCOL_VERSIONS[0]);
       expect((await result('initialize')).protocolVersion).toBe(PROTOCOL_VERSIONS[0]);
     });
@@ -105,7 +109,7 @@ export function endpointCases(open: OpenEndpoint): void {
       expect(((await result('tools/call', { name: 'search_functions', arguments: { query: 'upper' } })).content as { text: string }[])[0]!.text).toContain(
         'dagboard.ai runs “Search bricks” in the user\'s browser',
       );
-      expect((await result('initialize')).instructions).toContain('call search_functions with a word of its name or of what it does, before you list every brick with list_functions');
+      expect((await result('initialize')).instructions).toContain('Find a brick with search_functions before list_functions, whose answer is long.');
     });
 
     it("include the import's, from start_import, which hands the app the files, to import_bundle, which saves nothing", async () => {
@@ -184,11 +188,18 @@ export function endpointCases(open: OpenEndpoint): void {
       const [read] = ((await result('tools/list')) as { tools: Record<string, unknown>[] }).tools;
       expect(read).toMatchObject({ name: 'read_instructions', title: 'Read the instructions', annotations: { readOnlyHint: true, openWorldHint: false } });
       expect(read).not.toHaveProperty('_meta');
-      expect((await result('initialize')).instructions).toContain('call read_instructions once in the conversation');
+      // It gives "Using the operations" too, which the server's instructions leave out
+      expect(read).toMatchObject({ inputSchema: { properties: { sections: { items: { enum: [...ENDPOINT_SECTIONS] } } } } });
+      expect(read!.description).toContain("An import doesn't need it first: start_import gives a build guide");
+      // A build reads start_import's build guide in their place; a change or other work reads them
+      const { instructions } = (await result('initialize')) as { instructions: string };
+      expect(instructions).toContain("so you needn't call read_instructions");
+      expect(instructions).toContain('and read_instructions for the sections the change needs');
 
-      // No call for the app: the Markdown itself, every section for null, or those named
+      // No call for the app: the Markdown itself, every section for null, "Using the operations" first, or those named
       const all = await result('tools/call', { name: 'read_instructions', arguments: { sections: null } });
-      expect(all).toEqual({ content: [{ type: 'text', text: instructionsMarkdown(CLIENT_SECTIONS, APP_VARIANTS) }], isError: false });
+      expect(all).toEqual({ content: [{ type: 'text', text: instructionsMarkdown(ENDPOINT_SECTIONS, APP_VARIANTS) }], isError: false });
+      expect((all.content as { text: string }[])[0]!.text.startsWith(`# ${instructionSections[0]!.title}\n`)).toBe(true);
       // As the app's operations behave: compute_dag validates, so no validate_dagboard step
       expect((all.content as { text: string }[])[0]!.text).toContain('1. **compute_dag** finds no bad nodes: it validates the dagboard before it computes it.');
       expect((all.content as { text: string }[])[0]!.text).not.toContain('1. **validate_dagboard** finds no bad nodes.');
@@ -200,8 +211,8 @@ export function endpointCases(open: OpenEndpoint): void {
       expect((await result('tools/call', { name: 'read_instructions' })).isError).toBe(false);
 
       // Or why it can't, for the model to correct itself
-      expect(await result('tools/call', { name: 'read_instructions', arguments: { sections: ['operations'] } })).toEqual({
-        content: [{ type: 'text', text: `there is no section operations. The sections are ${CLIENT_SECTIONS.join(', ')}.` }], isError: true,
+      expect(await result('tools/call', { name: 'read_instructions', arguments: { sections: ['import'] } })).toEqual({
+        content: [{ type: 'text', text: `there is no section import. The sections are ${ENDPOINT_SECTIONS.join(', ')}.` }], isError: true,
       });
       expect(await result('tools/call', { name: 'read_instructions', arguments: { sections: 'bricks' } })).toEqual({
         content: [{ type: 'text', text: 'sections must be null, or a list of section ids.' }], isError: true,

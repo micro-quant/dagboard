@@ -32,9 +32,9 @@ describe('a connection that lasts', () => {
     const result = endpoint(connection);
     const { instructions } = await result('initialize', { capabilities: { extensions: { [UI_EXTENSION]: { mimeTypes: [APP_RESOURCE_MIME_TYPE] } } } });
     expect(connection.showsApps).toBe(true);
-    expect(instructions).not.toContain('If this client shows no app');
+    expect(instructions).not.toContain('If no app shows');
     // The user is in the client while a write waits for them in the app
-    expect(instructions).toContain('A write runs only once the user confirms it in the app, and its call waits for that: before you make one, tell the user to confirm it in dagboard.ai.');
+    expect(instructions).toContain('A write waits for the user to confirm it in the app: tell them to.');
     expect((await result('tools/call', { name: 'list_dagboards' })).structuredContent).toEqual({ operation: 'list_dagboards', call: 'c1' });
     await result('initialize', { capabilities: {} });
     expect(connection.showsApps).toBe(false);

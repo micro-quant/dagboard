@@ -16,8 +16,8 @@ export function createEndpoint({ appBase = 'https://dagboard.ai/', connectDomain
     throw new Error(`the endpoint has no variant ${unknown.join(', ')} to turn on: it has ${OPT_IN_VARIANTS.join(', ')}`);
   }
   // The app runs the operations, so its variants give their descriptions and the sections, with
-  // the prototypes' the endpoint was told to turn on, whose operations come after the others
-  // The app runs what those add only for a call marked with them, as each call here is
+  // the prototypes' the endpoint was told to turn on, whose operations come after the others. The
+  // app runs what those add only for a call marked with them, as each call here is.
   const optIn = [...new Set(variants)];
   const turnedOn = [...APP_VARIANTS, ...optIn];
   const operations = [...ENDPOINT_OPERATIONS.map((operation) => operationIn(operation, turnedOn)), ...addedOperations(turnedOn)];
