@@ -35,14 +35,15 @@
 // Outside RuntimeHost, since only Python has an analyser, the pool also reads code to import with
 // the worker's AnalyzeCode and ReadCode, a project's zip with its AnalyzeProject,
 // an Excel workbook to convert with its AnalyzeSheet, ReadSheet and SheetTables,
+// one module to build a dagboard from with its SplitModule, and the module of a dagboard with its JoinModule,
 // and scans code from outside the workspace with its ScanCode. Each takes a worker
 // as a brick does, and prefers one that read or scanned a file before, which has the analyser or
 // the scan imported.
 
 import { fromBinary, toBinary } from '@bufbuild/protobuf';
 import {
-  ANALYZE_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, READ_CODE, READ_SHEET, SCAN_CODE,
-  SHEET_TABLES, WORKER_COMPUTE, WORKER_COMPUTE_TMP_FN, WORKER_EXTRACT_TMP_FN_METADATA,
+  ANALYZE_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, JOIN_MODULE, READ_CODE, READ_SHEET, SCAN_CODE,
+  SHEET_TABLES, SPLIT_MODULE, WORKER_COMPUTE, WORKER_COMPUTE_TMP_FN, WORKER_EXTRACT_TMP_FN_METADATA,
   WORKER_VALIDATE_SYNTAX, type CodeFile, type ScanFiles,
 } from '@microquant/contracts/runtime-worker';
 import {
@@ -142,6 +143,16 @@ export class WorkerPool extends WorkerScheduler implements RuntimeHost {
   /** A workbook's tables, as JSON text: the SheetTable of each data file its analysis names. */
   sheetTables(file: CodeFile, signal: AbortSignal): Promise<string> {
     return this.text(SHEET_TABLES, file, signal);
+  }
+
+  /** One module's bricks and dagboard plan, as JSON text: ModuleSplit. A module that can't become a dagboard rejects with INVALID_ARGUMENT. */
+  splitModule(file: CodeFile, signal: AbortSignal): Promise<string> {
+    return this.text(SPLIT_MODULE, file, signal);
+  }
+
+  /** The module of a plan, `file.data` the plan's JSON: ModuleJoin, as JSON text {module}. A plan one module can't hold rejects with INVALID_ARGUMENT. */
+  joinModule(file: CodeFile, signal: AbortSignal): Promise<string> {
+    return this.text(JOIN_MODULE, file, signal);
   }
 
   /**
