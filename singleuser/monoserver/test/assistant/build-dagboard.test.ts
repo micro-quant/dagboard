@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { ScriptedEngine } from '../../src/assistant/index.ts';
 import { TOOLS } from '../../src/assistant/service/chat.ts';
 import { arc, v } from '../engine/builders.ts';
-import { DOUBLE_CODE, DOUBLE_FIXTURES_CODE, LONG_SERIES_CODE, monoserver, RAISED, RAISING_CODE } from './setup.ts';
+import { COUNT_ROWS_CODE, DOUBLE_CODE, DOUBLE_FIXTURES_CODE, LONG_SERIES_CODE, monoserver, ORDERS_TABLE_CODE, RAISED, RAISING_CODE } from './setup.ts';
 
 type Answer = {
   failures?: { brick?: string; node?: number; error: string }[];
@@ -72,7 +72,7 @@ const THREE = [brick('double'), brick('redouble', DOUBLE_FIXTURES_CODE), brick('
 describe('build_dagboard over MCP', () => {
   it("creates the bricks as the user's own, computes the dagboard and saves it, and gives each brick's and each node's result", async () => {
     const { run, answer, brick: stored, dagboards, dagboard } = workspace();
-    const result = await run('build_dagboard', { resource_id: 'sales', bricks: THREE, dagboard: dagboardOf() });
+    const result = await run('build_dagboard', { resource_id: 'sales', bricks: THREE, dagboard: dagboardOf(), detail: true });
     expect(result.isError, result.output).toBe(false);
     // The app opens the dagboard it saved
     expect(result.made).toEqual({ type: 'save_dagboard', id: 'mq.dagboard.Dagboard/_root/_private/sales' });
@@ -126,7 +126,7 @@ describe('build_dagboard over MCP', () => {
     expect(first.isError).toBe(true);
     expect(first.built).toEqual({ bricks: ['_private/double', '_private/raiser', '_private/series'], dagboards: {} });
 
-    const fixed = await run('build_dagboard', { resource_id: 'sales', bricks: [brick('raiser', DOUBLE_FIXTURES_CODE)], dagboard: dagboardOf('double', 'raiser') }, { files: IMPORT, built: first.built! });
+    const fixed = await run('build_dagboard', { resource_id: 'sales', bricks: [brick('raiser', DOUBLE_FIXTURES_CODE)], dagboard: dagboardOf('double', 'raiser'), detail: true }, { files: IMPORT, built: first.built! });
     expect(fixed.isError, fixed.output).toBe(false);
     const built = answer(fixed);
     expect(built.summary).toMatch(/^Replaced 1 brick\. Every node computed, and the dagboard was saved as sales\./);
@@ -295,6 +295,87 @@ describe('build_dagboard over MCP', () => {
       await expect(run('build_dagboard', args), rule).resolves.toEqual({ output: `build_dagboard failed: ${rule}`, isError: true });
     }
     for (const { name } of thirteen) expect(await stored(name), name).toBeUndefined();
+  });
+
+  it('answers a build that computed and saved in short: a line a brick and a node, with its status and the start of its values, what shows nothing, and where it saved', async () => {
+    const { run, answer } = workspace();
+    // dagboardOf's 6 nodes, and `orders`, a table of 1,000 rows, whose rows `count_rows` counts and nothing shows
+    const eight = {
+      ...dagboardOf(),
+      dag: { nodes: { ...dagboardOf().dag.nodes, 7: { function: { functionId: 'orders' } }, 8: { function: { functionId: 'count_rows' } } }, arcs: [...dagboardOf().dag.arcs, arc(7, '', 8, 'table')] },
+    };
+    const bricks = [...THREE, brick('orders', ORDERS_TABLE_CODE), brick('count_rows', COUNT_ROWS_CODE)];
+    const result = await run('build_dagboard', { resource_id: 'sales', bricks, dagboard: eight, detail: false });
+    expect(result.isError, result.output).toBe(false);
+    expect(result.output.length).toBeLessThanOrEqual(1_200);
+    expect(result.made).toEqual({ type: 'save_dagboard', id: 'mq.dagboard.Dagboard/_root/_private/sales' });
+    const { draft } = JSON.parse((await run('compute_dag', { dagboard_json: JSON.stringify(eight) })).output) as { draft: string };
+    expect(answer(result)).toEqual({
+      summary: 'Created all 5 bricks. Every node computed, and the dagboard was saved as sales.',
+      bricks: ['double: created', 'redouble: created', 'series: created', 'orders: created', 'count_rows: created'],
+      nodes: [
+        '1 Float Input: computed, 21',
+        '2 double: computed, 42',
+        '3 redouble: computed, 84',
+        '4 Float Output: computed',
+        '5 series: computed, series of 1000: 0, 1, …',
+        '6 Line Chart: computed',
+        '7 orders: computed, table 1000×2, Units: 1, 2, …',
+        '8 count_rows: computed, 1000',
+      ],
+      unshown: [{ node: 8, brick: 'count_rows', output: '' }],
+      saved: true,
+      resource_id: 'sales',
+      draft,
+    });
+    // Without detail, or with it null, the same
+    for (const detail of [null, undefined]) {
+      const again = await workspace().run('build_dagboard', { resource_id: 'sales', bricks, dagboard: eight, ...(detail === null && { detail }) });
+      expect(again.output).toBe(result.output);
+    }
+  });
+
+  it("answers a brick that no node runs with its run on its fixtures, in short, and in full when that run raises", async () => {
+    const { run, answer } = workspace();
+    const result = await run('build_dagboard', { resource_id: 'sales', bricks: [...THREE, brick('spare', DOUBLE_FIXTURES_CODE)], dagboard: dagboardOf(), detail: null });
+    expect(result.isError, result.output).toBe(false);
+    expect(answer(result).bricks).toEqual(['double: created', 'redouble: created', 'series: created', 'spare: created, on its fixtures 42']);
+
+    const raising = { resource_id: 'sales', bricks: [...THREE, brick('raiser', RAISING_CODE)], dagboard: dagboardOf() };
+    const short = await workspace().run('build_dagboard', { ...raising, detail: false });
+    const full = await workspace().run('build_dagboard', { ...raising, detail: true });
+    expect(short).toEqual(full);
+    expect(answer(short)).toMatchObject({ saved: true, resource_id: 'sales' });
+    expect(answer(short).bricks[3]).toMatchObject({ name: 'raiser', status: 'created', fixtures_run: { error: { message: RAISED } } });
+  });
+
+  it('answers a build that failed in full, as with detail, whatever detail is', async () => {
+    const builds = [
+      // A node that fails
+      { resource_id: 'sales', bricks: [brick('double'), brick('raiser', RAISING_CODE), brick('series', LONG_SERIES_CODE)], dagboard: dagboardOf('double', 'raiser') },
+      // A brick that isn't created
+      { resource_id: 'sales', bricks: [brick('double'), brick('broken', 'x = 1\n')], dagboard: dagboardOf() },
+      // A dagboard compute_dag refuses
+      { resource_id: 'sales', bricks: THREE, dagboard: { ...dagboardOf(), dag: { ...dagboardOf().dag, arcs: [...dagboardOf().dag.arcs, arc(1, '', 3, 'y')] } } },
+    ];
+    for (const [i, build] of builds.entries()) {
+      const full = await workspace().run('build_dagboard', { ...build, detail: true });
+      expect(full.isError, `${i}: ${full.output}`).toBe(true);
+      expect(JSON.parse(full.output), String(i)).toHaveProperty('failures');
+      for (const detail of [false, null, undefined]) {
+        const result = await workspace().run('build_dagboard', { ...build, ...(detail !== undefined && { detail }) });
+        expect(JSON.parse(result.output), `${i}, detail ${detail}`).toEqual(JSON.parse(full.output));
+        expect(result, `${i}, detail ${detail}`).toEqual(full);
+      }
+    }
+  });
+
+  it('refuses a detail that is neither true, false nor null, and creates nothing', async () => {
+    const { run, brick: stored } = workspace();
+    await expect(run('build_dagboard', { resource_id: 'sales', bricks: [brick('b0')], dagboard: null, detail: 'yes' })).resolves.toEqual({
+      output: 'build_dagboard failed: detail must be true for the full answer, or false or null for the short one on a build that computes and saves', isError: true,
+    });
+    expect(await stored('b0')).toBeUndefined();
   });
 
   it("stays out of the chat's tools", () => {
