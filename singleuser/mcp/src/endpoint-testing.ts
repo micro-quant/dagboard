@@ -5,7 +5,7 @@
 // connection of its own, as over Streamable HTTP with no sessions, so the client never said it shows
 // apps. They check: initialize, with the revision asked for or its latest, and the instructions;
 // the operations as tools that name the app's UI resource, with their hints and no output schema,
-// search_functions after the chat's, then the import's, then create_widgets'; read_instructions, which
+// search_functions and create_functions after the chat's, then the import's, then create_widgets'; read_instructions, which
 // the endpoint answers itself; a call's answer, which the app reads, with a new id each
 // time and no data, and where the app is; the UI resource's page and frame policy; the
 // instructions and the widget catalogue as prompts and resources; and JSON-RPC's errors.
@@ -63,7 +63,10 @@ export function endpointCases(open: OpenEndpoint): void {
     it('are read_instructions, then the operations, each naming the UI resource, with their hints and no output schema', async () => {
       const { tools } = (await endpoint().result('tools/list')) as { tools: Record<string, unknown>[] };
       expect(tools.map(({ name }) => name)).toEqual(
-        ['read_instructions', ...operations.map(({ name }) => name), 'search_functions', ...[...importCode.mcp.operations, ...createWidgets.mcp.operations].map(({ name }) => name)],
+        [
+          'read_instructions', ...operations.map(({ name }) => name), 'search_functions', 'create_functions',
+          ...[...importCode.mcp.operations, ...createWidgets.mcp.operations].map(({ name }) => name),
+        ],
       );
       for (const tool of tools.slice(1)) {
         // With ChatGPT's status lines
@@ -108,7 +111,7 @@ export function endpointCases(open: OpenEndpoint): void {
     it("include the import's, from start_import, which hands the app the files, to import_bundle, which saves nothing", async () => {
       const { tools } = (await endpoint().result('tools/list')) as { tools: Record<string, unknown>[] };
       const named = (name: string) => tools.find((tool) => tool.name === name)!;
-      const start = 2 + operations.length;
+      const start = 3 + operations.length;
       expect(tools.slice(start, start + importCode.mcp.operations.length).map(({ name }) => name)).toEqual([
         'start_import', 'analyze_code', 'read_code', 'analyze_project', 'analyze_sheet', 'read_sheet', 'import_bundle',
       ]);

@@ -16,10 +16,14 @@
 // compute_dag's answers reach the model summarised, each column to its first rows, as everywhere
 // the model reads them (operations.ts), so the request's withhold, which an older app sends for a
 // workbook's or a CSV file's import, changes nothing.
+//
+// create_functions, which only an MCP app offers, runs create_function on each of several bricks,
+// which the user confirmed once in the app (operations/batch.ts). Its answer is an error when any
+// brick failed, though the others were created, so the model reads which failed.
 
 import type { ImportFile } from '@microquant/contracts/code-import';
 import {
-  APP_VARIANTS, IMPORT_FILE_OPERATIONS, importDataPath, importFilesProblem, importInstructions, importSpecialist, RUN_OPERATION, START_IMPORT,
+  APP_VARIANTS, CREATE_FUNCTIONS, IMPORT_FILE_OPERATIONS, importDataPath, importFilesProblem, importInstructions, importSpecialist, RUN_OPERATION, START_IMPORT,
   type MadeByOperation, type RunOperationRequest, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { Code, RpcError, type CallContext } from '@microquant/contracts/rpc';
@@ -27,6 +31,7 @@ import { checkImport, ImportFiles, inReview, objectOf, stringOf, type CodeAnalys
 import { messageOf } from '../errors.ts';
 import type { DataFile } from '../store/index.ts';
 import { Operations, UnknownOperation, type OperationGateway, type SourceNamespaces } from './operations.ts';
+import { batchBricks, createFunctions } from './operations/batch.ts';
 
 // The one workspace's org
 const ROOT_ORG = '_root';
@@ -65,6 +70,9 @@ export class OperationService {
       if (name === START_IMPORT || IMPORT_FILE_OPERATIONS.includes(name)) {
         return await this.runOnFiles(name, args, files, signal);
       }
+      if (name === CREATE_FUNCTIONS) {
+        return await this.createFunctions(args, signal);
+      }
       const { output, operation } = await this.operations.run(name, args, ROOT_ORG, signal);
       const type = operation?.type;
       const made: MadeByOperation | undefined = (type === 'create_function' || type === 'save_dagboard') && operation !== undefined ? { type, id: operation.id } : undefined;
@@ -76,6 +84,14 @@ export class OperationService {
       }
       return { output: `${name} failed: ${messageOf(err)}`, isError: true };
     }
+  }
+
+  // create_functions: each brick through create_function's own run, once the arguments pass, and
+  // the first brick it made, which the app opens
+  private async createFunctions(args: Record<string, unknown>, signal: AbortSignal): Promise<RunOperationResult> {
+    const bricks = batchBricks(args);
+    const { output, isError, made } = await createFunctions(bricks, (brick) => this.operations.run('create_function', brick, ROOT_ORG, signal), signal);
+    return { output, isError, ...(made !== undefined && { made: { type: 'create_function', id: made.id } }) };
   }
 
   // An import's operation, on the files the app keeps, or start_import's

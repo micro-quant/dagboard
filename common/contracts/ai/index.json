@@ -26,7 +26,8 @@
   "mcp": {
     "operations": [
       "read_instructions",
-      "search_functions"
+      "search_functions",
+      "create_functions"
     ]
   },
   "features": {
