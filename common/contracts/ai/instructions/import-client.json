@@ -4,7 +4,7 @@
   "title": "Importing code in an AI client",
   "description": "For an AI client that imports code through dagboard.ai's app, where the client's model coordinates the import and does the specialist's work itself: how that differs from the sections that follow it.",
   "markdown": [
-    "You're importing code as a dagboard through dagboard.ai's app, which this conversation shows, on the workspace in the user's browser. The import's sections, after the ones every chat gets, are written for dagboard.ai's own assistant, where a coordinator hands each file to a specialist and builds in a draft. Here you do it all yourself, in this conversation, with these differences.",
+    "You're importing code as a dagboard through dagboard.ai's app, which this conversation shows, on the workspace in the user's browser. Before anything else, call read_instructions with `[\"bricks\", \"link-bricks\", \"dagboards\", \"layout\", \"apps\"]`, unless you already have those sections in this conversation: Bricks, Link Bricks, Dagboards, Layout and Apps, which every chat gets and the import's sections build on. The import's sections, which follow, are written for dagboard.ai's own assistant, where a coordinator hands each file to a specialist and builds in a draft. Here you do it all yourself, in this conversation, with these differences.",
     "",
     "## You're the coordinator and the specialist",
     "- Where Importing code says to call ask_specialist, follow the specialist's section yourself instead, from Analyse to Check each brick: for the code file, and for a project, for each file it hands on. Skip the specialist's Answer, and go on with Importing code's step 2.",

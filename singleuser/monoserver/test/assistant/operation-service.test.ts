@@ -9,7 +9,7 @@
 import { unzipSync } from 'fflate';
 import { probeUrlCode } from '@microquant/contracts/ai';
 import type { ImportFile } from '@microquant/contracts/code-import';
-import { APP_VARIANTS, importInstructions, importSpecialist, RUN_OPERATION } from '@microquant/contracts/mcp-app';
+import { APP_VARIANTS, importInstructions, importSpecialist, RUN_OPERATION, type EndpointAnswer } from '@microquant/contracts/mcp-app';
 import { Code } from '@microquant/contracts/rpc';
 import { describe, expect, it } from 'vitest';
 import { ScriptedEngine } from '../../src/assistant/index.ts';
@@ -391,6 +391,24 @@ describe("singleuser.Operations/Run, for the import's data in the workspace", ()
     expect(instructions).not.toMatch(/Check your result with validate_dagboard|validate_dagboard(\*\*)? finds no bad nodes/);
     expect(await store.dataFile('sales_report/sales.csv')).toEqual(SALES.data);
     expect(await store.dataPaths()).toEqual(['sales_report/sales.csv']);
+  });
+
+  it("answers short enough for an AI client to show whole, as the endpoint relays it, for every specialist", async () => {
+    // A client such as Claude Code saves a tool's answer of over 50,000 characters to a file, which
+    // the model then reads back: the relayed answer stays well under that, with room to grow
+    const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
+    const relayed = async (file: ImportFile) => {
+      const { output, isError } = (await run(client, 'start_import', { files: null }, [file])) as { output: string; isError: boolean };
+      expect(isError).toBe(false);
+      const answer: EndpointAnswer = { operation: 'start_import', call: crypto.randomUUID(), ranInTab: true, output };
+      return JSON.stringify(answer).length;
+    };
+    // A CSV file's answer doesn't depend on what it holds, only on its name and size
+    expect(await relayed({ name: 'sales.csv', data: new TextEncoder().encode('x\n'.repeat(600)) })).toBeLessThan(25_000);
+    const module = { name: 'model.py', data: new TextEncoder().encode('x = 1\n') };
+    for (const file of [NOTEBOOK, module, WORKBOOK, SALES, PROJECT]) {
+      expect(await relayed(file)).toBeLessThan(44_000);
+    }
   });
 
   it("refuses files that can't be an import's, and keeps nothing", async () => {

@@ -123,7 +123,7 @@ describe("the endpoint's operations", () => {
     expect(clientInstructions(['apps'])).toContain('1. **validate_dagboard** finds no bad nodes.');
     const notebook = importSpecialist('sales.ipynb')!;
     expect(importInstructions(notebook, APP_VARIANTS)).toBe(
-      instructionsMarkdown(['import-client', ...instructionSections.map(({ id }) => id), 'import-notebook', 'import'], APP_VARIANTS),
+      instructionsMarkdown(['import-client', 'import-notebook', 'import'], APP_VARIANTS),
     );
     expect(importInstructions(notebook, APP_VARIANTS)).not.toMatch(/Check your result with validate_dagboard|validate_dagboard(\*\*)? finds no bad nodes/);
     expect(importInstructions(notebook)).toContain('1. validate_dagboard finds no bad nodes, and compute_dag gives every node results');
@@ -204,7 +204,6 @@ describe("an import's files", () => {
     const project = importCode.specialists.find((s) => s.id === 'project')!;
     expect(titles(importInstructions(project))).toEqual([
       '# Importing code in an AI client',
-      ...instructionSections.map(({ title }) => `# ${title}`),
       '# Importing a project',
       '# Importing a notebook',
       '# Importing a Python module',
@@ -212,9 +211,22 @@ describe("an import's files", () => {
       '# Importing code',
     ]);
     const notebook = importSpecialist('a.ipynb')!;
-    expect(importInstructions(notebook)).toBe(instructionsMarkdown(['import-client', ...instructionSections.map(({ id }) => id), 'import-notebook', 'import']));
+    expect(importInstructions(notebook)).toBe(instructionsMarkdown(['import-client', 'import-notebook', 'import']));
     // All of it reaches the model
     expect(importInstructions(project).length).toBeLessThan(80_000);
+  });
+
+  it("have the model call read_instructions first for every chat's sections that the server's instructions don't carry, which come back short enough to show whole", () => {
+    const chat = instructionSections.slice(1).map(({ id }) => id);
+    expect(chat).toEqual(['bricks', 'link-bricks', 'dagboards', 'layout', 'apps']);
+    for (const specialist of importCode.specialists) {
+      const instructions = importInstructions(specialist, APP_VARIANTS);
+      const [title, , first] = instructions.split('\n');
+      expect(title).toBe('# Importing code in an AI client');
+      expect(first).toContain(`Before anything else, call ${READ_INSTRUCTIONS} with \`[${chat.map((id) => `"${id}"`).join(', ')}]\`, unless you already have those sections in this conversation`);
+    }
+    // A client such as Claude Code saves a tool's answer of over 50,000 characters to a file
+    expect(clientInstructions(chat, APP_VARIANTS).length).toBeLessThan(44_000);
   });
 
   it("say that save_dagboard saves over a dagboard of its name here, so the import's dagboard goes under a name the user's workspace doesn't have", () => {
