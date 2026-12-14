@@ -6,6 +6,7 @@
 import index from '../../ai/index.json' with { type: 'json' };
 import computeValidates from '../../ai/variants/compute_validates.json' with { type: 'json' };
 import engineFills from '../../ai/variants/engine_fills.json' with { type: 'json' };
+import mapGroups from '../../ai/variants/map_groups.json' with { type: 'json' };
 import { inOrder } from './in-order.ts';
 import type { InstructionSection } from './instructions.ts';
 import type { Operation } from './operations.ts';
@@ -36,7 +37,7 @@ export interface Variant {
 }
 
 /** Every variant, in the order of ai/index.json. */
-export const variants: readonly Variant[] = inOrder<Variant>(index.variants, [computeValidates, engineFills], 'id');
+export const variants: readonly Variant[] = inOrder<Variant>(index.variants, [computeValidates, engineFills, mapGroups], 'id');
 
 function variantsOf(ids: readonly string[]): Variant[] {
   return ids.map((id) => {

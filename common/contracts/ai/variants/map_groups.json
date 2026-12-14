@@ -1,0 +1,20 @@
+{
+  "$comment": "A variant of the instructions and the operations, for an engine whose operations behave as its description says: see common/contracts/ai/README.md.",
+  "id": "map_groups",
+  "description": "import_bundle reads a map entry that names several steps in steps as one entry per step, in their order, each with the entry's file, bricks, widgets and note, before it checks and stores the report. The model then writes one entry for steps that became the same bricks and widgets with the same note, such as a formula's groups across a sheet, and the report the user reviews is the same as with one entry per step.",
+  "operations": {
+    "import_bundle": {
+      "description": "End the import: hand the dagboard you built from the user's files, with the bricks it uses, to the user to review before it's saved in their work, with your report. Call it once, last, after save_dagboard saved the dagboard and compute_dag computed it. It fails while the dagboard isn't saved or doesn't validate. The report maps every step of the files to the bricks and widgets it became, or says why it was left out, with one entry for steps that became the same bricks and widgets with the same note, gives each check against a saved output, and lists the packages the code imports that no runtime environment has."
+    }
+  },
+  "instructions": {
+    "import": [
+      {
+        "replace": "3. Call import_bundle once, last, with the summary, a map entry for every step of the code file, or every table, input and formula group of a workbook, the checks and the missing packages. For a project, the map has an entry for every step of the files the project specialist handed off, and every table, input and formula group of its workbooks, and one for each other notebook, module or workbook to convert, with the step `file`, each named as `<zip>/<path>`. Its first success ends the import.",
+        "with": [
+          "3. Call import_bundle once, last, with the summary, a map entry for every step of the code file, or every table, input and formula group of a workbook, the checks and the missing packages. Steps that became the same bricks and widgets with the same note, such as a formula's groups across a sheet, may share one entry, which names them all in steps. For a project, the map has an entry for every step of the files the project specialist handed off, and every table, input and formula group of its workbooks, and one for each other notebook, module or workbook to convert, with the step `file`, each named as `<zip>/<path>`. Its first success ends the import."
+        ]
+      }
+    ]
+  }
+}

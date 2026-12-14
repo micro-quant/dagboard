@@ -378,6 +378,58 @@ describe("singleuser.Operations/Run, for the import's operations", () => {
     });
   });
 
+  it("reads a map entry that names several steps as one entry per step, so the report is the same as the model's writing each one", async () => {
+    const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
+    await run(client, 'create_function', { name: 'double', code: DOUBLE_CODE, runtime: 'microquant/pyodide' });
+    await run(client, 'save_dagboard', { resource_id: 'Doubling', dagboard_json: JSON.stringify(SHOWN_DOUBLING) });
+    const file = 'sales_report.ipynb';
+    const perStep = [
+      { file, step: 'parameters', bricks: [], widgets: [], note: 'The inputs.' },
+      { file, step: 'load', bricks: ['double'], widgets: ['2'], note: 'Doubles each quarter.' },
+      { file, step: 'q2', bricks: ['double'], widgets: ['2'], note: 'Doubles each quarter.' },
+      { file, step: 'q3', bricks: ['double'], widgets: ['2'], note: 'Doubles each quarter.' },
+      { file, step: 'chart', bricks: [], widgets: ['2'], note: null },
+    ];
+    const grouped = [
+      { file, step: 'parameters', steps: null, bricks: [], widgets: [], note: 'The inputs.' },
+      { file, step: null, steps: ['load', 'q2', 'q3'], bricks: ['double'], widgets: ['2'], note: 'Doubles each quarter.' },
+      { file, steps: ['chart'], bricks: [], widgets: ['2'], note: null },
+    ];
+    const reportOf = async (map: unknown[]) => {
+      const answer = (await run(client, 'import_bundle', { ...REPORT, map }, [NOTEBOOK])) as { output: string; isError: boolean; report: { map: unknown[] } };
+      expect(answer.output).toBe(JSON.stringify({ status: 'in_review', resource_id: 'Doubling' }));
+      return answer.report;
+    };
+    const expanded = await reportOf(grouped);
+    // One entry per step, in the order given, each with its entry's file, bricks, widgets and note
+    expect(expanded.map).toEqual(perStep.map((entry) => ({ ...entry, bricks: entry.bricks.map((brick) => `_private/${brick}`) })));
+    expect(JSON.stringify(expanded)).toBe(JSON.stringify(await reportOf(perStep)));
+  });
+
+  it("refuses a map entry with both step and steps, neither, or no steps, naming the entry", async () => {
+    const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
+    await run(client, 'create_function', { name: 'double', code: DOUBLE_CODE, runtime: 'microquant/pyodide' });
+    await run(client, 'save_dagboard', { resource_id: 'Doubling', dagboard_json: JSON.stringify(SHOWN_DOUBLING) });
+    const refusal = (entry: Record<string, unknown>) =>
+      run(client, 'import_bundle', { ...REPORT, map: [REPORT.map[0], { ...REPORT.map[0], ...entry }] }, [NOTEBOOK]);
+    await expect(refusal({ steps: ['q2', 'q3'] })).resolves.toEqual({
+      output: "import_bundle failed: map[1] has both step and steps: give one step's id in step, or several steps' ids in steps, and null for the other", isError: true,
+    });
+    await expect(refusal({ step: null, steps: null })).resolves.toEqual({
+      output: "import_bundle failed: map[1] names no step: give its id in step, or several steps' ids in steps", isError: true,
+    });
+    await expect(refusal({ step: undefined })).resolves.toEqual({
+      output: "import_bundle failed: map[1] names no step: give its id in step, or several steps' ids in steps", isError: true,
+    });
+    await expect(refusal({ step: null, steps: [] })).resolves.toEqual({
+      output: "import_bundle failed: map[1].steps is empty: give the ids of the steps it stands for, or one step's id in step with steps null", isError: true,
+    });
+    await expect(refusal({ step: null, steps: ['q2', 3] })).resolves.toEqual({
+      output: 'import_bundle failed: map[1].steps must be a list of strings', isError: true,
+    });
+    await expect(refusal({ step: 3 })).resolves.toEqual({ output: 'import_bundle failed: map[1].step must be a string', isError: true });
+  });
+
   it("is INVALID_ARGUMENT for files that aren't a list of {name, data}", async () => {
     const { client } = monoserver(new ScriptedEngine([]).factory(), { analyser: new FakeAnalyser() });
     await expect(failure(client.unary(RUN_OPERATION, { name: 'analyze_code', arguments: { file: 'a.py' }, files: [{ name: 'a.py', data: 'x = 1' }] })))

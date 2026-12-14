@@ -126,7 +126,8 @@
   },
   "variants": [
     "compute_validates",
-    "engine_fills"
+    "engine_fills",
+    "map_groups"
   ],
   "widgetCatalog": "widget-catalog.json"
 }

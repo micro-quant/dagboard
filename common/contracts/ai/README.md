@@ -99,6 +99,10 @@ A variant changes the instructions and the operations for an engine whose operat
   The model then leaves them out, and the "Minimal dagboard" shows no default values; the stored dagboard is as complete as one written out in full.
   It builds on `compute_validates` and repeats its operations' descriptions, so an engine turns it on after that one.
   The single-user edition turns it on wherever it turns on `compute_validates`.
+- **`map_groups`:** `import_bundle`'s instructions and description say that steps which became the same bricks and widgets with the same note may share one map entry, which names them in its `steps`.
+  Every engine that runs `import_bundle` reads such an entry as one entry per step, in their order, each with the entry's `file`, `bricks`, `widgets` and `note`, as its implementation says, so the report is the same as with one entry per step.
+  The variant only invites the model to write such entries, so an engine turns it on once its `import_bundle` reads them.
+  The single-user edition turns it on wherever it turns on `compute_validates`.
 
 ## Features
 A feature is a task beyond the chat, with operations and instruction sections of its own, which the chat never gets: `index.json`'s `features` names them, and engines that don't run a feature ignore it. Its files sit with the others, in `operations/` and `instructions/`.

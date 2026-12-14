@@ -11,6 +11,7 @@ import {
   sectionMarkdown,
   variants,
   widgetCatalog,
+  type Operation,
 } from '../src/ai.ts';
 import { featureSections } from '../src/ai/instructions.ts';
 
@@ -131,6 +132,8 @@ describe('instructions', () => {
 
 describe('variants', () => {
   const sections = [...instructionSections, ...featureSections];
+  // The chat's operations and the features' own
+  const allOperations: readonly Operation<string>[] = [...operations, ...Object.values(features).flatMap((feature): readonly Operation<string>[] => feature.operations)];
   // Each section as its file has it, which an engine that turns no variant on renders
   const fileSections = sections.map(({ id }) => JSON.parse(readFileSync(new URL(`instructions/${id}.json`, ai), 'utf8')) as typeof sections[number]);
   // The Operations section's step for changing a dagboard, as every engine had it before any variant
@@ -144,7 +147,7 @@ describe('variants', () => {
     expect(variants.map(({ id }) => id)).toEqual(index.variants);
     for (const variant of variants) {
       expect(variant.description).not.toBe('');
-      for (const name of Object.keys(variant.operations)) expect(operations.map((op) => op.name), name).toContain(name);
+      for (const name of Object.keys(variant.operations)) expect(allOperations.map((op) => op.name), name).toContain(name);
       for (const id of Object.keys(variant.instructions)) expect(sections.map((section) => section.id), id).toContain(id);
       // Every change finds its line once, and each line it gives is well formed
       for (const section of sections) {
@@ -200,6 +203,30 @@ describe('variants', () => {
       expect(operation(name)).toEqual({ ...operations.find((op) => op.name === name)!, ...variants[0]!.operations[name] });
     }
     for (const op of operations.filter(({ name }) => !(name in variants[0]!.operations))) expect(operationIn(op, variant)).toBe(op);
+  });
+
+  it("map_groups lets one of import_bundle's map entries name the steps that became the same bricks and widgets, and still asks for every step", () => {
+    const variant = ['map_groups'];
+    const shares = 'Steps that became the same bricks and widgets with the same note, such as a formula\'s groups across a sheet, may share one entry, which names them all in steps.';
+    const importSection = featureSections.find(({ id }) => id === 'import')!;
+    const changed = sectionIn(importSection, variant).markdown.join('\n');
+    expect(changed).toContain(`a map entry for every step of the code file, or every table, input and formula group of a workbook, the checks and the missing packages. ${shares}`);
+    expect(importSection.markdown.join('\n')).not.toContain(shares);
+    // Only that line changes
+    expect(sectionIn(importSection, variant).markdown.filter((line, i) => line !== importSection.markdown[i])).toHaveLength(1);
+    for (const section of sections.filter(({ id }) => id !== 'import')) expect(sectionIn(section, variant)).toBe(section);
+
+    const importBundle = features.import_code.operations.find(({ name }) => name === 'import_bundle')!;
+    const described = operationIn(importBundle, variant);
+    expect(described.description).toContain('The report maps every step of the files to the bricks and widgets it became, or says why it was left out, with one entry for steps that became the same bricks and widgets with the same note');
+    expect(described).toEqual({ ...importBundle, description: described.description });
+    expect(importBundle.description).not.toContain('one entry for steps');
+    // The map's entries take one step in step or several in steps, the other null, as every engine reads them
+    const entry = (importBundle.inputSchema as { properties: { map: { description: string; items: { properties: Record<string, { type: unknown }>; required: string[] } } } }).properties.map;
+    expect(entry.description).toContain('Every step of the files');
+    expect(entry.items.properties.step!.type).toEqual(['string', 'null']);
+    expect(entry.items.properties.steps!.type).toEqual(['array', 'null']);
+    expect(entry.items.required).toEqual(['file', 'step', 'steps', 'bricks', 'widgets', 'note']);
   });
 
   it('refuse a variant there isn\'t, and a change whose line the section lacks', () => {

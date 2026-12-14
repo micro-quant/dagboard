@@ -213,17 +213,19 @@ export async function checkImport(operations: Operations, args: Args, org: strin
 /** import_bundle's output, once the dagboard is handed to the user's review. */
 export const inReview = (id: string): string => shownOutput('import_bundle', JSON.stringify({ status: 'in_review', resource_id: id }));
 
-// import_bundle's report, read from its arguments
+// import_bundle's report, read from its arguments. A map entry that names several steps stands for
+// one entry per step, in the order given, so the report the user reviews is the same as when the
+// model writes each step's entry
 function reportOf(args: Args, dagboard: string): ConvertCodeReport {
-  const map = listOf(args, 'map').map((entry, i): ConvertCodeStep => {
-    const step = objectOf(entry, `map[${i}]`);
-    return {
-      file: stringOf(step, 'file', `map[${i}]`),
-      step: stringOf(step, 'step', `map[${i}]`),
-      bricks: stringsOf(step, 'bricks', `map[${i}]`),
-      widgets: stringsOf(step, 'widgets', `map[${i}]`),
-      note: nullableStringOf(step, 'note', `map[${i}]`),
-    };
+  const map = listOf(args, 'map').flatMap((value, i): ConvertCodeStep[] => {
+    const where = `map[${i}]`;
+    const entry = objectOf(value, where);
+    const file = stringOf(entry, 'file', where);
+    const steps = stepsOf(entry, where);
+    const bricks = stringsOf(entry, 'bricks', where);
+    const widgets = stringsOf(entry, 'widgets', where);
+    const note = nullableStringOf(entry, 'note', where);
+    return steps.map((step) => ({ file, step, bricks: [...bricks], widgets: [...widgets], note }));
   });
   const checks = listOf(args, 'checks').map((entry, i): ConvertCodeCheck => {
     const check = objectOf(entry, `checks[${i}]`);
@@ -245,6 +247,27 @@ function reportOf(args: Args, dagboard: string): ConvertCodeReport {
     };
   });
   return { dagboard, summary: stringOf(args, 'summary'), map, checks, missingPackages: stringsOf(args, 'missing_packages') };
+}
+
+// The steps a map entry names: one in `step`, or several that became the same bricks and widgets
+// with the same note in `steps`, with the other null or left out
+function stepsOf(entry: Args, where: string): string[] {
+  const step = entry.step ?? null;
+  const steps = entry.steps ?? null;
+  if (step !== null && steps !== null) {
+    throw new Error(`${where} has both step and steps: give one step's id in step, or several steps' ids in steps, and null for the other`);
+  }
+  if (steps === null) {
+    if (step === null) {
+      throw new Error(`${where} names no step: give its id in step, or several steps' ids in steps`);
+    }
+    return [stringOf(entry, 'step', where)];
+  }
+  const ids = stringsOf(entry, 'steps', where);
+  if (ids.length === 0) {
+    throw new Error(`${where}.steps is empty: give the ids of the steps it stands for, or one step's id in step with steps null`);
+  }
+  return ids;
 }
 
 /** The arguments, or a value in them, as an object. */
