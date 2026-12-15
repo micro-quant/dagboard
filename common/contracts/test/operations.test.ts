@@ -12,14 +12,17 @@ import {
 const ai = new URL('../ai/', import.meta.url);
 const index = JSON.parse(readFileSync(new URL('index.json', ai), 'utf8'));
 
-/** The parameters of ai-assistant's eight tools, which these operations keep as they are. */
+/**
+ * The parameters of ai-assistant's eight tools, which these operations keep, with get_dagboard's
+ * with_code beside them, which an engine that doesn't add the bricks' code ignores.
+ */
 const assistantTools: Record<string, string[]> = {
   list_runtime_environments: [],
   create_function: ['name', 'code', 'runtime'],
   list_functions: [],
   validate_function_syntax: ['function_id', 'code'],
   list_dagboards: [],
-  get_dagboard: ['resource_id'],
+  get_dagboard: ['resource_id', 'with_code'],
   validate_dagboard: ['dagboard_json'],
   save_dagboard: ['resource_id', 'dagboard_json'],
 };
@@ -150,11 +153,11 @@ describe('the schema rules', () => {
 });
 
 describe("the chat's operations that only an MCP endpoint offers", () => {
-  const [read, search] = mcpOperations;
+  const [read, search, createAll, buildAll] = mcpOperations;
 
-  it('are read_instructions and search_functions, in the order of ai/index.json, and stay out of what every chat gets', () => {
+  it('are read_instructions, search_functions, create_functions and build_dagboard, in the order of ai/index.json, and stay out of what every chat gets', () => {
     expect(mcpOperations.map((op) => op.name)).toEqual(index.mcp.operations);
-    expect([...mcpOperationNames]).toEqual(['read_instructions', 'search_functions']);
+    expect([...mcpOperationNames]).toEqual(['read_instructions', 'search_functions', 'create_functions', 'build_dagboard']);
     for (const name of mcpOperationNames) {
       expect(operationNames, name).not.toContain(name);
       expect(getOperation(name), name).toBeUndefined();
@@ -182,6 +185,56 @@ describe("the chat's operations that only an MCP endpoint offers", () => {
     expect(inputSchemaProblems(search!.inputSchema)).toEqual([]);
     expect(Object.keys(search!.inputSchema.properties as Schema)).toEqual(['query']);
     expect(outputSchemaProblems(search!.outputSchema)).toEqual([]);
+  });
+
+  it("have create_functions complete, with schemas every engine accepts, a write of create_function's bricks, up to 6 in one call", () => {
+    expect(readFileSync(new URL('operations/create_functions.json', ai), 'utf8')).toMatch(/\n$/);
+    expect(createAll!.name).toBe('create_functions');
+    expect(createAll!.title).toBe('Create bricks');
+    expect(createAll!.description.length).toBeLessThanOrEqual(maxDescription);
+    expect(createAll!.description).toMatch(/up to 6 Python bricks in one call/);
+    expect(createAll!.description).toMatch(/give a long brick a create_function call of its own/);
+    expect(createAll!.implementation).not.toBe('');
+    expect(createAll!.writes).toBe(true);
+    // It saves each brick as create_function does, and calls nothing else
+    const create = getOperation('create_function')!;
+    expect(createAll!.gatewayMethods).toEqual(create.gatewayMethods);
+    expect(inputSchemaProblems(createAll!.inputSchema)).toEqual([]);
+    expect(outputSchemaProblems(createAll!.outputSchema)).toEqual([]);
+    const { bricks } = createAll!.inputSchema.properties as Record<string, Schema>;
+    const brick = bricks!.items as Schema;
+    expect(Object.keys(brick.properties as Schema)).toEqual(Object.keys(create.inputSchema.properties as Schema));
+    expect(brick.required).toEqual(create.inputSchema.required);
+    expect(Object.keys(createAll!.outputSchema.properties as Schema)).toEqual(['summary', 'results']);
+  });
+
+  it("have build_dagboard complete, a write of create_function's bricks and save_dagboard's dagboard, up to 12 bricks in one call", () => {
+    expect(readFileSync(new URL('operations/build_dagboard.json', ai), 'utf8')).toMatch(/\n$/);
+    expect(buildAll!.name).toBe('build_dagboard');
+    expect(buildAll!.title).toBe('Build a dagboard');
+    expect(buildAll!.description.length).toBeLessThanOrEqual(maxDescription);
+    expect(buildAll!.description).toMatch(/up to 12 Python bricks/);
+    expect(buildAll!.description).toMatch(/in place of create_function, compute_dag and save_dagboard/);
+    expect(buildAll!.description).toMatch(/On a fix, send only the bricks that changed/);
+    expect(buildAll!.implementation).not.toBe('');
+    expect(buildAll!.writes).toBe(true);
+    // It calls what create_function, compute_dag and save_dagboard call
+    for (const name of ['create_function', 'compute_dag', 'save_dagboard']) {
+      for (const method of getOperation(name)!.gatewayMethods) expect(buildAll!.gatewayMethods, name).toContain(method);
+    }
+    // Its dagboard is an open object, the dagboard's JSON, which only an MCP client reads: the rest is as strict as every engine's
+    const { dagboard, ...strict } = buildAll!.inputSchema.properties as Record<string, Schema>;
+    expect(dagboard).toEqual({ type: ['object', 'null'], description: expect.stringContaining('mq.dagboard.Dagboard as a JSON object') });
+    expect(inputSchemaProblems({ ...buildAll!.inputSchema, properties: strict, required: ['resource_id', 'bricks', 'detail'] })).toEqual([]);
+    expect(buildAll!.inputSchema.required).toEqual(['resource_id', 'bricks', 'dagboard', 'detail']);
+    // A build that computes and saves answers in short, unless detail asks for the full answer
+    expect(strict.detail!.type).toEqual(['boolean', 'null']);
+    expect(buildAll!.description).toMatch(/the answer is short: .*detail true gives compute_dag's full results/);
+    expect(outputSchemaProblems(buildAll!.outputSchema)).toEqual([]);
+    const brick = strict.bricks!.items as Schema;
+    expect(Object.keys(brick.properties as Schema)).toEqual(Object.keys(getOperation('create_function')!.inputSchema.properties as Schema));
+    expect((brick.properties as Record<string, Schema>).runtime!.type).toEqual(['string', 'null']);
+    expect(Object.keys(buildAll!.outputSchema.properties as Schema)).toEqual(['failures', 'summary', 'bricks', 'nodes', 'unshown', 'saved', 'resource_id', 'draft', 'review']);
   });
 
   it('have read_instructions complete, with schemas every engine accepts, writing nothing and calling no gateway method', () => {

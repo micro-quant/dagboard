@@ -22,4 +22,6 @@ export {
 export {
   describeWidgets, installedWidgetEntry, slotDataType, widgetCatalog, type Widget, type WidgetSetting, type WidgetSlot,
 } from './ai/widget-catalog.ts';
-export { operationIn, sectionIn, variants, type LineChange, type OperationChange, type Variant } from './ai/variants.ts';
+export {
+  addedGuide, addedOperations, operationIn, sectionIn, variants, type LineChange, type OperationChange, type Variant, type VariantAdds,
+} from './ai/variants.ts';

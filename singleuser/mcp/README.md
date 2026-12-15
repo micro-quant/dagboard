@@ -167,6 +167,7 @@ The rest come from the environment, and none is secret:
 | `MCP_RELAY_PORT` | `8787` | The relay's port, or `off`, as `--relay-port`, which wins |
 | `MCP_RELAY_TIMEOUT` | `300` | How long a call may take in the tab, the user's confirmation included, in seconds, at most `2147483` (about 24 days), which a timer can hold |
 | `MCP_RELAY_FILE` | `$XDG_CONFIG_HOME/dagboard-mcp/relay.json`, or `~/.config/…` | The file that keeps the paired token's hash |
+| `MCP_VARIANTS` | none | Prototype variants to turn on, comma-separated. `one_file_build` adds `build_from_module`, which builds a dagboard from one Python module, and `as_module` to `get_dagboard`. With none, the tools and the instructions are as without the setting |
 
 `MCP_APP_BASE` and `MCP_CONNECT_DOMAINS` must be `https`, except on this machine.
 
@@ -190,16 +191,20 @@ Publishing the package and the extension under microQuant's accounts is a person
 
 `src/endpoint.ts` answers MCP's JSON-RPC, at the revisions `2025-11-25`, `2025-06-18` and `2025-03-26`:
 
-- **`initialize`:** the revision asked for, or the latest. Its capabilities are tools, prompts and resources, none of which change. The instructions are the contracts' "Using the operations" section, with a line on where the tools run, and one that says an import, of code, of a workbook or of a CSV file, starts with `start_import`.
-  Another line says to call `read_instructions` once in a conversation before making or changing a brick or a dagboard, and another where the app is if no app shows.
+- **`initialize`:** the revision asked for, or the latest. Its capabilities are tools, prompts and resources, none of which change. The instructions, at most 1,200 characters (`MAX_SERVER_INSTRUCTIONS`), say where the tools run, then the build path: an import, of code, of a workbook or of a CSV file, starts with `start_import`, whose answer gives a build guide, the file's analysis and the import's steps, with no `read_instructions` call first, then one `build_dagboard` call.
+  Then the change path: `get_dagboard`, `read_instructions` for the sections the change needs, then `create_function`, `compute_dag` and `save_dagboard`.
+  Another line says that a client that has the model load a tool before calling it should load a path's tools together.
+  The rest, such as the contracts' "Using the operations" section, is in `read_instructions` and the tools' descriptions.
+  A last line says where the app is if no app shows.
   It notes whether the client shows MCP apps, for the rest of the connection, and leaves that last line out for one that does.
 - **`tools/list`:** `read_instructions`, then the 13 AI operations of `common/contracts/ai/`, then the 7 of `import_code` that an MCP app offers, from `start_import` to `import_bundle`, then the 3 of `create_widgets`, as [its README](../../common/contracts/ai/README.md) maps them to MCP tools (`ENDPOINT_OPERATIONS`).
+  The description of each `import_code` tool that reads the import's files, from `analyze_code` to `import_bundle`, ends by saying to call `start_import` first, since the app refuses them until it has the files (`START_IMPORT_FIRST`); the app's own conversion, which hands its specialists the files itself, gets the descriptions as the contracts have them.
   Each tool but `read_instructions` names the app's UI resource in `_meta.ui.resourceUri`.
   ChatGPT reads the same key, and each of those tools also has its status lines, `openai/toolInvocation/invoking` and `openai/toolInvocation/invoked` (`CHATGPT_TOOL_META`), which MCP Apps has no key for and other clients ignore.
   None has an `outputSchema`, since the answer isn't the operation's output.
 - **`tools/call`:** a short answer, saying that the call runs in the app shown with it, once the user confirms it if it's a write other than `import_bundle`, or picks the files for `start_import` unless the model passed them, and confirms the data files it passed, and that the app reports the outcome. Its `structuredContent` names the operation and a new random id for the call (`EndpointAnswer` in `@microquant/contracts/mcp-app`). The app reads both, and the id keeps a replayed call from running twice. Nothing of the arguments comes back, and an unknown tool is a JSON-RPC error.
-  `read_instructions` is the exception: the server answers it itself, with no app, and its one text item is the Markdown of the sections it names, or of every one for null (`clientInstructions`), or why it can't give them, with `isError`.
-  While a tab is connected to the relay, the answer is the call's outcome there instead: its text, `isError`, and a `structuredContent` with `ranInTab` and the same text as `output`, so a frame the client shows runs nothing. The client's `notifications/cancelled` stops the call in the tab, and then it gets no answer.
+  `read_instructions` is the exception: the server answers it itself, with no app, and its one text item is the Markdown of the sections it names, or of every one for null, the operations section first (`endpointInstructions`), or why it can't give them, with `isError`.
+  While a tab is connected to the relay, the answer is the call's outcome there instead: its text, `isError`, and a `structuredContent` with `ranInTab` and the same output, so a frame the client shows runs nothing: as JSON in `outputJson` when the text is a JSON object or array, so a client that gives the model the `structuredContent` in place of the text shows it once, with no quote escaped, and as the text in `output` otherwise, such as an error's message (`ranInTabAnswer` in `@microquant/contracts/mcp-app`). The client's `notifications/cancelled` stops the call in the tab, and then it gets no answer.
 - **`resources/read` of `ui://dagboard.ai/app`** (`text/html;profile=mcp-app`): the page that loads the app's entry and CSS from `MCP_APP_BASE` (`appResourceHtml`), with `_meta.ui.csp`:
   - `resourceDomains`: the app's origin, for its modules, styles, fonts and images;
   - `connectDomains`: the app's origin, for its own files, jsDelivr's, `https://cdn.jsdelivr.net`, for Pyodide's own files where the release takes them from there (`PYODIDE_SOURCE=cdn`), since the frame has no Service Worker and the page fetches them itself, with `MCP_CONNECT_DOMAINS`.

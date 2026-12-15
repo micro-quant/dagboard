@@ -1,0 +1,50 @@
+{
+  "bricks": [
+    {
+      "name": "total",
+      "line": 5,
+      "code": "def handle() -> float:\n    \"\"\"The total, as a number.\"\"\"\n    return 1.0\n",
+      "parameters": [],
+      "outputs": null
+    }
+  ],
+  "nodes": [
+    {
+      "id": 1,
+      "line": 10,
+      "brick": "total",
+      "args": {}
+    },
+    {
+      "id": 2,
+      "line": 10,
+      "widget": "number",
+      "args": [
+        {
+          "literal": "Total"
+        },
+        {
+          "node": 1,
+          "output": null
+        }
+      ],
+      "kwargs": {}
+    },
+    {
+      "id": 3,
+      "line": 11,
+      "widget": "gauge",
+      "args": [
+        {
+          "literal": "Dial"
+        },
+        {
+          "node": 1,
+          "output": null
+        }
+      ],
+      "kwargs": {}
+    }
+  ],
+  "tabs": []
+}

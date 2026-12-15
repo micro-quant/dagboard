@@ -28,7 +28,7 @@ import type { ChatOperation } from './threads.ts';
 import { stringArg, type Args } from './operations/args.ts';
 import { searchFunctions } from './operations/brief.ts';
 import { DAGBOARD_RUNS } from './operations/dagboards.ts';
-import { FUNCTION_RUNS } from './operations/functions.ts';
+import { FUNCTION_RUNS, saveFunction } from './operations/functions.ts';
 import type { Call, Run } from './operations/run.ts';
 import { WIDGET_RUNS } from './widget-operations.ts';
 
@@ -94,6 +94,27 @@ export class Operations {
     const result = await RUNS[operation!.name](storedArgs(name, args as Args, refs), caller, org, () => this.installedWidgets(signal));
     const output = shownOutput(name, result.output, refs);
     return { ...result, output: RESULTS.has(name) ? withhold(output) : output };
+  }
+
+  /**
+   * create_function's run on `args`, saving in place of the brick of its name: for build_dagboard,
+   * on a brick its import made (operations/build.ts), and never an operation the model calls itself.
+   */
+  async replaceFunction(args: Args, signal: AbortSignal): Promise<OperationResult> {
+    const refs = { sources: [BROWSER_NAMESPACE, ...(await this.namespaces())] };
+    const caller = this.caller(operationIn(getOperation('create_function')!, APP_VARIANTS), signal);
+    const result = await saveFunction(storedArgs('create_function', args, refs), caller, { replace: true });
+    return { ...result, output: shownOutput('create_function', result.output, refs) };
+  }
+
+  /** The dagboard resource ID that `id`, as the model writes it, names, as the store keeps it, or `id` where it names none. */
+  async storedDagboardId(id: string): Promise<string> {
+    try {
+      const { resource_id: stored } = storedArgs('save_dagboard', { resource_id: id }, { sources: [BROWSER_NAMESPACE, ...(await this.namespaces())] });
+      return typeof stored === 'string' ? stored : id;
+    } catch {
+      return id;
+    }
   }
 
   // search_functions: the matches among the bricks list_functions gives, by the names people see

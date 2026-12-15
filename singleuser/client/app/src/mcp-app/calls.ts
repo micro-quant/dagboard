@@ -8,13 +8,13 @@
 // says so (`ranInTab`), and the frame runs nothing for it. The hosted endpoint's answers say the
 // account is the user's too (`account`), and its tools for the account's dagboards are calls
 // the frame runs too (account.ts).
-import { t } from '@microquant/model/core/i18n/locale';
+import { formatList, t } from '@microquant/model/core/i18n/locale';
 import { operationIn, type Operation } from '@microquant/contracts/ai';
 import type { ConvertCodeReport } from '@microquant/contracts/code-import';
 import { ACCOUNT_TOOLS, accountOperation, readAccountAnswer, type AccountAnswer } from '@microquant/contracts/mcp-account';
 import { PRIVATE_BUCKET, refOfText, routeFor, type Ref } from '@microquant/contracts/names';
 import {
-  APP_OPERATIONS, APP_VARIANTS, appOperation, importDataFolder, readAnswer, readOnlyInApp, START_IMPORT, type RunOperationResult,
+  APP_OPERATIONS, APP_VARIANTS, appOperation, appOperationIn, BUILD_DAGBOARD, BUILD_FROM_MODULE, CREATE_FUNCTIONS, importDataFolder, readAnswer, readOnlyInApp, START_IMPORT, type RunOperationResult,
 } from '@microquant/contracts/mcp-app';
 import { APP_LINKS } from '../scope.ts';
 import { textOf, type CallToolResult, type HostContext, type ToolDescription } from './bridge.ts';
@@ -29,6 +29,8 @@ export interface ToolCall {
   ranInTab?: true;
   /** The hosted endpoint's part of the answer: the user's account is where the call saves too, and the dagboard it opened. */
   account?: AccountAnswer;
+  /** The opt-in variants that the endpoint turned on, as its answer marks them, without which no operation or field they add runs. */
+  variants?: string[];
 }
 
 /** What the client showed the app for isn't a call the app can run. */
@@ -54,7 +56,7 @@ export function toolCallOf(args: Record<string, unknown>, result: CallToolResult
     throw new NotACall("The AI client didn't say which of dagboard.ai's tools it called.");
   }
   const account = readAccountAnswer(result.structuredContent);
-  const operation = appOperation(name) ?? (account === undefined ? undefined : accountOperation(name));
+  const operation = appOperationIn(name, answer?.variants) ?? (account === undefined ? undefined : accountOperation(name));
   if (operation === undefined) {
     throw new NotACall(`dagboard.ai has no tool ${name}.`);
   }
@@ -68,6 +70,7 @@ export function toolCallOf(args: Record<string, unknown>, result: CallToolResult
     ...(id !== undefined && { id }),
     ...(answer?.ranInTab === true && { ranInTab: true }),
     ...(account !== undefined && { account }),
+    ...(answer?.variants !== undefined && { variants: answer.variants }),
   };
 }
 
@@ -84,6 +87,26 @@ function callId(answer: ReturnType<typeof readAnswer>, context: HostContext): st
 function textArgument(args: Record<string, unknown>, key: string): string | undefined {
   const value = args[key];
   return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+// The names of create_functions' or build_dagboard's bricks, in order, those that have one
+function brickNames(args: Record<string, unknown>): string[] {
+  const bricks = Array.isArray(args.bricks) ? (args.bricks as unknown[]) : [];
+  return bricks.flatMap((brick) => {
+    const name = typeof brick === 'object' && brick !== null ? textArgument(brick as Record<string, unknown>, 'name') : undefined;
+    return name === undefined ? [] : [name];
+  });
+}
+
+/**
+ * build_from_module's call as the build_dagboard call it makes, for what the user confirms and the
+ * page it opens: the dagboard, and the bricks that its module's functions marked @brick name. An
+ * endpoint offers it only with the one_file_build variant on.
+ */
+function asBuild(call: ToolCall): ToolCall {
+  const module = typeof call.arguments.module === 'string' ? call.arguments.module : '';
+  const names = [...module.matchAll(/^@(?:\w+\.)?brick[ \t]*\r?\n(?:@.*\r?\n)*def[ \t]+(\w+)/gm)].map(([, name]) => ({ name }));
+  return { ...call, operation: appOperation(BUILD_DAGBOARD)!, arguments: { resource_id: call.arguments.resource_id, bricks: names, dagboard: {} } };
 }
 
 /**
@@ -166,9 +189,21 @@ export function ranContext({ operation }: ToolCall, { output, isError }: RunOper
     : `dagboard.ai ran ${operation.name} in the user's browser. Its output:\n${cut(output)}`;
 }
 
-/** What the model gets once the user declined `call`. */
+/**
+ * What the model gets once the user declined `call`: for create_functions, that none of its bricks
+ * was created, and for build_dagboard, that its dagboard wasn't saved either.
+ */
 export function declinedContext({ operation }: ToolCall): string {
-  return `The user declined ${operation.name}, so dagboard.ai didn't run it.`;
+  const declined = `The user declined ${operation.name}, so dagboard.ai didn't run it.`;
+  switch (operation.name) {
+    case CREATE_FUNCTIONS:
+      return `${declined} None of its bricks was created.`;
+    case BUILD_DAGBOARD:
+    case BUILD_FROM_MODULE:
+      return `${declined} None of its bricks was created, and no dagboard was saved.`;
+    default:
+      return declined;
+  }
 }
 
 /**
@@ -203,7 +238,11 @@ export function followUp({ operation }: ToolCall, outcome: 'ran' | 'failed' | 'd
 const WIDGET_BRICKS: Record<string, string> = { input: 'Input Brick', visualization: 'Viz Brick' };
 
 /** What a write changes, for the user to confirm. */
-export function writeSummary({ operation, arguments: args, account }: ToolCall): string {
+export function writeSummary(call: ToolCall): string {
+  const { operation, arguments: args, account } = call;
+  if (operation.name === BUILD_FROM_MODULE) {
+    return writeSummary(asBuild(call));
+  }
   const named = (key: string) => textArgument(args, key);
   switch (operation.name) {
     case 'save_dagboard': {
@@ -227,6 +266,33 @@ export function writeSummary({ operation, arguments: args, account }: ToolCall):
     case 'create_function': {
       const name = named('name');
       return name === undefined ? t('Create a Logic Brick in your workspace.') : t('Create the Logic Brick {name} in your workspace.', { name });
+    }
+    case CREATE_FUNCTIONS: {
+      // Every brick by name, since the user confirms them all at once
+      const names = brickNames(args);
+      if (names.length === 0) {
+        return t('Create Logic Bricks in your workspace.');
+      }
+      return names.length === 1
+        ? t('Create the Logic Brick {name} in your workspace.', { name: names[0]! })
+        : t('Create the Logic Bricks {names} in your workspace.', { names: formatList(names) });
+    }
+    case BUILD_DAGBOARD: {
+      // Every brick by name, and the dagboard, since the user confirms them all at once
+      const names = brickNames(args);
+      const dagboard = args.dagboard !== null && typeof args.dagboard === 'object' ? named('resource_id') : undefined;
+      if (dagboard === undefined) {
+        return names.length === 0
+          ? t('Create Logic Bricks in your workspace.')
+          : names.length === 1
+            ? t('Create the Logic Brick {name} in your workspace.', { name: names[0]! })
+            : t('Create the Logic Bricks {names} in your workspace.', { names: formatList(names) });
+      }
+      return names.length === 0
+        ? t('Compute and save the dagboard {name} in your workspace.', { name: dagboard })
+        : names.length === 1
+          ? t('Create the Logic Brick {brick} and save the dagboard {name} in your workspace.', { brick: names[0]!, name: dagboard })
+          : t('Create the Logic Bricks {names} and save the dagboard {name} in your workspace.', { names: formatList(names), name: dagboard });
     }
     case START_IMPORT: {
       const [code, ...data] = Array.isArray(args.files) ? (args.files as { name?: unknown }[]) : [];
@@ -271,12 +337,17 @@ function refOf(text: string, kind: Ref['kind']): Ref | undefined {
 
 /**
  * The page that shows what `call` ran on, with its `result` if it ran: the dagboard it saved, got
- * or imported, the brick it made or ran, or the dagboards it listed. A call that failed, or reads nothing the
+ * or imported, the brick it made or ran, the first of the bricks it made, what build_dagboard
+ * saved or made, or the dagboards it listed. A call that failed, or reads nothing the
  * app shows, has none.
  */
-export function pageOf({ operation, arguments: args }: ToolCall, result?: RunOperationResult): string | undefined {
+export function pageOf(call: ToolCall, result?: RunOperationResult): string | undefined {
+  const { operation, arguments: args } = call;
   if (result?.isError) {
     return undefined;
+  }
+  if (operation.name === BUILD_FROM_MODULE) {
+    return pageOf(asBuild(call), result);
   }
   const text = (key: string) => textArgument(args, key);
   switch (operation.name) {
@@ -290,6 +361,25 @@ export function pageOf({ operation, arguments: args }: ToolCall, result?: RunOpe
     case 'create_function': {
       const name = text('name');
       const id = result?.made?.id ?? (name === undefined ? undefined : `${PRIVATE_BUCKET}/${name}`);
+      return id === undefined ? undefined : brickPage(id);
+    }
+    // The first brick it made, or else its first brick's
+    case CREATE_FUNCTIONS: {
+      const [name] = brickNames(args);
+      const id = result?.made?.id ?? (name === undefined ? undefined : `${PRIVATE_BUCKET}/${name}`);
+      return id === undefined ? undefined : brickPage(id);
+    }
+    // The dagboard it saved, or else the first brick it made; the dagboard it saves, before it runs
+    case BUILD_DAGBOARD: {
+      if (result?.made?.type === 'save_dagboard') {
+        return dagboardPage(result.made.id);
+      }
+      const [name] = brickNames(args);
+      const id = result?.made?.id ?? (name === undefined ? undefined : `${PRIVATE_BUCKET}/${name}`);
+      if (result === undefined && args.dagboard !== null && typeof args.dagboard === 'object') {
+        const dagboard = text('resource_id');
+        return dagboard === undefined ? undefined : dagboardPage(dagboard);
+      }
       return id === undefined ? undefined : brickPage(id);
     }
     case 'get_function':
@@ -323,11 +413,15 @@ export const dataFilesGo = (codeName: string, count: number): string =>
 
 /**
  * What the call panel says once `call` ran: what start_import started, the Input or Viz Brick that
- * create_widget made, which has no page to open, or import_bundle's report; undefined for any other call.
+ * create_widget made, which has no page to open, the dagboard build_dagboard saved, or
+ * import_bundle's report; undefined for any other call.
  */
 export function doneSummary({ operation }: ToolCall, { output, isError, report }: RunOperationResult): string | undefined {
   if (isError) {
     return undefined;
+  }
+  if (operation.name === BUILD_DAGBOARD || operation.name === BUILD_FROM_MODULE) {
+    return dagboardBuilt(output);
   }
   if (operation.name === 'create_widget') {
     return widgetMade(output);
@@ -349,6 +443,16 @@ function widgetMade(output: string): string | undefined {
       name,
       version,
     });
+  } catch {
+    return undefined;
+  }
+}
+
+// The dagboard build_dagboard saved, from its output, or undefined when it saved none
+function dagboardBuilt(output: string): string | undefined {
+  try {
+    const { saved, resource_id: name } = JSON.parse(output) as { saved?: boolean; resource_id?: string };
+    return saved === true && typeof name === 'string' ? t('Built the dagboard {name}.', { name }) : undefined;
   } catch {
     return undefined;
   }

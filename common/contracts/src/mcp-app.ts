@@ -13,12 +13,13 @@
 // Input and Viz Bricks too, and the endpoint itself answers read_instructions, which gives
 // the model the sections it follows to write bricks and dagboards.
 import {
-  createWidgets, features, importCode, instructionSections, instructionsMarkdown, mcpOperations, operations, type Feature, type Operation,
-  type Specialist,
+  addedOperations, createWidgets, features, importCode, instructionSections, instructionsMarkdown, mcpOperations, operations, type Feature,
+  type JsonSchema,
+  type Operation, type Specialist,
 } from './ai.ts';
 import { MAX_DATA_FILES, MAX_FILE_BYTES, TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS } from './code-import.ts';
 
-export { RUN_OPERATION, type MadeByOperation, type RunOperationRequest, type RunOperationResult } from './operations.ts';
+export { RUN_OPERATION, type ImportBuilt, type MadeByOperation, type RunOperationRequest, type RunOperationResult } from './operations.ts';
 
 /**
  * The operation that the endpoint answers itself, from the build, with no app: the sections the
@@ -34,18 +35,47 @@ export const READ_INSTRUCTIONS = 'read_instructions';
 export const SEARCH_FUNCTIONS = 'search_functions';
 
 /**
+ * The chat's operation that only an MCP endpoint offers, which the app runs: up to
+ * MAX_BATCH_BRICKS bricks in one call, which the user confirms once, each created as
+ * create_function creates one, so the client's model needn't call a tool per brick.
+ */
+export const CREATE_FUNCTIONS = 'create_functions';
+
+/** The most bricks one create_functions call creates. */
+export const MAX_BATCH_BRICKS = 6;
+
+/**
+ * The chat's operation that only an MCP endpoint offers, which the app runs: up to
+ * MAX_BUILD_BRICKS bricks and a dagboard in one call, which the user confirms once. It creates the
+ * bricks as create_function does, then computes the dagboard as compute_dag does and saves it as
+ * save_dagboard does, when every node computes, so the client's model builds a dagboard in one call.
+ */
+export const BUILD_DAGBOARD = 'build_dagboard';
+
+/** The most bricks one build_dagboard call creates. */
+export const MAX_BUILD_BRICKS = 12;
+
+/**
+ * The sentence that ends the description of each of the import's operations that read its files,
+ * over MCP: the app refuses them until start_import hands it the files, so the client's model calls
+ * start_import first. The app's own conversion hands its specialists the files itself, so its
+ * operations, as their files have them, don't say it.
+ */
+export const START_IMPORT_FIRST = 'Call start_import first, which hands the app the files.';
+
+/**
  * The endpoint's tools that the app runs: the chat's operations, then the chat's operations that
  * only an MCP endpoint offers and the app runs, then those that an MCP app offers of each feature,
- * in the order of ai/index.json: the import's, then create_widgets'.
+ * in the order of ai/index.json: the import's, each that reads its files ending with
+ * START_IMPORT_FIRST, then create_widgets'.
  */
 export const APP_OPERATIONS: readonly Operation<string>[] = [
   ...operations,
   ...mcpOperations.filter(({ name }) => name !== READ_INSTRUCTIONS),
-  ...Object.values<Feature>(features).flatMap((feature) => feature.mcp?.operations ?? []),
+  ...Object.values<Feature>(features).flatMap((feature) => feature.mcp?.operations ?? []).map((operation) =>
+    importCode.operations.some(({ name }) => name === operation.name) ? { ...operation, description: `${operation.description} ${START_IMPORT_FIRST}` } : operation),
 ];
 
-/** The endpoint's tools: read_instructions, which it answers itself, then APP_OPERATIONS, which the app runs. */
-export const ENDPOINT_OPERATIONS: readonly Operation<string>[] = [...mcpOperations.filter(({ name }) => name === READ_INSTRUCTIONS), ...APP_OPERATIONS];
 
 /**
  * The variants of the instructions and the operations' descriptions (ai/variants/) that the app's
@@ -53,17 +83,52 @@ export const ENDPOINT_OPERATIONS: readonly Operation<string>[] = [...mcpOperatio
  * node is bad, and save_dagboard's refusal gives the bad nodes, so its model proves a dagboard with
  * compute_dag and saves it, with no separate validate_dagboard step; and its dagboard operations
  * fill what the model leaves out of a dagboard (dagboard-fill.ts), so its model writes nodes without
- * their slots and widgets without the layout modes the engine derives. The app's own assistant, its
+ * their slots and widgets without the layout modes the engine derives; and its compute_dag keeps the
+ * dagboard it computed by a draft, which its save_dagboard takes in place of the dagboard, so its
+ * model needn't write out again a dagboard it computed and didn't change. The app's own assistant, its
  * conversions and the endpoint turn them on; every function here leaves them off unless it's given them.
  */
-export const APP_VARIANTS: readonly string[] = ['compute_validates', 'engine_fills'];
+export const APP_VARIANTS: readonly string[] = ['compute_validates', 'engine_fills', 'save_by_draft'];
 
 /**
- * The sections read_instructions gives, by id, in order: every chat's after "Using the operations",
- * which the server's instructions carry, then create_widgets' Input and Viz Bricks. These are the
- * sections the app's own assistant gets.
+ * The variant that has an MCP endpoint offer build_from_module, which builds a dagboard from one
+ * Python module, and get_dagboard give such a dagboard back as its module. It's a prototype, which
+ * an endpoint turns on beside APP_VARIANTS only when it's told to (OPT_IN_VARIANTS).
+ */
+export const ONE_FILE_BUILD = 'one_file_build';
+
+/**
+ * The operation that ONE_FILE_BUILD adds, which the app runs: one Python module of bricks and the
+ * calls that make a dagboard, split into bricks and a dagboard without running it, then built as
+ * build_dagboard builds them, with one confirmation.
+ */
+export const BUILD_FROM_MODULE = 'build_from_module';
+
+/**
+ * The variants that an endpoint turns on beside APP_VARIANTS only when it's told to, and the app's
+ * own assistant and conversions never: prototypes, whose operations it then offers too. With none
+ * turned on, the endpoint offers what it did without them.
+ */
+export const OPT_IN_VARIANTS: readonly string[] = [ONE_FILE_BUILD];
+
+/**
+ * The operations that OPT_IN_VARIANTS add, which the app runs when an endpoint that turned their
+ * variant on calls them, with the fields the variants give them.
+ */
+export const OPT_IN_OPERATIONS: readonly Operation<string>[] = addedOperations([...APP_VARIANTS, ...OPT_IN_VARIANTS]);
+
+/**
+ * The sections the app's own assistant reads with read_instructions, by id, in order: every chat's
+ * after "Using the operations", which its system prompt carries, then create_widgets' Input and Viz
+ * Bricks.
  */
 export const CLIENT_SECTIONS: readonly string[] = [...instructionSections.slice(1), ...createWidgets.instructions].map(({ id }) => id);
+
+/**
+ * The sections the endpoint's read_instructions gives, by id, in order: "Using the operations",
+ * which the server's instructions, kept short, leave out, then CLIENT_SECTIONS.
+ */
+export const ENDPOINT_SECTIONS: readonly string[] = [instructionSections[0]!.id, ...CLIENT_SECTIONS];
 
 /**
  * read_instructions' answer: the Markdown of `sections`, in the order given, each under its title,
@@ -72,20 +137,104 @@ export const CLIENT_SECTIONS: readonly string[] = [...instructionSections.slice(
  * @throws on no section, or one it doesn't give, naming those it does
  */
 export function clientInstructions(sections: readonly string[] | null, variants: readonly string[] = []): string {
+  return sectionsOf(CLIENT_SECTIONS, sections, variants);
+}
+
+/**
+ * The endpoint's read_instructions' answer: as clientInstructions, of ENDPOINT_SECTIONS, so every
+ * section for null opens with "Using the operations".
+ * @param variants the variants whose changes the sections take, such as APP_VARIANTS; none when left out
+ * @throws on no section, or one it doesn't give, naming those it does
+ */
+export function endpointInstructions(sections: readonly string[] | null, variants: readonly string[] = []): string {
+  return sectionsOf(ENDPOINT_SECTIONS, sections, variants);
+}
+
+// The Markdown of `sections` of `given`, in the order asked, or of every one of `given` for null
+function sectionsOf(given: readonly string[], sections: readonly string[] | null, variants: readonly string[]): string {
   if (sections?.length === 0) {
     throw new Error('sections names no section: pass null for every section');
   }
-  const unknown = (sections ?? []).filter((id) => !CLIENT_SECTIONS.includes(id));
+  const unknown = (sections ?? []).filter((id) => !given.includes(id));
   if (unknown.length > 0) {
-    throw new Error(`there is no section ${unknown.join(', ')}. The sections are ${CLIENT_SECTIONS.join(', ')}.`);
+    throw new Error(`there is no section ${unknown.join(', ')}. The sections are ${given.join(', ')}.`);
   }
-  return instructionsMarkdown([...new Set(sections ?? CLIENT_SECTIONS)], variants);
+  return instructionsMarkdown([...new Set(sections ?? given)], variants);
 }
+
+/**
+ * read_instructions as the endpoint offers it: as its file has it, but that it gives
+ * ENDPOINT_SECTIONS, "Using the operations" among them, and says that an import reads start_import's
+ * build guide in their place.
+ */
+function endpointReadInstructions(): Operation<string> {
+  const read = mcpOperations.find(({ name }) => name === READ_INSTRUCTIONS)!;
+  const { sections } = read.inputSchema.properties as Record<string, JsonSchema & { items: JsonSchema }>;
+  return {
+    ...read,
+    description:
+      'Read how to use these tools and write bricks and dagboards here: the tools, Logic Bricks, Link Bricks that fetch outside data, ' +
+      'dagboards and their layout, apps, and Input and Viz Bricks. Call it once in a conversation, before you make or change a brick or a dagboard, ' +
+      'and follow what it says. Pass null for every section, or the ids of only those you need. An import doesn\'t need it first: start_import ' +
+      'gives a build guide, which says when to read a section, and the import\'s instructions.',
+    implementation:
+      'No gateway call: the MCP endpoint answers it from the build, with no app. Return the Markdown of the sections named, in the order given, ' +
+      'each under its title as a # heading, as instructionsMarkdown() joins them; for null, every chat section, operations first, since the ' +
+      "server's instructions leave it out, then the create_widgets feature's widgets. Fail on a section id it doesn't give, naming those it does.",
+    inputSchema: {
+      ...read.inputSchema,
+      properties: {
+        sections: {
+          ...sections,
+          description:
+            'null for every section, or the ids of those to read: operations for how to use the tools, bricks for Logic Bricks, link-bricks for ' +
+            'Link Bricks, dagboards, layout, apps for a whole app from a request, and widgets for Input and Viz Bricks.',
+          items: { ...sections!.items, enum: [...ENDPOINT_SECTIONS] },
+        },
+      },
+    },
+  };
+}
+
+/**
+ * The endpoint's tools: read_instructions, which it answers itself, with ENDPOINT_SECTIONS, then
+ * APP_OPERATIONS, which the app runs.
+ */
+export const ENDPOINT_OPERATIONS: readonly Operation<string>[] = [endpointReadInstructions(), ...APP_OPERATIONS];
 
 /** The tool of APP_OPERATIONS with this name, or undefined. */
 export function appOperation(name: string): Operation<string> | undefined {
   return APP_OPERATIONS.find((operation) => operation.name === name);
 }
+
+/**
+ * The tool with this name for a call that an endpoint marked with the variants of OPT_IN_VARIANTS it
+ * turned on (readVariants): one of APP_OPERATIONS, or one those variants add, or undefined. A call
+ * that carries no such mark, such as one of the app's own tools, gets only APP_OPERATIONS', so an
+ * operation that a prototype adds runs only where an endpoint offered it.
+ */
+export function appOperationIn(name: string, variants: readonly string[] | undefined): Operation<string> | undefined {
+  const turnedOn = readVariants(variants);
+  return appOperation(name) ?? (turnedOn === undefined ? undefined : OPT_IN_OPERATIONS.find((operation) => operation.name === name && addedBy(operation, turnedOn)));
+}
+
+/**
+ * The variants of OPT_IN_VARIANTS that `value` names, in order and once each, or undefined when it
+ * names none: the mark with which an endpoint that turned them on sends its calls to the app
+ * (EndpointAnswer, the relay's CallMessage), and the app sends them to the monoserver
+ * (RunOperationRequest). Anything else in it is dropped.
+ */
+export function readVariants(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  const known = [...new Set(value.filter((id): id is string => typeof id === 'string' && OPT_IN_VARIANTS.includes(id)))];
+  return known.length === 0 ? undefined : known;
+}
+
+// Whether one of the variants `turnedOn` adds `operation`
+const addedBy = (operation: Operation<string>, turnedOn: readonly string[]): boolean =>
+  addedOperations([...APP_VARIANTS, ...turnedOn]).some((added) => added.name === operation.name);
 
 /**
  * The operation that starts an import, which the app runs with the files the user picks there, or
@@ -206,21 +355,69 @@ export function importSpecialist(codeName: string): Specialist | undefined {
 
 /**
  * The instructions for importing a code file through the app, which start_import gives the model,
- * since a client's model reads no resource by itself: the MCP sections, every chat's sections, as
- * the app's own conversion gives them, then the specialist's section and those of the specialists
- * it hands files on to, then the coordinator's.
+ * since a client's model reads no resource by itself: the import's own sections only, the MCP
+ * sections, the build guide among them, then the specialist's section and those of the specialists
+ * it hands files on to, then the coordinator's. Every chat's sections, which the app's own
+ * conversion gives with these, stay out: the build guide gives Bricks, Dagboards, Layout and Apps
+ * in brief, at most MAX_GUIDE_CHARS, and says which full section read_instructions gives for what it
+ * leaves out. The parts the client's model skips, since it does the coordinator's and each
+ * specialist's work itself, stay out too (CLIENT_SKIPS). That keeps the answer short enough for a
+ * client to show it whole, with the lookups start_import gives, even for a project that holds every
+ * kind of file, where a client saves a longer one to a file the model must read back.
  * @param variants the variants whose changes the sections take, such as APP_VARIANTS; none when left out
+ * @param handedOn the specialists, by id, that the files are handed on to, of those the specialist
+ * hands files to, such as only notebook for a project of notebooks; every one when left out
  */
-export function importInstructions(specialist: Specialist, variants: readonly string[] = []): string {
-  const handedOn = importCode.specialists.filter(({ id }) => specialist.specialists.includes(id));
-  return instructionsMarkdown([
+export function importInstructions(specialist: Specialist, variants: readonly string[] = [], handedOn?: readonly string[]): string {
+  const handed = importCode.specialists.filter(({ id }) => specialist.specialists.includes(id) && (handedOn === undefined || handedOn.includes(id)));
+  const ids = [
     ...importCode.mcp.instructions.map(({ id }) => id),
-    ...instructionSections.map(({ id }) => id),
     specialist.section.id,
-    ...handedOn.map(({ section }) => section.id),
+    ...handed.map(({ section }) => section.id),
     ...importCode.instructions.map(({ id }) => id),
-  ], variants);
+  ];
+  return ids.map((id) => without(instructionsMarkdown([id], variants), CLIENT_SKIPS[id])).join('\n');
 }
+
+/**
+ * The part of each import section, by its `##` heading, that a client's model skips, as
+ * import-client says, since it coordinates the import and does each specialist's work itself:
+ * Importing code's hand-off to a specialist, and each specialist's answer to the coordinator.
+ */
+export const CLIENT_SKIPS: Readonly<Record<string, string>> = Object.fromEntries([
+  ...importCode.instructions.map(({ id }) => [id, '## 1. Hand the code to its specialist']),
+  ...importCode.specialists.map(({ section }) => [section.id, '## Answer']),
+]);
+
+// A section's Markdown without the part under `heading`, through the line before the next `##`
+// heading or the end; a heading the section doesn't have is an error, so a renamed one fails here
+// rather than leave the part in
+function without(markdown: string, heading: string | undefined): string {
+  if (heading === undefined) {
+    return markdown;
+  }
+  const lines = markdown.split('\n');
+  const start = lines.indexOf(heading);
+  if (start < 0) {
+    throw new Error(`The import's instructions have no ${heading} to leave out.`);
+  }
+  const next = lines.findIndex((line, i) => i > start && line.startsWith('## '));
+  if (next >= 0) {
+    // Its lines, through the blank line before the next part
+    return [...lines.slice(0, start), ...lines.slice(next)].join('\n');
+  }
+  // The last part: its lines and the blank line before it, keeping the section's closing newline
+  return [...lines.slice(0, lines[start - 1] === '' ? start - 1 : start), ''].join('\n');
+}
+
+/** The longest build guide that start_import gives, as its section's Markdown, in characters. */
+export const MAX_GUIDE_CHARS = 4000;
+
+/**
+ * The longest analysis that start_import gives, in characters: the code file's analysis in brief,
+ * whose last line names the tools that give the rest.
+ */
+export const MAX_ANALYSIS_CHARS = 4000;
 
 /** The UI resource that renders the app, which every tool of the endpoint names in `_meta.ui.resourceUri`. */
 export const APP_RESOURCE_URI = 'ui://dagboard.ai/app';
@@ -291,18 +488,79 @@ export interface EndpointAnswer {
    * (mcp-relay.ts): a frame the client shows for it runs nothing.
    */
   ranInTab?: boolean;
-  /** For a call that ran in the tab, what the model gets, as in the answer's text, for a client that gives the model this in place of the text. */
+  /**
+   * For a call that ran in the tab, what the model gets, as in the answer's text, for a client that
+   * gives the model this in place of the text, when that text isn't a JSON object or array, such as
+   * an error's message. When it is one, it's in `outputJson` instead (`ranInTabAnswer`).
+   */
   output?: string;
+  /**
+   * For a call that ran in the tab whose text is a JSON object or array, as most operations' outputs
+   * are: that output, parsed, with the same keys, order and values. Such a client then shows it once,
+   * as JSON, rather than as a string in which every quote is escaped.
+   */
+  outputJson?: Record<string, unknown> | unknown[];
+  /**
+   * The variants of OPT_IN_VARIANTS that the endpoint turned on, absent when it turned on none: the
+   * app runs an operation that one of them adds, or a field that one of them gives, only for a call
+   * that carries them (appOperationIn).
+   */
+  variants?: string[];
+}
+
+// A key that a JavaScript object puts first, in numeric order, whatever its place in the text
+const INDEX_KEY = /^(?:0|[1-9]\d{0,9})$/;
+const MAX_INDEX = 2 ** 32 - 2;
+
+/**
+ * `text` parsed, when it's a JSON object or array that comes back as the same JSON once parsed:
+ * none of its numbers is past what a number holds, none of its integers past what it holds exactly,
+ * and none of its objects has a key such as "2", which a parsed object moves to its front.
+ * Otherwise undefined, and the text stays as it is.
+ */
+function jsonOutput(text: string): Record<string, unknown> | unknown[] | undefined {
+  const start = text.trimStart()[0];
+  if (start !== '{' && start !== '[') {
+    return undefined;
+  }
+  let exact = true;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text, function (this: unknown, key: string, value: unknown) {
+      if (typeof value === 'number' && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) {
+        exact = false;
+      } else if (!Array.isArray(this) && INDEX_KEY.test(key) && Number(key) <= MAX_INDEX) {
+        exact = false;
+      }
+      return value;
+    });
+  } catch {
+    return undefined;
+  }
+  return exact && typeof parsed === 'object' && parsed !== null ? (parsed as Record<string, unknown> | unknown[]) : undefined;
+}
+
+/**
+ * The structuredContent of the answer to a call that ran in the user's tab, whose text, what the
+ * model gets, is `text`: a JSON object or array goes in `outputJson` as it is, and any other text
+ * in `output`, so a client that gives the model this in place of the text shows the output once.
+ */
+export function ranInTabAnswer(operation: string, call: string, text: string): EndpointAnswer {
+  const json = jsonOutput(text);
+  return { operation, call, ranInTab: true, ...(json === undefined ? { output: text } : { outputJson: json }) };
 }
 
 /** The answer's parts that `structured` has, or undefined when it has no operation. */
-export function readAnswer(structured: unknown): { operation: string; call?: string; ranInTab?: boolean } | undefined {
+export function readAnswer(structured: unknown): { operation: string; call?: string; ranInTab?: boolean; variants?: string[] } | undefined {
   if (typeof structured !== 'object' || structured === null) {
     return undefined;
   }
-  const { operation, call, ranInTab } = structured as Partial<EndpointAnswer>;
+  const { operation, call, ranInTab, variants } = structured as Partial<EndpointAnswer>;
   if (typeof operation !== 'string' || operation === '') {
     return undefined;
   }
-  return { operation, ...(typeof call === 'string' && call !== '' && { call }), ...(ranInTab === true && { ranInTab }) };
+  const turnedOn = readVariants(variants);
+  return {
+    operation, ...(typeof call === 'string' && call !== '' && { call }), ...(ranInTab === true && { ranInTab }), ...(turnedOn !== undefined && { variants: turnedOn }),
+  };
 }

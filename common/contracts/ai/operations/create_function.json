@@ -2,7 +2,7 @@
   "$comment": "AI operation: see common/contracts/ai/README.md for the format.",
   "name": "create_function",
   "title": "Create a brick",
-  "description": "Create and save one Python brick as a private function. Use this whenever the user asks you to create, write, generate, implement or save a brick or function. Before calling it, call list_runtime_environments in the same request unless the user already gave an exact runtime and its available packages. The new brick is the user's own, named name, and creating it fails if they have one with that name already.",
+  "description": "Create and save one Python brick as a private function. Use this whenever the user asks you to create, write, generate, implement or save a brick or function. Before calling it, call list_runtime_environments in the same request unless start_import or the user gave you the runtimes and their packages. The new brick is the user's own, named name, and creating it fails if they have one with that name already.",
   "writes": true,
   "gatewayMethods": [
     "mq.faasd.FunctionService/SaveTmpFunction"
@@ -41,6 +41,14 @@
       "function_id": {
         "type": "string",
         "description": "The new brick's name, as the other operations take it."
+      },
+      "fixtures_run": {
+        "type": "object",
+        "description": "Where the app runs the new brick on its input_fixtures: the run, as call_function answers it with those fixtures as its inputs, its outputs or the error it raised. An input with no fixture takes its default."
+      },
+      "fixtures_run_failed": {
+        "type": "string",
+        "description": "Where the app runs the new brick on its input_fixtures: why it couldn't run. The brick was created all the same."
       }
     },
     "required": [

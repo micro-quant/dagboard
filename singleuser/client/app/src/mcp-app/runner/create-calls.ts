@@ -1,6 +1,6 @@
 // Creates the runner of the calls: the call the client shows the app for, the fallback where the
 // frame can't run bricks, the app's own tools, and the calls the local server's relay passes the tab.
-import { appOperation } from '@microquant/contracts/mcp-app';
+import { appOperation, appOperationIn, readVariants } from '@microquant/contracts/mcp-app';
 import { createStore } from 'zustand';
 import { appBaseUrl } from '../../app-origin.ts';
 import { messageOf } from '../../errors.ts';
@@ -132,12 +132,14 @@ export function createCalls({ operations, navigate, ran = ranCalls(), kept = kep
         await runAndTell(key, call, shownBridge);
       }
     },
-    relayed: async (name, args, { confirm = false, signal } = {}) => {
-      const operation = appOperation(name);
+    relayed: async (name, args, { confirm = false, signal, variants } = {}) => {
+      // What an opt-in variant adds runs only for a call that the endpoint marked with it
+      const turnedOn = readVariants(variants);
+      const operation = appOperationIn(name, turnedOn);
       if (operation === undefined) {
         return { text: `dagboard.ai has no tool ${name}.`, isError: true };
       }
-      const call: ToolCall = { operation, arguments: args };
+      const call: ToolCall = { operation, arguments: args, ...(turnedOn !== undefined && { variants: turnedOn }) };
       const result = await run(add({ shown: false, call, state: { step: 'running' } }), call, { confirm, ...(signal !== undefined && { signal }) });
       return result === undefined ? { text: declinedContext(call), isError: true } : { text: cut(result.output), isError: result.isError };
     },
