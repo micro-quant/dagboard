@@ -81,6 +81,8 @@ export const ORDERS_TABLE_WITHHELD = [
   { at: 'dataframe.arrays[0].ints', rows: 1000, sum: 25_500, min: 1, max: 50 },
   { at: 'dataframe.arrays[1].strings', rows: 1000 },
 ];
+/** A brick that gives ORDERS_TABLE with tax at the rate it takes: the build guide's worked example's revenue. */
+export const TAXED_ORDERS_CODE = 'def handle(tax_rate):\n    return orders * (1 + tax_rate)\n';
 /** A brick that counts a table's rows. */
 export const COUNT_ROWS_CODE = 'def handle(table):\n    return float(len(table))\n';
 /** A brick that gives a series of 1,000 values, from 0 to 999. */
@@ -167,6 +169,7 @@ const host = (): FakeHost => new FakeHost({
       },
     }),
     [ORDERS_TABLE_CODE]: () => ({ union: { case: 'outputs', value: fromJson(ValueMapSchema, { items: [{ name: '', value: ORDERS_TABLE as ValueJson }] }) } }),
+    [TAXED_ORDERS_CODE]: () => ({ union: { case: 'outputs', value: fromJson(ValueMapSchema, { items: [{ name: '', value: ORDERS_TABLE as ValueJson }] }) } }),
     [COUNT_ROWS_CODE]: (inputs) => {
       const table = inputs?.items[0]?.value?.union;
       return { union: { case: 'outputs', value: floats(table?.case === 'dataframe' ? Number(table.value.rowsIndex?.dimensions[0]?.size ?? NaN) : NaN) } };
@@ -215,12 +218,12 @@ afterEach(() => open.splice(0).forEach((close) => close()));
 /**
  * A monoserver whose assistant makes its engines with `engines`, whose conversions read code with
  * `analyser`, and whose reviews scan code with `scanner`. Its library holds `library`, or else one
- * brick, basics' one.
+ * brick, basics' one. Its bricks run on `host`, or else on the fake host above.
  */
 export function monoserver(
   engines: EngineFactory,
-  { threads = new ThreadStore(), analyser, scanner, git, chatStorage, library = [libraryBrick('basics', 'one', brickMeta({}, { '': t.float }))] }: {
-    threads?: ThreadStore; analyser?: CodeAnalyser; scanner?: CodeScanner; git?: GitHostsOptions; chatStorage?: ChatStorage; library?: LibraryBrick[];
+  { threads = new ThreadStore(), analyser, scanner, git, chatStorage, library = [libraryBrick('basics', 'one', brickMeta({}, { '': t.float }))], runtimeHost = host() }: {
+    threads?: ThreadStore; analyser?: CodeAnalyser; scanner?: CodeScanner; git?: GitHostsOptions; chatStorage?: ChatStorage; library?: LibraryBrick[]; runtimeHost?: RuntimeHost;
   } = {},
 ): Monoserver {
   const indexedDB = new IDBFactory();
@@ -228,7 +231,7 @@ export function monoserver(
   const hostCalls: unknown[][] = [];
   const router = createRouter({
     store, engines, threads, analyser, scanner, git, ...(chatStorage !== undefined && { chatStorage }), library,
-    hosts: new Map([['_root.lib/pyodide', recorded<RuntimeHost>(host(), hostCalls)]]),
+    hosts: new Map([['_root.lib/pyodide', recorded<RuntimeHost>(runtimeHost, hostCalls)]]),
   });
   const { port1, port2 } = new MessageChannel();
   const stop = serve(port2, router);

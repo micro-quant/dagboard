@@ -1,7 +1,7 @@
 // The endpoint itself: its MCP methods, and the answer to each JSON-RPC message.
 import { randomUUID } from 'node:crypto';
-import { instructionSections, operationIn, sectionIn, sectionMarkdown } from '@microquant/contracts/ai';
-import { APP_VARIANTS, ENDPOINT_OPERATIONS, READ_INSTRUCTIONS, type EndpointAnswer } from '@microquant/contracts/mcp-app';
+import { addedGuide, addedOperations, instructionSections, sectionIn, sectionMarkdown } from '@microquant/contracts/ai';
+import { APP_VARIANTS, ENDPOINT_OPERATIONS, mcpOperationIn, OPT_IN_VARIANTS, READ_INSTRUCTIONS, type EndpointAnswer } from '@microquant/contracts/mcp-app';
 import { showsApps } from './apps.ts';
 import { asObject, Cancelled, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PROTOCOL_VERSIONS, RpcError, SERVER_INFO, type JsonRpcMessage } from './protocol.ts';
 import { createRelayed } from './relayed.ts';
@@ -10,9 +10,18 @@ import { callText, noAppText, serverInstructions } from './texts.ts';
 import { instructionsAnswer, toolOf } from './tools.ts';
 import type { Connection, Endpoint, EndpointOptions, Request } from './types.ts';
 
-export function createEndpoint({ appBase = 'https://dagboard.ai/', connectDomains = [], callId = randomUUID, relay }: EndpointOptions = {}): Endpoint {
-  // The app runs the operations, so its variants give their descriptions and the sections
-  const operations = ENDPOINT_OPERATIONS.map((operation) => operationIn(operation, APP_VARIANTS));
+export function createEndpoint({ appBase = 'https://dagboard.ai/', connectDomains = [], callId = randomUUID, relay, variants = [] }: EndpointOptions = {}): Endpoint {
+  const unknown = variants.filter((id) => !OPT_IN_VARIANTS.includes(id));
+  if (unknown.length > 0) {
+    throw new Error(`the endpoint has no variant ${unknown.join(', ')} to turn on: it has ${OPT_IN_VARIANTS.join(', ')}`);
+  }
+  // The app runs the operations, so its variants give their descriptions and the sections, with
+  // the prototypes' the endpoint was told to turn on, whose operations come after the others. The
+  // app runs what those add only for a call marked with them, as each call here is.
+  const optIn = [...new Set(variants)];
+  const turnedOn = [...APP_VARIANTS, ...optIn];
+  const operations = [...ENDPOINT_OPERATIONS.map((operation) => mcpOperationIn(operation, turnedOn)), ...addedOperations(turnedOn)];
+  const guide = addedGuide(turnedOn);
   const tools = operations.map(toolOf);
   const byName = new Map(operations.map((operation) => [operation.name, operation]));
   const sections = new Map(instructionSections.map((section) => [section.id, sectionIn(section, APP_VARIANTS)]));
@@ -26,7 +35,7 @@ export function createEndpoint({ appBase = 'https://dagboard.ai/', connectDomain
         protocolVersion: PROTOCOL_VERSIONS.find((version) => version === protocolVersion) ?? PROTOCOL_VERSIONS[0],
         capabilities: { tools: { listChanged: false }, prompts: { listChanged: false }, resources: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: serverInstructions(appBase, connection.showsApps),
+        instructions: `${serverInstructions(appBase, connection.showsApps)}${guide === '' ? '' : `${guide}\n`}`,
       };
     },
     ping: () => ({}),
@@ -43,13 +52,14 @@ export function createEndpoint({ appBase = 'https://dagboard.ai/', connectDomain
         return instructionsAnswer((args ?? {}) as Record<string, unknown>);
       }
       if (relay?.connected()) {
-        return relayed(relay, operation, (args ?? {}) as Record<string, unknown>, request);
+        return relayed(relay, operation, (args ?? {}) as Record<string, unknown>, request, optIn);
       }
       const answer: EndpointAnswer = {
         operation: operation.name,
         call: callId(),
         // For a client that gives the model this in place of the text, such as Claude Code
         ...(!connection.showsApps && { note: noAppText(appBase) }),
+        ...(optIn.length > 0 && { variants: optIn }),
       };
       return { content: [{ type: 'text', text: callText(operation, appBase, connection.showsApps) }], structuredContent: answer, isError: false };
     },

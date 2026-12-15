@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWidgets, importCode, instructionSections, instructionsMarkdown, mcpOperations, operations } from '../src/ai.ts';
+import { createWidgets, importCode, instructionSections, instructionsMarkdown, mcpOperations, operations, sectionIn, sectionMarkdown } from '../src/ai.ts';
 import { MAX_DATA_FILES, MAX_FILE_BYTES } from '../src/code-import.ts';
 import {
   APP_ENTRY,
@@ -14,6 +14,8 @@ import {
   confirmedInApp,
   DATA_FILE_WRITES,
   ENDPOINT_OPERATIONS,
+  ENDPOINT_SECTIONS,
+  endpointInstructions,
   IMPORT_FILE_OPERATIONS,
   importDataFolder,
   importDataPath,
@@ -22,14 +24,22 @@ import {
   importSpecialist,
   isSheet,
   isWorkbook,
+  MAX_GUIDE_CHARS,
   ranInTabAnswer,
   readAnswer,
   READ_INSTRUCTIONS,
   readOnlyInApp,
   SEARCH_FUNCTIONS,
   START_IMPORT,
+  START_IMPORT_FIRST,
   WITHHOLDING_OPERATIONS,
 } from '../src/mcp-app.ts';
+
+// The import's sections as a client's model follows them: without Importing code's hand-off to a
+// specialist, step 1, and a specialist's Answer, which the model skips, since it coordinates the
+// import and does the specialist's work itself
+const followed = (markdown: string) =>
+  markdown.replace(/\n## 1\. Hand the code to its specialist\n[^]*?\n(?=## )/, '\n').replace(/\n\n## Answer\n[^]*?\n(?=\n# |$)/, '\n');
 
 describe("the UI resource's page", () => {
   it('loads the entry and its CSS from the app’s files, by absolute URLs, and has the root', () => {
@@ -104,7 +114,7 @@ describe("the endpoint's answer", () => {
 });
 
 describe("the app's operations", () => {
-  it("are the chat's, then search_functions and create_functions, then the import's, with those that read its files after start_import, then create_widgets'", () => {
+  it("are the chat's, then search_functions, create_functions and build_dagboard, then the import's, with those that read its files after start_import, then create_widgets'", () => {
     expect(APP_OPERATIONS.map((op) => op.name)).toEqual(
       [...operations, ...mcpOperations.slice(1), ...importCode.mcp.operations, ...createWidgets.mcp.operations].map((op) => op.name),
     );
@@ -117,14 +127,26 @@ describe("the app's operations", () => {
     expect(WITHHOLDING_OPERATIONS.map(appOperation).map((op) => op?.name)).toEqual(['call_function', 'compute_dag']);
   });
 
+  it("that read the import's files say to call start_import first, and the import's operations as the app's own conversion gets them don't", () => {
+    expect(START_IMPORT_FIRST).toBe('Call start_import first, which hands the app the files.');
+    for (const name of IMPORT_FILE_OPERATIONS) {
+      const own = importCode.operations.find((op) => op.name === name)!;
+      expect(appOperation(name), name).toEqual({ ...own, description: `${own.description} ${START_IMPORT_FIRST}` });
+      expect(own.description, name).not.toContain('start_import');
+    }
+    for (const op of APP_OPERATIONS.filter(({ name }) => !IMPORT_FILE_OPERATIONS.includes(name))) {
+      expect(op.description, op.name).not.toContain(START_IMPORT_FIRST);
+    }
+  });
+
   it("are confirmed by the user when they write, apart from import_bundle, which saves nothing there", () => {
-    expect(APP_OPERATIONS.filter(confirmedInApp).map((op) => op.name)).toEqual(['create_function', 'save_dagboard', 'create_functions', 'create_widget']);
+    expect(APP_OPERATIONS.filter(confirmedInApp).map((op) => op.name)).toEqual(['create_function', 'save_dagboard', 'create_functions', 'build_dagboard', 'create_widget']);
   });
 
   it('are read-only unless they write, or put data files in the workspace', () => {
     expect(DATA_FILE_WRITES.map(appOperation).map((op) => op?.name)).toEqual(['start_import', 'analyze_project', 'analyze_sheet']);
     expect(APP_OPERATIONS.filter((op) => !readOnlyInApp(op)).map((op) => op.name)).toEqual([
-      'create_function', 'save_dagboard', 'create_functions', 'start_import', 'analyze_project', 'analyze_sheet', 'import_bundle', 'create_widget',
+      'create_function', 'save_dagboard', 'create_functions', 'build_dagboard', 'start_import', 'analyze_project', 'analyze_sheet', 'import_bundle', 'create_widget',
     ]);
   });
 });
@@ -132,17 +154,35 @@ describe("the app's operations", () => {
 describe("the endpoint's operations", () => {
   it('are read_instructions, which the endpoint answers itself, then those the app runs, search_functions among them', () => {
     expect(ENDPOINT_OPERATIONS.map((op) => op.name)).toEqual([READ_INSTRUCTIONS, ...APP_OPERATIONS.map((op) => op.name)]);
-    expect(ENDPOINT_OPERATIONS).toEqual([mcpOperations[0], ...APP_OPERATIONS]);
+    expect(ENDPOINT_OPERATIONS.slice(1)).toEqual(APP_OPERATIONS);
     expect(appOperation(READ_INSTRUCTIONS)).toBeUndefined();
     expect(ENDPOINT_OPERATIONS.filter((op) => op.name === SEARCH_FUNCTIONS)).toHaveLength(1);
   });
 
-  it("give with read_instructions the sections the app's own assistant gets, but the one the server's instructions carry", () => {
+  it("give with read_instructions the sections the app's own assistant reads with it, but the one its system prompt carries", () => {
     expect(CLIENT_SECTIONS).toEqual(['bricks', 'link-bricks', 'dagboards', 'layout', 'apps', 'widgets']);
     expect(CLIENT_SECTIONS).toEqual([...instructionSections, ...createWidgets.instructions].map((s) => s.id).slice(1));
     const [read] = mcpOperations;
     const { sections } = read!.inputSchema.properties as Record<string, { items: { enum: string[] } }>;
     expect(sections!.items.enum).toEqual(CLIENT_SECTIONS);
+  });
+
+  it("give with the endpoint's read_instructions Using the operations too, which the server's instructions leave out, and say an import reads the build guide", () => {
+    expect(ENDPOINT_SECTIONS).toEqual(['operations', ...CLIENT_SECTIONS]);
+    const [read] = ENDPOINT_OPERATIONS;
+    const [file] = mcpOperations;
+    // The operation as its file has it, but what it gives and says
+    const { description, implementation, inputSchema, ...rest } = read!;
+    const others: Record<string, unknown> = { ...file! };
+    for (const key of ['description', 'implementation', 'inputSchema']) delete others[key];
+    expect(rest).toEqual(others);
+    const { sections } = inputSchema.properties as Record<string, { type: string[]; items: { type: string; enum: string[] } }>;
+    expect(sections).toMatchObject({ type: ['array', 'null'], items: { type: 'string', enum: ENDPOINT_SECTIONS } });
+    expect(inputSchema).toMatchObject({ required: ['sections'], additionalProperties: false });
+    expect(description).toContain("An import doesn't need it first: start_import gives a build guide, which says when to read a section");
+    expect(implementation).toContain('for null, every chat section, operations first');
+    // The chat's own is as it was
+    expect((file!.inputSchema.properties as Record<string, { items: { enum: string[] } }>).sections!.items.enum).toEqual(CLIENT_SECTIONS);
   });
 
   it("answer read_instructions with the sections' Markdown, every one for null, or those named in the order given", () => {
@@ -161,7 +201,7 @@ describe("the endpoint's operations", () => {
     expect(clientInstructions(['apps'])).toContain('1. **validate_dagboard** finds no bad nodes.');
     const notebook = importSpecialist('sales.ipynb')!;
     expect(importInstructions(notebook, APP_VARIANTS)).toBe(
-      instructionsMarkdown(['import-client', 'import-notebook', 'import'], APP_VARIANTS),
+      followed(instructionsMarkdown(['import-client', 'build-guide', 'import-notebook', 'import'], APP_VARIANTS)),
     );
     expect(importInstructions(notebook, APP_VARIANTS)).not.toMatch(/Check your result with validate_dagboard|validate_dagboard(\*\*)? finds no bad nodes/);
     expect(importInstructions(notebook)).toContain('1. validate_dagboard finds no bad nodes, and compute_dag gives every node results');
@@ -172,6 +212,17 @@ describe("the endpoint's operations", () => {
     expect(() => clientInstructions(['bricks', 'operations', 'nope'])).toThrow(
       'there is no section operations, nope. The sections are bricks, link-bricks, dagboards, layout, apps, widgets.',
     );
+    expect(() => endpointInstructions([])).toThrow('sections names no section: pass null for every section');
+    expect(() => endpointInstructions(['bricks', 'import', 'nope'])).toThrow(
+      'there is no section import, nope. The sections are operations, bricks, link-bricks, dagboards, layout, apps, widgets.',
+    );
+  });
+
+  it("answer the endpoint's read_instructions with Using the operations first for null, and as the app's operations behave", () => {
+    expect(endpointInstructions(null, APP_VARIANTS)).toBe(instructionsMarkdown(ENDPOINT_SECTIONS, APP_VARIANTS));
+    expect(endpointInstructions(null).startsWith(`# ${instructionSections[0]!.title}\n`)).toBe(true);
+    expect(endpointInstructions(['operations'], APP_VARIANTS)).toBe(sectionMarkdown(sectionIn(instructionSections[0]!, APP_VARIANTS)));
+    expect(endpointInstructions(['widgets', 'bricks', 'widgets'])).toBe(clientInstructions(['widgets', 'bricks']));
   });
 });
 
@@ -242,6 +293,7 @@ describe("an import's files", () => {
     const project = importCode.specialists.find((s) => s.id === 'project')!;
     expect(titles(importInstructions(project))).toEqual([
       '# Importing code in an AI client',
+      '# Build guide',
       '# Importing a project',
       '# Importing a notebook',
       '# Importing a Python module',
@@ -249,21 +301,43 @@ describe("an import's files", () => {
       '# Importing code',
     ]);
     const notebook = importSpecialist('a.ipynb')!;
-    expect(importInstructions(notebook)).toBe(instructionsMarkdown(['import-client', 'import-notebook', 'import']));
+    expect(importInstructions(notebook)).toBe(followed(instructionsMarkdown(['import-client', 'build-guide', 'import-notebook', 'import'])));
+    // A project's, with only the specialists its files go to, in their order
+    expect(titles(importInstructions(project, [], ['spreadsheet', 'notebook']))).toEqual([
+      '# Importing code in an AI client', '# Build guide', '# Importing a project', '# Importing a notebook', '# Importing a spreadsheet', '# Importing code',
+    ]);
+    expect(titles(importInstructions(project, [], []))).toEqual(['# Importing code in an AI client', '# Build guide', '# Importing a project', '# Importing code']);
+    // A specialist that hands nothing on takes none
+    expect(importInstructions(notebook, [], ['python'])).toBe(importInstructions(notebook));
     // All of it reaches the model
     expect(importInstructions(project).length).toBeLessThan(80_000);
   });
 
-  it("have the model call read_instructions first for every chat's sections that the server's instructions don't carry, which come back short enough to show whole", () => {
-    const chat = instructionSections.slice(1).map(({ id }) => id);
-    expect(chat).toEqual(['bricks', 'link-bricks', 'dagboards', 'layout', 'apps']);
+  it("have the model build from the build guide, with no read_instructions call first, and read a full section only where the guide sends it", () => {
     for (const specialist of importCode.specialists) {
       const instructions = importInstructions(specialist, APP_VARIANTS);
       const [title, , first] = instructions.split('\n');
       expect(title).toBe('# Importing code in an AI client');
-      expect(first).toContain(`Before anything else, call ${READ_INSTRUCTIONS} with \`[${chat.map((id) => `"${id}"`).join(', ')}]\`, unless you already have those sections in this conversation`);
+      expect(first).toContain(`build from it, with no ${READ_INSTRUCTIONS} call first. Call ${READ_INSTRUCTIONS} only for a section the guide sends you to, for what it leaves out.`);
+      expect(instructions).not.toContain(`Before anything else, call ${READ_INSTRUCTIONS}`);
     }
-    // A client such as Claude Code saves a tool's answer of over 50,000 characters to a file
+  });
+
+  it(`give a build guide of at most ${MAX_GUIDE_CHARS} characters, whatever the variants, which names the section read_instructions gives for each thing it leaves out`, () => {
+    const guide = importCode.mcp.instructions.find(({ id }) => id === 'build-guide')!;
+    for (const variants of [[], APP_VARIANTS]) {
+      expect(sectionMarkdown(sectionIn(guide, variants)).length).toBeLessThanOrEqual(MAX_GUIDE_CHARS);
+    }
+    // Its first paragraph names every section the endpoint's read_instructions gives, and no other
+    const [first] = guide.markdown;
+    expect(first).toContain(`${READ_INSTRUCTIONS} gives a full section for what it leaves out`);
+    const named = [...first!.matchAll(/`([a-z-]+)`/g)].map(([, id]) => id);
+    expect([...named].sort()).toEqual([...ENDPOINT_SECTIONS].sort());
+    // Its parts: the brick format, the data shapes, the dagboard with one worked example, and the common widgets
+    expect(guide.markdown.filter((line) => line.startsWith('## '))).toEqual(['## Bricks', '## Data shapes', '## Dagboard', '## Widgets']);
+    expect(guide.markdown.filter((line) => line === '```json')).toHaveLength(1);
+    // A client saves a tool's answer of over 50,000 characters to a file, so read_instructions' every chat section comes back shorter
+    const chat = instructionSections.slice(1).map(({ id }) => id);
     expect(clientInstructions(chat, APP_VARIANTS).length).toBeLessThan(44_000);
   });
 

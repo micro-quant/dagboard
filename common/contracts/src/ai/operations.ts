@@ -4,6 +4,7 @@
 // without loading its files (features.ts).
 import codeAnalysis from '../../ai/code-analysis.json' with { type: 'json' };
 import index from '../../ai/index.json' with { type: 'json' };
+import buildDagboard from '../../ai/operations/build_dagboard.json' with { type: 'json' };
 import callFunction from '../../ai/operations/call_function.json' with { type: 'json' };
 import computeDag from '../../ai/operations/compute_dag.json' with { type: 'json' };
 import createFunction from '../../ai/operations/create_function.json' with { type: 'json' };
@@ -49,9 +50,9 @@ export type OperationName = (typeof operationNames)[number];
 
 /**
  * The chat's operations that only an MCP endpoint offers, in the order of ai/index.json:
- * read_instructions, which it answers itself, and search_functions and create_functions, which its app runs.
+ * read_instructions, which it answers itself, and search_functions, create_functions and build_dagboard, which its app runs.
  */
-export const mcpOperationNames = ['read_instructions', 'search_functions', 'create_functions'] as const;
+export const mcpOperationNames = ['read_instructions', 'search_functions', 'create_functions', 'build_dagboard'] as const;
 
 export type McpOperationName = (typeof mcpOperationNames)[number];
 
@@ -139,12 +140,14 @@ export const probeUrlCode: string = `${probe.code.join('\n')}\n`;
  * The chat's operations that only an MCP endpoint offers: read_instructions, which it answers
  * itself from the build, since a client's model reads no prompt or resource by itself,
  * search_functions, which finds bricks by a word of their name or docstring, so that a client's
- * model needn't read every brick's metadata, and create_functions, which creates several bricks in
- * one call, each as create_function does, so that a client's model needn't call a tool per brick.
- * An engine that doesn't run one leaves it out.
+ * model needn't read every brick's metadata, create_functions, which creates several bricks in
+ * one call, each as create_function does, so that a client's model needn't call a tool per brick,
+ * and build_dagboard, which creates the bricks, then computes and saves the dagboard, as
+ * create_function, compute_dag and save_dagboard do, in one call. An engine that doesn't run one
+ * leaves it out.
  */
 export const mcpOperations: readonly Operation<McpOperationName>[] = inOrder<Operation<McpOperationName>>(
-  index.mcp.operations, [readInstructions, searchFunctions, createFunctions], 'name',
+  index.mcp.operations, [readInstructions, searchFunctions, createFunctions, buildDagboard], 'name',
 );
 
 /** The operation with this name, or undefined. */

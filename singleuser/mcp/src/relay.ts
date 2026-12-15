@@ -254,12 +254,12 @@ export function createRelay({
   };
 
   // Sends one call to the tab, and answers its outcome
-  const run = (operation: Operation<string>, args: Record<string, unknown>, signal?: AbortSignal): Promise<RelayOutcome> =>
-    tab === undefined ? Promise.resolve(notConnected(operation.title, appBase)) : tab.calls.run(operation, args, signal);
+  const run = (operation: Operation<string>, args: Record<string, unknown>, signal?: AbortSignal, variants?: readonly string[]): Promise<RelayOutcome> =>
+    tab === undefined ? Promise.resolve(notConnected(operation.title, appBase)) : tab.calls.run(operation, args, signal, variants);
 
   return {
     connected: () => tab !== undefined,
-    call: (operation, args, signal) => inTurn(operation.name, signal, () => run(operation, args, signal)),
+    call: (operation, args, signal, variants) => inTurn(operation.name, signal, () => run(operation, args, signal, variants)),
     handleUpgrade,
     handleRequest(req, res) {
       const status = plainStatus(req);

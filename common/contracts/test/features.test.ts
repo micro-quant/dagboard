@@ -201,7 +201,7 @@ describe("what an MCP app offers of the import_code feature", () => {
   it("is start_import, then the feature's operations but import_bundle, then import_bundle, in the order of ai/index.json", () => {
     expect(importCode.mcp.operations.map((op) => op.name)).toEqual(index.features.import_code.mcp.operations);
     expect([...importCodeMcpOperationNames]).toEqual(index.features.import_code.mcp.operations);
-    expect(importCode.mcp.instructions.map((s) => s.id)).toEqual(['import-client']);
+    expect(importCode.mcp.instructions.map((s) => s.id)).toEqual(['import-client', 'build-guide']);
     // The others are the feature's own, as an engine offers them
     for (const op of importCode.mcp.operations.filter((x) => x.name !== 'start_import')) {
       expect(importCode.operations.find((x) => x.name === op.name), op.name).toEqual(op);
@@ -214,6 +214,9 @@ describe("what an MCP app offers of the import_code feature", () => {
     expect(operations.map((op) => op.name as string)).not.toContain('start_import');
     expect(instructionsMarkdown()).not.toContain(`# ${importCode.mcp.instructions[0]!.title}\n`);
     expect(importCode.instructions.map((s) => s.id)).not.toContain('import-client');
+    // Nor does the build guide, which only start_import gives
+    expect(instructionsMarkdown()).not.toContain(`# ${importCode.mcp.instructions[1]!.title}\n`);
+    expect(importCode.instructions.map((s) => s.id)).not.toContain('build-guide');
   });
 
   it('has start_import complete, with schemas every engine accepts, writing nothing', () => {
@@ -244,6 +247,15 @@ describe("what an MCP app offers of the import_code feature", () => {
     // Every chat's sections and the feature's own, which engines without create_functions read, don't name it
     expect(instructionsMarkdown()).not.toContain('create_functions');
     expect(importCode.instructions.map((s) => s.markdown.join('\n')).join('\n')).not.toContain('create_functions');
+  });
+
+  it('has the client build with one build_dagboard call after start_import, send only the changed bricks on a fix, and hand on with import_bundle only for the fuller report', () => {
+    expect(client).toContain('- Build the import with one build_dagboard call after start_import, once you\'ve written every brick and the dagboard');
+    expect(client).toContain('On a fix, call build_dagboard again with only the bricks that changed, and the dagboard');
+    expect(client).toContain('Call import_bundle after it only for the fuller report');
+    // Every chat's sections and the feature's own, which engines without build_dagboard read, don't name it
+    expect(instructionsMarkdown()).not.toContain('build_dagboard');
+    expect(importCode.instructions.map((s) => s.markdown.join('\n')).join('\n')).not.toContain('build_dagboard');
   });
 });
 

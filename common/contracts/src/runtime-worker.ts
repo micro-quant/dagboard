@@ -7,7 +7,8 @@
 // in the `singleuser.` package as the Bundles methods are. A Python worker also serves the
 // analyser's methods, with no proto either: AnalyzeCode and ReadCode for code, which
 // read a file of a project's zip too, AnalyzeProject, the zip's overview, AnalyzeSheet,
-// ReadSheet and SheetTables for an Excel workbook, and ScanCode, the static checks of code
+// ReadSheet and SheetTables for an Excel workbook, SplitModule and JoinModule, which split one
+// module into bricks and a dagboard's plan and write it back, and ScanCode, the static checks of code
 // from outside the workspace. Every worker also serves PutDataFiles, which gives it the
 // workspace's data files that a brick reads.
 //
@@ -23,8 +24,8 @@ export {
   INTERRUPT_RUNTIME_WORKER, SIGINT, START_RUNTIME_WORKER, type PackageFile, type RLibrary, type StartRuntimeWorker,
 } from './runtime-worker/start.ts';
 export {
-  ANALYZE_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, CODE_METHODS, READ_CODE, READ_SHEET, SHEET_TABLES, type CodeFile, type CodeStep, type CodeSteps,
-  type SheetCell, type SheetCells, type SheetTable,
+  ANALYZE_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, CODE_METHODS, JOIN_MODULE, READ_CODE, READ_SHEET, SHEET_TABLES, SPLIT_MODULE, type CodeFile, type CodeStep,
+  type CodeSteps, type ModuleJoin, type ModuleSplit, type PlanBrick, type PlanCall, type PlanNode, type PlanValue, type SheetCell, type SheetCells, type SheetTable,
 } from './runtime-worker/analysis.ts';
 export { SCAN_CODE, type ScanFiles } from './runtime-worker/scan.ts';
 export { PUT_DATA_FILES, type DataFileBytes, type DataFiles } from './runtime-worker/data-files.ts';

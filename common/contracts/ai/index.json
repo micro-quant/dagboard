@@ -27,7 +27,8 @@
     "operations": [
       "read_instructions",
       "search_functions",
-      "create_functions"
+      "create_functions",
+      "build_dagboard"
     ]
   },
   "features": {
@@ -91,7 +92,8 @@
           "import_bundle"
         ],
         "instructions": [
-          "import-client"
+          "import-client",
+          "build-guide"
         ]
       }
     },
@@ -128,7 +130,8 @@
     "compute_validates",
     "engine_fills",
     "save_by_draft",
-    "map_groups"
+    "map_groups",
+    "one_file_build"
   ],
   "widgetCatalog": "widget-catalog.json"
 }

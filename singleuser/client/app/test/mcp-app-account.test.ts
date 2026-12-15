@@ -130,6 +130,28 @@ describe('the runner, for the hosted endpoint', () => {
     expect(f.server).toHaveBeenCalledWith(ACCOUNT_APP_TOOLS.save, { resource_id: 'Prices', dagboard_json: DAGBOARD, bricks: [{ name: 'double', code: DOUBLE }] });
   });
 
+  it('saves to the account the dagboard build_dagboard saved, under the name it saved it, as the frame\'s workspace has it, and nothing when it saved none', async () => {
+    const f = frame({ resource_id: 'Prices', bricks: null, dagboard: JSON.parse(DAGBOARD) }, { operation: 'build_dagboard', call: 'b1', account: true }, () => said('Saved.'));
+    f.bricks.set('_private/double', { code: DOUBLE });
+    f.run.mockImplementation(async (name: string) =>
+      name === 'get_dagboard' ? { output: DAGBOARD, isError: false }
+        : { output: JSON.stringify({ summary: '', bricks: [], saved: true, resource_id: 'Prices 2' }), isError: false, made: { type: 'save_dagboard', id: 'mq.dagboard.Dagboard/_root/_private/Prices 2' } });
+    const running = f.calls.runShown(f.bridge);
+    await until(() => f.step() === 'confirm');
+    f.calls.answer(1, true);
+    await running;
+    expect(f.run).toHaveBeenCalledWith('get_dagboard', { resource_id: 'Prices 2' });
+    expect(f.server).toHaveBeenCalledWith(ACCOUNT_APP_TOOLS.save, { resource_id: 'Prices 2', dagboard_json: DAGBOARD, bricks: [{ name: 'double', code: DOUBLE }] });
+
+    const unsaved = frame({ resource_id: 'Prices', bricks: null, dagboard: JSON.parse(DAGBOARD) }, { operation: 'build_dagboard', call: 'b2', account: true });
+    unsaved.run.mockImplementation(async () => ({ output: JSON.stringify({ failures: [{ error: 'no' }], summary: '', bricks: [], saved: false }), isError: true }));
+    const failing = unsaved.calls.runShown(unsaved.bridge);
+    await until(() => unsaved.step() === 'confirm');
+    unsaved.calls.answer(1, true);
+    await failing;
+    expect(unsaved.server).not.toHaveBeenCalled();
+  });
+
   it("says when the account refused a save, which stays in the frame, and saves nothing to it when the user declines", async () => {
     const full = 'Your dagboard.ai storage is full. More storage comes with SU Subscription: https://dagboard.ai/pro';
     const f = frame({ resource_id: 'Prices', dagboard_json: DAGBOARD }, { operation: 'save_dagboard', call: 's2', account: true }, () => said(full, true));
