@@ -97,8 +97,9 @@ test.describe('R samples', () => {
     const graph = page.locator('[data-tour="dagboard-graph"]');
     const bricks = graph.locator('[data-tour="graph-node"][data-kind="function"]');
     await expect(bricks).toHaveCount(4);
-    await expect(bricks.and(page.locator('[aria-description="in R"]'))).toHaveCount(1);
-    await expect(bricks.and(page.locator('[aria-description="in Python"]'))).toHaveCount(3);
+    // Its description starts with its language, before what a click on it shows
+    await expect(bricks.and(page.locator('[aria-description^="in R,"]'))).toHaveCount(1);
+    await expect(bricks.and(page.locator('[aria-description^="in Python,"]'))).toHaveCount(3);
     await expect(bricks.and(page.locator('[data-run-state="done"]'))).toHaveCount(4);
 
     // Another baseline: Python's bricks compute again, with R's forecast
