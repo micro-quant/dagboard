@@ -1061,7 +1061,7 @@ test("a pinned git brick's code opens read-only, with its commit and Copy the co
   };
   await nodeEditor.locator('[data-tour="node-editor-save-button"]').scrollIntoViewIfNeeded();
   expect(await nodeEditor.locator('[data-tour="node-editor-save-button"]').evaluate(scrolled)).toBeGreaterThan(0);
-  await nodeEditor.getByRole('button', { name: 'Code', exact: true }).click();
+  await nodeEditor.getByRole('button', { name: 'View Code', exact: true }).click();
   await expect(other.getByTestId('pinned-brick-banner')).toBeVisible();
   expect(await other.getByTestId('pinned-brick-code').evaluate(scrolled)).toBe(0);
 });
