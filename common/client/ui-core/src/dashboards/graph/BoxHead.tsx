@@ -26,6 +26,11 @@ interface BoxHeadProps {
   mark: ReactNode;
   /** The editor's controls at its end */
   controls?: ReactNode;
+  /**
+   * Whether it's a brick with code to show, which a click on the box shows in its run details:
+   * marked at its end, so that the code behind each brick is plain to see
+   */
+  code?: boolean;
 }
 
 /**
@@ -43,6 +48,7 @@ export function BoxHead({
   language,
   mark,
   controls,
+  code = false,
 }: BoxHeadProps) {
   return (
     <Group gap={8} wrap="nowrap" h={BOX_HEAD - 3} px={isInput ? 16 : 12}>
@@ -79,7 +85,36 @@ export function BoxHead({
         </Badge>
       )}
       {mark}
+      {code && <CodeMark />}
       {controls}
     </Group>
+  );
+}
+
+/**
+ * The mark of a brick with code: not a control of its own, since a click on it is the box's, which
+ * shows the code in the box's run details, and the box's description says so to a screen reader
+ */
+export function CodeMark({ compact = false }: { compact?: boolean }) {
+  const size = compact ? 18 : 22;
+  return (
+    <Box
+      aria-hidden
+      data-testid="box-code-mark"
+      style={{
+        flexShrink: 0,
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: size,
+        height: size,
+        borderRadius: compact ? 5 : 6,
+        color: 'var(--mantine-color-dimmed)',
+        border: '1px solid var(--mantine-color-default-border)',
+        backgroundColor: 'var(--mantine-color-body)',
+      }}
+    >
+      <CustomIcon icon="tabler:code" size="xs" />
+    </Box>
   );
 }

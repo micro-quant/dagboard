@@ -6,7 +6,9 @@ import {
   NodeError,
   NodeLogs,
 } from '../../../edit-mode/view-node-data/components/NodeDataOutputs.tsx';
+import { useHasBrickCode } from '../../../hooks/useBrickCode.ts';
 import { useDagboardContext } from '../../../providers/DagboardProvider/DagboardProvider.tsx';
+import { BrickCode } from './BrickCode.tsx';
 import { Missing } from './Missing.tsx';
 import { nodeName } from './node-name.ts';
 import { describeNodeState, runTime } from './run-text.ts';
@@ -19,7 +21,10 @@ const OUTPUTS: Record<NodeType['type'], () => string> = {
   vizWidget: () => t('What it gives the bricks wired to it, such as a selection.'),
 };
 
-/** A box's run: its state and time, its error and logs, then its outputs and its inputs */
+/**
+ * A box's details: a brick's code, then its run: its state and time, its error and logs, then its
+ * outputs and its inputs
+ */
 export function NodeDetails({ nodeId }: { nodeId: number }) {
   // ** global state ** //
   const node = useDagboardContext((s) => s.nodesById[nodeId]);
@@ -29,6 +34,7 @@ export function NodeDetails({ nodeId }: { nodeId: number }) {
   const tookMs = useDagboardContext((s) => s.nodeRunMs[nodeId]);
   const ranAt = useDagboardContext((s) => s.nodeRunAt[nodeId]);
   const run = useDagboardContext((s) => s.run);
+  const hasBrickCode = useHasBrickCode();
 
   if (node === undefined) {
     return <Text c="dimmed">{t("It's no longer on the dagboard.")}</Text>;
@@ -37,6 +43,8 @@ export function NodeDetails({ nodeId }: { nodeId: number }) {
   const logs = results?.logs ?? [];
   return (
     <Stack gap="lg">
+      {/* First, as what a click on the brick's box looks for, which its code mark says */}
+      {hasBrickCode(node) && <BrickCode node={node} nodeId={nodeId} />}
       <Intro>
         {ranAt === undefined
           ? t('How this box ran and the values that went in and out of it. It hasn’t run since the dagboard opened.')
