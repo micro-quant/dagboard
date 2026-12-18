@@ -1093,6 +1093,25 @@ describe('a conversion', () => {
     expect(result).toEqual({ type: 'result', answer: 'It has a bad arc.', spent: NOTHING_SPENT });
   });
 
+  it("tells the coordinator that steps which became the same bricks and widgets may share a map entry, and reports one entry per step", async () => {
+    const quarter = { file: NOTEBOOK.name, bricks: ['double'], widgets: ['2'], note: 'Doubles each quarter.' };
+    const engine = new ScriptedEngine([
+      calls(
+        ['create_function', { name: 'double', code: DOUBLE_CODE, runtime: RUNTIME }],
+        ['save_dagboard', { resource_id: 'Doubling', dagboard_json: JSON.stringify(SHOWN_DOUBLING) }],
+      ),
+      calls(['import_bundle', { ...SHOWN_REPORT, map: [SHOWN_REPORT.map[0], { ...quarter, step: null, steps: ['load', 'q2', 'q3'] }] }]),
+      says('Here is your dagboard.'),
+    ]);
+    const server = monoserver(engine.factory(), { analyser: new FakeAnalyser() });
+    const { result } = await eventsOf(server.client, { code: NOTEBOOK });
+    const stored = { ...quarter, bricks: ['_private/double'] };
+    expect(result.report!.map).toEqual([REPORT.map[0], { ...stored, step: 'load' }, { ...stored, step: 'q2' }, { ...stored, step: 'q3' }]);
+    const [first] = engine.requests;
+    expect(first!.instructions).toContain('may share one entry, which names them all in steps.');
+    expect(first!.tools.find(({ name }) => name === 'import_bundle')!.description).toContain('with one entry for steps that became the same bricks and widgets with the same note');
+  });
+
   it("stops after a brick fails three times, and the workspace doesn't change", async () => {
     const bad = { name: 'double', code: 'return 2 * x', runtime: RUNTIME };
     const engine = new ScriptedEngine([
