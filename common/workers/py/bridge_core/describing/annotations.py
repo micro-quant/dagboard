@@ -26,6 +26,7 @@ def annotation_to_data_type(annotation: Any) -> tspb.DataType | None:
     for."""
     if annotation is None or annotation is _empty:
         return None
+    hint = annotation
     annotation, args = split_annotation(annotation)
     scalar_type = SCALAR_TYPES.get(annotation)
     if scalar_type is not None:
@@ -42,7 +43,7 @@ def annotation_to_data_type(annotation: Any) -> tspb.DataType | None:
     if container_class is tspb.DataFrameType:
         return dataframe_data_type(values, rows, cols)
     if container_class is tspb.MultiMapType:
-        return multimap_data_type(container, values, rows, cols)
+        return multimap_data_type(container, values, rows, cols, hint)
     raise UnknownAnnotation(annotation)
 
 
@@ -119,12 +120,16 @@ def dataframe_data_type(columns: ScalarTypes, rows: ScalarTypes, cols: ScalarTyp
 
 
 def multimap_data_type(
-    container: int | None, first: ScalarTypes, second: ScalarTypes, third: ScalarTypes
+    container: int | None,
+    first: ScalarTypes,
+    second: ScalarTypes,
+    third: ScalarTypes,
+    hint: Any = None,
 ) -> tspb.DataType:
     """A map's data type, from its container and its type arguments' scalar types. With two, as in dict[str, float],
     the first is the keys', which must be text, and the second the values': a list of them, as in
     dict[str, list[float]], makes it a multimap, of several values for each key, of the list's first type. With one,
-    it's the values'."""
+    it's the values'. The hint, as written, is shown in the error for keys that aren't text."""
     values = first
     if first is not None and second is not None and third is None:
         values = second
@@ -132,7 +137,7 @@ def multimap_data_type(
             container = tspb.MultiMapContainerType.MULTIMAP
             values = second[0]
         if first != tspb.ScalarType.STRING:
-            raise Exception("Expected string as multimap key type")
+            raise Exception(non_text_keys_message(hint))
     elif first is not None and second is None and third is None:
         if isinstance(first, list):
             raise Exception(
@@ -144,6 +149,28 @@ def multimap_data_type(
             values=values,
         )
     )
+
+
+def non_text_keys_message(hint: Any) -> str:
+    """The error for a dict hint whose keys aren't text: the keys travel as names, so they must be. It shows the
+    hint as written, and, when its value type is known, the same hint with text keys."""
+    message = "A dict's keys must be text, since they travel as names"
+    if hint is None:
+        return message
+    shown = hint_text(hint)
+    _, args = split_annotation(hint)
+    if args is not None and len(args) == 2:
+        return f"{message}: write dict[str, {hint_text(args[1])}] in place of {shown}"
+    return f"{message}, so {shown} can't be used: write dict[str, ...]"
+
+
+def hint_text(hint: Any) -> str:
+    """A type hint as it's written: a text as it is, a plain class by its name, and any other by its repr."""
+    if isinstance(hint, str):
+        return hint.strip()
+    if isinstance(hint, type) and hint.__module__ == "builtins":
+        return hint.__name__
+    return str(hint)
 
 
 SCALAR_TYPES = collections.ChainMap(STRING_SCALAR_TYPE, SCALAR_FIELD_TYPE)
