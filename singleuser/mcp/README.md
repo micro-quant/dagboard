@@ -120,7 +120,7 @@ The tab shows the connector URL that names them, which the user adds in their AI
 A client that sends headers may give the key as `Authorization: Bearer <key>` to `/mcp` instead.
 New URL in the tab makes a new key, which ends the old URL.
 
-**Who may connect a tab:** a page whose `Origin` is the app's, with the subprotocol `dagboard-relay.v1`, whose first message, within 10 seconds, is `hello` with a key of 43 base64url characters.
+**Who may connect a tab:** a page whose `Origin` is the app's, or one of `tabOrigins`, such as a test deployment's, with the subprotocol `dagboard-relay.v1`, whose first message, within 10 seconds, is `hello` with a key of 43 base64url characters.
 One tab per key at a time: a second is refused with `4003` while one is connected, and the relay takes at most `maxTabs`, by default 10,000, refusing the next with `4005`.
 A `pair` gets `4000`, and a key of another form `4001`.
 
