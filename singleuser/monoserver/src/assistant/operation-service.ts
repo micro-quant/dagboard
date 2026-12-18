@@ -15,7 +15,9 @@
 // there, so import_bundle checks it and hands its report to the app. call_function's and
 // compute_dag's answers reach the model summarised, each column to its first rows, as everywhere
 // the model reads them (operations.ts), so the request's withhold, which an older app sends for a
-// workbook's or a CSV file's import, changes nothing.
+// workbook's or a CSV file's import, changes nothing. list_functions answers every brick in brief,
+// as the chat's does, and only each brick's name where the brief list would be too long for the
+// AI client to show the model whole (operations/brief.ts).
 //
 // start_import's answer also gives what an import otherwise reads first: the code file's analysis
 // in brief (code-import/analysis-brief.ts), from running analyze_code, analyze_sheet or
@@ -63,6 +65,7 @@ import { messageOf } from '../errors.ts';
 import type { DataFile } from '../store/index.ts';
 import { Operations, UnknownOperation, type OperationGateway, type OperationResult, type SourceNamespaces } from './operations.ts';
 import { batchBricks, createFunctions } from './operations/batch.ts';
+import { mcpListing } from './operations/brief.ts';
 import { build, buildArgs } from './operations/build.ts';
 import { dagboardAsModule, splitToBuild, withLines } from './operations/build-from-module.ts';
 import { createdBrick, withFixturesRun } from './operations/fixtures.ts';
@@ -163,7 +166,9 @@ export class OperationService {
       if (oneFileBuild && name === 'get_dagboard' && args.as_module === true) {
         return { output: await dagboardAsModule(args, (operation, operationArgs) => this.operations.run(operation, operationArgs, ROOT_ORG, signal), this.analyser, signal), isError: false };
       }
-      const { output, operation } = name === 'create_function' ? await this.createFunction(args, signal) : await this.operations.run(name, args, ROOT_ORG, signal);
+      const { output: full, operation } = name === 'create_function' ? await this.createFunction(args, signal) : await this.operations.run(name, args, ROOT_ORG, signal);
+      // Every brick's full metadata would pass what the AI client shows the model of one answer
+      const output = name === 'list_functions' ? mcpListing(full) : full;
       const type = operation?.type;
       const made: MadeByOperation | undefined = (type === 'create_function' || type === 'save_dagboard') && operation !== undefined ? { type, id: operation.id } : undefined;
       return { output, isError: false, ...(made !== undefined && { made }) };
