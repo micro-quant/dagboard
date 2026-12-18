@@ -186,6 +186,14 @@ describe('who may connect a tab', () => {
     expect(logged).toContain(`Refused a connection from a page that isn't the app's ${APP_ORIGIN}`);
   });
 
+  it('takes a tab from one of tabOrigins too, such as a test deployment', async () => {
+    const { port, logged } = await hosted({ tabOrigins: ['https://test.example/app/'] });
+    expect((await connect(port, { origin: 'https://test.example' })).tab).toBeDefined();
+    expect((await connect(port)).tab).toBeDefined();
+    expect((await connect(port, { origin: 'https://evil.example' })).status).toBe(403);
+    expect(logged).toContain(`Refused a connection from a page that isn't the app's ${APP_ORIGIN} or https://test.example`);
+  });
+
   it("refuses a pairing, a key it doesn't take, a second tab with the same key, a full relay and silence", async () => {
     const { port, tabWith } = await hosted({ maxTabs: 2, helloTimeoutMs: 50 });
     const pairing = (await connect(port)).tab!;

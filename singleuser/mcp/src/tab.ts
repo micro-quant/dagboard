@@ -49,12 +49,13 @@ export interface Refusal {
 
 /**
  * The handshake's Sec-WebSocket-Key, or why it's refused: a page that isn't the app's at
- * `appOrigin`, a handshake that isn't WebSocket's version 13, or one without the relay's
- * subprotocol, checked in that order.
+ * `appOrigin`, or at one of them when it's a list, a handshake that isn't WebSocket's version 13,
+ * or one without the relay's subprotocol, checked in that order.
  */
-export function checkTabHandshake(req: IncomingMessage, appOrigin: string): { key: string } | Refusal {
-  if (req.headers.origin !== appOrigin) {
-    return { status: 403, text: "Only for dagboard.ai's tab", log: `Refused a connection from a page that isn't the app's ${appOrigin}` };
+export function checkTabHandshake(req: IncomingMessage, appOrigin: string | readonly string[]): { key: string } | Refusal {
+  const origins = typeof appOrigin === 'string' ? [appOrigin] : appOrigin;
+  if (req.headers.origin === undefined || !origins.includes(req.headers.origin)) {
+    return { status: 403, text: "Only for dagboard.ai's tab", log: `Refused a connection from a page that isn't the app's ${origins.join(' or ')}` };
   }
   const key = req.headers['sec-websocket-key'];
   const protocols = (req.headers['sec-websocket-protocol'] ?? '').split(',').map((protocol) => protocol.trim());
