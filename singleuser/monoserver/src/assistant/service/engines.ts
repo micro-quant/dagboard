@@ -11,7 +11,7 @@ import type { EngineCredentials, EngineFactory } from '../engine.ts';
 import { keyMissing } from '../errors.ts';
 import { GeminiEngine } from '../gemini.ts';
 import { ManagedEngine } from '../managed.ts';
-import { ChatCompletionsEngine, OPENAI_COMPLETIONS_URL, XAI_COMPLETIONS_URL } from '../openai.ts';
+import { ChatCompletionsEngine, OPENAI_COMPLETIONS_URL, XAI_COMPLETIONS_URL, XAI_REASONING_EFFORT_MODELS } from '../openai.ts';
 
 /** The engines for the vendors the assistant supports, fetching with `fetcher`. Default: the global fetch. */
 export function vendorEngines(fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init)): EngineFactory {
@@ -29,7 +29,9 @@ export function vendorEngines(fetcher: typeof fetch = (input, init) => globalThi
       case 'gemini':
         return new GeminiEngine({ key, model, fetch: fetcher });
       case 'xai':
-        return new ChatCompletionsEngine({ url: XAI_COMPLETIONS_URL, key, model, fetch: fetcher });
+        return new ChatCompletionsEngine({
+          url: XAI_COMPLETIONS_URL, key, model, fetch: fetcher, reasoningEffort: XAI_REASONING_EFFORT_MODELS.includes(model),
+        });
     }
   };
 }
