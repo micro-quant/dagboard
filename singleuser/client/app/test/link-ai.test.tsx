@@ -10,8 +10,8 @@ import { AI_SOURCE_PART, openLinkAiDialog } from '@microquant/app-shell/link-ai.
 import { AI_PROVIDERS, DEFAULT_SPEND_LIMIT } from '@microquant/contracts/assistant';
 import { openSettings as openSettingsAt } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { AI_APPS_PART, AI_PART_KEY } from '../src/ai-settings.tsx';
-import { blurWhenDisabled, click, eventually, find, openApp, openSettingsFromSidebar, press, typeInto, type OpenApp } from './app.tsx';
+import { AI_APPS_PART, AI_PART_KEY, AI_WEB_PART } from '../src/ai-settings.tsx';
+import { blurWhenDisabled, click, eventually, find, openApp, openSettingsFromSidebar, pickAiWay, press, typeInto, type OpenApp } from './app.tsx';
 
 const KEY = 'sk-ant-api03-link-ai-test-key-0123456789';
 // Where backend-worker keeps it
@@ -37,10 +37,11 @@ async function openHome(): Promise<OpenApp> {
   return app;
 }
 
-/** Opens Settings at AI from the sidebar's gear, once its first part shows what's in use. */
+/** Opens Settings at AI from the sidebar's gear, at the AI built into dagboard.ai, once it shows what's in use. */
 async function openSettings(): Promise<HTMLElement> {
   await openSettingsFromSidebar('ai');
   await find('[data-testid="settings-section"] h4', 'AI');
+  await pickAiWay(AI_SOURCE_PART);
   return eventually(() => {
     const part = document.querySelector<HTMLElement>('#settings-part-dagboard-to-ai');
     expect(part?.querySelector('form button')).toBeTruthy();
@@ -385,23 +386,30 @@ describe('Settings → AI', () => {
     expect(region.isConnected).toBe(true);
   });
 
-  it('shows one part at a time, in two tabs, the last one picked first, with no hosted connector in a build without accounts', async () => {
+  it('offers one way at a time, Claude on the web first and recommended, then the one picked last, with no hosted connector in a build without accounts', async () => {
     await openHome();
     await openSettingsFromSidebar('ai');
-    const tabs = await eventually(() => {
-      const found = [...document.querySelectorAll<HTMLElement>('[data-testid="settings-section"] [role="tab"]')];
-      expect(found).toHaveLength(2);
+    const ways = await eventually(() => {
+      const found = [...document.querySelectorAll<HTMLElement>('[data-testid="settings-section"] [data-way]')];
+      expect(found).toHaveLength(3);
       return found;
     });
-    expect(tabs.map((it) => it.textContent)).toEqual(['Use AI in dagboard.ai', 'Use dagboard.ai from an AI app']);
-    // The AI that dagboard.ai uses first, alone
-    expect(shownParts()).toEqual(['settings-part-dagboard-to-ai']);
-    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
+    expect(ways.map((it) => it.dataset.way)).toEqual([AI_WEB_PART, AI_APPS_PART, AI_SOURCE_PART]);
+    expect(ways[0]!.textContent).toContain('Claude on the web or your phone');
+    expect(ways[0]!.querySelector('[data-testid="ai-way-recommended"]')?.textContent).toBe('Recommended');
+    expect(ways.slice(1).some((it) => it.querySelector('[data-testid="ai-way-recommended"]') !== null)).toBe(false);
+    // A choice of one, in a radio group that says so
+    expect(document.querySelector('[data-testid="settings-section"] [role="radiogroup"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="settings-section"]')!.textContent).toContain('One is enough');
+    // With no AI set up, the recommended way, alone
+    await eventually(() => expect(shownParts()).toEqual([`settings-part-${AI_WEB_PART}`]));
+    expect(ways[0]!.getAttribute('aria-checked')).toBe('true');
+    await find('[data-testid="remote-ai"]');
 
-    // The AI apps, in their place
-    await click(tabs[1]!);
+    // The AI apps on this computer, in its place
+    await click(ways[1]!);
     await eventually(() => expect(shownParts()).toEqual(['settings-part-ai-to-dagboard']));
-    // Its settings load as the tab shows
+    // Its settings load as it shows
     await eventually(() => expect(document.querySelector('[data-testid="local-ai"]')?.textContent).toContain('npx -y @micro-quant/mcp'));
     expect(document.querySelector('[data-testid="hosted-connector"]')).toBeNull();
     expect(localStorage.getItem(AI_PART_KEY)).toBe(JSON.stringify(AI_APPS_PART));
@@ -409,11 +417,18 @@ describe('Settings → AI', () => {
     expect(document.querySelector('[data-section="link-ai"]')).toBeNull();
     expect(document.querySelector('[data-section="ai-clients"]')).toBeNull();
 
-    // Opened again, at the tab picked last
+    // Opened again, at the way picked last
     await click(await find('.mantine-Modal-close'));
     await eventually(() => expect(dialogs()).toEqual([]));
     await openSettingsFromSidebar('ai');
     await eventually(() => expect(shownParts()).toEqual(['settings-part-ai-to-dagboard']));
+  });
+
+  it('opens at the AI built into dagboard.ai when an AI key is the one in use', async () => {
+    localStorage.setItem(STORED, KEY);
+    await openApp('/');
+    await openSettingsFromSidebar('ai');
+    await eventually(() => expect(shownParts()).toEqual(['settings-part-dagboard-to-ai']));
   });
 
   it.each([
@@ -421,6 +436,7 @@ describe('Settings → AI', () => {
     ['ai-clients', 'settings-part-ai-to-dagboard'],
     [AI_SOURCE_PART, 'settings-part-dagboard-to-ai'],
     [AI_APPS_PART, 'settings-part-ai-to-dagboard'],
+    [AI_WEB_PART, `settings-part-${AI_WEB_PART}`],
   ])("opens at its part's tab from the id %s, whichever tab was picked last", async (id, part) => {
     // The other tab, picked last
     localStorage.setItem(AI_PART_KEY, JSON.stringify(part.endsWith(AI_APPS_PART) ? AI_SOURCE_PART : AI_APPS_PART));

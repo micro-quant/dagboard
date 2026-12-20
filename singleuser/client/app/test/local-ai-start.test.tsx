@@ -12,7 +12,8 @@ import { LOCAL_AI_KEY } from '../src/flags.ts';
 import { LOCAL_AI_KEYS } from '../src/local-ai/settings.ts';
 import { giveLocalAi, localAi } from '../src/local-ai/started.ts';
 import { StartedLocalAiPanel } from '../src/local-ai/StartedLocalAiPanel.tsx';
-import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto } from './app.tsx';
+import { AI_APPS_PART } from '../src/ai-settings.tsx';
+import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, pickAiWay, typeInto } from './app.tsx';
 import { fakeOpen, type FakeSocket } from './fake-relay.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -52,7 +53,7 @@ it('start when the switch is turned on in a page that started none, and show the
     // Then this browser turns them on, and the user opens Settings → AI
     localStorage.setItem(LOCAL_AI_KEY, 'on');
     await openSettingsFromSidebar('ai');
-    await click(await find('[data-testid="settings-section"] [role="tab"]', 'Use dagboard.ai from an AI app'));
+    await pickAiWay(AI_APPS_PART);
     const toggle = await find<HTMLInputElement>('[data-testid="local-ai"] input[type="checkbox"]');
     expect(toggle.checked).toBe(false);
     expect(localAi()).toBeUndefined();

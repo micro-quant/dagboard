@@ -264,6 +264,11 @@ export async function click(element: Element) {
   });
 }
 
+/** Picks one of Settings → AI's ways to use AI, by the id of its part, once the choice shows. */
+export async function pickAiWay(id: string) {
+  await click(await find(`[data-testid="settings-section"] [data-way="${id}"]`));
+}
+
 /**
  * Opens the Settings dialog from the sidebar's gear, which every page shows in place of the header,
  * or the rail's, as a dagboard's page opens with, and then the section with

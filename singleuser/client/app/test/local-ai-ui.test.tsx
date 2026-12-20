@@ -22,7 +22,8 @@ import { localAi, startLocalAi, type LocalAi } from '../src/local-ai/local-ai.ts
 import { AssistantSetup } from '../src/local-ai/AssistantSetup.tsx';
 import { LocalAiPanel, SHOWN_AFTER_CALLS } from '../src/local-ai/LocalAiPanel.tsx';
 import { LOCAL_AI_KEYS, localAiStore, REMOTE_AI_KEYS } from '../src/local-ai/settings.ts';
-import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto } from './app.tsx';
+import { AI_APPS_PART, AI_WEB_PART } from '../src/ai-settings.tsx';
+import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, pickAiWay, typeInto } from './app.tsx';
 import { fakeOpen, memoryStorage, type FakeSocket } from './fake-relay.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,10 +41,10 @@ afterEach(() => {
   localAi()?.remote?.connection.close();
 });
 
-/** Opens Settings → AI from the sidebar, at its tab with the AI apps. */
-async function openAiApps() {
+/** Opens Settings → AI from the sidebar, at one of its ways: by default, the AI apps on this computer. */
+async function openAiApps(way = AI_APPS_PART) {
   await openSettingsFromSidebar('ai');
-  await click(await find('[data-testid="settings-section"] [role="tab"]', 'Use dagboard.ai from an AI app'));
+  await pickAiWay(way);
 }
 
 describe("Settings → AI's AI apps on the internet", () => {
@@ -58,7 +59,7 @@ describe("Settings → AI's AI apps on the internet", () => {
     await openApp('/', (router) =>
       startLocalAi({ operations: { run: vi.fn() }, navigate: (path) => void router.navigate({ to: path }), changed: vi.fn(), open: fakeOpen(sockets) }),
     );
-    await openAiApps();
+    await openAiApps(AI_WEB_PART);
     const shown = await remote();
     await eventually(() => expect(shown.textContent).toContain('Let AI apps on the internet use this workspace'));
     expect(shown.textContent).toContain('Connects to relay.dagboard.ai');
@@ -122,26 +123,26 @@ describe("Settings → AI's local AI apps", () => {
     expect(readFileSync(join(process.cwd(), 'src/docs/assistant.html'), 'utf8')).toContain('<code>dagboard-ai.mcpb</code>');
   });
 
-  it('say only Coming soon until the server is on npm, and how to add it once the build says it is', async () => {
+  it('offer only the AI built into dagboard.ai until the server is on npm, and how to add it once the build says it is', async () => {
     delete APP_CONFIG.mcpOnNpm;
     expect(localAiOn()).toBe(false);
     await openApp('/');
-    await openAiApps();
-    let shown = await section();
-    await eventually(() => expect(shown.textContent).toBe('Coming soon'));
+    await openSettingsFromSidebar('ai');
+    // The AI built into dagboard.ai alone, with no choice of ways
+    const settings = await find('[data-testid="settings-section"]');
+    await find('#settings-part-dagboard-to-ai');
+    expect(settings.querySelector('[data-way]')).toBeNull();
+    expect(document.querySelector('#settings-part-ai-to-dagboard')).toBeNull();
     // No AI app named before it ships
-    for (const app of ['Claude', 'ChatGPT', 'Cursor', 'MCP']) expect(shown.textContent).not.toContain(app);
-    expect(shown.textContent).not.toContain('npx');
-    expect(shown.textContent).not.toContain('Let local AI apps use this workspace');
+    for (const app of ['Claude', 'ChatGPT', 'Cursor', 'MCP']) expect(settings.textContent).not.toContain(app);
     expect(toggle()).toBeNull();
-    expect(shown.querySelector('input')).toBeNull();
     closeApp();
 
     APP_CONFIG.mcpOnNpm = true;
     expect(localAiOn()).toBe(true);
     await openApp('/');
     await openAiApps();
-    shown = await section();
+    const shown = await section();
     await eventually(() => expect(shown.textContent).toContain('In other apps, add dagboard.ai’s MCP server with npx -y @micro-quant/mcp'));
     expect(shown.textContent).not.toContain('Coming soon');
     expect(toggle()!.checked).toBe(false);
