@@ -96,13 +96,13 @@ function ranInTab(result: ToolResult): string {
   return text;
 }
 
-/** Opens Settings → AI from the rail's gear, as a dagboard's page shows the sidebar, and returns its part with the AI apps, in its tab. */
+/** Opens Settings → AI from the rail's gear, as a dagboard's page shows the sidebar, picks the way of an AI app on this computer, and returns its part. */
 async function openAiClients(page: Page) {
   await page.getByTestId('sidebar-rail').getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: /^AI/ }).click();
   const section = page.getByTestId('settings-section');
   await expect(section.getByRole('heading', { name: 'AI', exact: true })).toBeVisible();
-  await section.getByRole('tab', { name: 'Use dagboard.ai from an AI app' }).click();
+  await section.locator('[data-way="ai-to-dagboard"]').click();
   return section.locator('#settings-part-ai-to-dagboard');
 }
 
