@@ -3,7 +3,8 @@
 // the first steps, and the dagboards once it has one; and the key set in Settings → AI,
 // which the assistant's panel opens, remembered, changed and removed, with the
 // panel waiting for it.
-import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto, type OpenApp } from './app.tsx';
+import { AI_SOURCE_PART } from '@microquant/app-shell/link-ai.tsx';
+import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, pickAiWay, typeInto, type OpenApp } from './app.tsx';
 // The dagboard's page loads with the file's imports, rather than in the first test that opens a
 // dagboard, whose time would then hold the page's load too
 import '@microquant/app-shell/routes/DagboardRoute.tsx';
@@ -98,6 +99,7 @@ describe('the AI key', () => {
     const status = () => document.querySelector('[data-section="ai"]')?.textContent;
     // The Settings dialog, at AI, which holds the form
     await openSettingsFromSidebar('ai');
+    await pickAiWay(AI_SOURCE_PART);
     await find('[data-testid="settings-section"] h4', 'AI');
     await eventually(() => expect(status()).toContain('Claude Opus 5.5 · Own key'));
     expect((await keyField()).value).toBe('');

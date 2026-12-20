@@ -11,11 +11,12 @@
 //   choice the managed AI's call names, and keeps each source's model and the saved key
 //   when the credits are saved after another provider was only looked at, and shows the source in
 //   use rather than the one chosen once the chosen one can't answer, as after signing out.
+import { AI_SOURCE_PART } from '@microquant/app-shell/link-ai.tsx';
 import { CREDITS_EXHAUSTED } from '@microquant/contracts/managed-ai';
 import { FAKE_RATE_CARD } from '@microquant/contracts/managed-ai-testing';
 import { formatCredits, planModels } from '@microquant/ui-core/core/ai-assistant/credits/credits.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto } from './app.tsx';
+import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, pickAiWay, typeInto } from './app.tsx';
 // The dagboard's page loads with the file's imports, rather than in the first test that opens a
 // dagboard, whose time would then hold the page's load too
 import '@microquant/app-shell/routes/DagboardRoute.tsx';
@@ -163,6 +164,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
     service.answer([{ type: 'text', text: 'On your credits.' }]);
     await openApp('/');
     await openSettingsFromSidebar('ai');
+    await pickAiWay(AI_SOURCE_PART);
     await eventually(async () => expect(await sources()).toEqual([['AI credits', true], ['Own key', false]]));
     // in a radio group named Source
     const group = (await part()).querySelector('[role="radiogroup"]')!;
@@ -194,6 +196,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
     service.answer([{ type: 'text', text: 'On your credits.' }]);
     await openApp('/');
     await openSettingsFromSidebar('ai');
+    await pickAiWay(AI_SOURCE_PART);
     await eventually(async () => expect((await modelField()).value).toBe('Claude Opus 5.5'));
     await pickModel('Gemini 3 Flash');
     await save();
@@ -230,6 +233,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
     signedIn();
     await openApp('/');
     await openSettingsFromSidebar('ai');
+    await pickAiWay(AI_SOURCE_PART);
     await choose('Own key');
     await eventually(async () => expect((await sources()).map(([, chosen]) => chosen)).toEqual([false, true]));
     await typeInto(await find<HTMLInputElement>(`${PART} input[type="password"]`), KEY);
@@ -256,6 +260,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
     signedIn();
     await openApp('/');
     await openSettingsFromSidebar('ai');
+    await pickAiWay(AI_SOURCE_PART);
     await choose('Own key');
     await typeInto(await find<HTMLInputElement>(`${PART} input[type="password"]`), KEY);
     await save();
@@ -268,6 +273,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
     localStorage.removeItem(SIGNED_IN_KEY);
     await openApp('/');
     await openSettingsFromSidebar('ai');
+    await pickAiWay(AI_SOURCE_PART);
     await eventually(async () => expect((await find('[data-testid="ai-in-use"]')).textContent).toBe('In use: Claude Opus 5.5 · Own key'));
     await eventually(async () => expect(await sources()).toEqual([['AI credits', false], ['Own key', true]]));
     expect((await find<HTMLInputElement>(`${PART} input[type="password"]`)).placeholder).toContain('Key set');
@@ -277,6 +283,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
   it('says the credits need an account, and links to it, with no one signed in', async () => {
     await openApp('/');
     await openSettingsFromSidebar('ai');
+    await pickAiWay(AI_SOURCE_PART);
     await eventually(async () => expect(await sources()).toEqual([['AI credits', false], ['Own key', true]]));
     expect((await part()).textContent).toContain('Needs a dagboard.ai account and plan.');
     const radio = (await part()).querySelector<HTMLInputElement>('input[type="radio"][value="credits"]')!;
