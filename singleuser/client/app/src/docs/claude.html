@@ -1,0 +1,112 @@
+<h1>Use dagboard.ai with Claude</h1>
+<p>
+  Claude can build and change dagboards for you, in your own dagboard.ai workspace. You ask in Claude, and it works
+  in a dagboard.ai tab on your computer, where you see each change and confirm it. Claude answers with your Claude
+  plan, so dagboard.ai needs no API key. Pick the Claude you use:
+</p>
+<ul>
+  <li>
+    <a href="claude.html#claude-on-the-web-on-your-phone-or-in-claude-desktop">Claude on the web, on your phone or
+    in Claude Desktop</a>: add dagboard.ai as a connector. Nothing to install.
+  </li>
+  <li>
+    <a href="claude.html#claude-code">Claude Code</a>: add dagboard.ai's MCP server with one command.
+  </li>
+</ul>
+<p>
+  The other ways to use AI, such as other AI apps or the assistant built into dagboard.ai with your own API key,
+  are in <a href="assistant.html">Set up AI</a>.
+</p>
+
+<h2>Before you start</h2>
+<ul>
+  <li>
+    <a href="/">Open dagboard.ai</a> in a browser on your computer, and keep the tab open while you work with
+    Claude. Claude works on the workspace in that tab, which is kept in that browser
+    (<a href="storage.html">Where your work is kept</a>).
+  </li>
+  <li>
+    Claude reads your dagboards and Logic Bricks without asking. Each change it makes, such as saving a dagboard,
+    waits in the tab, at the bottom right, until you choose <strong>Save it</strong>, <strong>Create it</strong>
+    or <strong>Start</strong>.
+  </li>
+</ul>
+
+<h2 id="claude-on-the-web-on-your-phone-or-in-claude-desktop">Claude on the web, on your phone or in Claude Desktop</h2>
+<ol>
+  <li>
+    In dagboard.ai, open <a href="app:settings/ai-web-to-dagboard">Settings → AI</a> and choose
+    <strong>Claude on the web or your phone</strong>.
+  </li>
+  <li>
+    Turn on <strong>Let AI apps on the internet use this workspace</strong>. Settings says Connected, and shows
+    the <strong>Connector URL</strong>. Choose <strong>Copy</strong>.
+  </li>
+  <li>In Claude, open Settings → Connectors, and choose Add custom connector.</li>
+  <li>Name it dagboard.ai, paste the URL, and add it, with no sign-in.</li>
+  <li>
+    Start a new chat, and ask Claude to list your dagboards. Claude's phone apps and Claude Desktop have the
+    connector too, once it's added.
+  </li>
+</ol>
+<p>
+  The URL works only while the tab is open and connected, so keep it private: anyone who has it can use your
+  workspace then. <strong>New URL</strong>, in the same settings, ends it, and Claude's connector then needs the
+  new one. On Claude's free plan, you can add one custom connector.
+</p>
+
+<h2 id="claude-code">Claude Code</h2>
+<ol>
+  <li>
+    Add dagboard.ai's MCP server, which needs Node 20 or later:
+    <code>claude mcp add dagboard-ai -- npx -y @micro-quant/mcp</code>.
+  </li>
+  <li>
+    Pair it with your tab, once per computer. With Claude Code closed, run <code>npx -y @micro-quant/mcp</code> in
+    a terminal, which prints a pairing code, such as <code>7K2Q-M9XD</code>.
+  </li>
+  <li>
+    In dagboard.ai, open <a href="app:settings/ai-to-dagboard">Settings → AI</a>, choose <strong>An AI app on
+    this computer</strong>, and turn on <strong>Let local AI apps use this workspace</strong>. The browser may ask
+    to let dagboard.ai reach devices on the local network: allow it.
+  </li>
+  <li>
+    Enter the pairing code, choose <strong>Pair</strong>, then stop the server in the terminal with Ctrl + C.
+  </li>
+  <li>Start Claude Code, and ask it to list your dagboards.</li>
+</ol>
+<p>
+  Claude Desktop can use the same server instead of the connector, through its extension, so that its calls reach
+  your tab without going through dagboard.ai's relay. <a href="assistant.html#from-an-ai-app">Set up AI</a> says
+  how.
+</p>
+
+<h2>What to ask</h2>
+<ul>
+  <li>"List my dagboards", or "Open my sales dagboard and compute it."</li>
+  <li>
+    "Make a dagboard that charts a random walk, with a slider for the number of steps." Claude writes the Logic
+    Bricks, computes the dagboard and saves it, once you confirm each step in the tab.
+  </li>
+  <li>
+    "Turn my notebook into a dagboard." The tab asks you to choose the file, a notebook, a Python file or project,
+    a workbook or a CSV file, and its data files, then <strong>Start</strong>
+    (<a href="convert.html">Converting code and spreadsheets</a>).
+  </li>
+  <li>"In this dagboard, add a table of the totals by region."</li>
+</ul>
+
+<h2>If it doesn't work</h2>
+<ul>
+  <li>
+    If Claude says your dagboard.ai tab isn't connected, open dagboard.ai on your computer and check that
+    Settings → AI says Connected. One tab of the app is connected at a time, and another waits until it isn't.
+  </li>
+  <li>
+    If Claude doesn't use dagboard.ai, check that the connector or the server is on for the chat, and ask for
+    dagboard.ai by name.
+  </li>
+  <li>
+    If you chose New URL, change the connector's URL in Claude to the new one.
+  </li>
+</ul>
