@@ -202,6 +202,17 @@ describe("another copy of the library's samples", () => {
     expect(() => parseSampleIndex({ samples: [first, { ...second, file: first.file }] }, 'the index')).toThrow(`the index lists the sample "${second.id}", or its file ${first.file}, twice`);
   });
 
+  it("reads a sample's uses, which an index may leave out, and refuses one it doesn't know", () => {
+    const [first] = SAMPLES as [typeof SAMPLES[0]];
+    const without = { ...first };
+    delete without.uses;
+    expect(parseSampleIndex({ samples: [{ ...without, uses: ['Teaching', 'Personal'] }] }, 'the index')).toEqual([{ ...without, uses: ['Teaching', 'Personal'] }]);
+    expect(parseSampleIndex({ samples: [without] }, 'the index')).toEqual([without]);
+    expect(() => parseSampleIndex({ samples: [{ ...without, uses: ['Astrology'] }] }, 'the index'))
+      .toThrow(`The sample 1, "${first.id}", of the index has a missing or wrong uses`);
+    expect(() => parseSampleIndex({ samples: [{ ...without, uses: 'Teaching' }] }, 'the index')).toThrow('has a missing or wrong uses');
+  });
+
   it('packs from its own index and dagboards, with the snapshots recorded here, and refuses a sample that has none', () => {
     const folder = mkdtempSync(join(tmpdir(), 'samples-copy-'));
     try {
