@@ -64,7 +64,7 @@ R bricks are checked in Chromium-based browsers first.
 ## Learn more
 
 - [dagboard.ai](https://dagboard.ai): the app, the samples and the docs.
-- [The docs](https://dagboard.ai/docs/): getting started, dagboards, Logic and Link Bricks, R bricks, converting code and spreadsheets, widget packages, bundles, sources and sharing, setting up AI and using dagboard.ai with Claude, where your work is kept, and browsers.
+- [The docs](https://dagboard.ai/docs/): getting started, dagboards, Logic and Link Bricks, R bricks, converting code and spreadsheets, widget packages, bundles, sources and sharing, setting up AI and using dagboard.ai with Claude, where your work is kept, browsers, and frequently asked questions.
 
 ## For developers
 

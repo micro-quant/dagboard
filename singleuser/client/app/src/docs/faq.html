@@ -1,0 +1,186 @@
+<h1>Frequently asked questions</h1>
+<p>
+  Short answers to the questions people ask most about dagboard.ai, each with a link to the page that says more:
+  <a href="faq.html#about-dagboard-ai">About dagboard.ai</a>, <a href="faq.html#using-ai">Using AI</a>,
+  <a href="faq.html#bricks-and-data">Bricks and data</a>, and <a href="faq.html#sharing-and-help">Sharing and
+  help</a>.
+</p>
+
+<h2>About dagboard.ai</h2>
+
+<h3>What is dagboard.ai?</h3>
+<p>
+  A web app for building data apps, called dagboards, from code bricks. Input Bricks take values, Logic Bricks
+  compute, and Viz Bricks, such as charts and tables, show the results. A Logic Brick is a plain Python or R
+  function that you can open, read and change. It all runs in your browser, with nothing to install
+  (<a href="getting-started.html">Getting started</a>).
+</p>
+
+<h3>Why is it called a dagboard?</h3>
+<p>
+  Every dagboard is a graph of bricks, each output wired to the inputs that use it, with no loops: a DAG, or
+  directed acyclic graph. When an input changes, only the Logic Bricks that depend on it run again
+  (<a href="dagboards.html#how-it-computes">How it computes</a>).
+</p>
+
+<h3>What is microQuant?</h3>
+<p>
+  microQuant makes dagboard.ai. It also makes an edition for teams, which runs the same dagboards on a server
+  that several people share. The two editions read the same dagboard format, so a dagboard and its data move
+  between them unchanged.
+</p>
+
+<h3>Do I need an account?</h3>
+<p>
+  No. Open the app and start: your work is saved in your browser, and dagboard.ai keeps no copy of it on a server
+  (<a href="storage.html">Where your work is kept</a>).
+</p>
+
+<h3>Is it open source?</h3>
+<p>
+  Yes. The app's source is on GitHub, under the Apache License 2.0, and the foot of this page links it. The two
+  libraries of Logic Bricks the app starts with, brickutils and the samples, are on GitHub under the same licence
+  (<a href="sources.html#default-sources">The default sources</a>). The logos are microQuant's artwork, outside
+  that licence.
+</p>
+
+<h3>Where is my work saved?</h3>
+<p>
+  In your browser's storage, and in a folder on your device or a git repo too, if you choose one in
+  <a href="app:settings/storage">Settings → Storage</a>. Clearing the site's data, or closing a private window,
+  deletes what is only in the browser, so keep your work in a folder or a repo too, or download it now and then
+  (<a href="storage.html">Where your work is kept</a>).
+</p>
+
+<h3>Does it work offline?</h3>
+<p>
+  Yes, after the first visit, which downloads the app and Python. Logic Bricks that fetch data, and AI, still
+  need the network (<a href="browsers.html#the-first-visit-and-offline">The first visit, and offline</a>).
+</p>
+
+<h2>Using AI</h2>
+
+<h3>How do I use AI with dagboard.ai?</h3>
+<p>There are three ways, and one is enough (<a href="assistant.html">Set up AI</a>):</p>
+<ul>
+  <li>
+    <strong>Claude on the web or your phone</strong>, recommended: add dagboard.ai to Claude as a connector, with
+    nothing to install, and keep a dagboard.ai tab open on your computer
+    (<a href="claude.html">Use dagboard.ai with Claude</a>);
+  </li>
+  <li>
+    <strong>an AI app on your computer</strong>, such as Claude Desktop, Claude Code, Cursor or VS Code, with
+    dagboard.ai's MCP server added to it (<a href="assistant.html#from-an-ai-app">An AI app on your
+    computer</a>);
+  </li>
+  <li>
+    <strong>the assistant built into dagboard.ai</strong>, with your own API key from Anthropic, OpenAI, Google
+    (Gemini) or xAI (Grok)
+    (<a href="assistant.html#the-assistant-built-into-dagboard-ai">The assistant built into dagboard.ai</a>).
+  </li>
+</ul>
+
+<h3>What is MCP, and do I need it?</h3>
+<p>
+  MCP, the Model Context Protocol, is how an AI app uses tools outside it, such as dagboard.ai. With it, Claude or
+  another AI app works on your workspace in your dagboard.ai tab, and answers with its own AI, so dagboard.ai needs
+  no API key. It's what the first two ways use: Claude on the web and on your phone reach your tab through
+  dagboard.ai's relay, with nothing to install, and an AI app on your computer starts dagboard.ai's MCP server. The
+  assistant built into dagboard.ai doesn't need it.
+</p>
+
+<h3>Who pays for the AI?</h3>
+<p>
+  With Claude or another AI app, its use counts toward your plan with that app. With the built-in assistant, each
+  use counts toward your account with the provider whose API key you entered
+  (<a href="assistant.html">Set up AI</a>).
+</p>
+
+<h3>Which features need the built-in assistant?</h3>
+<p>
+  What you ask inside dagboard.ai: the assistant's panel, Suggest Code in the Logic Brick editor, Make from a
+  description, and converting code and spreadsheets. Claude and other AI apps build and change dagboards and
+  convert files too, but you ask them in their own window (<a href="assistant.html">Set up AI</a>).
+</p>
+
+<h3>Why does Claude ask me to confirm in the tab?</h3>
+<p>
+  So nothing changes in your workspace without you. Claude, or another AI app, reads your dagboards and Logic
+  Bricks without asking, but each change it makes, such as saving a dagboard, waits at the bottom right of your
+  dagboard.ai tab until you confirm it there (<a href="claude.html">Use dagboard.ai with Claude</a>).
+</p>
+
+<h3>Is my API key safe?</h3>
+<p>
+  The built-in assistant's key stays in your browser, and goes from it only to the provider you chose. It never
+  goes into your workspace or a download, and your Logic Bricks never see it
+  (<a href="assistant.html#where-the-key-is-kept">Where the key is kept</a>).
+</p>
+
+<h2>Bricks and data</h2>
+
+<h3>Can a Logic Brick use an API key?</h3>
+<p>
+  Yes. Add the key in <a href="app:settings/environments">Settings → Environments</a>, under Secrets, with the
+  hosts it may be sent to. A Logic Brick reads it as an environment variable, such as
+  <code>os.getenv("MY_API_KEY")</code>, but gets a placeholder: the app puts the key in place of it only in a
+  request over HTTPS to one of those hosts. Secrets stay in your browser, encrypted, and never go into your
+  workspace or a download, so don't write a key into a Logic Brick's code. R bricks get the placeholders but
+  can't send them yet (<a href="bricks.html#in-the-browser">What holds in the browser</a>).
+</p>
+
+<h3>Why can't I use every Python package?</h3>
+<p>
+  Logic Bricks run in Python inside your browser, on Pyodide, Python built for WebAssembly. A package runs there
+  only if it's pure Python or has a Pyodide build, so one with native code built for a computer, such as
+  curl_cffi, which yfinance needs, can't. There's no <code>pip install</code> either: Python has the packages of
+  dagboard.ai's environment, the same in every browser, such as NumPy, pandas, SciPy, scikit-learn, statsmodels,
+  NetworkX, pyarrow and requests (<a href="bricks.html#packages">Python's packages</a>).
+</p>
+
+<h3>Can more packages be added?</h3>
+<p>
+  A package that has a Pyodide build can join dagboard.ai's environment in a later version of the app: suggest one
+  in the Discussions of the app's repo on GitHub, which the foot of this page links. Until then, a Logic
+  Brick can often fetch what it needs with <code>requests</code>, from an API that lets other sites read its
+  answers (<a href="bricks.html#in-the-browser">What holds in the browser</a>).
+</p>
+
+<h3>Can I write bricks in R?</h3>
+<p>
+  Yes. R bricks run in R in your browser, with webR, beside Python ones in the same dagboard if you like. They
+  have base R and its recommended packages, such as MASS, Matrix and survival
+  (<a href="r-bricks.html">R bricks</a>).
+</p>
+
+<h3>How do I bring my own data or code?</h3>
+<p>
+  Convert it: AI turns a Jupyter notebook, a Python module or project, a workbook or a CSV file into a dagboard,
+  which you review before it's saved (<a href="convert.html">Converting code and spreadsheets</a>). A Logic Brick
+  can also fetch data from a web API (<a href="bricks.html">Logic Bricks</a>).
+</p>
+
+<h2>Sharing and help</h2>
+
+<h3>How do I share a dagboard?</h3>
+<p>
+  Keep your workspace in a folder that others can reach, or in a git repo on GitHub or GitLab, and a dagboard's
+  Share gives a link to it there. Whoever opens the link runs the dagboard in their own browser, apart from their
+  workspace, until they save a copy (<a href="sources.html">Sources and sharing</a>). To keep a copy of everything,
+  use Download workspace (<a href="bundles.html">Bundles and export</a>).
+</p>
+
+<h3>Where are the samples?</h3>
+<p>
+  In the <a href="/samples">samples gallery</a>, where each opens in the app with its results, ready to change.
+  Their Logic Bricks come from the samples library, which you can read as examples
+  (<a href="sources.html#default-sources">The default sources</a>).
+</p>
+
+<h3>Where do I report a bug or suggest an idea?</h3>
+<p>
+  On GitHub or Discord, which the foot of this page links: report a bug in the issues of the app's repo on GitHub,
+  and suggest an idea or ask a question in its Discussions, or on Discord. When
+  something in the app breaks, it also sends an error report that holds none of your work
+  (<a href="storage.html#reports">Error reports and page counts</a>).
+</p>
