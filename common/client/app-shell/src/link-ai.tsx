@@ -10,9 +10,11 @@
 // The chosen source is used, and the other stays saved; without a choice, the key once it's set,
 // else the credits.
 //
-// Settings → AI shows the form in its "Use AI in dagboard.ai" tab, which saves in place; the
-// conversion's modal, Make and the prompt's Go show it as a dialog, which then goes on. The
-// assistant's panel shows a card that opens Settings there until an AI is set up.
+// Settings → AI shows the form in its "Use AI in dagboard.ai" part, which saves in place; the
+// conversion's modal, Make and the prompt's Go show it as a dialog, which then goes on. The dialog
+// shows the edition's setup form where the edition has one, such as one that offers the same ways
+// to use AI as its Settings → AI, and this form otherwise. The assistant's panel shows a card that
+// opens Settings there until an AI is set up.
 //
 // The form says how a change went itself, since ui-kit's notifications load their icons from
 // Iconify.
@@ -24,7 +26,7 @@ import { Text } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import type { AiVendor } from '@microquant/contracts/assistant';
 import { t } from '@microquant/model/core/i18n/locale';
-import type { AssistantSetup } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
+import { useShellSlotsIfAny, type AssistantSetup, type AssistantSetupFormProps } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { AiSetupCard, AiSetupDialogForm, AiSetupTitle } from './link-ai/AiSetup.tsx';
 import { AiSourceForm } from './link-ai/AiSourceForm.tsx';
 import { AI_SOURCE_PART, openAiSettings } from './link-ai/settings-part.ts';
@@ -55,6 +57,12 @@ interface LinkAiOptions {
   onDismiss?: () => void;
 }
 
+/** The dialog's form: the edition's setup form, where it has one, else the AI's own. */
+function LinkAiDialogForm(props: AssistantSetupFormProps) {
+  const Form = useShellSlotsIfAny().assistantSetup?.dialog.Form ?? AiSetupDialogForm;
+  return <Form {...props} />;
+}
+
 /** Opens the dialog that sets up the AI. */
 export function openLinkAiDialog({ title = t('Set up AI'), action = t('Save'), dismiss = t('Not now'), vendor, onLinked, onDismiss }: LinkAiOptions = {}) {
   const modalId = modals.open({
@@ -62,7 +70,7 @@ export function openLinkAiDialog({ title = t('Set up AI'), action = t('Save'), d
     size: 580,
     padding: 28,
     children: (
-      <AiSetupDialogForm
+      <LinkAiDialogForm
         action={action}
         dismiss={dismiss}
         initialVendor={vendor}

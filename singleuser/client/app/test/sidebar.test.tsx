@@ -852,13 +852,14 @@ function setRecentShown(recentShown: HomeSettings['recentShown']) {
 }
 
 describe('the foot', () => {
-  it('has Learn more, Set up AI with "Not set up" until an AI is set up, which opens Settings → AI, and Settings', async () => {
+  it('has Learn more, Set up AI with "Not set up" until an AI is set up, which opens Settings → AI on its recommended way, and Settings', async () => {
     await openApp('/');
     const setUp = await row('Set up AI');
     expect(setUp.textContent).toContain('Not set up');
     await click(setUp);
     await find('[data-testid="settings-section"] h4', 'AI');
-    await find('#settings-part-dagboard-to-ai input[type="password"]');
+    // on the way it opens on by itself, the recommended one while none is in use
+    await find('#settings-part-ai-web-to-dagboard [data-testid="remote-ai"]');
     await click(await find('.mantine-Modal-close'));
 
     await click(await row('Settings'));

@@ -2736,5 +2736,6 @@
   "AI credits or your own API key, paid for each use.": "KI-Guthaben oder Ihr eigener API-Schlüssel, pro Nutzung bezahlt.",
   "How do you want to use AI?": "Wie möchten Sie KI nutzen?",
   "Recommended": "Empfohlen",
-  "Pick one way to use AI with dagboard.ai. One is enough, and you can switch at any time.": "Wählen Sie eine Art, KI mit dagboard.ai zu nutzen. Eine genügt, und Sie können jederzeit wechseln."
+  "Pick one way to use AI with dagboard.ai. One is enough, and you can switch at any time.": "Wählen Sie eine Art, KI mit dagboard.ai zu nutzen. Eine genügt, und Sie können jederzeit wechseln.",
+  "Then ask your AI app for the dagboard you want, and it builds it in this tab. A prompt typed in dagboard.ai needs the AI built into dagboard.ai.": "Bitten Sie dann Ihre KI-App um das gewünschte Dagboard, und sie erstellt es in diesem Tab. Ein in dagboard.ai eingegebener Prompt braucht die in dagboard.ai integrierte KI."
 }
