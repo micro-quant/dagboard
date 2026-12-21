@@ -73,6 +73,6 @@ test("Search finds a heading of the docs, after the dagboards and bricks, which 
 
   await docs.locator('.mantine-Spotlight-action', { hasText: 'Where the key is kept' }).click();
   await expect(page).toHaveURL(/\/docs\/assistant\/#where-the-key-is-kept$/);
-  await expectSitePage(page, 'The assistant and your key');
-  await expect(page.getByRole('heading', { level: 2, name: 'Where the key is kept' })).toBeInViewport();
+  await expectSitePage(page, 'Set up AI');
+  await expect(page.getByRole('heading', { level: 3, name: 'Where the key is kept' })).toBeInViewport();
 });

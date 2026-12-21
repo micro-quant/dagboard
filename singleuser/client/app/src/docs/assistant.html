@@ -1,102 +1,94 @@
-<h1>The assistant and your key</h1>
+<h1>Set up AI</h1>
 <p>
-  The assistant builds and changes dagboards and Logic Bricks for you, and answers questions about them. In the
-  Logic Brick editor, Suggest Code also asks it for a Logic Brick's code from what you describe. It answers with
-  your own API key from Anthropic, OpenAI, Google (Gemini) or xAI (Grok), which you get from your account with that
-  provider. Its use counts toward that account.
-</p>
-<p>
-  <a href="app:settings/ai">Settings → AI</a> has a tab for each way of using AI with dagboard.ai:
-  <strong>Use AI in dagboard.ai</strong>, for the assistant and your key, and
-  <strong>Use dagboard.ai from an AI app</strong>, for an AI app on your computer, such as Claude Desktop, Claude
-  Code or Cursor, that works on your workspace with its own AI (<a href="assistant.html#from-an-ai-app">below</a>).
+  AI builds and changes dagboards and Logic Bricks for you, turns your code and spreadsheets into dagboards, and
+  answers questions about them. There are three ways to use it with dagboard.ai. One is enough, and you can
+  switch at any time: <a href="app:settings/ai">Settings → AI</a> offers them as one choice, and shows the settings
+  of the way you pick.
 </p>
 
-<h2>Set up your key</h2>
+<h2>The three ways</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Way</th>
+      <th>What it needs</th>
+      <th>Who pays for the AI</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>
+        <a href="assistant.html#claude-on-the-web-and-your-phone">Claude on the web or your phone</a>, recommended
+      </td>
+      <td>A Claude account, and a dagboard.ai tab open on your computer. Nothing to install.</td>
+      <td>Your Claude plan</td>
+    </tr>
+    <tr>
+      <td><a href="assistant.html#from-an-ai-app">An AI app on your computer</a></td>
+      <td>
+        Claude Desktop, Claude Code, Cursor, VS Code or another AI app that uses MCP servers, with dagboard.ai's
+        server added to it.
+      </td>
+      <td>The AI app's own account</td>
+    </tr>
+    <tr>
+      <td><a href="assistant.html#the-assistant-built-into-dagboard-ai">The assistant built into dagboard.ai</a></td>
+      <td>Your own API key from Anthropic, OpenAI, Google (Gemini) or xAI (Grok).</td>
+      <td>Your account with that provider, for each use</td>
+    </tr>
+  </tbody>
+</table>
 <p>
-  Choose <strong>Set up AI</strong>, at the foot of the sidebar while no AI is set up, or open
-  <a href="app:settings/dagboard-to-ai">Settings → AI</a>. The assistant opens from the button at the end of a
-  dagboard's or a Logic Brick's top bar, or with ⌘ + I, and shows a Set up AI card in place of its questions until
-  an AI is set up. Settings → AI's <strong>Use AI in dagboard.ai</strong> tab asks for:
+  With the first two, you talk to Claude, or your AI app, in its own window, and it works on your workspace in
+  your dagboard.ai tab: it reads your dagboards and Logic Bricks, and each change it makes waits until you confirm
+  it in the tab. Its own AI answers, so dagboard.ai needs no key.
 </p>
-<ul>
-  <li>
-    the provider: Anthropic, OpenAI, Google Gemini or xAI Grok. The assistant is tuned on Anthropic's Claude, so
-    with another provider its answers, conversions and reviews may be less reliable;
-  </li>
-  <li>your API key, in a password field, which takes a new key and never shows the stored one back;</li>
-  <li><strong>Remember on this device</strong>, which is on by default.</li>
-</ul>
 <p>
-  Then pick the <strong>Model</strong>, which has a default until you change it. <strong>Save</strong> keeps the
-  key, and <strong>Remove key</strong> deletes it. Changing the provider asks for that provider's key, and saving
-  it replaces the key you had, so a key never goes to another provider.
+  What you ask inside dagboard.ai answers only with the third way: the assistant's panel, Suggest Code in the Logic
+  Brick editor, Make from a description, and converting code and spreadsheets
+  (<a href="convert.html">Converting code and spreadsheets</a>). Until it is set up, those ask you for a key.
 </p>
-
-<h2 id="where-the-key-is-kept">Where the key is kept</h2>
-<ul>
-  <li>
-    The app keeps the key in your browser for the tab's session. While Remember on this device is on, it keeps
-    a copy in the browser's storage for %APP_HOST% too, so that a new tab has it.
-  </li>
-  <li>
-    With Remember off, the key lasts until the tab's session ends. Turning Remember off removes the device's
-    copy only.
-  </li>
-  <li>
-    Remove key deletes both copies, and your other tabs of the app drop theirs too. Clearing the site's
-    data in your browser deletes both as well.
-  </li>
-</ul>
 <p>
-  The key isn't part of your workspace: it never goes into a bundle, and your Logic Bricks never see it.
-</p>
-
-<h2>Who can read it</h2>
-<p>
-  Any script that runs on the app's page can read the key from the browser's storage. That's the app's own
-  code, and browser extensions that can read the pages you visit. The app loads scripts only from its own
-  files, and its security policy stops the page from running scripts from anywhere else. The device's copy
-  is kept unencrypted in your browser profile, so don't turn Remember on in a browser that others use.
-</p>
-
-<h2>Where the key goes</h2>
-<p>
-  When you ask the assistant something, ask it for a Logic Brick's code, or convert code or a spreadsheet, the
-  app sends the request from your browser straight to the API of the provider you chose, with your key:
-  api.anthropic.com, api.openai.com, generativelanguage.googleapis.com or api.x.ai. The
-  request carries your question, the conversation so far, and what the assistant reads from your workspace to
-  answer, such as your dagboards and Logic Bricks. A conversion's form says what it sends
-  (<a href="convert.html">Converting code and spreadsheets</a>). Before you trust code from outside your
-  workspace, the app can also ask that provider to review it, once you agree to send that code. The key goes
-  nowhere else.
+  New to AI apps? <a href="claude.html">Use dagboard.ai with Claude</a> takes you through the first two ways step
+  by step.
 </p>
 
-<h2>What it does in your workspace</h2>
-<ul>
+<h2 id="claude-on-the-web-and-your-phone">Claude on the web and your phone</h2>
+<p>
+  Claude on the web, in its phone apps and in Claude Desktop can use your workspace in an open tab of dagboard.ai
+  on your computer, through dagboard.ai's relay, with no server to install and no sign-in.
+</p>
+<ol>
   <li>
-    It works through the same steps as the app: it reads your dagboards and the Logic Bricks, writes and runs
-    Logic Bricks, checks their code, and saves dagboards.
+    In <a href="app:settings/ai-web-to-dagboard">Settings → AI</a>, choose <strong>Claude on the web or your
+    phone</strong>, turn on <strong>Let AI apps on the internet use this workspace</strong>, and copy the
+    <strong>Connector URL</strong>.
   </li>
   <li>
-    It saves the Logic Bricks and dagboards it makes as it goes, without asking first, and the app can open
-    them.
+    In Claude, open Settings → Connectors, choose Add custom connector, name it dagboard.ai, paste the URL, and add
+    it, with no sign-in. Claude's phone apps then have it too.
   </li>
   <li>
-    A conversation is kept while the app is open. After a reload, the app sends the conversation's text again,
-    and the assistant carries on from it.
+    Keep the tab open on your computer, and ask Claude to list your dagboards, compute one or change it. Each change
+    waits until you confirm it in the tab.
   </li>
-  <li>If the provider refuses your key, the key can't use the model, or your account with it is out of credit, the assistant says so, followed by the provider's own reason.</li>
-</ul>
+</ol>
+<p>
+  The URL holds a key that only this browser has, so anyone with the URL can use your workspace while the tab is
+  connected: keep it private, and choose <strong>New URL</strong> to end it. The relay passes Claude's calls to
+  the tab and their outcome back, and keeps none of your work.
+</p>
 
-<h2 id="from-an-ai-app">Use dagboard.ai from an AI app</h2>
+<h2 id="from-an-ai-app">An AI app on your computer</h2>
 <p>
   An AI app on your computer, such as Claude Desktop, Claude Code, Cursor or VS Code, can work on your workspace
-  too, through dagboard.ai's MCP server, <code>@micro-quant/mcp</code>. The AI app answers with its own AI and its
-  own account, so it needs no key in dagboard.ai, and the assistant still answers only with the AI set up in
-  dagboard.ai. AI apps that run in the cloud, such as Claude on the web or on your phone, can't reach a server on
-  your computer: they use the tab through dagboard.ai's relay instead, below.
+  through dagboard.ai's MCP server, <code>@micro-quant/mcp</code>. The AI app answers with its own AI and its own
+  account, so it needs no key in dagboard.ai. AI apps that run in the cloud, such as Claude on the web or on your
+  phone, can't reach a server on your computer: they use the relay instead
+  (<a href="assistant.html#claude-on-the-web-and-your-phone">above</a>).
 </p>
+
+<h3>Connect it</h3>
 <ol>
   <li>
     Add the server to the AI app. In Claude Desktop, download the extension, <code>dagboard-ai.mcpb</code>, from
@@ -107,8 +99,8 @@
     needs it.
   </li>
   <li>
-    In <a href="app:settings/ai-to-dagboard">Settings → AI</a>'s <strong>Use dagboard.ai from an AI app</strong>
-    tab, turn on <strong>Let local AI apps use this workspace</strong>. The browser may ask to let dagboard.ai
+    In <a href="app:settings/ai-to-dagboard">Settings → AI</a>, choose <strong>An AI app on this computer</strong>,
+    and turn on <strong>Let local AI apps use this workspace</strong>. The browser may ask to let dagboard.ai
     reach devices on the local network: allow it. The tab connects only to the server on your computer, at
     <code>ws://127.0.0.1:8787</code>.
   </li>
@@ -121,6 +113,8 @@
     with Ctrl + C. Pairing is once per computer, for every AI app that starts the server.
   </li>
 </ol>
+
+<h3>Work with it</h3>
 <p>
   Settings then says Connected, and so does the foot of the sidebar, where <strong>AI app</strong> takes the place
   of Set up AI, and the assistant's panel, until an AI is set up in dagboard.ai, says AI app connected, with
@@ -143,39 +137,100 @@
   </li>
 </ul>
 <p>
-  What the AI app reads of your workspace goes to the AI app, and from it to its AI provider, under that app's
-  own terms. The server runs on your computer and keeps none of your work: only the pairing, in
-  <code>~/.config/dagboard-mcp/relay.json</code>. It listens on your computer alone, and lets only the app's page,
-  and only the tab you paired, connect.
-</p>
-<p>
   With no tab connected, an AI app that shows apps in its conversation, such as Claude Desktop, shows dagboard.ai
   there, with a workspace of its own, and asks you to confirm each change in it. R bricks don't run there
   (<a href="r-bricks.html">R bricks</a>).
 </p>
 
-<h3>Claude on the web and on your phone</h3>
+<h3>What it sees</h3>
 <p>
-  Claude on the web, in its phone apps and in Claude Desktop can use your workspace in an open tab of dagboard.ai
-  on your computer, through dagboard.ai's relay, with no server to install and no sign-in.
+  What the AI app reads of your workspace goes to the AI app, and from it to its AI provider, under that app's
+  own terms. The server runs on your computer and keeps none of your work: only the pairing, in
+  <code>~/.config/dagboard-mcp/relay.json</code>. It listens on your computer alone, and lets only the app's page,
+  and only the tab you paired, connect.
 </p>
-<ol>
-  <li>
-    In <a href="app:settings/ai-to-dagboard">Settings → AI</a>'s <strong>Use dagboard.ai from an AI app</strong>
-    tab, turn on <strong>Let AI apps on the internet use this workspace</strong>, and copy the
-    <strong>Connector URL</strong>.
-  </li>
-  <li>
-    In Claude, open Settings → Connectors, choose Add custom connector, name it dagboard.ai, paste the URL, and add
-    it, with no sign-in. Claude's phone apps then have it too.
-  </li>
-  <li>
-    Keep the tab open on your computer, and ask Claude to list your dagboards, compute one or change it. Each change
-    waits until you confirm it in the tab, as for local AI apps.
-  </li>
-</ol>
+
+<h2 id="the-assistant-built-into-dagboard-ai">The assistant built into dagboard.ai</h2>
 <p>
-  The URL holds a key that only this browser has, so anyone with the URL can use your workspace while the tab is
-  connected: keep it private, and choose <strong>New URL</strong> to end it. The relay passes Claude's calls to
-  the tab and their outcome back, and keeps none of your work.
+  The assistant builds and changes dagboards and Logic Bricks for you, and answers questions about them, inside
+  dagboard.ai. In the Logic Brick editor, Suggest Code also asks it for a Logic Brick's code from what you
+  describe. It answers with your own API key from Anthropic, OpenAI, Google (Gemini) or xAI (Grok), which you get
+  from your account with that provider. Its use counts toward that account.
 </p>
+
+<h3>Set up your key</h3>
+<p>
+  Choose <strong>Set up AI</strong>, at the foot of the sidebar while no AI is set up, or open
+  <a href="app:settings/dagboard-to-ai">Settings → AI</a> and choose <strong>AI built into dagboard.ai</strong>.
+  The assistant opens from the button at the end of a dagboard's or a Logic Brick's top bar, or with ⌘ + I, and
+  shows a Set up AI card in place of its questions until an AI is set up. The settings ask for:
+</p>
+<ul>
+  <li>
+    the provider: Anthropic, OpenAI, Google Gemini or xAI Grok. The assistant is tuned on Anthropic's Claude, so
+    with another provider its answers, conversions and reviews may be less reliable;
+  </li>
+  <li>your API key, in a password field, which takes a new key and never shows the stored one back;</li>
+  <li><strong>Remember on this device</strong>, which is on by default.</li>
+</ul>
+<p>
+  Then pick the <strong>Model</strong>, which has a default until you change it. <strong>Save</strong> keeps the
+  key, and <strong>Remove key</strong> deletes it. Changing the provider asks for that provider's key, and saving
+  it replaces the key you had, so a key never goes to another provider.
+</p>
+
+<h3 id="where-the-key-is-kept">Where the key is kept</h3>
+<ul>
+  <li>
+    The app keeps the key in your browser for the tab's session. While Remember on this device is on, it keeps
+    a copy in the browser's storage for %APP_HOST% too, so that a new tab has it.
+  </li>
+  <li>
+    With Remember off, the key lasts until the tab's session ends. Turning Remember off removes the device's
+    copy only.
+  </li>
+  <li>
+    Remove key deletes both copies, and your other tabs of the app drop theirs too. Clearing the site's
+    data in your browser deletes both as well.
+  </li>
+</ul>
+<p>
+  The key isn't part of your workspace: it never goes into a bundle, and your Logic Bricks never see it.
+</p>
+
+<h3>Who can read it</h3>
+<p>
+  Any script that runs on the app's page can read the key from the browser's storage. That's the app's own
+  code, and browser extensions that can read the pages you visit. The app loads scripts only from its own
+  files, and its security policy stops the page from running scripts from anywhere else. The device's copy
+  is kept unencrypted in your browser profile, so don't turn Remember on in a browser that others use.
+</p>
+
+<h3>Where the key goes</h3>
+<p>
+  When you ask the assistant something, ask it for a Logic Brick's code, or convert code or a spreadsheet, the
+  app sends the request from your browser straight to the API of the provider you chose, with your key:
+  api.anthropic.com, api.openai.com, generativelanguage.googleapis.com or api.x.ai. The
+  request carries your question, the conversation so far, and what the assistant reads from your workspace to
+  answer, such as your dagboards and Logic Bricks. A conversion's form says what it sends
+  (<a href="convert.html">Converting code and spreadsheets</a>). Before you trust code from outside your
+  workspace, the app can also ask that provider to review it, once you agree to send that code. The key goes
+  nowhere else.
+</p>
+
+<h3>What it does in your workspace</h3>
+<ul>
+  <li>
+    It works through the same steps as the app: it reads your dagboards and the Logic Bricks, writes and runs
+    Logic Bricks, checks their code, and saves dagboards.
+  </li>
+  <li>
+    It saves the Logic Bricks and dagboards it makes as it goes, without asking first, and the app can open
+    them.
+  </li>
+  <li>
+    A conversation is kept while the app is open. After a reload, the app sends the conversation's text again,
+    and the assistant carries on from it.
+  </li>
+  <li>If the provider refuses your key, the key can't use the model, or your account with it is out of credit, the assistant says so, followed by the provider's own reason.</li>
+</ul>

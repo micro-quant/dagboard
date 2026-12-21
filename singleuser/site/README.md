@@ -47,7 +47,7 @@ Each HTML file in `src/` is a page, built to the same path: the docs in `docs/` 
 
 ## The docs
 
-The docs are for someone using the app: `docs/index.html` and a page per entry of `DOCS`, each `docs/<path>/index.html`: Getting started, Dagboards, Logic Bricks, R bricks, Converting code and spreadsheets, Widget packages, Bundles and export, Sources and sharing, The assistant and your key, Where your work is kept, and Browsers.
+The docs are for someone using the app: `docs/index.html` and a page per entry of `DOCS`, each `docs/<path>/index.html`: Getting started, Use dagboard.ai with Claude, Dagboards, Logic Bricks, R bricks, Converting code and spreadsheets, Widget packages, Bundles and export, Sources and sharing, Set up AI, Where your work is kept, and Browsers.
 The app's Learn more, Search and Make open these pages, and its Search reads their headings from the app's own files.
 So each page's text is the app's file of it, `<path>.html` in [the app's `src/docs/`](../client/app/src/docs/), and `DOCS`, with each page's title and description, is the app's `src/docs/pages.ts`.
 Each page here is a shell, whose `<main class="docs">` holds the menu and `<article data-doc></article>`, which the plugin makes the page's `<article class="prose">`, with its title, its text and the next page.
