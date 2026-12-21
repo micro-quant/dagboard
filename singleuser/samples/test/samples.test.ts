@@ -53,7 +53,7 @@ describe('the samples', () => {
       expect(sample.tags).toContain(SAMPLE_TAG);
       expect(sample.file).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
       expect(sample.line).not.toContain('\n');
-      expect(Object.keys(sample).filter((key) => !['id', 'file', 'line', 'tags', 'credit', 'licence', 'featured', 'category'].includes(key))).toEqual([]);
+      expect(Object.keys(sample).filter((key) => !['id', 'file', 'line', 'tags', 'credit', 'licence', 'featured', 'category', 'uses'].includes(key))).toEqual([]);
     }
   });
 

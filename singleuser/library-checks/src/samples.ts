@@ -4,9 +4,12 @@
 // when it opens. compute.ts computes them. No snapshot is compared: the app keeps those.
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { type BrickIds, defaultLibraryBrickIds, isRelativeReference, readDgb } from '@microquant/contracts/dgb';
-import { DAGBOARDS_FOLDER, DGB_EXTENSION, dgbPath, PYPROJECT, SAMPLES_INDEX } from '@microquant/contracts/repo-layout';
+import {
+  DAGBOARDS_FOLDER, DGB_EXTENSION, dgbPath, libraryNames as workspaceLibraryNames, PYPROJECT, pythonLibraryFolder, readSettings, rLibraryFolder as workspaceRFolder,
+  SAMPLES_INDEX, SETTINGS_FILE,
+} from '@microquant/contracts/repo-layout';
 import { storedLibraryBrickId } from '@microquant/contracts/sources';
 import { fromJson, type JsonValue } from '@bufbuild/protobuf';
 import { DAGSchema, type DAGJson } from '@microquant/contracts/shared/dag';
@@ -37,7 +40,9 @@ const DESCRIPTION = 'DESCRIPTION';
 /**
  * The folders of a library root's libraries in `language`, by name, as release.py finds them: in
  * the language's folder, py/<name> or r/<name>, or in a folder of their own beside them that holds
- * a library in both languages, <name>/py and <name>/r, as the samples' release unpacks.
+ * a library in both languages, <name>/py and <name>/r, as the samples' release unpacks in format 3,
+ * or a workspace in format 4, whose settings.json names its libraries: its Python library's package,
+ * <name>/logicbricks/python/<library>, and its R package, <name>/logicbricks/r/<library>.
  */
 export function libraryFolders(root: string, language: typeof LIBRARIES_FOLDER | typeof R_LIBRARIES_FOLDER): string[] {
   const marker = language === LIBRARIES_FOLDER ? PYPROJECT : DESCRIPTION;
@@ -46,8 +51,19 @@ export function libraryFolders(root: string, language: typeof LIBRARIES_FOLDER |
     .filter((entry) => entry.isDirectory() && existsSync(join(own, entry.name, marker)))
     .map((entry) => [entry.name, join(own, entry.name)]);
   for (const entry of existsSync(root) ? readdirSync(root, { withFileTypes: true }) : []) {
-    if (entry.isDirectory() && entry.name !== LIBRARIES_FOLDER && entry.name !== R_LIBRARIES_FOLDER && existsSync(join(root, entry.name, language, marker))) {
+    if (!entry.isDirectory() || entry.name === LIBRARIES_FOLDER || entry.name === R_LIBRARIES_FOLDER) continue;
+    if (existsSync(join(root, entry.name, language, marker))) {
       found.push([entry.name, join(root, entry.name, language)]);
+      continue;
+    }
+    const settings = join(root, entry.name, SETTINGS_FILE);
+    if (!existsSync(settings)) continue;
+    const names = workspaceLibraryNames(readSettings(readFileSync(settings, 'utf8')));
+    const folder = language === LIBRARIES_FOLDER
+      ? join(root, entry.name, pythonLibraryFolder(names.python))
+      : names.r === undefined ? undefined : join(root, entry.name, workspaceRFolder(names.r));
+    if (folder !== undefined && existsSync(language === LIBRARIES_FOLDER ? join(folder, '__init__.py') : join(folder, DESCRIPTION))) {
+      found.push([entry.name, folder.replace(/\/$/, '')]);
     }
   }
   return found.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, folder]) => folder);
@@ -73,10 +89,12 @@ export interface ReadSamples {
 
 /**
  * The names of the libraries in a library's root, as the app calls them: each pyproject.toml's
- * [tool.bricks] name, and each R package's name, in the folders libraryFolders() finds, sorted.
+ * [tool.bricks] name, or in format 4 its package's, which settings.json names, and each R package's
+ * name, in the folders libraryFolders() finds, sorted.
  */
 export function libraryNames(root = LIBRARY_ROOT): string[] {
   const python = libraryFolders(root, LIBRARIES_FOLDER).map((folder) => {
+    if (!existsSync(join(folder, PYPROJECT))) return basename(folder);
     const name = bricksName(readFileSync(join(folder, PYPROJECT), 'utf8'));
     if (name === undefined) throw new Error(`${join(folder, PYPROJECT)} has no [tool.bricks] name`);
     return name;
