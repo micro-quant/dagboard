@@ -45,7 +45,7 @@ import { PAGE_SHORTCUTS } from '@microquant/ui-core/core/overlays/KeyboardShortc
 import { openSettings } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { useLocaleChoice } from '@microquant/ui-kit/core/i18n/useT.ts';
 import { FRAME_DOCUMENT, FRAME_FILE, FRAME_POLICY } from '@microquant/widget-sdk/frame-document.ts';
-import { AI_APPS_PART } from './ai-settings.tsx';
+import { AI_APPS_PART, AI_SETTINGS, AiSetupWaysForm } from './ai-settings.tsx';
 import { trackShellEvent } from './analytics.ts';
 import { APP_BASE, FOREIGN_PAGE } from './app-origin.ts';
 import { APP_MARK } from './brand-mark.ts';
@@ -93,7 +93,8 @@ const SIDEBAR_SECTIONS: SidebarItem[] = [
 ];
 
 /**
- * At the sidebar's foot: Set up AI, until an AI is set up, which opens Settings → AI at its part;
+ * At the sidebar's foot: Set up AI, until an AI is set up, which opens Settings → AI on the way it
+ * opens on by itself, as the Set up AI dialog does, the recommended one until one is picked or in use;
  * and while a local AI app is connected, the AI app in its place, which opens the part with the AI
  * apps, where it disconnects. The AI app is asked in that app, so Set up AI, which is for the
  * assistant, waits until it disconnects. The theme is in Settings' Appearance.
@@ -105,7 +106,7 @@ const SIDEBAR_FOOT: SidebarFootItem[] = [
     },
     icon: 'tabler:cpu',
     type: 'button',
-    onClick: openAiSettings,
+    onClick: () => openSettings(AI_SETTINGS.id),
     disabled: false,
     get status() {
       return t('Not set up');
@@ -274,7 +275,8 @@ export const APP_SHELL_SLOTS: ShellSlots = {
   settingsSections: APP_SETTINGS_SECTIONS,
   // Settings → Environments' Variables, which this browser keeps for the bricks
   environmentTabs: [VARIABLES_TAB, SECRETS_TAB],
-  assistantSetup: { ...ASSISTANT_SETUP, Setup: AssistantSetup },
+  // The Set up AI dialog offers the same ways to use AI as Settings → AI
+  assistantSetup: { ...ASSISTANT_SETUP, Setup: AssistantSetup, dialog: { ...ASSISTANT_SETUP.dialog, Form: AiSetupWaysForm } },
   // A subscriber's own AI credits, and what to do when they run out
   assistantCreditsOwner: 'user',
   // The paid side's rate card and plans' titles, where the build has it (#paid)

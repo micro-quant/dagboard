@@ -132,6 +132,8 @@ test("the home's prompt, with no AI set up, opens the draft with its question wa
   await expect(panel).toContainText(wanted);
   await expect(panel).toContainText('Ready to build this. Link an AI first, and I’ll start.');
   const dialog = page.getByRole('dialog', { name: 'Set up AI to start building' });
+  // The AI built into dagboard.ai, among the ways the dialog offers
+  await dialog.locator('[data-way="dagboard-to-ai"]').click();
   await dialog.locator('input[type="password"]').fill(KEY);
   await dialog.getByRole('button', { name: 'Start building' }).click();
 

@@ -17,6 +17,8 @@ test('a notebook converts with the vendor, and its dagboard imports and computes
   await page.getByRole('button', { name: 'Upgrade a notebook' }).click();
   // An AI first, in the Set up AI dialog, whose Continue goes on to what to convert in the same dialog
   const setUpAi = page.getByRole('dialog', { name: 'Set up AI' });
+  // The AI built into dagboard.ai, among the ways the dialog offers
+  await setUpAi.locator('[data-way="dagboard-to-ai"]').click();
   await setUpAi.locator('input[type="password"]').fill(KEY);
   await setUpAi.getByRole('button', { name: 'Continue', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Convert a notebook or code' });
@@ -82,6 +84,8 @@ test("a public GitHub repo's folder converts with the vendor as a project, whose
   await page.goto('/');
   await page.getByRole('button', { name: 'Upgrade a notebook' }).click();
   const setUpAi = page.getByRole('dialog', { name: 'Set up AI' });
+  // The AI built into dagboard.ai, among the ways the dialog offers
+  await setUpAi.locator('[data-way="dagboard-to-ai"]').click();
   await setUpAi.locator('input[type="password"]').fill(KEY);
   await setUpAi.getByRole('button', { name: 'Continue', exact: true }).click();
   const modal = page.getByRole('dialog', { name: 'Convert a notebook or code' });
@@ -139,6 +143,8 @@ test("the home's prompt with a notebook and its data converts them in the assist
   await expect(panel).toContainText('The weekly totals of one region');
   await expect(panel.getByTestId('question-files')).toHaveText('sales_report.ipynbsales.csv');
   const dialog = page.getByRole('dialog', { name: 'Set up AI' });
+  // The AI built into dagboard.ai, among the ways the dialog offers
+  await dialog.locator('[data-way="dagboard-to-ai"]').click();
   await dialog.locator('input[type="password"]').fill(KEY);
   await dialog.getByRole('button', { name: 'Start building' }).click();
 
@@ -173,6 +179,8 @@ test("the home's prompt with a CSV file alone converts it as one table with the 
   const panel = page.getByRole('complementary').filter({ has: page.getByRole('heading', { name: 'Assistant' }) });
   await expect(panel.getByTestId('question-files')).toHaveText('regional_sales.csv');
   const dialog = page.getByRole('dialog', { name: 'Set up AI' });
+  // The AI built into dagboard.ai, among the ways the dialog offers
+  await dialog.locator('[data-way="dagboard-to-ai"]').click();
   await dialog.locator('input[type="password"]').fill(KEY);
   await dialog.getByRole('button', { name: 'Start building' }).click();
 

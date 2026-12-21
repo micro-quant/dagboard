@@ -4,6 +4,7 @@
 // app's router on a memory history.
 
 // The store reads IDBKeyRange from the globals
+import { AI_SOURCE_PART } from '@microquant/app-shell/link-ai/settings-part.ts';
 import { closeMakeDialog } from '@microquant/app-shell/make/make.ts';
 import { usePromptText } from '@microquant/app-shell/Prompt.tsx';
 import 'fake-indexeddb/auto';
@@ -267,6 +268,23 @@ export async function click(element: Element) {
 /** Picks one of Settings → AI's ways to use AI, by the id of its part, once the choice shows. */
 export async function pickAiWay(id: string) {
   await click(await find(`[data-testid="settings-section"] [data-way="${id}"]`));
+}
+
+/**
+ * Picks the AI built into dagboard.ai in the Set up AI dialog, where it opens on another of its
+ * ways, and returns the dialog once it shows the own key's field.
+ */
+export async function pickBuiltInAi(dialog: HTMLElement): Promise<HTMLElement> {
+  const way = await eventually(() => {
+    const shown = dialog.querySelector<HTMLElement>('[data-testid="ai-setup-way"]');
+    expect(shown ?? dialog.querySelector('form input[type="password"]'), 'the dialog\'s way or its form').toBeTruthy();
+    return shown?.dataset.shownWay;
+  });
+  if (way !== undefined && way !== AI_SOURCE_PART) {
+    await click(dialog.querySelector(`[data-way="${AI_SOURCE_PART}"]`)!);
+  }
+  await eventually(() => expect(dialog.querySelector('form input[type="password"]')).toBeTruthy());
+  return dialog;
 }
 
 /**

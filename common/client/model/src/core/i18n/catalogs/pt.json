@@ -2736,5 +2736,6 @@
   "AI credits or your own API key, paid for each use.": "Créditos de IA ou a sua própria chave de API, pagos por utilização.",
   "How do you want to use AI?": "Como quer usar a IA?",
   "Recommended": "Recomendado",
-  "Pick one way to use AI with dagboard.ai. One is enough, and you can switch at any time.": "Escolha uma forma de usar a IA com o dagboard.ai. Basta uma, e pode mudar a qualquer momento."
+  "Pick one way to use AI with dagboard.ai. One is enough, and you can switch at any time.": "Escolha uma forma de usar a IA com o dagboard.ai. Basta uma, e pode mudar a qualquer momento.",
+  "Then ask your AI app for the dagboard you want, and it builds it in this tab. A prompt typed in dagboard.ai needs the AI built into dagboard.ai.": "Depois, peça à sua app de IA o dagboard que quer, e ela cria-o neste separador. Um prompt escrito no dagboard.ai precisa da IA integrada no dagboard.ai."
 }

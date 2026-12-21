@@ -11,14 +11,21 @@
 // The way picked last opens first; before any pick, the way already in use, else the recommended
 // one. Opened at a part, by its id or by the ids of the sections it replaced, Link AI and AI
 // clients, it shows that way.
-import { Badge, Box, Code, Group, Radio, SimpleGrid, Stack, Text } from '@mantine/core';
+// The Set up AI dialog, which Make, the prompt's Go, Add a file and the conversion open while no
+// AI is set up, offers the same choice and opens on the same way, so the two places read as one:
+// a first visit there learns of Claude on the web too, not only of credits and keys. Its built-in
+// AI has the flow's own buttons, and its AI apps say that the app builds from its own chat, since
+// a prompt typed in dagboard.ai needs the AI built into it. Opened with a provider, as from the
+// dagboard.ai site, it shows the built-in AI.
+import { Badge, Box, Button, Code, Group, Radio, SimpleGrid, Stack, Text } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { t } from '@microquant/model/core/i18n/locale';
 import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
 import CustomRadioGroup from '@microquant/ui-kit/core/custom/CustomRadioGroup.tsx';
 import { AI_SOURCE_PART, AiSourceSettings, useAiLinked, useAiStatus } from '@microquant/app-shell/link-ai.tsx';
+import { AiSetupDialogForm } from '@microquant/app-shell/link-ai/AiSetup.tsx';
 import { lazyPart } from '@microquant/ui-core/core/common/lazy-part.tsx';
-import type { SettingsSection } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
+import type { AssistantSetupFormProps, SettingsSection } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { settingsPartId } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { SectionIntro, SettingsGroup } from '@microquant/ui-core/core/user-settings/SettingsParts.tsx';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
@@ -154,61 +161,117 @@ function WayChoice({ ways, value, onChange }: { ways: Way[]; value: string; onCh
   );
 }
 
-function AiSettings({ part }: { part?: string }) {
-  const connector = hostedConnectorUrl();
+/**
+ * The ways this build offers, the one to show and the pick, which Settings → AI and the Set up AI
+ * dialog share: `part` asked for, until the user picks; else the way picked last; else the way in
+ * use when it first showed.
+ */
+function useWays(part: string | undefined) {
   const linked = useAiLinked();
   const ways = waysOffered();
   const [picked, setPicked] = useLocalStorage<string>({ key: AI_PART_KEY, defaultValue: '', getInitialValueInEffect: false });
   // The part asked for, until the user picks a way
   const [asked, setAsked] = useState(part);
   useEffect(() => setAsked(part), [part]);
-  // The way in use when the section opened, once the AI's status is read, which stays while it's
-  // open, so a change in it, such as a key removed, doesn't swap the settings under the user
+  // The way in use when it first showed, once the AI's status is read, which stays while it shows,
+  // so a change in it, such as a key removed, doesn't swap the settings under the user
   const [first, setFirst] = useState<string>();
   useEffect(() => {
     if (linked !== undefined) setFirst((was) => was ?? wayInUse(ways, linked.linked));
   }, [linked, ways]);
   const wanted = asked ?? picked;
   const shown = ways.find((way) => way.id === wanted) ?? ways.find((way) => way.id === first);
+  const pick = (id: string) => {
+    setAsked(undefined);
+    setPicked(id);
+  };
+  return { ways, shown, pick };
+}
+
+/** An AI app's way: on this computer, through the MCP server there, or on the internet, through the hosted relay. */
+function AiAppWay({ id }: { id: string }) {
+  const connector = hostedConnectorUrl();
+  if (id === AI_WEB_PART) {
+    return (
+      <Suspense fallback={null}>
+        <RemoteAiSettings />
+      </Suspense>
+    );
+  }
+  return (
+    <>
+      <Suspense fallback={null}>
+        <LocalAiSettings />
+      </Suspense>
+      {connector !== undefined && <HostedConnector url={connector} />}
+    </>
+  );
+}
+
+const waysIntro = () => t('Pick one way to use AI with dagboard.ai. One is enough, and you can switch at any time.');
+
+function AiSettings({ part }: { part?: string }) {
+  const { ways, shown, pick } = useWays(part);
   if (shown === undefined) {
     return null;
   }
   return (
     <Stack gap={0}>
-      <SectionIntro>{t('Pick one way to use AI with dagboard.ai. One is enough, and you can switch at any time.')}</SectionIntro>
-      {ways.length > 1 && (
-        <WayChoice
-          ways={ways}
-          value={shown.id}
-          onChange={(id) => {
-            setAsked(undefined);
-            setPicked(id);
-          }}
-        />
-      )}
+      <SectionIntro>{waysIntro()}</SectionIntro>
+      {ways.length > 1 && <WayChoice ways={ways} value={shown.id} onChange={pick} />}
       <Part key={shown.id} id={shown.id} title={shown.title}>
-        {shown.id === AI_SOURCE_PART && (
+        {shown.id === AI_SOURCE_PART ? (
           <>
             <AiSourceSettings />
             <Suspense fallback={null}>
               <AiCallsLog />
             </Suspense>
           </>
-        )}
-        {shown.id === AI_APPS_PART && (
-          <>
-            <Suspense fallback={null}>
-              <LocalAiSettings />
-            </Suspense>
-            {connector !== undefined && <HostedConnector url={connector} />}
-          </>
-        )}
-        {shown.id === AI_WEB_PART && (
-          <Suspense fallback={null}>
-            <RemoteAiSettings />
-          </Suspense>
+        ) : (
+          <AiAppWay id={shown.id} />
         )}
       </Part>
+    </Stack>
+  );
+}
+
+/**
+ * The Set up AI dialog's form: the same choice of ways as Settings → AI, with the chosen way's
+ * settings under it. The built-in AI's form has the flow's two buttons. An AI app's way says what
+ * to do next and keeps the flow's other button. A build that offers the built-in AI alone shows its
+ * form alone.
+ */
+export function AiSetupWaysForm(props: AssistantSetupFormProps) {
+  const { ways, shown, pick } = useWays(props.initialVendor === undefined ? undefined : AI_SOURCE_PART);
+  if (ways.length === 1) {
+    return <AiSetupDialogForm {...props} />;
+  }
+  if (shown === undefined) {
+    return null;
+  }
+  return (
+    <Stack gap="md">
+      <Text c="dimmed" lh={1.55}>
+        {waysIntro()}
+      </Text>
+      <WayChoice ways={ways} value={shown.id} onChange={pick} />
+      <Box key={shown.id} component="section" aria-label={shown.title} data-testid="ai-setup-way" data-shown-way={shown.id}>
+        {shown.id === AI_SOURCE_PART ? (
+          <AiSetupDialogForm {...props} />
+        ) : (
+          <Stack gap="md">
+            <AiAppWay id={shown.id} />
+            <Text size="sm" c="dimmed" lh={1.5}>
+              {t('Then ask your AI app for the dagboard you want, and it builds it in this tab. A prompt typed in dagboard.ai needs the AI built into dagboard.ai.')}
+            </Text>
+            <Group justify="flex-end">
+              <Button variant="default" size="md" h={48} radius={12} fw={550} onClick={props.onDismiss}>
+                {props.dismiss}
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Box>
     </Stack>
   );
 }

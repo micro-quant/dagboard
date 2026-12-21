@@ -1,5 +1,6 @@
 // What the assistant needs from the edition: what it needs before it can answer, its setup dialog's
 // form, and the ways on when the managed AI credits run out.
+import type { AiVendor } from '@microquant/contracts/assistant';
 import type { ComponentType, ReactNode } from 'react';
 
 /** What the assistant needs before it can answer, such as the user's own AI key, for an edition that asks for it. */
@@ -41,4 +42,8 @@ export interface AssistantSetupFormProps {
   onDismiss: () => void;
   /** Called once the form has set the assistant up, such as with a new key. */
   onLinked?: () => void;
+  /** The AI provider to show first, such as the one picked on the edition's site. */
+  initialVendor?: AiVendor;
+  /** Called when the form leaves the dialog for another place, such as the account's page. */
+  onLeave?: () => void;
 }
