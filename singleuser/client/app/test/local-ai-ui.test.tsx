@@ -254,6 +254,7 @@ describe("the tab's panel", () => {
   const panel = () => document.querySelector<HTMLElement>('[aria-label="dagboard.ai\'s calls"]');
   const button = (name: string) => [...(panel()?.querySelectorAll('button') ?? [])].find((it) => it.textContent === name);
   const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  const callLines = () => panel()?.querySelectorAll('[data-testid="mcp-call"]').length ?? 0;
 
   async function draw(started: LocalAi) {
     await act(async () =>
@@ -320,7 +321,7 @@ describe("the tab's panel", () => {
     started.connection.close();
   });
 
-  it("closes itself a few seconds after the calls are done, unless the pointer is over it, and shows above edit mode's + and beside the assistant", async () => {
+  it("folds its calls under its header a while after they're done, unless the pointer is over it, shows them again on the next call or the chevron, and shows above edit mode's + and beside the assistant", async () => {
     const settings = localAiStore(memoryStorage());
     settings.set({ on: true, token: 't' });
     const run = vi.fn(async (name: string) => ({ output: `${name} output`, isError: false }));
@@ -342,20 +343,27 @@ describe("the tab's panel", () => {
       expect(position.getPropertyValue('--affix-right')).toBe('calc(var(--mantine-spacing-md) + var(--app-shell-aside-offset, 0px))');
 
       await tick(SHOWN_AFTER_CALLS - 100);
-      expect(panel()).not.toBeNull();
+      expect(callLines()).toBe(1);
       await tick(100);
-      expect(panel()).toBeNull();
+      // Folded, the header stays, with the chevron that shows the calls again
+      expect(panel()!.textContent).toContain('AI app connected');
+      expect(callLines()).toBe(0);
+      await act(async () => panel()!.querySelector<HTMLButtonElement>('[aria-label="Show the calls"]')!.click());
+      expect(callLines()).toBe(1);
+      await tick(SHOWN_AFTER_CALLS);
+      expect(callLines()).toBe(0);
 
-      // The next call shows it again, and it stays while the pointer is over it
+      // The next call shows them again, and they stay while the pointer is over the panel
       await act(async () => latest().receive({ type: 'call', id: 'c2', name: 'list_dagboards', arguments: {}, confirm: false, readOnly: true }));
       await tick(0);
-      expect(panel()).not.toBeNull();
+      expect(callLines()).toBe(2);
       await act(async () => panel()!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body })));
       await tick(SHOWN_AFTER_CALLS * 2);
-      expect(panel()).not.toBeNull();
+      expect(callLines()).toBe(2);
       await act(async () => panel()!.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })));
       await tick(SHOWN_AFTER_CALLS);
-      expect(panel()).toBeNull();
+      expect(callLines()).toBe(0);
+      expect(panel()).not.toBeNull();
 
       // A call that waits for the user stays until it's answered
       await act(async () => latest().receive({ type: 'call', id: 'c3', name: 'save_dagboard', arguments: { dagboard_json: '{}' }, confirm: true, readOnly: false }));

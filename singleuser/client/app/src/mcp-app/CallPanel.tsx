@@ -1,6 +1,6 @@
 // The frame's call panel: over the app, at the bottom left, what the AI client's tool
 // calls ran, one line each, the latest last, which scroll past a height so the header stays on the
-// screen, with what the user confirms: a write, with Save or Don't, and Run again
+// screen, and show their end, with what the user confirms: a write, with Save or Don't, and Run again
 // for a call that ran before. It says when the model has the outcome, or why the client refused
 // it, and offers the client's full screen while the app is shown in the conversation. For
 // start_import, the user picks the files to import there, or confirms that the data files
@@ -37,6 +37,10 @@ interface CallPanelProps {
   actions?: ReactNode;
   /** Told whether the pointer or the focus is in the panel, as the user reads it. */
   onHeld?: (held: boolean) => void;
+  /** Whether the calls are hidden, under its header, for a panel that hides them itself. Default: the panel's own state, which its chevron sets. */
+  hidden?: boolean;
+  /** Told when the user hides or shows the calls with the chevron. */
+  onHiddenChange?: (hidden: boolean) => void;
 }
 
 function Status({ entry, host }: { entry: CallEntry; host: string }) {
@@ -210,22 +214,43 @@ const RIGHT_CORNER = {
   right: 'calc(var(--mantine-spacing-md) + var(--app-shell-aside-offset, 0px))',
 };
 
-export function CallPanel({ calls, host, display, corner = 'left', title = t('From {host}', { host }), actions, onHeld }: CallPanelProps) {
-  const entries = useStore(calls.store, (state) => state.entries);
-  const [hidden, setHidden] = useState(false);
-  const sharesTheBottom = useMediaQuery(SHARES_THE_BOTTOM);
-  // A call that waits for the user always shows
-  const asks = entries.some((entry) => entry.state.step === 'confirm' || entry.state.step === 'pick');
-  const shownCalls = !hidden || asks;
-  // The latest call is the last, which shows once it comes, or once the calls show again
+// The calls, one line each, the latest last, which scroll past a height. They show their end, where
+// the user's action is: as they show, as a call comes, and as the latest call changes, such as when
+// a running call turns into a write to confirm, a pick of files or a report, and grows below what
+// showed. The list is a component of its own, inside the Affix, since the Affix's portal draws its
+// children only once it has mounted itself: the panel's own effect would find no list yet
+function CallList({ entries, calls, host }: { entries: CallEntry[]; calls: Calls; host: string }) {
   const viewport = useRef<HTMLDivElement>(null);
-  const latest = entries.at(-1)?.key;
+  const last = entries.at(-1);
   useEffect(() => {
     const list = viewport.current;
     if (list !== null) {
       list.scrollTop = list.scrollHeight;
     }
-  }, [latest, shownCalls]);
+  }, [last]);
+  return (
+    <ScrollArea.Autosize mah={CALLS_MAX_HEIGHT} type="auto" offsetScrollbars viewportRef={viewport} mt="xs">
+      <Stack gap="sm">
+        {entries.map((entry) => (
+          <CallLine key={entry.key} entry={entry} calls={calls} host={host} />
+        ))}
+      </Stack>
+    </ScrollArea.Autosize>
+  );
+}
+
+export function CallPanel({ calls, host, display, corner = 'left', title = t('From {host}', { host }), actions, onHeld, hidden: hiddenFromOwner, onHiddenChange }: CallPanelProps) {
+  const entries = useStore(calls.store, (state) => state.entries);
+  const [ownHidden, setOwnHidden] = useState(false);
+  const hidden = hiddenFromOwner ?? ownHidden;
+  const setHidden = (next: boolean) => {
+    setOwnHidden(next);
+    onHiddenChange?.(next);
+  };
+  const sharesTheBottom = useMediaQuery(SHARES_THE_BOTTOM);
+  // A call that waits for the user always shows
+  const asks = entries.some((entry) => entry.state.step === 'confirm' || entry.state.step === 'pick');
+  const shownCalls = !hidden || asks;
 
   return (
     // A call that waits for the user shows above any dialog open then, such as Settings, which
@@ -266,15 +291,7 @@ export function CallPanel({ calls, host, display, corner = 'left', title = t('Fr
             )}
           </Group>
         </Group>
-        {shownCalls && (
-          <ScrollArea.Autosize mah={CALLS_MAX_HEIGHT} type="auto" offsetScrollbars viewportRef={viewport} mt="xs">
-            <Stack gap="sm">
-              {entries.map((entry) => (
-                <CallLine key={entry.key} entry={entry} calls={calls} host={host} />
-              ))}
-            </Stack>
-          </ScrollArea.Autosize>
-        )}
+        {shownCalls && <CallList entries={entries} calls={calls} host={host} />}
       </Paper>
     </Affix>
   );

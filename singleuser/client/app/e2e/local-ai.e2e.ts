@@ -159,12 +159,22 @@ test('a local AI app pairs with the tab, lists the dagboards, opens one, compute
     const computed = ranInTab(await server.call('compute_dag', { dagboard_json: JSON.stringify(dagboard) }));
     expect(computed.length).toBeGreaterThan(0);
 
+    // Past the panel's height the calls scroll, and the latest shows, with what it asks of the user,
+    // also once the panel comes back after Close
+    for (let read = 0; read < 10; read += 1) {
+      ranInTab(await server.call('list_dagboards'));
+    }
+    await panel.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(panel).toHaveCount(0);
+
     // A write waits for the user in the tab
     const edited = JSON.stringify(dagboard).replace(JSON.stringify(TITLE), JSON.stringify(EDITED));
     expect(edited).toContain(EDITED);
     const saving = server.call('save_dagboard', { resource_id: id, dagboard_json: edited });
     const line = panel.getByTestId('mcp-call').filter({ hasText: 'Save a dagboard' }).last();
     await expect(line).toHaveAttribute('data-step', 'confirm');
+    // In sight as it is, since a click would scroll it there
+    await expect(line.getByRole('button', { name: 'Save it' })).toBeInViewport({ ratio: 1 });
     await line.getByRole('button', { name: 'Save it' }).click();
     ranInTab(await saving);
     await expect(page.getByText(EDITED, { exact: true })).toBeVisible();
