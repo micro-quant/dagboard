@@ -29,7 +29,7 @@ export const DOCS_HOME: DocPage = {
   path: 'index',
   title: 'Docs',
   description:
-    'How to use dagboard.ai: dagboards, Logic and Link Bricks in Python and R, converting code and spreadsheets, widget packages, bundles, sources and sharing, setting up AI, with Claude or your own key, and where your work is kept.',
+    'How to use dagboard.ai: dagboards, Logic and Link Bricks in Python and R, converting code and spreadsheets, widget packages, bundles, sources and sharing, setting up AI, with Claude or your own key, where your work is kept, and answers to frequent questions.',
 };
 
 /** The docs' pages, in their menu's order. */
@@ -96,6 +96,12 @@ export const DOCS: readonly DocPage[] = [
     path: 'browsers',
     title: 'Browsers',
     description: 'Which browsers dagboard.ai supports, and what it needs from them.',
+  },
+  {
+    path: 'faq',
+    title: 'Frequently asked questions',
+    description:
+      'Short answers about dagboard.ai and microQuant, accounts and open source, the ways to use AI and MCP, API keys in Logic Bricks, Python packages in the browser, R, your own data, sharing and getting help.',
   },
 ];
 
