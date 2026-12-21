@@ -3,7 +3,7 @@
 // folder's path without its `/` redirects to it, a legal page frames its Termly document, which the
 // test fakes, in every browser, and a card of the gallery, with its picture, opens its sample in
 // the app at /samples/<file>. A returning visitor, whose page the Service Worker controls, still gets the
-// static pages from the host. The fixtures check that no request leaves the origin but the fake
+// static pages from the host. The gallery's search and filters narrow its cards. The fixtures check that no request leaves the origin but the fake
 // Termly's.
 import type { Page } from '@playwright/test';
 import { siteHeaders } from '../../../site/vite/headers.ts';
@@ -61,6 +61,30 @@ test("the site's docs, legal pages and gallery load as static pages, with the si
   await page.goto('/docs');
   await expect(page).toHaveURL(/\/docs\/$/);
   await expectStatic(page, 'Docs');
+});
+
+test("the gallery's search and filters narrow its cards, under the site's policy, and keep them in the page's address", async ({ page }) => {
+  await page.goto('/samples/');
+  const cards = page.locator('li.card');
+  const total = await cards.count();
+  const search = page.getByRole('searchbox', { name: 'Search the samples' });
+  await expect(search).toBeVisible();
+  await search.fill('Mauna Loa');
+  await expect(page.locator('li.card:visible')).toHaveCount(1);
+  await expect(page.locator('li.card[data-sample="co2-at-mauna-loa"]')).toBeVisible();
+  await expect(page.getByRole('status')).toHaveText(`1 of ${total} samples`);
+  await expect(page).toHaveURL(/\?q=Mauna\+Loa$/);
+  // A topic it isn't in leaves none, and Clear shows them all again
+  await page.getByRole('radio', { name: 'Finance' }).check();
+  await expect(page.locator('li.card:visible')).toHaveCount(0);
+  await expect(page.getByText('No sample matches.')).toBeVisible();
+  await page.getByRole('button', { name: 'Clear the search and filters' }).click();
+  await expect(page.locator('li.card:visible')).toHaveCount(total);
+  await expect(page.getByRole('status')).toHaveText(`${total} samples`);
+  // The address gives them back
+  await page.goto('/samples/?language=r');
+  await expect(page.getByLabel('Language')).toHaveValue('r');
+  await expect(page.locator('li.card[data-language="python"]:visible')).toHaveCount(0);
 });
 
 test("a card of the gallery opens its sample in the app, and the Service Worker leaves the static pages to the host", async ({ page }) => {

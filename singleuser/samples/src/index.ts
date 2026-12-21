@@ -28,6 +28,8 @@ export interface Sample {
   featured?: number;
   /** Its section in the gallery. */
   category: SampleCategory;
+  /** What it suits, which the gallery filters by: one or more of USES, in their order. An index may leave it out. */
+  uses?: SampleUse[];
 }
 
 /**
@@ -36,6 +38,14 @@ export interface Sample {
  */
 export const CATEGORIES = ['Operations', 'Sport', 'Science and weather', 'Forecasting', 'Statistics', 'Health', 'Energy', 'Logistics', 'Marketing and sales', 'Public data', 'Finance'] as const;
 export type SampleCategory = (typeof CATEGORIES)[number];
+
+/**
+ * What a sample can suit, in the order the gallery's filter lists them: a method small enough to
+ * explain in a class, an analysis of public data or a method research uses, a company's day-to-day
+ * task, and something to track or decide for oneself.
+ */
+export const USES = ['Teaching', 'Research', 'Business', 'Personal'] as const;
+export type SampleUse = (typeof USES)[number];
 
 /** The gallery's sections: each category's samples, in CATEGORIES' order, leaving out the empty ones. */
 export function sampleSections<T extends { category: SampleCategory }>(samples: readonly T[]): { category: SampleCategory; samples: T[] }[] {
@@ -76,6 +86,7 @@ const SAMPLE_FIELDS: [keyof Sample, (value: unknown) => boolean][] = [
   ['id', isString], ['file', isString], ['line', isString], ['tags', isStrings], ['credit', isString], ['licence', isString],
   ['category', (value) => CATEGORIES.includes(value as SampleCategory)],
   ['featured', (value) => value === undefined || Number.isInteger(value)],
+  ['uses', (value) => value === undefined || (isStrings(value) && value.every((use) => USES.includes(use as SampleUse)))],
 ];
 
 /** The entries of an index's "samples" array. Throws, naming `where`, when it has none. */
@@ -94,12 +105,12 @@ function indexEntries(value: unknown, where: string): unknown[] {
 function sampleOf(entry: unknown, at: number, where: string): Sample {
   const fields = (typeof entry === 'object' && entry !== null ? entry : {}) as Record<string, unknown>;
   const wrong = SAMPLE_FIELDS.filter(([name, check]) => !check(fields[name])).map(([name]) => name);
-  const { id, file, line, tags, credit, licence, category, featured } = fields;
+  const { id, file, line, tags, credit, licence, category, featured, uses } = fields;
   if (wrong.length > 0) {
     throw new Error(`The sample ${at + 1}${typeof id === 'string' ? `, "${id}",` : ''} of ${where} has a missing or wrong ${wrong.join(', ')}`);
   }
   return {
-    id, file, line, tags, credit, licence, category, ...(featured !== undefined && { featured }),
+    id, file, line, tags, credit, licence, category, ...(featured !== undefined && { featured }), ...(uses !== undefined && { uses }),
   } as Sample;
 }
 
