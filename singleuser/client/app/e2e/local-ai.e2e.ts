@@ -149,12 +149,18 @@ test('a local AI app pairs with the tab, lists the dagboards, opens one, compute
     expect(id, JSON.stringify(dagboards)).toBeDefined();
     await expect(panel.getByText('AI app connected')).toBeVisible();
 
-    // A new page connects again, and its panel waits for its first call
+    // A new page connects again, and its panel waits for its first call. The device keeps the
+    // assistant open from an earlier visit, which the dagboards' page keeps away: the dagboard the
+    // AI app opens doesn't bring it up, nor does the save the user confirms there
+    await page.evaluate(() => localStorage.setItem('drawer-right-state', 'open'));
     await page.goto('/dagboards');
     await expect(aiApp).toContainText('Connected');
     const dagboard = JSON.parse(ranInTab(await server.call('get_dagboard', { resource_id: id }))) as Record<string, unknown>;
     await expect(page).toHaveURL((url) => url.pathname === dagboardPath);
     await expect(page.getByText(TITLE, { exact: true })).toBeVisible();
+    const robot = page.locator('[data-tour="dagboard-toolbar"]').getByRole('button', { name: 'Open AI assistant' });
+    await expect(robot).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('main-aside')).not.toBeInViewport();
 
     const computed = ranInTab(await server.call('compute_dag', { dagboard_json: JSON.stringify(dagboard) }));
     expect(computed.length).toBeGreaterThan(0);
@@ -179,6 +185,7 @@ test('a local AI app pairs with the tab, lists the dagboards, opens one, compute
     ranInTab(await saving);
     await expect(page.getByText(EDITED, { exact: true })).toBeVisible();
     await expect(page.getByText(TITLE, { exact: true })).toHaveCount(0);
+    await expect(robot).toHaveAttribute('aria-pressed', 'false');
 
     // Disconnect turns the setting off, and the server answers as with no tab
     await panel.getByRole('button', { name: 'Disconnect' }).click();
