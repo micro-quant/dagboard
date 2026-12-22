@@ -84,7 +84,7 @@ function overlaps(section: Locator): Promise<string[]> {
 
 test('Settings keeps one height from section to section: 640 px, or the window less its margins, and a phone’s whole screen', async ({ page }) => {
   await page.setViewportSize(DESKTOP);
-  await page.goto('/');
+  await page.goto('/~');
   const sections = await openSettings(page);
   expect(sections).toEqual(['Home', 'AI', 'Privacy', 'Language', 'Storage', 'Sources', 'Environments', 'Appearance']);
 
@@ -122,7 +122,7 @@ test('Settings keeps one height from section to section: 640 px, or the window l
 
 test('nothing overlaps in any Settings section, on a desktop and a phone, in light and dark', async ({ page }) => {
   await page.setViewportSize(DESKTOP);
-  await page.goto('/');
+  await page.goto('/~');
   const sections = await openSettings(page);
   const appearance = await showSection(page, 'Appearance');
   // The theme's label is above its options, not beside them
@@ -150,7 +150,7 @@ test('nothing overlaps in any Settings section, on a desktop and a phone, in lig
 
 test("Settings has the theme's dialog outline, a line just outside its edge against the dimmed page, in light and dark", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
-  await page.goto('/');
+  await page.goto('/~');
   await openSettings(page);
   const dialog = page.locator('.mantine-Modal-content');
   // The app's grey 4 in light and grey 6 in dark, not the paler border every Paper takes, which a

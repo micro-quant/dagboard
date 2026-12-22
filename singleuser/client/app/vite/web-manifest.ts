@@ -1,5 +1,5 @@
 // A Vite plugin for the release build's web manifest: manifest.webmanifest, with the
-// app's name, its icons from public/, and start_url and scope from the base, so the browser can
+// app's name, its icons from public/, its scope from the base and its start at the app's home there, so the browser can
 // install the app, and the links to it and to the icon in each page's head. The browser's bar and
 // the installed app's follow the page's body in each scheme, as index.html's first paint does:
 // a theme-color meta for each, which the app sets to the scheme it shows (theme-color.tsx),
@@ -7,6 +7,7 @@
 // which the browsers that support dark manifests read.
 import type { Plugin } from 'vite';
 import { APP_MARK } from '../src/brand-mark.ts';
+import { HOME_SEGMENT } from '../src/home-path.ts';
 
 /** The manifest's file, at the base. */
 const MANIFEST_FILE = 'manifest.webmanifest';
@@ -30,7 +31,9 @@ export function webManifest(base: string) {
     name: 'dagboard.ai',
     short_name: 'dagboard.ai',
     description: 'Turn a notebook, script or spreadsheet into a data app that runs in your browser.',
-    start_url: base,
+    // The app's identity, which an app installed when it started at the base has too
+    id: base,
+    start_url: `${base}${HOME_SEGMENT}`,
     scope: base,
     display: 'standalone',
     background_color: SCHEME_COLORS.light,

@@ -52,7 +52,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("Learn more's pages", () => {
   it('opens About as a page, with the version, and its links to the docs, the shortcuts and the licences', async () => {
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     await fromLearnMore('About dagboard.ai');
     await eventually(() => expect(router.state.location.pathname).toBe('/about'));
     await find('#about-title', 'About dagboard.ai');
@@ -78,7 +78,7 @@ describe("Learn more's pages", () => {
   });
 
   it('opens Keyboard shortcuts as a page, which one-menu.test.tsx reads', async () => {
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     await fromLearnMore('Keyboard shortcuts');
     await eventually(() => expect(router.state.location.pathname).toBe('/shortcuts'));
     await find('#shortcuts-title', 'Keyboard shortcuts');
@@ -87,7 +87,7 @@ describe("Learn more's pages", () => {
 
   it("opens Licences as a page, with licenses.txt's groups, an entry's text once it's opened, and a search", async () => {
     const fetched = fakeLicenses(() => new Response(LICENSES));
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     await fromLearnMore('Licences');
     await eventually(() => expect(router.state.location.pathname).toBe('/licences'));
     await find('#licences-title', 'Third-party licences');

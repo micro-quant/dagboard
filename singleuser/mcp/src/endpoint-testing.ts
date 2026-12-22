@@ -57,7 +57,7 @@ export function endpointCases(open: OpenEndpoint): void {
       expect(usage).toBe(sectionMarkdown(sectionIn(instructionSections[0]!, APP_VARIANTS)));
       expect(usage).toContain('Prove your result computes with compute_dag, which validates it first and answers with its bad nodes, then save it with save_dagboard.');
       expect(usage).not.toContain('Check your result with validate_dagboard');
-      expect(initialized.instructions).toContain("If no app shows with a tool's answer, nothing ran: tell the user to open dagboard.ai at https://dagboard.ai/");
+      expect(initialized.instructions).toContain("If no app shows with a tool's answer, nothing ran: tell the user to open dagboard.ai at https://dagboard.ai/~ and");
       expect((await result('initialize', { protocolVersion: '2099-01-01' })).protocolVersion).toBe(PROTOCOL_VERSIONS[0]);
       expect((await result('initialize')).protocolVersion).toBe(PROTOCOL_VERSIONS[0]);
     });
@@ -231,7 +231,7 @@ export function endpointCases(open: OpenEndpoint): void {
     it("tell a client that didn't say it shows apps that nothing ran if none shows, and where the app is, in the text and the structured answer", async () => {
       const { result } = endpoint({ appBase: 'https://app.example/' });
       const answer = await result('tools/call', { name: 'compute_dag', arguments: {} });
-      const note = "If no app shows with this answer, this client doesn't show MCP apps, and nothing ran. Tell the user to open dagboard.ai at https://app.example/ and ask its assistant there.";
+      const note = "If no app shows with this answer, this client doesn't show MCP apps, and nothing ran. Tell the user to open dagboard.ai at https://app.example/~ and ask its assistant there.";
       // Claude Code gives the model the structuredContent in place of the text, so both say it
       expect((answer.content as { text: string }[])[0]!.text).toContain(note);
       expect(answer.structuredContent).toEqual({ operation: 'compute_dag', call: 'c1', note });

@@ -7,6 +7,7 @@ import { libraryBrickForms, sourceBrickId } from '@microquant/contracts/sources'
 import type { Scope, ScopeLinks } from '@microquant/ui-core/core/tenant/scope.ts';
 import { functionNameToInfo, functionRef } from '@microquant/ui-core/functions/utils/fn-utils.ts';
 import { defaultLibraries } from './default-sources.ts';
+import { HOME_PATH } from './home-path.ts';
 
 const ORGS = {
   org: ROOT_ORG,
@@ -24,7 +25,7 @@ const ORGS = {
  * @microquant/contracts' openLink writes it.
  */
 export const APP_LINKS: ScopeLinks = {
-  home: () => '/',
+  home: () => HOME_PATH,
   dashboards: () => '/dagboards',
   dashboard: (_org, bucket, dashboardId) => routeFor({ kind: 'dagboard', org: ORGS.org, bucket, name: dashboardId }),
   storedDashboard: (_org, bucket, dashboardId) => routeFor({ kind: 'dagboard', org: ORGS.org, bucket, name: dashboardId }),

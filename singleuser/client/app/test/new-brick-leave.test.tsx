@@ -223,7 +223,7 @@ describe("Make's new brick from a page with unsaved code", () => {
   });
 
   it("leaves no draft after Cancel on a saved brick's prompt, so the next new brick asks the assistant nothing", async () => {
-    await openApp('/');
+    await openApp('/~');
     await store.save({
       type: 'mq.faasd.FunctionInfo',
       id: 'times21',

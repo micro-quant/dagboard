@@ -28,7 +28,7 @@ import { mainLayout, rootRoute, withSidebar } from './router/layouts.tsx';
 import {
   brick, bucketBrick, bucketDagboard, dagboard, dagboards, githubPage, gitlabPage, index, libraryBrick, open, preview, sample, unknownPage,
 } from './router/pages.tsx';
-import { earlierBrick, earlierDagboard, earlierDagboards, handOff } from './router/redirects.ts';
+import { earlierBrick, earlierDagboard, earlierDagboards, handOff, root } from './router/redirects.ts';
 
 // The paid side's pages, which Learn more lists: none in the free build, and the paid build's own
 // where it fills the slot (`#paid`)
@@ -41,10 +41,10 @@ const paidPages = (PAID.ui?.pages ?? []).map((page) =>
 const learnMore = shellRoutes({ docs: false });
 
 const routeTree = rootRoute.addChildren([
-  // The hand-off has no page: it redirects home
+  // The root and the hand-off have no page: they redirect home
   mainLayout.addChildren([
     withSidebar.addChildren([
-      index, dagboards, dagboard, bucketDagboard, preview, open, brick, bucketBrick, libraryBrick, githubPage, gitlabPage, sample, ...paidPages,
+      root, index, dagboards, dagboard, bucketDagboard, preview, open, brick, bucketBrick, libraryBrick, githubPage, gitlabPage, sample, ...paidPages,
       earlierDagboards, earlierDagboard, earlierBrick, ...learnMore.map((route) => route(withSidebar)), unknownPage,
     ]),
     handOff,
@@ -100,7 +100,7 @@ export function createAppRouter({ backend, history }: AppRouterOptions) {
   // A first page other than the home ends the opening, so going home later shows the home. Not in
   // the root's beforeLoad: a root that loads shows the pending page outside any match, which breaks it
   router.subscribe('onBeforeLoad', ({ toLocation }) => {
-    if (!router.matchRoutes(toLocation.pathname, toLocation.search).some((match) => match.routeId === index.id)) {
+    if (!router.matchRoutes(toLocation.pathname, toLocation.search).some((match) => match.routeId === index.id || match.routeId === root.id)) {
       opening.now = false;
     }
   });

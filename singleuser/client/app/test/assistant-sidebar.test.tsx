@@ -30,14 +30,14 @@ async function toggleKey() {
 }
 
 async function savePrices() {
-  const { backend } = await openApp('/');
+  const { backend } = await openApp('/~');
   await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
   closeApp();
 }
 
 describe("the assistant's sidebar", () => {
   it("stays away on the home, which has no robot, and Ctrl/⌘+I doesn't open it there", async () => {
-    await openApp('/');
+    await openApp('/~');
     await find('[data-testid="sidebar"]');
     expect(shown()).toBe(false);
 

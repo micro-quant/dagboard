@@ -98,7 +98,7 @@ afterEach(() => {
 const section = () => find('[data-testid="settings-section"]');
 
 async function openData() {
-  await openApp('/');
+  await openApp('/~');
   await openSettingsFromSidebar('account');
   return find('[data-testid="account-data"]');
 }

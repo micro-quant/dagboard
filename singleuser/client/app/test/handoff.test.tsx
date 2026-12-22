@@ -86,7 +86,7 @@ describe('/new', () => {
     const { backend, router } = await openApp(`/new#${handOffFragment({ prompt: QUESTION, provider: 'anthropic' })}`);
     const createThread = vi.spyOn(backend.assistant, 'createThread');
     vi.spyOn(backend.assistant, 'ask').mockReturnValue(new Promise(() => {}));
-    await eventually(() => expect(router.state.location.href).toBe('/'));
+    await eventually(() => expect(router.state.location.href).toBe('/~'));
     expect(router.history.length).toBe(1);
     const dialog = await linkAiDialog();
     expect(dialog.querySelector<HTMLInputElement>('input[aria-haspopup="listbox"]')?.value).toBe('Anthropic');
@@ -103,7 +103,7 @@ describe('/new', () => {
     sessionStorage.setItem(STORED, KEY);
     const { backend, router } = await openApp(`/new#${handOffFragment({ prompt: QUESTION, provider: 'other' })}`);
     const createThread = vi.spyOn(backend.assistant, 'createThread');
-    await eventually(() => expect(router.state.location.href).toBe('/'));
+    await eventually(() => expect(router.state.location.href).toBe('/~'));
     const textarea = await prompt();
     await eventually(() => expect(document.activeElement).toBe(textarea));
     expect(textarea.value).toBe(QUESTION);
@@ -112,12 +112,27 @@ describe('/new', () => {
     expect(usePromptText.getState().handedOff).toBeUndefined();
   });
 
+  it('leaves a draft in the prompt, focused, with no AI set up, and asks for one only once Go is pressed', async () => {
+    const { backend, router } = await openApp(`/new#${handOffFragment({ prompt: QUESTION, draft: true })}`);
+    const createThread = vi.spyOn(backend.assistant, 'createThread');
+    await eventually(() => expect(router.state.location.href).toBe('/~'));
+    const textarea = await prompt();
+    await eventually(() => expect(document.activeElement).toBe(textarea));
+    expect(textarea.value).toBe(QUESTION);
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(createThread).not.toHaveBeenCalled();
+    expect(usePromptText.getState().handedOff).toBeUndefined();
+
+    await click(await find('button[aria-label="Go"]'));
+    await linkAiDialog();
+  });
+
   it('opens the conversion with the file the frame kept and the text as its prompt, which waits for Convert', async () => {
     sessionStorage.setItem(STORED, KEY);
     const id = await keep(notebook());
     const { backend, router } = await openApp(`/new#${handOffFragment({ file: id, prompt: 'One region at a time' })}`);
     const convert = vi.spyOn(backend.codeImport!, 'convert');
-    await eventually(() => expect(router.state.location.href).toBe('/'));
+    await eventually(() => expect(router.state.location.href).toBe('/~'));
     expect(useOverlayStore.getState().activeOverlay).toMatchObject({ type: 'convertCode', handedOff: { prompt: 'One region at a time' } });
     await find('[data-testid="code-import-code"]', `${NOTEBOOK} (1 kB)`);
     expect((await modal()).querySelector('textarea')!.value).toBe('One region at a time');
@@ -132,13 +147,13 @@ describe('/new', () => {
   it("says when the file didn't come", async () => {
     sessionStorage.setItem(STORED, KEY);
     const { router } = await openApp(`/new#${handOffFragment({ file: 'gone' })}`);
-    await eventually(() => expect(router.state.location.href).toBe('/'));
+    await eventually(() => expect(router.state.location.href).toBe('/~'));
     await find('.mantine-Modal-content .mantine-Alert-message', "The file didn't arrive, or took too long. Choose it again here.");
   });
 
   it('opens the home with nothing to hand off', async () => {
     const { router } = await openApp('/new');
-    await eventually(() => expect(router.state.location.href).toBe('/'));
+    await eventually(() => expect(router.state.location.href).toBe('/~'));
     expect((await prompt()).value).toBe('');
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });

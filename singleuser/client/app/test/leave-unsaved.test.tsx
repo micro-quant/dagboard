@@ -70,7 +70,7 @@ async function typeCode(code: string) {
 describe('leaving a brick with unsaved code by the sidebar', () => {
   it("asks on the rail's Home and on a recent brick: Cancel stays with the code, Discard changes goes", async () => {
     saveHomeSettings({ sidebarLists: 'separate' });
-    await openApp('/');
+    await openApp('/~');
     await saveBrick('times21');
     await saveBrick('plus21');
     recordOpened(ROOT_ORG, 'bricks', '_private/plus21');
@@ -100,13 +100,13 @@ describe('leaving a brick with unsaved code by the sidebar', () => {
   });
 
   it('goes at once with no unsaved code', async () => {
-    await openApp('/');
+    await openApp('/~');
     await saveBrick('times21');
     const { router } = await openApp('/bricks/times21');
     await eventually(() => expect(editor()?.value).toBe(CODE));
 
     await click(await find('[data-testid="sidebar-rail"] a[aria-label="Home"]'));
-    await eventually(() => expect(router.state.location.pathname).toBe('/'));
+    await eventually(() => expect(router.state.location.pathname).toBe('/~'));
     expect(prompt()).toBeUndefined();
   });
 });

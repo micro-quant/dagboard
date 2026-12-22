@@ -156,7 +156,7 @@ test("a folder of dagboards is added from Settings' Sources, and its dagboard is
   // Its page is under the source's name, and the sidebar names the source under it
   await other.goto(`/rates/bricks/${BRICK}`);
   await expect(other.getByTestId('brick-bar')).toContainText(BRICK);
-  await other.goto('/');
+  await other.goto('/~');
   const bricks = other.getByTestId('sidebar').getByRole('region', { name: 'Bricks', exact: true });
   await expect(bricks.getByRole('link', { name: /fx\.double/ })).toContainText(FOLDER);
 

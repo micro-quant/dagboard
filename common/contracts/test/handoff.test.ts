@@ -24,6 +24,12 @@ describe('the hand-off to the app', () => {
     expect(readHandOff(`prompt=${long}`).prompt).toHaveLength(MAX_HANDOFF_PROMPT);
   });
 
+  it('says that a prompt is a draft only when it is', () => {
+    expect(readHandOff(handOffFragment({ prompt: 'Weekly sales', draft: true }))).toEqual({ prompt: 'Weekly sales', draft: true });
+    expect(handOffFragment({ prompt: 'Weekly sales', draft: false })).toBe('prompt=Weekly+sales');
+    expect(readHandOff('prompt=x&draft=0')).toEqual({ prompt: 'x' });
+  });
+
   it('trims the prompt it reads', () => {
     expect(readHandOff(handOffFragment({ prompt: '  Weekly sales\n' })).prompt).toBe('Weekly sales');
   });

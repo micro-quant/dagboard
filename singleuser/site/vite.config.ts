@@ -89,7 +89,7 @@ export function siteConfig({
         // The one stylesheet keeps its name, which it would otherwise take from the analytics
         // script, the chunk that the pages' stylesheet and script share
         output: {
-          assetFileNames: ({ names }) => (names.some((name) => name.endsWith('.css')) ? `${assets}site-[hash][extname]` : `${assets}[name]-[hash][extname]`),
+          assetFileNames: ({ names }) => (names.some((name) => name.endsWith('.css')) ? `${assets}${names.some((name) => name.startsWith('landing') || name.startsWith('index')) ? 'landing' : 'site'}-[hash][extname]` : `${assets}[name]-[hash][extname]`),
           // A page's own script, the gallery's, takes its page's folder's name, such as samples-<hash>.js
           entryFileNames: ({ name }) => `${assets}${pageScriptName(name)}-[hash].js`,
           chunkFileNames: `${assets}[name]-[hash].js`,

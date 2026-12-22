@@ -7,7 +7,7 @@ import { expect, openSample, test } from './fixtures.ts';
 import { showView } from './helpers.ts';
 
 test("a run with one failing brick draws its wire red, says so, and its box, its wire or the error's details show its error and logs, where a done wire shows its value", async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByRole('link', { name: 'DIY from scratch' }).click();
   await page.locator('[data-first-app="offer"]').getByRole('button', { name: 'Not now' }).click();
   await page.locator('[data-tip-set="dagboard-edit"]').getByRole('button', { name: "Don't show tips" }).click();

@@ -23,7 +23,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('the docs', () => {
   it("are the site's pages, which Learn more's Docs loads at /docs/, in this tab", async () => {
-    const { router, loaded } = await openApp('/');
+    const { router, loaded } = await openApp('/~');
     const learnMore = await eventually(() => {
       const found = [...document.querySelectorAll('[data-testid="sidebar"] button')].find((button) => textOf(button)?.startsWith('Learn more'));
       expect(found).toBeDefined();
@@ -39,7 +39,7 @@ describe('the docs', () => {
     expect(item.getAttribute('target')).toBeNull();
     await click(item);
     await eventually(() => expect(loaded).toEqual(['/docs/']));
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/~');
   });
 
   it.each(['/docs', '/docs/bricks', '/docs/index'])("aren't the app's pages: %s is the site's", async (path) => {
@@ -49,7 +49,7 @@ describe('the docs', () => {
   });
 
   it("start with their title, as their file's <h1>, and link only to pages, headings, the site's pages, routes and actions the app has", async () => {
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     const rendered = new Map(ALL.map((page) => [page.path, renderDoc(source(page.path), appLink('/'))] as const));
     for (const page of ALL) {
       expect(rendered.get(page.path)!.title, page.path).toBe(page.title);
@@ -78,7 +78,7 @@ describe('the docs', () => {
 
 describe('the docs in Search', () => {
   it("come after the dagboards and bricks, once the user types: a page by its title, then its headings, and load the site's page at the one chosen", async () => {
-    const { router, loaded } = await openApp('/');
+    const { router, loaded } = await openApp('/~');
     await click(await find('[data-testid="sidebar"] button', 'Search'));
     const input = await find<HTMLInputElement>('input[placeholder="Search..."]');
     await find('[data-testid="spotlight-edition-actions"]');
@@ -98,7 +98,7 @@ describe('the docs in Search', () => {
 
     await click(results()[1]!);
     await eventually(() => expect(loaded).toEqual(['/docs/assistant/#where-the-key-is-kept']));
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/~');
   });
 
   it('match the titles first, then the headings, then the lines that describe the pages, ignoring case, DOCS_RESULTS at most', async () => {

@@ -25,7 +25,7 @@ afterEach(() => {
  * start the one shown over, now on the fake clock.
  */
 async function welcome(): Promise<HTMLTextAreaElement> {
-  await openApp('/');
+  await openApp('/~');
   const prompt = await find<HTMLTextAreaElement>('textarea[aria-label="What do you want to dagboard?"]');
   await find('[data-testid="suggestion-typed"]');
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

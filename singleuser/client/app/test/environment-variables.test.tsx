@@ -67,7 +67,7 @@ describe('Settings → Environments → Variables', () => {
   const rows = () => [...document.querySelectorAll('[data-testid="variables-table"] tbody tr')].map((row) => [...row.querySelectorAll('td')].slice(0, 2).map((cell) => cell.textContent));
 
   it('adds a variable, edits its value and deletes it, keeping it in this browser', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('environments');
     await click(await find('[data-testid="environment-tab-variables"]'));
     await find('[data-testid="variables-empty"]', 'There are no variables yet. Add one with New Variable.');
@@ -97,7 +97,7 @@ describe('Settings → Environments → Variables', () => {
 
   it('refuses a second variable of a name it has', async () => {
     await new VariableStore().put({ name: 'REGION', value: 'eu' });
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('environments');
     await click(await find('[data-testid="environment-tab-variables"]'));
     await eventually(() => expect(rows()).toEqual([['REGION', 'eu']]));

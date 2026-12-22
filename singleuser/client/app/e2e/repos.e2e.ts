@@ -538,7 +538,7 @@ test("a repo added from Settings' Sources shows the samples its dagboards/index.
   const other = await context.newPage();
   await addRepo(other);
 
-  await other.goto('/');
+  await other.goto('/~');
   const row = other.getByRole('region', { name: 'ada/dagboards' });
   await expect(row.getByRole('heading', { name: 'ada/dagboards' })).toBeVisible();
   const chip = row.getByRole('link', { name: 'Prices and indicators' });

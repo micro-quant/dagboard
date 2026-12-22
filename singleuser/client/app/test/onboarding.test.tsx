@@ -39,7 +39,7 @@ async function openAssistant(app: OpenApp) {
 
 describe('the home page', () => {
   it('welcomes a new user with the prompt and the first steps, and shows the dagboards once there is one', async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await find('h1', HEADLINE);
     expect(app.text()).toContain('Turn a notebook, script or spreadsheet into a data app that runs in your browser.');
     await find('[data-prompt="large"]');
@@ -54,7 +54,7 @@ describe('the home page', () => {
     await savePrices(app);
     closeApp();
 
-    const reopened = await openApp('/');
+    const reopened = await openApp('/~');
     expect(hrefOf(await find('.dashboard-card'))).toBe('/dagboards/prices');
     await find('[data-prompt="line"]');
     expect(reopened.text()).not.toContain('New here?');
@@ -70,7 +70,7 @@ describe('the AI key', () => {
   const rememberBox = () => find<HTMLInputElement>(`${PART} input[type="checkbox"]`);
 
   it("is asked for in the assistant's panel, whose card opens Settings → AI, and which takes questions once an AI is set up", async () => {
-    await openAssistant(await openApp('/'));
+    await openAssistant(await openApp('/~'));
     await find('aside h3', 'Set up AI');
     expect(panelInput()).toBeNull();
     await click(await find('aside button', 'Set up AI'));
@@ -95,7 +95,7 @@ describe('the AI key', () => {
   it("is changed and removed in Settings → AI, and never shown back", async () => {
     sessionStorage.setItem(STORED, KEY);
     localStorage.setItem(STORED, KEY);
-    const app = await openApp('/');
+    const app = await openApp('/~');
     const status = () => document.querySelector('[data-section="ai"]')?.textContent;
     // The Settings dialog, at AI, which holds the form
     await openSettingsFromSidebar('ai');

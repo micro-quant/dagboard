@@ -51,7 +51,7 @@ describe('The app in the pseudo-locale', () => {
 
   it("shows Learn more's menu with no text that t() left out", async () => {
     await pseudo();
-    await openApp('/');
+    await openApp('/~');
     const learnMore = await eventually(() => {
       const found = [...document.querySelectorAll('[data-testid="sidebar"] button')].find((button) => /ɱóŕé/.test(button.textContent ?? ''));
       expect(found).toBeDefined();

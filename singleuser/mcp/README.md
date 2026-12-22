@@ -162,7 +162,7 @@ The rest come from the environment, and none is secret:
 
 | Variable | Default | What |
 |---|---|---|
-| `MCP_APP_BASE` | `https://dagboard.ai/` | The app's files, from which the frame loads `mcp-app/app.js` and `mcp-app/app.css`, and where a client with no app sends the user. It's a folder: `http://localhost:4173/app` reads as `http://localhost:4173/app/` |
+| `MCP_APP_BASE` | `https://dagboard.ai/` | The app's files, from which the frame loads `mcp-app/app.js` and `mcp-app/app.css`, and whose home, `~`, a client with no app sends the user to. It's a folder: `http://localhost:4173/app` reads as `http://localhost:4173/app/` |
 | `MCP_CONNECT_DOMAINS` | none | Origins the frame may call beside the app's and jsDelivr's, comma-separated, such as `https://api.github.com`. A brick in the frame reaches only these, the app's origin and jsDelivr's |
 | `MCP_RELAY_PORT` | `8787` | The relay's port, or `off`, as `--relay-port`, which wins |
 | `MCP_RELAY_TIMEOUT` | `300` | How long a call may take in the tab, the user's confirmation included, in seconds, at most `2147483` (about 24 days), which a timer can hold |

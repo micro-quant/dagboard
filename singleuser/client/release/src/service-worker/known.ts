@@ -2,7 +2,7 @@
 // pure lookups over them: which release lists a request, which caches may hold its copy, and which
 // cached files a new release can copy rather than download.
 
-import type { Release, ReleaseFile } from '../protocol.ts';
+import { navigationFile, type Release, type ReleaseFile } from '../protocol.ts';
 import { copyKey } from './files.ts';
 import { fileUrl } from './names.ts';
 
@@ -11,6 +11,8 @@ export interface Known {
   release: Release;
   cache: string;
   files: Map<string, ReleaseFile>;
+  /** The URL of the app's page, which navigations get. */
+  pageUrl: string;
 }
 
 /** A request a release lists: the file, and the release to cache it in. */
@@ -27,7 +29,10 @@ export interface CopySource {
 
 /** A release of the Service Worker of `scope`, whose caches' names start with `prefix`. */
 export function knownRelease(release: Release, prefix: string, scope: string): Known {
-  return { release, cache: prefix + release.id, files: new Map(release.files.map((file) => [fileUrl(scope, file), file])) };
+  const paths = new Set(release.files.map((file) => file.path));
+  // parseRelease() has checked that it lists one
+  const page = navigationFile((path) => paths.has(path))!;
+  return { release, cache: prefix + release.id, files: new Map(release.files.map((file) => [fileUrl(scope, file), file])), pageUrl: new URL(page, scope).href };
 }
 
 /**

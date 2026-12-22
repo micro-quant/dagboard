@@ -1,0 +1,54 @@
+// The landing page, src/index.html, at the release's root: the parts that the build adds to it.
+//
+// Its hero is a full screen with a prompt and nothing else to read. Under it, for a visitor who
+// scrolls, are the sections that say what the app is, which this renders from src/landing/ into the
+// page. The header and footer are its own, not the other pages' layout.
+//
+// A device that has opened the app goes from the root straight to the app's home, by an inline script
+// in the head, before anything paints. The site's policy names the script by its hash (headers.ts).
+// It stays on the landing page when a page of this origin leads there, such as the app's Visit
+// website or the docs' logo, and for an address with a fragment, such as /#features. An address with
+// ?settings=<id>, which opens the app's Settings, always goes to the app. The query goes along, so a
+// campaign's parameters count for the app's page view.
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { mixedSamples, type Sample } from '@microquant/samples';
+import { runnerImport } from 'vite';
+import { HOME_PATH, RETURNING_KEY } from '../../client/app/src/home-path.ts';
+import type { LandingProps, LandingSample } from '../src/landing/Landing.tsx';
+
+/** The landing page's stylesheet and script, from src/. */
+export const LANDING_STYLES = '/landing/landing.css';
+export const LANDING_SCRIPT = '/landing/landing.ts';
+
+/** How many samples the page shows. */
+const SAMPLE_CARDS = 8;
+
+/** The inline script that sends a device that has opened the app to its home. */
+export const RETURNING_SCRIPT = `(function () {
+  var query = location.search;
+  if (!/[?&]settings=/.test(query)) {
+    if (location.hash || document.referrer.indexOf(location.origin + '/') === 0) return;
+    var worker = navigator.serviceWorker;
+    var returning = !!(worker && worker.controller);
+    try { returning = returning || localStorage.getItem('${RETURNING_KEY}') !== null; } catch (e) {}
+    if (!returning) return;
+  }
+  document.documentElement.hidden = true;
+  location.replace('${HOME_PATH}' + query);
+})();`;
+
+/** The inline script's hash, as the site's policy names it. */
+export const RETURNING_SCRIPT_HASH = `'sha256-${createHash('sha256').update(RETURNING_SCRIPT).digest('base64')}'`;
+
+/** The samples the page shows, mixed across the categories as the app's home shows them. */
+export const landingSamples = (samples: readonly Sample[], card: (sample: Sample) => LandingSample): LandingSample[] =>
+  mixedSamples([...samples]).slice(0, SAMPLE_CARDS).map(card);
+
+const SECTIONS = join(import.meta.dirname, '..', 'src', 'landing', 'Landing.tsx');
+
+/** The sections' HTML. Vite loads their module, since the build's own Node reads no JSX. */
+export async function landingSections(props: LandingProps): Promise<string> {
+  const { module } = await runnerImport<typeof import('../src/landing/Landing.tsx')>(SECTIONS, { configFile: false, logLevel: 'warn' });
+  return module.renderLanding(props);
+}

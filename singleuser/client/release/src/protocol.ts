@@ -8,8 +8,22 @@ export const RELEASE_FORMAT = 1;
 /** The release's manifest, at the folder's root. */
 export const RELEASE_FILE = 'release.json';
 
-/** The page a navigation gets. It's always an install file. */
+/** The host's page of a folder, and the app's page in a release with no landing page. */
 export const INDEX_FILE = 'index.html';
+
+/**
+ * The app's page in a release whose host has a landing page of its own at the root, as INDEX_FILE,
+ * which the release leaves out, as it does the host's other pages.
+ */
+export const APP_FILE = 'app.html';
+
+/**
+ * The page a navigation gets, of the paths a release lists: APP_FILE, or INDEX_FILE where there's no
+ * landing page, or undefined for neither. It's always an install file.
+ */
+export function navigationFile(has: (path: string) => boolean): string | undefined {
+  return [APP_FILE, INDEX_FILE].find(has);
+}
 
 /** One of a release's files. */
 export interface ReleaseFile {
@@ -159,8 +173,8 @@ export function parseRelease(value: unknown): Release {
     paths.add(path);
     return { path, size: size as number, sha256, immutable, install, ...(lazy ? { lazy } : {}) };
   });
-  if (!paths.has(INDEX_FILE)) {
-    fail(`no ${INDEX_FILE}, which navigations get`);
+  if (navigationFile((path) => paths.has(path)) === undefined) {
+    fail(`no ${APP_FILE} or ${INDEX_FILE}, which navigations get`);
   }
   const folder = (url: unknown): boolean => typeof url === 'string' && isPlainUrl(url) && url.endsWith('/');
   if (fallbacks !== undefined && (!isRecord(fallbacks) || Object.entries(fallbacks).some(([from, to]) => !folder(from) || !folder(to)))) {

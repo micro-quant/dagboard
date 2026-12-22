@@ -36,7 +36,7 @@ async function boxes(page: Page) {
 
 test("Make's dialog at 1440 px: five choices in a row, the keys, a Link Brick's template, and an Input Brick's docs", async ({ page }, testInfo) => {
   await page.setViewportSize(WIDE);
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByTestId('sidebar').getByRole('button', { name: 'Make', exact: true }).click();
   const dialog = await makeDialog(page);
 
@@ -98,7 +98,7 @@ const KIND_COLORS = {
 
 test("Make's bricks each in its kind's colour, light and dark, and the chosen one in its filled card's", async ({ page }) => {
   await page.setViewportSize(WIDE);
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByTestId('sidebar').getByRole('button', { name: 'Make', exact: true }).click();
   const dialog = await makeDialog(page);
   const brick = (kind: string) => dialog.locator(`[data-make="${kind}"] svg path`);
@@ -118,7 +118,7 @@ test("Make's bricks each in its kind's colour, light and dark, and the chosen on
 
 test("Make's dialog at 390 px fills the screen, over the sidebar, with its choices one under another", async ({ page }, testInfo) => {
   await page.setViewportSize(PHONE);
-  await page.goto('/');
+  await page.goto('/~');
   await page.locator('header').getByRole('button', { name: 'Open the menu' }).click();
   await page.getByTestId('sidebar').getByRole('button', { name: 'Make', exact: true }).click();
   const dialog = await makeDialog(page);
@@ -163,7 +163,7 @@ test("a new brick's template runs unchanged and shows its output: a Logic Brick'
   const run = page.getByRole('button', { name: 'Run' });
 
   // A Logic Brick's template, as Start blank opens it
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByTestId('sidebar').getByRole('button', { name: 'Make', exact: true }).click();
   let dialog = await makeDialog(page);
   await dialog.getByRole('radio', { name: /^Logic Brick/ }).click();
@@ -177,7 +177,7 @@ test("a new brick's template runs unchanged and shows its output: a Logic Brick'
   await expect(main.getByText('25', { exact: true })).toBeVisible();
 
   // A Link Brick's template, its input read from the code and its rates shown, with no edit
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByTestId('sidebar').getByRole('button', { name: 'Make', exact: true }).click();
   dialog = await makeDialog(page);
   await dialog.getByRole('radio', { name: /^Link Brick/ }).click();

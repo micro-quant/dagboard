@@ -33,6 +33,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Duplex } from 'node:stream';
 import type { Operation } from '@microquant/contracts/ai';
 import { HOSTED_MCP_PATH, isRelayKey, readTabMessage, RELAY_PATH, RELAY_SUBPROTOCOL, RelayClose } from '@microquant/contracts/mcp-relay';
+import { appHome } from './endpoint/texts.ts';
 import { createEndpoint, type Connection, type Endpoint, type RelayOutcome, type ToolRelay } from './endpoint.ts';
 import { answerMcp, COMMON, type Send } from './http.ts';
 import { accept, checkTabHandshake, oneCallPerTool, pathOf, refuse, sendTo, STATUS_TEXT, tabCalls, type TabCalls } from './tab.ts';
@@ -79,7 +80,7 @@ export interface HostedRelay {
 const notConnected = (title: string, appBase: string): RelayOutcome => ({
   text:
     `The user's dagboard.ai tab isn't connected, so “${title}” didn't run. ` +
-    `Ask the user to open dagboard.ai at ${appBase} on their computer, and turn on ${HOSTED_RELAY_SETTING}, ` +
+    `Ask the user to open dagboard.ai at ${appHome(appBase)} on their computer, and turn on ${HOSTED_RELAY_SETTING}, ` +
     'with the URL they added here, then call it again.',
   isError: true,
 });

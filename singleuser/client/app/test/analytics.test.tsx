@@ -78,7 +78,7 @@ describe('the analytics', () => {
   });
 
   it("count the page the app opens at and each path after, by the route's pattern, never the dagboard's name or the query", async () => {
-    const seeded = await openApp('/');
+    const seeded = await openApp('/~');
     await seeded.backend.dagboardRepository.put(SECRET, DAGBOARD, { singleValue: { description: 'Mine' } });
     closeApp();
 
@@ -98,7 +98,7 @@ describe('the analytics', () => {
         'https://dagboard.ai/dagboards/:dashboardId',
         'https://dagboard.ai/dagboards',
         'https://dagboard.ai/404',
-        'https://dagboard.ai/',
+        'https://dagboard.ai/~',
         'https://dagboard.ai/404',
       ]),
     );
@@ -115,16 +115,16 @@ describe('the analytics', () => {
     expect(sourceQuery('')).toBe('');
 
     const app = await open('/?ref=producthunt&utm_campaign=launch&layout=xl');
-    await eventually(() => expect(pageViews()).toEqual(['https://dagboard.ai/?ref=producthunt&utm_campaign=launch']));
+    await eventually(() => expect(pageViews()).toEqual(['https://dagboard.ai/~?ref=producthunt&utm_campaign=launch']));
     // The link still opens the home, with its parameters
-    expect(app.router.state.location.pathname).toBe('/');
+    expect(app.router.state.location.pathname).toBe('/~');
     expect(app.router.state.location.searchStr).toContain('ref=producthunt');
   });
 
   it("name a brick's page by its pattern, and send the app's events on the page's pattern, with their props", async () => {
     const app = await open('/');
-    await eventually(() => expect(pageViews()).toEqual(['https://dagboard.ai/']));
-    expect(routePattern(app.router)).toBe('/');
+    await eventually(() => expect(pageViews()).toEqual(['https://dagboard.ai/~']));
+    expect(routePattern(app.router)).toBe('/~');
     const at = (fullPath: string, pathname: string) =>
       ({ state: { location: { pathname }, matches: [{ fullPath: '/', pathname: '/', status: 'success' }, { fullPath, pathname, status: 'success' }] } }) as unknown as AnyRouter;
     expect(routePattern(at('/$owner/$space/bricks/$', '/me/main/bricks/prices/sma.py'))).toBe('/:owner/:space/bricks/*');
@@ -137,9 +137,9 @@ describe('the analytics', () => {
     APP_SHELL_SLOTS.track!('Prompt sent', {});
     await eventually(() => expect(events.filter(({ n }) => n !== 'pageview' && n !== 'engagement')).toHaveLength(3));
     expect(events.filter(({ n }) => n !== 'pageview' && n !== 'engagement')).toEqual([
-      expect.objectContaining({ n: 'Sample opened', u: 'https://dagboard.ai/', p: { sample: 'co2-at-mauna-loa' } }),
-      expect.objectContaining({ n: 'AI linked', u: 'https://dagboard.ai/', p: { provider: 'anthropic' } }),
-      expect.objectContaining({ n: 'Prompt sent', u: 'https://dagboard.ai/' }),
+      expect.objectContaining({ n: 'Sample opened', u: 'https://dagboard.ai/~', p: { sample: 'co2-at-mauna-loa' } }),
+      expect.objectContaining({ n: 'AI linked', u: 'https://dagboard.ai/~', p: { provider: 'anthropic' } }),
+      expect.objectContaining({ n: 'Prompt sent', u: 'https://dagboard.ai/~' }),
     ]);
     expect(events.find(({ n }) => n === 'Prompt sent')).not.toHaveProperty('p');
   });
@@ -161,7 +161,7 @@ describe('the analytics', () => {
 describe('the launch funnel', () => {
   it("sends the shared shell's events and the app's own, with only their fixed props", async () => {
     await open('/');
-    await eventually(() => expect(pageViews()).toEqual(['https://dagboard.ai/']));
+    await eventually(() => expect(pageViews()).toEqual(['https://dagboard.ai/~']));
     APP_SHELL_SLOTS.track!('Dagboard rerun after edit', {});
     APP_SHELL_SLOTS.track!('Conversion done', { kind: 'spreadsheet' });
     APP_SHELL_SLOTS.track!('Dagboard shared', { method: 'link' });
@@ -176,7 +176,7 @@ describe('the launch funnel', () => {
       ['Dagboard saved', { kind: 'git' }],
       ['MCP connected', undefined],
     ]);
-    expect(sent().every(({ u }) => u === 'https://dagboard.ai/')).toBe(true);
+    expect(sent().every(({ u }) => u === 'https://dagboard.ai/~')).toBe(true);
   });
 
   it("names where the workspace is kept, never the folder's name, the repo or the drive", () => {

@@ -31,7 +31,7 @@ describe('the page with the home', () => {
     const html = withPrerenderedHome(PAGE, HOME, { base: '/', fonts: ['assets/geist-latin-wght-normal-abc.woff2'] });
     const { document } = new JSDOM(html).window;
     const copy = document.getElementById(PRERENDERED_HOME_ID)!;
-    expect(copy.getAttribute('data-path')).toBe('/');
+    expect(copy.getAttribute('data-path')).toBe('/~');
     expect([...copy.children].map((scheme) => [scheme.getAttribute('data-scheme'), scheme.getAttribute('data-mantine-color-scheme'), scheme.querySelector('h1')?.textContent])).toEqual([
       ['light', 'light', 'What do you want to dagboard?'],
       ['dark', 'dark', 'What do you want to dagboard?'],
@@ -92,7 +92,7 @@ async function load(path: string, { dark = false, controlled = false, fonts = 'l
 
 describe("the page's script", () => {
   it('keeps the light copy on a first visit at the home, without the splash, and shows it once the fonts have loaded', async () => {
-    const page = await load('/');
+    const page = await load('/~');
     expect(page.schemes()).toEqual(['light']);
     expect(page.scheme()).toBe('light');
     expect(page.splash()).toBe(false);
@@ -100,25 +100,25 @@ describe("the page's script", () => {
   });
 
   it("keeps the dark copy where the system's scheme is dark", async () => {
-    const page = await load('/', { dark: true });
+    const page = await load('/~', { dark: true });
     expect(page.schemes()).toEqual(['dark']);
     expect(page.scheme()).toBe('dark');
   });
 
   it("shows it after a while when the fonts don't load", async () => {
-    const page = await load('/', { fonts: 'never' });
+    const page = await load('/~', { fonts: 'never' });
     expect(page.copy()!.hasAttribute('data-waiting')).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, FONTS_WAIT + 100));
     expect(page.copy()!.hasAttribute('data-waiting')).toBe(false);
   });
 
   it('shows it at once in a browser without the font loading API', async () => {
-    const page = await load('/', { fonts: 'none' });
+    const page = await load('/~', { fonts: 'none' });
     expect(page.copy()!.hasAttribute('data-waiting')).toBe(false);
   });
 
   it("takes Enter, without Shift, in its prompt as a send, for the app to make once it takes over, when the prompt has text", async () => {
-    const page = await load('/');
+    const page = await load('/~');
     const { KeyboardEvent, Event } = page.document.defaultView!;
     const field = page.copy()!.querySelector('textarea')!;
     const press = (init: KeyboardEventInit) => field.dispatchEvent(new KeyboardEvent('keydown', { cancelable: true, ...init }));
@@ -140,7 +140,7 @@ describe("the page's script", () => {
   });
 
   it('marks the copy while a press on it lasts', async () => {
-    const page = await load('/');
+    const page = await load('/~');
     // jsdom has no PointerEvent
     const { Event } = page.document.defaultView!;
     const pointer = (type: string) => new Event(type, { bubbles: true });
@@ -154,7 +154,7 @@ describe("the page's script", () => {
   });
 
   it('removes the copy at another page, once a Service Worker controls the page, and once the home has shown dagboards, leaving the splash and the scheme to the app', async () => {
-    for (const page of [await load('/dagboards/prices'), await load('/', { controlled: true }), await load('/', { stored: { [PRERENDERED_HOME_KEY]: 'off' } })]) {
+    for (const page of [await load('/dagboards/prices'), await load('/~', { controlled: true }), await load('/~', { stored: { [PRERENDERED_HOME_KEY]: 'off' } })]) {
       expect(page.copy()).toBeNull();
       expect(page.scheme()).toBeNull();
       expect(page.splash()).toBe(true);
@@ -186,7 +186,7 @@ describe('the plugin', () => {
     await buildWith(render);
     expect(render).toHaveBeenCalledWith({ root: join(root, 'app'), outDir: join(root, 'dist'), base: '/', define: { __THING__: '"it"' } });
     const html = readFileSync(join(root, 'dist', 'index.html'), 'utf8');
-    expect(html).toContain(`<div id="${PRERENDERED_HOME_ID}" data-path="/" data-waiting>`);
+    expect(html).toContain(`<div id="${PRERENDERED_HOME_ID}" data-path="/~" data-waiting>`);
     expect(html).not.toContain(PLACEHOLDER);
   });
 

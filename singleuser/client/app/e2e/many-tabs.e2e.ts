@@ -14,7 +14,7 @@ const heldSeats = (page: Page): Promise<number> =>
 
 sampleTest('samples opened together in many tabs all compute, on no more workers than one tab runs', { tag: '@daily' }, async ({ page, context }) => {
   sampleTest.setTimeout(900_000);
-  await page.goto('/');
+  await page.goto('/~');
   // One less than the cores, at most 3, as the pool's defaultWorkerLimit
   const seats = await page.evaluate(() => Math.max(1, Math.min(navigator.hardwareConcurrency - 1, 3)));
   let most = 0;

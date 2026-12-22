@@ -17,8 +17,9 @@ A release is a folder, `releases/<app>/<release>/`, with:
 - `nginx/http.conf` and `nginx/server.conf`: its headers, which `npm run nginx:config --workspace @microquant/app -- --out <dir>` writes for the SU app from `vite/headers.ts`, with the `SENTRY_DSN` and `PLAUSIBLE_DOMAIN` the release was built with.
   They come with the release, not the image, since its headers change with its code, such as the frames' script hashes.
 
-The server sends each path the headers its release's maps give that path as sent, so a route that gets `index.html` keeps its own, as on Firebase Hosting (`singleuser/client/app/README.md`, "Hosting it").
-- **Routes:** every path that names no file gets the site's `index.html`, but a folder of the dagboard.ai site's pages without its `/`, such as `/docs`, which redirects to it.
+The server sends each path the headers its release's maps give that path as sent, so a route that gets `app.html` keeps its own, as on Firebase Hosting (`singleuser/client/app/README.md`, "Hosting it").
+- **The root:** the dagboard.ai site's landing page, `index.html`.
+- **Routes:** every other path that names no file gets the app's page, `app.html`, or `index.html` in a release with no landing page, but a folder of the dagboard.ai site's pages without its `/`, such as `/docs`, which redirects to it.
 - **The dagboard.ai site's pages**: under `docs/`, `legal/`, `press/` and `site/`, and the gallery's `samples/`, a folder's `index.html` for its path, a redirect from the path without its `/`, and a 404 for a path that names nothing.
 - **Hashed folders:** `assets/` and `pyodide/` come from the shared folders, and a missing file there is a 404.
 - **Refused:** a path with a dot segment or a doubled slash, plain or encoded, gets a 400, since nginx would serve another file than the one its headers go by.

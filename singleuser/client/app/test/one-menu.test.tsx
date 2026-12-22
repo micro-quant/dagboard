@@ -51,7 +51,7 @@ const menuItem = (title: string) =>
 
 /** Opens the app at the saved dagboard prices. */
 async function openPrices() {
-  const app = await openApp('/');
+  const app = await openApp('/~');
   await app.backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
   const opened = await openApp('/dagboards/prices?layout=xl');
   await eventually(() => expect(document.body.textContent).toContain('Upper case'));
@@ -83,7 +83,7 @@ describe("the header's main menu", () => {
   // One test for each page, so that no test opens them all
   describe('is on no page', () => {
     it('the home', async () => {
-      await openApp('/');
+      await openApp('/~');
       await find('[data-testid="sidebar"]');
       expect(mainMenu()).toBeNull();
     });
@@ -104,7 +104,7 @@ describe("the header's main menu", () => {
 
 describe('the sidebar', () => {
   it("has Make, whose dialog has a dagboard, a Logic Brick and the conversion of a notebook or code", async () => {
-    await openApp('/');
+    await openApp('/~');
     await click(await find('[data-testid="sidebar-make"]', 'Make'));
     expect(await makeChoices()).toEqual(MAKE);
 
@@ -113,7 +113,7 @@ describe('the sidebar', () => {
   });
 
   it("has Samples above the recent ones, which loads the gallery, the site's page", async () => {
-    const { router, loaded } = await openApp('/');
+    const { router, loaded } = await openApp('/~');
     const samples = await find('[data-testid="sidebar"] a', 'Samples');
     const recent = await find('[data-testid="sidebar"] section[aria-label="Dagboards"]');
     expect(samples.compareDocumentPosition(recent) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -121,11 +121,11 @@ describe('the sidebar', () => {
 
     await click(samples);
     await eventually(() => expect(loaded).toEqual(['/samples/']));
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/~');
   });
 
   it('has About, Hide tips or Show tips again, as tips are on or off, with what they are, and the tutorial in Learn more', async () => {
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     // Tips are on for a new user, until hidden, and on again, from the start, with Show tips again
     act(() => useTipsStore.setState({ shown: ['dagboard-view'] }));
     await click(await find('[data-testid="sidebar"] button', 'Learn more'));
@@ -185,15 +185,15 @@ describe('the sidebar', () => {
   });
 
   it("has the Settings, whose dialog has Appearance and AI, and Set up AI's card at the foot until an AI is set up", async () => {
-    await openApp('/');
+    await openApp('/~');
     await find('[data-testid="sidebar"] button', 'Set up AINot set up');
     await openSettingsFromSidebar();
     await find('[data-section="appearance"]');
     await find('[data-section="ai"]');
   });
 
-  it("has Set up AI and a connected local AI app at its foot, and neither in an AI client's frame, where the client is the assistant", () => {
-    expect(APP_SHELL_SLOTS.sidebarFoot?.map((item) => item.title)).toEqual(['Set up AI', 'AI app']);
+  it("has Set up AI, a connected local AI app and the way to the site's landing page at its foot, and none of them in an AI client's frame, where the client is the assistant", () => {
+    expect(APP_SHELL_SLOTS.sidebarFoot?.map((item) => item.title)).toEqual(['Set up AI', 'AI app', 'Visit website']);
     expect(FRAME_SHELL_SLOTS.sidebarFoot).toEqual([]);
     expect(FRAME_SHELL_SLOTS.sidebarSections).toBe(APP_SHELL_SLOTS.sidebarSections);
   });
@@ -290,7 +290,7 @@ describe("the dagboard's toolbar", () => {
 describe('on a phone', () => {
   it("has the sidebar's sheet as its only menu, from the header's start, with Make and no tutorial, and the robot ends the header", async () => {
     phone();
-    await openApp('/');
+    await openApp('/~');
     await find('[aria-label="Open the menu"]');
     // The home doesn't offer the assistant, so its robot isn't there
     expect([...header()!.querySelectorAll('[aria-label]')].map((it) => it.getAttribute('aria-label'))).toEqual([
@@ -328,7 +328,7 @@ describe('the shortcuts', () => {
     // Search listens for the key once its chunk has loaded, which in a test can take longer than the
     // sidebar takes to show: loaded first, as it is by the time a user reaches for the key
     await import('@microquant/ui-core/core/overlays/spotlight/AppSpotlight.tsx');
-    await openApp('/');
+    await openApp('/~');
     await find('[data-testid="sidebar"]');
     await press('k', { ctrlKey: true });
     const input = await find('input[placeholder="Search..."]');
@@ -338,7 +338,7 @@ describe('the shortcuts', () => {
   });
 
   it("N opens Make's dialog, but not while the focus is in a field or a code editor", async () => {
-    await openApp('/');
+    await openApp('/~');
     await find('[data-testid="sidebar"]');
     const field = document.body.appendChild(document.createElement('input'));
     try {
@@ -373,7 +373,7 @@ describe('the shortcuts', () => {
   });
 
   it('N does nothing while a menu is open, which would stay over Make', async () => {
-    await openApp('/');
+    await openApp('/~');
     // Make's dialog as a new tab has it, closed
     act(() => closeMakeDialog());
     await click(await find('[data-testid="sidebar"] button', 'Learn more'));
@@ -398,7 +398,7 @@ describe('the shortcuts', () => {
   });
 
   it('are listed on the Keyboard shortcuts page, by where they work, with the keys of this computer', async () => {
-    await openApp('/');
+    await openApp('/~');
     await click(await find('[data-testid="sidebar"] button', 'Learn more'));
     await click(await menuItem('Keyboard shortcuts'));
     const groups = await eventually(() => {

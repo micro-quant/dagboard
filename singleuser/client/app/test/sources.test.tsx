@@ -30,7 +30,7 @@ vi.hoisted(() => {
 describe('a repo on GitHub', () => {
   it('is read from Import from a repo or folder at the tag its URL names', async () => {
     serveGithub(await authorsRepo());
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     await act(async () => useOverlayStore.getState().setActiveOverlay({ type: 'addSource' }));
     await find('.mantine-Modal-title', 'Import from a repo or folder');
     await typeInto(await find<HTMLInputElement>('[data-testid="source-repo"]'), 'https://github.com/ada/dagboards/tree/v1');
@@ -94,11 +94,11 @@ describe('a repo added as a source, on the home', () => {
     }));
     serveGithub(files);
     gitSources();
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.workspaceSources!.add({ kind: 'git', repo: 'https://github.com/ada/dagboards' });
     closeApp();
 
-    const { router, backend: reopened } = await openApp('/');
+    const { router, backend: reopened } = await openApp('/~');
     const row = await find('[data-testid="source-samples"]');
     expect(row.getAttribute('aria-label')).toBe('ada/dagboards');
     const name = row.querySelector('h3')!;
@@ -123,11 +123,11 @@ describe('a repo added as a source, on the home', () => {
     files.set('dagboards/index.json', encode({ samples: ids.map((id) => ({ id })) }));
     serveGithub(files);
     gitSources();
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.workspaceSources!.add({ kind: 'git', repo: 'https://github.com/ada/dagboards' });
     closeApp();
 
-    await openApp('/');
+    await openApp('/~');
     const row = await find('[data-testid="source-samples"]');
     expect([...row.querySelectorAll('[data-testid="source-sample"]')].map((chip) => chip.textContent)).toEqual(ids.slice(0, HOME_CHIPS));
   });
@@ -135,11 +135,11 @@ describe('a repo added as a source, on the home', () => {
   it('shows no row for a repo without an index', async () => {
     serveGithub(await authorsRepo());
     gitSources();
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.workspaceSources!.add({ kind: 'git', repo: 'https://github.com/ada/dagboards' });
     closeApp();
 
-    await openApp('/');
+    await openApp('/~');
     // Once the page has read the sources, with the repo at its commit
     await eventually(() => expect(queryClient.getQueryData<ListSourcesResponse>(WORKSPACE_SOURCES_KEY)?.sources[1]).toMatchObject({ status: { version: MAIN } }));
     expect(rows()).toEqual([]);

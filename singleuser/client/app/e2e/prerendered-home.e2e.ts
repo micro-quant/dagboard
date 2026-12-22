@@ -24,7 +24,7 @@ const SCRIPTS_HELD_MS = 3_000;
 test("the first visit's home paints without JavaScript", async ({ newContext }, testInfo) => {
   const context = await newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
-  await page.goto('/');
+  await page.goto('/~');
   // In the light scheme, which the page sets without its script
   const home = page.locator(`${COPY} [data-scheme="light"]`);
   await expect(home.getByRole('heading', { level: 1 })).toHaveText(HEADLINE);
@@ -66,7 +66,7 @@ async function heldBack(newContext: () => Promise<BrowserContext>): Promise<Page
     await route.fallback();
   });
   const page = await context.newPage();
-  await page.goto('/', { waitUntil: 'commit' });
+  await page.goto('/~', { waitUntil: 'commit' });
   // Once the page's script has run, which leaves one scheme's copy: before it, both are there.
   // The app's root follows it in the page
   await expect(page.locator('#root')).toBeAttached();
@@ -129,7 +129,7 @@ test("another page, a returning visitor and the home with dagboards keep no copy
 
   // A returning visitor, whose page the Service Worker controls
   const returning = await (await newContext()).newPage();
-  await returning.goto('/');
+  await returning.goto('/~');
   await expect(returning.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(HEADLINE);
   // Once the release is ready: until then, it leaves the navigations to the network, whose pages
   // Firefox shows as not controlled, and the release's release.json in its cache comes before the
@@ -137,7 +137,7 @@ test("another page, a returning visitor and the home with dagboards keep no copy
   await expect
     .poll(
       async () => {
-        await returning.goto('/');
+        await returning.goto('/~');
         return returning.evaluate(() => navigator.serviceWorker.controller !== null);
       },
       { message: 'a return to / that the Service Worker controls', timeout: 120_000, intervals: [1_000] },
@@ -147,12 +147,12 @@ test("another page, a returning visitor and the home with dagboards keep no copy
 
   // The home once it has shown dagboards, without a Service Worker
   const page = await (await newContext({ serviceWorkers: 'block' })).newPage();
-  await page.goto('/');
+  await page.goto('/~');
   await expect(page.locator(COPY)).toHaveCount(1);
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText(HEADLINE);
   await openSample(page, PRICES);
-  await page.goto('/');
+  await page.goto('/~');
   await expect(page.getByRole('main').locator('[data-prompt="line"]')).toBeVisible();
-  await page.goto('/');
+  await page.goto('/~');
   await expect(page.locator(COPY)).toHaveCount(0);
 });

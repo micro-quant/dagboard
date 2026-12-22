@@ -1,9 +1,9 @@
 // The release's sizes, by part, and its budgets: what a first visit and the install set download
 // with Brotli, and the first load's JavaScript.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
-import { isExternal } from '@microquant/release';
+import { APP_FILE, INDEX_FILE, isExternal, navigationFile } from '@microquant/release';
 import type { Compressed } from '@microquant/release/build';
 import type { ReleaseBuild } from '../release.ts';
 import { isWebR } from './files.ts';
@@ -37,10 +37,10 @@ export function sizes({ release, pyodidePath: path, earlierReleases: earlier, ea
  * quality 5. The release's quality 11 compresses more, so it keeps within them too.
  */
 export const BUDGETS = {
-  /** The initial JavaScript: index.html's scripts and the modules it preloads. */
+  /** The initial JavaScript: the app's page's scripts and the modules it preloads. */
   initialJavaScript: 1.5e6,
   /**
-   * A first visit to Python ready: index.html, the initial JavaScript and CSS, both
+   * A first visit to Python ready: the app's page, the initial JavaScript and CSS, both
    * workers' scripts and Pyodide's install files. 16.25 MiB at quality 5, so what ships at
    * quality 11, 13.53 MiB then, stays under 14.4 MiB.
    */
@@ -55,7 +55,10 @@ export const BUDGETS = {
 
 type BudgetName = keyof typeof BUDGETS;
 
-/** The files `index.html` loads first, as paths in the release: its scripts, the modules it preloads, and its stylesheets. */
+/** The app's page in the release or the build in `out`: app.html, or index.html where the site's landing page isn't there. */
+export const appPage = (out: string): string => (existsSync(join(out, APP_FILE)) ? APP_FILE : INDEX_FILE);
+
+/** The files the app's page, `html`, loads first, as paths in the release: its scripts, the modules it preloads, and its stylesheets. */
 export function initialFiles(html: string, base = '/'): { scripts: string[]; styles: string[] } {
   const paths = (pattern: RegExp) =>
     [...html.matchAll(pattern)].map((match) => match[1]!).filter((path) => path.startsWith(base)).map((path) => path.slice(base.length));
@@ -66,14 +69,14 @@ export function initialFiles(html: string, base = '/'): { scripts: string[]; sty
 }
 
 /**
- * The first load's JavaScript at `/`: what initialJavaScript counts, index.html's scripts
+ * The first load's JavaScript at the app's home: what initialJavaScript counts, its page's scripts
  * and the modules it preloads, with Brotli at quality 11. A release with SENTRY_DSN keeps within it too, since Sentry's SDK loads
  * after the first load (src/error-reports.ts). test/first-load-budget.slow.test.ts checks it.
  */
 export const FIRST_LOAD_JAVASCRIPT = 400 * 2 ** 10;
 
-/** The first load's JavaScript in the build in `out`, whose index.html is `html`, with Brotli at quality 11. */
-export function firstLoadJavaScript(out: string, html = readFileSync(join(out, 'index.html'), 'utf8'), base = '/'): BudgetSize {
+/** The first load's JavaScript in the build in `out`, whose app's page is `html`, with Brotli at quality 11. */
+export function firstLoadJavaScript(out: string, html = readFileSync(join(out, appPage(out)), 'utf8'), base = '/'): BudgetSize {
   const { scripts } = initialFiles(html, base);
   const brotli = (file: string) => brotliCompressSync(readFileSync(join(out, file)), { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }).length;
   return { files: scripts, sent: scripts.reduce((total, file) => total + brotli(file), 0) };
@@ -88,13 +91,13 @@ interface BudgetSize {
   sent: number;
 }
 
-/** What each budget counts, for the release whose `index.html` is `html`. */
+/** What each budget counts, for the release whose app's page is `html`. */
 export function budgetSizes({ release, pyodidePath: path, compressed }: ReleaseBuild, html: string, base = '/'): Record<BudgetName, BudgetSize> {
   const sent = sentSizes(compressed);
   const sentAs = (file: string) => {
     const bytes = sent.get(file);
     if (bytes === undefined) {
-      throw new Error(`index.html loads ${file}, which the release doesn't have`);
+      throw new Error(`the app's page loads ${file}, which the release doesn't have`);
     }
     return bytes;
   };
@@ -105,7 +108,7 @@ export function budgetSizes({ release, pyodidePath: path, compressed }: ReleaseB
   // What the app's host sends: Pyodide's own files from jsDelivr aren't
   return {
     initialJavaScript: size(scripts),
-    pythonFirstVisit: size(['index.html', ...scripts, ...styles, ...workers, ...pyodide]),
+    pythonFirstVisit: size([navigationFile((path) => sent.has(path)) ?? INDEX_FILE, ...scripts, ...styles, ...workers, ...pyodide]),
     installSet: size(release.files.filter((file) => file.install && !isExternal(file.path)).map((file) => file.path)),
   };
 }

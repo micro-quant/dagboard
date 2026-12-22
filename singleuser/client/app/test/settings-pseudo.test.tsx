@@ -21,7 +21,7 @@ afterEach(async () => {
 
 describe('Settings in the pseudo-locale', () => {
   it('shows no section text that t() left out', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar();
     await act(() => chooseLocale({ language: PSEUDO_LOCALE, formats: null, timeZone: null }));
     const sections = await eventually(() => {

@@ -11,7 +11,7 @@ const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.
 
 // Opens Settings → Account from the home's sidebar, or its rail
 async function openAccount(page: Page) {
-  await page.goto('/');
+  await page.goto('/~');
   const rail = page.getByTestId('sidebar-rail');
   await expect(rail.or(page.getByTestId('sidebar')).first()).toBeVisible();
   await ((await rail.isVisible()) ? rail : page.getByTestId('sidebar')).getByRole('button', { name: 'Settings', exact: true }).click();

@@ -140,7 +140,7 @@ async function signInWithEmail(email: string, password: string, button = 'Sign i
 
 describe('Settings → Account', () => {
   it('loads no Firebase and makes no request in free use, the section with no session included', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await eventually(async () => expect((await section()).textContent).toContain('Needed only to subscribe'));
     expect((await section()).textContent).toContain('Sign in with Google');
@@ -152,14 +152,14 @@ describe('Settings → Account', () => {
   it("opens from the address's ?settings=account, as the site's Your data page links it, which then leaves the address", async () => {
     history.replaceState(null, '', '/?settings=account');
     // As main.tsx does, before the app renders
-    await openApp('/', () => openSettingsFromAddress());
+    await openApp('/~', () => openSettingsFromAddress());
     await find('[data-testid="settings-section"] h4', 'Account');
     expect(document.querySelector('[data-section="account"]')?.getAttribute('aria-current')).toBe('true');
     expect(`${location.pathname}${location.search}`).toBe('/');
   });
 
   it('signs in by email, remembers the session, and shows the subscriber the service sees with the ID token', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await signInWithEmail('ada@example.com', 'right password');
     await eventually(async () => expect((await find('[data-testid="account-subject"]')).textContent).toContain('user:ada@example.com'));
@@ -181,7 +181,7 @@ describe('Settings → Account', () => {
   });
 
   it("says what's wrong with a sign-in, and stays signed out", async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await signInWithEmail('ada@example.com', 'wrong password');
     await eventually(async () => expect((await find('[data-testid="account-error"]')).textContent).toContain('Wrong email or password'));
@@ -190,7 +190,7 @@ describe('Settings → Account', () => {
   });
 
   it('gives Sign in and Sign out back the focus that the browser took from them where they fail', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     const blurred = blurWhenDisabled();
     const form = await section();
@@ -214,7 +214,7 @@ describe('Settings → Account', () => {
   });
 
   it("asks a new account to verify its email, and doesn't call the service before", async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await signInWithEmail('new@example.com', 'a new password', 'Create account');
     await eventually(async () => expect((await section()).textContent).toContain('Link sent to new@example.com'));
@@ -224,7 +224,7 @@ describe('Settings → Account', () => {
 
   it('keeps a new account signed in when its verification email fails, and Resend link sends it', async () => {
     fake.verifyError = Object.assign(new Error('Firebase: Error (auth/too-many-requests).'), { code: 'auth/too-many-requests' });
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await signInWithEmail('new@example.com', 'a new password', 'Create account');
     const signedIn = await find('[data-testid="account-signed-in"]');
@@ -247,7 +247,7 @@ describe('Settings → Account', () => {
 
   it("clears the signed-in session's error on Sign out, and shows a failed sign-out's own", async () => {
     fake.verifyError = Object.assign(new Error('Firebase: Error (auth/too-many-requests).'), { code: 'auth/too-many-requests' });
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await signInWithEmail('new@example.com', 'a new password', 'Create account');
     const signedIn = await find('[data-testid="account-signed-in"]');
@@ -266,7 +266,7 @@ describe('Settings → Account', () => {
   it('shows a remembered session when it opens, and Sign out forgets it', async () => {
     fake.current = 'ada@example.com';
     localStorage.setItem(SIGNED_IN_KEY, '1');
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await eventually(async () => expect((await find('[data-testid="account-signed-in"]')).textContent).toContain('Signed in as ada@example.com'));
     await click([...(await section()).querySelectorAll('button')].find((b) => b.textContent === 'Sign out')!);
@@ -278,7 +278,7 @@ describe('Settings → Account', () => {
 
   it('forgets a remembered session that Firebase no longer has, and says the sign-in ended', async () => {
     localStorage.setItem(SIGNED_IN_KEY, '1');
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await eventually(async () => expect((await section()).textContent).toContain('Sign in with Google'));
     expect(localStorage.getItem(SIGNED_IN_KEY)).toBeNull();
@@ -292,7 +292,7 @@ describe('Settings → Account', () => {
     fake.current = 'ada@example.com';
     fake.tokenError = Object.assign(new Error(`Firebase: Error (${code}).`), { code });
     localStorage.setItem(SIGNED_IN_KEY, '1');
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await eventually(async () => expect((await find('[data-testid="account-notice"]')).textContent).toBe(notice));
     expect((await section()).textContent).toContain('Sign in with Google');
@@ -309,7 +309,7 @@ describe('Settings → Account', () => {
     fake.tokens = 1;
     fake.tokenError = Object.assign(new Error('Firebase: Error (auth/user-token-expired).'), { code: 'auth/user-token-expired' });
     localStorage.setItem(SIGNED_IN_KEY, '1');
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await eventually(async () => expect((await find('[data-testid="account-notice"]')).textContent).toBe('Your sign-in has ended. Sign in again.'));
     expect(requests.map(({ url }) => url)).toEqual(['https://api.dagboard.ai/v1/me']);
@@ -338,7 +338,7 @@ describe('Settings → Account', () => {
     answer = (url) => (url.endsWith('/v1/ai/credits') ? Response.json({ credits: {}, suspension: { since: '2026-10-24T09:00:00Z', statement } }) : Response.json({ subject: 'user:ada@example.com' }));
     fake.current = 'ada@example.com';
     localStorage.setItem(SIGNED_IN_KEY, '1');
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     const notice = await find('[data-testid="account-ai-suspension"]');
     for (const text of [
@@ -359,7 +359,7 @@ describe('Settings → Account', () => {
     answer = (url) => (url.endsWith('/v1/ai/credits') ? Response.json({ credits: {}, suspension: {} }) : Response.json({ subject: 'user:ada@example.com' }));
     fake.current = 'ada@example.com';
     localStorage.setItem(SIGNED_IN_KEY, '1');
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     const notice = await find('[data-testid="account-ai-suspension"]');
     expect(notice.textContent).toContain('The assistant can’t use AI credits');
@@ -368,14 +368,14 @@ describe('Settings → Account', () => {
 
   it("shows the service's refusal", async () => {
     answer = () => Response.json({ error: "The token's email isn't verified" }, { status: 401 });
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await signInWithEmail('ada@example.com', 'right password');
     await eventually(async () => expect((await section()).textContent).toContain("The token's email isn't verified"));
   });
 
   it("says Firebase's errors in the form's words, with a generic message for a code it doesn't name", async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     fake.createError = Object.assign(new Error('Firebase: Error (auth/user-disabled).'), { code: 'auth/user-disabled' });
     await signInWithEmail('new@example.com', 'a new password', 'Create account');
@@ -388,7 +388,7 @@ describe('Settings → Account', () => {
   });
 
   it('"Forgot password?" sends the reset email for the email typed, and says the same for an unknown one', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await typeInto((await section()).querySelector<HTMLInputElement>('input[type="email"]')!, ' ada@example.com ');
     await forgot();
@@ -403,7 +403,7 @@ describe('Settings → Account', () => {
   });
 
   it('"Forgot password?" asks for the email when none is typed, and sends nothing', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await forgot();
     await eventually(async () => expect((await find('[data-testid="account-error"]')).textContent).toBe('Type your email, then choose “Forgot password?” again.'));
@@ -416,7 +416,7 @@ describe('Settings → Account', () => {
       new Error('Firebase: Missing password requirements: [Password must contain at least 12 characters, Password must contain a numeric character] (auth/password-does-not-meet-requirements).'),
       { code: 'auth/password-does-not-meet-requirements' },
     );
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await signInWithEmail('new@example.com', 'short1', 'Create account');
     await eventually(async () => expect((await find('[data-testid="account-error"]')).textContent).toBe('The password needs at least 12 characters and a digit.'));

@@ -7,6 +7,9 @@ import { useLocation } from '@tanstack/react-router';
  */
 export const HOME_ACTIVE = { exact: true, includeSearch: false };
 
+/** The same for the shell's entries: a link to the root isn't the page open on every page under it. */
+export const LINK_ACTIVE = HOME_ACTIVE;
+
 /** Whether a link goes to the page open now. */
 export function useIsOpen(): (href: string) => boolean {
   const pathname = useLocation({ select: (location) => location.pathname });

@@ -76,7 +76,7 @@ afterEach(() => {
 });
 
 async function openStorage() {
-  await openApp('/');
+  await openApp('/~');
   await openSettingsFromSidebar('account');
   return find('[data-testid="account-storage"]');
 }

@@ -679,6 +679,18 @@ describe('other requests', () => {
     expect(await text(await browser.open('/samples/co2-at-mauna-loa'))).toBe('<p>first</p>');
   });
 
+  it("to the root go to the host's landing page, in a release whose page is app.html, and get the app offline", async () => {
+    const { 'index.html': page, ...rest } = files(first);
+    browser.server.publish(fixture({ ...rest, 'app.html': page! }));
+    browser.server.serve('/index.html', '<p>landing</p>');
+    browser.server.serve('/', '<p>landing</p>');
+    await browser.register();
+    expect(await text(await browser.open('/~'))).toBe('<p>first</p>');
+    for (const path of ['/', '/?ref=x', '/index.html']) expect(await text(await browser.open(path)), path).toBe('<p>landing</p>');
+    browser.server.offline = true;
+    for (const path of ['/', '/~', '/dagboards/abc']) expect(await text(await browser.open(path)), path).toBe('<p>first</p>');
+  });
+
   it('outside the scope go to the network untouched, navigations too', async () => {
     browser.dispose();
     browser = new Browser({ scope: 'https://app.test/app/' });

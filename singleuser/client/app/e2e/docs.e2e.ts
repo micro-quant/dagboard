@@ -36,7 +36,7 @@ test("Learn more's Docs loads the site's docs in this tab, whose links open the 
     if (request.resourceType() === 'script') scripts.push(new URL(request.url()).pathname);
   });
   await page.setViewportSize(WIDE);
-  await page.goto('/');
+  await page.goto('/~');
   await expect(page.getByTestId('sidebar')).toBeVisible();
   expect(scripts.filter((path) => /\/Docs[A-Z]\w*-[\w-]+\.js$/.test(path))).toEqual([]);
 
@@ -63,7 +63,7 @@ test("Learn more's Docs loads the site's docs in this tab, whose links open the 
 
 test("Search finds a heading of the docs, after the dagboards and bricks, which loads the site's page scrolled to it", async ({ page }, testInfo) => {
   await page.setViewportSize(WIDE);
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByTestId('sidebar').getByRole('button', { name: 'Search' }).click();
   await page.getByPlaceholder('Search...').fill('kept');
   const docs = page.getByTestId('spotlight-docs');

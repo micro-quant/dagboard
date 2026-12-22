@@ -1,6 +1,5 @@
 // The hand-off: what a page of ours on another origin gives the app's /new in its
-// fragment (@microquant/contracts/handoff), the dagboard.ai landing until the site merged into the
-// app, and the hosted connector's chat frame's "Open in dagboard.ai". The text goes
+// fragment (@microquant/contracts/handoff), or on the app's own, as the site's landing page and the hosted connector's chat frame's "Open in dagboard.ai". The text goes
 // in the prompt, with the provider for Link AI; a file the hand-off page kept (vite/handoff-page.ts)
 // goes in the conversion, with the text as its prompt. Any page can link to /new, so nothing goes to the
 // AI vendor from here: the prompt waits for Go, or Link AI's Start building, and the conversion
@@ -52,13 +51,13 @@ const vendorOf = (name: string | undefined): AiVendor | undefined => AI_VENDORS.
 
 /** Gives the prompt or the conversion what the fragment `hash`, with or without its #, hands off. */
 export async function receiveHandOff(hash: string): Promise<void> {
-  const { prompt = '', provider, file } = readHandOff(hash);
+  const { prompt = '', provider, file, draft } = readHandOff(hash);
   if (file !== undefined) {
     const code = await takeHandedOff(file);
     useOverlayStore.getState().setActiveOverlay({ type: 'convertCode', handedOff: { code, prompt } });
     return;
   }
   if (prompt !== '') {
-    usePromptText.setState({ text: prompt, handedOff: { vendor: vendorOf(provider) } });
+    usePromptText.setState({ text: prompt, handedOff: { vendor: vendorOf(provider), ...(draft && { draft }) } });
   }
 }

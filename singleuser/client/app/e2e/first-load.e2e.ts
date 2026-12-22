@@ -162,7 +162,7 @@ test('the first load shows only the app’s layout, with no white frame in dark 
     await watchFirstLoad(context);
     const page = await context.newPage();
     const stop = await screencast(context, page);
-    await page.goto('/');
+    await page.goto('/~');
     // The welcome's one row
     await expect(page.getByTestId('sample-tile')).toHaveCount(Math.min(SAMPLE_COUNT, 4));
     const seen = await firstLoad(page);
@@ -206,7 +206,7 @@ test('the first load shows only the app’s layout, with no white frame in dark 
   await sample.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 120_000 });
   await watchFirstLoad(context);
   const page = await context.newPage();
-  await page.goto('/');
+  await page.goto('/~');
   const row = page.getByRole('region', { name: 'Samples' });
   // The first few chips, and All samples
   await expect(row.getByRole('link')).toHaveCount(Math.min(SAMPLE_COUNT, HOME_CHIPS) + 1);

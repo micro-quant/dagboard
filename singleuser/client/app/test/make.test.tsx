@@ -120,7 +120,7 @@ async function typeInto(textarea: HTMLTextAreaElement, value: string) {
 
 describe('Make', () => {
   it('is in the sidebar and the rail, and opens the dialog: five choices, Dagboard first, each with its line', async () => {
-    await openApp('/');
+    await openApp('/~');
     const make = await find('[data-testid="sidebar-make"]');
     expect(make.textContent).toBe('Make');
     expect(document.querySelector('[data-testid="sidebar"] [aria-label="More to make"]')).toBeNull();
@@ -144,7 +144,7 @@ describe('Make', () => {
   });
 
   it('remembers the choice made last on this browser, and reads one it can\'t as Dagboard', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openMake();
     await click(card('link'));
     expect(checked()).toBe('link');
@@ -152,20 +152,20 @@ describe('Make', () => {
     await press('Escape');
     await closed();
 
-    await openApp('/');
+    await openApp('/~');
     await openMake();
     expect(checked()).toBe('link');
     await press('Escape');
     await closed();
 
     localStorage.setItem(MAKE_CHOICE_KEY, JSON.stringify('spreadsheet'));
-    await openApp('/');
+    await openApp('/~');
     await openMake();
     expect(checked()).toBe('dagboard');
   });
 
   it('moves between the choices with ←/→, round the row, goes with Enter, and closes with Esc', async () => {
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     await openMake();
     // With no AI linked, the focus starts on the picked choice
     await eventually(() => expect(document.activeElement).toBe(card('dagboard')));
@@ -181,7 +181,7 @@ describe('Make', () => {
 
     await press('Escape');
     await closed();
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/~');
 
     await openMake();
     await eventually(() => expect(document.activeElement).toBe(card('dagboard')));
@@ -193,7 +193,7 @@ describe('Make', () => {
   // One test for each way, so that no test opens the dialog every way
   describe("opens with N, but not while the focus is in a field, and from the spotlight's Make…", () => {
     it('with N on the home, but not while the focus is in a field', async () => {
-      await openApp('/');
+      await openApp('/~');
       await find('[data-testid="sidebar"]');
       const field = document.body.appendChild(document.createElement('input'));
       try {
@@ -234,7 +234,7 @@ describe('Make', () => {
     expect(FRAME_SHELL_SLOTS.spotlightActions).toBe(APP_SHELL_SLOTS.spotlightActions);
     expect(APP_SHELL_SLOTS.sidebarNew?.map((it) => it.title)).toEqual(['Convert a notebook or code']);
 
-    await openApp('/');
+    await openApp('/~');
     await click(await find('[data-testid="sidebar"] button[aria-label="Search"]'));
     const input = await find<HTMLInputElement>('input[placeholder="Search..."]');
     await find('[data-testid="spotlight-edition-actions"]');
@@ -290,7 +290,7 @@ describe('Make', () => {
   });
 
   it('has the conversion of a notebook or code under its prompt, in place of the dialog', async () => {
-    await openApp('/');
+    await openApp('/~');
     const made = await openMake();
     const convert = await eventually(() => {
       const found = buttonIn(made, 'Convert a notebook or code');
@@ -305,7 +305,7 @@ describe('Make', () => {
 
 describe('with no AI set up', () => {
   it('disables the prompt, with Set up AI beside it, and Go is Start blank, or Widget docs for Input and Viz Bricks, which their cards say', async () => {
-    await openApp('/');
+    await openApp('/~');
     const made = await openMake();
     await eventually(() => expect(buttonIn(made, 'Set up AI')).toBeDefined());
     // Before one is picked, the cards that can't start blank say that they open the docs
@@ -339,7 +339,7 @@ describe('with no AI set up', () => {
   });
 
   it('opens Set up AI in place of the dialog, and comes back to it', async () => {
-    await openApp('/');
+    await openApp('/~');
     const made = await openMake();
     await click(await eventually(() => buttonIn(made, 'Set up AI')!));
     await closed();
@@ -357,7 +357,7 @@ describe('with no AI set up', () => {
   // One test for each choice, so that no test makes them all
   describe('starts blank', () => {
     it('the new dagboard', async () => {
-      const { router } = await openApp('/');
+      const { router } = await openApp('/~');
 
       await openMake();
       await click(go());
@@ -377,7 +377,7 @@ describe('with no AI set up', () => {
     });
 
     it("the editor with a Link Brick's template, and a Logic Brick from the Link Brick's page with its own", async () => {
-      const { router } = await openApp('/');
+      const { router } = await openApp('/~');
       await openMake();
       await click(card('link'));
       await click(go());
@@ -419,7 +419,7 @@ describe('with no AI set up', () => {
   it('installs a widget once this browser shows Settings → Widgets: the docs, and Settings → Widgets over them', async () => {
     localStorage.setItem(WIDGETS_SETTINGS_KEY, 'on');
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    await openApp('/');
+    await openApp('/~');
     for (const kind of ['input', 'viz']) {
       act(() => useOverlayStore.setState({ activeOverlay: null }));
       await openMake();
@@ -501,7 +501,7 @@ describe("a new Link Brick's inputs", () => {
     expect(inputsOf(LINK_BRICK_TEMPLATE)).toEqual(['base']);
     expect(inputsOf(PYTHON_TEMPLATE)).toEqual(['n']);
 
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     await openMake();
     await click(card('link'));
     await click(go());
@@ -527,7 +527,7 @@ describe("a new brick's page, before it's saved", () => {
     }));
 
   it("is named by its URL's kind and searches its kind's bricks, with the results contextual", async () => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.settingsRepository.saveUserSettings('_root', '_private', { siteAppearance: { styles: { spotlightResults: 'contextual' } } });
     queryClient.clear();
 
@@ -548,7 +548,7 @@ describe("a new brick's page, before it's saved", () => {
 describe('with an AI linked', () => {
   it("builds a dagboard from the prompt, as the home's prompt does, with Enter, and leaves Shift+Enter's new line", async () => {
     sessionStorage.setItem(STORED, KEY);
-    const { backend, router } = await openApp('/');
+    const { backend, router } = await openApp('/~');
     const createThread = vi.spyOn(backend.assistant, 'createThread');
     // The answer never comes, so the vendor isn't called
     const ask = vi.spyOn(backend.assistant, 'ask').mockReturnValue(new Promise(() => {}));
@@ -583,7 +583,7 @@ describe('with an AI linked', () => {
   it('asks the assistant for an Input or a Viz Brick in its panel, and opens the widget docs without a prompt', async () => {
     sessionStorage.setItem(STORED, KEY);
     const open = vi.spyOn(window, 'open').mockReturnValue(null);
-    const { backend, router } = await openApp('/');
+    const { backend, router } = await openApp('/~');
     const createThread = vi.spyOn(backend.assistant, 'createThread');
     // The answer never comes, so the vendor isn't called
     vi.spyOn(backend.assistant, 'ask').mockReturnValue(new Promise(() => {}));
@@ -606,7 +606,7 @@ describe('with an AI linked', () => {
       await eventually(() => expect(createThread).toHaveBeenLastCalledWith(newWidgetQuestion(kind === 'input' ? 'input' : 'visualization', 'a slider of the year')));
       expect(createThread.mock.lastCall![0]).toContain(`Make a new ${brick} with create_widget: a slider of the year`);
       await eventually(() => expect(drawerShown(useRightDrawer.getState(), isWide())).toBe(true));
-      expect(router.state.location.pathname).toBe('/');
+      expect(router.state.location.pathname).toBe('/~');
     }
     expect(open).not.toHaveBeenCalled();
 
@@ -626,7 +626,7 @@ describe('with an AI linked', () => {
     let answer: (code: { code: string }) => void = () => undefined;
     // The assistant's code comes once the test gives it
     const opening = async () => {
-      const app = await openApp('/');
+      const app = await openApp('/~');
       const suggestCode = vi.spyOn(app.backend.assistant, 'suggestCode').mockImplementation(() => new Promise((resolve) => (answer = resolve)));
       return { ...app, suggestCode };
     };
@@ -681,7 +681,7 @@ describe('with an AI linked', () => {
     const REFUSED = 'The AI vendor refused the key. Check it, or set another.';
     const LIMITED = "The AI vendor's rate limit was reached. Try again in a moment.";
     const writing = async (rejection: unknown) => {
-      const app = await openApp('/');
+      const app = await openApp('/~');
       vi.spyOn(app.backend.assistant, 'suggestCode').mockRejectedValue(rejection);
       await openMake();
       await click(card('logic'));
@@ -707,7 +707,7 @@ describe('with an AI linked', () => {
 
   it("sends the brick editor's Suggest code prompt only while no suggestion runs, so answers can't land out of order", async () => {
     sessionStorage.setItem(STORED, KEY);
-    const { backend, router } = await openApp('/');
+    const { backend, router } = await openApp('/~');
     const answers: ((code: { code: string }) => void)[] = [];
     const suggestCode = vi
       .spyOn(backend.assistant, 'suggestCode')
@@ -738,13 +738,13 @@ describe('with an AI linked', () => {
   it("drops the assistant's code when the page has moved to another brick before it comes", async () => {
     sessionStorage.setItem(STORED, KEY);
     const TIMES21 = 'def handle(x: float = 2) -> float:\n    return x * 21\n';
-    await openApp('/');
+    await openApp('/~');
     await store.save({
       type: 'mq.faasd.FunctionInfo',
       id: 'times21',
       object: { '@type': 'mq.faasd.FunctionInfo', metadata: { doc: 'The times21 brick', kind: '' }, code: TIMES21 },
     });
-    const { backend, router } = await openApp('/');
+    const { backend, router } = await openApp('/~');
     const answers: ((code: { code: string }) => void)[] = [];
     const suggestCode = vi
       .spyOn(backend.assistant, 'suggestCode')
@@ -778,7 +778,7 @@ describe('with an AI linked', () => {
     sessionStorage.setItem(STORED, KEY);
     const RATES = `${LINK_BRICK_TEMPLATE.replace("\n\nbrick_kind = 'link'\n", '\n')}`;
     expect(RATES).not.toContain('brick_kind');
-    await openApp('/');
+    await openApp('/~');
     await store.save({
       type: 'mq.faasd.FunctionInfo',
       id: 'rates',

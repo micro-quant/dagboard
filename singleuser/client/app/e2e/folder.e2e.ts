@@ -124,7 +124,7 @@ test('in Chromium, a folder chosen with the git history off gets no .git, until 
       showDirectoryPicker: async () => (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true }),
     });
   }, FOLDER);
-  await page.goto('/');
+  await page.goto('/~');
   await openSettings(page, 'sidebar');
   await chooseStorage(page, 'Folder on this device');
   const history = page.getByRole('switch', { name: 'Keep a git history in the folder' });
@@ -148,7 +148,7 @@ test('in Chromium, a folder chosen with the git history off gets no .git, until 
 
 test('in Firefox and WebKit, the workspace is kept in this browser only, as before', async ({ page, browserName }) => {
   test.skip(browserName === 'chromium', 'Chromium can keep the workspace in a folder too');
-  await page.goto('/');
+  await page.goto('/~');
   await openSettings(page, 'sidebar');
 
   await expect(page.getByTestId('storage-choice')).toHaveValue('This browser');

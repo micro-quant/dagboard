@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { SPLASH_ID } from '@microquant/ui-kit/core/common/common-loaders/brand-loader.ts';
 import type { Plugin, ResolvedConfig } from 'vite';
+import { HOME_SEGMENT } from '../src/home-path.ts';
 import { LOCALE_KEY } from '../src/locale-key.ts';
 import { PRERENDERED_HOME_ID, PRERENDERED_HOME_KEY } from '../src/prerendered-home.ts';
 
@@ -117,7 +118,7 @@ export function withPrerenderedHome(html: string, home: PrerenderedHome, { base 
     return html;
   }
   const copy = [
-    `<div id="${PRERENDERED_HOME_ID}" data-path="${base}" data-waiting>`,
+    `<div id="${PRERENDERED_HOME_ID}" data-path="${base}${HOME_SEGMENT}" data-waiting>`,
     `<div data-scheme="light" data-mantine-color-scheme="light">${home.markup.light}</div>`,
     `<div data-scheme="dark" data-mantine-color-scheme="dark">${home.markup.dark}</div>`,
     '</div>',

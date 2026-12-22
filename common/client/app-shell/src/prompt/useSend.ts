@@ -27,7 +27,7 @@ interface SendOptions {
   sendable: boolean;
   /** Whether Go converts files or a repo, rather than asks the text alone. */
   converts: boolean;
-  /** The prompt's text area, which a hand-off's text focuses once an AI is linked. */
+  /** The prompt's text area, which a hand-off's text focuses, once an AI is linked unless it's a draft. */
   field: RefObject<HTMLTextAreaElement | null>;
   /** Empties the prompt, its text, its files and its repo, once a conversion's AI is linked. */
   clear: () => void;
@@ -124,7 +124,7 @@ export function useSend({ text, setText, files, repo, limits, linked, sendable, 
       return;
     }
     usePromptText.setState({ handedOff: undefined });
-    if (linked.linked) {
+    if (linked.linked || handedOff.draft) {
       field.current?.focus();
     } else {
       linkFirst(question.trim(), handedOff.vendor);

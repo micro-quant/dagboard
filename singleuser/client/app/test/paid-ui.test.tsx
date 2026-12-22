@@ -115,7 +115,7 @@ async function rendered(node: ReactNode): Promise<HTMLElement> {
 
 describe("the paid side's screens", () => {
   it('lists its pages in Learn more, with their badges, and opens each beside the sidebar', async () => {
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     const items = await learnMoreItems();
     const labels = items.map((item) => textOf(item.querySelector('.mantine-Menu-itemLabel')));
     expect(labels).toContain('A paid page');
@@ -130,7 +130,7 @@ describe("the paid side's screens", () => {
   it('shows its part of Settings → Account for a subscriber the account service knows', async () => {
     fake.current = 'ada@example.com';
     localStorage.setItem(SIGNED_IN_KEY, '1');
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('account');
     await find('[data-testid="paid-account-panel"]', 'ada@example.com on https://api.dagboard.ai');
   });

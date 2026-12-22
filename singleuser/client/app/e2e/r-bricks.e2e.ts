@@ -107,7 +107,7 @@ test.describe('R bricks', () => {
   test.describe.configure({ timeout: 300_000 });
 
   test('compute in the webR hosts\' frame, which opens with the first R brick', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/~');
     await monoserver(page);
     await expect(page.locator('iframe[title="webR hosts"]')).toHaveCount(0);
     expect(await computeR(page)).toMatchObject(FIT);
@@ -116,7 +116,7 @@ test.describe('R bricks', () => {
 
   test("a brick that loads an R package fetches it and the ones R loads with it, and no other", async ({ page }) => {
     const fetched = packagesFetched(page);
-    await page.goto('/');
+    await page.goto('/~');
     await monoserver(page);
     expect(fetched.size).toBe(0);
     expect(await computeR(page, SURVIVAL)).toMatchObject(FIT);
@@ -126,7 +126,7 @@ test.describe('R bricks', () => {
 
   test("a brick returns a nanotime and an integer64, which fetch the R bridge's packages and the ones R loads with them", async ({ page }) => {
     const fetched = packagesFetched(page);
-    await page.goto('/');
+    await page.goto('/~');
     await monoserver(page);
     expect(await computeR(page, WIDE)).toMatchObject({
       outputs: {
@@ -203,7 +203,7 @@ test.describe('R bricks', () => {
     await expect(page.getByTestId('brick-language')).toHaveText('R');
 
     // A dagboard of Words, shouted by the R brick into Shout
-    await page.goto('/');
+    await page.goto('/~');
     await page.getByRole('link', { name: 'DIY from scratch' }).click();
     await page.locator('[data-first-app="offer"]').getByRole('button', { name: 'Not now' }).click();
     await page.locator('[data-tip-set="dagboard-edit"]').getByRole('button', { name: "Don't show tips" }).click();

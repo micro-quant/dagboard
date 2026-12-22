@@ -19,7 +19,7 @@ export interface RedirectAuth {
 export interface SignInPage {
   /** The page's query, such as `?provider=google&return=/`. */
   search: string;
-  /** The app's base, such as `/`. */
+  /** The app's home, such as `/~`. */
   base: string;
   /** Goes to `path`, leaving this page out of the history. */
   replace(path: string): void;

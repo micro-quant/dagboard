@@ -7,6 +7,7 @@ import { build, createServer, preview } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { siteConfig } from '../vite.config.ts';
 import { devHeaders, HEADERS, siteHeaders } from '../vite/headers.ts';
+import { RETURNING_SCRIPT_HASH } from '../vite/landing.ts';
 import { IN_APP_ASSETS } from '../vite/pages.ts';
 
 const SERVER = { port: 0, host: '127.0.0.1' };
@@ -42,7 +43,7 @@ describe('the headers', () => {
         expect(response.status, response.url).toBe(200);
         expect(response.headers.get('content-security-policy'), response.url).toBe(
           "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; " +
-            "frame-src https://app.termly.io; script-src 'self'",
+            `frame-src https://app.termly.io; script-src 'self' ${RETURNING_SCRIPT_HASH}`,
         );
         expect(response.headers.get('x-content-type-options'), response.url).toBe('nosniff');
         expect(response.headers.get('cross-origin-opener-policy'), response.url).toBeNull();
@@ -67,7 +68,7 @@ describe('the headers', () => {
       const host = new URL(url).host;
       expect(policy).toBe(
         `default-src 'none'; style-src 'self' 'nonce-${nonce}'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; ` +
-          `frame-ancestors 'none'; frame-src https://app.termly.io; script-src 'self' 'nonce-${nonce}'; ` +
+          `frame-ancestors 'none'; frame-src https://app.termly.io; script-src 'self' ${RETURNING_SCRIPT_HASH} 'nonce-${nonce}'; ` +
           `connect-src 'self' ws://${host} wss://${host}`,
       );
       expect(html).toContain(`<script type="module" src="/@vite/client" nonce="${nonce}"></script>`);
@@ -85,7 +86,7 @@ describe('the headers', () => {
   it('add only Plausible when the build counts page views', async () => {
     const policy =
       "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; " +
-      "frame-src https://app.termly.io; script-src 'self'; connect-src https://plausible.io";
+      `frame-src https://app.termly.io; script-src 'self' ${RETURNING_SCRIPT_HASH}; connect-src https://plausible.io`;
     expect(siteHeaders(true)).toEqual({ 'Content-Security-Policy': policy, 'X-Content-Type-Options': 'nosniff' });
     expect(siteHeaders(false)).toEqual(HEADERS);
     expect(devHeaders('n0nce', 'localhost:5173', true)['Content-Security-Policy']).toContain(

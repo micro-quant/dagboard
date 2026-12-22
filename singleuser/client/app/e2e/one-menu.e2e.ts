@@ -36,7 +36,7 @@ async function buttonLabels(page: Page, selector: string): Promise<string[]> {
 
 test('the sidebar is the one menu at 1440 px: on the home, a dagboard and a brick, with N and ⌘ + K', async ({ page }, testInfo) => {
   await page.setViewportSize(WIDE);
-  await page.goto('/');
+  await page.goto('/~');
   const sidebar = page.getByTestId('sidebar');
   const make = sidebar.getByRole('button', { name: 'Make', exact: true });
   await expect(make).toBeVisible();
@@ -96,7 +96,7 @@ test('the sidebar is the one menu at 1440 px: on the home, a dagboard and a bric
 
 test("on a 390 px phone, the sidebar's sheet is the only menu, from the header's start: on the home, a dagboard and a brick", async ({ page }, testInfo) => {
   await page.setViewportSize(PHONE);
-  await page.goto('/');
+  await page.goto('/~');
   const header = page.locator('header');
   await expect(header.getByRole('button', { name: 'Open the menu' })).toBeVisible();
   // Once the sidebar is the left drawer's: before, the shell has its own menu and Search

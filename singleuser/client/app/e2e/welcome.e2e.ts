@@ -9,7 +9,7 @@ import { expect, test } from './fixtures.ts';
 const WELCOME_ROW = [...SAMPLES].sort((a, b) => (a.featured ?? Number.MAX_SAFE_INTEGER) - (b.featured ?? Number.MAX_SAFE_INTEGER)).slice(0, 4).map(({ id }) => id);
 
 test("the home leads with the prompt on a first visit, and shows the dagboards once a sample is opened", async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/~');
   const main = page.getByRole('main');
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Build intelligible apps by assembling code bricks.');
   await expect(page).toHaveTitle('dagboard.ai');
@@ -28,7 +28,7 @@ test("the home leads with the prompt on a first visit, and shows the dagboards o
 
   // The home after the first dagboard: titled Home, as its tab is, the prompt on one line,
   // the samples' row and All dagboards
-  await page.goto('/');
+  await page.goto('/~');
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Home');
   await expect(page).toHaveTitle('Home · dagboard.ai');
   await expect(page.getByTestId('sidebar').getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page');
@@ -45,7 +45,7 @@ test("the welcome shows one row of samples, the featured first: four at 1440 px 
   // Read at once, since the prompt above grows as it types its suggestions on a narrow page
   const rows = () => tiles.evaluateAll((shown) => new Set(shown.map((tile) => tile.getBoundingClientRect().top)).size);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/');
+  await page.goto('/~');
   await expect(tiles).toHaveText(WELCOME_ROW);
   expect(await rows()).toBe(1);
 
@@ -60,7 +60,7 @@ test("the welcome shows one row of samples, the featured first: four at 1440 px 
 });
 
 test("the welcome's Open a sample opens the featured sample in one click, which computes", async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByRole('link', { name: 'Open a sample' }).click();
   await page.locator('#snapshot-shown').waitFor({ state: 'attached' });
   await expect(page).toHaveURL(new RegExp(`/dagboards/${encodeURIComponent(WELCOME_ROW[0]!)}`));
@@ -68,7 +68,7 @@ test("the welcome's Open a sample opens the featured sample in one click, which 
 });
 
 test('with Welcome as the start page, the app opens at the welcome, and Your dagboards and Back show the home with the dagboards', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/~');
   const main = page.getByRole('main');
   const question = main.getByRole('heading', { level: 1, name: 'Build intelligible apps by assembling code bricks.' });
   const dagboards = main.getByRole('heading', { name: 'All dagboards' });
@@ -77,7 +77,7 @@ test('with Welcome as the start page, the app opens at the welcome, and Your dag
   await page.evaluate(() => localStorage.setItem('microquant.home', JSON.stringify({ startPage: 'welcome' })));
 
   // The app opened at the home shows the welcome, though the workspace has a dagboard
-  await page.goto('/');
+  await page.goto('/~');
   await expect(question).toBeVisible();
   await expect(dagboards).toHaveCount(0);
 

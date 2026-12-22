@@ -50,7 +50,7 @@ const status = () => document.querySelector('[data-section="language"]')?.textCo
 
 describe('Settings → Language', () => {
   it('starts in English, with the formats of the language and the automatic time zone', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('language');
     await find('[data-testid="settings-section"] h4', 'Language');
     expect(input('language').value).toBe('English');
@@ -60,7 +60,7 @@ describe('Settings → Language', () => {
   });
 
   it('applies each choice at once, and keeps it in this browser', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('language');
     // The browser's zone as the field names it, under its current name: Asia/Kolkata where the
     // runtime says Asia/Calcutta
@@ -84,7 +84,7 @@ describe('Settings → Language', () => {
   });
 
   it('marks each language and region with its own language, for a screen reader to read it in that voice', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('language');
     /** The language of each option of the Select whose test id is `testId`, by its text. */
     const languages = async (testId: string) => {
@@ -124,7 +124,7 @@ describe('Settings → Language', () => {
     expect(timeZoneOptions('Asia/Calcutta')).toEqual(['UTC', 'Asia/Kolkata', 'Europe/Kyiv', 'Europe/Paris']);
     expect(timeZoneOptions('Etc/GMT+5')).toEqual(['UTC', 'Asia/Kolkata', 'Etc/GMT+5', 'Europe/Kyiv', 'Europe/Paris']);
 
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('language');
     await pick('time-zone', 'UTC');
     await eventually(() => expect(JSON.parse(localStorage.getItem(LOCALE_KEY)!)).toMatchObject({ timeZone: 'UTC' }));
@@ -134,7 +134,7 @@ describe('Settings → Language', () => {
 
   it('finds the India zone by its current name, and selects a zone stored under its old name', async () => {
     await chooseLocale({ ...ENGLISH, timeZone: 'Asia/Calcutta' });
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('language');
     await find('[data-testid="settings-section"] input[data-testid="time-zone"]');
     expect(input('time-zone').value).toBe('Asia/Kolkata');
@@ -151,7 +151,7 @@ describe('Settings → Language', () => {
 
   it('finds a zone by its city written with spaces, as with the underscore', async () => {
     await chooseLocale(ENGLISH);
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('language');
     await find('[data-testid="settings-section"] input[data-testid="time-zone"]');
     input('time-zone').focus();

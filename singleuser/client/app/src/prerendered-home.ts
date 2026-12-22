@@ -146,7 +146,7 @@ interface RenderedPages {
   subscribe(event: 'onRendered', listener: (event: { toLocation: { pathname: string } }) => void): () => void;
 }
 
-/** Calls `takeOver` once a page other than the home at `home`, the app's base, has rendered. */
+/** Calls `takeOver` once a page other than the home, at `home`, has rendered. */
 export function takeOverOnOtherPages(router: RenderedPages, home: string, takeOver: () => void): () => void {
   return router.subscribe('onRendered', ({ toLocation }) => {
     if (toLocation.pathname !== home) {

@@ -3,7 +3,7 @@
 // holding its files and its release.json; the state cache, `mq-release-state:<scope>`, holds one
 // entry. It deletes only caches whose names start with the releases' prefix.
 
-import { INDEX_FILE, isExternal, RELEASE_FILE, type ReleaseFile } from '../protocol.ts';
+import { isExternal, RELEASE_FILE, type ReleaseFile } from '../protocol.ts';
 
 /** The names and URLs of the Service Worker of `scope`, its registration's scope. */
 export interface ScopeNames {
@@ -19,8 +19,6 @@ export interface ScopeNames {
   stateUrl: string;
   /** release.json, which the Service Worker reads, and the last entry of each release's cache. */
   manifestUrl: string;
-  /** The page a navigation gets. */
-  indexUrl: string;
 }
 
 export function scopeNames(scope: string): ScopeNames {
@@ -31,7 +29,6 @@ export function scopeNames(scope: string): ScopeNames {
     stateCache: `mq-release-state:${scope}`,
     stateUrl: new URL('mq-release-state.json', scope).href,
     manifestUrl: new URL(RELEASE_FILE, scope).href,
-    indexUrl: new URL(INDEX_FILE, scope).href,
   };
 }
 

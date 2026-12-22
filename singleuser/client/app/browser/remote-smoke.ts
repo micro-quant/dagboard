@@ -3,7 +3,7 @@
 // <url> is where the release is served, such as a preview URL behind an authenticating proxy. The
 // header file holds one `Name: value` line, such as `Authorization: Bearer <JWT>`, which
 // every request to <url>'s origin carries, and no other: it's never printed. It checks:
-// - the page: index.html answers 200 with cross-origin isolation's headers and the page's CSP;
+// - the page: the app's home, /~, answers 200 with cross-origin isolation's headers and the page's CSP;
 // - isolation: the page is cross-origin isolated, with SharedArrayBuffer, which the Pyodide hosts'
 //   interrupt buffers need;
 // - compute: from the gallery, the app's or the site's page in the release, it opens the
@@ -29,6 +29,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser, type Page } from 'playwright';
+import { HOME_SEGMENT } from '../src/home-path.ts';
 import { defaultRepos, LibrariesUnreadable, parseSkip, skippedBySetting, type Check, type CheckName } from './smoke-checks.ts';
 
 const USAGE = 'Usage: npm run smoke:remote --workspace @microquant/app -- --url <url> [--header-file <file>] [--out <file.json>] [--skip <checks>]';
@@ -214,6 +215,7 @@ async function main() {
   }
   const cwd = process.env.INIT_CWD ?? process.cwd();
   const url = new URL(values.url);
+  const home = new URL(HOME_SEGMENT, url).href;
   const header = values['header-file'] === undefined ? undefined : readHeader(resolve(cwd, values['header-file']));
   const run: Run = {
     checks: [],
@@ -227,10 +229,10 @@ async function main() {
     const tab = await page(browser, url, errors, run.libraries, header);
     // The page is opened even when its check is skipped, since the app's checks need it
     if (run.skip.has('page')) {
-      await tab.goto(url.href, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
+      await tab.goto(home, { waitUntil: 'domcontentloaded' }).catch(() => undefined);
     }
     const opened = await check(run, 'page', async () => {
-      const response = await tab.goto(url.href, { waitUntil: 'domcontentloaded' });
+      const response = await tab.goto(home, { waitUntil: 'domcontentloaded' });
       const status = response?.status();
       const headers = (await response?.allHeaders()) ?? {};
       const seen = `HTTP ${status}; COOP ${headers['cross-origin-opener-policy']}, COEP ${headers['cross-origin-embedder-policy']}, CSP ${headers['content-security-policy'] ? 'set' : 'missing'}`;

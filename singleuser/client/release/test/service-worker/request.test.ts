@@ -2,7 +2,7 @@
 // navigation's file.
 
 import { describe, expect, it } from 'vitest';
-import { inScope, isHostNavigation, isReserved, pageUrl } from '../../src/service-worker/request.ts';
+import { inScope, isHostNavigation, isLandingNavigation, isReserved, pageUrl } from '../../src/service-worker/request.ts';
 
 const origin = 'https://app.test';
 const scope = 'https://app.test/base/';
@@ -37,6 +37,19 @@ describe('isHostNavigation', () => {
     expect(isHostNavigation(new URL('https://app.test/base/docs/guide.html'), names, ['docs/'])).toBe(false);
     expect(isHostNavigation(new URL('https://app.test/docs/'), names, ['docs/'])).toBe(false);
     expect(isHostNavigation(new URL('https://app.test/base/docs/'), names, undefined)).toBe(false);
+  });
+});
+
+describe('isLandingNavigation', () => {
+  const app = 'https://app.test/base/app.html';
+
+  it("is a navigation to the scope's root, or its index.html, in a release whose page is another file", () => {
+    for (const path of ['', '?ref=x', 'index.html', '#features']) expect(isLandingNavigation(new URL(path, scope), scope, app), path).toBe(true);
+    for (const path of ['~', 'dagboards/abc', 'app.html']) expect(isLandingNavigation(new URL(path, scope), scope, app), path).toBe(false);
+  });
+
+  it("isn't one in a release whose page is the root's own", () => {
+    expect(isLandingNavigation(new URL(scope), scope, 'https://app.test/base/index.html')).toBe(false);
   });
 });
 

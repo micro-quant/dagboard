@@ -15,6 +15,7 @@ import { SAMPLES } from '@microquant/samples';
 import { createMemoryHistory } from '@tanstack/react-router';
 import { AppProviders } from './AppProviders.tsx';
 import { npmSourcesOn } from './flags.ts';
+import { HOME_SEGMENT } from './home-path.ts';
 import { PRERENDER } from './prerendering.ts';
 import { createAppRouter } from './router.tsx';
 import { welcomeSamples } from './samples.ts';
@@ -68,7 +69,7 @@ export async function renderFirstVisitHome(container: HTMLElement, indexedDB: ID
   const stop = serve(port2, createRouter({ store }));
   const backend = createWorkerBackend(port1, { packageSources: npmSourcesOn() });
   const app = withPreviews(backend);
-  const router = createAppRouter({ backend: app, history: createMemoryHistory({ initialEntries: [import.meta.env.BASE_URL] }) });
+  const router = createAppRouter({ backend: app, history: createMemoryHistory({ initialEntries: [`${import.meta.env.BASE_URL}${HOME_SEGMENT}`] }) });
   const root = createRoot(container);
   try {
     root.render(<AppProviders backend={app} router={router} />);

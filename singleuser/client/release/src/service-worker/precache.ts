@@ -4,9 +4,9 @@
 // files go in first, then its release.json, which marks it ready; the rest follow in the
 // background, and a lazy file among them is only copied.
 
-import { INDEX_FILE, type Release, type ReleaseFile } from '../protocol.ts';
+import type { Release, ReleaseFile } from '../protocol.ts';
 import { copyKey, downloadInit, downloadSources } from './files.ts';
-import { copySources, type CopySource, type Known } from './known.ts';
+import { copySources, knownRelease, type CopySource, type Known } from './known.ts';
 import { fileUrl } from './names.ts';
 import { pool } from './pool.ts';
 import type { ServiceWorkerScope } from './scope.ts';
@@ -56,14 +56,15 @@ export async function fill(
 }
 
 /**
- * Caches a release's install files and its index into the cache `name`, copying what the `known`
+ * Caches a release's install files and the app's page into the cache `name`, copying what the `known`
  * releases' caches hold, then its release.json at `manifestUrl`, the last thing put in, which
  * marks it ready. It rejects on the first file that fails, leaving the cache to its caller.
  */
 export async function fillInstall(sw: PrecacheScope, scope: string, name: string, release: Release, known: ReadonlyMap<string, Known>, manifestUrl: string): Promise<void> {
   const cache = await sw.caches.open(name);
   const copies = copySources(known.values());
-  await pool(release.files.filter((file) => file.install || file.path === INDEX_FILE), (file) => fill(sw, scope, cache, file, copies, true, release.fallbacks));
+  const { pageUrl } = knownRelease(release, '', scope);
+  await pool(release.files.filter((file) => file.install || fileUrl(scope, file) === pageUrl), (file) => fill(sw, scope, cache, file, copies, true, release.fallbacks));
   // Its release.json goes in last, and marks it ready
   await cache.put(manifestUrl, new Response(JSON.stringify(release), { headers: { 'content-type': 'application/json' } }));
 }
@@ -77,7 +78,7 @@ export async function fillOthers(sw: PrecacheScope, scope: string, release: Know
   const cache = await sw.caches.open(release.cache);
   const copies = copySources(known.values());
   let failed = false;
-  await pool(release.release.files.filter((file) => !file.install && file.path !== INDEX_FILE), async (file) => {
+  await pool(release.release.files.filter((file) => !file.install && fileUrl(scope, file) !== release.pageUrl), async (file) => {
     if (isCurrent()) {
       await fill(sw, scope, cache, file, copies, !file.lazy, release.release.fallbacks).catch((error: unknown) => {
         failed = true;

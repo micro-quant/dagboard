@@ -72,7 +72,7 @@ async function threeDagboards(): Promise<OpenApp> {
   const start = Date.now();
   now = new Date(start - 4 * HOUR);
   newWorkspace(() => now);
-  const app = await openApp('/');
+  const app = await openApp('/~');
   for (const [id, hoursAgo] of [['b-old', 3], ['c-mid', 2], ['a-new', 1]] as const) {
     now = new Date(start - hoursAgo * HOUR);
     await app.backend.dagboardRepository.put({ org: '_root', bucket: '_private', id }, DAGBOARD, { singleValue: { description: id } });
@@ -108,7 +108,7 @@ function control(section: HTMLElement, label: string): HTMLInputElement {
 
 describe('the first visit', () => {
   it('leads with the headline and the large prompt, then the chips, the samples and "New here?"', async () => {
-    const { text } = await openApp('/');
+    const { text } = await openApp('/~');
     await find('h1', HEADLINE);
     // The welcome's headline is its own, so the tab says the app's name alone
     expect(document.title).toBe('dagboard.ai');
@@ -165,7 +165,7 @@ describe('the first visit', () => {
         return new Response(JSON.stringify({ samples: many }));
       }),
     );
-    await openApp('/');
+    await openApp('/~');
     await find('h2', 'Or open a sample');
     const inRow = (testId: string) => [...main().querySelectorAll(`[data-testid="${testId}"]`)];
 
@@ -184,7 +184,7 @@ describe('the first visit', () => {
   it('opens the conversion from Upgrade a notebook, Port a Python app and Upgrade a spreadsheet, and a new dagboard from DIY from scratch', async () => {
     // An AI is linked, so the conversion opens at once
     sessionStorage.setItem('microquant.assistant.key', 'sk-ant-api03-home-test-key-0123456789');
-    await openApp('/');
+    await openApp('/~');
     for (const chip of ['Upgrade a notebook', 'Port a Python app', 'Upgrade a spreadsheet']) {
       await click(await find('main button', chip));
       await eventually(() => expect(dialogTitles()).toContain('Convert a notebook or code'));
@@ -196,7 +196,7 @@ describe('the first visit', () => {
   });
 
   it('always shows "New here?" on the welcome, with no × to close it', async () => {
-    await openApp('/');
+    await openApp('/~');
     await find('section[aria-labelledby="new-here"]');
     expect(document.querySelector('[aria-label=\'Hide "New here?"\']')).toBeNull();
   });
@@ -205,7 +205,7 @@ describe('the first visit', () => {
 describe('once there is a dagboard', () => {
   it('shows the one-line prompt, the samples in a row, mixed across the categories, and All dagboards, latest first, as cards', async () => {
     await threeDagboards();
-    const { text } = await openApp('/');
+    const { text } = await openApp('/~');
     await find('[data-prompt="line"]');
 
     const row = await find('section[aria-labelledby="home-samples"]');
@@ -238,7 +238,7 @@ describe('once there is a dagboard', () => {
 
   it('is titled Home, as the tab is, and the sidebar says it is the page open, until another page opens', async () => {
     await threeDagboards();
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     const title = await find('h1', 'Home');
     expect(title.closest('section')?.getAttribute('aria-labelledby')).toBe(title.id);
     // Above the prompt
@@ -273,7 +273,7 @@ describe('once there is a dagboard', () => {
       }),
     );
     await threeDagboards();
-    await openApp('/');
+    await openApp('/~');
     const row = await find('section[aria-labelledby="home-samples"]');
     await eventually(() => expect(row.querySelectorAll('.mantine-Skeleton-root')).toHaveLength(HOME_CHIPS));
 
@@ -295,7 +295,7 @@ describe('once there is a dagboard', () => {
     await threeDagboards();
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 100" fill="none"><polyline points="8,90 232,10" stroke="#2F8F94"/></svg>';
     await connect().snapshots.keepPreview({ org: '_root', bucket: '_private', id: 'c-mid' }, svg);
-    await openApp('/');
+    await openApp('/~');
     const pictures = () =>
       [...document.querySelectorAll('.dashboard-card')].map((card) => card.querySelector('img')?.getAttribute('src') ?? card.querySelector('[data-picture]')?.getAttribute('data-picture'));
     await eventually(() => expect(pictures()).toEqual(['icon', `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, 'icon']));
@@ -305,7 +305,7 @@ describe('once there is a dagboard', () => {
 
   it('sorts by name and by favourite, shows a list, and keeps both in this browser', async () => {
     await threeDagboards();
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(dagboardNames()).toEqual(['a-new', 'c-mid', 'b-old']));
     const sort = await find<HTMLSelectElement>('#home-dagboards-sort');
     expect([...sort.options].map((option) => option.textContent)).toEqual(['Last updated', 'Name', 'Favorite']);
@@ -324,7 +324,7 @@ describe('once there is a dagboard', () => {
     expect(document.querySelector('[data-view="cards"]')).toBeNull();
     expect(dagboardNames()).toEqual(['c-mid', 'a-new', 'b-old']);
 
-    await openApp('/');
+    await openApp('/~');
     await find('[data-view="list"]');
     expect((await find<HTMLSelectElement>('#home-dagboards-sort')).value).toBe('favourite');
     expect(readHomeSettings()).toMatchObject({ sort: 'favourite', view: 'list' });
@@ -332,7 +332,7 @@ describe('once there is a dagboard', () => {
 
   it("deletes a dagboard from its card's menu once the user confirms, and from a row's in the List view", async () => {
     await threeDagboards();
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await eventually(() => expect(dagboardNames()).toEqual(['a-new', 'c-mid', 'b-old']));
     const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
 
@@ -363,10 +363,10 @@ describe('once there is a dagboard', () => {
 
   it('shows a name in full on hover, which a long one\'s card and row cut', async () => {
     const long = 'Quarterly revenue by region and product line versus forecast';
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await app.backend.dagboardRepository.put({ org: '_root', bucket: '_private', id: long }, DAGBOARD, { singleValue: {} });
     closeApp();
-    await openApp('/');
+    await openApp('/~');
     const name = () => document.querySelector('.dashboard-card p');
     await eventually(() => expect(name()?.textContent).toBe(long));
     expect(name()!.getAttribute('title')).toBe(long);
@@ -379,7 +379,7 @@ describe('once there is a dagboard', () => {
 
   it("closes the samples' row with its ×, which turns its setting off and says where to bring it back", async () => {
     await threeDagboards();
-    await openApp('/');
+    await openApp('/~');
     await click(await find('[aria-label="Hide samples"]'));
     await eventually(() => expect(document.querySelector('section[aria-labelledby="home-samples"]')).toBeNull());
     const line = await find('main [role="status"]');
@@ -392,7 +392,7 @@ describe('once there is a dagboard', () => {
     expect(control(document.querySelector('[data-testid="settings-section"]')!, 'Show samples').checked).toBe(false);
 
     // A later visit is quiet
-    await openApp('/');
+    await openApp('/~');
     await find('h2', 'All dagboards');
     expect(document.querySelector('section[aria-labelledby="home-samples"]')).toBeNull();
     expect(document.querySelector('main [role="status"]')).toBeNull();
@@ -403,7 +403,7 @@ describe('once there is a dagboard', () => {
     setHome({ startPage: 'recent' });
     // A dagboard the workspace no longer has is left out
     setRecent(['_private/b-old', '_private/gone', '_private/a-new']);
-    await openApp('/');
+    await openApp('/~');
     await find('#home-dagboards', 'Recent dagboards');
     await eventually(() => expect(dagboardNames()).toEqual(['b-old', 'a-new']));
     expect((await find('[data-testid="dagboards-count"]')).textContent).toBe('2');
@@ -415,14 +415,14 @@ describe('the start page', () => {
   it('is All dagboards by default, which the app opened at the home shows', async () => {
     await threeDagboards();
     setRecent(['_private/c-mid']);
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     await find('h2', 'All dagboards');
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/~');
   });
 
   it('shows the welcome whichever it is while the workspace has no dagboard', async () => {
     setHome({ startPage: 'recent' });
-    await openApp('/');
+    await openApp('/~');
     await find('h1', HEADLINE);
     expect(document.querySelector('h2#home-dagboards')).toBeNull();
   });
@@ -430,7 +430,7 @@ describe('the start page', () => {
   it('shows the welcome where the app opens when it is Welcome, and the home later: from Your dagboards, and Back', async () => {
     await threeDagboards();
     setHome({ startPage: 'welcome' });
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     await find('h1', HEADLINE);
     await find('[data-prompt="large"]');
     expect(document.querySelector('h2#home-dagboards')).toBeNull();
@@ -438,18 +438,18 @@ describe('the start page', () => {
     await navigated(router, () => router.navigate({ to: '/dagboards/$dashboardId', params: { dashboardId: 'a-new' } }));
     await click(await find('[data-tour="dagboard-toolbar-home"]'));
     await find('h2', 'All dagboards');
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/~');
     expect(document.querySelector('[data-prompt="large"]')).toBeNull();
 
     // Back to the dagboard, then to the page the app opened at, which is the home now
     await act(() => router.history.back());
     await eventually(() => expect(router.state.location.pathname).toBe('/dagboards/a-new'));
     await act(() => router.history.back());
-    await eventually(() => expect(router.state.location.pathname).toBe('/'));
+    await eventually(() => expect(router.state.location.pathname).toBe('/~'));
     await find('h2', 'All dagboards');
 
     // The app opened again shows the welcome
-    await openApp('/');
+    await openApp('/~');
     await find('h1', HEADLINE);
     expect(document.querySelector('h2#home-dagboards')).toBeNull();
   });
@@ -458,7 +458,7 @@ describe('the start page', () => {
 describe('Settings → Home', () => {
   it('comes first, with its defaults, and changes the home at once', async () => {
     await threeDagboards();
-    await openApp('/');
+    await openApp('/~');
     await find('h2', 'All dagboards');
     await openSettingsFromSidebar();
     // The first section, with the start page as its status
@@ -493,12 +493,12 @@ describe('Settings → Home', () => {
   it("sets how many recent dagboards the sidebar lists: 5, 10 or none", async () => {
     await threeDagboards();
     const ids = Array.from({ length: 10 }, (_, i) => `d${i}`);
-    const app = await openApp('/');
+    const app = await openApp('/~');
     for (const id of ids) {
       await app.backend.dagboardRepository.put({ org: '_root', bucket: '_private', id }, DAGBOARD, { singleValue: { description: id } });
     }
     setRecent(ids.map((id) => `_private/${id}`));
-    await openApp('/');
+    await openApp('/~');
     const recentLinks = () => document.querySelectorAll('[data-testid="sidebar"] section[aria-label="Dagboards"] a');
     await eventually(() => expect(recentLinks()).toHaveLength(5));
 
@@ -513,10 +513,10 @@ describe('Settings → Home', () => {
 
   it('sets how the sidebar lists the favorites and the recent ones, which it follows at once', async () => {
     await threeDagboards();
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await app.backend.dagboardRepository.put({ org: '_root', bucket: '_private', id: 'd0' }, DAGBOARD, { singleValue: { description: 'd0' } });
     setRecent(['_private/d0']);
-    await openApp('/');
+    await openApp('/~');
     const sections = () => [...document.querySelectorAll('[data-testid="sidebar"] section')].map((it) => it.getAttribute('aria-label'));
     await eventually(() => expect(sections()).toEqual(['Dagboards']));
 
@@ -568,7 +568,7 @@ describe("index.html's copy of the first visit's home", () => {
   it('goes once the welcome shows, and its prompt\'s text moves to the welcome\'s, and the next page keeps it', async () => {
     localStorage.setItem(PRERENDERED_HOME_KEY, 'off');
     const copy = copyOfHome('Prices of my portfolio');
-    await openApp('/');
+    await openApp('/~');
     await find('h1', HEADLINE);
     expect(copy.isConnected).toBe(false);
     expect(main().querySelector<HTMLTextAreaElement>('[data-prompt="large"] textarea')!.value).toBe('Prices of my portfolio');
@@ -579,7 +579,7 @@ describe("index.html's copy of the first visit's home", () => {
     await threeDagboards();
     closeApp();
     const copy = copyOfHome('');
-    await openApp('/');
+    await openApp('/~');
     await find('[data-prompt="line"]');
     await eventually(() => expect(copy.isConnected).toBe(false));
     // So the next page keeps no copy of the welcome

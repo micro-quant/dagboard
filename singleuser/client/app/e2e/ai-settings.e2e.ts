@@ -19,7 +19,7 @@ test("keeps the key's model through a switch to AI credits, whose models are the
   const context = await newContext();
   await fakeAccount.offer(context);
   const page = await context.newPage();
-  await page.goto('/');
+  await page.goto('/~');
 
   // Signed in, in Settings → Account
   await page.getByTestId('sidebar').getByRole('button', { name: 'Settings', exact: true }).click();

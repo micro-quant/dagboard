@@ -1,8 +1,9 @@
 # dagboard.ai
 
-The dagboard.ai website's pages, as the `@microquant/site` workspace package: the docs, the sample gallery, the press kit, and the legal pages, which show microQuant's Termly documents, as static HTML whose only scripts are the gallery's search and filters ([below](#pages)) and, in a build that counts page views, its own analytics file ([below](#analytics)).
+The dagboard.ai website's pages, as the `@microquant/site` workspace package: the landing page, the docs, the sample gallery, the press kit, and the legal pages, which show microQuant's Termly documents, as static HTML whose only scripts are the landing page's ([below](#the-landing-page)), the gallery's search and filters ([below](#pages)) and, in a build that counts page views, its own analytics file ([below](#analytics)).
 The app's release holds them, beside the app's files, at the app's origin ([below](#in-the-apps-release)), and the app is `@microquant/app` ([its README](../client/app/README.md)).
-The app's home is the one landing and the one prompt, and the site has no Hosting site of its own.
+The landing page has the root, `/`, and the app's home is at `/~`.
+The site has no Hosting site of its own.
 
 ## Run
 
@@ -17,15 +18,15 @@ npm run preview --workspace @microquant/site   # serves dist/, on http://localho
 npm test --workspace @microquant/site
 ```
 
-The pages link the app on their own origin, at `/` and `/samples/<file>`, which only the app's release answers, so in `dev` and `preview` they lead nowhere.
+The pages link the app on their own origin, at `/~` and `/samples/<file>`, which only the app's release answers, so in `dev` and `preview` they lead nowhere.
 The docs name the app's host, `dagboard.ai`; `SITE_APP_URL` names another app, ending in `/`, such as `SITE_APP_URL=http://localhost:4174/`, whose host they name.
 `SITE_PLAUSIBLE_DOMAIN` names the Plausible site that its page views count for, such as `SITE_PLAUSIBLE_DOMAIN=dagboard.ai` ([below](#analytics)); unset, as in dev and the tests, no page loads it.
 `SITE_PRIVACY_EMAIL` names the address that the Your data page gives for privacy requests ([below](#the-legal-pages)); unset, it's `privacy@dagboard.ai` (`PRIVACY_EMAIL`).
 
 ## Pages
 
-Each HTML file in `src/` is a page, built to the same path: the docs in `docs/` (`/docs/`, [below](#the-docs)), the legal pages `legal/terms/`, `legal/privacy/`, `legal/cookies/` and `legal/disclaimer/`, and `legal/your-data/` ([below](#the-legal-pages)), the gallery, `samples/` (`/samples/`), and the press kit, `press/` (`/press/`, [below](#the-press-kit)). A page has its `<title>`, its description and one `<main>`. `vite/pages.ts`, a Vite plugin, does the rest:
-- **The layout.** It adds the shared head, with the stylesheet (`src/site.css`), the favicons and, in a build that counts page views, the analytics script, the header, with the logo, `NAV`'s Docs and Samples, and Open the app, at `/`, and the footer, with the legal pages and Your data, the press kit (`ABOUT`), and the community's links (`COMMUNITY`, from the app's config, as the app's welcome lists them): the public repo on GitHub, the Discord that the app's Learn more links too, and the mailing list, each once the config has its URL, in a new tab. On a phone, the header shows only the logo and Open the app.
+Each HTML file in `src/` is a page, built to the same path: the landing page, `index.html` (`/`, [below](#the-landing-page)), the docs in `docs/` (`/docs/`, [below](#the-docs)), the legal pages `legal/terms/`, `legal/privacy/`, `legal/cookies/` and `legal/disclaimer/`, and `legal/your-data/` ([below](#the-legal-pages)), the gallery, `samples/` (`/samples/`), and the press kit, `press/` (`/press/`, [below](#the-press-kit)). A page has its `<title>`, its description and one `<main>`. `vite/pages.ts`, a Vite plugin, does the rest:
+- **The layout.** To every page but the landing page, it adds the shared head, with the stylesheet (`src/site.css`), the favicons and, in a build that counts page views, the analytics script, the header, with the logo, `NAV`'s Docs and Samples, and Open the app, at `/~`, and the footer, with the legal pages and Your data, the press kit (`ABOUT`), and the community's links (`COMMUNITY`, from the app's config, as the app's welcome lists them): the public repo on GitHub, the Discord that the app's Learn more links too, and the mailing list, each once the config has its URL, in a new tab. On a phone, the header shows only the logo and Open the app.
 - **Brand.** The logos and favicons are the app's own files, read from `singleuser/client/app/public/`, so a new brand replaces one set. The light or dark one shows by the system's `prefers-color-scheme`. The build hashes them into `site/` and inlines none (`assetsInlineLimit: 0`).
 - **Fonts.** The site uses the app's fonts, Geist and Geist Mono, from the same Fontsource packages' Latin files as the app's (`src/site.css`), which the build hashes into `site/`, so its policy allows fonts from its own origin only (`vite/headers.ts`).
   The system's fonts show text outside Latin.
@@ -45,13 +46,29 @@ Each HTML file in `src/` is a page, built to the same path: the docs in `docs/` 
   The bar is no `<form>`, since nothing is sent.
 - **The docs' menu.** `<nav data-docs></nav>` becomes the docs' menu: the docs' index and each page of `DOCS`, in its order, with the page itself marked `aria-current="page"`.
 - **The legal frame.** `<div data-legal></div>` becomes the page's Termly document from `LEGAL`, in a frame, with a link that opens it on Termly.
-- **The app** is `/` for `%APP_URL%` in a page, and `%APP_HOST%` its host.
+- **The app** is `/~` for `%APP_URL%` in a page, and `%APP_HOST%` its host.
 - **The address for privacy requests** is `%PRIVACY_EMAIL%` in a page.
 - **Links.** The build fails on a link of its own or file that resolves to nothing in it, an `#id` that its page lacks, or a page's path without its `/`. It leaves the app's paths, every path but the site's (`isSitePath()`), to the release's other files.
 - **Placeholders** are elements with `data-placeholder="<name>"`, which show highlighted. The build lists them, and fails in `--mode release` while one is left. None is left now.
 - **Search engines.** The build writes `sitemap.xml`, which lists the app's home and every page it builds, each at its folder's URL on the app's host (`SITE_APP_URL`, or `https://dagboard.ai/`), and `robots.txt`, which allows every path and names the sitemap.
   A new page is in the sitemap with no change to it.
   The sitemap gives no dates, since a build doesn't know when a page's text last changed.
+
+## The landing page
+
+`src/index.html` is the hero, which fills the screen: a question, a one-line prompt with its button, and a cue to scroll.
+It says nothing about the app, which only a visitor who scrolls reads about.
+- **The prompt** (`src/landing/landing.ts`) hands its text to the app's `/new`, as a draft, so the app's home opens with it in its own prompt, focused, and nothing is sent until the visitor presses Go there.
+  Enter submits it, and Shift+Enter starts a new line.
+- **The sections** under the hero are React components in `src/landing/`, which the build renders into the page (`vite/landing.ts`).
+  The interactive ones, those of `island-list.ts`, go live once the visitor scrolls, when the page loads `islands.tsx`: the hero loads no React.
+  The markup has no `style` attribute, which the policy refuses: use a class, or set the property from the script.
+- **Returning visitors.** An inline script at the top of the head sends a device that has opened the app to `/~` before anything paints.
+  The app marks the device in localStorage, as `dagboard.returning`, each time it starts, and a page that the app's Service Worker controls counts too.
+  The landing page stays for a visitor who comes from a page of the same origin, such as with the app's Visit website, and for an address with a fragment.
+  An address with `?settings=<id>` always goes to the app.
+- **The policy** names the inline script by its hash (`vite/headers.ts`), so a change to the script needs the host's headers with it.
+- **The colours** are light only.
 
 ## The docs
 
@@ -71,7 +88,7 @@ The legal pages show microQuant's documents, kept and updated in Termly, as micr
 
 **Your data** (`/legal/your-data/`) is the page that the privacy policy links for requests about one's personal data.
 It's the site's own page, with no Termly document and no script, and the footer lists it after the legal pages (`FOOTER`).
-It says what dagboard.ai keeps without an account, links Settings → Account, at `/?settings=account`, which the app opens at that section, to download one's data or delete the account, gives the address for anything else, and says how long an answer takes.
+It says what dagboard.ai keeps without an account, links Settings → Account, at `/~?settings=account`, which the app opens at that section, to download one's data or delete the account, gives the address for anything else, and says how long an answer takes.
 The address is `privacy@dagboard.ai`, on `dagboard.ai` like Dagboard.ai's other addresses, unless `SITE_PRIVACY_EMAIL` names another. It can't be on `microquant.io`, which the app's release refuses.
 
 ## The press kit

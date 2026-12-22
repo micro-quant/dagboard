@@ -94,7 +94,7 @@ async function downloadWorkspace() {
 
 describe("the workspace downloaded from Settings' Storage", () => {
   it('holds every dagboard, in a .zip named for the day', async () => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
     await backend.dagboardRepository.put(RATES, DAGBOARD, { singleValue: { description: 'Rates' } });
     closeApp();
@@ -133,7 +133,7 @@ describe("the first save's warning", () => {
   }
 
   it('says once, on the first save, that the dagboards are kept only in this browser, whose link opens Storage, and a new tab knows it showed', async () => {
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     expect(warning()).toBeUndefined();
 
     await saveNew(router, 'Mine');
@@ -149,7 +149,7 @@ describe("the first save's warning", () => {
 
     // A new tab's first save doesn't warn again
     closeApp();
-    const next = await openApp('/');
+    const next = await openApp('/~');
     await saveNew(next.router, 'Other');
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
     expect(warning()).toBeUndefined();
@@ -163,7 +163,7 @@ describe("the workspace's settings and appearance", () => {
   const PRIMARY = '#5a2d82';
 
   it('go with its download, and the AI key never does', async () => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
     await backend.assistantKey.set({ key: KEY });
     closeApp();

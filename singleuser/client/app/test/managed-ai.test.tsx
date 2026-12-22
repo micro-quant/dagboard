@@ -162,7 +162,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
   it("lists AI credits first, with the plan's models and their rates, whose choice the managed AI's call names", async () => {
     signedIn();
     service.answer([{ type: 'text', text: 'On your credits.' }]);
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('ai');
     await pickAiWay(AI_SOURCE_PART);
     await eventually(async () => expect(await sources()).toEqual([['AI credits', true], ['Own key', false]]));
@@ -194,7 +194,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
   it("keeps each source's model, and the chosen source is used while the other stays saved", async () => {
     signedIn();
     service.answer([{ type: 'text', text: 'On your credits.' }]);
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('ai');
     await pickAiWay(AI_SOURCE_PART);
     await eventually(async () => expect((await modelField()).value).toBe('Claude Opus 5.5'));
@@ -231,7 +231,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
 
   it('keeps the saved key when the credits are saved after only looking at another provider', async () => {
     signedIn();
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('ai');
     await pickAiWay(AI_SOURCE_PART);
     await choose('Own key');
@@ -258,7 +258,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
 
   it('shows the own key in use, not the credits chosen, once the subscriber signs out', async () => {
     signedIn();
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('ai');
     await pickAiWay(AI_SOURCE_PART);
     await choose('Own key');
@@ -271,7 +271,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
 
     fake.current = undefined;
     localStorage.removeItem(SIGNED_IN_KEY);
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('ai');
     await pickAiWay(AI_SOURCE_PART);
     await eventually(async () => expect((await find('[data-testid="ai-in-use"]')).textContent).toBe('In use: Claude Opus 5.5 · Own key'));
@@ -281,7 +281,7 @@ describe('Settings → AI, with a subscriber signed in', () => {
   });
 
   it('says the credits need an account, and links to it, with no one signed in', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('ai');
     await pickAiWay(AI_SOURCE_PART);
     await eventually(async () => expect(await sources()).toEqual([['AI credits', false], ['Own key', true]]));

@@ -27,7 +27,7 @@ test("a dagboard starred from its toolbar shows first under Dagboards, starred, 
   await page.keyboard.press('Escape');
 
   // The home has the sidebar open: Dagboards lists it, and no Favorites group
-  await page.goto('/');
+  await page.goto('/~');
   const sidebar = page.getByTestId('sidebar');
   const dagboards = sidebar.getByRole('region', { name: 'Dagboards', exact: true });
   await expect(dagboards.getByRole('link')).toHaveText([PRICES_NAME]);
@@ -45,7 +45,7 @@ test("a dagboard starred from its toolbar shows first under Dagboards, starred, 
   // Then it's a recent one, whose star shows with the pointer on the row. The pointer is where the
   // link was clicked, so it moves away first. Where the browser says it can't hover, as headless
   // Firefox does, the star shows all the time
-  await page.goto('/');
+  await page.goto('/~');
   await page.mouse.move(WIDE.width / 2, WIDE.height / 2);
   const unstar = dagboards.getByRole('button', { name: `Remove ${PRICES_NAME} from favorites` });
   await expect(unstar).toHaveCSS('opacity', '1');
@@ -74,7 +74,7 @@ test("a brick starred from its editor's bar, beside its name, shows first under 
   await expect(bar).toContainText(`Your bricks/${OTHER}`);
   await expect(bar.getByRole('button', { name: 'Add to favorites', exact: true })).not.toHaveAttribute('data-favorite');
 
-  await page.goto('/');
+  await page.goto('/~');
   const bricks = page.getByTestId('sidebar').getByRole('region', { name: 'Bricks', exact: true });
   // Each row names the source it's in, the default source that holds brickutils
   const rows = [`${BRICK}brickutils`, `${OTHER}brickutils`];

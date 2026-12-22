@@ -84,7 +84,7 @@ test("a file picked in a chat frame opens in the app's conversion, in a new tab,
   const app = await handOff(page, NOTEBOOK);
 
   // The app, at its home with the fragment gone, and the frame told the file's id
-  await expect(app).toHaveURL(server.url);
+  await expect(app).toHaveURL(`${server.url}~`);
   await expect(chatFrame(page).locator('body')).toHaveAttribute('data-kept', /^[0-9a-f-]{36}$/);
   // No AI is set up, so the conversion is the Set up AI dialog, whose Continue goes on to it
   const setUpAi = app.getByRole('dialog', { name: 'Set up AI' });
@@ -110,7 +110,7 @@ test('the hand-off page refuses a file over 20 MB, keeps nothing and closes', as
 
 test("the hand-off page, opened by no page, opens /new with its text, which waits in the home's prompt, behind Set up AI", async ({ page, server }) => {
   await page.goto(`/${HANDOFF_PAGE_FILE}#${handOffFragment({ prompt: PROMPT, provider: 'anthropic' })}`);
-  await expect(page).toHaveURL(server.url);
+  await expect(page).toHaveURL(`${server.url}~`);
   const setUpAi = page.getByRole('dialog', { name: 'Set up AI' });
   await expect(setUpAi.getByRole('button', { name: 'Start building' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'What do you want to dagboard?' })).toHaveValue(PROMPT);

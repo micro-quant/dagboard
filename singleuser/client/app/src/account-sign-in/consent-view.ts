@@ -44,7 +44,7 @@ const paragraph = (...nodes: (Node | string)[]) => {
   return it;
 };
 
-/** The view in `root`, which it replaces the content of at each step; `base` is the app's, for the link to make an account. */
+/** The view in `root`, which it replaces the content of at each step; `base` is the app's home, for the link to make an account. */
 export function consentView(root: HTMLElement, base: string, go: (url: string) => void): ConsentView {
   const show = (...nodes: Node[]) => root.replaceChildren(...nodes);
   // The email typed, which the form keeps when it's drawn again, such as after "Forgot password?"

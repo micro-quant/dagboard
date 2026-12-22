@@ -80,7 +80,7 @@ test('at 390 px in German the Keyboard shortcuts page lists each key with its ac
 
 test("at 320 px with the text at 200%, Settings' Theme stacks its choices, each in full, inside the section", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.goto('/?settings=appearance');
+  await page.goto('/~?settings=appearance');
   // As a browser's text size of 200% does
   await page.evaluate(() => {
     document.documentElement.style.fontSize = '200%';
@@ -162,7 +162,7 @@ test("at 390 px a report's layout, from a link to it, scrolls sideways to its pa
 
 test("at 320x256, as 400% zoom, the menu's sheet scrolls to Settings, and its list keeps some height", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 256 });
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByRole('button', { name: 'Open the menu' }).click();
   const sidebar = page.getByTestId('sidebar');
   expect((await sidebar.locator('.mantine-ScrollArea-root').boundingBox())!.height).toBeGreaterThanOrEqual(100);
@@ -207,7 +207,7 @@ test("at 320 px the inputs card keeps Refresh and a long field's clear button in
 
 test("at 320 px with the text at 200%, Settings' Sources list fits, a line too long ending in …", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.goto('/?settings=sources');
+  await page.goto('/~?settings=sources');
   await largeText(page);
   const list = page.getByTestId('workspace-sources-list');
   const line = list.getByTestId('source-line').first();

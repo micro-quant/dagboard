@@ -24,7 +24,7 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Release, ReleaseStatus } from '@microquant/release';
 import { chromium, type Browser, type Page } from 'playwright';
-import { APP, BUDGETS, budgetSizes, buildRelease, sizes } from '../build/release.ts';
+import { APP, appPage, BUDGETS, budgetSizes, buildRelease, sizes } from '../build/release.ts';
 import { PYODIDE_ASSETS } from '../vite/pyodide-assets.ts';
 import type { Answer } from './check.ts';
 import { serveRelease, type ReleaseServer } from './serve.ts';
@@ -110,7 +110,7 @@ async function visits(browser: Browser, server: ReleaseServer, first: Release, s
   server.sent(true);
   const started = performance.now();
   const tab1 = await context.newPage();
-  await tab1.goto(server.url);
+  await tab1.goto(`${server.url}~`);
   const installed = await status(tab1, true);
   const installMs = Math.round(performance.now() - started);
   const sentToInstall = server.sent(false).filter((request) => !later.has(request.path));
@@ -166,7 +166,7 @@ async function visits(browser: Browser, server: ReleaseServer, first: Release, s
 
   // Two tabs across a second release
   const tab2 = await context.newPage();
-  await tab2.goto(server.url);
+  await tab2.goto(`${server.url}~`);
   await status(tab2);
   server.root = secondDir;
   server.sent(true);
@@ -209,7 +209,7 @@ try {
   console.error(`Running the checks in chromium ${browser.version()}`);
   const results = await visits(browser, server, first.release, second.release, dirs.second);
   const { firstVisit, repeatVisits, offline, twoTabs } = results;
-  const budgets = budgetSizes(first, readFileSync(join(dirs.first, 'index.html'), 'utf8'));
+  const budgets = budgetSizes(first, readFileSync(join(dirs.first, appPage(dirs.first)), 'utf8'));
   const result = {
     browser: `chromium ${browser.version()}`,
     sizes: Object.fromEntries(Object.entries(sizes(first)).map(([part, value]) => [part, { ...value, bytes: mib(value.bytes), sent: mib(value.sent) }])),
