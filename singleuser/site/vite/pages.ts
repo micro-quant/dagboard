@@ -31,7 +31,7 @@ import { HOME_PATH } from '../../client/app/src/home-path.ts';
 import { DOCS, DOCS_HOME, docPage, nextDoc } from '../../client/app/src/docs/pages.ts';
 import { renderDoc, type LinkAttributes } from '../../client/app/vite/docs.ts';
 import { escape } from './html.ts';
-import { LANDING_SCRIPT, LANDING_STYLES, landingSamples, landingSections, RETURNING_SCRIPT } from './landing.ts';
+import { heroSamples, LANDING_SCRIPT, LANDING_STYLES, landingSamples, landingSections, RETURNING_SCRIPT } from './landing.ts';
 import { PRESS, PRESS_FOLDER, PRESS_LOGOS, PRESS_PAGE, pressContact, pressFacts, pressLogos, pressScreenshots, type PressKit } from './press.ts';
 
 /** The app's files that the site shows: its logos and favicons, which a human replaces in one place. */
@@ -419,8 +419,13 @@ async function landing(html: string, brand: (file: string) => string, { analytic
     legal: FOOTER,
     community: COMMUNITY,
   });
+  const heroLinks = [
+    ...heroSamples(samples).map((sample) => ({ href: `/samples/${encodeURIComponent(sample.file)}`, title: sample.id })),
+    { href: '/samples/', title: 'All samples' },
+  ].map(({ href, title }) => `<li><a href="${escape(href)}">${escape(title)}</a></li>`);
   return html
     .replace(/<head>/, () => `<head>\n    ${landingHead(brand, analytics)}`)
+    .replace(/<ul data-hero-samples><\/ul>/, () => `<ul>\n${heroLinks.join('\n')}\n</ul>`)
     .replace('src="/logo-light.svg"', () => `src="${brand('logo-light.svg')}"`)
     .replace(/<div data-landing><\/div>/, () => sections);
 }

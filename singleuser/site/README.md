@@ -56,7 +56,7 @@ Each HTML file in `src/` is a page, built to the same path: the landing page, `i
 
 ## The landing page
 
-`src/index.html` is the hero, which fills the screen: a question, a one-line prompt with its button, and a cue to scroll.
+`src/index.html` is the hero, which fills the screen: a question, a one-line prompt with its button, links to a few samples for a visitor with no AI (`HERO_SAMPLES`, in `vite/landing.ts`), and a cue to scroll.
 It says nothing about the app, which only a visitor who scrolls reads about.
 - **The prompt** (`src/landing/landing.ts`) hands its text to the app's `/new`, as a draft, so the app's home opens with it in its own prompt, focused, and nothing is sent until the visitor presses Go there.
   Enter submits it, and Shift+Enter starts a new line.

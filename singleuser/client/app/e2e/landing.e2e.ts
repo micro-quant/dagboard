@@ -34,6 +34,21 @@ test("a new visitor's prompt waits in the app, which the root leads to from then
   await expect(page).toHaveURL(/\/~$/);
 });
 
+test("the hero's button waits for text, and its samples open in the app with no AI", async ({ page }) => {
+  await page.goto('/');
+  const start = page.getByRole('button', { name: 'Start' });
+  await expect(start).toBeDisabled();
+  await page.getByRole('textbox', { name: 'What do you want to build?' }).fill('Sales');
+  await expect(start).toBeEnabled();
+
+  const samples = page.getByRole('navigation', { name: 'Or play with a sample, no AI needed' });
+  await expect(samples.getByRole('link', { name: 'All samples' })).toHaveAttribute('href', '/samples/');
+  await samples.getByRole('link', { name: 'Home solar' }).click();
+  await expect(page).toHaveURL(/\/dagboards\/Home%20solar/);
+  await expect(page.locator('.grid-stack-item').first()).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Set up AI' })).toHaveCount(0);
+});
+
 test('the cue scrolls to what the app is, whose sections then work', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Scroll to find out more' }).click();

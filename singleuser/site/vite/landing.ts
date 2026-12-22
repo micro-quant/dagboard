@@ -1,6 +1,6 @@
 // The landing page, src/index.html, at the release's root: the parts that the build adds to it.
 //
-// Its hero is a full screen with a prompt and nothing else to read. Under it, for a visitor who
+// Its hero is a full screen with a prompt and, for a visitor with no AI, a few samples. Under it, for a visitor who
 // scrolls, are the sections that say what the app is, which this renders from src/landing/ into the
 // page. The header and footer are its own, not the other pages' layout.
 //
@@ -44,6 +44,13 @@ export const RETURNING_SCRIPT_HASH = `'sha256-${createHash('sha256').update(RETU
 /** The samples the page shows, mixed across the categories as the app's home shows them. */
 export const landingSamples = (samples: readonly Sample[], card: (sample: Sample) => LandingSample): LandingSample[] =>
   mixedSamples([...samples]).slice(0, SAMPLE_CARDS).map(card);
+
+/** The samples that the hero links, for a visitor with no AI to try: each has inputs to play with. */
+const HERO_SAMPLES = ['home-solar', 'premier-league-2023-24', 'co2-at-mauna-loa'];
+
+/** The samples the hero links, of `samples`. */
+export const heroSamples = (samples: readonly Sample[]): Sample[] =>
+  HERO_SAMPLES.flatMap((file) => samples.find((sample) => sample.file === file) ?? []);
 
 const SECTIONS = join(import.meta.dirname, '..', 'src', 'landing', 'Landing.tsx');
 

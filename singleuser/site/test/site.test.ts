@@ -377,8 +377,10 @@ describe('the landing page', () => {
     expect(siteHeaders()['Content-Security-Policy']).toContain(`'sha256-${createHash('sha256').update(inline[0]!).digest('base64')}'`);
   });
 
-  it('has nothing in its hero but the question, the prompt and the cue to scroll, which leads to the rest', () => {
-    expect(text(hero()).replace(/\s+/g, ' ').trim()).toBe('What do you want to build?');
+  it('has nothing in its hero but the question, the prompt, a few samples and the cue to scroll, which leads to the rest', () => {
+    expect(text(hero()).replace(/\s+/g, ' ').trim()).toMatch(/^What do you want to build\? Or play with a sample, no AI needed .* All samples$/);
+    const links = [...hero().matchAll(/<li><a href="([^"]+)">/g)].map(([, href]) => href);
+    expect(links).toEqual(['/samples/home-solar', '/samples/premier-league-2023-24', '/samples/co2-at-mauna-loa', '/samples/']);
     expect(hero()).toMatch(/<form class="prompt" data-prompt>/);
     expect(hero()).toMatch(/<a class="scroll-cue" href="#more" aria-label="Scroll to find out more"/);
     expect(landing().indexOf('id="more"')).toBeGreaterThan(landing().indexOf(hero()) + hero().length - 1);

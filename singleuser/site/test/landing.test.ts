@@ -100,13 +100,14 @@ describe("the hero's prompt", () => {
     expect(go.mock.calls).toEqual([[promptUrl('Weekly sales')], [promptUrl('Weekly sales')]]);
   });
 
-  it('goes nowhere without text, and puts the cursor in the prompt', () => {
-    button().click();
-    expect(document.activeElement).toBe(field());
+  it('goes nowhere without text, and has its button off', () => {
+    expect(button().disabled).toBe(true);
     type('   ');
-    button().click();
+    expect(button().disabled).toBe(true);
     press({});
     expect(go).not.toHaveBeenCalled();
+    type('x');
+    expect(button().disabled).toBe(false);
   });
 
   it('keeps Shift+Enter for a new line, and an input method\'s Enter for its composition', () => {

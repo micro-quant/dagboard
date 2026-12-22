@@ -19,8 +19,10 @@ function returning(): boolean {
 /** Starts the hero's prompt in `form`: Enter or its button leaves for the app through `go`, or stays on the prompt while it's empty. */
 export function startPrompt(form: HTMLFormElement, go: (url: string) => void): void {
   const field = form.querySelector('textarea')!;
+  const button = form.querySelector('button')!;
   field.maxLength = MAX_HANDOFF_PROMPT;
   const update = () => {
+    button.disabled = field.value.trim() === '';
     // As tall as its text, up to the stylesheet's max-height
     field.style.height = 'auto';
     field.style.height = `${field.scrollHeight}px`;
