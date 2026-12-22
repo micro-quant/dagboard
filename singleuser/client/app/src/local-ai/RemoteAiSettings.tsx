@@ -64,7 +64,7 @@ function Connector({ store, connection, origin }: { store: LocalAiStore; connect
       </Group>
       <Text size="xs" c="dimmed">
         {t(
-          'In Claude, open Settings → Connectors, choose Add custom connector, name it dagboard.ai, paste this URL, and add it. It needs no sign-in. Claude on the web, on your phone and in Claude Desktop then use this workspace while this tab is open.',
+          'In Claude, open Connectors, which your Claude app shows under Plugins, Customize or Settings. Choose Add, then Add custom connector, name it dagboard.ai, paste this URL, pick No sign-in, and add it. Claude on the web, on your phone and in Claude Desktop then use this workspace while this tab is open.',
         )}
       </Text>
       <Text size="xs" c="dimmed">
