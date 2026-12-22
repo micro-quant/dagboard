@@ -40,7 +40,7 @@ export interface LocalAi {
 
 export interface LocalAiOptions {
   operations: OperationRunner;
-  /** Opens the app's page at `path`. */
+  /** Opens the app's page at `path`, which the app does without bringing up the assistant's sidebar (openForAiApp). */
   navigate(path: string): void;
   /** Reads again what the app shows, after a call that may have changed the workspace. */
   changed(): void;

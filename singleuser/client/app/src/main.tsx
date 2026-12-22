@@ -50,7 +50,7 @@ import { driveSignIns } from './drives.ts';
 import { startErrorReports } from './error-reports.ts';
 import { localAiOn, npmSourcesOn } from './flags.ts';
 import { gitSignIns } from './git-sign-in.ts';
-import { giveLocalAi, startOnPage } from './local-ai/started.ts';
+import { giveLocalAi, openForAiApp, startOnPage } from './local-ai/started.ts';
 import { StartedLocalAiPanel } from './local-ai/StartedLocalAiPanel.tsx';
 import { startLocale } from './locale.ts';
 import { startRelease } from './release.tsx';
@@ -108,7 +108,7 @@ const router = createAppRouter({ backend });
 takeOverOnOtherPages(router, import.meta.env.BASE_URL, () => takeOverPrerenderedHome(usePromptText.getState()));
 giveLocalAi({
   operations: backend.operations,
-  navigate: (path) => router.history.push(path),
+  navigate: (path) => openForAiApp((page) => router.history.push(page), path),
   changed: () => void queryClient.invalidateQueries(),
 });
 if (localAiOn()) {
