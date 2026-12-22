@@ -116,7 +116,7 @@ So both connect out to dagboard.ai's hosted relay, at `relay.dagboard.ai`: the t
 `@micro-quant/mcp/hosted-relay` (`src/hosted-relay.ts`) is its code, which microQuant's service imports and hosts.
 
 **The key:** the user turns on Settings → AI → Let AI apps on the internet use this workspace in the app's tab, which makes 32 random bytes, keeps them in the browser's storage, and says hello with them.
-The tab shows the connector URL that names them, which the user adds in their AI app as a custom connector with no sign-in: in Claude, Settings → Connectors → Add custom connector.
+The tab shows the connector URL that names them, which the user adds in their AI app as a custom connector with no sign-in: in Claude, Connectors (under Plugins, Customize or Settings, as the app shows it) → Add → Add custom connector.
 A client that sends headers may give the key as `Authorization: Bearer <key>` to `/mcp` instead.
 New URL in the tab makes a new key, which ends the old URL.
 
