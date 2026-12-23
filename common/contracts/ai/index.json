@@ -130,6 +130,7 @@
     "compute_validates",
     "engine_fills",
     "save_by_draft",
+    "map_groups",
     "one_file_build"
   ],
   "widgetCatalog": "widget-catalog.json"
