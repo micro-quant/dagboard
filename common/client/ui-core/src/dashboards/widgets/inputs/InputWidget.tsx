@@ -1,7 +1,8 @@
-import { t } from '@microquant/model/core/i18n/locale';
-import { useMemo } from 'react';
+import { t } from "@microquant/model/core/i18n/locale";
+import { useMemo } from "react";
 import {
   alpha,
+  Badge,
   Box,
   Group,
   Indicator,
@@ -9,52 +10,56 @@ import {
   Overlay,
   rem,
   Text,
-} from '@mantine/core';
-import { createStyles } from '@mantine/emotion';
-import type { InputWidgetNode } from '@microquant/model/dashboards/types/DashboardWrapper';
-import { CustomFloatingTooltip } from '@microquant/ui-kit/core/custom/CustomTooltip.tsx';
-import clsx from 'clsx';
-import { merge } from 'lodash-es';
+  Tooltip,
+} from "@mantine/core";
+import { createStyles } from "@mantine/emotion";
+import type { InputWidgetNode } from "@microquant/model/dashboards/types/DashboardWrapper";
+import { CustomFloatingTooltip } from "@microquant/ui-kit/core/custom/CustomTooltip.tsx";
+import clsx from "clsx";
+import { merge } from "lodash-es";
 
-import { NotUpdatedMark } from '../../components/run/NotUpdatedMark.tsx';
-import { useIsWidgetRequired } from '../../edit-mode/node/hooks/useIsWidgetRequired.ts';
-import { useIsLayoutMode } from '../../edit-mode/useIsLayoutMode.ts';
+import { NotUpdatedMark } from "../../components/run/NotUpdatedMark.tsx";
+import { useIsWidgetRequired } from "../../edit-mode/node/hooks/useIsWidgetRequired.ts";
+import { useIsLayoutMode } from "../../edit-mode/useIsLayoutMode.ts";
 import {
   LINKED_OUTLINE,
   useLinkedPanel,
-} from '../../graph/linked-selection.ts';
-import useWidgetContextMenu from '../../hooks/useWidgetContextMenu.tsx';
-import { useDagboardContext } from '../../providers/DagboardProvider/DagboardProvider.tsx';
-import { NodeActions, REVEAL_NODE_ACTIONS } from '../NodeActions.tsx';
-import { WidgetComponent } from '../WidgetComponent.tsx';
-import { startInputWidgetDrag, useInputWidgetDrop } from './input-widget-drag.ts';
+} from "../../graph/linked-selection.ts";
+import useWidgetContextMenu from "../../hooks/useWidgetContextMenu.tsx";
+import { useDagboardContext } from "../../providers/DagboardProvider/DagboardProvider.tsx";
+import { NodeActions, REVEAL_NODE_ACTIONS } from "../NodeActions.tsx";
+import { WidgetComponent } from "../WidgetComponent.tsx";
+import {
+  startInputWidgetDrag,
+  useInputWidgetDrop,
+} from "./input-widget-drag.ts";
 
 const useStyles = createStyles((theme, _, u) => ({
   inputWidget: {
-    minWidth: '168px',
-    position: 'relative',
+    minWidth: "168px",
+    position: "relative",
     // The label's box hugs its text, as the input's border does, so the linked ring is as far from
     // the label's top as from the input's other sides. It keeps its height with no text.
-    '& .mantine-InputWrapper-label': {
-      display: 'block',
+    "& .mantine-InputWrapper-label": {
+      display: "block",
       lineHeight: 1.2,
-      minHeight: '1.2em',
+      minHeight: "1.2em",
       marginBottom: rem(4),
     },
   },
   errorWidget: {
-    ' .mantine-Input-input, .mantine-Switch-track': {
+    " .mantine-Input-input, .mantine-Switch-track": {
       borderColor: `${theme.colors.red[6]} !important`,
     },
   },
   // In edit mode, an input gets a ring in its border's orange on hover or keyboard focus
   draggable: {
-    cursor: 'grab',
-    borderRadius: 'var(--mantine-radius-sm)',
-    outline: '1px solid transparent',
+    cursor: "grab",
+    borderRadius: "var(--mantine-radius-sm)",
+    outline: "1px solid transparent",
     outlineOffset: 4,
-    transition: 'outline-color 150ms ease',
-    '&:hover, &:focus-within': {
+    transition: "outline-color 150ms ease",
+    "&:hover, &:focus-within": {
       outlineColor: alpha(theme.colors.orange[6], 0.6),
     },
     ...REVEAL_NODE_ACTIONS,
@@ -74,8 +79,8 @@ const useStyles = createStyles((theme, _, u) => ({
   },
   contextMenuItem: {
     padding: theme.spacing.xs,
-    '&:hover': {
-      backgroundColor: 'var(--mantine-color-default-hover)',
+    "&:hover": {
+      backgroundColor: "var(--mantine-color-default-hover)",
     },
   },
 }));
@@ -103,29 +108,37 @@ export default function InputWidget({
   const isRootDagboard = useDagboardContext((s) => s.isRootDagboard);
   const locked = useDagboardContext((s) => s.locked);
   const isWidgetLoading = useDagboardContext(
-    (s) => s.nodeLoadingStates[widgetId] == 'loading'
+    (s) => s.nodeLoadingStates[widgetId] == "loading",
   );
   const putInputWidgetBefore = useDagboardContext(
-    (s) => s.putInputWidgetBefore
+    (s) => s.putInputWidgetBefore,
   );
   const updateInputWidgetValue = useDagboardContext(
-    (s) => s.updateInputWidgetValue
+    (s) => s.updateInputWidgetValue,
+  );
+  // An input that the dagboard's live sources feed takes their values while it's live, so the
+  // viewer can't change it then, and it says so
+  const fedLive = useDagboardContext(
+    (s) => s.live?.state === "live" && s.live.nodes.includes(widgetId),
   );
   // Linked with its node in the split's graph
   const { ref, linked, onClickCapture } = useLinkedPanel<HTMLDivElement>(
     widgetId,
-    isRootDagboard
+    isRootDagboard,
   );
 
   // local vars
   const isLayoutMode = isRootDagboard && layoutMode;
   // A widget dropped on this one goes before it
-  const { over, handlers: dropHandlers } = useInputWidgetDrop(isLayoutMode, (draggedId) => {
-    if (draggedId != widgetId) putInputWidgetBefore(draggedId, widgetId);
-  });
+  const { over, handlers: dropHandlers } = useInputWidgetDrop(
+    isLayoutMode,
+    (draggedId) => {
+      if (draggedId != widgetId) putInputWidgetBefore(draggedId, widgetId);
+    },
+  );
   const values = useMemo(
     () => [...(widgetValues || []), ...(nodeValues?.values || [])],
-    [widgetValues, nodeValues]
+    [widgetValues, nodeValues],
   );
   return (
     <Box
@@ -140,20 +153,20 @@ export default function InputWidget({
           ? {
               ...LINKED_OUTLINE,
               outlineOffset: 4,
-              borderRadius: 'var(--mantine-radius-sm)',
+              borderRadius: "var(--mantine-radius-sm)",
             }
           : undefined
       }
       sx={() => {
         if (isLayoutMode) {
           return {
-            '& .mantine-Input-input': {
-              borderColor: 'var(--mantine-color-orange-6) !important',
+            "& .mantine-Input-input": {
+              borderColor: "var(--mantine-color-orange-6) !important",
             },
-            '& .mantine-Switch-track': {
+            "& .mantine-Switch-track": {
               border: `1px solid ${alpha(
-                'var(--mantine-color-orange-6)',
-                0.7
+                "var(--mantine-color-orange-6)",
+                0.7,
               )}`,
             },
           };
@@ -167,9 +180,7 @@ export default function InputWidget({
         classes.inputWidget,
         isLayoutMode ? classes.draggable : undefined,
         over ? classes.dragOver : undefined,
-        nodeValues?.error == undefined
-          ? undefined
-          : classes.errorWidget
+        nodeValues?.error == undefined ? undefined : classes.errorWidget,
       )}
       draggable={isLayoutMode}
       {...dropHandlers}
@@ -182,7 +193,7 @@ export default function InputWidget({
           isWidgetLoading ? (
             <Group>
               <Loader size="sm" />
-              <Text size="sm">{t('Computing...')}</Text>
+              <Text size="sm">{t("Computing...")}</Text>
             </Group>
           ) : undefined
         }
@@ -195,7 +206,7 @@ export default function InputWidget({
           position="top-end"
           offset={16}
           styles={{
-            indicator: { transform: 'translate(25px, 0px)' },
+            indicator: { transform: "translate(25px, 0px)" },
           }}
         >
           <WidgetComponent
@@ -203,9 +214,9 @@ export default function InputWidget({
             widget={
               inputWidget.label
                 ? inputWidget
-                : merge({}, inputWidget, { label: ' ' })
+                : merge({}, inputWidget, { label: " " })
             }
-            disabled={isLayoutMode || isWidgetLoading || locked}
+            disabled={isLayoutMode || isWidgetLoading || locked || fedLive}
             required={isRequiredWidget}
             error={nodeValues?.error}
             values={values}
@@ -219,16 +230,36 @@ export default function InputWidget({
       {inputWidget.inputs.length > 0 && (
         <NotUpdatedMark nodeId={widgetId} corner="right" />
       )}
+      {fedLive && (
+        <Tooltip
+          label={t("This input follows live data while the dagboard is live.")}
+          withinPortal
+          multiline
+          maw={300}
+        >
+          <Badge
+            size="xs"
+            variant="light"
+            color="green"
+            pos="absolute"
+            top={0}
+            right={0}
+            data-live-input
+          >
+            {t("Live")}
+          </Badge>
+        </Tooltip>
+      )}
       {/* Its pencil and its ⋯, over the input's end */}
       {isLayoutMode && (
         <NodeActions
           node={inputWidget}
           nodeId={widgetId}
           style={{
-            position: 'absolute',
-            top: '50%',
-            right: '2px',
-            transform: 'translateY(-1px)',
+            position: "absolute",
+            top: "50%",
+            right: "2px",
+            transform: "translateY(-1px)",
           }}
         />
       )}

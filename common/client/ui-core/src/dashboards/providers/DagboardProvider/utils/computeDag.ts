@@ -1,20 +1,20 @@
-import type { DagCompute } from '@microquant/api-core';
+import type { DagCompute } from "@microquant/api-core";
 import type {
   DAGJson,
   NamedOutputSpecJson,
   NodeResultsJson,
   OutputSpecJson,
-} from '@microquant/contracts/shared/dag';
-import type { ValueMapJson } from '@microquant/contracts/shared/wire_types';
-import { t } from '@microquant/model/core/i18n/locale';
+} from "@microquant/contracts/shared/dag";
+import type { ValueMapJson } from "@microquant/contracts/shared/wire_types";
+import { t } from "@microquant/model/core/i18n/locale";
 import type {
   ErrorOrNamedVariableWithValues,
   ErrorValue,
-} from '@microquant/model/dashboards/types/DashboardWrapper';
-import type { NamedVariable } from '@microquant/model/dashboards/types/LatestWidgetConfig';
-import { fromWireTypesError } from '@microquant/model/dashboards/utils/converters/error-converter';
-import { fromWireTypesNamedValue } from '@microquant/model/dashboards/utils/converters/wire-types-named-value-converter';
-import { outputFinder } from '@microquant/model/dashboards/utils/output-finder';
+} from "@microquant/model/dashboards/types/DashboardWrapper";
+import type { NamedVariable } from "@microquant/model/dashboards/types/LatestWidgetConfig";
+import { fromWireTypesError } from "@microquant/model/dashboards/utils/converters/error-converter";
+import { fromWireTypesNamedValue } from "@microquant/model/dashboards/utils/converters/wire-types-named-value-converter";
+import { outputFinder } from "@microquant/model/dashboards/utils/output-finder";
 
 /** A node's inputs (`values`) and outputs (`results`), as the dagboard keeps them */
 export interface ConvertedNodeResults {
@@ -25,7 +25,7 @@ export interface ConvertedNodeResults {
 export async function computeDagResults(
   dagCompute: DagCompute,
   dag: DAGJson,
-  outputFixtures: Record<string, ValueMapJson>
+  outputFixtures: Record<string, ValueMapJson>,
 ): Promise<{
   valuesByNodeId: Record<number, ErrorOrNamedVariableWithValues>;
   resultsByNodeId: Record<number, ErrorOrNamedVariableWithValues>;
@@ -45,7 +45,7 @@ export async function computeDagResults(
 
 /** Converts the results of the DAG's nodes, with the slot types the DAG gives them */
 export function nodeResultsConverter(
-  dag: DAGJson
+  dag: DAGJson,
 ): (result: NodeResultsJson) => ConvertedNodeResults {
   const inputSpecsByNodeId = Object.entries(dag?.nodes || {}).reduce(
     (m: Record<number, Record<string, OutputSpecJson>>, [k, v]) => {
@@ -57,7 +57,7 @@ export function nodeResultsConverter(
             m[o.name!] = o.spec!;
             return m;
           },
-          {}
+          {},
         );
       }
 
@@ -67,13 +67,13 @@ export function nodeResultsConverter(
             m[o.name!] = o.spec!;
             return m;
           },
-          {}
+          {},
         );
       }
 
       return m;
     },
-    {}
+    {},
   );
 
   const outputSpecsByNodeId = Object.entries(dag?.nodes || {}).reduce(
@@ -90,7 +90,7 @@ export function nodeResultsConverter(
 
       return m;
     },
-    {}
+    {},
   );
 
   return (result) => {
@@ -98,15 +98,15 @@ export function nodeResultsConverter(
     const inputSpecs = inputSpecsByNodeId[result.id!] ?? {};
     const outputOf = outputFinder(
       outputSpecsByNodeId[result.id!] ?? [],
-      result.results?.items || []
+      result.results?.items || [],
     );
     const inputs = convertValues(
       (result.inputs?.items || []).map(
         (item) => () =>
           // A brick's input the DAG leaves out, such as one whose default is None, which the DAG
           // ui-core builds drops, comes back with the value the brick took, without a spec
-          fromWireTypesNamedValue(item, inputSpecs[item.name!]?.dataType || {})
-      )
+          fromWireTypesNamedValue(item, inputSpecs[item.name!]?.dataType || {}),
+      ),
     );
     const outputs = convertValues(
       (result.results?.items || []).map(
@@ -114,9 +114,9 @@ export function nodeResultsConverter(
           fromWireTypesNamedValue(
             item,
             // TODO: this should not be optional - but Navigable Dagboards don't have specs for values other than _target.  This needs to be fixed on a non-Friday
-            outputOf(item.name, i)?.spec?.dataType || {}
-          )
-      )
+            outputOf(item.name, i)?.spec?.dataType || {},
+          ),
+      ),
     );
 
     return {
@@ -131,12 +131,12 @@ export function nodeResultsConverter(
 }
 
 /** The error code of a node whose value the app can't read */
-export const ERROR_CODE_UNREADABLE_RESULT = 'UNREADABLE_RESULT';
+export const ERROR_CODE_UNREADABLE_RESULT = "UNREADABLE_RESULT";
 
 /**
  * The values that convert, and an error that says why for the first that doesn't, so that one
  * value the app can't read fails its node alone, and the run's other nodes still get theirs.
- * 
+ *
  */
 function convertValues(converts: (() => NamedVariable)[]): {
   values: NamedVariable[];

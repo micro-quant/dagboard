@@ -1,5 +1,5 @@
-import type { DAGJson } from '@microquant/contracts/shared/dag';
-import type { ValueMapJson } from '@microquant/contracts/shared/wire_types';
+import type { DAGJson } from "@microquant/contracts/shared/dag";
+import type { ValueMapJson } from "@microquant/contracts/shared/wire_types";
 
 /**
  * What each node of the dagboard's whole `dag` is computed from, by node id: its brick or widget
@@ -8,7 +8,7 @@ import type { ValueMapJson } from '@microquant/contracts/shared/wire_types';
  */
 export function nodeIdentities(
   dag: DAGJson,
-  fixtures: Record<string, ValueMapJson>
+  fixtures: Record<string, ValueMapJson>,
 ): Map<number, string> {
   const arcsInto = new Map<number, string[]>();
   (dag.arcs || []).forEach((arc) => {
@@ -26,14 +26,14 @@ export function nodeIdentities(
           fixtures[idStr] ?? null,
         ]),
       ];
-    })
+    }),
   );
 }
 
 /** The nodes of `identities` that `ran`, what each node's last results came from, doesn't match. */
 export function notRunNodeIds(
   identities: Map<number, string>,
-  ran: Map<number, string>
+  ran: Map<number, string>,
 ): number[] {
   return [...identities]
     .filter(([id, identity]) => ran.get(id) !== identity)

@@ -1,5 +1,5 @@
-import { withAncestors } from './dag-parts.ts';
-import type { DagboardResults } from './dagboard-results.ts';
+import { withAncestors } from "./dag-parts.ts";
+import type { DagboardResults } from "./dagboard-results.ts";
 
 /**
  * Results on demand for tests, over a backend that keeps computations and whose reads give

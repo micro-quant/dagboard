@@ -1,15 +1,15 @@
-import type { DAGJson } from '@microquant/contracts/shared/dag';
+import type { DAGJson } from "@microquant/contracts/shared/dag";
 
 /** Where a node stands in the last run of its dagboard that included it */
 export type NodeRunState =
-  | 'queued'
-  | 'running'
-  | 'done'
-  | 'failed'
-  | 'cancelled';
+  | "queued"
+  | "running"
+  | "done"
+  | "failed"
+  | "cancelled";
 
 /** How a run ended: `failed` when the backend failed the call, not when a node failed */
-export type RunOutcome = 'done' | 'failed' | 'cancelled';
+export type RunOutcome = "done" | "failed" | "cancelled";
 
 /**
  * The state of each node of a run's request, from the results the stream has yielded so far. No
@@ -26,7 +26,7 @@ export class RunProgress {
   /** The nodes of the request */
   readonly nodeIds: number[];
   private readonly parentsByNodeId = new Map<number, number[]>();
-  private readonly finished = new Map<number, 'done' | 'failed'>();
+  private readonly finished = new Map<number, "done" | "failed">();
 
   constructor(dag: DAGJson) {
     this.nodeIds = Object.keys(dag?.nodes || {}).map((id) => parseInt(id));
@@ -49,7 +49,7 @@ export class RunProgress {
     if (!this.parentsByNodeId.has(nodeId)) {
       return;
     }
-    this.finished.set(nodeId, failed ? 'failed' : 'done');
+    this.finished.set(nodeId, failed ? "failed" : "done");
     if (!failed) {
       this.markAncestorsDone(nodeId);
     }
@@ -68,8 +68,8 @@ export class RunProgress {
         states[id] = this.parentsByNodeId
           .get(id)!
           .every((parent) => this.finished.has(parent))
-          ? 'running'
-          : 'queued';
+          ? "running"
+          : "queued";
       }
     });
     return states;
@@ -85,7 +85,7 @@ export class RunProgress {
       }
       visited.add(id);
       if (!this.finished.has(id)) {
-        this.finished.set(id, 'done');
+        this.finished.set(id, "done");
       }
       toVisit.push(...this.parentsByNodeId.get(id)!);
     }

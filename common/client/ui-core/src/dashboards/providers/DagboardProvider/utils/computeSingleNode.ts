@@ -1,13 +1,13 @@
-import type { DagCompute } from '@microquant/api-core';
-import type { DAGJson } from '@microquant/contracts/shared/dag';
+import type { DagCompute } from "@microquant/api-core";
+import type { DAGJson } from "@microquant/contracts/shared/dag";
 import type {
   ErrorOrNamedVariableWithValues,
   NodeType,
-} from '@microquant/model/dashboards/types/DashboardWrapper';
-import type { NamedVariable } from '@microquant/model/dashboards/types/LatestWidgetConfig';
-import { toDag } from '@microquant/model/dashboards/utils/converters/dag.converter';
+} from "@microquant/model/dashboards/types/DashboardWrapper";
+import type { NamedVariable } from "@microquant/model/dashboards/types/LatestWidgetConfig";
+import { toDag } from "@microquant/model/dashboards/utils/converters/dag.converter";
 
-import { computeDagResults } from './computeDag.ts';
+import { computeDagResults } from "./computeDag.ts";
 
 interface ComputeSingleNodeProps {
   dagCompute: DagCompute;
@@ -28,8 +28,8 @@ export const computeSingleNode = async ({
   if (inputs === undefined || inputs.error) {
     return Promise.reject(
       new Error(
-        `Cannot compute node ${nodeId} because inputs are undefined or contain an error: ${inputs?.error?.msg}`
-      )
+        `Cannot compute node ${nodeId} because inputs are undefined or contain an error: ${inputs?.error?.msg}`,
+      ),
     );
   }
 
@@ -43,7 +43,7 @@ export const computeSingleNode = async ({
         values,
         results,
       };
-    }
+    },
   );
 };
 
@@ -55,7 +55,7 @@ export const computeSingleNode = async ({
 export function convertNodeToDagDAG(
   node: NodeType,
   nodeId: number,
-  inputs: NamedVariable[]
+  inputs: NamedVariable[],
 ): DAGJson {
   const dag = toDag(
     {
@@ -67,7 +67,7 @@ export function convertNodeToDagDAG(
         })),
       } as NodeType,
     },
-    []
+    [],
   );
   const outputs = dag.nodes?.[nodeId]?.function?.outputs ?? [];
   if (outputs.length === 0) {

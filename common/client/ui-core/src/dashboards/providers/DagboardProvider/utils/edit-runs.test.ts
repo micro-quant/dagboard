@@ -1,17 +1,17 @@
-import { toDag } from '@microquant/model/dashboards/utils/converters/dag.converter';
-import { getMockMMDashboardWrapper } from '@microquant/model/dashboards/utils/converters/dashboard-converter/mocks/market-movers/getMockMMDashboardWrapper';
-import type { NamedVariable } from '@microquant/model/dashboards/types/LatestWidgetConfig';
-import { cloneDeep } from 'lodash-es';
-import { describe, expect, test, vi } from 'vitest';
+import { toDag } from "@microquant/model/dashboards/utils/converters/dag.converter";
+import { getMockMMDashboardWrapper } from "@microquant/model/dashboards/utils/converters/dashboard-converter/mocks/market-movers/getMockMMDashboardWrapper";
+import type { NamedVariable } from "@microquant/model/dashboards/types/LatestWidgetConfig";
+import { cloneDeep } from "lodash-es";
+import { describe, expect, test, vi } from "vitest";
 
-import { fakeBackend } from '../../../../core/backend/fake-backend.ts';
-import { fakeComputeStream } from '../../../../core/backend/fake-compute-stream.ts';
-import { defaultWidgetRegistry } from '../../../widgets/widgetRegistry.ts';
-import { createDagboardStore } from '../store/dagboard-store.ts';
-import { countRunAfterEdit } from './edit-runs.ts';
+import { fakeBackend } from "../../../../core/backend/fake-backend.ts";
+import { fakeComputeStream } from "../../../../core/backend/fake-compute-stream.ts";
+import { defaultWidgetRegistry } from "../../../widgets/widgetRegistry.ts";
+import { createDagboardStore } from "../store/dagboard-store.ts";
+import { countRunAfterEdit } from "./edit-runs.ts";
 
 const TICKERS: NamedVariable[] = [
-  { name: '', container: 'array', type: 'str', value: ['AAPL'] },
+  { name: "", container: "array", type: "str", value: ["AAPL"] },
 ];
 
 /** The Market Movers dagboard, opened with every node's results, which says each run after an edit. */
@@ -19,7 +19,7 @@ async function openedStore() {
   const { computeStream, calls } = fakeComputeStream();
   const ranAfterEdit = vi.fn();
   const store = createDagboardStore(
-    getMockMMDashboardWrapper('Market Movers'),
+    getMockMMDashboardWrapper("Market Movers"),
     defaultWidgetRegistry,
     vi.fn(async () => undefined),
     true,
@@ -31,13 +31,13 @@ async function openedStore() {
     false,
     undefined,
     undefined,
-    ranAfterEdit
+    ranAfterEdit,
   );
   const { nodesById, edges } = store.getState();
   const dag = toDag(nodesById, edges);
   const opened = store.getState().computeFirstValues(dag, {});
   calls[0]!.send(
-    ...Object.keys(dag.nodes!).map((id) => ({ results: { id: parseInt(id) } }))
+    ...Object.keys(dag.nodes!).map((id) => ({ results: { id: parseInt(id) } })),
   );
   calls[0]!.end();
   await opened;
@@ -46,15 +46,15 @@ async function openedStore() {
 
 /** Ends the run `call` streams, and waits for the dagboard to be idle. */
 async function ended(
-  store: Awaited<ReturnType<typeof openedStore>>['store'],
-  call: { end: () => void } | undefined
+  store: Awaited<ReturnType<typeof openedStore>>["store"],
+  call: { end: () => void } | undefined,
 ) {
   call!.end();
   await store.getState().whenIdle();
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-describe('a run after an edit', () => {
+describe("a run after an edit", () => {
   test("isn't the first run, nor a refresh with nothing changed", async () => {
     const { store, calls, ranAfterEdit } = await openedStore();
     store.getState().forceDagRecompute();
@@ -78,12 +78,12 @@ describe('a run after an edit', () => {
     expect(ranAfterEdit).toHaveBeenCalledTimes(1);
   });
 
-  test('is the run of a save that computes a brick added since', async () => {
+  test("is the run of a save that computes a brick added since", async () => {
     const { store, calls, ranAfterEdit } = await openedStore();
     const added = store
       .getState()
       .createNewNode(cloneDeep(store.getState().nodesById[24]!));
-    const saved = store.getState().saveDashboard('mm', {});
+    const saved = store.getState().saveDashboard("mm", {});
     await vi.waitFor(() => expect(calls).toHaveLength(2));
     calls[1]!.send({ results: { id: added } });
     calls[1]!.end();
@@ -91,7 +91,7 @@ describe('a run after an edit', () => {
     expect(ranAfterEdit).toHaveBeenCalledTimes(1);
 
     // A save with nothing to compute runs nothing
-    await store.getState().saveDashboard('mm', {});
+    await store.getState().saveDashboard("mm", {});
     expect(calls).toHaveLength(2);
     expect(ranAfterEdit).toHaveBeenCalledTimes(1);
   });
@@ -116,7 +116,7 @@ describe('a run after an edit', () => {
   test("isn't a locked dagboard's, which runs nothing", async () => {
     const ranAfterEdit = vi.fn();
     const store = createDagboardStore(
-      getMockMMDashboardWrapper('Market Movers'),
+      getMockMMDashboardWrapper("Market Movers"),
       defaultWidgetRegistry,
       vi.fn(),
       true,
@@ -128,7 +128,7 @@ describe('a run after an edit', () => {
       true,
       undefined,
       undefined,
-      ranAfterEdit
+      ranAfterEdit,
     );
     store.getState().updateInputWidgetValue(1, TICKERS);
     await store.getState().whenIdle();
@@ -136,20 +136,20 @@ describe('a run after an edit', () => {
   });
 });
 
-describe('countRunAfterEdit', () => {
-  test('counts each dagboard once while the page is open, naming none', () => {
+describe("countRunAfterEdit", () => {
+  test("counts each dagboard once while the page is open, naming none", () => {
     const track = vi.fn();
-    countRunAfterEdit('_root/_private/counted-once', track);
-    countRunAfterEdit('_root/_private/counted-once', track);
-    countRunAfterEdit('_root/_private/another', track);
+    countRunAfterEdit("_root/_private/counted-once", track);
+    countRunAfterEdit("_root/_private/counted-once", track);
+    countRunAfterEdit("_root/_private/another", track);
     expect(track).toHaveBeenCalledTimes(2);
-    expect(track).toHaveBeenNthCalledWith(1, 'Dagboard rerun after edit', {});
-    expect(track).toHaveBeenNthCalledWith(2, 'Dagboard rerun after edit', {});
+    expect(track).toHaveBeenNthCalledWith(1, "Dagboard rerun after edit", {});
+    expect(track).toHaveBeenNthCalledWith(2, "Dagboard rerun after edit", {});
   });
 
-  test('without an edition that counts, counts nothing and throws nothing', () => {
+  test("without an edition that counts, counts nothing and throws nothing", () => {
     expect(() =>
-      countRunAfterEdit('_root/_private/uncounted', undefined)
+      countRunAfterEdit("_root/_private/uncounted", undefined),
     ).not.toThrow();
   });
 });

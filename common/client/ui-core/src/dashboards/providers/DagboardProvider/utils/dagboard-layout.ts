@@ -2,8 +2,8 @@ import type {
   DashboardWrapper,
   ErrorOrNamedVariableWithValues,
   InputWidgetLocation,
-} from '@microquant/model/dashboards/types/DashboardWrapper';
-import type { Draft } from 'immer';
+} from "@microquant/model/dashboards/types/DashboardWrapper";
+import type { Draft } from "immer";
 
 /** A dagboard's layout and graph, with its nodes' values and results, as its store holds them. */
 type PlacedState = DashboardWrapper & {
@@ -18,14 +18,14 @@ type PlacedState = DashboardWrapper & {
 /** The list of Input Bricks at `location`: the dagboard's own, a tab's or a panel's. */
 export const inputWidgetIdsAt = (
   state: Draft<DashboardWrapper>,
-  location: InputWidgetLocation
+  location: InputWidgetLocation,
 ): number[] => {
   switch (location.level) {
-    case 'dashboard':
+    case "dashboard":
       return state.dashboard.inputWidgetIds;
-    case 'output-panel':
+    case "output-panel":
       return state.outputPanelsById[location.outputPanelId]!.inputWidgetIds;
-    case 'tab':
+    case "tab":
       return state.tabsById[location.tabId]!.inputWidgetIds;
   }
 };
@@ -35,7 +35,7 @@ export const inputWidgetIdsAt = (
 // saves, so a location that went out of step with them leaves none of it behind.
 export const takeInputWidgetOut = (
   state: Draft<DashboardWrapper>,
-  widgetId: number
+  widgetId: number,
 ) => {
   const withoutIt = (widgetIds: number[]) =>
     widgetIds.filter((id) => id != widgetId);
@@ -67,18 +67,18 @@ export const dropNode = (state: Draft<PlacedState>, nodeId: number) => {
   delete state.nodeRunAt[nodeId];
 
   const removedNodeOutputsTarget = state.resultsByNodeId[nodeId]?.values.some(
-    (v) => v.name === '_target'
+    (v) => v.name === "_target",
   );
   if (removedNodeOutputsTarget) {
     state.dashboard.settings.subdagboardSelector =
       state.dashboard.settings.subdagboardSelector.filter(
-        (selector) => selector.id !== nodeId
+        (selector) => selector.id !== nodeId,
       );
   }
   delete state.resultsByNodeId[nodeId];
 
   state.edges = state.edges.filter(
-    (edge) => edge.sourceNodeId != nodeId && edge.targetNodeId != nodeId
+    (edge) => edge.sourceNodeId != nodeId && edge.targetNodeId != nodeId,
   );
 
   // Its outputs' aliases go with it, so the next node, which may get its id, has none of
@@ -89,12 +89,12 @@ export const dropNode = (state: Draft<PlacedState>, nodeId: number) => {
     }
   });
 
-  if (removedNode?.type == 'inpWidget') {
+  if (removedNode?.type == "inpWidget") {
     takeInputWidgetOut(state, nodeId);
-  } else if (removedNode?.type == 'vizWidget') {
+  } else if (removedNode?.type == "vizWidget") {
     Object.values(state.outputPanelsById).forEach((outputPanel) => {
       const widgetIdx = outputPanel.vizWidgetIds.findIndex(
-        (widgetId) => widgetId == nodeId
+        (widgetId) => widgetId == nodeId,
       );
       if (widgetIdx != -1) {
         outputPanel.vizWidgetIds.splice(widgetIdx, 1);
@@ -108,9 +108,9 @@ export const dropNode = (state: Draft<PlacedState>, nodeId: number) => {
  * Bricks, and their Input Bricks, by where each says it is as well as by the lists.
  */
 export const bricksPlacedIn = (
-  state: Pick<DashboardWrapper, 'nodesById' | 'outputPanelsById' | 'tabsById'>,
+  state: Pick<DashboardWrapper, "nodesById" | "outputPanelsById" | "tabsById">,
   panelIds: string[],
-  tabId?: string
+  tabId?: string,
 ): number[] => {
   const ids = new Set<number>();
   for (const panelId of panelIds) {
@@ -122,12 +122,12 @@ export const bricksPlacedIn = (
     state.tabsById[tabId]?.inputWidgetIds.forEach((id) => ids.add(id));
   }
   for (const [id, node] of Object.entries(state.nodesById)) {
-    if (node.type != 'inpWidget') continue;
+    if (node.type != "inpWidget") continue;
     const location = node.location;
     if (
-      (location.level == 'output-panel' &&
+      (location.level == "output-panel" &&
         panelIds.includes(location.outputPanelId)) ||
-      (location.level == 'tab' && location.tabId === tabId)
+      (location.level == "tab" && location.tabId === tabId)
     ) {
       ids.add(parseInt(id));
     }
@@ -137,7 +137,7 @@ export const bricksPlacedIn = (
 
 /** A dagboard's tabs, in order, with their names. */
 type TabsOf = {
-  dashboard: Pick<DashboardWrapper['dashboard'], 'tabIds'>;
+  dashboard: Pick<DashboardWrapper["dashboard"], "tabIds">;
   tabsById: Record<string, { name: string }>;
 };
 
@@ -151,7 +151,7 @@ type TabsOf = {
 export function sameTab(
   previous: TabsOf,
   shownTabId: string | undefined,
-  next: TabsOf
+  next: TabsOf,
 ): string {
   const nextIds = next.dashboard.tabIds;
   const place = shownTabId ? previous.dashboard.tabIds.indexOf(shownTabId) : -1;
@@ -175,7 +175,7 @@ export function sameTab(
  * and default values, which use node ids too.
  */
 export function nextNodeId(
-  wrapper: Pick<DashboardWrapper, 'nodesById' | 'kept'>
+  wrapper: Pick<DashboardWrapper, "nodesById" | "kept">,
 ): number {
   const usedNodeIds = [
     ...Object.keys(wrapper.nodesById),

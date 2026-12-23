@@ -1,4 +1,4 @@
-import type { DAGJson } from '@microquant/contracts/shared/dag';
+import type { DAGJson } from "@microquant/contracts/shared/dag";
 
 // The parts of a DAG that a compute runs: what it asks for, and the nodes linked to others
 
@@ -10,7 +10,7 @@ import type { DAGJson } from '@microquant/contracts/shared/dag';
 export function outputNodesOf(
   visible: number[],
   requestNodeIds: number[],
-  fallback?: number
+  fallback?: number,
 ): number[] | undefined {
   const inRequest = new Set(requestNodeIds);
   const shown = visible.filter((id) => inRequest.has(id));
@@ -24,19 +24,19 @@ export function outputNodesOf(
 
 /** `nodeIds` and their ancestors in `dag` */
 export function withAncestors(dag: DAGJson, nodeIds: number[]): Set<number> {
-  return reached(dag, nodeIds, 'source', 'target');
+  return reached(dag, nodeIds, "source", "target");
 }
 
 /** `nodeIds` and their descendants in `dag` */
 export function withDescendants(dag: DAGJson, nodeIds: number[]): Set<number> {
-  return reached(dag, nodeIds, 'target', 'source');
+  return reached(dag, nodeIds, "target", "source");
 }
 
 function reached(
   dag: DAGJson,
   nodeIds: number[],
-  to: 'source' | 'target',
-  from: 'source' | 'target'
+  to: "source" | "target",
+  from: "source" | "target",
 ): Set<number> {
   const nextByNodeId = new Map<number, number[]>();
   (dag.arcs || []).forEach((arc) => {
@@ -64,10 +64,10 @@ export function computingDag(dag: DAGJson, nodeIds: number[]): DAGJson {
   return {
     arcs: (dag.arcs || []).filter(
       (arc) =>
-        kept.has(arc.source?.nodeId ?? 0) && kept.has(arc.target?.nodeId ?? 0)
+        kept.has(arc.source?.nodeId ?? 0) && kept.has(arc.target?.nodeId ?? 0),
     ),
     nodes: Object.fromEntries(
-      Object.entries(dag.nodes || {}).filter(([id]) => kept.has(parseInt(id)))
+      Object.entries(dag.nodes || {}).filter(([id]) => kept.has(parseInt(id))),
     ),
   };
 }

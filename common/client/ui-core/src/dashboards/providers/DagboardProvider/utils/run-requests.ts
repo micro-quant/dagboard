@@ -2,17 +2,17 @@ import type {
   ComputeRequestJson,
   DAGJson,
   DagResultsJson,
-} from '@microquant/contracts/shared/dag';
-import type { ValueMapJson } from '@microquant/contracts/shared/wire_types';
-import type { DashboardWrapper } from '@microquant/model/dashboards/types/DashboardWrapper';
-import { toWireTypesNamedValue } from '@microquant/model/dashboards/utils/converters/wire-types-named-value-converter';
+} from "@microquant/contracts/shared/dag";
+import type { ValueMapJson } from "@microquant/contracts/shared/wire_types";
+import type { DashboardWrapper } from "@microquant/model/dashboards/types/DashboardWrapper";
+import { toWireTypesNamedValue } from "@microquant/model/dashboards/utils/converters/wire-types-named-value-converter";
 
 import {
   ERROR_CODE_UNREADABLE_RESULT,
   nodeResultsConverter,
   type ConvertedNodeResults,
-} from './computeDag.ts';
-import { withDescendants } from './dag-parts.ts';
+} from "./computeDag.ts";
+import { withDescendants } from "./dag-parts.ts";
 
 // What a run of a dagboard's DAG asks the backend for, and which of the DAG's nodes its answer
 // decides
@@ -22,18 +22,18 @@ export function functionIdsOf(dag: DAGJson): Record<number, string> {
   return Object.entries(dag?.nodes || {}).reduce(
     (m: Record<number, string>, [nodeIdStr, node]) => {
       if (node.function !== undefined) {
-        m[parseInt(nodeIdStr)] = node.function.functionId || '';
+        m[parseInt(nodeIdStr)] = node.function.functionId || "";
       }
       return m;
     },
-    {}
+    {},
   );
 }
 
 /** The widgets' values in `dag`, as its output fixtures */
 export function widgetFixtures(
   dag: DAGJson,
-  widgetValuesById: DashboardWrapper['widgetValuesById']
+  widgetValuesById: DashboardWrapper["widgetValuesById"],
 ): Record<string, ValueMapJson> {
   return Object.keys(dag.nodes || []).reduce(
     (m: Record<string, ValueMapJson>, widgetIdStr) => {
@@ -43,7 +43,7 @@ export function widgetFixtures(
       }
       return m;
     },
-    {}
+    {},
   );
 }
 
@@ -53,7 +53,7 @@ export function widgetFixtures(
  */
 export function snapshotResults(
   dag: DAGJson,
-  snapshot: DagResultsJson
+  snapshot: DagResultsJson,
 ): Record<number, ConvertedNodeResults> {
   const convert = nodeResultsConverter(dag);
   try {
@@ -63,7 +63,7 @@ export function snapshotResults(
         if (dag.nodes?.[nodeId] !== undefined) {
           const converted = convert(result);
           const unreadable = [converted.values, converted.results].find(
-            (v) => v.error?.code === ERROR_CODE_UNREADABLE_RESULT
+            (v) => v.error?.code === ERROR_CODE_UNREADABLE_RESULT,
           );
           if (unreadable !== undefined) {
             throw new Error(unreadable.error!.msg);
@@ -72,10 +72,10 @@ export function snapshotResults(
         }
         return m;
       },
-      {}
+      {},
     );
   } catch (e) {
-    console.error('Error reading the dagboard snapshot', e);
+    console.error("Error reading the dagboard snapshot", e);
     return {};
   }
 }
@@ -131,7 +131,7 @@ export function decidedNodeIds(
   dag: DAGJson,
   requestNodeIds: number[],
   subdagRoots?: number[],
-  decidesNodeIds?: number[]
+  decidesNodeIds?: number[],
 ): number[] {
   return (
     decidesNodeIds ??
@@ -147,6 +147,6 @@ export function decidedNodeIds(
  */
 export function unreachedBelow(dag: DAGJson, answered: Set<number>): number[] {
   return [...withDescendants(dag, [...answered])].filter(
-    (nodeId) => !answered.has(nodeId)
+    (nodeId) => !answered.has(nodeId),
   );
 }

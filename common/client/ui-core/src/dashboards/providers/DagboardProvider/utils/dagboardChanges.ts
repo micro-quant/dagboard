@@ -1,31 +1,31 @@
-import type { ArcJson } from '@microquant/contracts/shared/dag';
+import type { ArcJson } from "@microquant/contracts/shared/dag";
 import type {
   DagboardJson,
   OutputPanelJson,
   TabJson,
   VisualizationWidget_LayoutJson,
-} from '@microquant/contracts/shared/dagboard';
-import type { DashboardWrapper } from '@microquant/model/dashboards/types/DashboardWrapper';
-import { toDashboard } from '@microquant/model/dashboards/utils/converters/dashboard-converter/dashboard-converter';
-import type { WidgetRegistry } from '@microquant/model/dashboards/widgets/WidgetRegistry';
-import { isEqual, isPlainObject } from 'lodash-es';
+} from "@microquant/contracts/shared/dagboard";
+import type { DashboardWrapper } from "@microquant/model/dashboards/types/DashboardWrapper";
+import { toDashboard } from "@microquant/model/dashboards/utils/converters/dashboard-converter/dashboard-converter";
+import type { WidgetRegistry } from "@microquant/model/dashboards/widgets/WidgetRegistry";
+import { isEqual, isPlainObject } from "lodash-es";
 
-import { SCREEN_SIZES, type Size } from '../../../gridstack/gridsize-util.ts';
+import { SCREEN_SIZES, type Size } from "../../../gridstack/gridsize-util.ts";
 
 /** The layout modes a panel's grid lays out, as the saved layouts number them */
 const GRID_MODES: [number, Size][] = [
-  [1, 'xs'],
-  [2, 'sm'],
-  [3, 'md'],
-  [4, 'lg'],
-  [5, 'xl'],
-  [6, 'report'],
+  [1, "xs"],
+  [2, "sm"],
+  [3, "md"],
+  [4, "lg"],
+  [5, "xl"],
+  [6, "report"],
 ];
 
 /** What Save would write of a dagboard that the user changes by editing it */
 export type ChangeableForm = Pick<
   ReturnType<typeof toDashboard>,
-  'dashboard' | 'searchMetadata'
+  "dashboard" | "searchMetadata"
 >;
 
 /**
@@ -38,7 +38,7 @@ export type ChangeableForm = Pick<
  */
 export function changeableForm(
   wrapper: DashboardWrapper,
-  registry: WidgetRegistry
+  registry: WidgetRegistry,
 ): ChangeableForm {
   const {
     dashboard: { defaultValues: _defaultValues, ...dashboard },
@@ -65,18 +65,18 @@ export function changeableForm(
 export function dagboardChanges(
   saved: DashboardWrapper,
   current: DashboardWrapper,
-  registry: WidgetRegistry
+  registry: WidgetRegistry,
 ): string[] {
   return formChanges(
     changeableForm(saved, registry),
-    changeableForm(current, registry)
+    changeableForm(current, registry),
   );
 }
 
 /** Where two changeable forms differ, as paths */
 export function formChanges(
   saved: ChangeableForm,
-  current: ChangeableForm
+  current: ChangeableForm,
 ): string[] {
   const changes: string[] = [];
   const walk = (a: unknown, b: unknown, path: string) => {
@@ -93,10 +93,10 @@ export function formChanges(
     const x = a as Record<string, unknown>;
     const y = b as Record<string, unknown>;
     new Set([...Object.keys(x), ...Object.keys(y)]).forEach((key) =>
-      walk(x[key], y[key], path ? `${path}.${key}` : key)
+      walk(x[key], y[key], path ? `${path}.${key}` : key),
     );
   };
-  walk(saved, current, '');
+  walk(saved, current, "");
   return changes;
 }
 
@@ -117,11 +117,11 @@ function laidOutPanel(panel: OutputPanelJson): OutputPanelJson {
   }));
   GRID_MODES.forEach(([mode, size]) => {
     const placed = widgets.filter(
-      (widget) => widget.layoutByLayoutmode[mode] != undefined
+      (widget) => widget.layoutByLayoutmode[mode] != undefined,
     );
     laidOut(
       placed.map((widget) => widget.layoutByLayoutmode[mode]!),
-      SCREEN_SIZES[size].col
+      SCREEN_SIZES[size].col,
     ).forEach((layout, i) => {
       placed[i]!.layoutByLayoutmode[mode] = layout;
     });
@@ -136,7 +136,7 @@ function laidOutPanel(panel: OutputPanelJson): OutputPanelJson {
  */
 export function laidOut(
   layouts: VisualizationWidget_LayoutJson[],
-  columns: number
+  columns: number,
 ): VisualizationWidget_LayoutJson[] {
   const boxes = layouts.map((layout, i) => {
     const w = Math.min(Math.max(layout.width || 1, 1), columns);
@@ -148,7 +148,7 @@ export function laidOut(
   const overlaps = (a: Box, b: Box) =>
     a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
   const order = [...boxes].sort(
-    (a, b) => a.y * columns + a.x - (b.y * columns + b.x) || a.i - b.i
+    (a, b) => a.y * columns + a.x - (b.y * columns + b.x) || a.i - b.i,
   );
   const done: Box[] = [];
   order.forEach((box) => {

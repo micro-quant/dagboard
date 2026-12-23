@@ -1,10 +1,10 @@
-import { NEW_PAGE_ID } from '@microquant/ui-kit/core/utils/constants.ts';
-import { useEffect } from 'react';
-import { useStore } from 'zustand';
+import { NEW_PAGE_ID } from "@microquant/ui-kit/core/utils/constants.ts";
+import { useEffect } from "react";
+import { useStore } from "zustand";
 
-import { useShellSlotsIfAny } from '../../../../core/layouts/main-layout/ShellSlots.tsx';
-import { watchLive } from '../utils/live-watch.ts';
-import type { DagboardStore } from './dagboard-store.ts';
+import { useShellSlotsIfAny } from "../../../../core/layouts/main-layout/ShellSlots.tsx";
+import { watchLive } from "../utils/live-watch.ts";
+import type { DagboardStore } from "./dagboard-store.ts";
 
 /**
  * Watches the dagboard while it's live, for an edition with live dagboards (the shell's
@@ -16,7 +16,7 @@ export function useLiveResults(
   store: DagboardStore,
   dagboard: { org: string; bucket: string; id: string },
   version: string | undefined,
-  isViewMode: boolean
+  isViewMode: boolean,
 ) {
   const { liveResults } = useShellSlotsIfAny();
   const paused = useStore(store, (s) => s.autoRefreshPaused);
@@ -39,7 +39,7 @@ export function useLiveResults(
       liveResults,
       { org, bucket, id },
       version,
-      controller.signal
+      controller.signal,
     );
     return () => {
       controller.abort();
@@ -48,7 +48,9 @@ export function useLiveResults(
       store
         .getState()
         .setLive(
-          live !== null && autoRefreshPaused ? { state: 'paused' } : null
+          live !== null && autoRefreshPaused
+            ? { state: "paused", nodes: live.nodes }
+            : null,
         );
     };
   }, [store, liveResults, org, bucket, id, version, isViewMode, paused]);

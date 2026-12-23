@@ -1,21 +1,21 @@
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test } from "vitest";
 
-import { covers, refreshKeyOf, RunningRefreshes } from './refresh-keys.ts';
+import { covers, refreshKeyOf, RunningRefreshes } from "./refresh-keys.ts";
 
-describe('refresh keys', () => {
+describe("refresh keys", () => {
   test("a brick's refresh goes by its node id, and the whole dagboard's by 'all'", () => {
     expect(refreshKeyOf(4)).toBe(4);
-    expect(refreshKeyOf()).toBe('all');
+    expect(refreshKeyOf()).toBe("all");
   });
 
   test("a whole refresh covers every brick's", () => {
     expect(covers(new Set([4]), 4)).toBe(true);
     expect(covers(new Set([4]), 5)).toBe(false);
-    expect(covers(new Set(['all']), 5)).toBe(true);
-    expect(covers(new Set([4]), 'all')).toBe(false);
+    expect(covers(new Set(["all"]), 5)).toBe(true);
+    expect(covers(new Set([4]), "all")).toBe(false);
   });
 
-  test('a refresh runs until every overlapping start of it has ended', () => {
+  test("a refresh runs until every overlapping start of it has ended", () => {
     const running = new RunningRefreshes();
     const first = running.start(4);
     const second = running.start(4);

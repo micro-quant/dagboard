@@ -1,5 +1,5 @@
-import type { DAGJson, DagResultsJson } from '@microquant/contracts/shared/dag';
-import type { ValueMapJson } from '@microquant/contracts/shared/wire_types';
+import type { DAGJson, DagResultsJson } from "@microquant/contracts/shared/dag";
+import type { ValueMapJson } from "@microquant/contracts/shared/wire_types";
 import type {
   Dashboard,
   DashboardSettings,
@@ -12,22 +12,22 @@ import type {
   OutputPanel,
   Tab,
   VizWidgetNode,
-} from '@microquant/model/dashboards/types/DashboardWrapper';
-import type { NamedVariable } from '@microquant/model/dashboards/types/LatestWidgetConfig';
+} from "@microquant/model/dashboards/types/DashboardWrapper";
+import type { NamedVariable } from "@microquant/model/dashboards/types/LatestWidgetConfig";
 import type {
   Replaced,
   SlotMapping,
-} from '@microquant/model/dashboards/utils/slot-mapping';
+} from "@microquant/model/dashboards/utils/slot-mapping";
 
-import type { WidgetPlacement } from '../../../edit-mode/placement.ts';
-import type { LiveStatus } from './live-results.ts';
-import type { NodeRunState, RunOutcome } from './runProgress.ts';
+import type { WidgetPlacement } from "../../../edit-mode/placement.ts";
+import type { LiveStatus } from "./live-results.ts";
+import type { NodeRunState, RunOutcome } from "./runProgress.ts";
 
 // What a dagboard's store holds: the dagboard as edited, its nodes' values, results and runs, and
 // the actions that change them
 
 /** Whether a widget shows its loader: while its node runs, or with no loader while it refreshes */
-export type LoadingState = 'loading' | 're-loading' | 'idle';
+export type LoadingState = "loading" | "re-loading" | "idle";
 
 /** A run of the dagboard's DAG, or of part of it */
 export interface DagboardRun {
@@ -120,7 +120,7 @@ export type DagboardState = DashboardWrapper & {
   isSubdagboard: boolean;
   hiddenNodeIds: number[];
   computeErrorMessage: string | null;
-  computeStatus: 'not-computed' | 'computing' | 'computed';
+  computeStatus: "not-computed" | "computing" | "computed";
   /** Whether the dagboard showed its snapshot's values as it opened */
   snapshotShown: boolean;
   /** When a run last gave a node its results, in ms since the epoch, or null before any has */
@@ -169,7 +169,7 @@ export interface DagboardActions {
   saveDashboard: (
     dashboardId: string,
     dashboardUpdates: Partial<Dashboard>,
-    options?: { replace?: boolean }
+    options?: { replace?: boolean },
   ) => Promise<void>;
   /**
    * Keeps the edits over the stored version `version`, which changed elsewhere, so that
@@ -187,7 +187,7 @@ export interface DagboardActions {
   deletePanel: (panelId: string) => void;
   updateVizWidget: (
     vizWidgetId: number,
-    vizWidget: Partial<VizWidgetNode>
+    vizWidget: Partial<VizWidgetNode>,
   ) => void;
   moveVizWidgetPanel: (vizWidgetId: number, panelId: string) => void;
   /** Adds the node, a widget where the + that added it was, or else as before */
@@ -205,8 +205,8 @@ export interface DagboardActions {
   replaceBrick(
     nodeIds: number[],
     node: FunctionNode,
-    mapping: SlotMapping
-  ): Replaced['dropped'];
+    mapping: SlotMapping,
+  ): Replaced["dropped"];
   removeNode(nodeId: number): void;
   /** Adds the edge, unless it would close a cycle */
   addEdge(edge: Edge): void;
@@ -228,7 +228,7 @@ export interface DagboardActions {
   computeFirstValues(
     dag: DAGJson,
     outputFixtures: Record<string, ValueMapJson>,
-    snapshot?: DagResultsJson | null
+    snapshot?: DagResultsJson | null,
   ): Promise<void>;
   /**
    * Cancels the dagboard's runs in progress. The runs it has queued still set their input values
@@ -249,8 +249,8 @@ export interface DagboardActions {
    * the widgets' current values. Resolves with the values and results then, and never rejects.
    */
   readNodes(
-    nodeIds?: number[]
-  ): Promise<Pick<DagboardState, 'valuesByNodeId' | 'resultsByNodeId'>>;
+    nodeIds?: number[],
+  ): Promise<Pick<DagboardState, "valuesByNodeId" | "resultsByNodeId">>;
   /**
    * Resolves once the computes and reads queued so far are done and no widget shows its loader,
    * as a report waits for before it prints. A run that refreshes values already shown

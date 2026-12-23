@@ -1,15 +1,15 @@
-import type { ErrorOrNamedVariableWithValues } from '@microquant/model/dashboards/types/DashboardWrapper';
-import type { NamedVariable } from '@microquant/model/dashboards/types/LatestWidgetConfig';
-import { mergeValues } from '@microquant/model/dashboards/utils/wrapped-dashboard-utils';
-import { castDraft, isDraft, original, type Draft } from 'immer';
+import type { ErrorOrNamedVariableWithValues } from "@microquant/model/dashboards/types/DashboardWrapper";
+import type { NamedVariable } from "@microquant/model/dashboards/types/LatestWidgetConfig";
+import { mergeValues } from "@microquant/model/dashboards/utils/wrapped-dashboard-utils";
+import { castDraft, isDraft, original, type Draft } from "immer";
 
-import type { ConvertedNodeResults } from './computeDag.ts';
+import type { ConvertedNodeResults } from "./computeDag.ts";
 import type {
   DagboardRun,
   DagboardState,
   LoadingState,
-} from './dagboard-state.ts';
-import type { NodeRunState } from './runProgress.ts';
+} from "./dagboard-state.ts";
+import type { NodeRunState } from "./runProgress.ts";
 
 // How a run's progress and its nodes' results show in the dagboard's state
 
@@ -18,7 +18,7 @@ export type ApplyResults = (
   state: Draft<DagboardState>,
   nodeId: number,
   converted: ConvertedNodeResults,
-  runResults: Record<number, ErrorOrNamedVariableWithValues>
+  runResults: Record<number, ErrorOrNamedVariableWithValues>,
 ) => void;
 
 // What the store held before the change, which mergeValues compares with the answer's values
@@ -35,7 +35,7 @@ const undrafted = <T>(value: T): T =>
  */
 function stillFed(
   state: Draft<DagboardState>,
-  nodeId: number
+  nodeId: number,
 ): (value: NamedVariable) => boolean {
   const inputs = state.nodesById[nodeId]?.inputs ?? [];
   return ({ name }) => {
@@ -45,7 +45,7 @@ function stillFed(
       input.fixtureValue != undefined ||
       input.defaultValue != undefined ||
       state.edges.some(
-        (e) => e.targetNodeId === nodeId && e.targetVariableName === name
+        (e) => e.targetNodeId === nodeId && e.targetVariableName === name,
       )
     );
   };
@@ -58,7 +58,7 @@ function stillFed(
 export const mergeResults: ApplyResults = (
   state,
   nodeId,
-  { values, results }
+  { values, results },
 ) => {
   const oldValues = undrafted(state.valuesByNodeId[nodeId]);
   const kept = (oldValues?.values || []).filter(stillFed(state, nodeId));
@@ -77,7 +77,7 @@ export const mergeResults: ApplyResults = (
 export const replaceResults: ApplyResults = (
   state,
   nodeId,
-  { values, results }
+  { values, results },
 ) => {
   state.valuesByNodeId[nodeId] = castDraft(values);
   state.resultsByNodeId[nodeId] = castDraft(results);
@@ -89,27 +89,27 @@ export const replaceResults: ApplyResults = (
  */
 export function loadingStateOf(
   nodeState: NodeRunState,
-  showsLoader: boolean
+  showsLoader: boolean,
 ): LoadingState {
-  if (nodeState !== 'queued' && nodeState !== 'running') {
-    return 'idle';
+  if (nodeState !== "queued" && nodeState !== "running") {
+    return "idle";
   }
-  return showsLoader ? 'loading' : 're-loading';
+  return showsLoader ? "loading" : "re-loading";
 }
 
 /** How many of a run's nodes are done and how many failed, from their states */
 export function finishedCounts(
-  states: NodeRunState[]
-): Pick<DagboardRun, 'doneCount' | 'failedCount'> {
+  states: NodeRunState[],
+): Pick<DagboardRun, "doneCount" | "failedCount"> {
   return {
-    doneCount: states.filter((s) => s === 'done').length,
-    failedCount: states.filter((s) => s === 'failed').length,
+    doneCount: states.filter((s) => s === "done").length,
+    failedCount: states.filter((s) => s === "failed").length,
   };
 }
 
 /** The run with the highest seq of `runs`, or undefined when there is none */
 export function latestRun(
-  runs: Iterable<DagboardRun>
+  runs: Iterable<DagboardRun>,
 ): DagboardRun | undefined {
   let latest: DagboardRun | undefined;
   for (const run of runs) {

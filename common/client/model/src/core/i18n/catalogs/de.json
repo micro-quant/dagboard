@@ -2740,5 +2740,6 @@
   "Then ask your AI app for the dagboard you want, and it builds it in this tab. A prompt typed in dagboard.ai needs the AI built into dagboard.ai.": "Bitten Sie dann Ihre KI-App um das gewünschte Dagboard, und sie erstellt es in diesem Tab. Ein in dagboard.ai eingegebener Prompt braucht die in dagboard.ai integrierte KI.",
   "Live, paused": "Live, pausiert",
   "Live, stopped": "Live, gestoppt",
-  "This dagboard updates by itself as its data changes.": "Dieses Dagboard aktualisiert sich selbst, wenn sich seine Daten ändern."
+  "This dagboard updates by itself as its data changes.": "Dieses Dagboard aktualisiert sich selbst, wenn sich seine Daten ändern.",
+  "This input follows live data while the dagboard is live.": "Dieses Feld folgt Live-Daten, solange das Dagboard live ist."
 }

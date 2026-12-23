@@ -1,10 +1,10 @@
-import type { DashboardWrapper } from '@microquant/model/dashboards/types/DashboardWrapper';
-import { visibleNodeIds } from '@microquant/model/dashboards/utils/visible-node-ids';
+import type { DashboardWrapper } from "@microquant/model/dashboards/types/DashboardWrapper";
+import { visibleNodeIds } from "@microquant/model/dashboards/utils/visible-node-ids";
 
 /** What decides the nodes a dagboard's view shows */
 type ViewParts = Pick<
   DashboardWrapper,
-  'dashboard' | 'tabsById' | 'outputPanelsById'
+  "dashboard" | "tabsById" | "outputPanelsById"
 > & {
   activeTabId: string;
   /** Whether the view shows every tab at once, as a report does */

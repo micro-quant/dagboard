@@ -1,12 +1,12 @@
-import type { DagboardRef } from '@microquant/api-core';
-import type { NodeResultsJson } from '@microquant/contracts/shared/dag';
-import { toDag } from '@microquant/model/dashboards/utils/converters/dag.converter';
+import type { DagboardRef } from "@microquant/api-core";
+import type { NodeResultsJson } from "@microquant/contracts/shared/dag";
+import { toDag } from "@microquant/model/dashboards/utils/converters/dag.converter";
 
-import type { DagboardStore } from '../store/dagboard-store.ts';
-import { nodeResultsConverter } from './computeDag.ts';
-import type { LiveInputs, LiveResults } from './live-results.ts';
-import { widgetFixtures } from './run-requests.ts';
-import { mergeResults } from './run-results.ts';
+import type { DagboardStore } from "../store/dagboard-store.ts";
+import { nodeResultsConverter } from "./computeDag.ts";
+import type { LiveInputs, LiveResults } from "./live-results.ts";
+import { widgetFixtures } from "./run-requests.ts";
+import { mergeResults } from "./run-results.ts";
 
 /** The viewer's input values, by node, as the dagboard's computes give them. */
 function liveInputs(store: DagboardStore): LiveInputs {
@@ -42,16 +42,18 @@ export async function watchLive(
   live: LiveResults,
   dagboard: DagboardRef,
   version: string | undefined,
-  signal: AbortSignal
+  signal: AbortSignal,
 ): Promise<void> {
-  const isLive = await live.isLive(dagboard, signal).catch(() => false);
-  if (!isLive || signal.aborted) {
+  const nodes = await live
+    .liveNodes(dagboard, signal)
+    .catch((): readonly number[] => []);
+  if (nodes.length === 0 || signal.aborted) {
     return;
   }
   const watch = live.watch(
     dagboard,
     { inputs: liveInputs(store), version },
-    signal
+    signal,
   );
   // An input the viewer changes computes the dagboard at once, as any input change does, and the
   // watch's next results compute with it too
@@ -65,19 +67,20 @@ export async function watchLive(
       if (signal.aborted) {
         break;
       }
-      if ('result' in update) {
+      if ("result" in update) {
         applyLiveResult(store, update.result);
       } else {
         store
           .getState()
-          .setLive({ state: update.state, message: update.message });
+          .setLive({ state: update.state, message: update.message, nodes });
       }
     }
   } catch (e) {
     if (!signal.aborted) {
       store.getState().setLive({
-        state: 'stopped',
+        state: "stopped",
         message: e instanceof Error ? e.message : undefined,
+        nodes,
       });
     }
   } finally {

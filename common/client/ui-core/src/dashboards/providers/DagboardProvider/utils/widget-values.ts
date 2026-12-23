@@ -1,5 +1,5 @@
-import type { NamedVariable } from '@microquant/model/dashboards/types/LatestWidgetConfig';
-import { inputDefaults } from '@microquant/model/dashboards/utils/wrapped-dashboard-utils';
+import type { NamedVariable } from "@microquant/model/dashboards/types/LatestWidgetConfig";
+import { inputDefaults } from "@microquant/model/dashboards/utils/wrapped-dashboard-utils";
 
 export { inputDefaults };
 
@@ -11,21 +11,21 @@ export { inputDefaults };
 export function valuesForOutputs(
   values: NamedVariable[] | undefined,
   outputs: readonly NamedVariable[],
-  isInput: boolean
+  isInput: boolean,
 ): NamedVariable[] | undefined {
   const stays = (value: NamedVariable) =>
     outputs.some(
       (output) =>
         output.name === value.name &&
         output.type === value.type &&
-        output.container === value.container
+        output.container === value.container,
     );
   const kept = (values ?? []).filter(stays);
   const added = isInput
     ? inputDefaults(
         outputs.filter(
-          (output) => !kept.some(({ name }) => name === output.name)
-        )
+          (output) => !kept.some(({ name }) => name === output.name),
+        ),
       )
     : [];
   if (

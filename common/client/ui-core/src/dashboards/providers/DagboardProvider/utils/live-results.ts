@@ -1,6 +1,6 @@
-import type { DagboardRef } from '@microquant/api-core';
-import type { NodeResultsJson } from '@microquant/contracts/shared/dag';
-import type { ValueMapJson } from '@microquant/contracts/shared/wire_types';
+import type { DagboardRef } from "@microquant/api-core";
+import type { NodeResultsJson } from "@microquant/contracts/shared/dag";
+import type { ValueMapJson } from "@microquant/contracts/shared/wire_types";
 
 /** The input values a live dagboard computes with, by node id, as a compute request gives them. */
 export type LiveInputs = Record<string, ValueMapJson>;
@@ -12,7 +12,7 @@ export type LiveInputs = Record<string, ValueMapJson>;
  * - `stopped`: it ended for good, such as when the viewer lost access to the dagboard, and the
  *   message says why. The view goes on with its last results.
  */
-export type LiveState = 'live' | 'paused' | 'stopped';
+export type LiveState = "live" | "paused" | "stopped";
 
 /** One update of a watch: a node's latest results, or the watch's state. */
 export type LiveUpdate =
@@ -39,10 +39,14 @@ export interface LiveWatch {
  */
 export interface LiveResults {
   /**
-   * Whether the saved dagboard has live sources that the user may watch. Resolves false rather
-   * than rejecting when it can't tell, so that the view goes on as for any dagboard.
+   * The ids of the saved dagboard's nodes that its live sources feed, such as its inputs, when the
+   * user may watch it: none when it isn't live. Resolves none rather than rejecting when it can't
+   * tell, so that the view goes on as for any dagboard.
    */
-  isLive(dagboard: DagboardRef, signal?: AbortSignal): Promise<boolean>;
+  liveNodes(
+    dagboard: DagboardRef,
+    signal?: AbortSignal,
+  ): Promise<readonly number[]>;
   /**
    * Watches the saved dagboard with the viewer's inputs until the signal aborts. `version` is the
    * stored dagboard's version the view shows, when it knows it.
@@ -50,12 +54,16 @@ export interface LiveResults {
   watch(
     dagboard: DagboardRef,
     request: { inputs: LiveInputs; version?: string },
-    signal: AbortSignal
+    signal: AbortSignal,
   ): LiveWatch;
 }
 
-/** The watch's state as the view shows it: what it's doing, and why, when it says. */
+/**
+ * The watch's state as the view shows it: what it's doing, why, when it says, and the nodes its
+ * sources feed, whose values the viewer can't change while it's live.
+ */
 export interface LiveStatus {
   state: LiveState;
   message?: string;
+  nodes: readonly number[];
 }

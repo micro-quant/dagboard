@@ -1,7 +1,7 @@
 // The dagboard computed again after the user changed an input or edited its bricks: the step at
 // which a visitor has made a dagboard their own. The edition's analytics count it once per
 // dagboard while the page is open, so a user who keeps playing with the same dagboard counts once.
-import type { ShellSlots } from '../../../../core/layouts/main-layout/ShellSlots.tsx';
+import type { ShellSlots } from "../../../../core/layouts/main-layout/ShellSlots.tsx";
 
 /** The dagboards counted while the page is open, by their org, bucket and id. */
 const counted = new Set<string>();
@@ -12,11 +12,11 @@ const counted = new Set<string>();
  */
 export function countRunAfterEdit(
   dagboardKey: string,
-  track: ShellSlots['track']
+  track: ShellSlots["track"],
 ): void {
   if (counted.has(dagboardKey)) {
     return;
   }
   counted.add(dagboardKey);
-  track?.('Dagboard rerun after edit', {});
+  track?.("Dagboard rerun after edit", {});
 }

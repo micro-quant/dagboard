@@ -1,6 +1,6 @@
-import type { DAGJson } from '@microquant/contracts/shared/dag';
+import type { DAGJson } from "@microquant/contracts/shared/dag";
 
-import type { ConvertedNodeResults } from './computeDag.ts';
+import type { ConvertedNodeResults } from "./computeDag.ts";
 
 /**
  * Results on demand, for an edition whose backend keeps the computations it runs: a compute
