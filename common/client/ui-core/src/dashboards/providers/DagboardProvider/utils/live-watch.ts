@@ -44,8 +44,10 @@ export async function watchLive(
   version: string | undefined,
   signal: AbortSignal
 ): Promise<void> {
-  const isLive = await live.isLive(dagboard, signal).catch(() => false);
-  if (!isLive || signal.aborted) {
+  const nodes = await live
+    .liveNodes(dagboard, signal)
+    .catch((): readonly number[] => []);
+  if (nodes.length === 0 || signal.aborted) {
     return;
   }
   const watch = live.watch(
@@ -70,7 +72,7 @@ export async function watchLive(
       } else {
         store
           .getState()
-          .setLive({ state: update.state, message: update.message });
+          .setLive({ state: update.state, message: update.message, nodes });
       }
     }
   } catch (e) {
@@ -78,6 +80,7 @@ export async function watchLive(
       store.getState().setLive({
         state: 'stopped',
         message: e instanceof Error ? e.message : undefined,
+        nodes,
       });
     }
   } finally {

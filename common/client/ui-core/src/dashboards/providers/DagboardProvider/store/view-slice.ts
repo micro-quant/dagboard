@@ -61,7 +61,8 @@ export function createViewSlice(
     },
     setLive: (live) => {
       set((state) => {
-        state.live = live;
+        // A copy, since the store's drafts take only mutable arrays
+        state.live = live && { ...live, nodes: [...live.nodes] };
       });
     },
   };

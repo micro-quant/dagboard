@@ -48,7 +48,9 @@ export function useLiveResults(
       store
         .getState()
         .setLive(
-          live !== null && autoRefreshPaused ? { state: 'paused' } : null
+          live !== null && autoRefreshPaused
+            ? { state: 'paused', nodes: live.nodes }
+            : null
         );
     };
   }, [store, liveResults, org, bucket, id, version, isViewMode, paused]);
