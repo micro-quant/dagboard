@@ -20,6 +20,7 @@ import type {
 } from '@microquant/model/dashboards/utils/slot-mapping';
 
 import type { WidgetPlacement } from '../../../edit-mode/placement.ts';
+import type { LiveStatus } from './live-results.ts';
 import type { NodeRunState, RunOutcome } from './runProgress.ts';
 
 // What a dagboard's store holds: the dagboard as edited, its nodes' values, results and runs, and
@@ -93,6 +94,11 @@ export type DagboardState = DashboardWrapper & {
    * their ticks refresh nothing until resumed. It's the view's, not saved with the dagboard.
    */
   autoRefreshPaused: boolean;
+  /**
+   * What the watch of a live dagboard is doing, while the view watches one: see the shell's
+   * `liveResults`. Null while no watch goes on. It's the view's, not saved with the dagboard.
+   */
+  live: LiveStatus | null;
   isDirty: boolean;
   /**
    * The changes made in edit mode since the dagboard was saved or discarded, counted once
@@ -235,6 +241,8 @@ export interface DagboardActions {
   setWiresEditable(wiresEditable: boolean): void;
   /** Pauses the automatic refreshes, or resumes them with false */
   setAutoRefreshPaused(autoRefreshPaused: boolean): void;
+  /** Shows what the watch of a live dagboard is doing, or null once it ended */
+  setLive(live: LiveStatus | null): void;
   /**
    * Reads the given nodes, or every node, that a compute left out of its answer, under the
    * compute lock: from the computation that ran them or, once it's gone, by computing them with

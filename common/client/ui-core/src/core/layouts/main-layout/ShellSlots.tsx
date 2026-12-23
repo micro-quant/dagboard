@@ -13,6 +13,7 @@ import type { BrandMark } from '@microquant/ui-kit/core/common/common-loaders/br
 import type { Monaco } from '@monaco-editor/react';
 
 import type { DagboardResults } from '../../../dashboards/providers/DagboardProvider/utils/dagboard-results.ts';
+import type { LiveResults } from '../../../dashboards/providers/DagboardProvider/utils/live-results.ts';
 import type { CreditsOwner } from '../../ai-assistant/credits/credits.ts';
 import type { EditionTips } from '../../tips/tip-sets.ts';
 import { hotModuleReplacementWrapper } from '../../utils/hotModuleReplacementWrapper.ts';
@@ -216,6 +217,13 @@ export interface ShellSlots {
    * dagboard's computes ask only for the nodes the view shows. Without it, they answer every node.
    */
   dagboardResults?: DagboardResults;
+  /**
+   * Live dagboards, for an edition whose server computes a saved dagboard again as outside sources
+   * feed its inputs, and pushes the new results: a dagboard in view mode shows them as they come,
+   * with a Live mark beside its pause, which stops the watch until resumed. Without it, no dagboard
+   * is live.
+   */
+  liveResults?: LiveResults;
   /**
    * The bricks that the user may run but not read, which Replace brick… offers beside the ones the
    * dagboard may use, such as the bricks that another account lets the user run. Without it, every

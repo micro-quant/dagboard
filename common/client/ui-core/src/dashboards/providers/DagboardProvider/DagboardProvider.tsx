@@ -14,6 +14,7 @@ import { DagboardContext } from './store/dagboard-context.ts';
 import { useAutomaticRefresh } from './store/useAutomaticRefresh.ts';
 import { useChangeCount } from './store/useChangeCount.ts';
 import { useFirstCompute } from './store/useFirstCompute.ts';
+import { useLiveResults } from './store/useLiveResults.ts';
 import { useNewDagboardStore } from './store/useNewDagboardStore.ts';
 import { useWidgetViewStates } from './store/useWidgetViewStates.ts';
 import { useWrappedDagboard } from './store/useWrappedDagboard.ts';
@@ -24,6 +25,14 @@ export {
   useDagboardState,
 } from './store/dagboard-context.ts';
 export type { DagboardRun, Inspected } from './utils/dagboard-state.ts';
+export type {
+  LiveResults,
+  LiveState,
+  LiveStatus,
+  LiveUpdate,
+  LiveWatch,
+  LiveInputs,
+} from './utils/live-results.ts';
 
 /**
  * Gives its children the store of a dagboard, made from the dagboard as loaded, and the states
@@ -100,6 +109,13 @@ function DagboardProvider({
   );
   useChangeCount(store, state, wrappedDagboard, widgets);
   useFirstCompute(store, initDashboard, snapshot);
+  // A live dagboard's watch, which pushes its nodes' results while the view shows it
+  useLiveResults(
+    store,
+    { org: initOrg, bucket: initBucket, id: initDashboardId },
+    version,
+    isViewMode
+  );
 
   return (
     <DagboardContext.Provider value={store}>

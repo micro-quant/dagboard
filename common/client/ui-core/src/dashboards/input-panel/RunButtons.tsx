@@ -4,6 +4,7 @@ import RunIndicator from '../components/run/RunIndicator.tsx';
 import { useReadOnlyScreen } from '../edit-mode/read-only-screen.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import { useIsToolbarRendered } from '../toolbar/useIsToolbarRendered.ts';
+import { LiveMark } from './LiveMark.tsx';
 import { PauseAutoRefreshButton } from './PauseAutoRefreshButton.tsx';
 import { RefreshDagboardButton } from './RefreshDagboardButton.tsx';
 
@@ -23,7 +24,8 @@ export function useInputsRunIndicator(): 'none' | 'own-line' | 'beside-refresh' 
 }
 
 /**
- * The inputs' Refresh, the pause of the automatic refreshes, and the run's status where
+ * The inputs' Refresh, the pause of the automatic refreshes and live updates, the Live mark of a
+ * live dagboard, and the run's status where
  * useInputsRunIndicator puts it beside them. The dagboard's settings aren't here any more: they're
  * in the toolbar's ⋯, or the edit strip's gear without the toolbar.
  */
@@ -38,6 +40,7 @@ export const RunButtons = () => {
       {runIndicator === 'beside-refresh' && <RunIndicator />}
       {!hideRefreshButton && <RefreshDagboardButton />}
       <PauseAutoRefreshButton />
+      <LiveMark />
     </Group>
   );
 };
