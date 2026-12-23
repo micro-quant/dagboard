@@ -39,10 +39,14 @@ export interface LiveWatch {
  */
 export interface LiveResults {
   /**
-   * Whether the saved dagboard has live sources that the user may watch. Resolves false rather
-   * than rejecting when it can't tell, so that the view goes on as for any dagboard.
+   * The ids of the saved dagboard's nodes that its live sources feed, such as its inputs, when the
+   * user may watch it: none when it isn't live. Resolves none rather than rejecting when it can't
+   * tell, so that the view goes on as for any dagboard.
    */
-  isLive(dagboard: DagboardRef, signal?: AbortSignal): Promise<boolean>;
+  liveNodes(
+    dagboard: DagboardRef,
+    signal?: AbortSignal
+  ): Promise<readonly number[]>;
   /**
    * Watches the saved dagboard with the viewer's inputs until the signal aborts. `version` is the
    * stored dagboard's version the view shows, when it knows it.
@@ -54,8 +58,12 @@ export interface LiveResults {
   ): LiveWatch;
 }
 
-/** The watch's state as the view shows it: what it's doing, and why, when it says. */
+/**
+ * The watch's state as the view shows it: what it's doing, why, when it says, and the nodes its
+ * sources feed, whose values the viewer can't change while it's live.
+ */
 export interface LiveStatus {
   state: LiveState;
   message?: string;
+  nodes: readonly number[];
 }

@@ -2740,5 +2740,6 @@
   "Then ask your AI app for the dagboard you want, and it builds it in this tab. A prompt typed in dagboard.ai needs the AI built into dagboard.ai.": "Depois, peça à sua app de IA o dagboard que quer, e ela cria-o neste separador. Um prompt escrito no dagboard.ai precisa da IA integrada no dagboard.ai.",
   "Live, paused": "Ao vivo, em pausa",
   "Live, stopped": "Ao vivo, parado",
-  "This dagboard updates by itself as its data changes.": "Este dagboard se atualiza sozinho quando seus dados mudam."
+  "This dagboard updates by itself as its data changes.": "Este dagboard se atualiza sozinho quando seus dados mudam.",
+  "This input follows live data while the dagboard is live.": "Este campo segue dados ao vivo enquanto o dagboard está ao vivo."
 }

@@ -41,7 +41,7 @@ async function openedStore() {
 }
 
 /** A live dagboard whose updates the test pushes, and that records what the view sent it. */
-function fakeLive(isLive = true) {
+function fakeLive(nodes: readonly number[] = [12]) {
   const queue: LiveUpdate[] = [];
   let wake: (() => void) | undefined;
   let ended = false;
@@ -50,7 +50,7 @@ function fakeLive(isLive = true) {
   const inputs: LiveInputs[] = [];
   const signals: AbortSignal[] = [];
   const live: LiveResults = {
-    isLive: vi.fn(async () => isLive),
+    liveNodes: vi.fn(async () => nodes),
     watch: (dagboard, request, signal) => {
       watched.push({ dagboard, ...request });
       signals.push(signal);
@@ -110,7 +110,7 @@ describe('watching a live dagboard', () => {
         expect.objectContaining({ name: 'price', value: 1.5 }),
       ])
     );
-    expect(store.getState().live).toEqual({ state: 'live' });
+    expect(store.getState().live).toEqual({ state: 'live', nodes: [12] });
     expect(store.getState().nodeRunAt[24]).toBeGreaterThan(0);
 
     fake.push({ state: 'paused', message: 'A source is down' });
@@ -118,6 +118,7 @@ describe('watching a live dagboard', () => {
       expect(store.getState().live).toEqual({
         state: 'paused',
         message: 'A source is down',
+        nodes: [12],
       })
     );
     controller.abort();
@@ -139,7 +140,7 @@ describe('watching a live dagboard', () => {
 
   test("watches nothing when the edition says the dagboard isn't live", async () => {
     const store = await openedStore();
-    const fake = fakeLive(false);
+    const fake = fakeLive([]);
     await watchLive(store, fake.live, MM, undefined, new AbortController().signal);
     expect(fake.watched).toHaveLength(0);
     expect(store.getState().live).toBeNull();
@@ -155,6 +156,7 @@ describe('watching a live dagboard', () => {
     expect(store.getState().live).toEqual({
       state: 'stopped',
       message: 'No access to this dagboard',
+      nodes: [12],
     });
   });
 
