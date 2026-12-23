@@ -9,7 +9,8 @@ import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvid
 /**
  * Pauses and resumes the automatic refreshes, the dagboard's and its bricks', which change its
  * charts and tables by themselves every few seconds: shown in view mode, where they run, while the
- * dagboard has one, even when it hides Refresh, so that a viewer can always stop them.
+ * dagboard has one, even when it hides Refresh, so that a viewer can always stop them. It pauses a
+ * live dagboard's updates too, which change its widgets by themselves in the same way.
  */
 export const PauseAutoRefreshButton = () => {
   const shown = usePauseAutoRefreshShown();
@@ -32,11 +33,15 @@ export const PauseAutoRefreshButton = () => {
   );
 };
 
-/** Whether the dagboard shows its pause button: in view mode, while it refreshes by itself */
+/**
+ * Whether the dagboard shows its pause button: in view mode, while it refreshes by itself or is
+ * live
+ */
 export function usePauseAutoRefreshShown(): boolean {
   const isViewMode = useLayoutStore(
     (state) => state.dashboardEditMode === undefined
   );
   const refreshes = useDagboardContext(refreshesByItself);
-  return isViewMode && refreshes;
+  const live = useDagboardContext((s) => s.live != null);
+  return isViewMode && (refreshes || live);
 }

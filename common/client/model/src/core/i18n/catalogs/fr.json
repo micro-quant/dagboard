@@ -2737,5 +2737,8 @@
   "How do you want to use AI?": "Comment voulez-vous utiliser l’IA ?",
   "Recommended": "Recommandé",
   "Pick one way to use AI with dagboard.ai. One is enough, and you can switch at any time.": "Choisissez une façon d’utiliser l’IA avec dagboard.ai. Une seule suffit, et vous pouvez changer à tout moment.",
-  "Then ask your AI app for the dagboard you want, and it builds it in this tab. A prompt typed in dagboard.ai needs the AI built into dagboard.ai.": "Demandez ensuite à votre app d’IA le dagboard que vous voulez : elle le crée dans cet onglet. Un prompt saisi dans dagboard.ai nécessite l’IA intégrée à dagboard.ai."
+  "Then ask your AI app for the dagboard you want, and it builds it in this tab. A prompt typed in dagboard.ai needs the AI built into dagboard.ai.": "Demandez ensuite à votre app d’IA le dagboard que vous voulez : elle le crée dans cet onglet. Un prompt saisi dans dagboard.ai nécessite l’IA intégrée à dagboard.ai.",
+  "Live, paused": "En direct, en pause",
+  "Live, stopped": "En direct, arrêté",
+  "This dagboard updates by itself as its data changes.": "Ce dagboard se met à jour tout seul quand ses données changent."
 }

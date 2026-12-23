@@ -5,6 +5,7 @@ import type { InputWidgetNode } from '@microquant/model/dashboards/types/Dashboa
 import useOverlayStore from '../../core/hooks/useOverlayStore.ts';
 import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import InputWidget from '../widgets/inputs/InputWidget.tsx';
+import { LiveMark } from './LiveMark.tsx';
 import { PauseAutoRefreshButton } from './PauseAutoRefreshButton.tsx';
 import { RefreshDagboardButton } from './RefreshDagboardButton.tsx';
 
@@ -53,6 +54,7 @@ export default function MobileInputsDrawer() {
         <Group gap="xs" wrap="nowrap">
           <RefreshDagboardButton />
           <PauseAutoRefreshButton />
+          <LiveMark />
         </Group>
       }
       opened={showInputDrawer}
