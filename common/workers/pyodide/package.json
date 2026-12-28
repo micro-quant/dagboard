@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@microquant/contracts": "*",
-    "pyodide": "314.0.7"
+    "pyodide": "314.0.8"
   },
   "devDependencies": {
     "@microquant/workspace": "*"
