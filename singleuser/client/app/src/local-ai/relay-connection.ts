@@ -349,9 +349,12 @@ class RelayTab {
   }
 }
 
+// One state, the same each time it's read, as React's external stores need
+const OFF: RelayState = { state: 'off' };
+
 /** A connection that's off and stays off, for one a page hasn't started or a build doesn't have. */
 export const IDLE_CONNECTION: RelayConnection = {
-  state: () => ({ state: 'off' }),
+  state: () => OFF,
   subscribe: () => () => undefined,
   pair: () => undefined,
   close: () => undefined,

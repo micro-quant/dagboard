@@ -72,7 +72,10 @@ describe("Settings → AI's AI apps on the internet", () => {
     expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
     await eventually(() => expect(url()).toBe(`https://relay.dagboard.ai/mcp/${key}`));
     expect(shown.textContent).toContain('Add custom connector');
-    expect(shown.textContent).toContain('Anyone with this URL can use your workspace');
+    expect(shown.textContent).toContain('anyone with it can use your workspace');
+    // Claude's own page of connectors, a click away, in a new tab
+    const claude = shown.querySelector<HTMLAnchorElement>('[data-testid="remote-ai-claude"]')!;
+    expect([claude.href, claude.target]).toEqual(['https://claude.ai/customize/connectors', '_blank']);
     expect(latest().url).toBe('wss://relay.dagboard.ai/relay');
     await act(async () => latest().accept());
     expect(latest().sent).toEqual([{ type: 'hello', token: key }]);
@@ -143,30 +146,52 @@ describe("Settings → AI's local AI apps", () => {
     await openApp('/');
     await openAiApps();
     const shown = await section();
-    await eventually(() => expect(shown.textContent).toContain('In other apps, add dagboard.ai’s MCP server with npx -y @micro-quant/mcp'));
+    await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai to your AI app'));
     expect(shown.textContent).not.toContain('Coming soon');
     expect(toggle()!.checked).toBe(false);
   });
 
-  it("lead with Claude Desktop's extension, which needs no terminal, then the command, or give only the command in a build that links none", async () => {
+  it("lead with Claude Desktop's extension, which needs no terminal, then a way for each other app, or skip it in a build that links none", async () => {
     APP_CONFIG.mcpOnNpm = true;
     await openApp('/');
     await openAiApps();
     let shown = await section();
+    const apps = () => [...shown.querySelectorAll<HTMLInputElement>('[data-app]')];
+    const pick = async (app: string) => click(shown.querySelector<HTMLElement>(`[data-app="${app}"]`)!);
+    const command = () => shown.querySelector<HTMLInputElement>('input[aria-label="Command"]')?.value;
+    const link = (name: string) => [...shown.querySelectorAll<HTMLAnchorElement>('a')].find((it) => it.textContent === name);
+    await eventually(() => expect(apps().map((it) => it.dataset.app)).toEqual(['claude-desktop', 'claude-code', 'cursor', 'vs-code', 'other']));
     const extension = await find<HTMLAnchorElement>('[data-testid="local-ai-extension"]');
-    expect(extension.textContent).toBe('download the extension');
+    expect(extension.textContent).toBe('Download the extension');
     expect(extension.href).toBe(APP_CONFIG.mcpExtensionUrl);
     expect(extension.href).toMatch(/\/dagboard-ai\.mcpb$/);
-    const text = shown.textContent!;
-    expect(text).toContain('In Claude Desktop, download the extension and open it with Claude Desktop: it needs no terminal.');
-    expect(text.indexOf('download the extension')).toBeLessThan(text.indexOf('npx -y @micro-quant/mcp'));
+    expect(shown.textContent).toContain('Open the file to install it in Claude Desktop. No terminal needed.');
+
+    // Claude Code's command, as the docs give it, to copy
+    await pick('claude-code');
+    await eventually(() => expect(command()).toBe('claude mcp add dagboard-ai -- npx -y @micro-quant/mcp'));
+    // Cursor's and VS Code's links, which add the server with the same command
+    await pick('cursor');
+    const cursor = await eventually(() => link('Add to Cursor')!);
+    const cursorUrl = new URL(cursor.href);
+    expect(`${cursorUrl.protocol}//${cursorUrl.host}${cursorUrl.pathname}`).toBe('cursor://anysphere.cursor-deeplink/mcp/install');
+    expect(cursorUrl.searchParams.get('name')).toBe('dagboard-ai');
+    expect(JSON.parse(atob(cursorUrl.searchParams.get('config')!))).toEqual({ command: 'npx', args: ['-y', '@micro-quant/mcp'] });
+    await pick('vs-code');
+    const vsCode = await eventually(() => link('Add to VS Code')!);
+    expect(vsCode.href.startsWith('vscode:mcp/install?')).toBe(true);
+    expect(JSON.parse(decodeURIComponent(vsCode.href.slice('vscode:mcp/install?'.length)))).toEqual({ name: 'dagboard-ai', command: 'npx', args: ['-y', '@micro-quant/mcp'] });
+    // Any other app: the command alone
+    await pick('other');
+    await eventually(() => expect(command()).toBe('npx -y @micro-quant/mcp'));
     closeApp();
 
     delete APP_CONFIG.mcpExtensionUrl;
     await openApp('/');
     await openAiApps();
     shown = await section();
-    await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai’s MCP server to the app with npx -y @micro-quant/mcp'));
+    await eventually(() => expect(apps().map((it) => it.dataset.app)).toEqual(['claude-code', 'cursor', 'vs-code', 'other']));
+    expect(command()).toBe('claude mcp add dagboard-ai -- npx -y @micro-quant/mcp');
     expect(document.querySelector('[data-testid="local-ai-extension"]')).toBeNull();
   });
 
@@ -192,7 +217,7 @@ describe("Settings → AI's local AI apps", () => {
     await openAiApps();
     const shown = await section();
     await eventually(() => expect(shown.textContent).toContain('Let local AI apps use this workspace'));
-    expect(shown.textContent).toContain('The browser may ask to let dagboard.ai reach devices on the local network: allow it.');
+    expect(shown.textContent).toContain('If the browser asks to reach devices on your network, allow it.');
     expect(shown.textContent).toContain('ws://127.0.0.1:8787/relay');
     expect(shown.textContent).toContain('npx -y @micro-quant/mcp');
     expect(toggle()!.checked).toBe(false);
@@ -228,8 +253,9 @@ describe("Settings → AI's local AI apps", () => {
     await openAiApps();
     expect(latest().url).toBe('ws://127.0.0.1:8787/relay');
     await act(async () => latest().drop(1006));
-    await eventually(() => expect(state()).toContain('Waiting for the MCP server on port 8787'));
-    expect((await section()).querySelector('input:not([type="checkbox"])')).toBeNull();
+    await eventually(() => expect(state()).toContain('Waiting for the MCP server, which your AI app starts.'));
+    // No field for a port: the switch, and the choice of AI app in the first step
+    expect((await section()).querySelector('input:not([type="checkbox"]):not([data-app])')).toBeNull();
   });
 });
 

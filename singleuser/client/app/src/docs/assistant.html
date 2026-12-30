@@ -60,13 +60,13 @@
 </p>
 <ol>
   <li>
-    In <a href="app:settings/ai-web-to-dagboard">Settings → AI</a>, choose <strong>Claude on the web or your
-    phone</strong>, turn on <strong>Let AI apps on the internet use this workspace</strong>, and copy the
-    <strong>Connector URL</strong>.
+    In <a href="app:settings/ai-web-to-dagboard">Settings → AI</a>, choose <strong>Claude on the web or
+    phone</strong>, turn on <strong>Let AI apps on the internet use this workspace</strong>, and copy your
+    connector URL.
   </li>
   <li>
-    In Claude, open Connectors, under Plugins, Customize or Settings as your Claude app shows it. Choose Add, then
-    Add custom connector, name it dagboard.ai, paste the URL, pick No sign-in, and add it. Claude's phone apps then
+    Choose <strong>Open Claude's connectors</strong>, or open Connectors in your Claude app, under Plugins, Customize
+    or Settings. Choose Add, then Add custom connector, name it dagboard.ai, paste the URL, pick No sign-in, and add it. Claude's phone apps then
     have it too.
   </li>
   <li>
@@ -92,15 +92,17 @@
 <h3>Connect it</h3>
 <ol>
   <li>
-    Add the server to the AI app. In Claude Desktop, download the extension, <code>dagboard-ai.mcpb</code>, from
-    Settings, under AI, in dagboard.ai, open it with Claude Desktop and confirm the install: it runs on
-    Claude Desktop's own Node, so it needs no terminal. In other apps, add the command
-    <code>npx -y @micro-quant/mcp</code>, which needs Node 20 or later. In Claude Code, that's
+    Add the server to the AI app. In <a href="app:settings/ai-to-dagboard">Settings → AI</a>, choose
+    <strong>AI app on this computer</strong>, then your app. In Claude Desktop, download the extension,
+    <code>dagboard-ai.mcpb</code>, open it with Claude Desktop and confirm the install: it runs on Claude Desktop's
+    own Node, so it needs no terminal. Cursor and VS Code have an <strong>Add to Cursor</strong> or
+    <strong>Add to VS Code</strong> button. In other apps, add the command <code>npx -y @micro-quant/mcp</code>,
+    which needs Node 20 or later. In Claude Code, that's
     <code>claude mcp add dagboard-ai -- npx -y @micro-quant/mcp</code>. The AI app starts the server when it
     needs it.
   </li>
   <li>
-    In <a href="app:settings/ai-to-dagboard">Settings → AI</a>, choose <strong>An AI app on this computer</strong>,
+    In <a href="app:settings/ai-to-dagboard">Settings → AI</a>, choose <strong>AI app on this computer</strong>,
     and turn on <strong>Let local AI apps use this workspace</strong>. The browser may ask to let dagboard.ai
     reach devices on the local network: allow it. The tab connects only to the server on your computer, at
     <code>ws://127.0.0.1:8787</code>.
@@ -162,7 +164,7 @@
 <h3>Set up your key</h3>
 <p>
   Choose <strong>Set up AI</strong>, at the foot of the sidebar while no AI is set up, or open
-  <a href="app:settings/dagboard-to-ai">Settings → AI</a> and choose <strong>AI built into dagboard.ai</strong>.
+  <a href="app:settings/dagboard-to-ai">Settings → AI</a> and choose <strong>Built-in AI</strong>.
   The assistant opens from the button at the end of a dagboard's or a Logic Brick's top bar, or with ⌘ + I, and
   shows a Set up AI card in place of its questions until an AI is set up. The settings ask for:
 </p>
