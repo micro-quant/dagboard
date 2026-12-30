@@ -56,6 +56,13 @@ export interface LiveResults {
     request: { inputs: LiveInputs; version?: string },
     signal: AbortSignal
   ): LiveWatch;
+  /**
+   * Calls `onChange` each time the saved dagboard's live sources change, such as when the edition
+   * saves them, until the returned function is called. The view then watches the dagboard again
+   * with its new sources, so it goes live without a reload. An edition whose sources change
+   * nowhere else leaves it out.
+   */
+  onSourcesChange?(dagboard: DagboardRef, onChange: () => void): () => void;
 }
 
 /**
