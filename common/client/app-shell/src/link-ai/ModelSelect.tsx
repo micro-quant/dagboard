@@ -72,7 +72,7 @@ export function SpendLimitInput({ value, busy, onChange }: {
   return (
     <CustomNumberInput
       label={t('Spend limit per conversion')}
-      description={t('Converting code or a workbook stops once it has spent about this much with your key, as estimated from list prices.')}
+      description={t('Converting code or a workbook stops at about this much, from list prices.')}
       inputWrapperOrder={['label', 'input', 'description']}
       leftSection="$"
       allowDecimal

@@ -22,7 +22,7 @@
 // Its parts are in link-ai/ beside it: whether an AI is set up (ai-linked.ts and useAiLinked.ts),
 // the key's status and the credits it reads, the form's state (useAiSourceForm.ts and
 // source-form.ts), and the form's, the dialog's and the panel's views.
-import { Text } from '@mantine/core';
+import { Box, Group, Text } from '@mantine/core';
 import { modals } from '@mantine/modals';
 import type { AiVendor } from '@microquant/contracts/assistant';
 import { t } from '@microquant/model/core/i18n/locale';
@@ -102,18 +102,27 @@ export function useAiStatus(): string | undefined {
   return linked.linked ? linked.label : t('Not set up');
 }
 
-/** Settings → AI's "Use AI in dagboard.ai" part: what's in use, then the form, whose Save saves in place. */
+/** Settings → AI's "Use AI in dagboard.ai" part: what's in use, beside a dot that's green once an AI is set up, then the form, whose Save saves in place. */
 export function AiSourceSettings() {
   const status = useAiStatus();
+  const linked = useAiLinked()?.linked === true;
   if (status === undefined) {
     return null;
   }
   return (
     <AiSourceForm
       intro={
-        <Text size="sm" data-testid="ai-in-use">
-          {t('In use: {status}', { status })}
-        </Text>
+        <Group gap={8} wrap="nowrap">
+          <Box
+            w={8}
+            h={8}
+            style={{ flex: 'none', borderRadius: '50%', background: linked ? 'var(--mantine-color-green-6)' : 'var(--mantine-color-gray-5)' }}
+            aria-hidden
+          />
+          <Text size="sm" data-testid="ai-in-use">
+            {t('In use: {status}', { status })}
+          </Text>
+        </Group>
       }
       action={t('Save')}
     />

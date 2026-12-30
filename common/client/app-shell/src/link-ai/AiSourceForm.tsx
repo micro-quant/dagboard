@@ -25,8 +25,8 @@ export interface AiSourceFormProps extends AiSourceFormOptions {
 
 /**
  * The form, which the dialog and Settings both show: the sources, AI credits first, the
- * key's fields under its own, one model whose list follows the source, the main button and, in the
- * dialog, the other one. A build without AI credits has the key alone, with no radio.
+ * key's fields under its own, with the key's model beside its provider, the credits' model under
+ * them, the main button and, in the dialog, the other one. A build without AI credits has the key alone, with no radio.
  */
 export function AiSourceForm({ intro, action, dismiss, initialVendor, onLinked, onDismiss, onLeave }: AiSourceFormProps) {
   const form = useAiSourceForm({ initialVendor, onLinked, onLeave });
@@ -51,6 +51,8 @@ export function AiSourceForm({ intro, action, dismiss, initialVendor, onLinked, 
       onKey={form.setKey}
       onRemember={form.setRemember}
       onRemove={form.remove}
+      // The key's model, on the provider's row, since its list follows the provider, while the key is the source
+      beside={shown.onCredits ? undefined : <KeyModelSelect models={shown.keyModels} value={shown.keyModel} busy={busy} onPick={form.setKeyModel} />}
     />
   );
 
@@ -80,10 +82,7 @@ export function AiSourceForm({ intro, action, dismiss, initialVendor, onLinked, 
         {shown.onCredits ? (
           <CreditsModelSelect plan={shown.plan} model={shown.creditsModel} busy={busy} onPick={form.setCreditsModel} />
         ) : (
-          <>
-            <KeyModelSelect models={shown.keyModels} value={shown.keyModel} busy={busy} onPick={form.setKeyModel} />
-            {shown.spendLimit !== undefined && <SpendLimitInput value={shown.spendLimit} busy={busy} onChange={form.setSpendLimit} />}
-          </>
+          shown.spendLimit !== undefined && <SpendLimitInput value={shown.spendLimit} busy={busy} onChange={form.setSpendLimit} />
         )}
         <Outcome outcome={form.outcome} />
         <FormButtons action={action} dismiss={dismiss} onDismiss={onDismiss} busy={busy} ready={shown.ready} />

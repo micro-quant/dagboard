@@ -122,7 +122,7 @@ test('a local AI app pairs with the tab, lists the dagboards, opens one, compute
 
     // Pairing, the first time
     const section = await openAiClients(page);
-    await expect(section.getByText('The browser may ask to let dagboard.ai reach devices on the local network', { exact: false })).toBeVisible();
+    await expect(section.getByText('If the browser asks to reach devices on your network, allow it', { exact: false })).toBeVisible();
     await expect(section.getByText(`Connects only to ws://127.0.0.1:${DEFAULT_RELAY_PORT}/relay`, { exact: false })).toBeVisible();
     // Mantine 9 lays the switch's input over it and its label
     await section.getByRole('switch', { name: 'Let local AI apps use this workspace' }).click();

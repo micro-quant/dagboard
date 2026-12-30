@@ -123,11 +123,11 @@ describe('the Set up AI dialog', () => {
     act(() => openLinkAiDialog({ action: 'Start building', dismiss: 'Explore samples first', onDismiss }));
     const dialog = await setupDialog();
     await eventually(() => expect(dialogWays(dialog)).toEqual({ ways: [AI_WEB_PART, AI_APPS_PART, AI_SOURCE_PART], shown: AI_WEB_PART }));
-    expect(dialog.textContent).toContain('One is enough');
+    expect(dialog.textContent).toContain('Pick one way. You can switch at any time.');
     expect(dialog.querySelector('[data-testid="ai-way-recommended"]')?.closest<HTMLElement>('[data-way]')?.dataset.way).toBe(AI_WEB_PART);
     // The hosted relay's settings, as Settings shows them, then what to do next
     await find('[data-testid="ai-setup-way"] [data-testid="remote-ai"]');
-    expect(dialog.textContent).toContain('Then ask your AI app for the dagboard you want');
+    expect(dialog.textContent).toContain('Then ask your AI app for a dagboard');
     expect(within(dialog).button('Start building')).toBeUndefined();
 
     // The AI app on this computer, in its place, with the MCP server's command
@@ -174,9 +174,7 @@ describe('the Set up AI dialog', () => {
     expect(console.target).toBe('_blank');
     expect(console.rel).toContain('noopener');
     expect(field('Anthropic API key').placeholder).toBe('sk-ant-…');
-    expect(dialog.textContent).toContain(
-      'The key stays in this browser. Prompts, the files the assistant reads and brick results go only to Anthropic.',
-    );
+    expect(dialog.textContent).toContain('The key stays in this browser. Your prompts and data go only to Anthropic.');
     // How the key is stored, a click away
     const kept = within(dialog).button('How the key is stored')!;
     expect(kept.getAttribute('aria-expanded')).toBe('false');
@@ -240,7 +238,7 @@ describe('the Set up AI dialog', () => {
     const console = [...dialog.querySelectorAll('a')].find((it) => it.textContent?.includes('Get a key'))!;
     expect(console.textContent).toBe('Get a key from OpenAI');
     expect(console.href).toBe(AI_PROVIDERS.openai.console);
-    expect(dialog.textContent).toContain('brick results go only to OpenAI.');
+    expect(dialog.textContent).toContain('Your prompts and data go only to OpenAI.');
 
     const OPENAI_KEY = 'sk-proj-link-ai-test-key';
     await typeInto(field('OpenAI API key'), OPENAI_KEY);
@@ -386,7 +384,7 @@ describe('Settings → AI', () => {
     expect(field('Model').value).toBe('Claude Opus 5.5');
     expect(field('Remember on this device').checked).toBe(true);
     expect([...part.querySelectorAll('a')].map((it) => it.textContent)).toContain('Get a key from Anthropic');
-    expect(part.textContent).toContain('brick results go only to Anthropic');
+    expect(part.textContent).toContain('Your prompts and data go only to Anthropic');
     // One button, besides the key note's toggle, and nothing to remove yet
     expect([...part.querySelectorAll('form button')].map((it) => it.textContent)).toEqual(['How the key is stored', 'Save']);
     expect(button('Save')!.disabled).toBe(true);
@@ -452,12 +450,12 @@ describe('Settings → AI', () => {
       return found;
     });
     expect(ways.map((it) => it.dataset.way)).toEqual([AI_WEB_PART, AI_APPS_PART, AI_SOURCE_PART]);
-    expect(ways[0]!.textContent).toContain('Claude on the web or your phone');
+    expect(ways[0]!.textContent).toContain('Claude on the web or phone');
     expect(ways[0]!.querySelector('[data-testid="ai-way-recommended"]')?.textContent).toBe('Recommended');
     expect(ways.slice(1).some((it) => it.querySelector('[data-testid="ai-way-recommended"]') !== null)).toBe(false);
     // A choice of one, in a radio group that says so
     expect(document.querySelector('[data-testid="settings-section"] [role="radiogroup"]')).toBeTruthy();
-    expect(document.querySelector('[data-testid="settings-section"]')!.textContent).toContain('One is enough');
+    expect(document.querySelector('[data-testid="settings-section"]')!.textContent).toContain('Pick one way. You can switch at any time.');
     // With no AI set up, the recommended way, alone
     await eventually(() => expect(shownParts()).toEqual([`settings-part-${AI_WEB_PART}`]));
     expect(ways[0]!.getAttribute('aria-checked')).toBe('true');

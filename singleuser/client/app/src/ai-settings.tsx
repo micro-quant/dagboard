@@ -17,13 +17,14 @@
 // AI has the flow's own buttons, and its AI apps say that the app builds from its own chat, since
 // a prompt typed in dagboard.ai needs the AI built into it. Opened with a provider, as from the
 // dagboard.ai site, it shows the built-in AI.
-import { Badge, Box, Button, Code, Group, Radio, SimpleGrid, Stack, Text } from '@mantine/core';
+import { Badge, Box, Button, Flex, Group, Radio, SimpleGrid, Stack, Text, ThemeIcon } from '@mantine/core';
 import { useLocalStorage } from '@mantine/hooks';
 import { t } from '@microquant/model/core/i18n/locale';
-import { tNodes } from '@microquant/ui-kit/core/i18n/useT.ts';
+import CustomIconWrapper from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import CustomRadioGroup from '@microquant/ui-kit/core/custom/CustomRadioGroup.tsx';
 import { AI_SOURCE_PART, AiSourceSettings, useAiLinked, useAiStatus } from '@microquant/app-shell/link-ai.tsx';
 import { AiSetupDialogForm } from '@microquant/app-shell/link-ai/AiSetup.tsx';
+import { AiSourceForm } from '@microquant/app-shell/link-ai/AiSourceForm.tsx';
 import { lazyPart } from '@microquant/ui-core/core/common/lazy-part.tsx';
 import type { AssistantSetupFormProps, SettingsSection } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { settingsPartId } from '@microquant/ui-core/core/user-settings/openSettings.ts';
@@ -33,6 +34,7 @@ import { ACCOUNT } from './account/config.ts';
 import { localAiOn } from './flags.ts';
 import { RELAY_ORIGIN } from './local-ai/relay-origin.ts';
 import { LOCAL_AI_KEYS, REMOTE_AI_KEYS } from './local-ai/settings.ts';
+import { CopyField, Hint } from './local-ai/setup-steps.tsx';
 
 // The log of AI calls and each way's settings load when that way shows, so they stay out of the
 // app's first load
@@ -67,15 +69,12 @@ function Part({ id, title, children }: { id: string; title: string; children?: R
 function HostedConnector({ url }: { url: string }) {
   return (
     <SettingsGroup>
-      <Stack gap={4} data-testid="hosted-connector">
+      <Stack gap={6} data-testid="hosted-connector">
         <Text size="sm" fw={600}>
-          {t('Hosted connector')}
+          {t('Or use the hosted connector')}
         </Text>
-        <Text size="xs" c="dimmed">
-          {tNodes("For Claude and ChatGPT. Add {url} as a custom connector in the app's settings, then sign in. Needs a dagboard.ai account.", {
-            url: <Code>{url}</Code>,
-          })}
-        </Text>
+        <CopyField value={url} label={t('Hosted connector')} />
+        <Hint>{t('For Claude and ChatGPT: add it as a custom connector, then sign in. Needs a dagboard.ai account.')}</Hint>
       </Stack>
     </SettingsGroup>
   );
@@ -85,6 +84,7 @@ interface Way {
   id: string;
   title: string;
   hint: string;
+  icon: string;
   recommended?: boolean;
 }
 
@@ -102,10 +102,10 @@ function waysOffered(): Way[] {
   const apps = localAiOn();
   return [
     ...(apps && RELAY_ORIGIN !== null
-      ? [{ id: AI_WEB_PART, title: t('Claude on the web or your phone'), hint: t('Uses your Claude subscription. Nothing to install.'), recommended: true }]
+      ? [{ id: AI_WEB_PART, title: t('Claude on the web or phone'), hint: t('Uses your Claude plan. Nothing to install.'), icon: 'tabler:world', recommended: true }]
       : []),
-    ...(apps ? [{ id: AI_APPS_PART, title: t('An AI app on this computer'), hint: t('Claude Desktop, Claude Code and other AI apps, through dagboard.ai’s MCP server.') }] : []),
-    { id: AI_SOURCE_PART, title: t('AI built into dagboard.ai'), hint: t('AI credits or your own API key, paid for each use.') },
+    ...(apps ? [{ id: AI_APPS_PART, title: t('AI app on this computer'), hint: t('Claude Desktop, Claude Code, Cursor and more.'), icon: 'tabler:device-desktop' }] : []),
+    { id: AI_SOURCE_PART, title: t('Built-in AI'), hint: t('Your own API key, or AI credits.'), icon: 'tabler:sparkles' },
   ];
 }
 
@@ -118,11 +118,11 @@ function wayInUse(ways: Way[], linked: boolean): string {
   return ways[0]!.id;
 }
 
-/** The choice of one way, as cards. */
+/** The choice of one way, as cards: each with its icon, its name and a line, and the recommended one marked. */
 function WayChoice({ ways, value, onChange }: { ways: Way[]; value: string; onChange: (id: string) => void }) {
   return (
     <CustomRadioGroup value={value} onChange={onChange} aria-label={t('How do you want to use AI?')}>
-      <SimpleGrid cols={{ base: 1, sm: ways.length }} spacing={10}>
+      <SimpleGrid cols={{ base: 1, sm: ways.length }} spacing={10} pt={ways.some((way) => way.recommended) ? 8 : 0}>
         {ways.map((way) => {
           const checked = way.id === value;
           return (
@@ -130,29 +130,40 @@ function WayChoice({ ways, value, onChange }: { ways: Way[]; value: string; onCh
               key={way.id}
               value={way.id}
               data-way={way.id}
-              p="12px 14px"
+              p="14px 14px 12px"
               radius="md"
               style={{
+                // A button centres what it holds: the cards' content starts at their top, as in the others
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'flex-start',
+                textAlign: 'start',
+                position: 'relative',
+                overflow: 'visible',
                 borderColor: checked ? 'var(--mantine-primary-color-filled)' : undefined,
+                boxShadow: checked ? '0 0 0 1px var(--mantine-primary-color-filled)' : undefined,
                 backgroundColor: checked ? 'var(--mantine-primary-color-light)' : undefined,
               }}
             >
-              <Group gap={10} wrap="nowrap" align="flex-start">
-                <Radio.Indicator mt={2} />
-                <Stack gap={4}>
+              {way.recommended === true && (
+                <Badge size="xs" variant="filled" pos="absolute" top={-8} right={12} data-testid="ai-way-recommended">
+                  {t('Recommended')}
+                </Badge>
+              )}
+              {/* Beside its icon on a phone, where the cards stack, and under it where they're side by side */}
+              <Flex gap={{ base: 12, sm: 8 }} direction={{ base: 'row', sm: 'column' }} align="flex-start">
+                <ThemeIcon size={32} radius={9} variant={checked ? 'filled' : 'light'} style={{ flex: 'none' }} aria-hidden>
+                  <CustomIconWrapper icon={way.icon} size="sm" />
+                </ThemeIcon>
+                <Stack gap={2} style={{ minWidth: 0 }}>
                   <Text component="span" fz={14} fw={650} lh={1.3}>
                     {way.title}
                   </Text>
-                  {way.recommended === true && (
-                    <Badge size="xs" variant="light" w="fit-content" data-testid="ai-way-recommended">
-                      {t('Recommended')}
-                    </Badge>
-                  )}
                   <Text component="span" fz={12.5} lh={1.4} c="dimmed">
                     {way.hint}
                   </Text>
                 </Stack>
-              </Group>
+              </Flex>
             </Radio.Card>
           );
         })}
@@ -208,7 +219,7 @@ function AiAppWay({ id }: { id: string }) {
   );
 }
 
-const waysIntro = () => t('Pick one way to use AI with dagboard.ai. One is enough, and you can switch at any time.');
+const waysIntro = () => t('Pick one way. You can switch at any time.');
 
 function AiSettings({ part }: { part?: string }) {
   const { ways, shown, pick } = useWays(part);
@@ -257,12 +268,13 @@ export function AiSetupWaysForm(props: AssistantSetupFormProps) {
       <WayChoice ways={ways} value={shown.id} onChange={pick} />
       <Box key={shown.id} component="section" aria-label={shown.title} data-testid="ai-setup-way" data-shown-way={shown.id}>
         {shown.id === AI_SOURCE_PART ? (
-          <AiSetupDialogForm {...props} />
+          // The choice above says what to pick, so the form needs no intro of its own
+          <AiSourceForm {...props} />
         ) : (
           <Stack gap="md">
             <AiAppWay id={shown.id} />
             <Text size="sm" c="dimmed" lh={1.5}>
-              {t('Then ask your AI app for the dagboard you want, and it builds it in this tab. A prompt typed in dagboard.ai needs the AI built into dagboard.ai.')}
+              {t('Then ask your AI app for a dagboard, and it builds it in this tab. Prompts typed in dagboard.ai need the built-in AI.')}
             </Text>
             <Group justify="flex-end">
               <Button variant="default" size="md" h={48} radius={12} fw={550} onClick={props.onDismiss}>
