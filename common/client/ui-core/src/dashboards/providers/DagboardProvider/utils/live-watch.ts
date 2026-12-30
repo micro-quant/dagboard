@@ -1,4 +1,5 @@
 import type { DagboardRef } from '@microquant/api-core';
+import { castDraft } from 'immer';
 import type { NodeResultsJson } from '@microquant/contracts/shared/dag';
 import { toDag } from '@microquant/model/dashboards/utils/converters/dag.converter';
 
@@ -16,9 +17,14 @@ function liveInputs(store: DagboardStore): LiveInputs {
 
 /**
  * Shows a node's pushed results as a compute's results show, with no loader: the values its
- * inputs had, and its outputs.
+ * inputs had, and its outputs. A node that the sources feed, such as an input, keeps its outputs
+ * as its live values too, which its widget shows in place of the viewer's.
  */
-export function applyLiveResult(store: DagboardStore, result: NodeResultsJson) {
+export function applyLiveResult(
+  store: DagboardStore,
+  result: NodeResultsJson,
+  fed: readonly number[] = []
+) {
   const nodeId = result.id ?? 0;
   const { nodesById, edges } = store.getState();
   if (nodesById[nodeId] === undefined) {
@@ -26,6 +32,9 @@ export function applyLiveResult(store: DagboardStore, result: NodeResultsJson) {
   }
   const converted = nodeResultsConverter(toDag(nodesById, edges))(result);
   store.setState((state) => {
+    if (fed.includes(nodeId) && converted.results.error === undefined) {
+      state.liveValuesById[nodeId] = castDraft(converted.results.values);
+    }
     mergeResults(state, nodeId, converted, {});
     state.resultsAt = Date.now();
     state.nodeRunAt[nodeId] = state.resultsAt;
@@ -68,7 +77,7 @@ export async function watchLive(
         break;
       }
       if ('result' in update) {
-        applyLiveResult(store, update.result);
+        applyLiveResult(store, update.result, nodes);
       } else {
         store
           .getState()

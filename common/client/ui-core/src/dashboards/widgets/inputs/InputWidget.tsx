@@ -27,6 +27,7 @@ import {
 } from '../../graph/linked-selection.ts';
 import useWidgetContextMenu from '../../hooks/useWidgetContextMenu.tsx';
 import { useDagboardContext } from '../../providers/DagboardProvider/DagboardProvider.tsx';
+import { liveInputValues } from '../../providers/DagboardProvider/utils/live-inputs.ts';
 import { NodeActions, REVEAL_NODE_ACTIONS } from '../NodeActions.tsx';
 import { WidgetComponent } from '../WidgetComponent.tsx';
 import { startInputWidgetDrag, useInputWidgetDrop } from './input-widget-drag.ts';
@@ -118,6 +119,8 @@ export default function InputWidget({
   const fedLive = useDagboardContext(
     (s) => s.live?.state === 'live' && s.live.nodes.includes(widgetId)
   );
+  // The values its sources pushed, which it shows in place of the viewer's while it's fed live
+  const liveValues = useDagboardContext((s) => liveInputValues(s, widgetId));
   // Linked with its node in the split's graph
   const { ref, linked, onClickCapture } = useLinkedPanel<HTMLDivElement>(
     widgetId,
@@ -131,8 +134,8 @@ export default function InputWidget({
     if (draggedId != widgetId) putInputWidgetBefore(draggedId, widgetId);
   });
   const values = useMemo(
-    () => [...(widgetValues || []), ...(nodeValues?.values || [])],
-    [widgetValues, nodeValues]
+    () => [...(liveValues || widgetValues || []), ...(nodeValues?.values || [])],
+    [liveValues, widgetValues, nodeValues]
   );
   return (
     <Box

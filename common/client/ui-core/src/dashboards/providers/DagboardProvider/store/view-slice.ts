@@ -14,6 +14,7 @@ export type ViewSlice = Pick<
   | 'wiresEditable'
   | 'autoRefreshPaused'
   | 'live'
+  | 'liveValuesById'
   | 'setActiveTabId'
   | 'inspect'
   | 'setShowsEveryTab'
@@ -34,6 +35,7 @@ export function createViewSlice(
     wiresEditable: false,
     autoRefreshPaused: false,
     live: null,
+    liveValuesById: {},
     setActiveTabId: (tabId) => {
       set((state) => {
         state.activeTabId = tabId;
@@ -63,6 +65,8 @@ export function createViewSlice(
       set((state) => {
         // A copy, since the store's drafts take only mutable arrays
         state.live = live && { ...live, nodes: [...live.nodes] };
+        // An ended watch's values go, so that its inputs show the viewer's again
+        if (live === null) state.liveValuesById = {};
       });
     },
   };
