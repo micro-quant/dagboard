@@ -99,6 +99,12 @@ export type DagboardState = DashboardWrapper & {
    * `liveResults`. Null while no watch goes on. It's the view's, not saved with the dagboard.
    */
   live: LiveStatus | null;
+  /**
+   * The latest values the watch pushed for each node its sources feed, such as an input's, by
+   * node id: an input fed live shows them in place of the viewer's while the dagboard is live.
+   * Empty while no watch goes on.
+   */
+  liveValuesById: Record<number, NamedVariable[]>;
   isDirty: boolean;
   /**
    * The changes made in edit mode since the dagboard was saved or discarded, counted once

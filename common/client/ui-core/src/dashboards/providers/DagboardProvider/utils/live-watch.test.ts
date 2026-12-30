@@ -9,6 +9,7 @@ import { fakeComputeStream } from '../../../../core/backend/fake-compute-stream.
 import { defaultWidgetRegistry } from '../../../widgets/widgetRegistry.ts';
 import { createDagboardStore } from '../store/dagboard-store.ts';
 import type { LiveInputs, LiveResults, LiveUpdate } from './live-results.ts';
+import { liveInputValues } from './live-inputs.ts';
 import { watchLive } from './live-watch.ts';
 
 const MM: DagboardRef = { org: 'acme', bucket: 'team', id: 'market-movers' };
@@ -17,10 +18,10 @@ const TICKERS: NamedVariable[] = [
 ];
 
 /** The Market Movers dagboard, opened with every node's results. */
-async function openedStore() {
+async function openedStore(wrapper = getMockMMDashboardWrapper('Market Movers')) {
   const { computeStream, calls } = fakeComputeStream();
   const store = createDagboardStore(
-    getMockMMDashboardWrapper('Market Movers'),
+    wrapper,
     defaultWidgetRegistry,
     vi.fn(async () => undefined),
     true,
@@ -184,5 +185,48 @@ describe('watching a live dagboard', () => {
     store.getState().updateInputWidgetValue(1, TICKERS);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(fake.inputs).toHaveLength(0);
+  });
+
+  test('shows the value its source pushed in the input it feeds, while the dagboard is live', async () => {
+    // Market Movers with its first input an int, whose one value is named "", as an Input Brick's is
+    const wrapper = getMockMMDashboardWrapper('Market Movers');
+    Object.assign(wrapper.nodesById[1]!, {
+      inputs: [],
+      outputs: [{ name: '', type: 'int', container: 'scalar' }],
+    });
+    const store = await openedStore(wrapper);
+    store.getState().updateInputWidgetValue(1, [
+      { name: '', container: 'scalar', type: 'int', value: 7 },
+    ]);
+    const fake = fakeLive([1]);
+    const controller = new AbortController();
+    const watching = watchLive(store, fake.live, MM, undefined, controller.signal);
+    await vi.waitFor(() => expect(fake.watched).toHaveLength(1));
+    // the message {"": 42} that dagstream decodes and pushes as the input's result, whose empty
+    // name protobuf's JSON may leave out
+    fake.push(
+      { state: 'live' },
+      { result: { id: 1, results: { items: [{ value: { scalar: { int: '42' } } }] } } }
+    );
+    await vi.waitFor(() =>
+      expect(liveInputValues(store.getState(), 1)).toEqual([
+        expect.objectContaining({ name: '', value: 42 }),
+      ])
+    );
+    // the viewer's value is kept, and shows again once the watch pauses
+    fake.push({ state: 'paused' });
+    await vi.waitFor(() => expect(store.getState().live?.state).toBe('paused'));
+    expect(liveInputValues(store.getState(), 1)).toBeUndefined();
+    expect(store.getState().widgetValuesById[1]).toEqual([
+      expect.objectContaining({ value: 7 }),
+    ]);
+    // a node the sources don't feed keeps no live values
+    fake.push({ state: 'live' }, { result: { id: 24, results: price(1.5) } });
+    await vi.waitFor(() => expect(store.getState().resultsByNodeId[24]?.values).toHaveLength(1));
+    expect(liveInputValues(store.getState(), 24)).toBeUndefined();
+    controller.abort();
+    await watching;
+    store.getState().setLive(null);
+    expect(store.getState().liveValuesById).toEqual({});
   });
 });
