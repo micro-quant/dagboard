@@ -303,7 +303,7 @@ describe('the pages plugin', () => {
     const html = await buildPages(['legal/terms/index.html']);
     expect(html).toContain(legalFrame('/legal/terms/'));
     const footer = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(html)![1]!;
-    expect([...footer.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => ({ href, title }))).toEqual([...FOOTER, ...ABOUT]);
+    expect([...footer.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => ({ href, title }))).toEqual([...NAV, ...ABOUT, ...FOOTER]);
     expect(FOOTER.at(-1)).toEqual({ href: '/legal/your-data/', title: 'Your data' });
   });
 

@@ -67,7 +67,7 @@ export function Developers() {
   };
 
   return (
-    <section className="section dev" id="developers">
+    <section className="section dev on-night" id="developers">
       <div className="dev__glow" aria-hidden="true" />
       <div className="container dev__grid">
         <div className="dev__copy">

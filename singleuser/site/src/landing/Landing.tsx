@@ -3,10 +3,8 @@
 // interactive ones live once the visitor scrolls (islands.tsx): each is an Island, which React takes
 // over on its own, so the rest stays plain HTML. The markup has no style attribute, which the
 // site's policy refuses.
-import type { ReactNode } from 'react';
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { ButtonLink } from './components/ButtonLink.tsx';
-import { Wordmark } from './components/Logo.tsx';
 import { SectionHead } from './components/SectionHead.tsx';
 import { Features } from './Features.tsx';
 import { ISLANDS, type IslandName } from './island-list.ts';
@@ -21,21 +19,12 @@ export interface LandingSample {
   picture: string;
 }
 
-interface Link {
-  href: string;
-  title: string;
-}
-
 export interface LandingProps {
   /** The app's home. */
   app: string;
   /** The samples shown, and how many the gallery has. */
   samples: readonly LandingSample[];
   sampleCount: number;
-  /** The footer's links: the site's pages, the legal pages, and the community's, which open in a new tab. */
-  pages: readonly Link[];
-  legal: readonly Link[];
-  community: readonly Link[];
 }
 
 /** One interactive section, as React renders it for itself, which it takes over in the browser. */
@@ -104,7 +93,7 @@ function FinalCta({ app }: { app: string }) {
   return (
     <section className="cta">
       <div className="container">
-        <div className="cta__panel">
+        <div className="cta__panel on-night">
           <div className="cta__glow" aria-hidden="true" />
           <div className="cta__grid" aria-hidden="true" />
           <div className="cta__copy">
@@ -125,50 +114,16 @@ function FinalCta({ app }: { app: string }) {
   );
 }
 
-function FooterLinks({ label, links, out = false }: { label: string; links: readonly Link[]; out?: boolean }): ReactNode {
-  if (links.length === 0) return null;
-  return (
-    <nav aria-label={label}>
-      <h2>{label}</h2>
-      <ul>
-        {links.map(({ href, title }) => (
-          <li key={href}>
-            <a href={href} {...(out && { target: '_blank', rel: 'noopener noreferrer' })}>
-              {title}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
-function Footer({ pages, legal, community }: Pick<LandingProps, 'pages' | 'legal' | 'community'>) {
-  return (
-    <footer className="landing-footer">
-      <div className="container landing-footer__inner">
-        <Wordmark height={24} />
-        <FooterLinks label="Product" links={pages} />
-        <FooterLinks label="Community" links={community} out />
-        <FooterLinks label="Legal" links={legal} />
-      </div>
-    </footer>
-  );
-}
-
-/** The sections and the footer, as HTML. */
-export function renderLanding({ app, samples, sampleCount, pages, legal, community }: LandingProps): string {
+/** The sections, as HTML. */
+export function renderLanding({ app, samples, sampleCount }: LandingProps): string {
   return renderToStaticMarkup(
-    <>
-      <div id="more">
-        <Island name="how" />
-        <StackStrip />
-        <Features />
-        <Island name="developers" />
-        <Samples samples={samples} count={sampleCount} />
-        <FinalCta app={app} />
-      </div>
-      <Footer pages={pages} legal={legal} community={community} />
-    </>,
+    <div id="more">
+      <Island name="how" />
+      <StackStrip />
+      <Features />
+      <Island name="developers" />
+      <Samples samples={samples} count={sampleCount} />
+      <FinalCta app={app} />
+    </div>,
   );
 }

@@ -152,7 +152,7 @@ describe('the site', () => {
       ]);
       const footer = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(html)?.[1];
       expect([...footer!.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => [href, title]), path)
-        .toEqual([...FOOTER, ...ABOUT].map(({ href, title }) => [href, title]));
+        .toEqual([...NAV, ...ABOUT, ...FOOTER].map(({ href, title }) => [href, title]));
       // The community's links, in a new tab
       const community = /<nav aria-label="Community">([\s\S]*?)<\/nav>/.exec(footer!)?.[1];
       expect([...community!.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer">([^<]+)<\/a>/g)].map(([, href, title]) => [href, title]), path)
@@ -234,7 +234,7 @@ describe('the site', () => {
       expect([...nav!.matchAll(/<a href="([^"]+)" aria-current="page">/g)].map(([, href]) => href)).toEqual([`/${path.replace(/index\.html$/, '')}`]);
       expect(html, path).toMatch(/<title>([^<]+ · )?dagboard\.ai docs<\/title>/);
       expect(html, path).toMatch(/<meta\s+name="description"\s+content="[^"]+"\s*>/);
-      expect(html, path).toMatch(/<main class="docs">\s*<nav class="docs-menu"[\s\S]*<\/nav>\s*<article class="prose">\s*<h1>/);
+      expect(html, path).toMatch(/<main class="docs">\s*<nav class="docs-menu"[\s\S]*<\/nav>\s*<article class="prose">\s*(?:<p class="eyebrow">Docs<\/p>\s*)?<h1>/);
     }
     // The index links every page, with each page's title
     const index = texts['docs/index.html']!;
@@ -344,12 +344,18 @@ describe('the site', () => {
     }
   });
 
-  it('sets its links in a teal that reads at least 4.5:1 on the page, in light and in dark', () => {
-    const css = readFileSync(join(import.meta.dirname, '..', 'src', 'site.css'), 'utf8');
-    const light = /:root\s*\{([^}]*)\}/.exec(css)![1]!;
+  it('sets its links and its text in colours that read at least 4.5:1 on the page and its panels, in light and in dark', () => {
+    const css = readFileSync(join(import.meta.dirname, '..', 'src', 'theme.css'), 'utf8');
+    const light = /:root,\s*\.on-night\s*\{([^}]*)\}/.exec(css)![1]!;
     const dark = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(css)![1]!;
     const color = (block: string, name: string) => new RegExp(`${name}:\\s*(#[0-9a-f]{6});`).exec(block)![1]!;
-    for (const block of [light, dark]) expect(contrast(color(block, '--accent'), color(block, '--background'))).toBeGreaterThanOrEqual(4.5);
+    for (const block of [light, dark]) {
+      for (const text of ['--teal-600', '--ink-600', '--ink-500', '--ink-400']) {
+        for (const background of ['--surface', '--surface-subtle', '--card']) {
+          expect(contrast(color(block, text), color(block, background)), `${text} on ${background}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
   });
 
   it("lists the app's home and every page in its sitemap, at the app's URL, which robots.txt names", () => {
@@ -395,7 +401,7 @@ describe('the landing page', () => {
   });
 
   it("links the site's pages, the legal pages and the community in its footer", () => {
-    const footer = /<footer class="landing-footer">([\s\S]*?)<\/footer>/.exec(landing())![1]!;
+    const footer = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(landing())![1]!;
     expect([...footer.matchAll(/<a href="([^"]+)"/g)].map(([, href]) => href)).toEqual([...NAV, ...ABOUT, ...COMMUNITY, ...FOOTER].map(({ href }) => href));
   });
 

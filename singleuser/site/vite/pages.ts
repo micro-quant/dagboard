@@ -4,9 +4,9 @@
 //
 // Each page in src/ has its <title>, its description and one <main>. The landing page, at the root,
 // has its own header, and its sections come from src/landing/ (landing.ts). The plugin gives every other
-// page the shared layout: the head, with the stylesheet and the favicons; the header, with the logo,
-// NAV's links and Open the app; and the footer, with the legal pages, Your data, the press kit and
-// the community's links: GitHub, Discord and the mailing list, those the app's config has. When the
+// page the shared layout: the head, with the stylesheet and the favicons; and the header, with the
+// logo, NAV's links and Open the app. Every page, the landing page too, has the same footer, with
+// the site's pages, the legal pages, Your data, the press kit and the community's links: GitHub, Discord and the mailing list, those the app's config has. When the
 // build counts page views, the head also loads the site's analytics script,
 // src/analytics.ts.
 //
@@ -333,7 +333,7 @@ export function docArticle(page: string): { title: string; description: string; 
   return {
     title: doc === DOCS_HOME ? 'dagboard.ai docs' : `${title} · dagboard.ai docs`,
     description: doc.description,
-    article: `<article class="prose">\n<h1>${escape(title)}</h1>\n${html}\n<p class="next">${link}</p>\n</article>`,
+    article: `<article class="prose">\n${doc === DOCS_HOME ? '' : '<p class="eyebrow">Docs</p>\n'}<h1>${escape(title)}</h1>\n${html}\n<p class="next">${link}</p>\n</article>`,
   };
 }
 
@@ -363,14 +363,17 @@ function siteHead(brand: (file: string) => string, analytics: boolean): string {
     <link rel="icon" href="${brand('favicon-dark.ico')}" media="(prefers-color-scheme: light)">${script}`;
 }
 
-/** The header: the logo, light or dark with the system's scheme, NAV's links and Open the app. */
+/** The logo, light or dark with the system's scheme. */
+const logo = (brand: (file: string) => string): string => `<picture>
+          <source srcset="${brand('logo-dark.svg')}" media="(prefers-color-scheme: dark)">
+          <img src="${brand('logo-light.svg')}" alt="dagboard.ai" width="126" height="25">
+        </picture>`;
+
+/** The header: the logo, NAV's links and Open the app. */
 function siteHeader(brand: (file: string) => string): string {
   return `<header class="site-header">
       <a class="brand" href="/">
-        <picture>
-          <source srcset="${brand('logo-dark.svg')}" media="(prefers-color-scheme: dark)">
-          <img src="${brand('logo-light.svg')}" alt="dagboard.ai" width="140" height="28">
-        </picture>
+        ${logo(brand)}
       </a>
       <nav aria-label="Site">
         ${links(NAV)}
@@ -382,21 +385,22 @@ function siteHeader(brand: (file: string) => string): string {
 /** The footer's links about dagboard.ai, after the legal pages: the press kit. */
 export const ABOUT: readonly { href: string; title: string }[] = [PRESS_PAGE];
 
-/** The footer: the legal pages and Your data, the press kit, then the community's links, in a new tab, where there are any. */
-function siteFooter(): string {
-  const community = COMMUNITY.length === 0
-    ? ''
-    : `
-      <nav aria-label="Community">
-        ${links(COMMUNITY, ' target="_blank" rel="noopener noreferrer"')}
-      </nav>`;
+/** The footer of every page: the logo, the site's pages, the community's links, in a new tab, where there are any, and the legal pages and Your data. */
+function siteFooter(brand: (file: string) => string): string {
+  const lists = [
+    { label: 'Product', items: [...NAV, ...ABOUT] },
+    { label: 'Community', items: COMMUNITY, attributes: ' target="_blank" rel="noopener noreferrer"' },
+    { label: 'Legal', items: FOOTER },
+  ].filter(({ items }) => items.length > 0);
+  const navs = lists.map(({ label, items, attributes }) => `<nav aria-label="${label}">
+        <p>${label}</p>
+        ${links(items, attributes)}
+      </nav>`);
   return `<footer class="site-footer">
-      <nav aria-label="Legal">
-        ${links(FOOTER)}
-      </nav>
-      <nav aria-label="About">
-        ${links(ABOUT)}
-      </nav>${community}
+      <a class="brand" href="/">
+        ${logo(brand)}
+      </a>
+      ${navs.join('\n      ')}
     </footer>`;
 }
 
@@ -415,9 +419,6 @@ async function landing(html: string, brand: (file: string) => string, { analytic
       title: sample.id, line: sample.line, category: sample.category, language: sampleLanguage(sample), href: `/samples/${encodeURIComponent(sample.file)}`, picture: samplePicture(sample),
     })),
     sampleCount: samples.length,
-    pages: [...NAV, ...ABOUT],
-    legal: FOOTER,
-    community: COMMUNITY,
   });
   const heroLinks = [
     ...heroSamples(samples).map((sample) => ({ href: `/samples/${encodeURIComponent(sample.file)}`, title: sample.id })),
@@ -426,8 +427,9 @@ async function landing(html: string, brand: (file: string) => string, { analytic
   return html
     .replace(/<head>/, () => `<head>\n    ${landingHead(brand, analytics)}`)
     .replace(/<ul data-hero-samples><\/ul>/, () => `<ul>\n${heroLinks.join('\n')}\n</ul>`)
-    .replace('src="/logo-light.svg"', () => `src="${brand('logo-light.svg')}"`)
-    .replace(/<div data-landing><\/div>/, () => sections);
+    .replace(/<span data-logo><\/span>/, () => logo(brand))
+    .replace(/<div data-landing><\/div>/, () => sections)
+    .replace(/<\/body>/, () => `  ${siteFooter(brand)}\n  </body>`);
 }
 
 /** The page's head, header and footer around its <main>. Brand files are given as URLs. */
@@ -436,7 +438,7 @@ function layout(html: string, brand: (file: string) => string, analytics: boolea
   return html
     .replace(/<head>/, `<head>\n    ${siteHead(brand, analytics)}`)
     .replace(/<body>/, `<body>\n    ${siteHeader(brand)}`)
-    .replace(/<\/body>/, `  ${siteFooter()}\n  </body>`);
+    .replace(/<\/body>/, `  ${siteFooter(brand)}\n  </body>`);
 }
 
 const ATTRIBUTE = /\s(href|src|srcset)="([^"]*)"/g;
