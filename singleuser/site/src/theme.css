@@ -237,10 +237,6 @@ body {
   text-decoration: underline;
 }
 
-.site-footer .brand img {
-  height: 24px;
-}
-
 @media (max-width: 640px) {
   .site-footer {
     display: grid;
