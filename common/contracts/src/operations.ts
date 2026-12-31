@@ -19,6 +19,25 @@ export interface RunOperationRequest {
   files?: ImportFile[];
   /** For an operation of WITHHOLDING_OPERATIONS, whether the import the app keeps is a workbook's or a CSV file's, whose rows its results withhold from the model. */
   withhold?: boolean;
+  /** For build_dagboard, with the import's files: what its earlier build_dagboard calls made, as the last one answered it. */
+  built?: ImportBuilt;
+  /**
+   * The variants of OPT_IN_VARIANTS (mcp-app.ts) that the endpoint whose call this is turned on, as
+   * its answer marks them. The monoserver runs an operation or a field that one of them adds only
+   * with it, and otherwise answers as it does with none turned on.
+   */
+  variants?: string[];
+}
+
+/**
+ * What the build_dagboard calls of one import made, which the app keeps with the import's files
+ * and a later build_dagboard of the import may replace: no brick or dagboard the user had before.
+ */
+export interface ImportBuilt {
+  /** The function ids of the bricks they created, such as `_private/double`. */
+  bricks: string[];
+  /** The dagboards they saved: by the name the model asked for, the name it was saved under, as the model reads it. */
+  dagboards: Record<string, string>;
 }
 
 /** What an operation made, which the app opens: create_function's brick, or save_dagboard's dagboard. */
@@ -34,6 +53,8 @@ export interface RunOperationResult {
   /** Whether it failed. */
   isError: boolean;
   made?: MadeByOperation;
-  /** import_bundle's report, once the dagboard it names passed its checks, which the app shows. */
+  /** import_bundle's report, once the dagboard it names passed its checks, which the app shows, or build_dagboard's in an import, once it saved. */
   report?: ConvertCodeReport;
+  /** build_dagboard's, with the import's files: what the import's builds made, this one's too, which the app keeps for the next. */
+  built?: ImportBuilt;
 }

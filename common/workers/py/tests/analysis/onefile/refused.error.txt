@@ -1,0 +1,4 @@
+The module can't become a dagboard:
+- line 16: a for loop can't become a node: put it inside a @brick function
+- line 18: `scale(...)` is neither a @brick function nor a widget imported from dagboard
+build_from_module takes a module of imports, constants, helper functions and classes, and functions marked @brick, then the dagboard, a call a line: calls of the bricks, of the inputs and outputs imported from dagboard, and tab(...), each assigned to a name or not. Anything else, such as a loop or a call of another function, goes inside a brick.

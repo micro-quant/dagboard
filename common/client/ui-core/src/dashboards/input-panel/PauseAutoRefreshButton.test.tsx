@@ -26,6 +26,7 @@ interface FakeState {
   nodesById: Record<number, NodeType>;
   isRootDagboard: boolean;
   autoRefreshPaused: boolean;
+  live?: { state: 'live' | 'paused' | 'stopped' } | null;
   setAutoRefreshPaused: (paused: boolean) => void;
 }
 const dagboard = vi.hoisted(() => ({ state: undefined as unknown as FakeState }));
@@ -124,6 +125,13 @@ describe('PauseAutoRefreshButton', () => {
     expect(button()?.getAttribute('aria-label')).toBe('Resume automatic refresh');
     act(() => button()!.click());
     expect(dagboard.state.setAutoRefreshPaused).toHaveBeenLastCalledWith(false);
+  });
+
+  it('shows for a live dagboard, whose updates it pauses too', () => {
+    dagboard.state.nodesById = { 3: brick(0) };
+    dagboard.state = { ...dagboard.state, live: { state: 'live' } };
+    render();
+    expect(button()?.getAttribute('aria-label')).toBe('Pause automatic refresh');
   });
 
   it('is not there in edit mode, where nothing refreshes by itself', () => {

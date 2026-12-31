@@ -58,7 +58,8 @@ export function storedArgs(name: string, args: Args, viewer: RefContext = {}): A
 /**
  * The output of the operation `name`, JSON, with the stored ids it names written as people see
  * them: the ids in `function_id`, `resource_id`, `functionId` and list_dagboards' `dagboards`, a
- * dagboard's function ids, list_functions' keys, and each function's or environment's runtime as
+ * dagboard's function ids, get_dagboard's `brickCode` keys and `brickCodeLeftOut` bricks,
+ * list_functions' keys, and each function's or environment's runtime as
  * `runtime` in place of its `runtimeEnvId`, `id` or `org`. Output that isn't a JSON object, and
  * ids that don't read, stay as they are.
  */
@@ -84,7 +85,7 @@ export function shownOutput(name: string, output: string, viewer: RefContext = {
       if (Array.isArray(out.dagboards)) out.dagboards = out.dagboards.map(shown);
       break;
     case 'get_dagboard':
-      return JSON.stringify(mapDagboard(out, (id) => shownId(id, viewer)));
+      return JSON.stringify(shownBrickCode(mapDagboard(out, (id) => shownId(id, viewer)), viewer));
     case 'list_functions':
       if (isObject(out.items)) {
         out.items = Object.fromEntries(Object.entries(out.items).map(([id, metadata]) => [shownId(id, viewer), shownMetadata(metadata, viewer)]));
@@ -242,6 +243,22 @@ function mapDagboard(dagboard: Json, map: (id: string) => string): Json {
     }),
   );
   return { ...dagboard, dag: { ...dag, nodes } };
+}
+
+// get_dagboard's answer with its bricks' code, which with_code adds beside the dagboard's fields,
+// by the refs people see: brickCode's keys and brickCodeLeftOut's bricks. An answer without them
+// stays as it is
+function shownBrickCode(answer: Json, viewer: RefContext): Json {
+  const { brickCode, brickCodeLeftOut } = answer;
+  if (!isObject(brickCode) && !isObject(brickCodeLeftOut)) return answer;
+  const shown: Json = { ...answer };
+  if (isObject(brickCode)) {
+    shown.brickCode = Object.fromEntries(Object.entries(brickCode).map(([id, entry]) => [shownId(id, viewer), entry]));
+  }
+  if (isObject(brickCodeLeftOut) && Array.isArray(brickCodeLeftOut.bricks)) {
+    shown.brickCodeLeftOut = { ...brickCodeLeftOut, bricks: brickCodeLeftOut.bricks.map((id: unknown) => (typeof id === 'string' ? shownId(id, viewer) : id)) };
+  }
+  return shown;
 }
 
 const isObject = (value: unknown): value is Json => value !== null && typeof value === 'object' && !Array.isArray(value);

@@ -6,7 +6,7 @@
 // can decline it, a replayed call doesn't run again unless the user asks, a client that refuses
 // what the app tells it, and the app's own tools. Then an import: start_import waits for
 // the user's pick, or takes the model's text, confirming its data files, and the import's
-// operations send the files it kept; a workbook's withholds its rows until import_bundle passes.
+// operations send the files it kept, and the others run as they would with no import.
 // And create_widget, which waits for the user, opens no page, and names what it made.
 // A call that ran in the user's own tab, through the local server's relay, runs nothing in the
 // frame; and the tab runs the calls the relay passes it: a read at once, a write, or what
@@ -621,7 +621,6 @@ describe('the runner, for an import', () => {
     expect([name, args, files.map(text)]).toEqual(['start_import', { files: null }, ['{"cells": []}', 'region,units\n']]);
     expect(await names(kept)).toEqual(['sales.ipynb', 'sales.csv']);
     expect(text((await kept.get())![1]!)).toBe('region,units\n');
-    await expect(kept.withholding()).resolves.toBe(false);
     expect(told.context[0]).toMatch(/^dagboard\.ai ran start_import in the user's browser\. Its output:\n\{"files"/);
     expect(told.messages).toEqual(['dagboard.ai ran “Start an import”.']);
     expect(runner.navigate).not.toHaveBeenCalled();
@@ -703,27 +702,134 @@ describe('the runner, for an import', () => {
     expect(none.run).toHaveBeenCalledWith('read_code', { file: 'a.py', steps: null }, {});
   });
 
-  it("withholds a workbook's rows from call_function and compute_dag until import_bundle passes", async () => {
+  it("runs call_function and compute_dag as with no import, and gives the model the monoserver's summary of their results", async () => {
+    // The monoserver summarises each column past its first rows, import or none
+    const summary = { output: JSON.stringify({ outputs: { items: [] }, withheld: [{ at: 'outputs.items[0].value.series.values.doubles', rows: 1000 }] }), isError: false };
     const files = [{ name: 'sales.xlsx', data: new TextEncoder().encode('PK') }];
-    const runner = fakeRunner({ import_bundle: { output: 'import_bundle failed: a check', isError: true } });
+    for (const kept of [await memoryKept(), await memoryKept(files)]) {
+      const runner = fakeRunner({ call_function: summary, compute_dag: summary });
+      const calls = createCalls({ ...runner, kept });
+      await expect(calls.tools.call('call_function', { function_id: '_private/revenue', inputs_json: '{}' })).resolves.toEqual({
+        content: [{ type: 'text', text: summary.output }], isError: false,
+      });
+      expect(runner.run).toHaveBeenLastCalledWith('call_function', { function_id: '_private/revenue', inputs_json: '{}' });
+      await calls.tools.call('compute_dag', { dagboard_json: '{}' });
+      expect(runner.run).toHaveBeenLastCalledWith('compute_dag', { dagboard_json: '{}' });
+    }
+  });
+});
+
+describe('create_functions in the app', () => {
+  const bricks = (...names: string[]) => ({ bricks: names.map((name) => ({ name, code: 'def handle() -> int:\n    return 1\n', runtime: 'microquant/pyodide' })) });
+
+  it('names every brick for the user to confirm, since they confirm them all at once', () => {
+    expect(writeSummary(call('create_functions', bricks('a', 'b', 'c')))).toBe('Create the Logic Bricks a, b, and c in your workspace.');
+    expect(writeSummary(call('create_functions', bricks('sma', 'ema')))).toBe('Create the Logic Bricks sma and ema in your workspace.');
+    expect(writeSummary(call('create_functions', bricks('rsi')))).toBe('Create the Logic Brick rsi in your workspace.');
+    expect(writeSummary(call('create_functions', { bricks: [{ code: '' }, 'rsi'] }))).toBe('Create Logic Bricks in your workspace.');
+    expect(writeSummary(call('create_functions'))).toBe('Create Logic Bricks in your workspace.');
+  });
+
+  it('opens the first brick it made, and no page when a brick failed', () => {
+    expect(pageOf(call('create_functions', bricks('sma', 'ema')))).toBe('/bricks/sma');
+    expect(pageOf(call('create_functions', bricks('sma', 'ema')), { output: '{}', isError: false, made: { type: 'create_function', id: '_private/ema' } })).toBe('/bricks/ema');
+    expect(pageOf(call('create_functions', bricks('sma', 'ema')), { output: '{}', isError: true, made: { type: 'create_function', id: '_private/ema' } })).toBeUndefined();
+    expect(pageOf(call('create_functions'))).toBeUndefined();
+  });
+
+  it('runs nothing when the user declines the batch, and tells the model none of its bricks was created', async () => {
+    const runner = fakeRunner();
+    const calls = createCalls(runner);
+    const creating = fakeBridge(bricks('sma', 'ema'), answered({ operation: 'create_functions', call: 'b1' }));
+    const created = calls.runShown(creating.bridge);
+    await until(() => calls.store.getState().entries[0]?.state.step === 'confirm');
+    calls.answer(1, false);
+    await created;
+    expect(runner.run).not.toHaveBeenCalled();
+    expect(calls.store.getState().entries[0]!.state).toEqual({ step: 'declined' });
+    expect(creating.told.context).toEqual(["The user declined create_functions, so dagboard.ai didn't run it. None of its bricks was created."]);
+    expect(creating.told.messages).toEqual(['I declined “Create bricks”.']);
+  });
+});
+
+describe('build_dagboard in the app', () => {
+  const brick = (name: string) => ({ name, code: 'def handle() -> int:\n    return 1\n', runtime: null });
+  const build = (bricks: string[] | null, dagboard: Record<string, unknown> | null = { dag: { nodes: {} } }) => ({
+    resource_id: 'sales', bricks: bricks === null ? null : bricks.map(brick), dagboard,
+  });
+  const saved = (name: string, review = false): RunOperationResult => ({
+    output: JSON.stringify({ summary: '', bricks: [], saved: true, resource_id: name, ...(review && { review: 'in_review' }) }),
+    isError: false,
+    made: { type: 'save_dagboard', id: `mq.dagboard.Dagboard/_root/_private/${name}` },
+  });
+
+  it('names every brick and the dagboard for the user to confirm, since they confirm them all at once', () => {
+    expect(writeSummary(call('build_dagboard', build(['a', 'b', 'c'])))).toBe('Create the Logic Bricks a, b, and c and save the dagboard sales in your workspace.');
+    expect(writeSummary(call('build_dagboard', build(['rsi'])))).toBe('Create the Logic Brick rsi and save the dagboard sales in your workspace.');
+    expect(writeSummary(call('build_dagboard', build(null)))).toBe('Compute and save the dagboard sales in your workspace.');
+    expect(writeSummary(call('build_dagboard', build(['sma', 'ema'], null)))).toBe('Create the Logic Bricks sma and ema in your workspace.');
+    expect(writeSummary(call('build_dagboard'))).toBe('Create Logic Bricks in your workspace.');
+  });
+
+  it('opens the dagboard it saved, or else the first brick it made, and no page when it failed', () => {
+    expect(pageOf(call('build_dagboard', build(['sma'])), saved('sales 2'))).toBe('/dagboards/sales%202');
+    expect(pageOf(call('build_dagboard', build(['sma'])))).toBe('/dagboards/sales');
+    expect(pageOf(call('build_dagboard', build(['sma', 'ema'], null)))).toBe('/bricks/sma');
+    expect(pageOf(call('build_dagboard', build(['sma', 'ema'], null)), { output: '{}', isError: false, made: { type: 'create_function', id: '_private/ema' } })).toBe('/bricks/ema');
+    expect(pageOf(call('build_dagboard', build(['sma'])), { output: '{}', isError: true, made: { type: 'create_function', id: '_private/sma' } })).toBeUndefined();
+  });
+
+  it('says which dagboard it built once it saved one', () => {
+    expect(doneSummary(call('build_dagboard', build(['sma'])), saved('sales 2', true))).toBe('Built the dagboard sales 2.');
+    expect(doneSummary(call('build_dagboard', build(['sma'], null)), { output: JSON.stringify({ saved: false }), isError: false })).toBeUndefined();
+  });
+
+  it('runs nothing when the user declines the build, and tells the model nothing was created or saved', async () => {
+    const runner = fakeRunner();
+    const calls = createCalls(runner);
+    const building = fakeBridge(build(['sma', 'ema']), answered({ operation: 'build_dagboard', call: 'd1' }));
+    const built = calls.runShown(building.bridge);
+    await until(() => calls.store.getState().entries[0]?.state.step === 'confirm');
+    calls.answer(1, false);
+    await built;
+    expect(runner.run).not.toHaveBeenCalled();
+    expect(building.told.context).toEqual(["The user declined build_dagboard, so dagboard.ai didn't run it. None of its bricks was created, and no dagboard was saved."]);
+    expect(building.told.messages).toEqual(['I declined “Build a dagboard”.']);
+  });
+
+  it("sends the import's files and what its builds made, keeps what it answers, and a new import starts with nothing built", async () => {
+    const files = [{ name: 'sales.ipynb', data: new TextEncoder().encode('{}') }];
+    const first = { bricks: ['_private/sma'], dagboards: {} };
+    const second = { bricks: ['_private/sma'], dagboards: { sales: 'sales 2' } };
+    const runner = fakeRunner({ build_dagboard: { ...saved('sales 2'), built: first } });
     const kept = await memoryKept(files);
     const calls = createCalls({ ...runner, kept });
-    await calls.tools.call('call_function', { function_id: '_private/revenue', inputs_json: '{}' });
-    expect(runner.run).toHaveBeenLastCalledWith('call_function', { function_id: '_private/revenue', inputs_json: '{}' }, { withhold: true });
-    await calls.tools.call('list_functions', {});
-    expect(runner.run).toHaveBeenLastCalledWith('list_functions', {});
+    const run = async (args: Record<string, unknown>) => {
+      const running = calls.tools.call('build_dagboard', args);
+      const at = calls.store.getState().entries.length - 1;
+      await until(() => calls.store.getState().entries[at]?.state.step === 'confirm');
+      calls.answer(at + 1, true);
+      return running;
+    };
+    await run(build(['sma']));
+    expect(runner.run).toHaveBeenLastCalledWith('build_dagboard', build(['sma']), { files });
+    await expect(kept.built()).resolves.toEqual(first);
 
-    // A failed import_bundle leaves the import under way
-    await calls.tools.call('import_bundle', { resource_id: 'mq.dagboard.Dagboard/_root/_private/Sales' });
-    await calls.tools.call('compute_dag', { dagboard_json: '{}' });
-    expect(runner.run).toHaveBeenLastCalledWith('compute_dag', { dagboard_json: '{}' }, { withhold: true });
+    runner.run.mockResolvedValueOnce({ ...saved('sales 2'), built: second });
+    await run(build(null));
+    expect(runner.run).toHaveBeenLastCalledWith('build_dagboard', build(null), { files, built: first });
+    await expect(kept.built()).resolves.toEqual(second);
 
-    const passing = fakeRunner();
-    const after = createCalls({ ...passing, kept });
-    await after.tools.call('import_bundle', { resource_id: 'mq.dagboard.Dagboard/_root/_private/Sales' });
-    await after.tools.call('compute_dag', { dagboard_json: '{}' });
-    expect(passing.run).toHaveBeenLastCalledWith('compute_dag', { dagboard_json: '{}' });
-    // The files stay for the import's operations
-    expect(await names(kept)).toEqual(['sales.xlsx']);
+    await kept.put(files);
+    await expect(kept.built()).resolves.toBeUndefined();
+
+    // With no import, it sends neither
+    const none = fakeRunner();
+    const outside = createCalls({ ...none, kept: await memoryKept() });
+    const running = outside.tools.call('build_dagboard', build(['sma']));
+    await until(() => outside.store.getState().entries[0]?.state.step === 'confirm');
+    outside.answer(1, true);
+    await running;
+    expect(none.run).toHaveBeenLastCalledWith('build_dagboard', build(['sma']), {});
   });
 });

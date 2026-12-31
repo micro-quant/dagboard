@@ -8,7 +8,7 @@
 // From the environment:
 // - SITE_APP_URL names the app whose host the docs name;
 // - SITE_PLAUSIBLE_DOMAIN names the Plausible site that its page views count for: with it, each
-//   page loads the site's analytics script, from site/, its only script;
+//   page loads the site's analytics script, from site/, the only script but the gallery's;
 // - SITE_PRIVACY_EMAIL names the address that the Your data page gives for privacy requests.
 //
 // The gallery shows the samples of @microquant/samples' index, or those the app's release build
@@ -30,7 +30,7 @@ interface SiteOptions {
    * and isn't emptied. Default: dist/, which is.
    */
   outDir?: string;
-  /** The Plausible site the pages count for, such as `dagboard.ai`. Default: SITE_PLAUSIBLE_DOMAIN, or none, and no page has a script. */
+  /** The Plausible site the pages count for, such as `dagboard.ai`. Default: SITE_PLAUSIBLE_DOMAIN, or none, and no page has its script. */
   plausible?: string;
   /** The address the Your data page gives for privacy requests. Default: SITE_PRIVACY_EMAIL, or PRIVACY_EMAIL. */
   privacy?: string;
@@ -49,6 +49,10 @@ export function plausibleDomain(env: Readonly<Record<string, string | undefined>
   }
   return domain;
 }
+
+/** The name of an entry's script: a page's, such as samples/index.html, its folder's, samples, or the entry's own. */
+export const pageScriptName = (name: string): string =>
+  name.endsWith('.html') ? name.replace(/(^|\/)index\.html$/, '').replace(/\.html$/, '').replaceAll('/', '-') || 'index' : name;
 
 /** Every page in src/, by its path there, such as legal/privacy/index.html. */
 function inputs(): Record<string, string> {
@@ -78,7 +82,7 @@ export function siteConfig({
       emptyOutDir: outDir === undefined,
       // No data: URL, so the policy needs none, and the logos stay one file each
       assetsInlineLimit: 0,
-      // The pages' one script, the analytics one, needs no preload polyfill
+      // The pages' scripts, the analytics and the gallery's, need no preload polyfill
       modulePreload: { polyfill: false },
       rolldownOptions: {
         input: inputs(),
@@ -86,7 +90,8 @@ export function siteConfig({
         // script, the chunk that the pages' stylesheet and script share
         output: {
           assetFileNames: ({ names }) => (names.some((name) => name.endsWith('.css')) ? `${assets}site-[hash][extname]` : `${assets}[name]-[hash][extname]`),
-          entryFileNames: `${assets}[name]-[hash].js`,
+          // A page's own script, the gallery's, takes its page's folder's name, such as samples-<hash>.js
+          entryFileNames: ({ name }) => `${assets}${pageScriptName(name)}-[hash].js`,
           chunkFileNames: `${assets}[name]-[hash].js`,
         },
       },

@@ -9,8 +9,8 @@
 //
 // start_import takes the files the user picks, or the model passes, once the user confirms
 // that the data files of the model's go in the workspace, and the app keeps them for the import's
-// operations, which send them with each call. While a workbook's or a CSV file's import is under
-// way, call_function and compute_dag ask the monoserver to withhold its rows from the model.
+// operations, which send them with each call. call_function's and compute_dag's outputs come from
+// the monoserver summarised, each column to its first rows, whether or not an import is under way.
 //
 // The user's own app tab runs the calls that the local server's relay passes it the same way
 // (`relayed`): a write once the user confirms it in the tab, and each answers what the model

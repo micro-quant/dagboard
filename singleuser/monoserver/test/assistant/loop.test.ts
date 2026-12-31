@@ -1,11 +1,13 @@
 // The tool loop's answer to a model answer cut off at the vendor's token limit: it drops the
-// answer, counts its tokens, and asks the model once more for smaller steps.
+// answer, counts its tokens, and asks the model once more for smaller steps. And its meter, which
+// prices each answer at the model's list prices and stops the loop at the spend limit.
 
+import { aiModelPrice } from '@microquant/contracts/assistant';
 import { Code } from '@microquant/contracts/rpc';
 import { describe, expect, it } from 'vitest';
 import { AnswerTooLong, calls, says, ScriptedEngine, type EngineRequest } from '../../src/assistant/index.ts';
 import { runToolLoop, Turns } from '../../src/assistant/loop.ts';
-import { Meter } from '../../src/assistant/meter.ts';
+import { Meter, SpendLimitReached } from '../../src/assistant/meter.ts';
 
 const USAGE = { input: 1000, cacheRead: 0, cacheWrite: 0, output: 16_000 };
 const PRICE = { input: 1, cacheRead: 0.1, cacheWrite: 1.25, output: 10 };
@@ -65,5 +67,26 @@ describe('an answer cut off at the token limit', () => {
     const ran: string[] = [];
     await expect(loop(engine, new Meter({ who: 'The conversion' }), ran)).resolves.toMatchObject({ last: says('Done.') });
     expect(ran).toEqual(['list_functions']);
+  });
+});
+
+describe("the meter at GPT-5.4 mini's list prices", () => {
+  it('costs an answer at its output price, and stops the next call at the spend limit', async () => {
+    const usage = { input: 0, cacheRead: 0, cacheWrite: 0, output: 250_000 };
+    const engine = new ScriptedEngine([{ ...calls(['list_functions', {}]), usage }, says('unreachable')]);
+    const meter = new Meter({ price: aiModelPrice('openai', 'gpt-5.4-mini'), limit: 1, who: 'The conversion' });
+    const ran: string[] = [];
+    const stopped = await loop(engine, meter, ran).catch((err: unknown) => err);
+
+    // 0.25 million output tokens at 4.5 a million
+    expect(meter.spent().cost).toBeCloseTo(1.125, 10);
+    expect(stopped).toBeInstanceOf(SpendLimitReached);
+    expect(stopped).toMatchObject({
+      code: Code.RESOURCE_EXHAUSTED,
+      message: expect.stringMatching(/^The conversion stopped at its spend limit of \$1\.00, having spent about \$1\.13/),
+    });
+    // The first answer's tool ran, and no further call was made
+    expect(ran).toEqual(['list_functions']);
+    expect(engine.requests).toHaveLength(1);
   });
 });

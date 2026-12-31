@@ -1,0 +1,297 @@
+{
+  "$comment": "A variant of the instructions and the operations, for an engine whose operations behave as its description says, which also adds an operation of its own: see common/contracts/ai/README.md.",
+  "id": "one_file_build",
+  "description": "An MCP endpoint offers build_from_module, which takes one Python module of bricks and the dagboard's calls, splits it into bricks and a dagboard without running it, and builds them as build_dagboard does, with each brick, node and failure at its line in the module; and get_dagboard takes as_module, to give a dagboard back as such a module. It builds on save_by_draft, as build_dagboard does, so an engine turns it on after that one. It's a prototype: an engine turns it on only when it's told to.",
+  "operations": {
+    "get_dagboard": {
+      "description": "Load one dagboard by resource ID. Use this before explaining, modifying, validating, copying or saving changes to an existing dagboard. resource_id is the dagboard's name, from list_dagboards or the user: a bare name, such as \"prices\", for one of the user's own, or \"<org>/<bucket>/<name>\". The result is the full dagboard as protobuf JSON, as the Dagboards instructions describe. Treat it as the source of truth, and keep the fields you aren't asked to change. Pass with_code true when you'll change or explain the dagboard's bricks: you then needn't call get_function for them. The result then also has brickCode, each brick's code by its ref, and brickCodeLeftOut, the bricks left out to keep it short; save the dagboard without them. With as_module true, the result is the dagboard as the Python module build_from_module takes, to change and send to it again; a dagboard with what a module can't hold, such as a library brick, is refused.",
+      "implementation": "Request {objectRef: {bucket: {objectType: \"mq.dagboard.Dagboard\", org, name: <bucket>}, ref: {objectId}}}, unpack the Any into an mq.dagboard.Dagboard and return it as protobuf JSON with lowerCamel names. With with_code true, also request GetFunction {functionId} once for each brick its function nodes name, and add two fields beside the dagboard's: brickCode, by function id, {code: <the FunctionInfo's code>}, or {error: <the reason GetFunction failed>}; and, when the code would take the answer to 40,000 characters, brickCodeLeftOut, {bricks: <the function ids left out>, note: <to call get_function for them>}, with the bricks added in node order while the answer stays under 40,000, and none when the dagboard alone reaches it. Read resource_id as a dagboard's ref, and return its function nodes' ids, brickCode's keys and brickCodeLeftOut's bricks as functions' refs (Refs in README.md). With as_module true, read its bricks' code as with_code does, and answer {resource_id, module, leftOut}: the module that build_from_module splits into those bricks and this dagboard, which bridge-core's join_module writes (common/workers/py/bridge_core/analysis/onefile.py), and what of the dagboard it leaves out, such as its layout; refuse a dagboard with a node the module format can't hold.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "description": "The dagboard's name, as people see it: a bare name, such as prices, for one of the user's own, or <org>/<bucket>/<name> for an org's."
+          },
+          "with_code": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true to add the code of the dagboard's bricks, for changing or explaining them; false or null for the dagboard alone."
+          },
+          "as_module": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "true to give the dagboard as the Python module build_from_module takes, in place of its JSON; false or null for the JSON."
+          }
+        },
+        "required": [
+          "resource_id",
+          "with_code",
+          "as_module"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "instructions": {},
+  "adds": {
+    "operations": [
+      {
+        "name": "build_from_module",
+        "title": "Build a dagboard from a module",
+        "description": "Build a dagboard from one Python module, in place of build_dagboard: the app splits it, without running it, into bricks and a dagboard, creates the bricks, computes the dagboard and saves it if every node computes, with one confirmation, and answers as build_dagboard does, with each brick, node and failure at its line. The module: imports and constants; each brick a function under @brick, annotated, with a docstring, its defaults its fixtures; then a call a line. `v = b(args)` calls brick b, each argument a node's value (`v`, `v.key` for a TypedDict output, or a brick's name for its call with no arguments) or a literal. Inputs: select, multiselect (label, options=, default=), text_input, number_input, int_input, checkbox, date_input (label, default=). Outputs: number, integer (label, value, format=), text, markdown, table, line_chart, bar_chart, scatter_chart, pie_chart, histogram (label, value). tab(\"Name\", outputs...) groups them. Import brick, tab and the widgets from dagboard. Put loops in bricks.",
+        "writes": true,
+        "gatewayMethods": [
+          "mq.cluster_interface.ClusterInterfaceService/ListRuntimeEnvironmentDetails",
+          "mq.faasd.FunctionService/SaveTmpFunction",
+          "mq.faasd.FunctionService/GetFunction",
+          "mq.faasd.FunctionService/Compute",
+          "mq.dag.DagService/Validate",
+          "mq.dag.DagService/Compute",
+          "mq.object_store.SimpleObjectStore/ListObjects",
+          "mq.object_store.SimpleObjectStore/GetMetadata",
+          "mq.object_store.SimpleObjectStore/PutObject"
+        ],
+        "implementation": "Refuse, creating nothing, unless module is text and resource_id a name. Split the module without running it, as bridge-core's split_module does (common/workers/py/bridge_core/analysis/onefile.py): each @brick function becomes a brick named after it, whose code holds the imports, constants and helpers it reads, its function as handle and its parameters' defaults as input_fixtures; each call below them becomes a node, a widget call the widget the input or output names, in its tab, with its label, its options and its default as a fixture or a default value, an argument an arc or a fixture, leaving the slots and the layout to the engine. Refuse, creating nothing, a module with a line that can't become a node, naming each line and what a module may hold. Then build the bricks, in runtime, or the Python runtime with pandas for null, and the dagboard as build_dagboard does, and answer as it does, in short or, with detail true, in full, with the line in the module of each brick, node and failure.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "resource_id": {
+              "type": "string",
+              "description": "The dagboard's name, as save_dagboard takes it, such as sales."
+            },
+            "module": {
+              "type": "string",
+              "description": "The Python module: its imports, constants, helpers and @brick functions, then the calls that make the dagboard."
+            },
+            "runtime": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "The bricks' runtime, as create_function's runtime, or null for the Python runtime with pandas."
+            },
+            "detail": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "true for the full answer even when every node computes and it saves; false or null for the short one then."
+            }
+          },
+          "required": [
+            "resource_id",
+            "module",
+            "runtime",
+            "detail"
+          ],
+          "additionalProperties": false
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "failures": {
+              "type": "array",
+              "description": "First, when anything failed: each brick that wasn't created and each node that failed, with its brick, its line in the module, and why.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "brick": {
+                    "type": "string",
+                    "description": "The brick's name."
+                  },
+                  "node": {
+                    "type": "integer",
+                    "description": "The node's ID."
+                  },
+                  "line": {
+                    "type": "integer",
+                    "description": "The line of the module that the brick or the node comes from."
+                  },
+                  "error": {
+                    "type": "string",
+                    "description": "Why it failed."
+                  }
+                },
+                "required": [
+                  "error"
+                ]
+              }
+            },
+            "summary": {
+              "type": "string",
+              "description": "What was created, computed and saved."
+            },
+            "bricks": {
+              "type": "array",
+              "description": "Each brick's result, in the module's order: created, replaced or failed, with its line in the module and create_function's answer or refusal. In the short answer, each brick's line, such as `double (line 5): created`, with its run on its fixtures where no node runs it.",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "created",
+                          "replaced",
+                          "failed"
+                        ]
+                      },
+                      "line": {
+                        "type": "integer",
+                        "description": "The line of the module where the brick's function starts."
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "status"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "description": "In the short answer: the brick's name, its line in the module and its status."
+                  }
+                ]
+              }
+            },
+            "nodes": {
+              "type": "array",
+              "description": "Each node's status, its line in the module, and its entry of compute_dag's results, by node ID; absent when the dagboard wasn't computed. In the short answer, each node's line by ID, such as `3 double (line 12): computed, 42`: its brick or widget, its line in the module, its status, and the start of each value: a scalar's value, or a series' or a table's rows and first values.",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "computed",
+                          "failed",
+                          "parent_failed",
+                          "not_computed"
+                        ]
+                      },
+                      "line": {
+                        "type": "integer",
+                        "description": "The line of the module whose call made the node."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "status"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "description": "In the short answer: the node's ID, its brick or widget, its line in the module, its status and the start of its values."
+                  }
+                ]
+              }
+            },
+            "unshown": {
+              "type": "array",
+              "description": "Each brick output wired to nothing, and each visualization widget whose inputs hold no data.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "node": {
+                    "type": "integer"
+                  },
+                  "brick": {
+                    "type": "string"
+                  },
+                  "output": {
+                    "type": "string"
+                  },
+                  "widget": {
+                    "type": "string"
+                  },
+                  "line": {
+                    "type": "integer",
+                    "description": "The line of the module whose call made the node."
+                  }
+                },
+                "required": [
+                  "node"
+                ]
+              }
+            },
+            "saved": {
+              "type": "boolean",
+              "description": "Whether the dagboard was saved."
+            },
+            "resource_id": {
+              "type": "string",
+              "description": "The name it was saved under."
+            },
+            "draft": {
+              "type": "string",
+              "description": "The draft of the dagboard computed, which save_dagboard takes."
+            },
+            "review": {
+              "type": "string",
+              "const": "in_review",
+              "description": "In an import, once saved: the import is in the user's review."
+            }
+          },
+          "required": [
+            "summary",
+            "bricks",
+            "saved"
+          ]
+        }
+      }
+    ],
+    "guide": [
+      "## Building from one module",
+      "To build a dagboard, write one Python module and call build_from_module with it, in place of build_dagboard: one call creates the bricks, computes the dagboard and saves it. To build from a file, call start_import first, as above, for its data files and analysis, then call build_from_module where its build guide says build_dagboard. Write the bricks as functions marked @brick, with the imports, constants and helpers they read, then the dagboard as calls, one a line, as build_from_module's description says:",
+      "```python",
+      "from typing import TypedDict",
+      "",
+      "import pandas as pd",
+      "from dagboard import brick, number, select, tab",
+      "",
+      "",
+      "class Totals(TypedDict):",
+      "    units: float",
+      "    revenue: float",
+      "",
+      "",
+      "@brick",
+      "def sales() -> pd.DataFrame:",
+      "    \"\"\"The sales rows.\"\"\"",
+      "    return pd.read_csv(\"data/sales/sales.csv\")",
+      "",
+      "",
+      "@brick",
+      "def regions(sales: pd.DataFrame) -> list[str]:",
+      "    \"\"\"The regions to pick from.\"\"\"",
+      "    return [\"all\", *sorted(sales[\"region\"].unique())]",
+      "",
+      "",
+      "@brick",
+      "def totals(sales: pd.DataFrame, region: str = \"all\") -> Totals:",
+      "    \"\"\"The units sold and the revenue, in one region or in all.\"\"\"",
+      "    rows = sales if region == \"all\" else sales[sales[\"region\"] == region]",
+      "    return {\"units\": float(rows[\"units\"].sum()), \"revenue\": float((rows[\"units\"] * rows[\"price\"]).sum())}",
+      "",
+      "",
+      "region = select(\"Region\", options=regions(sales))",
+      "t = totals(sales, region)",
+      "tab(\"Sales\", number(\"Units\", t.units), number(\"Revenue\", t.revenue, format=\"$0,0.00\"))",
+      "```",
+      "A select whose options come from a brick takes its default from the first brick parameter it feeds, such as region's \"all\". A failure names its line in the module: fix the module and send it whole again. To change a dagboard built this way, call get_dagboard with as_module true, change the module it gives, and send it to build_from_module."
+    ]
+  }
+}

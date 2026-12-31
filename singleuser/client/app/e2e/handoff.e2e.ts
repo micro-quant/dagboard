@@ -88,6 +88,8 @@ test("a file picked in a chat frame opens in the app's conversion, in a new tab,
   await expect(chatFrame(page).locator('body')).toHaveAttribute('data-kept', /^[0-9a-f-]{36}$/);
   // No AI is set up, so the conversion is the Set up AI dialog, whose Continue goes on to it
   const setUpAi = app.getByRole('dialog', { name: 'Set up AI' });
+  // The AI built into dagboard.ai, among the ways the dialog offers
+  await setUpAi.locator('[data-way="dagboard-to-ai"]').click();
   await setUpAi.locator('input[type="password"]').fill(KEY);
   await setUpAi.getByRole('button', { name: 'Continue', exact: true }).click();
   const modal = app.getByRole('dialog', { name: 'Convert a notebook or code' });

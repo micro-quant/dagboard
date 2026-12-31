@@ -2,7 +2,7 @@
   "name": "@microquant/site",
   "private": true,
   "type": "module",
-  "description": "The dagboard.ai website's pages, which the app's release holds: the docs, the sample gallery, and the legal pages, which show microQuant's Termly documents, as static HTML whose only script, in a build that counts page views, is its own analytics file, built with Vite.",
+  "description": "The dagboard.ai website's pages, which the app's release holds: the docs, the sample gallery, and the legal pages, which show microQuant's Termly documents, as static HTML whose only scripts are the gallery's search and filters and, in a build that counts page views, its own analytics file, built with Vite.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

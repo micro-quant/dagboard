@@ -369,8 +369,12 @@ test("a dagboard's compact graph colours each box by its kind, with its kind's i
   await expect(legend.getByRole('listitem')).toHaveText(['input', 'Logic Brick', 'chart']);
   const swatches = await legend.locator('li > div').evaluateAll((all) => all.map((swatch) => getComputedStyle(swatch).backgroundImage));
   expect(swatches).toEqual(['inputWidget', 'function', 'vizWidget'].map(tintOf));
-  // Each box has its kind's icon before its name
-  await expect(boxes.locator('svg')).toHaveCount(11);
+  // Each box has its kind's icon before its name, and each brick's a code mark after it, with an
+  // icon of its own
+  const codeMarks = boxes.getByTestId('box-code-mark');
+  await expect(boxes.locator('svg:not([data-testid="box-code-mark"] svg)')).toHaveCount(11);
+  await expect(codeMarks).toHaveCount(await graph.locator('[data-tour="graph-node"][data-kind="function"]').count());
+  await expect(codeMarks.locator('svg')).toHaveCount(await codeMarks.count());
 
   // A brick's tooltip has its name and its module, in the graph alone too, where a box selects nothing
   await showView(page, 'Graph');
@@ -384,7 +388,8 @@ test("a dagboard's compact graph colours each box by its kind, with its kind's i
   // The brick's own, as the split's control's, under the pointer since Graph, can still be fading out
   const tooltip = page.getByRole('tooltip', { name: (await brick.textContent())! });
   await expect(tooltip).toBeVisible();
-  await expect(tooltip.locator('p')).toHaveCount(2);
+  // Its name, its module, and that a click shows its code
+  await expect(tooltip.locator('p')).toHaveText([(await brick.textContent())!, /\S/, 'Click to see its code']);
 
   // Hidden, and still after a reload, until the graph's control shows it again
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');

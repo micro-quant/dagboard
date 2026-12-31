@@ -5,12 +5,12 @@
 // declares no library's packages; and each library of the default library's release declares, and
 // depends on in Pyodide, only packages the assets hold, so its bricks run from its source's code.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ANALYTICS_PACKAGES, BRIDGE_CORE_PACKAGES, LIBRARY_PACKAGES, lockFile, pyodideDependencies, SDISTS, sdistsFor, withDependencies,
 } from '@microquant/bridge-core-pyodide';
-import { isEnvironmentRelease, readPyproject } from '@microquant/contracts/repo-layout';
+import { isEnvironmentRelease, PYENV_FILE, readPyenv, readPyproject } from '@microquant/contracts/repo-layout';
 import { describe, expect, it } from 'vitest';
 import { parseArgs } from '../build/assets.ts';
 import { releasedLibraries } from '../build/library.ts';
@@ -136,19 +136,32 @@ describe('the assets plan', () => {
 
 describe("the default library's Python libraries", () => {
   const known = new Set([...BRIDGE_CORE_PACKAGES, ...LIBRARY_PACKAGES, ...SDISTS.map((s) => s.name)]);
+  // A format-4 workspace declares its packages in pyenv.json, which agrees with its requirements.in;
+  // a format-3 library in pyproject.toml: its optional packages in [tool.bricks], its dependencies in [project]
+  const pyenv = (source: string) => (existsSync(join(source, PYENV_FILE)) ? readPyenv(readFileSync(join(source, PYENV_FILE), 'utf8')) : undefined);
+  const pyenvPackages = (source: string) => Object.keys(pyenv(source)?.packages ?? {});
+  const pyproject = (source: string) => readFileSync(join(source, 'pyproject.toml'), 'utf8');
+  // A format-4 workspace's requirements.in, one requirement a line with its markers, as the dependencies of a pyproject.toml, which pip reads alike
+  const requirementsProject = (source: string) => `[project]\ndependencies = [\n${readFileSync(join(source, 'requirements.in'), 'utf8').split('\n')
+    .map((line) => line.replace(/#.*/, '').trim()).filter(Boolean).map((line) => `  ${JSON.stringify(line)},`).join('\n')}\n]\n`;
 
   it('are brickutils and examples', () => {
     expect(releasedLibraries().map(({ name }) => name)).toEqual(expect.arrayContaining(['brickutils', 'examples']));
   });
 
   it.each(releasedLibraries().map(({ name, source }) => [name, source]))('%s declares only packages the environment holds, whose sdists the assets build', (_, source) => {
-    const text = readFileSync(join(source, 'pyproject.toml'), 'utf8');
+    if (pyenv(source) !== undefined) {
+      expect(undeclarable(environment(), pyenvPackages(source))).toEqual([]);
+      expect(SDISTS.filter((sdist) => pyenvPackages(source).includes(sdist.name) && !allowedSdists().includes(sdist))).toEqual([]);
+      return;
+    }
+    const text = pyproject(source);
     expect(undeclarable(environment(), readPyproject(text).packages)).toEqual([]);
     expect(sdistsFor(text).filter((sdist) => !allowedSdists().includes(sdist))).toEqual([]);
   });
 
   it.each(releasedLibraries().map(({ name, source }) => [name, source]))("%s depends, in Pyodide, only on bridge-core-pyodide's packages and sdists", (_, source) => {
-    const dependencies = pyodideDependencies(readFileSync(join(source, 'pyproject.toml'), 'utf8'));
+    const dependencies = pyodideDependencies(pyenv(source) === undefined ? pyproject(source) : requirementsProject(source));
     expect(dependencies.length).toBeGreaterThan(0);
     expect(dependencies.filter((dependency) => !known.has(dependency))).toEqual([]);
   });

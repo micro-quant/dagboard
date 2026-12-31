@@ -367,7 +367,9 @@ describe('the read-only graph on our own view', () => {
     render();
     expect(badges()).toEqual(['Python', 'R', 'Python']);
     render({ compact: true });
-    expect(box(2).getAttribute('aria-description')).toBe('in R');
+    expect(box(2).getAttribute('aria-description')).toBe(
+      'in R, Shows its code and its run'
+    );
   });
 
   it("tints every brick's compact box green, and lists no Link Brick, without the bricks' metadata", () => {

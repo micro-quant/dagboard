@@ -76,8 +76,8 @@ async function buildPages(input: string[], mode = 'production', privacy?: string
 describe('the gallery', () => {
   it("escapes the sample's text, makes the whole card one link to its file in the app, on the page's origin, with its picture, line and facts, which end it", () => {
     const html = gallery([SAMPLE]);
-    expect(html).toBe(`<ul class="gallery">
-<li class="card" data-sample="rates &amp; spreads">
+    expect(html.slice(html.indexOf('<ul class="gallery">'))).toBe(`<ul class="gallery">
+<li class="card" data-sample="rates &amp; spreads" data-use="" data-topic="finance" data-language="python" data-data="" data-search="rates Data: the Bank (bank.example.org/data/), via feeds.bank.rates, under bank.example.org/terms.">
   <a class="card-link" href="/samples/rates%20%26%20spreads" aria-labelledby="sample-rates---spreads" aria-describedby="sample-rates---spreads-line">
     <span class="card-tile"><img src="/samples/rates%20%26%20spreads.svg" alt="" width="240" height="100" loading="lazy"></span>
     <h2 id="sample-rates---spreads">Rates &lt;&amp;&gt; &quot;spreads&quot;</h2>
@@ -93,6 +93,32 @@ describe('the gallery', () => {
     expect(facts(['sample', 'synthetic data'])).toEqual(['Category: Finance', 'Language: Python', 'Data: Made-up data']);
     expect(facts(['sample', 'R', 'public data'])).toEqual(['Category: Finance', 'Language: R', 'Data: Public data']);
     expect(facts(['sample', 'Python and R'])).toEqual(['Category: Finance', 'Language: Python and R']);
+  });
+
+  it("puts the search and filters above the cards, hidden for its script to show, with each filter that has two values or more to pick", () => {
+    const samples: Sample[] = [
+      { ...SAMPLE, file: 'a', uses: ['Teaching', 'Research'], tags: ['sample', 'public data', 'web API'] },
+      { ...SAMPLE, file: 'b', uses: ['Personal'], category: 'Sport', tags: ['sample', 'R', 'synthetic data'] },
+    ];
+    const html = gallery(samples);
+    const tools = html.slice(0, html.indexOf('<ul class="gallery">'));
+    expect(tools).toMatch(/^<div class="gallery-tools" role="search" aria-label="Samples" data-gallery-tools hidden>/);
+    expect(tools).not.toContain('<form');
+    expect(tools).toContain('<input type="search" name="q" placeholder="Search samples"');
+    const choices = (name: string) => [...tools.matchAll(new RegExp(`<input type="radio" name="${name}" value="([^"]*)"[^>]*><span>([^<]+)</span>`, 'g'))].map(([, value, label]) => [value, label]);
+    expect(choices('use')).toEqual([['', 'All'], ['teaching', 'Teaching'], ['research', 'Research'], ['personal', 'Personal']]);
+    // Topics in the gallery's order of categories, Finance last
+    expect(choices('topic')).toEqual([['', 'All'], ['sport', 'Sport'], ['finance', 'Finance']]);
+    const menu = (name: string) => [...(new RegExp(`<select name="${name}">([\\s\\S]*?)</select>`).exec(tools)?.[1] ?? '').matchAll(/<option value="([^"]*)">([^<]+)<\/option>/g)].map(([, value, label]) => [value, label]);
+    expect(menu('language')).toEqual([['', 'Any language'], ['python', 'Python'], ['r', 'R']]);
+    expect(menu('data')).toEqual([['', 'Any data'], ['public-data', 'Public data'], ['made-up-data', 'Made-up data'], ['live-web-data', 'Live web data']]);
+    expect(tools).toContain('<span role="status" data-gallery-count>2 samples</span>');
+    expect(html).toContain('data-sample="a" data-use="teaching research" data-topic="finance" data-language="python" data-data="public-data live-web-data"');
+    expect(html).toContain('data-sample="b" data-use="personal" data-topic="sport" data-language="r" data-data="made-up-data"');
+    // A filter with one value to pick narrows nothing, so it isn't shown, nor Use for an index without uses
+    const one = gallery([SAMPLE]);
+    expect(one).not.toMatch(/<fieldset|<select/);
+    expect(gallery([SAMPLE, { ...SAMPLE, file: 'c', category: 'Sport' }])).not.toContain('name="use"');
   });
 
   it("takes the app's URL, whose host the docs name, only as http or https, ending in /", () => {
@@ -234,7 +260,9 @@ describe('the pages plugin', () => {
       ...NAV.map(({ href, title }) => [undefined, href, title]),
       ['button', '/', 'Open the app'],
     ]);
-    expect(html).toContain('<li class="card" data-sample="rates &amp; spreads">');
+    expect(html).toContain('<li class="card" data-sample="rates &amp; spreads" ');
+    // The gallery's script, which Vite bundles into the site's files and loads from the head, deferred as a module
+    expect([...html.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag)).toEqual([expect.stringMatching(/^<script type="module" crossorigin src="\/assets\/[\w.-]+\.js">$/)]);
     expect(html).toContain('<a href="/">app.example.test</a>');
   });
 

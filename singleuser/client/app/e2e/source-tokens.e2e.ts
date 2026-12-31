@@ -123,17 +123,22 @@ test("two private GitHub repos, the user's own and an organization's, each read 
   // Forgotten, the organization's own token gives way to the host's, which reads ada's repos alone
   await acme.getByRole('button', { name: 'Forget token', exact: true }).click();
   await expect(acme.getByTestId('repo-token-used')).toHaveText('Uses your GitHub token.');
+  // The sources, listed again with the host's token, say GitHub refused it for this repo. The row
+  // then asks for a token above its buttons, which moves Check for updates down: a click before
+  // that could land on the row's new field instead
+  await expect(acme.getByTestId('source-token-refused')).toHaveText('GitHub refused your token: it may be wrong or expired. Paste a new one, then choose Replace token.');
   REPOS['acme/prices']!.commits[commitOf('acme/prices 2')] = { files: libraryFiles('prices', 3), message: 'Triple', parent: commitOf('acme/prices 1') };
   const before = fake.asked.length;
   await acme.getByTestId('source-check-updates').click();
+  const checking = page.getByRole('dialog', { name: 'Check acme/prices for updates' });
+  await expect(checking).toContainText("Couldn't read acme/prices");
   await expect.poll(() => fake.asked.slice(before).some(({ url, token }) => url.toLowerCase().includes('/acme/prices') && token === ADA_TOKEN)).toBe(true);
   expect(fake.asked.slice(before).some(({ token }) => token === ACME_TOKEN)).toBe(false);
-  // The review, which GitHub refused, closes, back to the row
+  // The check, which GitHub refused, closes, back to Settings' Sources. The row stays open where
+  // Settings was still fading out as the check opened, and is closed where Settings mounts afresh
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog', { name: /^Review and trust/ })).toHaveCount(0);
-  if (!(await acme.isVisible())) {
-    await openSources(page);
-  }
+  await expect(checking).toHaveCount(0);
+  await opened(acme);
   if ((await acme.getByTestId('source-toggle').getAttribute('aria-expanded')) !== 'true') {
     await openSourceRow(acme);
   }

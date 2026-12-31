@@ -3,7 +3,9 @@
 // anthropic-dangerous-direct-browser-access header, which CORS then allows. It fetches nothing but
 // ANTHROPIC_MESSAGES_URL. Errors are the monoserver's own messages, with the vendor's message after
 // them (vendor.ts), and the body tells an empty credit balance and a too long conversation from
-// other refusals, which Anthropic sends with 400.
+// other refusals, which Anthropic sends with 400. It never forces a tool: Anthropic's newer models
+// refuse a tool_choice of `tool` or `any` with 400, so a request's toolChoice leaves the choice to
+// the model, and the caller asks again when the model answers without the tool.
 
 import type { AiUsage } from '@microquant/contracts/assistant';
 import { Code, RpcError } from '@microquant/contracts/rpc';
@@ -49,7 +51,7 @@ export class AnthropicEngine implements Engine {
     this.sleep = sleep;
   }
 
-  async reply({ instructions, tools, messages, toolChoice, clearToolResults, effort, signal }: EngineRequest): Promise<EngineMessage> {
+  async reply({ instructions, tools, messages, clearToolResults, effort, signal }: EngineRequest): Promise<EngineMessage> {
     const fallbacks = FALLBACK_MODELS.has(this.model);
     const body = {
       model: this.model,
@@ -63,7 +65,6 @@ export class AnthropicEngine implements Engine {
       cache_control: { type: 'ephemeral' },
       ...(instructions === '' ? {} : { system: [{ type: 'text', text: instructions, cache_control: { type: 'ephemeral' } }] }),
       ...(tools.length === 0 ? {} : { tools: tools.map(({ name, description, inputSchema }) => ({ name, description, input_schema: inputSchema })) }),
-      ...(toolChoice === undefined ? {} : { tool_choice: { type: 'tool', name: toolChoice } }),
       ...(effort === undefined ? {} : { output_config: { effort } }),
       messages: toAnthropic(messages),
       ...(fallbacks ? { fallbacks: 'default' } : {}),

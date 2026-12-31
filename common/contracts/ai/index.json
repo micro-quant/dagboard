@@ -25,7 +25,10 @@
   ],
   "mcp": {
     "operations": [
-      "read_instructions"
+      "read_instructions",
+      "search_functions",
+      "create_functions",
+      "build_dagboard"
     ]
   },
   "features": {
@@ -89,7 +92,8 @@
           "import_bundle"
         ],
         "instructions": [
-          "import-client"
+          "import-client",
+          "build-guide"
         ]
       }
     },
@@ -122,5 +126,11 @@
       }
     }
   },
+  "variants": [
+    "compute_validates",
+    "engine_fills",
+    "save_by_draft",
+    "one_file_build"
+  ],
   "widgetCatalog": "widget-catalog.json"
 }

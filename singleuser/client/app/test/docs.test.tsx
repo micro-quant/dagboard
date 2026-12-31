@@ -84,20 +84,19 @@ describe('the docs in Search', () => {
     await find('[data-testid="spotlight-edition-actions"]');
     expect(document.querySelector('[data-testid="spotlight-docs"]')).toBeNull();
 
-    await typeInto(input, 'key');
+    await typeInto(input, 'kept');
     const docs = await find('[data-testid="spotlight-docs"]');
     const categories = [...document.querySelectorAll('[data-testid="spotlight-category"]')];
     expect(categories.length).toBeGreaterThan(0);
     expect(categories.at(-1)!.compareDocumentPosition(docs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const results = () => [...docs.querySelectorAll<HTMLElement>('.mantine-Spotlight-action')];
     expect(results().map((result) => textOf(result.querySelector('.mantine-Text-root')))).toEqual([
-      'The assistant and your key',
-      'Set up your key',
+      'Where your work is kept',
       'Where the key is kept',
-      'Where the key goes',
+      'Docs',
     ]);
 
-    await click(results()[2]!);
+    await click(results()[1]!);
     await eventually(() => expect(loaded).toEqual(['/docs/assistant/#where-the-key-is-kept']));
     expect(router.state.location.pathname).toBe('/');
   });

@@ -1,0 +1,135 @@
+{
+  "bricks": [
+    {
+      "name": "regions",
+      "code": "import pandas as pd\n\nSALES_CSV = \"data/sales/sales.csv\"\n\n\ndef handle() -> list[str]:\n    \"\"\"The regions to pick from: all, then each region of the sales rows.\"\"\"\n    return [\"all\", *sorted(pd.read_csv(SALES_CSV)[\"region\"].unique())]\n"
+    },
+    {
+      "name": "sales",
+      "code": "import pandas as pd\n\nSALES_CSV = \"data/sales/sales.csv\"\n\n\ndef handle() -> pd.DataFrame:\n    \"\"\"The sales rows.\"\"\"\n    return pd.read_csv(SALES_CSV)\n"
+    },
+    {
+      "name": "totals",
+      "code": "import pandas as pd\nfrom typing import TypedDict\n\n\nclass Totals(TypedDict):\n    units: float\n    revenue: float\n\n\ndef in_region(sales: pd.DataFrame, region: str) -> pd.DataFrame:\n    return sales if region == \"all\" else sales[sales[\"region\"] == region]\n\n\ndef handle(sales: pd.DataFrame, region: str = \"all\") -> Totals:\n    \"\"\"The units sold and the revenue, in one region or in all.\"\"\"\n    rows = in_region(sales, region)\n    return {\"units\": float(rows[\"units\"].sum()), \"revenue\": float((rows[\"units\"] * rows[\"price\"]).sum())}\n\n\n# Example Fixtures\ninput_fixtures = {\"region\": \"all\"}\n"
+    },
+    {
+      "name": "daily",
+      "code": "import pandas as pd\n\n\ndef in_region(sales: pd.DataFrame, region: str) -> pd.DataFrame:\n    return sales if region == \"all\" else sales[sales[\"region\"] == region]\n\n\ndef handle(sales: pd.DataFrame, region: str = \"all\") -> pd.Series:\n    \"\"\"The units sold each day, as a timeseries.\"\"\"\n    rows = in_region(sales, region)\n    units = rows.groupby(\"date\")[\"units\"].sum().astype(float)\n    index = pd.MultiIndex.from_arrays([pd.to_datetime(units.index), [\"units\"] * len(units)], names=[\"timestamp\", \"id\"])\n    return pd.Series(units.to_numpy(), index=index)\n\n\n# Example Fixtures\ninput_fixtures = {\"region\": \"all\"}\n"
+    }
+  ],
+  "nodes": [
+    {
+      "id": 1,
+      "brick": "regions",
+      "args": {}
+    },
+    {
+      "id": 2,
+      "widget": "select",
+      "args": [
+        {
+          "literal": "Region"
+        }
+      ],
+      "kwargs": {
+        "options": {
+          "node": 1,
+          "output": null
+        },
+        "default": {
+          "literal": "all"
+        }
+      },
+      "var": "region"
+    },
+    {
+      "id": 3,
+      "brick": "sales",
+      "args": {}
+    },
+    {
+      "id": 4,
+      "brick": "totals",
+      "args": {
+        "sales": {
+          "node": 3,
+          "output": null
+        },
+        "region": {
+          "node": 2,
+          "output": null
+        }
+      }
+    },
+    {
+      "id": 5,
+      "widget": "number",
+      "args": [
+        {
+          "literal": "Total units"
+        },
+        {
+          "node": 4,
+          "output": "units"
+        }
+      ],
+      "kwargs": {}
+    },
+    {
+      "id": 6,
+      "widget": "number",
+      "args": [
+        {
+          "literal": "Revenue"
+        },
+        {
+          "node": 4,
+          "output": "revenue"
+        }
+      ],
+      "kwargs": {
+        "format": {
+          "literal": "$0,0.00"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "brick": "daily",
+      "args": {
+        "sales": {
+          "node": 3,
+          "output": null
+        },
+        "region": {
+          "node": 2,
+          "output": null
+        }
+      }
+    },
+    {
+      "id": 8,
+      "widget": "line_chart",
+      "args": [
+        {
+          "literal": "Daily units"
+        },
+        {
+          "node": 7,
+          "output": null
+        }
+      ],
+      "kwargs": {}
+    }
+  ],
+  "tabs": [
+    {
+      "name": "Sales",
+      "items": [
+        5,
+        6,
+        8
+      ]
+    }
+  ]
+}

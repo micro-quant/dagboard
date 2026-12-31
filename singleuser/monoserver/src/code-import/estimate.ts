@@ -25,7 +25,7 @@ import { COPIED_DATA_BYTES, promptChars, specialistFor } from './conversion.ts';
 
 /** Characters per token, as Claude counted a real conversion's requests: about 3.6. */
 const CHARS_PER_TOKEN = 3.6;
-/** The tokens of thinking an answer takes, at the specialists' medium effort, beyond what it writes. */
+/** The tokens of thinking an answer takes, at the conversion's medium effort, beyond what it writes. */
 const THINKING = 1500;
 /** The bricks a specialist's answer writes at most, as its instructions ask. */
 const BRICKS_PER_ANSWER = 3;

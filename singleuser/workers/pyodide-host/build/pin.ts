@@ -17,6 +17,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { detectFormat, libraryNames, readSettings, rLibraryFolder, SETTINGS_FILE } from '@microquant/contracts/repo-layout';
 import { libraryTagVersion, type DefaultSourceEntry } from '@microquant/contracts/sources';
 import { readDescription } from '@microquant/r-bridge/read-library';
 import {
@@ -98,14 +99,22 @@ export async function pinRelease(name: string, ref: string, { files = PIN_FILES,
   const zip = readZip(bytes, `${repo}'s ${ref} source archive`);
   const text = (path: string) => new TextDecoder().decode(zip.find((file) => file.path === path)!.bytes);
   const paths = new Set(zip.map(({ path }) => path));
-  const python = ['pyproject.toml', 'py/pyproject.toml'].filter((path) => paths.has(path))
-    .map((path) => ({ distribution: normalize(projectValue(text(path), 'name')), version: projectValue(text(path), 'version') }));
-  const r = ['DESCRIPTION', 'r/DESCRIPTION'].filter((path) => paths.has(path)).map((path) => {
+  const detected = detectFormat(paths);
+  // A workspace in format 4 gives its libraries' one version and their names in settings.json, and
+  // keeps its R library in logicbricks/r/<name>/; one in format 3 has a pyproject.toml at its top or in py/
+  const settings = detected.format === 4 && detected.by === 'format 4 files' && paths.has(SETTINGS_FILE) ? readSettings(text(SETTINGS_FILE)) : undefined;
+  const names = settings === undefined ? undefined : libraryNames(settings);
+  const python = settings === undefined
+    ? ['pyproject.toml', 'py/pyproject.toml'].filter((path) => paths.has(path))
+      .map((path) => ({ distribution: normalize(projectValue(text(path), 'name')), version: projectValue(text(path), 'version') }))
+    : [{ distribution: normalize(names!.python), version: settings.version ?? '' }];
+  const descriptions = settings === undefined ? ['DESCRIPTION', 'r/DESCRIPTION'] : names!.r === undefined ? [] : [`${rLibraryFolder(names!.r)}DESCRIPTION`];
+  const r = descriptions.filter((path) => paths.has(path)).map((path) => {
     const { Package, Version } = readDescription(text(path));
     return { name: Package ?? '', version: Version ?? '' };
   });
   if (python.length === 0) {
-    throw new Error(`${repo}'s release ${ref} holds no Python library at its top or in py/, whose version its release is`);
+    throw new Error(`${repo}'s release ${ref} holds no Python library at its top or in py/, or settings.json in format 4, whose version its release is`);
   }
   const other = [...python.map(({ distribution, version }) => ({ name: distribution, version })), ...r].filter(({ version }) => libraryTagVersion(version) !== ref);
   if (other.length > 0) {

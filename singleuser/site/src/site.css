@@ -141,6 +141,168 @@ h3 {
   color: var(--accent-text);
 }
 
+/* Text for screen readers only, such as the search's label, which its placeholder shows */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The gallery's search and filters, above its cards: the search and the menus on one line, which
+   wraps on a phone, then a row of choices for each of Use and Topic, and the count */
+.gallery-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 1.5rem 0 1rem;
+}
+
+.gallery-tools[hidden],
+.gallery-none[hidden],
+.gallery-clear[hidden],
+.card[hidden] {
+  display: none;
+}
+
+.gallery-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  align-items: center;
+}
+
+.gallery-search {
+  flex: 1 1 16rem;
+}
+
+.gallery-tools input[type='search'],
+.gallery-tools select {
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.4rem;
+  background: var(--background);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+.gallery-menu {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.gallery-menu select {
+  width: auto;
+  min-width: 11rem;
+}
+
+.gallery-tools input[type='search']:focus-visible,
+.gallery-tools select:focus-visible,
+.gallery-clear:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* A row of choices, one picked at a time, as chips: its legend first, on the same line, and the
+   chips that wrap lined up under the first, beside it; on a phone, the legend above them */
+.gallery-choices {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.gallery-choices legend {
+  float: left;
+  width: 4.75rem;
+  padding: 0.3rem 0 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.gallery-choices .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+@media (max-width: 40rem) {
+  .gallery-choices legend {
+    float: none;
+    width: auto;
+    padding: 0 0 0.35rem;
+  }
+}
+
+.gallery-choices label {
+  position: relative;
+}
+
+/* The radio itself stays in the page for the keyboard and screen readers, under its chip */
+.gallery-choices input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.gallery-choices span {
+  display: inline-block;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  line-height: 1.3;
+}
+
+.gallery-choices label:hover span {
+  border-color: var(--card-hover-line);
+}
+
+.gallery-choices input:checked + span {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.gallery-choices input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.gallery-count,
+.gallery-none {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.gallery-none {
+  padding: 2rem 0;
+  text-align: center;
+}
+
+/* Clear looks like a link, beside the count, and under the line when no sample matches */
+.gallery-clear {
+  margin-left: 0.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 /* The gallery's cards, as the home's dagboard cards draw theirs: three a row on a wide screen */
 .gallery {
   display: grid;

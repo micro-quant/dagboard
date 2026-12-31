@@ -2,6 +2,7 @@ import { t } from '@microquant/model/core/i18n/locale';
 import { useMemo } from 'react';
 import {
   alpha,
+  Badge,
   Box,
   Group,
   Indicator,
@@ -9,6 +10,7 @@ import {
   Overlay,
   rem,
   Text,
+  Tooltip,
 } from '@mantine/core';
 import { createStyles } from '@mantine/emotion';
 import type { InputWidgetNode } from '@microquant/model/dashboards/types/DashboardWrapper';
@@ -25,6 +27,7 @@ import {
 } from '../../graph/linked-selection.ts';
 import useWidgetContextMenu from '../../hooks/useWidgetContextMenu.tsx';
 import { useDagboardContext } from '../../providers/DagboardProvider/DagboardProvider.tsx';
+import { liveInputValues } from '../../providers/DagboardProvider/utils/live-inputs.ts';
 import { NodeActions, REVEAL_NODE_ACTIONS } from '../NodeActions.tsx';
 import { WidgetComponent } from '../WidgetComponent.tsx';
 import { startInputWidgetDrag, useInputWidgetDrop } from './input-widget-drag.ts';
@@ -111,6 +114,13 @@ export default function InputWidget({
   const updateInputWidgetValue = useDagboardContext(
     (s) => s.updateInputWidgetValue
   );
+  // An input that the dagboard's live sources feed takes their values while it's live, so the
+  // viewer can't change it then, and it says so
+  const fedLive = useDagboardContext(
+    (s) => s.live?.state === 'live' && s.live.nodes.includes(widgetId)
+  );
+  // The values its sources pushed, which it shows in place of the viewer's while it's fed live
+  const liveValues = useDagboardContext((s) => liveInputValues(s, widgetId));
   // Linked with its node in the split's graph
   const { ref, linked, onClickCapture } = useLinkedPanel<HTMLDivElement>(
     widgetId,
@@ -124,8 +134,8 @@ export default function InputWidget({
     if (draggedId != widgetId) putInputWidgetBefore(draggedId, widgetId);
   });
   const values = useMemo(
-    () => [...(widgetValues || []), ...(nodeValues?.values || [])],
-    [widgetValues, nodeValues]
+    () => [...(liveValues || widgetValues || []), ...(nodeValues?.values || [])],
+    [liveValues, widgetValues, nodeValues]
   );
   return (
     <Box
@@ -205,7 +215,7 @@ export default function InputWidget({
                 ? inputWidget
                 : merge({}, inputWidget, { label: ' ' })
             }
-            disabled={isLayoutMode || isWidgetLoading || locked}
+            disabled={isLayoutMode || isWidgetLoading || locked || fedLive}
             required={isRequiredWidget}
             error={nodeValues?.error}
             values={values}
@@ -218,6 +228,26 @@ export default function InputWidget({
       {/* an input with no arc into it has the user's values, which a run doesn't update */}
       {inputWidget.inputs.length > 0 && (
         <NotUpdatedMark nodeId={widgetId} corner="right" />
+      )}
+      {fedLive && (
+        <Tooltip
+          label={t('This input follows live data while the dagboard is live.')}
+          withinPortal
+          multiline
+          maw={300}
+        >
+          <Badge
+            size="xs"
+            variant="light"
+            color="green"
+            pos="absolute"
+            top={0}
+            right={0}
+            data-live-input
+          >
+            {t('Live')}
+          </Badge>
+        </Tooltip>
       )}
       {/* Its pencil and its ⋯, over the input's end */}
       {isLayoutMode && (

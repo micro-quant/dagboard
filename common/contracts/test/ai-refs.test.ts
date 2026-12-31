@@ -93,6 +93,22 @@ describe('shownOutput', () => {
     expect(shown('get_dagboard', DAGBOARD)).toEqual(SHOWN_DAGBOARD);
   });
 
+  it("writes get_dagboard's bricks' code by the refs people see, and keeps the dagboard's fields beside it", () => {
+    const withCode = {
+      ...DAGBOARD,
+      brickCode: { '_root.lib/basics/one': { code: 'def handle():\n    return 1\n' }, '_private/double': { error: 'not found' } },
+      brickCodeLeftOut: { bricks: ['acme.shared/py313/math.sqrt', 3], note: 'call get_function' },
+    };
+    expect(shown('get_dagboard', withCode)).toEqual({
+      ...SHOWN_DAGBOARD,
+      brickCode: { 'microquant/basics/one': { code: 'def handle():\n    return 1\n' }, double: { error: 'not found' } },
+      brickCodeLeftOut: { bricks: ['acme/shared/py313/math.sqrt', 3], note: 'call get_function' },
+    });
+    // An answer without them is written as before
+    const plain = JSON.stringify(DAGBOARD);
+    expect(shownOutput('get_dagboard', plain)).toBe(JSON.stringify(SHOWN_DAGBOARD));
+  });
+
   it("gives each function's and environment's runtime as its ref", () => {
     const metadata = { doc: 'Doubles.', org: '_root', runtime: 'old', runtimeEnvId: { org: '_root', bucket: 'lib', name: 'pyodide' } };
     expect(shown('list_functions', { items: { '_private/double': metadata, 'acme._Environment/py313/math.sqrt': { runtimeEnvId: { org: 'acme', bucket: '_Environment', name: 'py313' } } } }))

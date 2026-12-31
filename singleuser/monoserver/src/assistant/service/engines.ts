@@ -25,7 +25,7 @@ export function vendorEngines(fetcher: typeof fetch = (input, init) => globalThi
       case 'anthropic':
         return new AnthropicEngine({ key, model, fetch: fetcher });
       case 'openai':
-        return new ChatCompletionsEngine({ url: OPENAI_COMPLETIONS_URL, key, model, fetch: fetcher });
+        return new ChatCompletionsEngine({ url: OPENAI_COMPLETIONS_URL, key, model, fetch: fetcher, reasoningEffort: true });
       case 'gemini':
         return new GeminiEngine({ key, model, fetch: fetcher });
       case 'xai':

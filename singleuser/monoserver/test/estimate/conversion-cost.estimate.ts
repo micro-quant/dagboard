@@ -24,7 +24,7 @@ import { expect, it } from 'vitest';
 import { calls, says, ScriptedEngine, type EngineFactory, type EngineMessage, type EngineRequest } from '../../src/assistant/index.ts';
 import { keyed, monoserver } from '../assistant/setup.ts';
 import { FakeAnalyser, sample } from '../code-import/fake-analyser.ts';
-import { arc, fn, t } from '../engine/builders.ts';
+import { arc } from '../engine/builders.ts';
 
 /** Characters per token, as Claude counted a real conversion's requests: about 3.6. */
 const CHARS_PER_TOKEN = 3.6;
@@ -76,11 +76,12 @@ it('estimates what the conversion of the notebook costs', async () => {
   const per = Math.ceil(cells.length / count);
   const bricks = Array.from({ length: count }, (_, i) => ({ name: `step_${i + 1}`, code: brickOf(cells.slice(i * per, (i + 1) * per)) }));
   const dagboardName = file.name.replace(/\.[^.]+$/, '').replace(/[^\w-]/g, '_');
+  // In the form the instructions ask for: each function node names its brick, and the engine fills its slots
   const dagboard = {
     dag: {
       nodes: Object.fromEntries([
-        [1, fn('microquant/basics/one', {}, { '': t.float })],
-        ...bricks.map(({ name }, i) => [i + 2, fn(name, { x: t.float }, { '': t.float })]),
+        [1, { function: { functionId: 'microquant/basics/one' } }],
+        ...bricks.map(({ name }, i) => [i + 2, { function: { functionId: name } }]),
       ]),
       arcs: bricks.map((_, i) => arc(i + 1, '', i + 2, 'x')),
     },

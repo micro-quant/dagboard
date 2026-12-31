@@ -1,4 +1,4 @@
-// What the AI vendor gets of the bricks' results in a workbook's conversion: each
+// What the AI vendor gets of the bricks' results, wherever the model reads them: each
 // column's first ten rows, with its rows, sum, min and max past them, and the newest entries of a
 // long log, each to its first lines.
 

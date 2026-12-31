@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from 'react';
 import { Box, Group, Text, Tooltip } from '@mantine/core';
+import { t } from '@microquant/model/core/i18n/locale';
 import CustomIcon from '@microquant/ui-kit/core/custom/CustomIcon.tsx';
 import {
   DAGBOARD_FUNCTION_ICON,
@@ -13,10 +14,11 @@ import {
 } from '@microquant/ui-kit/core/utils/constants.ts';
 
 import { RUN_STATE_LABELS } from '../components/run/run-utils.ts';
+import { useHasBrickCode } from '../hooks/useBrickCode.ts';
 import useWidgetContextMenu from '../hooks/useWidgetContextMenu.tsx';
 import { UNKNOWN_WIDGET_ICON } from '../widgets/UnknownWidget.tsx';
 import { useWidgetRegistry } from '../widgets/widgetRegistry.ts';
-import { BoxHead } from './BoxHead.tsx';
+import { BoxHead, CodeMark } from './BoxHead.tsx';
 import {
   boxKindOf,
   boxText,
@@ -90,6 +92,7 @@ function RuntimeBox({ data, handle, controls, ...props }: RuntimeBoxProps) {
   const linked = useIsLinked(data.nodeId);
   // Or the error banner's Show in graph selected it
   const shown = useIsShownSelected(data.nodeId);
+  const hasBrickCode = useHasBrickCode();
 
   // ** local vars ** //
   const { node, nodeType, compact, highlight, runState, language } = data;
@@ -106,6 +109,7 @@ function RuntimeBox({ data, handle, controls, ...props }: RuntimeBoxProps) {
   const { name, line } = boxText(data);
   const state = runState ? RUN_STATE_LABELS[runState] : undefined;
   const isInput = nodeType === 'inputWidget';
+  const code = hasBrickCode(node);
   // A compute error's colour wins over the state's
   const border = highlight?.color
     ? `1.5px solid var(--mantine-color-${highlight.color}-6)`
@@ -136,9 +140,16 @@ function RuntimeBox({ data, handle, controls, ...props }: RuntimeBoxProps) {
       data-linked={linked || undefined}
       data-shown={shown || undefined}
       aria-label={[name, kind, state].filter(Boolean).join(', ')}
-      aria-description={language && `in ${language}`}
+      aria-description={
+        [language && `in ${language}`, code && t('Shows its code and its run')]
+          .filter(Boolean)
+          .join(', ') || undefined
+      }
       title={
-        compact ? undefined : [name, line, state].filter(Boolean).join(' · ')
+        compact
+          ? undefined
+          : [name, line, state].filter(Boolean).join(' · ') +
+            (code ? `\n${t('Click to see its code')}` : '')
       }
       onContextMenu={openWidgetContextMenu()}
       {...props}
@@ -178,6 +189,7 @@ function RuntimeBox({ data, handle, controls, ...props }: RuntimeBoxProps) {
           >
             {name}
           </Text>
+          {code && <CodeMark compact />}
         </Group>
       ) : (
         <BoxHead
@@ -191,6 +203,7 @@ function RuntimeBox({ data, handle, controls, ...props }: RuntimeBoxProps) {
           language={language}
           mark={mark}
           controls={controls}
+          code={code}
         />
       )}
       {compact ? (
@@ -216,6 +229,7 @@ function RuntimeBox({ data, handle, controls, ...props }: RuntimeBoxProps) {
           name={name}
           line={language ? `${line} · ${language}` : line}
           note={highlight?.msg}
+          hint={code ? t('Click to see its code') : undefined}
         />
       }
       multiline

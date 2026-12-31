@@ -840,6 +840,31 @@ describe('the toolbar', () => {
       return { calls };
     };
 
+    it("offers a brick's View Code on its box's right-click out of edit mode, as in it, which opens its page in a new tab", async () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      try {
+        await openRun();
+        act(() => {
+          box(2)!.dispatchEvent(
+            new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+          );
+        });
+        const item = (text: string) =>
+          [...document.querySelectorAll<HTMLElement>('button')].find(
+            (b) => b.textContent === text
+          );
+        await waitForPage(() => expect(item('View Code')).toBeDefined());
+        // edit mode's own actions stay in edit mode
+        expect(item('Replace brick…')).toBeUndefined();
+        await click(item('View Code')!);
+        await waitForPage(() => expect(open).toHaveBeenCalledOnce());
+        expect(open.mock.calls[0]![0]).toMatch(/upper/);
+        expect(open.mock.calls[0]![1]).toBe('_blank');
+      } finally {
+        open.mockRestore();
+      }
+    });
+
     it("opens on a box with its state and time, its logs, then its outputs and its inputs, read-only, and another box's in its place", async () => {
       await openRun();
       expect(panel()).toBeNull();
@@ -863,6 +888,8 @@ describe('the toolbar', () => {
           (section) => section.firstElementChild!.textContent
         )
       ).toEqual([
+        // A brick's code first, with what opens it in the code editor
+        'CodeWhat this brick runs. The code editor changes it, and runs it on its own.Open in the code editor',
         'Last runIts state, and how long it took from the start of the run.',
         'LogsWhat its code printed as it ran, its errors in red.',
         'OutputsWhat it returned, which its wires carry on.',

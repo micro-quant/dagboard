@@ -69,8 +69,10 @@ export interface Calls {
    * Runs a call that the local server's relay passes the user's tab, once the user confirms
    * it if it writes, or `confirm` asks, and answers what the model gets, as the app's own tools do.
    * Once `signal` aborts, it drops its prompt, stops the operation, and the answer doesn't count.
+   * `variants`, the opt-in ones the endpoint turned on as the call's message marks them, are what
+   * lets an operation or a field that one of them adds run.
    */
-  relayed(name: string, args: Record<string, unknown>, options?: { confirm?: boolean; signal?: AbortSignal }): Promise<RelayedResult>;
+  relayed(name: string, args: Record<string, unknown>, options?: { confirm?: boolean; signal?: AbortSignal; variants?: string[] }): Promise<RelayedResult>;
 }
 
 /** What the model gets of a relayed call. */

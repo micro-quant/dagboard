@@ -42,7 +42,11 @@ export interface EngineRequest {
   tools: readonly EngineTool[];
   /** The conversation, oldest first. It starts with a user message. */
   messages: readonly EngineMessage[];
-  /** The tool the model must call, by name, such as the one that gives a feature's answer. Default: the model chooses. */
+  /**
+   * The tool the model must call, by name, such as the one that gives a feature's answer. An engine
+   * whose vendor refuses a forced tool leaves the choice to the model, so the caller still checks
+   * that the answer calls it. Default: the model chooses.
+   */
   toolChoice?: string;
   /**
    * Lets the vendor clear old tool results on its side once the conversation grows, for a long tool

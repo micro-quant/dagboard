@@ -1,0 +1,72 @@
+{
+  "$comment": "AI operation of the chat that only an MCP endpoint offers, which the app runs on the workspace, and which the single-user edition's own chat offers too: see common/contracts/ai/README.md for the format.",
+  "name": "search_functions",
+  "title": "Search bricks",
+  "description": "Find the bricks (functions) whose name or docstring holds every word of a query, ignoring case. Call it before list_functions, whose answer lists every brick and is long. Each match gives the brick's name, its docstring's first sentence, the kinds of its inputs and outputs, and its runtime: get_function gives the rest. It gives at most 20, and says how many more matched.",
+  "writes": false,
+  "gatewayMethods": [
+    "mq.faasd.FunctionService/ListFunctions"
+  ],
+  "implementation": "Run list_functions, then keep the bricks whose name, as people see it, or docstring holds every word of query, ignoring case: first those whose name holds every word, then the others, each in the order listed. Return the first 20, each as a conversion's brief list gives it, and how many more matched.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": "One or more words, such as uppercase, rolling mean or csv: a word of a brick's name, or of what it does."
+      }
+    },
+    "required": [
+      "query"
+    ],
+    "additionalProperties": false
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "object",
+        "description": "The first 20 matches: each brick's name, as people see it, such as double or microquant/brickutils/txt.uppercase, to its summary.",
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "doc": {
+              "type": "string",
+              "description": "The docstring's first sentence, at most 160 characters."
+            },
+            "inputs": {
+              "type": "array",
+              "description": "Each input as \"<name>: <kind>\", in parameter order: its kind, such as scalar, series or dataframe, or any where it has no type.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "outputs": {
+              "type": "array",
+              "description": "Each output as \"<name>: <kind>\", or its kind alone for an unnamed output.",
+              "items": {
+                "type": "string"
+              }
+            },
+            "runtime": {
+              "type": "string",
+              "description": "The name of the runtime environment it runs in, such as microquant/pyodide."
+            }
+          }
+        }
+      },
+      "more": {
+        "type": "integer",
+        "description": "How many more bricks matched than items gives, when any did."
+      },
+      "note": {
+        "type": "string",
+        "description": "What the answer leaves out, and how to narrow a search that matched more."
+      }
+    },
+    "required": [
+      "items",
+      "note"
+    ]
+  }
+}

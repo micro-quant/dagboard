@@ -6,7 +6,8 @@
 // checks it, and ends with import_bundle. The operations run on a draft of the workspace, so
 // nothing is saved until the user imports the bundle, and the analyser reads the files without
 // running them. A workbook's tables go in the draft as data files, which its bricks read, and
-// the model gets only their first rows, of the bricks' results too (withhold.ts). A CSV file alone
+// the model gets only their first rows. Of every brick's results, whatever the code, it gets only
+// each column's first rows too (withhold.ts, which the operations apply). A CSV file alone
 // goes to the spreadsheet specialist, which reads it as a workbook with one table, and is withheld
 // as one. read_code reads no file in either, so the model can't read a table whole. The model
 // turns of the coordinator and the specialists come out of one budget.
@@ -14,30 +15,34 @@
 // A project uploaded as a zip goes to the project specialist, which hands its entry
 // points on to the notebook and Python module specialists, and its workbooks to the spreadsheet
 // specialist, each in a context of its own. Every agent names a file of the zip
-// `<zip>/<path>`, which the analyser reads from the zip as it is. Once a workbook's tables are in
-// the draft, the model gets only the first rows of the bricks' results, as for a workbook alone.
+// `<zip>/<path>`, which the analyser reads from the zip as it is.
 // The data files that the project's code reads go in the draft once analyze_project has read it,
-// where its overview names them, `<project>/<path>`, and its bricks read them there.
+// where its overview names them, `<project>/<path>`, and its bricks read them there, so read_code
+// gives only the first lines of a large data file of the zip, as of a data file the user added.
 // A project in a GitHub repo comes as such a zip, of its files at a commit (repo.ts), and
 // the first message and the result name the repo and the commit.
 
 import {
-  importCode, instructionSections, instructionsMarkdown, operations as aiOperations, SPECIALIST_TOOL, specialistTool, type Operation, type Specialist,
+  importCode, instructionSections, instructionsMarkdown, operationIn, operations as aiOperations, sectionIn, SPECIALIST_TOOL, specialistTool, type Operation,
+  type Specialist,
 } from '@microquant/contracts/ai';
 import { storedArgs } from '@microquant/contracts/ai-refs';
 import type { AiSpend } from '@microquant/contracts/assistant';
 import {
   TABLE_EXTENSIONS, WORKBOOK_EXTENSIONS, type ConvertCodeOperation, type ConvertCodeReport, type ConvertCodeResult, type ConvertedRepo, type ImportFile,
 } from '@microquant/contracts/code-import';
+import { APP_VARIANTS } from '@microquant/contracts/mcp-app';
 import { textOf, type Engine, type EngineMessage, type EngineTool } from '../assistant/engine.ts';
 import { instructionsIn } from '../assistant/service.ts';
 import { runToolLoop, StopLoop, ToolsFailed, Turns, type ToolOutcome } from '../assistant/loop.ts';
 import type { Meter } from '../assistant/meter.ts';
 import { Operations, resourceId, UnknownOperation, type OperationGateway } from '../assistant/operations.ts';
+import { briefListing } from '../assistant/operations/brief.ts';
+import { createdBrick, withFixturesRun } from '../assistant/operations/fixtures.ts';
+import { pandasRuntime } from '../assistant/operations/functions.ts';
 import { checkImport, ImportFiles, inReview, objectOf, sizeOf, stringOf, type Args, type CodeAnalyser } from './import-files.ts';
 import { loadersOf, tablesOf, type AnalysedTable } from './loaders.ts';
 import { inputsOf, skeletonOf, type LoaderBrick, type Skeleton } from './skeleton.ts';
-import { withhold } from './withhold.ts';
 import { messageOf } from '../errors.ts';
 
 export type { CodeAnalyser } from './import-files.ts';
@@ -64,14 +69,23 @@ const ROOT_ORG = '_root';
 const DAGBOARD = 'mq.dagboard.Dagboard';
 const COORDINATOR = 'coordinator';
 const WHO = 'The conversion';
-// The operations whose answers hold bricks' results
-const RESULTS = new Set(['call_function', 'compute_dag']);
 // The largest data file the user added that a brick copies whole, as the specialists' Data files
 // says: a larger one is read by URL, so the model needs only its first lines, for its columns and
 // the shape of its rows. read_code's answers stay in every later call of the agent that read them,
 // so a whole large file would be sent again with each.
 export const COPIED_DATA_BYTES = 16 * 1024;
 const DATA_PREVIEW_CHARS = 4000;
+// A data file of a project's zip is in the draft's data files, where analyze_project names it, so
+// one larger than COPIED_DATA_BYTES gets the same first lines. Its name ends as the project
+// analyser's data files' do (bridge-core's projectfiles.py).
+const PROJECT_DATA_EXTENSIONS = [
+  '.csv', '.tsv', '.json', '.jsonl', '.ndjson', '.parquet', '.feather', '.arrow', '.xlsx', '.xlsm', '.xls',
+  '.ods', '.h5', '.hdf5', '.pkl', '.pickle', '.npy', '.npz', '.sqlite', '.db', '.dat', '.xml', '.geojson',
+];
+// Why read_code gives a data file's first lines, after its size
+const ADDED_DATA_NOTE = 'more than a brick copies, so only its first lines are given: its brick reads it by URL, as Data files says.';
+const PROJECT_DATA_NOTE =
+  "so only its first lines are given, for its columns and the shape of its rows: a brick reads it from the workspace's data files, at the dataFile analyze_project gives it.";
 
 // Each agent gets only the instruction sections and the operations that its own work uses, since
 // every model call resends them all, and a conversion makes many calls. The coordinator builds the
@@ -80,9 +94,12 @@ const DATA_PREVIEW_CHARS = 4000;
 // file, so it gets the sections on bricks, and of the sections on dagboards and apps only the parts
 // that its own section points to: the reuse ladder, and the data shapes that its bricks return for
 // the widgets. It gets the operations that read its kind of file, those that write and check
-// bricks, and none that read or check dagboards.
+// bricks, and none that read or check dagboards. Every agent gets the sections and the operations'
+// descriptions as the app's variants change them (APP_VARIANTS), as the chat does.
 const CHAT_SECTIONS = instructionSections.map(({ id }) => id);
-const COORDINATOR_INSTRUCTIONS = instructionsMarkdown([...CHAT_SECTIONS.filter((id) => id !== 'link-bricks'), ...importCode.instructions.map(({ id }) => id)]);
+const COORDINATOR_INSTRUCTIONS = instructionsMarkdown(
+  [...CHAT_SECTIONS.filter((id) => id !== 'link-bricks'), ...importCode.instructions.map(({ id }) => id)], APP_VARIANTS,
+);
 // What the user reads of the agents' answers, in the app's language
 const READ = "your answers, and the report's summary and notes";
 
@@ -122,7 +139,7 @@ const ROLES: Readonly<Record<string, Role>> = {
 };
 
 const toolOf = ({ name, description, inputSchema }: Operation<string>): EngineTool => ({ name, description, inputSchema });
-const ALL_OPERATIONS: readonly Operation<string>[] = [...aiOperations, ...importCode.operations];
+const ALL_OPERATIONS: readonly Operation<string>[] = [...aiOperations, ...importCode.operations].map((operation) => operationIn(operation, APP_VARIANTS));
 // The coordinator has every operation, the feature's among them, but probe_url, and the hand-off
 const COORDINATOR_TOOLS: readonly EngineTool[] = [...ALL_OPERATIONS.filter(({ name }) => name !== 'probe_url').map(toolOf), specialistTool(importCode)];
 
@@ -146,16 +163,17 @@ function toolsOf(specialist: Specialist): readonly EngineTool[] {
 function specialistInstructions(specialist: Specialist): string {
   const { sections, parts } = roleOf(specialist);
   return [
-    instructionsMarkdown(sections),
+    instructionsMarkdown(sections, APP_VARIANTS),
     ...parts.map(([id, heading]) => partOf(id, heading)),
-    instructionsMarkdown([specialist.section.id]),
+    instructionsMarkdown([specialist.section.id], APP_VARIANTS),
   ].join('\n');
 }
 
 // One part of a chat section, from its heading to the next heading at its level or above, under
 // the section's title and the part's, such as "# Apps: Plan the DAG with the reuse ladder"
 function partOf(id: string, heading: string): string {
-  const section = instructionSections.find((s) => s.id === id);
+  const found = instructionSections.find((s) => s.id === id);
+  const section = found && sectionIn(found, APP_VARIANTS);
   const start = section?.markdown.indexOf(heading) ?? -1;
   if (section === undefined || start < 0) {
     throw new Error(`no part ${heading} in the instruction section ${id}`);
@@ -178,13 +196,11 @@ function partOf(id: string, heading: string): string {
 // result changes the conversation from that point on, which the next call then pays to cache
 // again, and an agent past a clearing threshold would clear one more result, and pay again, at
 // nearly every call. What keeps the conversation small is that no answer is large: brick lists
-// are brief (briefList), and reads already in the conversation aren't sent again.
+// are brief (briefListing), and reads already in the conversation aren't sent again.
 
-// The specialists write and check the bricks at medium effort: the model's own, on the everyday
+// The coordinator and the specialists work at medium effort: the model's own, on the everyday
 // model, has it think at length before each answer, which costs more than the bricks themselves
-const SPECIALIST_EFFORT = 'medium';
-// The most of a brick's docstring that a brick list gives: get_function gives the rest
-const LIST_DOC_CHARS = 160;
+const CONVERSION_EFFORT = 'medium';
 
 // Every specialist's instructions, so a missing part fails as the module loads, in the tests too
 const SPECIALIST_INSTRUCTIONS = new Map(importCode.specialists.map((specialist) => [specialist.id, specialistInstructions(specialist)]));
@@ -252,8 +268,7 @@ class Conversion {
   private readonly operations: Operations;
   private readonly files: ImportFiles;
   private readonly turns: Turns;
-  // Whether the code is a workbook or a CSV file, whose data the model gets only the first rows of,
-  // as it does once a project's workbook's tables are in the draft
+  // Whether the code is a workbook or a CSV file, whose data the model gets only the first rows of
   private readonly sheet: boolean;
   // The workbooks whose tables are in the draft
   private readonly tabled = new Set<string>();
@@ -295,6 +310,7 @@ class Conversion {
     try {
       ({ last } = await runToolLoop({
         engine, instructions: instructionsIn(COORDINATOR_INSTRUCTIONS, this.options.language, READ), tools: COORDINATOR_TOOLS, messages: [said(this.request())], turns: this.turns,
+        effort: CONVERSION_EFFORT,
         ...(meter !== undefined && { meter }), who: WHO, signal, run: (name, args) => this.call(COORDINATOR, name, args, COORDINATOR),
       }));
     } catch (err) {
@@ -428,7 +444,7 @@ class Conversion {
       }
       default: {
         const { output } = await this.operations.run(name, args, ROOT_ORG, this.options.signal);
-        return { output: (this.sheet || this.tabled.size > 0) && RESULTS.has(name) ? withhold(output) : output };
+        return { output };
       }
     }
   }
@@ -441,49 +457,26 @@ class Conversion {
   private async listFunctions(context: string): Promise<string> {
     const { output } = await this.operations.run('list_functions', {}, ROOT_ORG, this.options.signal);
     const listed = this.listed.get(context) ?? new Set<string>();
-    const { items, before } = briefList(output, listed);
+    const answer = briefListing(output, listed);
     this.listed.set(context, listed);
-    return JSON.stringify({
-      items,
-      note: `Each brick's docstring is cut to its first sentence: get_function gives a brick's whole docstring, its inputs' types and fixtures, and its code.${before === 0 ? '' : ` The other ${before} bricks are as listed earlier in this conversation.`}`,
-    });
+    return answer;
   }
 
   // create_function, which in a conversion also runs the new brick on its input_fixtures, as
   // call_function would, so that checking a brick takes no model call of its own: the answer holds
-  // the run's outputs or error, or why the brick couldn't run
+  // the run's outputs or error, or why the brick couldn't run (../assistant/operations/fixtures.ts)
   private async createFunction(args: unknown): Promise<string> {
     const { signal } = this.options;
     const { output } = await this.operations.run('create_function', args, ROOT_ORG, signal);
-    let created: Args;
-    let functionId: string;
-    try {
-      created = objectOf(JSON.parse(output));
-      functionId = stringOf(created, 'function_id');
-    } catch {
+    const brick = createdBrick(output);
+    if (brick === undefined) {
       return output;
     }
-    if (!this.progress.bricks.includes(functionId)) {
-      this.progress.bricks.push(functionId);
+    if (!this.progress.bricks.includes(brick.functionId)) {
+      this.progress.bricks.push(brick.functionId);
     }
     this.remember();
-    try {
-      const inputs = await this.fixturesOf(functionId);
-      const { output: ran } = await this.operations.run('call_function', { function_id: functionId, inputs_json: JSON.stringify(inputs) }, ROOT_ORG, signal);
-      return JSON.stringify({ ...created, fixtures_run: JSON.parse(this.sheet || this.tabled.size > 0 ? withhold(ran) : ran) as unknown });
-    } catch (err) {
-      signal.throwIfAborted();
-      return JSON.stringify({ ...created, fixtures_run_failed: `it couldn't run on its fixtures: ${messageOf(err)}` });
-    }
-  }
-
-  // A brick's inputs' fixtures, from its module's input_fixtures, as call_function's inputs: an
-  // input with none takes its default
-  private async fixturesOf(functionId: string): Promise<{ items: { name: string; value: unknown }[] }> {
-    const { output } = await this.operations.run('get_function', { function_id: functionId }, ROOT_ORG, this.options.signal);
-    const { metadata } = JSON.parse(output) as { metadata?: { inputs?: { name?: string; spec?: { fixture?: unknown } }[] } };
-    const items = (metadata?.inputs ?? []).flatMap(({ name, spec }) => (name === undefined || spec?.fixture === undefined ? [] : [{ name, value: spec.fixture }]));
-    return { items };
+    return withFixturesRun(this.operations, brick, ROOT_ORG, signal);
   }
 
   // ask_specialist: the specialist's loop, in its own context, whose answer is the result. A
@@ -507,7 +500,7 @@ class Conversion {
         engine,
         instructions: instructionsIn(SPECIALIST_INSTRUCTIONS.get(specialist.id) ?? specialistInstructions(specialist), this.options.language, READ),
         tools: toolsOf(specialist),
-        effort: SPECIALIST_EFFORT,
+        effort: CONVERSION_EFFORT,
         messages: [said(`Import \`${file.name}\` (${file.size}).${brief === '' ? '' : `\n\n${brief}`}${this.bricksNote()}`)],
         turns: this.turns,
         ...(meter !== undefined && { meter }),
@@ -586,8 +579,12 @@ class Conversion {
       read.add(key);
     }
     this.reads.set(context, read);
-    const data = this.options.data.find(({ name }) => name === args.file);
-    return data !== undefined && data.data.byteLength > COPIED_DATA_BYTES ? firstLinesOf(output, data.data.byteLength) : output;
+    const added = this.options.data.find(({ name }) => name === file)?.data.byteLength;
+    if (added !== undefined) {
+      return added > COPIED_DATA_BYTES ? firstLinesOf(output, added, ADDED_DATA_NOTE) : output;
+    }
+    const zipped = endsIn(file, PROJECT_DATA_EXTENSIONS) ? this.files.bytesInZip(file) : undefined;
+    return zipped !== undefined && zipped > COPIED_DATA_BYTES ? firstLinesOf(output, zipped, PROJECT_DATA_NOTE) : output;
   }
 
   // analyze_project: the project's overview, once the data files its code reads are in the draft
@@ -632,10 +629,7 @@ class Conversion {
     let runtime: string | undefined;
     let taken: Set<string>;
     try {
-      const { items = [] } = JSON.parse((await this.operations.run('list_runtime_environments', {}, ROOT_ORG, signal)).output) as {
-        items?: { runtime?: string; dependencies?: { name?: string }[] }[];
-      };
-      runtime = (items.find(({ dependencies = [] }) => dependencies.some(({ name }) => name?.toLowerCase() === 'pandas')) ?? items[0])?.runtime;
+      runtime = pandasRuntime((await this.operations.run('list_runtime_environments', {}, ROOT_ORG, signal)).output);
       const { items: functions = {} } = JSON.parse((await this.operations.run('list_functions', {}, ROOT_ORG, signal)).output) as { items?: Record<string, unknown> };
       taken = new Set(Object.keys(functions));
     } catch {
@@ -712,43 +706,6 @@ function withLoaders(analysis: string, loaders: Map<string, string> | undefined)
   }
 }
 
-// list_functions's answer, brief, without the bricks in `listed`, which gains those it gives:
-// each brick's name, its docstring's first sentence, its inputs and outputs with their kinds, and
-// its runtime. An answer it can't read is given as it is.
-function briefList(output: string, listed: Set<string>): { items: Record<string, unknown>; before: number } {
-  let all: Record<string, { doc?: string; inputs?: { name?: string; spec?: { dataType?: object } }[]; outputs?: { name?: string; dataType?: object }[]; runtime?: string }>;
-  try {
-    all = (JSON.parse(output) as { items?: typeof all }).items ?? {};
-  } catch {
-    return { items: { output }, before: 0 };
-  }
-  const kind = (dataType: object | undefined) => Object.keys(dataType ?? {})[0] ?? 'any';
-  const items: Record<string, unknown> = {};
-  let before = 0;
-  for (const [id, { doc = '', inputs = [], outputs = [], runtime }] of Object.entries(all)) {
-    if (listed.has(id)) {
-      before++;
-      continue;
-    }
-    listed.add(id);
-    items[id] = {
-      doc: firstSentence(doc),
-      inputs: inputs.map(({ name = '', spec }) => `${name}: ${kind(spec?.dataType)}`),
-      outputs: outputs.map(({ name = '', dataType }) => (name === '' ? kind(dataType) : `${name}: ${kind(dataType)}`)),
-      ...(runtime !== undefined && { runtime }),
-    };
-  }
-  return { items, before };
-}
-
-// A docstring's first sentence, or its first LIST_DOC_CHARS characters, on one line
-function firstSentence(doc: string): string {
-  const text = doc.trim().split(/\n\s*\n/)[0]!.replace(/\s+/g, ' ');
-  const end = text.search(/[.!?](\s|$)/);
-  const sentence = end < 0 ? text : text.slice(0, end + 1);
-  return sentence.length <= LIST_DOC_CHARS ? sentence : `${sentence.slice(0, LIST_DOC_CHARS - 1)}…`;
-}
-
 // The object id of the dagboard that save_dagboard saved, from its arguments
 function savedObjectId(args: unknown): string | undefined {
   try {
@@ -806,9 +763,9 @@ export const specialistFor = (name: string): Specialist | undefined =>
 const titleOf = (name: string): string => name.slice(name.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '') || name;
 
 // read_code's answer for a data file larger than COPIED_DATA_BYTES: each step's first lines, up to
-// DATA_PREVIEW_CHARS, cut at a line end and marked truncated, with a note that says why. An
+// DATA_PREVIEW_CHARS, cut at a line end and marked truncated, with a note of its size and `why`. An
 // answer that isn't read_code's JSON is given as it came.
-function firstLinesOf(output: string, bytes: number): string {
+function firstLinesOf(output: string, bytes: number, why: string): string {
   let answer: { steps?: { source?: unknown; truncated?: boolean; lines?: { start?: number; end?: number } }[] } & Record<string, unknown>;
   try {
     answer = JSON.parse(output) as typeof answer;
@@ -830,6 +787,6 @@ function firstLinesOf(output: string, bytes: number): string {
   }
   return JSON.stringify({
     ...answer,
-    note: `The file has ${bytes.toLocaleString('en-US')} bytes, more than a brick copies, so only its first lines are given: its brick reads it by URL, as Data files says.`,
+    note: `The file has ${bytes.toLocaleString('en-US')} bytes, ${why}`,
   });
 }

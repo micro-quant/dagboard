@@ -49,12 +49,13 @@ export interface Refusal {
 
 /**
  * The handshake's Sec-WebSocket-Key, or why it's refused: a page that isn't the app's at
- * `appOrigin`, a handshake that isn't WebSocket's version 13, or one without the relay's
- * subprotocol, checked in that order.
+ * `appOrigin`, or at one of them when it's a list, a handshake that isn't WebSocket's version 13,
+ * or one without the relay's subprotocol, checked in that order.
  */
-export function checkTabHandshake(req: IncomingMessage, appOrigin: string): { key: string } | Refusal {
-  if (req.headers.origin !== appOrigin) {
-    return { status: 403, text: "Only for dagboard.ai's tab", log: `Refused a connection from a page that isn't the app's ${appOrigin}` };
+export function checkTabHandshake(req: IncomingMessage, appOrigin: string | readonly string[]): { key: string } | Refusal {
+  const origins = typeof appOrigin === 'string' ? [appOrigin] : appOrigin;
+  if (req.headers.origin === undefined || !origins.includes(req.headers.origin)) {
+    return { status: 403, text: "Only for dagboard.ai's tab", log: `Refused a connection from a page that isn't the app's ${origins.join(' or ')}` };
   }
   const key = req.headers['sec-websocket-key'];
   const protocols = (req.headers['sec-websocket-protocol'] ?? '').split(',').map((protocol) => protocol.trim());
@@ -108,9 +109,13 @@ export function oneCallPerTool(): (name: string, signal: AbortSignal | undefined
   };
 }
 
-/** The message that asks the tab to run `operation` with `args`, marked when the user confirms it there and when it only reads. */
-const callMessage = (id: string, operation: Operation<string>, args: Record<string, unknown>): CallMessage => ({
+/**
+ * The message that asks the tab to run `operation` with `args`, marked when the user confirms it
+ * there, when it only reads, and with the opt-in variants the endpoint turned on, if any.
+ */
+const callMessage = (id: string, operation: Operation<string>, args: Record<string, unknown>, variants?: readonly string[]): CallMessage => ({
   type: 'call', id, name: operation.name, arguments: args, confirm: confirmedInApp(operation), readOnly: readOnlyInApp(operation),
+  ...(variants !== undefined && variants.length > 0 && { variants: [...variants] }),
 });
 
 interface Pending {
@@ -128,8 +133,8 @@ export interface TabCallsOptions {
 
 /** The calls that go to one connected tab. */
 export interface TabCalls {
-  /** Sends a call to the tab, and answers its outcome. */
-  run(operation: Operation<string>, args: Record<string, unknown>, signal?: AbortSignal): Promise<RelayOutcome>;
+  /** Sends a call to the tab, marked with `variants`, if any, and answers its outcome. */
+  run(operation: Operation<string>, args: Record<string, unknown>, signal?: AbortSignal, variants?: readonly string[]): Promise<RelayOutcome>;
   /** The tab's result of a call, which settles it, unless it settled already. */
   result(message: ResultMessage): void;
   /** The tab disconnected: every call that waits for it answers that it may or may not have run. */
@@ -139,7 +144,7 @@ export interface TabCalls {
 export function tabCalls(connection: WebSocketConnection, { callTimeoutMs, callId }: TabCallsOptions): TabCalls {
   const pending = new Map<string, Pending>();
   return {
-    run(operation, args, signal) {
+    run(operation, args, signal, variants) {
       if (signal?.aborted) {
         return Promise.resolve(CANCELLED);
       }
@@ -170,7 +175,7 @@ export function tabCalls(connection: WebSocketConnection, { callTimeoutMs, callI
         };
         signal?.addEventListener('abort', abort, { once: true });
         pending.set(id, { title: operation.title, settle });
-        sendTo(connection, callMessage(id, operation, args));
+        sendTo(connection, callMessage(id, operation, args, variants));
       });
     },
     result({ id, text, isError }) {

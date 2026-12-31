@@ -59,6 +59,20 @@ describe("a library root's libraries", () => {
     expect(rLibraries(root).map(({ name }) => name)).toEqual(['gamma', 'rbeta']);
     expect(rLibraryFolder(root, 'rbeta')).toBe(join(root, 'beta', 'r'));
   });
+
+  it("are found in a workspace in format 4, whose settings.json names its libraries, in logicbricks/", () => {
+    library({
+      'delta/settings.json': '{"format": 4, "version": "1.0.0", "library": {"python": "delta", "r": "rdelta"}}\n',
+      'delta/logicbricks/python/delta/__init__.py': '',
+      'delta/logicbricks/python/delta/stats/mean.py': 'def handle(x: float) -> float:\n    return x\n',
+      'delta/logicbricks/r/rdelta/DESCRIPTION': 'Package: rdelta\nVersion: 1.0.0\n',
+      'delta/logicbricks/r/rdelta/inst/bricks/fit.R': 'handle <- function(x) x\n',
+    });
+    expect(libraryFolders(root, 'py')).toEqual([join(root, 'py', 'alpha'), join(root, 'delta', 'logicbricks', 'python', 'delta')]);
+    expect(libraryFolders(root, 'r')).toEqual([join(root, 'delta', 'logicbricks', 'r', 'rdelta')]);
+    expect(libraryNames(root)).toEqual(['alpha', 'delta', 'rdelta']);
+    expect(rLibraryFolder(root, 'rdelta')).toBe(join(root, 'delta', 'logicbricks', 'r', 'rdelta'));
+  });
 });
 
 const FLOATS = { scalar: 'FLOAT' } as const;

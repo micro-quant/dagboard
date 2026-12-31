@@ -14,7 +14,8 @@
 // in the app ends the old URL. A client that sends headers may give the key as
 // `Authorization: Bearer <key>` to /mcp instead.
 //
-// Who may connect a tab: a page whose Origin is the app's, with the relay's subprotocol, whose
+// Who may connect a tab: a page whose Origin is the app's, or one of tabOrigins, such as a test
+// deployment's, with the relay's subprotocol, whose
 // first message, within helloTimeoutMs, is hello with a key; and one tab per key at a time, so a
 // second is refused while one is connected, and at most maxTabs in all.
 //
@@ -43,6 +44,8 @@ export const HOSTED_RELAY_SETTING = 'Settings → AI → Let AI apps on the inte
 export interface HostedRelayOptions {
   /** The app's files, whose origin is the only page that may connect a tab, and where the model sends the user. */
   appBase: string;
+  /** More origins whose pages may connect a tab, such as a test deployment's. Default: none. */
+  tabOrigins?: readonly string[];
   /** The hosts the AI client's frame may call beside the app's own origin, as the endpoint's. Default: none. */
   connectDomains?: readonly string[];
   /** Where each line goes. Default: stderr. */
@@ -108,10 +111,10 @@ interface Tab {
 }
 
 export function createHostedRelay({
-  appBase, connectDomains = [], log = (line) => console.error(line), callTimeoutMs = 5 * 60_000, helloTimeoutMs = 10_000, pingIntervalMs = 30_000,
+  appBase, tabOrigins = [], connectDomains = [], log = (line) => console.error(line), callTimeoutMs = 5 * 60_000, helloTimeoutMs = 10_000, pingIntervalMs = 30_000,
   maxTabs = 10_000, maxMessageBytes = 8 * 1024 * 1024, callId = randomUUID,
 }: HostedRelayOptions): HostedRelay {
-  const appOrigin = new URL(appBase).origin;
+  const appOrigins = [new URL(appBase).origin, ...tabOrigins.map((origin) => new URL(origin).origin)];
   // The connected tabs, by their key's SHA-256
   const tabs = new Map<string, Tab>();
 
@@ -191,7 +194,7 @@ export function createHostedRelay({
       if (pathOf(req) !== RELAY_PATH) {
         return refuse(socket, 404, 'Not found');
       }
-      const handshake = checkTabHandshake(req, appOrigin);
+      const handshake = checkTabHandshake(req, appOrigins);
       if (!('key' in handshake)) {
         if (handshake.log !== undefined) {
           log(handshake.log);

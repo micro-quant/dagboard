@@ -17,7 +17,7 @@ npm run test:pyodide --workspace @microquant/pyodide-host
 
 ## The worker
 
-- **Its port.** The window passes the worker the port the monoserver calls it on, with `CONNECT` (`serveConnections`). The worker serves on it `singleuser.RuntimeWorker/Start` and then faasd-worker's four `mq.faasd.WorkerService/` methods, each in binary protobuf as a `Uint8Array` (`pyodideHost`), the analyser's: `singleuser.RuntimeWorker/AnalyzeCode` and `ReadCode` for code, `AnalyzeProject` for a project's zip, and `AnalyzeSheet`, `ReadSheet` and `SheetTables` for an Excel workbook or a CSV file alone, and `singleuser.RuntimeWorker/PutDataFiles`, which gives it the workspace's data files a brick reads.
+- **Its port.** The window passes the worker the port the monoserver calls it on, with `CONNECT` (`serveConnections`). The worker serves on it `singleuser.RuntimeWorker/Start` and then faasd-worker's four `mq.faasd.WorkerService/` methods, each in binary protobuf as a `Uint8Array` (`pyodideHost`), the analyser's: `singleuser.RuntimeWorker/AnalyzeCode` and `ReadCode` for code, `AnalyzeProject` for a project's zip, `AnalyzeSheet`, `ReadSheet` and `SheetTables` for an Excel workbook or a CSV file alone, and `SplitModule` and `JoinModule` for `build_from_module`'s one module, and `singleuser.RuntimeWorker/PutDataFiles`, which gives it the workspace's data files a brick reads.
 - **Start** is answered once the runtime is ready:
   1. it replaces the worker's `Date` with a UTC one;
   2. it starts Pyodide from the assets URL that Start gives (`loadFromAssets`, in `src/worker.ts`), and posts `PYODIDE_LOADED` to the window, which the app waits for before the rest of its release downloads;
@@ -82,6 +82,8 @@ Its `__init__.py` exports the functions the worker calls, and lists its modules.
 | `AnalyzeSheet` | `analysis.analyze_sheet`, in compact JSON |
 | `ReadSheet` | `analysis.read_sheet`, in compact JSON |
 | `SheetTables` | `analysis.sheet_tables`, in compact JSON |
+| `SplitModule` | `analysis.split_module`, in compact JSON |
+| `JoinModule` | `analysis.join_module`'s module, as `{module}` in compact JSON |
 | `ScanCode` | `scan.scan`, in compact JSON. `scan()` answers it, and imports `bridge_core.scan` on its first call |
 | `PutDataFiles` | None: `put_data()` writes and removes the files with Python's `os` |
 

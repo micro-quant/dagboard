@@ -246,7 +246,11 @@ describe('the toolbar', () => {
       ]);
       expect(boxOf(2).style.border).toContain('var(--mantine-primary-color-3)');
       expect(boxOf(2).querySelector('svg[data-icon]')).not.toBeNull();
-      expect(boxOf(2).title).toBe('upper · examples · Done');
+      // with what a click on it shows, which its code mark at its end says too
+      expect(boxOf(2).title).toBe('upper · examples · Done\nClick to see its code');
+      expect(boxOf(2).querySelector('[data-testid="box-code-mark"]')).not.toBeNull();
+      expect(boxOf(1).querySelector('[data-testid="box-code-mark"]')).toBeNull();
+      expect(boxOf(3).querySelector('[data-testid="box-code-mark"]')).toBeNull();
     });
 
     it("colours a Link Brick's compact box violet, apart from a Logic Brick's green, which the legend lists only with one in the graph", async () => {
@@ -312,13 +316,18 @@ describe('the toolbar', () => {
 
         await hover(box);
         await waitForPage(() => expect(tooltip()).not.toBeNull());
-        expect(lines()).toEqual(['upper', 'examples']);
+        expect(lines()).toEqual(['upper', 'examples', 'Click to see its code']);
 
         act(() =>
           useDashboardStore.getState().setFunctionErrors({ 2: 'MISSING' })
         );
         await waitForPage(() =>
-          expect(lines()).toEqual(['upper', 'examples', 'Error'])
+          expect(lines()).toEqual([
+            'upper',
+            'examples',
+            'Error',
+            'Click to see its code',
+          ])
         );
         expect(boxOf(2).style.border).toContain('var(--mantine-color-red-6)');
       } finally {

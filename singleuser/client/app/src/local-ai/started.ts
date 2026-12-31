@@ -6,6 +6,7 @@
 // starts them when the user turns the switch on in a page that started none. Settings → AI and the
 // tab's panel follow what started, so its connection shows without a reload. The AI client's frame
 // gives nothing, so nothing starts there.
+import { drawerShown, isWide, useRightDrawer } from '@microquant/ui-core/core/layouts/main-layout/drawers/drawer-store.ts';
 import { useCallback, useSyncExternalStore } from 'react';
 import type { LocalAi, LocalAiOptions } from './local-ai.ts';
 import type { LocalAiStore } from './settings.ts';
@@ -48,6 +49,22 @@ export function useAiAppConnected(): boolean {
     return () => stops.forEach((stop) => stop?.());
   }, [connection, remote]);
   return useSyncExternalStore(follow, () => connection?.state().state === 'connected' || remote?.state().state === 'connected');
+}
+
+/**
+ * Opens the page at `path` that an AI app's call ran on, such as the dagboard it saved, with `push`,
+ * the router's. The assistant's sidebar doesn't come up with it where it wasn't showing: the device
+ * keeps it open beside a dagboard's or a brick's page once the user opened it, and pages such as the
+ * home keep it away, so the page that a call opens from the home would open it by itself, beside an
+ * AI app that the user asks in that app, not in the assistant. It stays hidden, as the dagboard's full
+ * view hides it, until the user opens it, and the device keeps the user's choice for the next load.
+ */
+export function openForAiApp(push: (path: string) => void, path: string): void {
+  const assistant = useRightDrawer.getState();
+  if (!drawerShown(assistant, isWide())) {
+    assistant.hide();
+  }
+  push(path);
 }
 
 /** Gives what local AI apps need to start on this page: the monoserver's operations, and the app's navigation and its reading again. */

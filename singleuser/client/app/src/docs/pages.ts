@@ -29,7 +29,7 @@ export const DOCS_HOME: DocPage = {
   path: 'index',
   title: 'Docs',
   description:
-    'How to use dagboard.ai: dagboards, Logic and Link Bricks in Python and R, converting code and spreadsheets, widget packages, bundles, sources and sharing, the assistant and AI apps, and where your work is kept.',
+    'How to use dagboard.ai: dagboards, Logic and Link Bricks in Python and R, converting code and spreadsheets, widget packages, bundles, sources and sharing, setting up AI, with Claude or your own key, where your work is kept, and answers to frequent questions.',
 };
 
 /** The docs' pages, in their menu's order. */
@@ -38,6 +38,12 @@ export const DOCS: readonly DocPage[] = [
     path: 'getting-started',
     title: 'Getting started',
     description: 'Open a sample dagboard, change it, then make a dagboard and a Logic Brick of your own.',
+  },
+  {
+    path: 'claude',
+    title: 'Use dagboard.ai with Claude',
+    description:
+      'Step by step: let Claude on the web, on your phone, in Claude Desktop or in Claude Code build and change dagboards in your dagboard.ai tab, with your Claude plan and no API key.',
   },
   {
     path: 'dagboards',
@@ -77,9 +83,9 @@ export const DOCS: readonly DocPage[] = [
   },
   {
     path: 'assistant',
-    title: 'The assistant and your key',
+    title: 'Set up AI',
     description:
-      "dagboard.ai's assistant answers with your own API key from Anthropic, OpenAI, Google or xAI, which stays in your browser and goes only to that provider, and an AI app on your computer can use dagboard.ai through MCP.",
+      "The three ways to use AI with dagboard.ai: Claude on the web or your phone, an AI app on your computer through MCP, or the assistant built into dagboard.ai with your own API key, which stays in your browser and goes only to its provider.",
   },
   {
     path: 'storage',
@@ -90,6 +96,12 @@ export const DOCS: readonly DocPage[] = [
     path: 'browsers',
     title: 'Browsers',
     description: 'Which browsers dagboard.ai supports, and what it needs from them.',
+  },
+  {
+    path: 'faq',
+    title: 'Frequently asked questions',
+    description:
+      'Short answers about dagboard.ai and microQuant, accounts and open source, the ways to use AI and MCP, API keys in Logic Bricks, Python packages in the browser, R, your own data, sharing and getting help.',
   },
 ];
 

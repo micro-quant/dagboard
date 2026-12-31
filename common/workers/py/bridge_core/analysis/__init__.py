@@ -25,6 +25,10 @@ gives each table's CSV, by the path of its data file, and read_sheet the cells o
 table's rows and a group's values past the first ten withheld. sheet.py splits the workbook into
 its parts, with the modules its docstring lists.
 
+split_module(filename, data) splits one Python module, build_from_module's, into bricks and a
+dagboard's plan, and join_module(data) writes a dagboard's bricks and plan back as such a module
+(onefile.py).
+
 The package's own modules hold the rest: steps.py reads a notebook's or a module's steps, readcode.py
 gives their source, nesting.py keeps the parser within the stack, and files.py finds the file to
 read. This module names what they offer, so callers import it all from bridge_core.analysis.
@@ -47,6 +51,7 @@ from bridge_core.analysis.nesting import (
     parse,
     too_deep,
 )
+from bridge_core.analysis.onefile import join_module, split_module
 from bridge_core.analysis.readcode import (
     FILE_STEP,
     MAX_SOURCE,
@@ -85,6 +90,7 @@ __all__ = [
     "decode",
     "entry",
     "file_steps",
+    "join_module",
     "magics",
     "member_of",
     "module",
@@ -102,6 +108,7 @@ __all__ = [
     "result",
     "sheet",
     "sheet_tables",
+    "split_module",
     "to_json",
     "too_deep",
     "xlsx",

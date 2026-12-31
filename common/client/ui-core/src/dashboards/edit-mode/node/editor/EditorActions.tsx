@@ -1,5 +1,5 @@
-// The node editor's buttons: a brick's Code and Edit this brick…, then Remove and Save. A run-only
-// brick has no Code: its code stays with its owner.
+// The node editor's buttons: a brick's View Code and Edit this brick…, then Remove and Save. A run-only
+// brick has no View Code: its code stays with its owner.
 import { t } from '@microquant/model/core/i18n/locale';
 import { Group, Tooltip } from '@mantine/core';
 import { gitReference } from '@microquant/contracts/sources';
@@ -128,7 +128,7 @@ function CodeButton({
             })
       }
     >
-      {t('Code')}
+      {t('View Code')}
     </CustomButton>
   );
 }

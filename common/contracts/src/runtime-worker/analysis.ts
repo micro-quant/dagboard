@@ -1,5 +1,6 @@
 // The analyser's methods, which a Python worker serves: the analysis and the steps of code, a
-// project's overview, and a workbook's analysis, cells and tables, with the shapes they take and answer.
+// project's overview, a workbook's analysis, cells and tables, and one module's bricks and
+// dagboard, split and joined, with the shapes they take and answer.
 
 /**
  * CodeFile → its analysis, as compact JSON text valid against contracts/ai/code-analysis.json
@@ -32,8 +33,22 @@ export const READ_SHEET = 'singleuser.RuntimeWorker/ReadSheet';
 /** CodeFile → each table's data file, as JSON text: SheetTable[] (`bridge_core.analysis.sheet_tables`). */
 export const SHEET_TABLES = 'singleuser.RuntimeWorker/SheetTables';
 
+/**
+ * CodeFile, a Python module → its bricks and its dagboard's plan, as compact JSON text: ModuleSplit
+ * (bridge-core's `bridge_core.analysis.split_module`). Like AnalyzeCode, it neither imports nor runs
+ * any of the module, and fails a module with a line that can't become a node with INVALID_ARGUMENT,
+ * whose message names each such line for the model.
+ */
+export const SPLIT_MODULE = 'singleuser.RuntimeWorker/SplitModule';
+/**
+ * CodeFile, a plan's JSON, ModuleJoin → the Python module of its bricks and nodes, as compact JSON text: {module}
+ * (`bridge_core.analysis.join_module`). It fails bricks that one module can't hold together, such
+ * as two that define a name differently, with INVALID_ARGUMENT.
+ */
+export const JOIN_MODULE = 'singleuser.RuntimeWorker/JoinModule';
+
 /** The analyser's methods, which a Python worker serves once it has started. */
-export const CODE_METHODS = [ANALYZE_CODE, READ_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, READ_SHEET, SHEET_TABLES] as const;
+export const CODE_METHODS = [ANALYZE_CODE, READ_CODE, ANALYZE_PROJECT, ANALYZE_SHEET, READ_SHEET, SHEET_TABLES, SPLIT_MODULE, JOIN_MODULE] as const;
 
 /** A file to read, such as a notebook, a Python module, a CSV or an Excel workbook, with no proto. */
 export interface CodeFile {
@@ -118,4 +133,42 @@ export interface SheetTable {
   /** Its path in the workspace's data files, such as `sales/Orders.csv`. */
   path: string;
   text: string;
+}
+
+/** A value in a module's plan: a node's output, its only one for null, or a literal. */
+export type PlanValue = { node: number; output: string | null } | { literal: unknown };
+
+/** A call of a module's plan: a brick's, with its arguments by parameter, or a widget's, as the module names it. */
+export type PlanCall =
+  | { brick: string; args: Record<string, PlanValue> }
+  | { widget: string; args: PlanValue[]; kwargs: Record<string, PlanValue> };
+
+/** A node of a module's plan: its call, at its line, with the name the module assigns it to, if any. */
+export type PlanNode = { id: number; line: number; var?: string } & PlanCall;
+
+/** A brick of a module, as SplitModule gives it. */
+export interface PlanBrick {
+  name: string;
+  /** The line its function starts at, in the module. */
+  line: number;
+  /** Its code, as create_function takes it. */
+  code: string;
+  /** Its parameters, in order, each with its annotation's source, and its default where it's a literal. */
+  parameters: { name: string; annotation: string | null; default?: unknown }[];
+  /** The keys of the TypedDict it returns, where the module defines it; null otherwise. */
+  outputs: string[] | null;
+}
+
+/** SplitModule's answer: a module's bricks, in its order, and its dagboard's nodes, each after those it reads, and tabs. */
+export interface ModuleSplit {
+  bricks: PlanBrick[];
+  nodes: PlanNode[];
+  tabs: { name: string; line: number; items: number[] }[];
+}
+
+/** JoinModule's plan: the bricks' code, the nodes, each after those it reads, with a name for those to assign, and the tabs. */
+export interface ModuleJoin {
+  bricks: { name: string; code: string }[];
+  nodes: ({ id: number; var?: string } & PlanCall)[];
+  tabs: { name: string; items: number[] }[];
 }

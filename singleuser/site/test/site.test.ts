@@ -105,6 +105,7 @@ describe('the site', () => {
             'icon-512.png',
             'logo-dark.svg',
             'logo-light.svg',
+            'samples.js',
             'site.css',
           ].map((file) => `${IN_APP_ASSETS}${file}`),
           ...PRESS_LOGOS.map(({ name }) => `${PRESS_FOLDER}${name}`),
@@ -178,7 +179,7 @@ describe('the site', () => {
 
   it("shows a card per sample, mixed across the categories, each one link that opens the sample in the app, with its picture, on the gallery's page", () => {
     const html = texts['samples/index.html']!;
-    const cards = [...html.matchAll(/<li class="card" data-sample="([^"]+)">([\s\S]*?)<\/li>\n(?=<li class="card"|<\/ul>)/g)];
+    const cards = [...html.matchAll(/<li class="card" data-sample="([^"]+)"[^>]*>([\s\S]*?)<\/li>\n(?=<li class="card"|<\/ul>)/g)];
     const mixed = mixedSamples(SAMPLES);
     expect(cards.map(([, file]) => file)).toEqual(mixed.map((sample) => sample.file));
     cards.forEach(([, , card], i) => {
@@ -200,6 +201,20 @@ describe('the site', () => {
       expect(card!.trim()).toMatch(/<\/ul>\s*<\/a>$/);
       expect(text(card!)).not.toContain(sample.licence);
     });
+  });
+
+  it("puts the search and filters above the gallery's cards, hidden until its script shows them, which the page loads from the site's files", () => {
+    const html = texts['samples/index.html']!;
+    expect(html).toMatch(/<div class="gallery-tools" role="search" aria-label="Samples" data-gallery-tools hidden>[\s\S]*<\/div>\s*<p class="gallery-none"[^>]*hidden>[\s\S]*<ul class="gallery">/);
+    expect(html).toContain('<input type="search" name="q"');
+    // Use shows once the index gives samples their uses; Topic, Language and Data have more than one value among the samples
+    const filters = [...html.matchAll(/<(?:select|input type="radio") name="(\w+)"/g)].map(([, name]) => name);
+    expect([...new Set(filters)]).toEqual([...(SAMPLES.some((sample) => sample.uses !== undefined) ? ['use'] : []), 'language', 'data', 'topic'].sort((a, b) =>
+      ['language', 'data', 'use', 'topic'].indexOf(a) - ['language', 'data', 'use', 'topic'].indexOf(b)));
+    expect(html).toContain(`<span role="status" data-gallery-count>${SAMPLES.length} samples</span>`);
+    const scripts = Object.keys(files).filter((path) => /\.[cm]?js$/.test(path) && !path.startsWith('assets/'));
+    expect(scripts).toEqual([expect.stringMatching(new RegExp(`^${IN_APP_ASSETS}samples-[\\w-]{8}\\.js$`))]);
+    expect([...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(([tag]) => tag)).toEqual([`<script type="module" crossorigin src="/${scripts[0]}"></script>`]);
   });
 
   it("gives each docs page the docs' menu, with the page itself as the current one, and a title and description", () => {
@@ -289,10 +304,10 @@ describe('the site', () => {
     expect(brokenLinks({ ...Object.fromEntries(Object.keys(files).map((path) => [path, ''])), ...texts })).toEqual([]);
   });
 
-  it('loads no script, inline style or form, and nothing from another origin but the legal pages\' Termly frames, with no Plausible site', () => {
-    expect(Object.keys(files).filter((path) => /\.[cm]?js$/.test(path) && !path.startsWith('assets/'))).toEqual([]);
+  it('loads no script but the gallery\'s, no inline style or form, and nothing from another origin but the legal pages\' Termly frames, with no Plausible site', () => {
     for (const [path, html] of pages()) {
-      expect(html, path).not.toMatch(/<script|<style|\sstyle=|\son[a-z]+=|javascript:|<form|<object|<embed|<base/i);
+      expect(html.replace(path === 'samples/index.html' ? /<script type="module" crossorigin src="[^"]+"><\/script>/ : /^$/, ''), path)
+        .not.toMatch(/<script|<style|\sstyle=|\son[a-z]+=|javascript:|<form|<object|<embed|<base/i);
       // A legal page has one frame, its Termly document, and no other page has one
       const frames = [...html.matchAll(/<iframe\b[^>]*>/g)].map(([tag]) => /\ssrc="([^"]*)"/.exec(tag)?.[1]);
       expect(frames, path).toEqual(legal(path) ? [legal(path)!.document] : []);
@@ -369,19 +384,24 @@ describe('the site with analytics', () => {
 
   const builtPages = () => Object.entries(built).filter(([path]) => path.endsWith('.html')).map(([path, html]) => [path, html.toString('utf8')] as const);
 
-  it("loads the analytics script on every page, the site's own file in site/, with no inline script", () => {
-    const scripts = Object.keys(built).filter((path) => /\.[cm]?js$/.test(path));
-    expect(scripts).toEqual([expect.stringMatching(new RegExp(`^${IN_APP_ASSETS}analytics-[\\w-]{8}\\.js$`))]);
+  it("loads the analytics script on every page, the site's own file in site/, which the gallery's script imports on its page, with no inline script", () => {
+    const scripts = Object.keys(built).filter((path) => /\.[cm]?js$/.test(path)).sort();
+    expect(scripts).toEqual([
+      expect.stringMatching(new RegExp(`^${IN_APP_ASSETS}analytics-[\\w-]{8}\\.js$`)),
+      expect.stringMatching(new RegExp(`^${IN_APP_ASSETS}samples-[\\w-]{8}\\.js$`)),
+    ]);
+    const [analytics, gallery] = scripts as [string, string];
+    expect(built[gallery]!.toString('utf8')).toContain(analytics.slice(IN_APP_ASSETS.length));
     expect(builtPages().map(([path]) => path).sort()).toEqual(pages().map(([path]) => path).sort());
     for (const [path, html] of builtPages()) {
       expect([...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(([tag]) => tag), path)
-        .toEqual([`<script type="module" crossorigin src="/${scripts[0]}"></script>`]);
+        .toEqual([`<script type="module" crossorigin src="/${path === 'samples/index.html' ? gallery : analytics}"></script>`]);
       expect(html, path).not.toMatch(/<style|\sstyle=|\son[a-z]+=|javascript:|<form|<base/i);
     }
   });
 
   it("counts for the build's site, and sends only to Plausible", () => {
-    const script = Object.entries(built).find(([path]) => path.endsWith('.js'))![1].toString('utf8');
+    const script = Object.entries(built).find(([path]) => /analytics-[\w-]{8}\.js$/.test(path))![1].toString('utf8');
     expect(script).toMatch(/["`]dagboard\.ai["`]/);
     expect([...new Set(script.match(/https?:\/\/[^"'`\s)]+/g))]).toEqual(['https://plausible.io/api/event']);
   });

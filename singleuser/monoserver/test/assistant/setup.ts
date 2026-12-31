@@ -10,17 +10,18 @@ import { probeUrlCode } from '@microquant/contracts/ai';
 import { AI_KEY_METADATA, AI_MODEL_METADATA, AI_VENDOR_METADATA } from '@microquant/contracts/assistant';
 import { Client, Code, RpcError, serve, type RpcStatus } from '@microquant/contracts/rpc';
 import { FunctionMetadataSchema } from '@microquant/contracts/shared/faasd';
-import { ValueMapSchema } from '@microquant/contracts/shared/wire_types';
+import { ValueMapSchema, type ValueJson } from '@microquant/contracts/shared/wire_types';
 import { afterEach, expect } from 'vitest';
 import { ThreadStore, type ChatStorage, type EngineFactory } from '../../src/assistant/index.ts';
 import type { GitHostsOptions } from '../../src/bundles/git-hosts.ts';
 import type { CodeAnalyser } from '../../src/code-import/index.ts';
 import type { CodeScanner } from '../../src/code-review/index.ts';
 import type { RuntimeHost } from '../../src/hosts/index.ts';
+import type { LibraryBrick } from '../../src/registry/index.ts';
 import { createRouter, type Router } from '../../src/router.ts';
 import { ObjectStore } from '../../src/store/index.ts';
 import { arc, brickMeta, fn, t, v, vmJson } from '../engine/builders.ts';
-import { FakeHost, libraryBrick, type FakeRun } from '../hosts/fake-host.ts';
+import { FakeHost, hang, libraryBrick, type FakeRun } from '../hosts/fake-host.ts';
 
 export const KEY = 'sk-ant-api03-assistant-test-key-0123456789';
 export const PYODIDE = { org: '_root', bucket: 'lib', name: 'pyodide' };
@@ -61,6 +62,40 @@ export const SALES_HISTORY_REVENUE = 32895;
 export const REGIONAL_REVENUE_CODE = 'def handle():\n    sales = pd.read_csv("data/regional_sales/regional_sales.csv")\n    return sales["Units"] * sales["Price"]\n';
 /** Its revenues, row by row: 13 weeks of the North's and the South's. */
 export const REGIONAL_REVENUES = Array.from({ length: 13 }, (_, week) => [40 + 2 * week, 30 + 3 * week].map((units) => units * (week < 6 ? 2.5 : 2.75))).flat();
+
+/** A brick that gives a table of 1,000 orders, each one's units, from 1 to 50 and back to 1, and its region. */
+export const ORDERS_TABLE_CODE = 'def handle():\n    return orders\n';
+/** ORDERS_TABLE_CODE's table, as protojson. */
+export const ORDERS_TABLE = {
+  dataframe: {
+    rowsIndex: { dimensions: [{ size: 1000 }] },
+    colsIndex: { dimensions: [{ values: { strings: { items: ['Units', 'Region'] } } }] },
+    arrays: [
+      { ints: { items: Array.from({ length: 1000 }, (_, i) => String((i % 50) + 1)) } },
+      { strings: { items: Array.from({ length: 1000 }, (_, i) => (i % 2 === 0 ? 'South' : 'North')) } },
+    ],
+  },
+};
+/** What ORDERS_TABLE's columns hold past their first ten rows: their rows, and the units' sum, min and max. */
+export const ORDERS_TABLE_WITHHELD = [
+  { at: 'dataframe.arrays[0].ints', rows: 1000, sum: 25_500, min: 1, max: 50 },
+  { at: 'dataframe.arrays[1].strings', rows: 1000 },
+];
+/** A brick that gives ORDERS_TABLE with tax at the rate it takes: the build guide's worked example's revenue. */
+export const TAXED_ORDERS_CODE = 'def handle(tax_rate):\n    return orders * (1 + tax_rate)\n';
+/** A brick that counts a table's rows. */
+export const COUNT_ROWS_CODE = 'def handle(table):\n    return float(len(table))\n';
+/** A brick that gives a series of 1,000 values, from 0 to 999. */
+export const LONG_SERIES_CODE = 'def handle():\n    return pd.Series(range(1000), dtype=float)\n';
+
+/** A brick that raises on its fixture: its run answers with the error it raised. */
+export const RAISING_CODE = 'def handle(x):\n    raise ValueError("x must be positive")\n\ninput_fixtures = {"x": 1.0}\n';
+/** The message of RAISING_CODE's error. */
+export const RAISED = 'ValueError: x must be positive';
+/** A brick that scales x by factor, with a fixture for x alone, so factor takes its default, 10. */
+export const SCALE_CODE = 'def handle(x, factor):\n    return factor * x\n\ninput_fixtures = {"x": 4.0}\n';
+/** A brick whose run never ends by itself, until its call is cancelled. */
+export const HANGING_CODE = 'def handle():\n    while True:\n        pass\n';
 
 /** Records the arguments of every method called on `target`. */
 export function recorded<T extends object>(target: T, calls: unknown[][]): T {
@@ -115,12 +150,35 @@ const host = (): FakeHost => new FakeHost({
         ? { union: { case: 'error', value: { message: 'ValueError: probe_url sends no secrets: give the URL without its apikey parameter' } } }
         : { union: { case: 'outputs', value: fromJson(ValueMapSchema, { items: [{ name: '', value: { scalar: { string: JSON.stringify({ url: text, reached: true }) } } }] }) } };
     },
+    [RAISING_CODE]: () => ({ union: { case: 'error', value: { message: RAISED } } }),
+    [SCALE_CODE]: (inputs) => {
+      const scalar = (name: string) => {
+        const value = inputs?.items.find((item) => item.name === name)?.value?.union;
+        return value?.case === 'scalar' && value.value.union.case === 'float' ? value.value.union.value : undefined;
+      };
+      return { union: { case: 'outputs', value: floats((scalar('factor') ?? 10) * (scalar('x') ?? NaN)) } };
+    },
+    [HANGING_CODE]: hang,
     [SALES_HISTORY_CODE]: () => ({ union: { case: 'outputs', value: floats(SALES_HISTORY_REVENUE) } }),
     [REGIONAL_REVENUE_CODE]: () => ({
       union: {
         case: 'outputs',
         value: fromJson(ValueMapSchema, {
           items: [{ name: '', value: { series: { index: { dimensions: [{ size: REGIONAL_REVENUES.length }] }, values: { doubles: { items: REGIONAL_REVENUES } } } } }],
+        }),
+      },
+    }),
+    [ORDERS_TABLE_CODE]: () => ({ union: { case: 'outputs', value: fromJson(ValueMapSchema, { items: [{ name: '', value: ORDERS_TABLE as ValueJson }] }) } }),
+    [TAXED_ORDERS_CODE]: () => ({ union: { case: 'outputs', value: fromJson(ValueMapSchema, { items: [{ name: '', value: ORDERS_TABLE as ValueJson }] }) } }),
+    [COUNT_ROWS_CODE]: (inputs) => {
+      const table = inputs?.items[0]?.value?.union;
+      return { union: { case: 'outputs', value: floats(table?.case === 'dataframe' ? Number(table.value.rowsIndex?.dimensions[0]?.size ?? NaN) : NaN) } };
+    },
+    [LONG_SERIES_CODE]: () => ({
+      union: {
+        case: 'outputs',
+        value: fromJson(ValueMapSchema, {
+          items: [{ name: '', value: { series: { index: { dimensions: [{ size: 1000 }] }, values: { doubles: { items: Array.from({ length: 1000 }, (_, i) => i) } } } } }],
         }),
       },
     }),
@@ -159,18 +217,21 @@ afterEach(() => open.splice(0).forEach((close) => close()));
 
 /**
  * A monoserver whose assistant makes its engines with `engines`, whose conversions read code with
- * `analyser`, and whose reviews scan code with `scanner`.
+ * `analyser`, and whose reviews scan code with `scanner`. Its library holds `library`, or else one
+ * brick, basics' one. Its bricks run on `host`, or else on the fake host above.
  */
 export function monoserver(
   engines: EngineFactory,
-  { threads = new ThreadStore(), analyser, scanner, git, chatStorage }: { threads?: ThreadStore; analyser?: CodeAnalyser; scanner?: CodeScanner; git?: GitHostsOptions; chatStorage?: ChatStorage } = {},
+  { threads = new ThreadStore(), analyser, scanner, git, chatStorage, library = [libraryBrick('basics', 'one', brickMeta({}, { '': t.float }))], runtimeHost = host() }: {
+    threads?: ThreadStore; analyser?: CodeAnalyser; scanner?: CodeScanner; git?: GitHostsOptions; chatStorage?: ChatStorage; library?: LibraryBrick[]; runtimeHost?: RuntimeHost;
+  } = {},
 ): Monoserver {
   const indexedDB = new IDBFactory();
   const store = new ObjectStore({ indexedDB, persist: async () => true });
   const hostCalls: unknown[][] = [];
   const router = createRouter({
-    store, engines, threads, analyser, scanner, git, ...(chatStorage !== undefined && { chatStorage }), library: [libraryBrick('basics', 'one', brickMeta({}, { '': t.float }))],
-    hosts: new Map([['_root.lib/pyodide', recorded<RuntimeHost>(host(), hostCalls)]]),
+    store, engines, threads, analyser, scanner, git, ...(chatStorage !== undefined && { chatStorage }), library,
+    hosts: new Map([['_root.lib/pyodide', recorded<RuntimeHost>(runtimeHost, hostCalls)]]),
   });
   const { port1, port2 } = new MessageChannel();
   const stop = serve(port2, router);

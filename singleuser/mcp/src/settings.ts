@@ -1,10 +1,12 @@
 // The server's settings, from its command line and its environment: the transport, stdio by
 // default or HTTP on 127.0.0.1, the app's files and the hosts the frame may call, and the relay to
 // the user's app tab: its port, its timeout and the file it keeps the paired token's hash
-// in. None is a secret, and none is needed: the defaults are dagboard.ai's.
+// in, and the prototype variants to turn on. None is a secret, and none is needed: the defaults
+// are dagboard.ai's.
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { OPT_IN_VARIANTS } from '@microquant/contracts/mcp-app';
 import { DEFAULT_RELAY_PORT } from '@microquant/contracts/mcp-relay';
 import type { EndpointOptions } from './endpoint.ts';
 
@@ -49,6 +51,8 @@ Environment:
   MCP_RELAY_TIMEOUT    How long a call may take in the tab, in seconds (default 300)
   MCP_RELAY_FILE       The file that keeps the paired tab's token hash
                        (default ~/.config/dagboard-mcp/relay.json)
+  MCP_VARIANTS         Prototype tools to turn on, comma-separated: ${OPT_IN_VARIANTS.join(', ')}
+                       (default none)
 `;
 
 const httpsOrigin = (text: string, name: string): string => {
@@ -98,7 +102,9 @@ function relayFrom(port: string, env: Record<string, string | undefined>, home: 
  * - --relay-port or MCP_RELAY_PORT, the relay's port, default 8787, the only one the app connects
  *   to, or off, with MCP_RELAY_TIMEOUT and MCP_RELAY_FILE;
  * - MCP_APP_BASE, the app's files, default https://dagboard.ai/, read as a folder;
- * - MCP_CONNECT_DOMAINS, the origins the frame may call beside the app's, comma-separated.
+ * - MCP_CONNECT_DOMAINS, the origins the frame may call beside the app's, comma-separated;
+ * - MCP_VARIANTS, the prototype variants to turn on, comma-separated, of OPT_IN_VARIANTS; none by
+ *   default, when the settings leave variants out.
  */
 export function settingsFrom(args: string[], env: Record<string, string | undefined>, home: string = homedir()): Settings {
   const { values } = parseArgs({
@@ -122,6 +128,12 @@ export function settingsFrom(args: string[], env: Record<string, string | undefi
     .map((text) => text.trim())
     .filter((text) => text !== '')
     .map((text) => httpsOrigin(text, 'MCP_CONNECT_DOMAINS'));
+  const variants = [...new Set((env.MCP_VARIANTS ?? '').split(',').map((text) => text.trim()).filter((text) => text !== ''))];
+  for (const variant of variants) {
+    if (!OPT_IN_VARIANTS.includes(variant)) {
+      throw new Error(`MCP_VARIANTS must name variants of ${OPT_IN_VARIANTS.join(', ')}, and ${variant} isn't one`);
+    }
+  }
   const relay = relayFrom(values['relay-port'] ?? (env.MCP_RELAY_PORT || String(DEFAULT_RELAY_PORT)), env, home);
   // Both on one port, one listener would fail, depending on which binds first; 0 is any free port, so two of them differ
   if (values.http && relay !== undefined && port !== 0 && relay.port === port) {
@@ -129,6 +141,7 @@ export function settingsFrom(args: string[], env: Record<string, string | undefi
   }
   const print = values.help ? 'help' : values.version ? 'version' : undefined;
   return {
-    transport: values.http ? 'http' : 'stdio', port, appBase, connectDomains, ...(relay !== undefined && { relay }), ...(print !== undefined && { print }),
+    transport: values.http ? 'http' : 'stdio', port, appBase, connectDomains, ...(variants.length > 0 && { variants }), ...(relay !== undefined && { relay }),
+    ...(print !== undefined && { print }),
   };
 }

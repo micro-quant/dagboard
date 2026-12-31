@@ -28,6 +28,10 @@ export interface CodeAnalyser {
   readSheet(file: CodeFile, signal: AbortSignal): Promise<string>;
   /** A workbook's tables, as JSON text: a list of {path, text}, each table's data file. */
   sheetTables(file: CodeFile, signal: AbortSignal): Promise<string>;
+  /** One module's bricks and dagboard plan, as JSON text. Rejects for a module that can't become a dagboard, saying why. */
+  splitModule?(file: CodeFile, signal: AbortSignal): Promise<string>;
+  /** The module of a dagboard's plan, `file.data` the plan's JSON, as JSON text {module}. Rejects for a plan one module can't hold, saying why. */
+  joinModule?(file: CodeFile, signal: AbortSignal): Promise<string>;
 }
 
 /** A file of an import, as the analyser reads it, with its size or where it is, for the model. */
@@ -123,6 +127,34 @@ export class ImportFiles {
       throw new Error(`the data files of ${name} can't be unpacked: ${messageOf(err)}`, { cause: err });
     }
     return Object.entries(unpacked).map(([entry, bytes]) => ({ path: named.get(pathInProject(entry))!, bytes }));
+  }
+
+  /**
+   * The size in bytes of the file of a zip of the import that `<zip>/<path>` names, unpacked, as
+   * the zip's directory gives it: of the first file at that path, as the project keeps it. Undefined
+   * for a file of the import itself, or a path the zip lacks or can't be read for.
+   */
+  bytesInZip(name: string): number | undefined {
+    const { code } = this.file(name);
+    if (code.member === undefined) {
+      return undefined;
+    }
+    const path = pathInProject(code.member);
+    let bytes: number | undefined;
+    try {
+      // Nothing is unpacked: the filter reads each entry's size, and keeps none
+      unzipSync(code.data, {
+        filter: (entry) => {
+          if (bytes === undefined && pathInProject(entry.name) === path) {
+            bytes = entry.originalSize;
+          }
+          return false;
+        },
+      });
+    } catch {
+      return undefined;
+    }
+    return bytes;
   }
 
   /** A workbook's tables, each as its data file. */

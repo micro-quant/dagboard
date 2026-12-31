@@ -22,7 +22,7 @@ import { createReadStream, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { legalDocuments, TERMLY } from '@microquant/contracts/legal';
-import { mixedSamples, SAMPLES, type Sample } from '@microquant/samples';
+import { CATEGORIES, mixedSamples, SAMPLES, USES, type Sample } from '@microquant/samples';
 import type { Plugin, Rollup } from 'vite';
 import { APP_CONFIG } from '../../client/app/src/config.ts';
 import { DOCS, DOCS_HOME, docPage, nextDoc } from '../../client/app/src/docs/pages.ts';
@@ -44,7 +44,7 @@ interface PagesOptions {
   app: string;
   /** The samples the gallery shows. Default: the index's. */
   samples?: Sample[];
-  /** Whether each page loads the analytics script, which counts its views. Default: no, and no page has a script. */
+  /** Whether each page loads the analytics script, which counts its views. Default: no, and no page has it. */
   analytics?: boolean;
   /** The address that the Your data page names for privacy requests, %PRIVACY_EMAIL%. Default: PRIVACY_EMAIL. */
   privacy?: string;
@@ -168,13 +168,77 @@ export function sampleData(sample: Pick<Sample, 'tags'>): string | undefined {
   return sample.tags.includes('public data') ? 'Public data' : undefined;
 }
 
+/** Where a sample's data is, by its tags: its sampleData, and live from the web when a web API gives it. */
+export function sampleDataKinds(sample: Pick<Sample, 'tags'>): string[] {
+  const data = sampleData(sample);
+  return [...(data === undefined ? [] : [data]), ...(sample.tags.includes('web API') ? [LIVE_DATA] : [])];
+}
+
+/** A sample's data that a web API gives when it computes, which the Data filter names. */
+export const LIVE_DATA = 'Live web data';
+
+/** A filter's value as the page's address and the cards name it: in lower case, with a hyphen for each run of other characters. */
+export const filterSlug = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+/**
+ * The gallery's filters, in the bar's order, each by its name in the page's address: what a sample
+ * suits, its category, its bricks' language and where its data is, with the values each can take in
+ * their order. A sample can have several uses and kinds of data, and one category and language.
+ * Use and Topic are rows of choices, to browse by; Language and Data are menus beside the search.
+ */
+export const GALLERY_FILTERS = [
+  { name: 'use', label: 'Use', all: 'All', kind: 'choices', order: USES as readonly string[], of: (sample: Sample) => sample.uses ?? [] },
+  { name: 'topic', label: 'Topic', all: 'All', kind: 'choices', order: CATEGORIES as readonly string[], of: (sample: Sample) => [sample.category] },
+  { name: 'language', label: 'Language', all: 'Any language', kind: 'menu', order: ['Python', 'R', 'Python and R'], of: (sample: Sample) => [sampleLanguage(sample)] },
+  { name: 'data', label: 'Data', all: 'Any data', kind: 'menu', order: ['Public data', 'Made-up data', LIVE_DATA], of: sampleDataKinds },
+] as const;
+
+/** The values of `filter` that some of `samples` have, in its order: a filter none of them has, such as Use for an index without uses, has none. */
+const filterValues = (filter: (typeof GALLERY_FILTERS)[number], samples: readonly Sample[]): string[] =>
+  filter.order.filter((value) => samples.some((sample) => (filter.of(sample) as readonly string[]).includes(value)));
+
+/**
+ * The gallery's search and filters, above its cards, which only its script (src/gallery.ts) shows,
+ * so that without it the page shows every sample and nothing that does nothing. No <form>, since
+ * nothing is sent: the script filters the cards as the visitor types and picks. A filter with fewer
+ * than two values, which wouldn't narrow anything, isn't shown. The count of the samples shown, and
+ * the line when none is, are live, for screen readers.
+ */
+export function galleryTools(samples: readonly Sample[]): string {
+  const filters = GALLERY_FILTERS.map((filter) => ({ filter, values: filterValues(filter, samples) })).filter(({ values }) => values.length > 1);
+  const menus = filters.filter(({ filter }) => filter.kind === 'menu').map(({ filter, values }) => `
+    <label class="gallery-menu"><span>${filter.label}</span>
+      <select name="${filter.name}">
+        <option value="">${filter.all}</option>${values.map((value) => `
+        <option value="${filterSlug(value)}">${escape(value)}</option>`).join('')}
+      </select>
+    </label>`).join('');
+  const choices = filters.filter(({ filter }) => filter.kind === 'choices').map(({ filter, values }) => `
+  <fieldset class="gallery-choices">
+    <legend>${filter.label}</legend>
+    <div class="chips">
+      <label><input type="radio" name="${filter.name}" value="" checked><span>${filter.all}</span></label>${values.map((value) => `
+      <label><input type="radio" name="${filter.name}" value="${filterSlug(value)}"><span>${escape(value)}</span></label>`).join('')}
+    </div>
+  </fieldset>`).join('');
+  return `<div class="gallery-tools" role="search" aria-label="Samples" data-gallery-tools hidden>
+  <div class="gallery-bar">
+    <label class="gallery-search"><span class="visually-hidden">Search the samples</span><input type="search" name="q" placeholder="Search samples" autocomplete="off" spellcheck="false"></label>${menus}
+  </div>${choices}
+  <p class="gallery-count"><span role="status" data-gallery-count>${samples.length} samples</span> <button type="button" class="gallery-clear" data-gallery-clear hidden>Clear</button></p>
+</div>
+<p class="gallery-none" data-gallery-none hidden>No sample matches. <button type="button" class="gallery-clear" data-gallery-clear>Clear the search and filters</button></p>`;
+}
+
 /**
  * One card per sample, mixed across the categories as the app's home row shows them, as the
  * home's dagboard cards draw theirs: the whole card is one link that opens the sample, with
  * its picture on a tile, its title and its line, then what helps pick one, which ends it, each named
  * on hover: its category, its bricks' language and where its data comes from. The data's credit and
  * licence, which its terms ask for, are where the data shows: in the sample's own description, and
- * in the app's licences. Its title is an <h2>, under the page's <h1>.
+ * in the app's licences. Its title is an <h2>, under the page's <h1>. The card names its value of
+ * each filter, as filterSlug writes it, space-separated, and, for the search, what it doesn't show:
+ * its tags, uses and data's credit.
  */
 export function gallery(samples: Sample[]): string {
   const cards = mixedSamples(samples).map((sample) => {
@@ -185,7 +249,9 @@ export function gallery(samples: Sample[]): string {
     const facts = [['Category', sample.category], ['Language', sampleLanguage(sample)], ...(data === undefined ? [] : [['Data', data]])]
       .map(([label, value]) => `<li title="${label}">${escape(value!)}</li>`)
       .join('');
-    return `<li class="card" data-sample="${escape(sample.file)}">
+    const filters = GALLERY_FILTERS.map((filter) => ` data-${filter.name}="${(filter.of(sample) as readonly string[]).map(filterSlug).join(' ')}"`).join('');
+    const search = [...sample.tags.filter((tag) => tag !== 'sample'), ...(sample.uses ?? []), ...sampleDataKinds(sample), sample.credit].join(' ');
+    return `<li class="card" data-sample="${escape(sample.file)}"${filters} data-search="${escape(search)}">
   <a class="card-link" href="${href}" aria-labelledby="${id}" aria-describedby="${id}-line">
     <span class="card-tile"><img src="${escape(samplePicture(sample))}" alt="" width="240" height="100" loading="lazy"></span>
     <h2 id="${id}">${escape(sample.id)}</h2>
@@ -194,8 +260,11 @@ export function gallery(samples: Sample[]): string {
   </a>
 </li>`;
   });
-  return `<ul class="gallery">\n${cards.join('\n')}\n</ul>`;
+  return `${galleryTools(samples)}\n<ul class="gallery">\n${cards.join('\n')}\n</ul>`;
 }
+
+/** The gallery's script, src/gallery.ts, which only its page loads, after its cards. */
+export const GALLERY_SCRIPT = fileURLToPath(new URL('../src/gallery.ts', import.meta.url));
 
 /**
  * The docs' menu, for the page at `page`, such as `/docs/bricks/`: the docs' index and each page of
@@ -444,15 +513,16 @@ export function pages({ app, samples = SAMPLES, analytics = false, privacy = PRI
       // Before Vite's own processing, so it hashes the stylesheet and brand files the layout names
       order: 'pre',
       handler(html, { filename, path }) {
-        const brand = (file: string) =>
-          command === 'build' ? relative(dirname(filename), join(BRAND, file)).replaceAll('\\', '/') : `/@fs${join(BRAND, file)}`;
+        // A file outside the pages' folder, by its path from the page in a build, or through Vite's /@fs/ in dev
+        const local = (path: string) => (command === 'build' ? relative(dirname(filename), path).replaceAll('\\', '/') : `/@fs${path}`);
+        const brand = (file: string) => local(join(BRAND, file));
         const page = path.replace(/index\.html$/, '');
         const doc = html.includes('<article data-doc></article>') ? docArticle(page) : undefined;
         return layout(html, brand, analytics)
           .replace(/<article data-doc><\/article>/, () => doc!.article)
           .replace(/%DOC_TITLE%/, () => escape(doc!.title))
           .replace(/%DOC_DESCRIPTION%/, () => escape(doc!.description))
-          .replace(/<div data-gallery><\/div>/, gallery(samples))
+          .replace(/<div data-gallery><\/div>/, () => `${gallery(samples)}\n<script type="module" src="${local(GALLERY_SCRIPT)}"></script>`)
           .replace(/<nav data-docs><\/nav>/, docsMenu(page))
           .replace(/<div data-legal><\/div>/, () => legalFrame(page))
           .replace(/<table data-press-facts><\/table>/, () => pressFacts({ samples: samples.length, host, repo: APP_CONFIG.githubUrl }))

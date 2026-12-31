@@ -96,13 +96,13 @@ function ranInTab(result: ToolResult): string {
   return text;
 }
 
-/** Opens Settings → AI from the rail's gear, as a dagboard's page shows the sidebar, and returns its part with the AI apps, in its tab. */
+/** Opens Settings → AI from the rail's gear, as a dagboard's page shows the sidebar, picks the way of an AI app on this computer, and returns its part. */
 async function openAiClients(page: Page) {
   await page.getByTestId('sidebar-rail').getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: /^AI/ }).click();
   const section = page.getByTestId('settings-section');
   await expect(section.getByRole('heading', { name: 'AI', exact: true })).toBeVisible();
-  await section.getByRole('tab', { name: 'Use dagboard.ai from an AI app' }).click();
+  await section.locator('[data-way="ai-to-dagboard"]').click();
   return section.locator('#settings-part-ai-to-dagboard');
 }
 
@@ -122,7 +122,7 @@ test('a local AI app pairs with the tab, lists the dagboards, opens one, compute
 
     // Pairing, the first time
     const section = await openAiClients(page);
-    await expect(section.getByText('The browser may ask to let dagboard.ai reach devices on the local network', { exact: false })).toBeVisible();
+    await expect(section.getByText('If the browser asks to reach devices on your network, allow it', { exact: false })).toBeVisible();
     await expect(section.getByText(`Connects only to ws://127.0.0.1:${DEFAULT_RELAY_PORT}/relay`, { exact: false })).toBeVisible();
     // Mantine 9 lays the switch's input over it and its label
     await section.getByRole('switch', { name: 'Let local AI apps use this workspace' }).click();
@@ -149,15 +149,29 @@ test('a local AI app pairs with the tab, lists the dagboards, opens one, compute
     expect(id, JSON.stringify(dagboards)).toBeDefined();
     await expect(panel.getByText('AI app connected')).toBeVisible();
 
-    // A new page connects again, and its panel waits for its first call
+    // A new page connects again, and its panel waits for its first call. The device keeps the
+    // assistant open from an earlier visit, which the dagboards' page keeps away: the dagboard the
+    // AI app opens doesn't bring it up, nor does the save the user confirms there
+    await page.evaluate(() => localStorage.setItem('drawer-right-state', 'open'));
     await page.goto('/dagboards');
     await expect(aiApp).toContainText('Connected');
     const dagboard = JSON.parse(ranInTab(await server.call('get_dagboard', { resource_id: id }))) as Record<string, unknown>;
     await expect(page).toHaveURL((url) => url.pathname === dagboardPath);
     await expect(page.getByText(TITLE, { exact: true })).toBeVisible();
+    const robot = page.locator('[data-tour="dagboard-toolbar"]').getByRole('button', { name: 'Open AI assistant' });
+    await expect(robot).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.getByTestId('main-aside')).not.toBeInViewport();
 
     const computed = ranInTab(await server.call('compute_dag', { dagboard_json: JSON.stringify(dagboard) }));
     expect(computed.length).toBeGreaterThan(0);
+
+    // Past the panel's height the calls scroll, and the latest shows, with what it asks of the user,
+    // also once the panel comes back after Close
+    for (let read = 0; read < 10; read += 1) {
+      ranInTab(await server.call('list_dagboards'));
+    }
+    await panel.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(panel).toHaveCount(0);
 
     // A write waits for the user in the tab
     const edited = JSON.stringify(dagboard).replace(JSON.stringify(TITLE), JSON.stringify(EDITED));
@@ -165,10 +179,13 @@ test('a local AI app pairs with the tab, lists the dagboards, opens one, compute
     const saving = server.call('save_dagboard', { resource_id: id, dagboard_json: edited });
     const line = panel.getByTestId('mcp-call').filter({ hasText: 'Save a dagboard' }).last();
     await expect(line).toHaveAttribute('data-step', 'confirm');
+    // In sight as it is, since a click would scroll it there
+    await expect(line.getByRole('button', { name: 'Save it' })).toBeInViewport({ ratio: 1 });
     await line.getByRole('button', { name: 'Save it' }).click();
     ranInTab(await saving);
     await expect(page.getByText(EDITED, { exact: true })).toBeVisible();
     await expect(page.getByText(TITLE, { exact: true })).toHaveCount(0);
+    await expect(robot).toHaveAttribute('aria-pressed', 'false');
 
     // Disconnect turns the setting off, and the server answers as with no tab
     await panel.getByRole('button', { name: 'Disconnect' }).click();

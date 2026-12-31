@@ -1,20 +1,29 @@
 // Settings → AI's AI apps on the internet, such as Claude on the web, on the phone and in Claude
 // Desktop, which run in their maker's cloud and so can't reach an MCP server on the user's
-// computer: the switch that lets them use this workspace through dagboard.ai's hosted relay, off
-// by default; once it's on, the MCP URL to add in the AI app as a custom connector, with Copy, how
-// to add it, where the connection is, and New URL, which makes a new key and so ends the old URL.
-// The URL holds the tab's key, so it says that whoever has it can use the workspace while the tab
-// is connected, with each change confirmed here. A page that started no local AI apps starts them
-// once the switch is on, as Local AI apps do (LocalAiSettings.tsx).
-import { Button, CopyButton, Group, Stack, Switch, Text, TextInput } from '@mantine/core';
+// computer, as three numbered steps: the switch that lets them use this workspace through
+// dagboard.ai's hosted relay, off by default, with where the connection is under it; the MCP URL to
+// add in the AI app as a custom connector, with Copy and New URL, which makes a new key and so ends
+// the old URL; and a button that opens Claude's own page of connectors, with the two choices to make
+// there. The URL holds the tab's key, so it says that whoever has it can use the workspace while the
+// tab is connected, with each change confirmed here. A page that started no local AI apps starts
+// them once the switch is on, as Local AI apps do (LocalAiSettings.tsx).
+import { Anchor, Stack, Switch } from '@mantine/core';
 import { hostedMcpUrl } from '@microquant/contracts/mcp-relay';
 import { t } from '@microquant/model/core/i18n/locale';
 import { SettingsGroup } from '@microquant/ui-core/core/user-settings/SettingsParts.tsx';
 import { useEffect, useState } from 'react';
+import { SITE_PAGES } from '../site-pages.ts';
 import { RELAY_ORIGIN } from './relay-origin.ts';
 import { IDLE_CONNECTION, newRelayKey, useRelayState, type RelayConnection, type RelayState } from './relay-connection.ts';
 import { remoteAiStore, useLocalAiSettings, type LocalAiStore } from './settings.ts';
 import { startOnPage, useLocalAi } from './started.ts';
+import { CopyField, GuideLink, Hint, OpenButton, StatusLine, Step, Steps, type Tone } from './setup-steps.tsx';
+
+/** The tone of the connection's dot. */
+function stateTone(state: RelayState): Tone {
+  if (state.state === 'connected') return 'ok';
+  return state.state === 'waiting' ? 'warn' : 'busy';
+}
 
 /** What the part says of the connection. */
 function stateText(state: RelayState, host: string): string {
@@ -25,7 +34,7 @@ function stateText(state: RelayState, host: string): string {
     case 'connecting':
       return t('Connecting…');
     case 'connected':
-      return t('Connected to {host}. Keep this tab open while you use dagboard.ai from your AI app. Changes need your confirmation here.', { host });
+      return t('Connected to {host}. Keep this tab open.', { host });
     case 'waiting':
       return state.busy
         ? t('Another dagboard.ai tab in this browser is connected. This tab connects once it isn’t.')
@@ -33,52 +42,38 @@ function stateText(state: RelayState, host: string): string {
   }
 }
 
-/** The MCP URL, with Copy and New URL, and the connection's state. */
-function Connector({ store, connection, origin }: { store: LocalAiStore; connection?: RelayConnection; origin: string }) {
-  const { token } = useLocalAiSettings(store);
+/** Claude's own page of connectors, where Add custom connector is. */
+export const CLAUDE_CONNECTORS = 'https://claude.ai/customize/connectors';
+
+/** The docs' step-by-step guide to Claude on the web, on the phone and in Claude Desktop. */
+const GUIDE = `${SITE_PAGES.docs('claude')}#claude-on-the-web-on-your-phone-or-in-claude-desktop`;
+
+/** How the connection is doing, under the switch, once it's on. */
+function ConnectionState({ connection, origin }: { connection?: RelayConnection; origin: string }) {
   const state = useRelayState(connection ?? IDLE_CONNECTION);
-  const host = new URL(origin).host;
+  return (
+    <StatusLine tone={stateTone(state)} testId="remote-ai-state" state={state.state}>
+      {stateText(state, new URL(origin).host)}
+    </StatusLine>
+  );
+}
+
+/** The MCP URL, with Copy and New URL, once the switch is on: the URL holds the tab's key, so a new one ends the old. */
+function ConnectorUrl({ store, origin }: { store: LocalAiStore; origin: string }) {
+  const { token } = useLocalAiSettings(store);
   if (token === undefined) {
     return null;
   }
-  const url = hostedMcpUrl(token, origin);
   return (
-    <Stack gap="xs" align="stretch">
-      <Group gap="xs" align="flex-end" wrap="nowrap">
-        <TextInput
-          label={t('Connector URL')}
-          value={url}
-          readOnly
-          spellCheck={false}
-          onFocus={(event) => event.currentTarget.select()}
-          style={{ flex: 1, minWidth: 0 }}
-          data-testid="remote-ai-url"
-        />
-        <CopyButton value={url}>
-          {({ copied, copy }) => (
-            <Button size="sm" variant="default" onClick={copy}>
-              {copied ? t('Copied') : t('Copy')}
-            </Button>
-          )}
-        </CopyButton>
-      </Group>
-      <Text size="xs" c="dimmed">
-        {t(
-          'In Claude, open Settings → Connectors, choose Add custom connector, name it dagboard.ai, paste this URL, and add it. It needs no sign-in. Claude on the web, on your phone and in Claude Desktop then use this workspace while this tab is open.',
-        )}
-      </Text>
-      <Text size="xs" c="dimmed">
-        {t('Anyone with this URL can use your workspace while this tab is connected, so keep it private. A new URL ends this one.')}
-      </Text>
-      <Text size="sm" data-testid="remote-ai-state" data-state={state.state}>
-        {stateText(state, host)}
-      </Text>
-      <Group gap="xs">
-        <Button size="xs" variant="default" onClick={() => store.set({ token: newRelayKey() })} data-testid="remote-ai-new-url">
+    <>
+      <CopyField value={hostedMcpUrl(token, origin)} label={t('Connector URL')} testId="remote-ai-url" />
+      <Hint>
+        {t('Keep it private: anyone with it can use your workspace while this tab is connected.')}{' '}
+        <Anchor component="button" type="button" size="xs" onClick={() => store.set({ token: newRelayKey() })} data-testid="remote-ai-new-url">
           {t('New URL')}
-        </Button>
-      </Group>
-    </Stack>
+        </Anchor>
+      </Hint>
+    </>
   );
 }
 
@@ -113,23 +108,29 @@ export function RemoteAiSettings({ origin = RELAY_ORIGIN }: { origin?: string | 
   }
   return (
     <SettingsGroup>
-      <Stack gap="sm" data-testid="remote-ai">
-        <div>
-          <Text size="sm" fw={600}>
-            {t('AI apps on the internet')}
-          </Text>
-          <Text size="xs" c="dimmed" mt={2}>
-            {t('Claude on the web, on your phone and in Claude Desktop, and other AI apps that add a connector by its URL. They reach this tab through dagboard.ai’s relay, which passes their calls on and keeps nothing.')}
-          </Text>
-        </div>
-        <Switch
-          label={t('Let AI apps on the internet use this workspace')}
-          description={t('Connects to {host}, and makes the URL that you add in your AI app.', { host: new URL(origin).host })}
-          checked={on}
-          onChange={(event) => store.set({ on: event.currentTarget.checked })}
-          data-testid="remote-ai-switch"
-        />
-        {on && <Connector store={store} {...(connection !== undefined && { connection })} origin={origin} />}
+      <Stack gap="md" data-testid="remote-ai">
+        <Steps>
+          <Step n={1} title={t('Turn on the connection')} done={on}>
+            <Switch
+              label={t('Let AI apps on the internet use this workspace')}
+              description={t('Connects to {host} while this tab is open. Changes need your confirmation here.', { host: new URL(origin).host })}
+              checked={on}
+              onChange={(event) => store.set({ on: event.currentTarget.checked })}
+              data-testid="remote-ai-switch"
+            />
+            {on && <ConnectionState {...(connection !== undefined && { connection })} origin={origin} />}
+          </Step>
+          <Step n={2} title={t('Copy your connector URL')} waiting={!on}>
+            {on && <ConnectorUrl store={store} origin={origin} />}
+          </Step>
+          <Step n={3} title={t('Add it in Claude')} waiting={!on}>
+            <OpenButton href={CLAUDE_CONNECTORS} testId="remote-ai-claude">
+              {t('Open Claude’s connectors')}
+            </OpenButton>
+            <Hint>{t('Choose Add, then Add custom connector. Paste the URL and pick No sign-in.')}</Hint>
+          </Step>
+        </Steps>
+        <GuideLink href={GUIDE} />
       </Stack>
     </SettingsGroup>
   );

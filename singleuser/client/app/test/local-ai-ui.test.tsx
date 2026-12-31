@@ -22,7 +22,8 @@ import { localAi, startLocalAi, type LocalAi } from '../src/local-ai/local-ai.ts
 import { AssistantSetup } from '../src/local-ai/AssistantSetup.tsx';
 import { LocalAiPanel, SHOWN_AFTER_CALLS } from '../src/local-ai/LocalAiPanel.tsx';
 import { LOCAL_AI_KEYS, localAiStore, REMOTE_AI_KEYS } from '../src/local-ai/settings.ts';
-import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, typeInto } from './app.tsx';
+import { AI_APPS_PART, AI_WEB_PART } from '../src/ai-settings.tsx';
+import { click, closeApp, eventually, find, openApp, openSettingsFromSidebar, pickAiWay, typeInto } from './app.tsx';
 import { fakeOpen, memoryStorage, type FakeSocket } from './fake-relay.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,10 +41,10 @@ afterEach(() => {
   localAi()?.remote?.connection.close();
 });
 
-/** Opens Settings → AI from the sidebar, at its tab with the AI apps. */
-async function openAiApps() {
+/** Opens Settings → AI from the sidebar, at one of its ways: by default, the AI apps on this computer. */
+async function openAiApps(way = AI_APPS_PART) {
   await openSettingsFromSidebar('ai');
-  await click(await find('[data-testid="settings-section"] [role="tab"]', 'Use dagboard.ai from an AI app'));
+  await pickAiWay(way);
 }
 
 describe("Settings → AI's AI apps on the internet", () => {
@@ -58,7 +59,7 @@ describe("Settings → AI's AI apps on the internet", () => {
     await openApp('/', (router) =>
       startLocalAi({ operations: { run: vi.fn() }, navigate: (path) => void router.navigate({ to: path }), changed: vi.fn(), open: fakeOpen(sockets) }),
     );
-    await openAiApps();
+    await openAiApps(AI_WEB_PART);
     const shown = await remote();
     await eventually(() => expect(shown.textContent).toContain('Let AI apps on the internet use this workspace'));
     expect(shown.textContent).toContain('Connects to relay.dagboard.ai');
@@ -71,7 +72,10 @@ describe("Settings → AI's AI apps on the internet", () => {
     expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
     await eventually(() => expect(url()).toBe(`https://relay.dagboard.ai/mcp/${key}`));
     expect(shown.textContent).toContain('Add custom connector');
-    expect(shown.textContent).toContain('Anyone with this URL can use your workspace');
+    expect(shown.textContent).toContain('anyone with it can use your workspace');
+    // Claude's own page of connectors, a click away, in a new tab
+    const claude = shown.querySelector<HTMLAnchorElement>('[data-testid="remote-ai-claude"]')!;
+    expect([claude.href, claude.target]).toEqual(['https://claude.ai/customize/connectors', '_blank']);
     expect(latest().url).toBe('wss://relay.dagboard.ai/relay');
     await act(async () => latest().accept());
     expect(latest().sent).toEqual([{ type: 'hello', token: key }]);
@@ -122,50 +126,72 @@ describe("Settings → AI's local AI apps", () => {
     expect(readFileSync(join(process.cwd(), 'src/docs/assistant.html'), 'utf8')).toContain('<code>dagboard-ai.mcpb</code>');
   });
 
-  it('say only Coming soon until the server is on npm, and how to add it once the build says it is', async () => {
+  it('offer only the AI built into dagboard.ai until the server is on npm, and how to add it once the build says it is', async () => {
     delete APP_CONFIG.mcpOnNpm;
     expect(localAiOn()).toBe(false);
     await openApp('/');
-    await openAiApps();
-    let shown = await section();
-    await eventually(() => expect(shown.textContent).toBe('Coming soon'));
+    await openSettingsFromSidebar('ai');
+    // The AI built into dagboard.ai alone, with no choice of ways
+    const settings = await find('[data-testid="settings-section"]');
+    await find('#settings-part-dagboard-to-ai');
+    expect(settings.querySelector('[data-way]')).toBeNull();
+    expect(document.querySelector('#settings-part-ai-to-dagboard')).toBeNull();
     // No AI app named before it ships
-    for (const app of ['Claude', 'ChatGPT', 'Cursor', 'MCP']) expect(shown.textContent).not.toContain(app);
-    expect(shown.textContent).not.toContain('npx');
-    expect(shown.textContent).not.toContain('Let local AI apps use this workspace');
+    for (const app of ['Claude', 'ChatGPT', 'Cursor', 'MCP']) expect(settings.textContent).not.toContain(app);
     expect(toggle()).toBeNull();
-    expect(shown.querySelector('input')).toBeNull();
     closeApp();
 
     APP_CONFIG.mcpOnNpm = true;
     expect(localAiOn()).toBe(true);
     await openApp('/');
     await openAiApps();
-    shown = await section();
-    await eventually(() => expect(shown.textContent).toContain('In other apps, add dagboard.ai’s MCP server with npx -y @micro-quant/mcp'));
+    const shown = await section();
+    await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai to your AI app'));
     expect(shown.textContent).not.toContain('Coming soon');
     expect(toggle()!.checked).toBe(false);
   });
 
-  it("lead with Claude Desktop's extension, which needs no terminal, then the command, or give only the command in a build that links none", async () => {
+  it("lead with Claude Desktop's extension, which needs no terminal, then a way for each other app, or skip it in a build that links none", async () => {
     APP_CONFIG.mcpOnNpm = true;
     await openApp('/');
     await openAiApps();
     let shown = await section();
+    const apps = () => [...shown.querySelectorAll<HTMLInputElement>('[data-app]')];
+    const pick = async (app: string) => click(shown.querySelector<HTMLElement>(`[data-app="${app}"]`)!);
+    const command = () => shown.querySelector<HTMLInputElement>('input[aria-label="Command"]')?.value;
+    const link = (name: string) => [...shown.querySelectorAll<HTMLAnchorElement>('a')].find((it) => it.textContent === name);
+    await eventually(() => expect(apps().map((it) => it.dataset.app)).toEqual(['claude-desktop', 'claude-code', 'cursor', 'vs-code', 'other']));
     const extension = await find<HTMLAnchorElement>('[data-testid="local-ai-extension"]');
-    expect(extension.textContent).toBe('download the extension');
+    expect(extension.textContent).toBe('Download the extension');
     expect(extension.href).toBe(APP_CONFIG.mcpExtensionUrl);
     expect(extension.href).toMatch(/\/dagboard-ai\.mcpb$/);
-    const text = shown.textContent!;
-    expect(text).toContain('In Claude Desktop, download the extension and open it with Claude Desktop: it needs no terminal.');
-    expect(text.indexOf('download the extension')).toBeLessThan(text.indexOf('npx -y @micro-quant/mcp'));
+    expect(shown.textContent).toContain('Open the file to install it in Claude Desktop. No terminal needed.');
+
+    // Claude Code's command, as the docs give it, to copy
+    await pick('claude-code');
+    await eventually(() => expect(command()).toBe('claude mcp add dagboard-ai -- npx -y @micro-quant/mcp'));
+    // Cursor's and VS Code's links, which add the server with the same command
+    await pick('cursor');
+    const cursor = await eventually(() => link('Add to Cursor')!);
+    const cursorUrl = new URL(cursor.href);
+    expect(`${cursorUrl.protocol}//${cursorUrl.host}${cursorUrl.pathname}`).toBe('cursor://anysphere.cursor-deeplink/mcp/install');
+    expect(cursorUrl.searchParams.get('name')).toBe('dagboard-ai');
+    expect(JSON.parse(atob(cursorUrl.searchParams.get('config')!))).toEqual({ command: 'npx', args: ['-y', '@micro-quant/mcp'] });
+    await pick('vs-code');
+    const vsCode = await eventually(() => link('Add to VS Code')!);
+    expect(vsCode.href.startsWith('vscode:mcp/install?')).toBe(true);
+    expect(JSON.parse(decodeURIComponent(vsCode.href.slice('vscode:mcp/install?'.length)))).toEqual({ name: 'dagboard-ai', command: 'npx', args: ['-y', '@micro-quant/mcp'] });
+    // Any other app: the command alone
+    await pick('other');
+    await eventually(() => expect(command()).toBe('npx -y @micro-quant/mcp'));
     closeApp();
 
     delete APP_CONFIG.mcpExtensionUrl;
     await openApp('/');
     await openAiApps();
     shown = await section();
-    await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai’s MCP server to the app with npx -y @micro-quant/mcp'));
+    await eventually(() => expect(apps().map((it) => it.dataset.app)).toEqual(['claude-code', 'cursor', 'vs-code', 'other']));
+    expect(command()).toBe('claude mcp add dagboard-ai -- npx -y @micro-quant/mcp');
     expect(document.querySelector('[data-testid="local-ai-extension"]')).toBeNull();
   });
 
@@ -191,7 +217,7 @@ describe("Settings → AI's local AI apps", () => {
     await openAiApps();
     const shown = await section();
     await eventually(() => expect(shown.textContent).toContain('Let local AI apps use this workspace'));
-    expect(shown.textContent).toContain('The browser may ask to let dagboard.ai reach devices on the local network: allow it.');
+    expect(shown.textContent).toContain('If the browser asks to reach devices on your network, allow it.');
     expect(shown.textContent).toContain('ws://127.0.0.1:8787/relay');
     expect(shown.textContent).toContain('npx -y @micro-quant/mcp');
     expect(toggle()!.checked).toBe(false);
@@ -227,8 +253,9 @@ describe("Settings → AI's local AI apps", () => {
     await openAiApps();
     expect(latest().url).toBe('ws://127.0.0.1:8787/relay');
     await act(async () => latest().drop(1006));
-    await eventually(() => expect(state()).toContain('Waiting for the MCP server on port 8787'));
-    expect((await section()).querySelector('input:not([type="checkbox"])')).toBeNull();
+    await eventually(() => expect(state()).toContain('Waiting for the MCP server, which your AI app starts.'));
+    // No field for a port: the switch, and the choice of AI app in the first step
+    expect((await section()).querySelector('input:not([type="checkbox"]):not([data-app])')).toBeNull();
   });
 });
 
@@ -253,6 +280,7 @@ describe("the tab's panel", () => {
   const panel = () => document.querySelector<HTMLElement>('[aria-label="dagboard.ai\'s calls"]');
   const button = (name: string) => [...(panel()?.querySelectorAll('button') ?? [])].find((it) => it.textContent === name);
   const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+  const callLines = () => panel()?.querySelectorAll('[data-testid="mcp-call"]').length ?? 0;
 
   async function draw(started: LocalAi) {
     await act(async () =>
@@ -319,7 +347,7 @@ describe("the tab's panel", () => {
     started.connection.close();
   });
 
-  it("closes itself a few seconds after the calls are done, unless the pointer is over it, and shows above edit mode's + and beside the assistant", async () => {
+  it("folds its calls under its header a while after they're done, unless the pointer is over it, shows them again on the next call or the chevron, and shows above edit mode's + and beside the assistant", async () => {
     const settings = localAiStore(memoryStorage());
     settings.set({ on: true, token: 't' });
     const run = vi.fn(async (name: string) => ({ output: `${name} output`, isError: false }));
@@ -341,20 +369,27 @@ describe("the tab's panel", () => {
       expect(position.getPropertyValue('--affix-right')).toBe('calc(var(--mantine-spacing-md) + var(--app-shell-aside-offset, 0px))');
 
       await tick(SHOWN_AFTER_CALLS - 100);
-      expect(panel()).not.toBeNull();
+      expect(callLines()).toBe(1);
       await tick(100);
-      expect(panel()).toBeNull();
+      // Folded, the header stays, with the chevron that shows the calls again
+      expect(panel()!.textContent).toContain('AI app connected');
+      expect(callLines()).toBe(0);
+      await act(async () => panel()!.querySelector<HTMLButtonElement>('[aria-label="Show the calls"]')!.click());
+      expect(callLines()).toBe(1);
+      await tick(SHOWN_AFTER_CALLS);
+      expect(callLines()).toBe(0);
 
-      // The next call shows it again, and it stays while the pointer is over it
+      // The next call shows them again, and they stay while the pointer is over the panel
       await act(async () => latest().receive({ type: 'call', id: 'c2', name: 'list_dagboards', arguments: {}, confirm: false, readOnly: true }));
       await tick(0);
-      expect(panel()).not.toBeNull();
+      expect(callLines()).toBe(2);
       await act(async () => panel()!.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body })));
       await tick(SHOWN_AFTER_CALLS * 2);
-      expect(panel()).not.toBeNull();
+      expect(callLines()).toBe(2);
       await act(async () => panel()!.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })));
       await tick(SHOWN_AFTER_CALLS);
-      expect(panel()).toBeNull();
+      expect(callLines()).toBe(0);
+      expect(panel()).not.toBeNull();
 
       // A call that waits for the user stays until it's answered
       await act(async () => latest().receive({ type: 'call', id: 'c3', name: 'save_dagboard', arguments: { dagboard_json: '{}' }, confirm: true, readOnly: false }));

@@ -46,6 +46,11 @@ interface Props {
    * keeps one editor, whose model takes each one's code as an edit, which Undo would revert.
    */
   document?: string;
+  /**
+   * A preview's look, as in a panel beside the page: its long lines wrap, at the panel's smaller
+   * text size, so the code reads without scrolling sideways, with no line highlighted and no folds
+   */
+  preview?: boolean;
 }
 
 export interface MonacoEditorRef {
@@ -73,6 +78,7 @@ const MonacoEditor = forwardRef<MonacoEditorRef, Props>(
       onCodeValid,
       readOnly = false,
       document,
+      preview = false,
     },
     ref
   ) => {
@@ -243,7 +249,15 @@ const MonacoEditor = forwardRef<MonacoEditorRef, Props>(
             options={{
               // In pixels, as Monaco takes it, at the page's text size, so the code and its line
               // numbers grow with the browser's text size as the rest of the page does
-              fontSize: remStringToPxNumber(theme.fontSizes.md),
+              fontSize: remStringToPxNumber(theme.fontSizes[preview ? 'sm' : 'md']),
+              wordWrap: preview ? 'on' : 'off',
+              // A preview has no cursor to show, nor folds, and its line numbers take less room
+              ...(preview && {
+                renderLineHighlight: 'none',
+                folding: false,
+                lineNumbersMinChars: 3,
+                cursorStyle: 'line-thin',
+              }),
               scrollbar: {
                 useShadows: true,
               },

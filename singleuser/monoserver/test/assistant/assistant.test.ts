@@ -3,7 +3,8 @@
 // operations, the key's errors, threads and cancellation.
 
 import { AI_KEY_ERROR_DOMAIN, AI_KEY_MISSING, AI_KEY_REFUSED, AI_LANGUAGE_METADATA, AI_TOOLS_FAILED, LINK_BRICK_PROMPT } from '@microquant/contracts/assistant';
-import { createWidgets, instructionSections, instructionsMarkdown, operations } from '@microquant/contracts/ai';
+import { createWidgets, instructionSections, instructionsMarkdown, operationIn, operations } from '@microquant/contracts/ai';
+import { APP_VARIANTS } from '@microquant/contracts/mcp-app';
 import { Code } from '@microquant/contracts/rpc';
 import { LIST_WIDGETS, writePackageFile, type ListWidgetsResponse } from '@microquant/contracts/widget-packages';
 import type { WidgetPackage } from '@microquant/contracts/widgets';
@@ -14,8 +15,10 @@ import {
 } from '../../src/assistant/index.ts';
 import { INSTRUCTIONS } from '../../src/assistant/service/chat.ts';
 import { InstalledWidgets } from '../../src/widgets/index.ts';
+import { arc, fn, t, v } from '../engine/builders.ts';
 import {
-  ASK, CREATE_THREAD, DOUBLE_CODE, DOUBLING, DOUBLING_ID, FakeAnthropic, failure, HISTORY, keyed, monoserver, PYODIDE, SHOWN_DOUBLING, SUGGEST,
+  ASK, COUNT_ROWS_CODE, CREATE_THREAD, DOUBLE_CODE, DOUBLING, DOUBLING_ID, FakeAnthropic, failure, HISTORY, keyed, LONG_SERIES_CODE, monoserver, ORDERS_TABLE,
+  ORDERS_TABLE_CODE, ORDERS_TABLE_WITHHELD, PYODIDE, SHOWN_DOUBLING, SUGGEST,
 } from './setup.ts';
 
 // The stored ids' underscore names, which the model never sees
@@ -76,8 +79,9 @@ describe('AskQuestion', () => {
     expect(JSON.parse(results(created)[0].output)).toEqual({ status: 'created', function_id: 'double' });
     expect(JSON.parse(results(ran)[0].output)).toEqual({ status: 'valid', function_id: 'microquant/pyodide/double' });
     expect(JSON.parse(results(ran)[1].output)).toEqual({ functionId: 'double', outputs: { items: [{ value: { scalar: { float: 42 } } }] } });
+    // The bricks in brief, as a conversion lists them
     expect(JSON.parse(results(functions)[0].output)).toMatchObject({
-      items: { double: { inputs: [{ name: 'x' }], runtime: 'microquant/pyodide' }, 'microquant/basics/one': { runtime: 'microquant/pyodide' } },
+      items: { double: { inputs: ['x: scalar'], runtime: 'microquant/pyodide' }, 'microquant/basics/one': { runtime: 'microquant/pyodide' } },
     });
     expect(JSON.parse(results(functions)[1].output)).toMatchObject({ metadata: { runtime: 'microquant/pyodide' }, code: DOUBLE_CODE });
     expect(JSON.parse(results(computed)[0].output)).toEqual({});
@@ -94,11 +98,17 @@ describe('AskQuestion', () => {
     expect(JSON.stringify(engine.requests[0].tools)).not.toMatch(UNDERSCORE_NAMES);
 
     // What the model got: the Operations section and when to read the others, the operations, the
-    // create_widgets feature's and read_instructions, and the conversation
+    // create_widgets feature's, read_instructions and search_functions, and the conversation
     expect(engine.requests[0].instructions).toBe(INSTRUCTIONS);
-    expect(engine.requests[0].instructions).toContain(instructionsMarkdown(['operations']));
+    expect(engine.requests[0].instructions).toContain(instructionsMarkdown(['operations'], APP_VARIANTS));
     expect(engine.requests[0].instructions).not.toContain('# Input and Viz Bricks');
-    expect(engine.requests[0].tools.map(({ name }) => name)).toEqual([...[...operations, ...createWidgets.operations].map(({ name }) => name), 'read_instructions']);
+    expect(engine.requests[0].tools.map(({ name }) => name)).toEqual([
+      ...[...operations, ...createWidgets.operations].map(({ name }) => name), 'read_instructions', 'search_functions',
+    ]);
+    // The operations' descriptions are the app's, as its operations behave
+    for (const tool of engine.requests[0].tools.filter(({ name }) => operations.some((op) => op.name === name))) {
+      expect(tool.description).toBe(operationIn(operations.find(({ name }) => name === tool.name)!, APP_VARIANTS).description);
+    }
     expect(engine.requests[0].messages).toEqual([{ role: 'user', parts: [{ type: 'text', text: 'Make me a dagboard that doubles one' }] }]);
     // The services got the stored ids
     expect((await store.list('mq.dagboard.Dagboard')).map(({ id }) => id)).toEqual(['Doubling']);
@@ -112,6 +122,61 @@ describe('AskQuestion', () => {
         { role: 'assistant', content: 'I wrote the brick double, and saved the dagboard Doubling.', operations: [{ type: 'create_function' }, { type: 'save_dagboard' }] },
       ],
     });
+  });
+
+  it("gives the model each column's first ten rows of a brick's results, and the rest summed up, and a parent's output once", async () => {
+    // The table feeds the count, and the double's x, which nothing feeds, takes its fixture. Each
+    // node's slots are floats, as the fake runtime host describes every brick
+    const dagboard = JSON.stringify({
+      dag: {
+        nodes: {
+          1: fn('orders', {}, { '': t.float }), 2: fn('count_rows', { table: t.float }, { '': t.float }), 3: fn('double', { x: { type: t.float, fixture: v.float(4) } }, { '': t.float }),
+        },
+        arcs: [arc(1, '', 2, 'table')],
+      },
+      tabs: [{ name: 'Main' }],
+    });
+    const engine = new ScriptedEngine([
+      calls(
+        ['create_function', { name: 'orders', code: ORDERS_TABLE_CODE, runtime: 'microquant/pyodide' }],
+        ['create_function', { name: 'count_rows', code: COUNT_ROWS_CODE, runtime: 'microquant/pyodide' }],
+        ['create_function', { name: 'series', code: LONG_SERIES_CODE, runtime: 'microquant/pyodide' }],
+        ['create_function', { name: 'double', code: DOUBLE_CODE, runtime: 'microquant/pyodide' }],
+      ),
+      calls(
+        ['call_function', { function_id: 'series', inputs_json: '{}' }],
+        ['call_function', { function_id: 'double', inputs_json: JSON.stringify({ items: [{ name: 'x', value: { scalar: { float: 21 } } }] }) }],
+        ['compute_dag', { dagboard_json: dagboard }],
+      ),
+      says('Done.'),
+    ]);
+    const { client } = monoserver(engine.factory());
+    await client.unary(ASK, { threadId: await newThread(client), question: 'Count the orders' }, { metadata: keyed() });
+
+    const [series, doubled, computed] = results(engine.requests[2]).map(({ output, isError }) => {
+      expect(isError).toBe(false);
+      return JSON.parse(output) as Record<string, unknown>;
+    });
+    // A series of 1,000 values: its first ten, and their rows, sum, min and max
+    expect(series).toEqual({
+      functionId: 'series',
+      outputs: { items: [{ value: { series: { index: { dimensions: [{ size: 1000 }] }, values: { doubles: { items: Array.from({ length: 10 }, (_, i) => i) } } } } }] },
+      withheld: [{ at: 'outputs.items[0].value.series.values.doubles', rows: 1000, sum: 499_500, min: 0, max: 999 }],
+    });
+    // A result of ten rows or fewer comes whole, with nothing withheld
+    expect(doubled).toEqual({ functionId: 'double', outputs: { items: [{ value: { scalar: { float: 42 } } }] } });
+
+    // The table's first ten rows of each column, once: the count's input names the table's output
+    const nodes = computed!.results as { id: number; inputs?: unknown; results?: unknown }[];
+    const node = (id: number) => nodes.find((result) => result.id === id)!;
+    const shown = ORDERS_TABLE.dataframe.arrays;
+    expect(node(1).results).toEqual({
+      items: [{ value: { dataframe: { ...ORDERS_TABLE.dataframe, arrays: [{ ints: { items: shown[0]!.ints!.items.slice(0, 10) } }, { strings: { items: shown[1]!.strings!.items.slice(0, 10) } }] } } }],
+    });
+    expect(node(2)).toMatchObject({ inputs: { items: [{ name: 'table', from: { node: 1, output: '' } }] }, results: { items: [{ value: { scalar: { float: 1000 } } }] } });
+    // An input that no output feeds keeps its value
+    expect(node(3)).toMatchObject({ inputs: { items: [{ name: 'x', value: { scalar: { float: 4 } } }] }, results: { items: [{ value: { scalar: { float: 8 } } }] } });
+    expect(computed!.withheld).toEqual(ORDERS_TABLE_WITHHELD.map(({ at, ...rest }) => ({ at: `results[${nodes.indexOf(node(1))}].results.items[0].value.${at}`, ...rest })));
   });
 
   it('takes the stored ids that older clients write, and answers in the refs people see', async () => {
@@ -421,6 +486,27 @@ describe('AskQuestion', () => {
     await expect(failure(client.unary(ASK, { threadId: '', question: 'Hi' }, { metadata: keyed() }))).resolves.toMatchObject({ code: Code.INVALID_ARGUMENT });
   });
 
+  it('tells the model to prove a dagboard with compute_dag, which validates it, and then save it, with no validate_dagboard step', async () => {
+    const engine = new ScriptedEngine([calls(['read_instructions', { sections: null }]), says('Read.')]);
+    const { client } = monoserver(engine.factory());
+    await client.unary(ASK, { threadId: await newThread(client), question: 'Make a dagboard' }, { metadata: keyed() });
+    const [request, read] = [engine.requests[0]!, results(engine.requests[1])[0]!.output];
+
+    // The system prompt's Operations section
+    expect(request.instructions).toContain('Prove your result computes with compute_dag, which validates it first and answers with its bad nodes, then save it with save_dagboard.');
+    // read_instructions' sections, every one
+    expect(read).toContain('1. **compute_dag** finds no bad nodes: it validates the dagboard before it computes it.');
+    expect(read).toContain('compute_dag and save_dagboard report errors by node ID.');
+    // and the tools say so too, while validate_dagboard stays one of them
+    const tool = (name: string) => request.tools.find((t) => t.name === name)!.description;
+    expect(tool('compute_dag')).toContain("A DAG that isn't valid computes nothing, and the error gives each bad node's ID, code and message");
+    expect(tool('save_dagboard')).toContain('once compute_dag has proved it');
+    expect(tool('validate_dagboard')).toContain("so you don't need this before them");
+    for (const text of [request.instructions, read, JSON.stringify(request.tools)]) {
+      expect(text).not.toMatch(/Check your result with validate_dagboard|validate_dagboard\*\* finds no bad nodes|Call validate_dagboard first|before save_dagboard/);
+    }
+  });
+
   it('gives the model the sections it reads with read_instructions, and says why it gives none', async () => {
     const engine = new ScriptedEngine([
       calls(['read_instructions', { sections: ['bricks', 'widgets'] }], ['read_instructions', { sections: ['nope'] }]),
@@ -429,7 +515,7 @@ describe('AskQuestion', () => {
     const { client } = monoserver(engine.factory());
     await client.unary(ASK, { threadId: await newThread(client), question: 'Make a brick' }, { metadata: keyed() });
     const [read, refused] = results(engine.requests[1]);
-    expect(read).toMatchObject({ isError: false, output: instructionsMarkdown(['bricks', 'widgets']) });
+    expect(read).toMatchObject({ isError: false, output: instructionsMarkdown(['bricks', 'widgets'], APP_VARIANTS) });
     expect(read!.output).toContain('# Input and Viz Bricks');
     expect(refused).toMatchObject({ isError: true, output: expect.stringContaining('there is no section nope') });
     expect(instructionSections.map(({ id }) => id)).toContain('bricks');

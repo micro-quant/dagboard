@@ -6,7 +6,8 @@
 //   user's own bricks it uses into the frame's workspace, the account's version in place of the
 //   frame's, and shows it, ready to compute.
 // - A save_dagboard that the user confirmed, and that the frame saved, goes to the account too,
-//   with the user's own bricks it uses, from the frame's workspace.
+//   with the user's own bricks it uses, from the frame's workspace: the model's dagboard, or the
+//   one the frame saved by compute_dag's draft, as the workspace has it.
 // - A rename or a delete the user confirmed goes to the account alone.
 import type { FunctionCatalog, RuntimeCatalog, RuntimeEnvironmentId } from '@microquant/api-core';
 import type { OperationRunner } from '@microquant/backend-worker';
@@ -89,8 +90,8 @@ export async function loadOpened(opened: AccountDagboard, side: AccountSide): Pr
 /** Saves to the account what the frame saved, once the user confirmed it: what the model gets of both. */
 export async function saveToAccount(args: Record<string, unknown>, saved: RunOperationResult, side: AccountSide): Promise<RunOperationResult> {
   const resourceId = typeof args.resource_id === 'string' ? args.resource_id : '';
-  const dagboardJson = typeof args.dagboard_json === 'string' ? args.dagboard_json : '';
   try {
+    const dagboardJson = await savedJson(args, resourceId, side);
     const result = await side.server(ACCOUNT_APP_TOOLS.save, { resource_id: resourceId, dagboard_json: dagboardJson, bricks: await bricksOf(dagboardJson, side.functions) });
     return result.isError
       ? { ...saved, output: `${saved.output}\nIt's saved in this conversation's app, but not to the user's dagboard.ai account: ${textOf(result)}`, isError: true }
@@ -98,6 +99,15 @@ export async function saveToAccount(args: Record<string, unknown>, saved: RunOpe
   } catch (error) {
     return { ...saved, output: `${saved.output}\nIt's saved in this conversation's app, but not to the user's dagboard.ai account: ${messageOf(error)}`, isError: true };
   }
+}
+
+// The dagboard the frame saved, as the model writes it: the model's own dagboard_json, or, for a
+// dagboard saved by compute_dag's draft, the one the frame's workspace now has
+async function savedJson(args: Record<string, unknown>, resourceId: string, side: AccountSide): Promise<string> {
+  if (typeof args.dagboard_json === 'string' && args.dagboard_json.trim() !== '') return args.dagboard_json;
+  const saved = await side.operations.run('get_dagboard', { resource_id: resourceId });
+  if (saved.isError) throw new Error(saved.output);
+  return saved.output;
 }
 
 /** Applies a rename or a delete the user confirmed to the account: what the model gets. */

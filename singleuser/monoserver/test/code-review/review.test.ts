@@ -2,12 +2,15 @@
 // backend-worker calls it: Scan with a fake scanner, which gets the Python files and no key, while
 // the monoserver checks widgets' files itself, and Review with the scripted engine, which
 // gets the review instructions, submit_review as the one tool it must call, and one message holding
-// the source, the findings, the files and an update's changes. A review that doesn't name each file
-// goes back to the model, and the third fails the call. Then the key on Anthropic's engine, over a
-// fake of its API, which reaches only the vendor's header.
+// the source, the findings, the files and an update's changes. A review that doesn't name each file,
+// or an answer without one, goes back to the model, and the third fails the call. Then the vendors'
+// engines over fakes of their APIs: Anthropic's leaves the choice of tool to the model and gets the
+// key in its header only, and OpenAI's and Gemini's make the model call submit_review.
 
 import { reviewCode } from '@microquant/contracts/ai';
-import { AI_KEY_ERROR_DOMAIN, AI_KEY_MISSING, AI_LANGUAGE_METADATA } from '@microquant/contracts/assistant';
+import {
+  AI_KEY_ERROR_DOMAIN, AI_KEY_METADATA, AI_KEY_MISSING, AI_LANGUAGE_METADATA, AI_MODEL_METADATA, AI_VENDOR_METADATA,
+} from '@microquant/contracts/assistant';
 import {
   CODE_SCAN_VERSION, MAX_REVIEW_CHARACTERS, REVIEW_FILES, SCAN_FILES, type CodeReview, type CodeScan, type ReviewFilesRequest,
 } from '@microquant/contracts/code-review';
@@ -16,7 +19,7 @@ import type { ScanFiles } from '@microquant/contracts/runtime-worker';
 import { describe, expect, it } from 'vitest';
 import { ANTHROPIC_MESSAGES_URL, calls, says, ScriptedEngine, vendorEngines, type EngineRequest } from '../../src/assistant/index.ts';
 import { reviewMessage } from '../../src/code-review/index.ts';
-import { FakeAnthropic, failure, KEY, keyed, monoserver, text, toolUse } from '../assistant/setup.ts';
+import { FakeAnthropic, failure, KEY, keyed, monoserver, text, textBlock, toolUse } from '../assistant/setup.ts';
 
 const LOAD = 'import requests\n\n\ndef handle(symbol: str) -> dict:\n    return requests.get(f"https://api.example.com/{symbol}").json()\n';
 const CLEAN = 'def handle(prices):\n    return prices.dropna()\n';
@@ -187,10 +190,34 @@ describe('Review', () => {
       expect.objectContaining({ isError: true, output: expect.stringContaining("the review doesn't match the tool's schema") }),
     ]);
 
-    const silent = monoserver(new ScriptedEngine([says('The code looks fine.')]).factory());
-    await expect(failure(silent.client.unary(REVIEW_FILES, REQUEST, { metadata: keyed() }))).resolves.toMatchObject({
-      code: Code.INTERNAL, message: 'The model answered without a review. Try again, or choose another model.',
-    });
+  });
+
+  it('asks again for submit_review after an answer without it, and returns the review of the next', async () => {
+    const engine = new ScriptedEngine([says('The code looks fine.'), calls(['submit_review', REVIEW])]);
+    const { client } = monoserver(engine.factory());
+    await expect(client.unary(REVIEW_FILES, REQUEST, { metadata: keyed() })).resolves.toEqual({ ...REVIEW, bricks: [REVIEW.bricks[1], REVIEW.bricks[0]] });
+    expect(engine.requests).toHaveLength(2);
+    const [first, second] = engine.requests as [EngineRequest, EngineRequest];
+    expect(second.toolChoice).toBe('submit_review');
+    expect(second.messages.slice(0, 2)).toEqual([first.messages[0], expect.objectContaining({ role: 'assistant', parts: [{ type: 'text', text: 'The code looks fine.' }] })]);
+    expect(second.messages[2]).toEqual({ role: 'user', parts: [{ type: 'text', text: expect.stringContaining('You answered without calling submit_review') }] });
+    expect(second.messages).toHaveLength(3);
+  });
+
+  it('fails the call when the model answers three times without a review, whatever its answers', async () => {
+    const missing = { ...REVIEW, bricks: REVIEW.bricks.slice(1) };
+    for (const answers of [
+      [says('The code looks fine.'), says('Still fine.'), says('Nothing to add.')],
+      [says('The code looks fine.'), calls(['submit_review', missing]), calls(['submit_review', missing])],
+      [calls(['submit_review', missing]), says('The code looks fine.'), calls(['submit_review', missing])],
+    ]) {
+      const engine = new ScriptedEngine(answers);
+      const { client } = monoserver(engine.factory());
+      await expect(failure(client.unary(REVIEW_FILES, REQUEST, { metadata: keyed() }))).resolves.toMatchObject({
+        code: Code.INTERNAL, message: 'The model answered without a review. Try again, or choose another model.',
+      });
+      expect(engine.requests).toHaveLength(3);
+    }
   });
 
   it('fails without a key, or for a request that isn\'t one, before the vendor is asked', async () => {
@@ -231,7 +258,7 @@ describe('Review', () => {
     await expect(call).rejects.toMatchObject({ name: 'AbortError' });
   });
 
-  it("sends the key to Anthropic's API in its header only, and makes the model call submit_review", async () => {
+  it("sends the key to Anthropic's API in its header only, and offers submit_review without forcing it", async () => {
     const api = new FakeAnthropic([[toolUse('toolu_1', 'submit_review', REVIEW)]]);
     const { client } = monoserver(vendorEngines(api.fetch));
     const answer = await client.unary(REVIEW_FILES, REQUEST, { metadata: keyed() });
@@ -240,8 +267,50 @@ describe('Review', () => {
     const [{ url, init, body }] = api.requests;
     expect(url).toBe(ANTHROPIC_MESSAGES_URL);
     expect(init.headers).toMatchObject({ 'x-api-key': KEY });
-    expect(body).toMatchObject({ model: 'claude-test', tool_choice: { type: 'tool', name: 'submit_review' }, tools: [expect.objectContaining({ name: 'submit_review' })] });
+    expect(body).toMatchObject({ model: 'claude-test', tools: [expect.objectContaining({ name: 'submit_review' })] });
+    expect(body).not.toHaveProperty('tool_choice');
     expect(text(body)).not.toContain(KEY);
     expect(text(answer)).not.toContain(KEY);
+  });
+
+  it.each(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'])(
+    'gets the review from %s, which refuses a forced tool, asking again after an answer without submit_review',
+    async (model) => {
+      const api = new FakeAnthropic([[textBlock('The code looks fine.')], [toolUse('toolu_1', 'submit_review', REVIEW)]]);
+      const { client } = monoserver(vendorEngines(api.fetch));
+      await expect(client.unary(REVIEW_FILES, REQUEST, { metadata: keyed(model) })).resolves.toMatchObject({ summary: REVIEW.summary });
+      expect(api.requests).toHaveLength(2);
+      for (const { body } of api.requests) {
+        expect(body).toMatchObject({ model, tools: [expect.objectContaining({ name: 'submit_review' })] });
+        expect(body).not.toHaveProperty('tool_choice');
+      }
+      expect((api.requests[1].body as { messages: unknown[] }).messages).toEqual([
+        { role: 'user', content: [{ type: 'text', text: reviewMessage(REQUEST) }] },
+        { role: 'assistant', content: [textBlock('The code looks fine.')] },
+        { role: 'user', content: [{ type: 'text', text: expect.stringContaining('You answered without calling submit_review') }] },
+      ]);
+    },
+  );
+
+  it.each([
+    ['openai', 'gpt-test', { tool_choice: { type: 'function', function: { name: 'submit_review' } } }, {
+      id: 'chatcmpl-1', choices: [{
+        index: 0, finish_reason: 'tool_calls',
+        message: { role: 'assistant', content: null, tool_calls: [{ id: 'call_1', type: 'function', function: { name: 'submit_review', arguments: JSON.stringify(REVIEW) } }] },
+      }],
+    }],
+    ['gemini', 'gemini-test', { toolConfig: { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: ['submit_review'] } } }, {
+      candidates: [{ content: { role: 'model', parts: [{ functionCall: { name: 'submit_review', args: REVIEW } }] }, finishReason: 'STOP' }],
+    }],
+  ])("makes %s's model call submit_review", async (vendor, model, forced, answer) => {
+    const bodies: unknown[] = [];
+    const fetcher: typeof fetch = async (_, init = {}) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return Response.json(answer);
+    };
+    const { client } = monoserver(vendorEngines(fetcher));
+    const metadata = { [AI_KEY_METADATA]: KEY, [AI_VENDOR_METADATA]: vendor, [AI_MODEL_METADATA]: model, 'mq-org': '_root' };
+    await expect(client.unary(REVIEW_FILES, REQUEST, { metadata })).resolves.toMatchObject({ summary: REVIEW.summary });
+    expect(bodies).toEqual([expect.objectContaining(forced)]);
   });
 });

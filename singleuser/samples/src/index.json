@@ -11,7 +11,11 @@
       ],
       "credit": "The prices come from feeds.mock.pseudorandom_hloc, a random walk that depends only on the symbol and the day.",
       "licence": "None needed: the data is made up.",
-      "category": "Finance"
+      "category": "Finance",
+      "uses": [
+        "Teaching",
+        "Business"
+      ]
     },
     {
       "id": "Portfolio and PnL",
@@ -25,7 +29,10 @@
       "credit": "The positions and PnL come from the examples library's mock portfolio management system, generated from fixed seeds.",
       "licence": "None needed: the data is made up.",
       "featured": 1,
-      "category": "Finance"
+      "category": "Finance",
+      "uses": [
+        "Business"
+      ]
     },
     {
       "id": "Euro exchange rates",
@@ -38,7 +45,11 @@
       ],
       "credit": "Source: European Central Bank. The euro reference rates on the last day of each month, through the Frankfurter API; feeds.frankfurter.fx_ts fetches the same rates, daily and live.",
       "licence": "The ECB allows its statistics to be reused with the source acknowledged.",
-      "category": "Finance"
+      "category": "Finance",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Correlation analysis",
@@ -52,7 +63,11 @@
       ],
       "credit": "The prices come from feeds.mock.sector_prices, a factor model of made-up stocks in six sectors, with a market stress from March to June 2025, generated from a fixed seed.",
       "licence": "None needed: the data is made up.",
-      "category": "Finance"
+      "category": "Finance",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Minimum spanning tree",
@@ -66,7 +81,10 @@
       ],
       "credit": "The prices come from feeds.mock.sector_prices, a factor model of made-up stocks in six sectors, with a market stress from March to June 2025, generated from a fixed seed.",
       "licence": "None needed: the data is made up.",
-      "category": "Finance"
+      "category": "Finance",
+      "uses": [
+        "Research"
+      ]
     },
     {
       "id": "CO2 at Mauna Loa",
@@ -80,7 +98,11 @@
       "credit": "Data: Dr. Xin Lan, NOAA/GML (gml.noaa.gov/ccgg/trends/) and Dr. Ralph Keeling, Scripps Institution of Oceanography (scrippsco2.ucsd.edu/); March 1958 to April 1974 measured by C. David Keeling of Scripps.",
       "licence": "A work of the US government, in the public domain.",
       "featured": 2,
-      "category": "Science and weather"
+      "category": "Science and weather",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Positions lookup",
@@ -94,7 +116,10 @@
       ],
       "credit": "The positions and PnL come from the examples library's mock portfolio management system, generated from fixed seeds.",
       "licence": "None needed: the data is made up.",
-      "category": "Finance"
+      "category": "Finance",
+      "uses": [
+        "Business"
+      ]
     },
     {
       "id": "Positions from a file",
@@ -107,7 +132,10 @@
       ],
       "credit": "The positions come from position_timeseries.csv, a sample file of the examples library, which files.read_table reads as it reads CSV, Excel, Parquet and JSON files, or a file of the workspace under data/.",
       "licence": "None needed: the data is made up.",
-      "category": "Finance"
+      "category": "Finance",
+      "uses": [
+        "Business"
+      ]
     },
     {
       "id": "SQL on sample data",
@@ -120,7 +148,11 @@
       ],
       "credit": "The query reads the positions table of db.sqlite's samples database, which holds the examples library's sample files; db.sqlite.query runs it with Python's sqlite3, as it would a SQLite file of the workspace under data/.",
       "licence": "None needed: the data is made up.",
-      "category": "Finance"
+      "category": "Finance",
+      "uses": [
+        "Teaching",
+        "Business"
+      ]
     },
     {
       "id": "Log monitoring",
@@ -135,7 +167,10 @@
       "credit": "The log is made up: logs.access_log generates about 50,000 requests to three made-up services over three days, with three incidents, from a fixed seed, and parses them as a web server writes them.",
       "licence": "None needed: the data is made up.",
       "featured": 3,
-      "category": "Operations"
+      "category": "Operations",
+      "uses": [
+        "Business"
+      ]
     },
     {
       "id": "Inventory and reorder points",
@@ -149,7 +184,11 @@
       ],
       "credit": "The demand is made up: inventory's sample history is a year of daily sales of 50 made-up products, with weekdays and seasons, generated in code from a fixed seed.",
       "licence": "None needed: the data is made up.",
-      "category": "Operations"
+      "category": "Operations",
+      "uses": [
+        "Teaching",
+        "Business"
+      ]
     },
     {
       "id": "Call-centre staffing",
@@ -164,7 +203,11 @@
       ],
       "credit": "The week is made up: staffing.sample_week generates a call centre's calls per half hour and its roster, from a fixed seed.",
       "licence": "None needed: the data is made up.",
-      "category": "Operations"
+      "category": "Operations",
+      "uses": [
+        "Teaching",
+        "Business"
+      ]
     },
     {
       "id": "Premier League 2023-24",
@@ -179,7 +222,10 @@
       "credit": "Results: openfootball (github.com/openfootball), the season's 380 matches from its football.json, in football_premier_league_2023_24.csv.",
       "licence": "CC0 1.0 Universal: dedicated to the public domain.",
       "featured": 4,
-      "category": "Sport"
+      "category": "Sport",
+      "uses": [
+        "Personal"
+      ]
     },
     {
       "id": "Elo ratings",
@@ -194,7 +240,11 @@
       ],
       "credit": "Results: openfootball (github.com/openfootball), the season's 380 matches from its football.json, in football_premier_league_2023_24.csv.",
       "licence": "CC0 1.0 Universal: dedicated to the public domain.",
-      "category": "Sport"
+      "category": "Sport",
+      "uses": [
+        "Teaching",
+        "Personal"
+      ]
     },
     {
       "id": "Expected goals",
@@ -209,7 +259,11 @@
       ],
       "credit": "Results: openfootball (github.com/openfootball), in football_premier_league_2023_24.csv. The shots are made up: sports.shots generates them from a fixed seed, as many scoring for each team in each match as it really scored.",
       "licence": "The results are CC0 1.0 Universal, dedicated to the public domain; the shots are made up.",
-      "category": "Sport"
+      "category": "Sport",
+      "uses": [
+        "Teaching",
+        "Personal"
+      ]
     },
     {
       "id": "Personal health",
@@ -223,7 +277,10 @@
       ],
       "credit": "A demo: the year is made up by the examples library's health.sample from a fixed seed, and the days you log stay in your browser, in the dagboard.",
       "licence": "None needed: the data is made up.",
-      "category": "Health"
+      "category": "Health",
+      "uses": [
+        "Personal"
+      ]
     },
     {
       "id": "Cluster analysis",
@@ -237,7 +294,11 @@
       ],
       "credit": "Data: the Wine data set of the UCI Machine Learning Repository (Aeberhard and Forina, doi.org/10.24432/C5PC7J), as scikit-learn ships it, so ml.wine loads it without a download.",
       "licence": "CC BY 4.0: Creative Commons Attribution 4.0 International.",
-      "category": "Science and weather"
+      "category": "Science and weather",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Advanced linear regression",
@@ -251,7 +312,11 @@
       ],
       "credit": "Data: the Diabetes data set of Efron, Hastie, Johnstone and Tibshirani (2004), \"Least Angle Regression\", Annals of Statistics 32(2), as scikit-learn ships it, so regression.diabetes loads it without a download.",
       "licence": "Shipped with scikit-learn, under its BSD 3-Clause licence.",
-      "category": "Health"
+      "category": "Health",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Survival analysis",
@@ -266,7 +331,11 @@
       ],
       "credit": "The trial is made up: survival.sample_trial generates its 400 patients from a fixed seed, and nobody's real health data is in it.",
       "licence": "None needed: the data is made up.",
-      "category": "Health"
+      "category": "Health",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Epidemic model",
@@ -281,7 +350,11 @@
       ],
       "credit": "The outbreak is made up: epidemic.sample_outbreak generates its daily cases from an SEIR model and a fixed seed.",
       "licence": "None needed: the data is made up.",
-      "category": "Health"
+      "category": "Health",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Home solar",
@@ -296,7 +369,10 @@
       ],
       "credit": "The house is made up: solar's sample year is its use and the sun on its roof, hour by hour, generated in code from a fixed seed, with made-up prices and costs.",
       "licence": "None needed: the data is made up.",
-      "category": "Energy"
+      "category": "Energy",
+      "uses": [
+        "Personal"
+      ]
     },
     {
       "id": "Delivery routes",
@@ -311,7 +387,11 @@
       ],
       "credit": "The stops are made up: routing.sample_stops generates their places and parcels from a fixed seed. The tours use networkx's travelling salesman approximations.",
       "licence": "None needed: the data is made up.",
-      "category": "Logistics"
+      "category": "Logistics",
+      "uses": [
+        "Teaching",
+        "Business"
+      ]
     },
     {
       "id": "Warehouse sites",
@@ -326,7 +406,10 @@
       ],
       "credit": "The towns are made up: sites.sample_towns generates their places and weekly demand from a fixed seed.",
       "licence": "None needed: the data is made up.",
-      "category": "Logistics"
+      "category": "Logistics",
+      "uses": [
+        "Business"
+      ]
     },
     {
       "id": "A-B test",
@@ -341,7 +424,11 @@
       ],
       "credit": "The experiment is made up: abtest.sample_experiment generates its daily visitors and orders from a fixed seed.",
       "licence": "None needed: the data is made up.",
-      "category": "Marketing and sales"
+      "category": "Marketing and sales",
+      "uses": [
+        "Teaching",
+        "Business"
+      ]
     },
     {
       "id": "Cohort retention",
@@ -356,7 +443,10 @@
       ],
       "credit": "The subscribers are made up: cohorts' sample is two years of signups and cancellations, generated in code from a fixed seed, with made-up costs of acquisition.",
       "licence": "None needed: the data is made up.",
-      "category": "Marketing and sales"
+      "category": "Marketing and sales",
+      "uses": [
+        "Business"
+      ]
     },
     {
       "id": "Global temperature",
@@ -371,7 +461,11 @@
       ],
       "credit": "Data: NASA's GISTEMP v4 (GISTEMP Team, NASA Goddard Institute for Space Studies, data.giss.nasa.gov/gistemp/), as the global-temp dataset of Datahub's core datasets copies it (github.com/datasets/global-temp), which the sample reads when it computes; the snapshot has its months to December 2025.",
       "licence": "A work of the US government, in the public domain; the dataset is under the ODC Public Domain Dedication and Licence.",
-      "category": "Science and weather"
+      "category": "Science and weather",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Weather monitoring",
@@ -386,7 +480,10 @@
       ],
       "credit": "Weather data by Open-Meteo.com (open-meteo.com/), from the ERA5 reanalysis of ECMWF's Copernicus Climate Change Service, and its places from GeoNames (geonames.org/), which the sample reads when it computes; the snapshot has Berlin's days from June 3 to July 9, 2025.",
       "licence": "CC BY 4.0, Open-Meteo's and GeoNames' data alike.",
-      "category": "Science and weather"
+      "category": "Science and weather",
+      "uses": [
+        "Personal"
+      ]
     },
     {
       "id": "Forecast with ARIMA",
@@ -400,7 +497,11 @@
       ],
       "credit": "The series come with R's datasets package, from their published sources: AirPassengers (Box and Jenkins, 1976), co2 (Keeling and Whorf, Scripps), nottem (Anderson, 1976), ldeaths (Diggle, 1990), UKDriverDeaths (Harvey and Durbin, 1986) and USAccDeaths (Brockwell and Davis, 1991).",
       "licence": "Historical data that R's datasets package ships, which R distributes under the GPL.",
-      "category": "Forecasting"
+      "category": "Forecasting",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Regression with R's glm",
@@ -415,7 +516,11 @@
       ],
       "credit": "The data is R's mtcars, from Motor Trend's road tests of 1974 (Henderson and Velleman, 1981), as R's datasets package ships it.",
       "licence": "Historical data that R's datasets package ships, which R distributes under the GPL.",
-      "category": "Statistics"
+      "category": "Statistics",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Forecast in Python and R",
@@ -429,7 +534,11 @@
       ],
       "credit": "The sales come from examples.forecast.sales, made up in code from a fixed seed, with a month missing to fill.",
       "licence": "None needed: the data is made up.",
-      "category": "Forecasting"
+      "category": "Forecasting",
+      "uses": [
+        "Teaching",
+        "Business"
+      ]
     },
     {
       "id": "Growth by child with R's nlme",
@@ -444,7 +553,11 @@
       ],
       "credit": "The data is nlme's Orthodont, the orthodontic measurements of 27 children from Potthoff and Roy (1964), as R's nlme package ships it.",
       "licence": "Published research data that R's nlme package ships, which R distributes under the GPL.",
-      "category": "Statistics"
+      "category": "Statistics",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Survival in Python and R",
@@ -459,7 +572,10 @@
       ],
       "credit": "The trial is made up: examples.survival.sample_trial generates its 400 patients from a fixed seed, and nobody's real health data is in it.",
       "licence": "None needed: the data is made up.",
-      "category": "Health"
+      "category": "Health",
+      "uses": [
+        "Research"
+      ]
     },
     {
       "id": "Earthquakes",
@@ -474,7 +590,11 @@
       ],
       "credit": "Data: the USGS's Comprehensive Catalog of earthquakes (ComCat, earthquake.usgs.gov/), through its FDSN event service, which the sample reads when it computes; the snapshot has the world's earthquakes of magnitude 5 or more in 2025.",
       "licence": "A work of the US government, in the public domain.",
-      "category": "Science and weather"
+      "category": "Science and weather",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Grid carbon intensity",
@@ -489,7 +609,11 @@
       ],
       "credit": "Data: the Carbon Intensity API of the National Energy System Operator (NESO), with Environmental Defense Fund Europe, the University of Oxford and WWF (carbonintensity.org.uk/), which the sample reads when it computes; the snapshot has Great Britain's half hours from January 6 to February 2, 2025.",
       "licence": "CC BY 4.0.",
-      "category": "Energy"
+      "category": "Energy",
+      "uses": [
+        "Research",
+        "Personal"
+      ]
     },
     {
       "id": "Income and life expectancy",
@@ -505,7 +629,11 @@
       ],
       "credit": "Data: the World Bank's World Development Indicators (data.worldbank.org/): GDP per capita at purchasing power parity, in constant 2021 international dollars, and life expectancy at birth, through its Indicators API, which the sample reads when it computes; the snapshot has the years 1990 to 2023.",
       "licence": "CC BY 4.0.",
-      "category": "Public data"
+      "category": "Public data",
+      "uses": [
+        "Teaching",
+        "Research"
+      ]
     },
     {
       "id": "Income convergence",
@@ -521,7 +649,10 @@
       ],
       "credit": "Data: the World Bank's World Development Indicators (data.worldbank.org/): GDP per capita at purchasing power parity, in constant 2021 international dollars, and population, through its Indicators API, which the sample reads when it computes; the snapshot has the years 1990 to 2023.",
       "licence": "CC BY 4.0.",
-      "category": "Public data"
+      "category": "Public data",
+      "uses": [
+        "Research"
+      ]
     }
   ]
 }

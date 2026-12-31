@@ -24,6 +24,18 @@ vi.mock('../../providers/DagboardProvider/DagboardProvider.tsx', () => ({
   useDagboardContext: (selector: (state: unknown) => unknown) =>
     selector(dagboard.state),
 }));
+// A brick's code, from the catalogue, shown as text where Monaco, which needs a browser, would show it
+const brickCode = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock('../../../functions/hooks/useFunctionInfo.ts', () => ({
+  default: () => ({ data: { code: 'def handle(x):\n    return x' }, isError: false }),
+}));
+vi.mock('./inspect/CodeView.tsx', () => ({
+  default: ({ code }: { code: string }) => <pre data-testid="code-view">{code}</pre>,
+}));
+vi.mock('../../hooks/useBrickCode.ts', async (original) => ({
+  ...(await original<typeof import('../../hooks/useBrickCode.ts')>()),
+  useOpenBrickCode: () => brickCode.open,
+}));
 // Iconify fetches icons over the network
 vi.mock('@iconify/react', () => ({
   Icon: forwardRef(function Icon() {
@@ -94,6 +106,7 @@ afterEach(() => {
   container.remove();
   inspect.mockReset();
   removeEdge.mockReset();
+  brickCode.open.mockReset();
 });
 
 function render() {
@@ -428,6 +441,7 @@ describe("the run details' structure", () => {
     await settle();
     expect(headings()).toEqual([
       'H2 fLogic Brick',
+      'H3 Code',
       'H3 Last run',
       'H3 Logs',
       'H3 Outputs',
@@ -436,5 +450,46 @@ describe("the run details' structure", () => {
       'H4 x int',
     ]);
     expect(document.querySelector('h2')!.querySelector('h1, h2, h3, h4, h5, h6')).toBeNull();
+  });
+});
+
+describe("the run details' code of a brick", () => {
+  const settle = () => act(async () => {});
+  const codeSection = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-tour='inspect-section']")].find(
+      (section) => section.querySelector('h3')?.textContent === 'Code'
+    );
+
+  it("shows a brick's code first, read-only, with what opens it in the code editor, with the node's inputs", async () => {
+    dagboard.state = { ...dagboard.state, inspected: { nodeId: 1 } };
+    render();
+    await settle();
+    const sections = [
+      ...document.querySelectorAll("[data-tour='inspect-section'] h3"),
+    ].map((heading) => heading.textContent);
+    expect(sections[0]).toBe('Code');
+    expect(codeSection()!.querySelector("[data-testid='code-view']")!.textContent).toBe(
+      'def handle(x):\n    return x'
+    );
+    const open = codeSection()!.querySelector<HTMLButtonElement>(
+      "[data-testid='inspect-open-code']"
+    )!;
+    expect(open.textContent).toBe('Open in the code editor');
+    act(() => open.click());
+    expect(brickCode.open).toHaveBeenCalledExactlyOnceWith(NODE, 1);
+  });
+
+  it("shows no code for a widget's box, which has none", async () => {
+    dagboard.state = {
+      ...dagboard.state,
+      nodesById: {
+        1: { type: 'vizWidget', subType: 'chart', inputs: [], outputs: [], settings: [] } as unknown as NodeType,
+      },
+      inspected: { nodeId: 1 },
+    };
+    render();
+    await settle();
+    expect(codeSection()).toBeUndefined();
+    expect(document.querySelector("[data-testid='inspect-open-code']")).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-// The Set up AI dialog, in a build without AI credits: the own key alone, the
+// The Set up AI dialog, in a build without AI credits: the same ways to use AI as Settings → AI,
+// opening on the same one, and at the AI built into dagboard.ai, the own key alone, the
 // provider and model lists from the contracts, a saved model the list lacks, saving and removing the
 // key, and its two buttons; the conversion, which is the dialog until an AI is set up; and Settings
 // → AI, which the Settings menu opens, with its status and the same form, which saves in place,
@@ -10,8 +11,8 @@ import { AI_SOURCE_PART, openLinkAiDialog } from '@microquant/app-shell/link-ai.
 import { AI_PROVIDERS, DEFAULT_SPEND_LIMIT } from '@microquant/contracts/assistant';
 import { openSettings as openSettingsAt } from '@microquant/ui-core/core/user-settings/openSettings.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { AI_APPS_PART, AI_PART_KEY } from '../src/ai-settings.tsx';
-import { blurWhenDisabled, click, eventually, find, openApp, openSettingsFromSidebar, press, typeInto, type OpenApp } from './app.tsx';
+import { AI_APPS_PART, AI_PART_KEY, AI_WEB_PART } from '../src/ai-settings.tsx';
+import { blurWhenDisabled, click, eventually, find, openApp, openSettingsFromSidebar, pickAiWay, pickBuiltInAi, press, typeInto, type OpenApp } from './app.tsx';
 
 const KEY = 'sk-ant-api03-link-ai-test-key-0123456789';
 // Where backend-worker keeps it
@@ -20,13 +21,28 @@ const STORED = 'microquant.assistant.key';
 /** The open dialogs, the last on top. */
 const dialogs = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')];
 
-/** The Set up AI dialog, once it shows the key's field. */
-async function linkAiDialog(): Promise<HTMLElement> {
+/** The Set up AI dialog, once it shows, whichever way it shows. */
+async function setupDialog(): Promise<HTMLElement> {
   return eventually(() => {
-    const dialog = dialogs().find((it) => it.querySelector('form input[type="password"]') && !it.querySelector('[data-testid="settings-section"]'));
+    const dialog = dialogs().find(
+      (it) => it.querySelector('[data-testid="ai-setup-way"], form input[type="password"]') && !it.querySelector('[data-testid="settings-section"]'),
+    );
     expect(dialog, 'the Set up AI dialog').toBeDefined();
     return dialog!;
   });
+}
+
+/** The Set up AI dialog, at the AI built into dagboard.ai, once it shows the key's field. */
+async function linkAiDialog(): Promise<HTMLElement> {
+  return pickBuiltInAi(await setupDialog());
+}
+
+/** The ways that the Set up AI dialog offers, by their parts' ids, and the one it shows. */
+function dialogWays(dialog: HTMLElement): { ways: (string | undefined)[]; shown: string | undefined } {
+  return {
+    ways: [...dialog.querySelectorAll<HTMLElement>('[role="radiogroup"] [data-way]')].map((it) => it.dataset.way),
+    shown: dialog.querySelector<HTMLElement>('[data-testid="ai-setup-way"]')?.dataset.shownWay,
+  };
 }
 
 /** Opens the app at its home page, once it shows and the AI's status is read, which the sidebar's Set up AI waits for. */
@@ -37,10 +53,11 @@ async function openHome(): Promise<OpenApp> {
   return app;
 }
 
-/** Opens Settings at AI from the sidebar's gear, once its first part shows what's in use. */
+/** Opens Settings at AI from the sidebar's gear, at the AI built into dagboard.ai, once it shows what's in use. */
 async function openSettings(): Promise<HTMLElement> {
   await openSettingsFromSidebar('ai');
   await find('[data-testid="settings-section"] h4', 'AI');
+  await pickAiWay(AI_SOURCE_PART);
   return eventually(() => {
     const part = document.querySelector<HTMLElement>('#settings-part-dagboard-to-ai');
     expect(part?.querySelector('form button')).toBeTruthy();
@@ -91,12 +108,53 @@ describe('the Set up AI dialog', () => {
     const { dialog } = await openDialog();
     expect(dialog.querySelector('.mantine-Modal-title')?.textContent).toBe('Set up AI');
 
-    expect(within(dialog).field('Anthropic API key')).toBeDefined();
-    expect(dialog.querySelector('[role="radiogroup"]')).toBeNull();
-    expect(dialog.querySelectorAll('input[type="radio"]')).toHaveLength(0);
-    expect(dialog.textContent).not.toContain('AI key');
-    expect(dialog.textContent).not.toContain('AI credits');
-    expect(dialog.textContent).not.toContain('MCP');
+    const builtIn = dialog.querySelector<HTMLElement>('[data-testid="ai-setup-way"]')!;
+    expect(within(builtIn).field('Anthropic API key')).toBeDefined();
+    expect(builtIn.querySelector('[role="radiogroup"]')).toBeNull();
+    expect(builtIn.querySelectorAll('input[type="radio"]')).toHaveLength(0);
+    expect(builtIn.textContent).not.toContain('AI key');
+    expect(builtIn.textContent).not.toContain('AI credits');
+    expect(builtIn.textContent).not.toContain('MCP');
+  });
+
+  it('offers the same ways as Settings → AI, opening on Claude on the web, recommended, whose next step it says, with the flow\'s other button', async () => {
+    await openHome();
+    const onDismiss = vi.fn();
+    act(() => openLinkAiDialog({ action: 'Start building', dismiss: 'Explore samples first', onDismiss }));
+    const dialog = await setupDialog();
+    await eventually(() => expect(dialogWays(dialog)).toEqual({ ways: [AI_WEB_PART, AI_APPS_PART, AI_SOURCE_PART], shown: AI_WEB_PART }));
+    expect(dialog.textContent).toContain('Pick one way. You can switch at any time.');
+    expect(dialog.querySelector('[data-testid="ai-way-recommended"]')?.closest<HTMLElement>('[data-way]')?.dataset.way).toBe(AI_WEB_PART);
+    // The hosted relay's settings, as Settings shows them, then what to do next
+    await find('[data-testid="ai-setup-way"] [data-testid="remote-ai"]');
+    expect(dialog.textContent).toContain('Then ask your AI app for a dagboard');
+    expect(within(dialog).button('Start building')).toBeUndefined();
+
+    // The AI app on this computer, in its place, with the MCP server's command
+    await click(dialog.querySelector(`[data-way="${AI_APPS_PART}"]`)!);
+    await eventually(() => expect(dialog.querySelector('[data-testid="local-ai"]')?.textContent).toContain('npx -y @micro-quant/mcp'));
+    // The pick is Settings → AI's too
+    expect(localStorage.getItem(AI_PART_KEY)).toBe(JSON.stringify(AI_APPS_PART));
+
+    await click(within(dialog).button('Explore samples first')!);
+    await eventually(() => expect(dialog.isConnected).toBe(false));
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it('opens on the way picked last in Settings → AI', async () => {
+    localStorage.setItem(AI_PART_KEY, JSON.stringify(AI_SOURCE_PART));
+    await openHome();
+    act(() => openLinkAiDialog());
+    const dialog = await setupDialog();
+    await eventually(() => expect(dialogWays(dialog).shown).toBe(AI_SOURCE_PART));
+    await eventually(() => expect(within(dialog).field('Anthropic API key')).toBeDefined());
+  });
+
+  it('opens at the AI built into dagboard.ai when it\'s opened with a provider, as from the dagboard.ai site', async () => {
+    await openHome();
+    act(() => openLinkAiDialog({ vendor: 'openai' }));
+    const dialog = await setupDialog();
+    await eventually(() => expect(dialogWays(dialog).shown).toBe(AI_SOURCE_PART));
   });
 
   it("lists the contracts' providers and models, the default chosen, with the provider's console and privacy lines", async () => {
@@ -116,9 +174,7 @@ describe('the Set up AI dialog', () => {
     expect(console.target).toBe('_blank');
     expect(console.rel).toContain('noopener');
     expect(field('Anthropic API key').placeholder).toBe('sk-ant-…');
-    expect(dialog.textContent).toContain(
-      'The key stays in this browser. Prompts, the files the assistant reads and brick results go only to Anthropic.',
-    );
+    expect(dialog.textContent).toContain('The key stays in this browser. Your prompts and data go only to Anthropic.');
     // How the key is stored, a click away
     const kept = within(dialog).button('How the key is stored')!;
     expect(kept.getAttribute('aria-expanded')).toBe('false');
@@ -182,7 +238,7 @@ describe('the Set up AI dialog', () => {
     const console = [...dialog.querySelectorAll('a')].find((it) => it.textContent?.includes('Get a key'))!;
     expect(console.textContent).toBe('Get a key from OpenAI');
     expect(console.href).toBe(AI_PROVIDERS.openai.console);
-    expect(dialog.textContent).toContain('brick results go only to OpenAI.');
+    expect(dialog.textContent).toContain('Your prompts and data go only to OpenAI.');
 
     const OPENAI_KEY = 'sk-proj-link-ai-test-key';
     await typeInto(field('OpenAI API key'), OPENAI_KEY);
@@ -328,7 +384,7 @@ describe('Settings → AI', () => {
     expect(field('Model').value).toBe('Claude Opus 5.5');
     expect(field('Remember on this device').checked).toBe(true);
     expect([...part.querySelectorAll('a')].map((it) => it.textContent)).toContain('Get a key from Anthropic');
-    expect(part.textContent).toContain('brick results go only to Anthropic');
+    expect(part.textContent).toContain('Your prompts and data go only to Anthropic');
     // One button, besides the key note's toggle, and nothing to remove yet
     expect([...part.querySelectorAll('form button')].map((it) => it.textContent)).toEqual(['How the key is stored', 'Save']);
     expect(button('Save')!.disabled).toBe(true);
@@ -385,23 +441,30 @@ describe('Settings → AI', () => {
     expect(region.isConnected).toBe(true);
   });
 
-  it('shows one part at a time, in two tabs, the last one picked first, with no hosted connector in a build without accounts', async () => {
+  it('offers one way at a time, Claude on the web first and recommended, then the one picked last, with no hosted connector in a build without accounts', async () => {
     await openHome();
     await openSettingsFromSidebar('ai');
-    const tabs = await eventually(() => {
-      const found = [...document.querySelectorAll<HTMLElement>('[data-testid="settings-section"] [role="tab"]')];
-      expect(found).toHaveLength(2);
+    const ways = await eventually(() => {
+      const found = [...document.querySelectorAll<HTMLElement>('[data-testid="settings-section"] [data-way]')];
+      expect(found).toHaveLength(3);
       return found;
     });
-    expect(tabs.map((it) => it.textContent)).toEqual(['Use AI in dagboard.ai', 'Use dagboard.ai from an AI app']);
-    // The AI that dagboard.ai uses first, alone
-    expect(shownParts()).toEqual(['settings-part-dagboard-to-ai']);
-    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
+    expect(ways.map((it) => it.dataset.way)).toEqual([AI_WEB_PART, AI_APPS_PART, AI_SOURCE_PART]);
+    expect(ways[0]!.textContent).toContain('Claude on the web or phone');
+    expect(ways[0]!.querySelector('[data-testid="ai-way-recommended"]')?.textContent).toBe('Recommended');
+    expect(ways.slice(1).some((it) => it.querySelector('[data-testid="ai-way-recommended"]') !== null)).toBe(false);
+    // A choice of one, in a radio group that says so
+    expect(document.querySelector('[data-testid="settings-section"] [role="radiogroup"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="settings-section"]')!.textContent).toContain('Pick one way. You can switch at any time.');
+    // With no AI set up, the recommended way, alone
+    await eventually(() => expect(shownParts()).toEqual([`settings-part-${AI_WEB_PART}`]));
+    expect(ways[0]!.getAttribute('aria-checked')).toBe('true');
+    await find('[data-testid="remote-ai"]');
 
-    // The AI apps, in their place
-    await click(tabs[1]!);
+    // The AI apps on this computer, in its place
+    await click(ways[1]!);
     await eventually(() => expect(shownParts()).toEqual(['settings-part-ai-to-dagboard']));
-    // Its settings load as the tab shows
+    // Its settings load as it shows
     await eventually(() => expect(document.querySelector('[data-testid="local-ai"]')?.textContent).toContain('npx -y @micro-quant/mcp'));
     expect(document.querySelector('[data-testid="hosted-connector"]')).toBeNull();
     expect(localStorage.getItem(AI_PART_KEY)).toBe(JSON.stringify(AI_APPS_PART));
@@ -409,11 +472,25 @@ describe('Settings → AI', () => {
     expect(document.querySelector('[data-section="link-ai"]')).toBeNull();
     expect(document.querySelector('[data-section="ai-clients"]')).toBeNull();
 
-    // Opened again, at the tab picked last
+    // Opened again, at the way picked last
     await click(await find('.mantine-Modal-close'));
     await eventually(() => expect(dialogs()).toEqual([]));
     await openSettingsFromSidebar('ai');
     await eventually(() => expect(shownParts()).toEqual(['settings-part-ai-to-dagboard']));
+  });
+
+  it("opens from the sidebar's Set up AI on the way it opens on by itself, as the Set up AI dialog does", async () => {
+    await openHome();
+    await click(await find('[data-testid="sidebar"] button', 'Set up AINot set up'));
+    await find('[data-testid="settings-section"] h4', 'AI');
+    await eventually(() => expect(shownParts()).toEqual([`settings-part-${AI_WEB_PART}`]));
+  });
+
+  it('opens at the AI built into dagboard.ai when an AI key is the one in use', async () => {
+    localStorage.setItem(STORED, KEY);
+    await openApp('/');
+    await openSettingsFromSidebar('ai');
+    await eventually(() => expect(shownParts()).toEqual(['settings-part-dagboard-to-ai']));
   });
 
   it.each([
@@ -421,6 +498,7 @@ describe('Settings → AI', () => {
     ['ai-clients', 'settings-part-ai-to-dagboard'],
     [AI_SOURCE_PART, 'settings-part-dagboard-to-ai'],
     [AI_APPS_PART, 'settings-part-ai-to-dagboard'],
+    [AI_WEB_PART, `settings-part-${AI_WEB_PART}`],
   ])("opens at its part's tab from the id %s, whichever tab was picked last", async (id, part) => {
     // The other tab, picked last
     localStorage.setItem(AI_PART_KEY, JSON.stringify(part.endsWith(AI_APPS_PART) ? AI_SOURCE_PART : AI_APPS_PART));

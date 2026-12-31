@@ -1,0 +1,177 @@
+{
+  "bricks": [
+    {
+      "name": "sales",
+      "line": 18,
+      "code": "import pandas as pd\n\nSALES_CSV = \"data/sales/sales.csv\"\n\n\ndef handle() -> pd.DataFrame:\n    \"\"\"The sales rows.\"\"\"\n    return pd.read_csv(SALES_CSV)\n",
+      "parameters": [],
+      "outputs": null
+    },
+    {
+      "name": "regions",
+      "line": 24,
+      "code": "import pandas as pd\n\nSALES_CSV = \"data/sales/sales.csv\"\n\n\ndef handle() -> list[str]:\n    \"\"\"The regions to pick from: all, then each region of the sales rows.\"\"\"\n    return [\"all\", *sorted(pd.read_csv(SALES_CSV)[\"region\"].unique())]\n",
+      "parameters": [],
+      "outputs": null
+    },
+    {
+      "name": "totals",
+      "line": 30,
+      "code": "import pandas as pd\nfrom typing import TypedDict\n\n\nclass Totals(TypedDict):\n    units: float\n    revenue: float\n\n\ndef in_region(sales: pd.DataFrame, region: str) -> pd.DataFrame:\n    return sales if region == \"all\" else sales[sales[\"region\"] == region]\n\n\ndef handle(sales: pd.DataFrame, region: str = \"all\") -> Totals:\n    \"\"\"The units sold and the revenue, in one region or in all.\"\"\"\n    rows = in_region(sales, region)\n    return {\"units\": float(rows[\"units\"].sum()), \"revenue\": float((rows[\"units\"] * rows[\"price\"]).sum())}\n\n\n# Example Fixtures\ninput_fixtures = {\"region\": \"all\"}\n",
+      "parameters": [
+        {
+          "name": "sales",
+          "annotation": "pd.DataFrame"
+        },
+        {
+          "name": "region",
+          "annotation": "str",
+          "default": "all"
+        }
+      ],
+      "outputs": [
+        "units",
+        "revenue"
+      ]
+    },
+    {
+      "name": "daily",
+      "line": 37,
+      "code": "import pandas as pd\n\n\ndef in_region(sales: pd.DataFrame, region: str) -> pd.DataFrame:\n    return sales if region == \"all\" else sales[sales[\"region\"] == region]\n\n\ndef handle(sales: pd.DataFrame, region: str = \"all\") -> pd.Series:\n    \"\"\"The units sold each day, as a timeseries.\"\"\"\n    rows = in_region(sales, region)\n    units = rows.groupby(\"date\")[\"units\"].sum().astype(float)\n    index = pd.MultiIndex.from_arrays([pd.to_datetime(units.index), [\"units\"] * len(units)], names=[\"timestamp\", \"id\"])\n    return pd.Series(units.to_numpy(), index=index)\n\n\n# Example Fixtures\ninput_fixtures = {\"region\": \"all\"}\n",
+      "parameters": [
+        {
+          "name": "sales",
+          "annotation": "pd.DataFrame"
+        },
+        {
+          "name": "region",
+          "annotation": "str",
+          "default": "all"
+        }
+      ],
+      "outputs": null
+    }
+  ],
+  "nodes": [
+    {
+      "id": 1,
+      "line": 45,
+      "brick": "regions",
+      "args": {}
+    },
+    {
+      "id": 2,
+      "line": 45,
+      "widget": "select",
+      "args": [
+        {
+          "literal": "Region"
+        }
+      ],
+      "kwargs": {
+        "options": {
+          "node": 1,
+          "output": null
+        }
+      },
+      "var": "region"
+    },
+    {
+      "id": 3,
+      "line": 46,
+      "brick": "sales",
+      "args": {}
+    },
+    {
+      "id": 4,
+      "line": 46,
+      "brick": "totals",
+      "args": {
+        "sales": {
+          "node": 3,
+          "output": null
+        },
+        "region": {
+          "node": 2,
+          "output": null
+        }
+      },
+      "var": "t"
+    },
+    {
+      "id": 5,
+      "line": 47,
+      "widget": "number",
+      "args": [
+        {
+          "literal": "Total units"
+        },
+        {
+          "node": 4,
+          "output": "units"
+        }
+      ],
+      "kwargs": {}
+    },
+    {
+      "id": 6,
+      "line": 47,
+      "widget": "number",
+      "args": [
+        {
+          "literal": "Revenue"
+        },
+        {
+          "node": 4,
+          "output": "revenue"
+        }
+      ],
+      "kwargs": {
+        "format": {
+          "literal": "$0,0.00"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "line": 48,
+      "brick": "daily",
+      "args": {
+        "sales": {
+          "node": 3,
+          "output": null
+        },
+        "region": {
+          "node": 2,
+          "output": null
+        }
+      }
+    },
+    {
+      "id": 8,
+      "line": 48,
+      "widget": "line_chart",
+      "args": [
+        {
+          "literal": "Daily units"
+        },
+        {
+          "node": 7,
+          "output": null
+        }
+      ],
+      "kwargs": {}
+    }
+  ],
+  "tabs": [
+    {
+      "name": "Sales",
+      "line": 47,
+      "items": [
+        5,
+        6,
+        8
+      ]
+    }
+  ]
+}

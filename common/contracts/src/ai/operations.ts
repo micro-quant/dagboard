@@ -4,9 +4,11 @@
 // without loading its files (features.ts).
 import codeAnalysis from '../../ai/code-analysis.json' with { type: 'json' };
 import index from '../../ai/index.json' with { type: 'json' };
+import buildDagboard from '../../ai/operations/build_dagboard.json' with { type: 'json' };
 import callFunction from '../../ai/operations/call_function.json' with { type: 'json' };
 import computeDag from '../../ai/operations/compute_dag.json' with { type: 'json' };
 import createFunction from '../../ai/operations/create_function.json' with { type: 'json' };
+import createFunctions from '../../ai/operations/create_functions.json' with { type: 'json' };
 import getDagboard from '../../ai/operations/get_dagboard.json' with { type: 'json' };
 import getFunction from '../../ai/operations/get_function.json' with { type: 'json' };
 import listDagboards from '../../ai/operations/list_dagboards.json' with { type: 'json' };
@@ -15,6 +17,7 @@ import listRuntimeEnvironments from '../../ai/operations/list_runtime_environmen
 import probeUrl from '../../ai/operations/probe_url.json' with { type: 'json' };
 import readInstructions from '../../ai/operations/read_instructions.json' with { type: 'json' };
 import saveDagboard from '../../ai/operations/save_dagboard.json' with { type: 'json' };
+import searchFunctions from '../../ai/operations/search_functions.json' with { type: 'json' };
 import validateDagboard from '../../ai/operations/validate_dagboard.json' with { type: 'json' };
 import validateFunctionSyntax from '../../ai/operations/validate_function_syntax.json' with { type: 'json' };
 import widgetCatalogOperation from '../../ai/operations/widget_catalog.json' with { type: 'json' };
@@ -45,8 +48,11 @@ export const operationNames = [
 
 export type OperationName = (typeof operationNames)[number];
 
-/** The chat's operations that only an MCP endpoint offers, and answers itself, in the order of ai/index.json. */
-export const mcpOperationNames = ['read_instructions'] as const;
+/**
+ * The chat's operations that only an MCP endpoint offers, in the order of ai/index.json:
+ * read_instructions, which it answers itself, and search_functions, create_functions and build_dagboard, which its app runs.
+ */
+export const mcpOperationNames = ['read_instructions', 'search_functions', 'create_functions', 'build_dagboard'] as const;
 
 export type McpOperationName = (typeof mcpOperationNames)[number];
 
@@ -131,10 +137,18 @@ export const operations: readonly Operation[] = inOrder<Operation>(
 export const probeUrlCode: string = `${probe.code.join('\n')}\n`;
 
 /**
- * The chat's operations that only an MCP endpoint offers, which it answers itself from the build:
- * read_instructions, since a client's model reads no prompt or resource by itself.
+ * The chat's operations that only an MCP endpoint offers: read_instructions, which it answers
+ * itself from the build, since a client's model reads no prompt or resource by itself,
+ * search_functions, which finds bricks by a word of their name or docstring, so that a client's
+ * model needn't read every brick's metadata, create_functions, which creates several bricks in
+ * one call, each as create_function does, so that a client's model needn't call a tool per brick,
+ * and build_dagboard, which creates the bricks, then computes and saves the dagboard, as
+ * create_function, compute_dag and save_dagboard do, in one call. An engine that doesn't run one
+ * leaves it out.
  */
-export const mcpOperations: readonly Operation<McpOperationName>[] = inOrder<Operation<McpOperationName>>(index.mcp.operations, [readInstructions], 'name');
+export const mcpOperations: readonly Operation<McpOperationName>[] = inOrder<Operation<McpOperationName>>(
+  index.mcp.operations, [readInstructions, searchFunctions, createFunctions, buildDagboard], 'name',
+);
 
 /** The operation with this name, or undefined. */
 export function getOperation(name: string): Operation | undefined {

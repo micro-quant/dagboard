@@ -13,7 +13,7 @@
 // first, on the same fixtures (prompt-fixtures.ts).
 import { act } from 'react';
 import { usePromptText } from '@microquant/app-shell/Prompt.tsx';
-import { click, eventually, find, openApp, typeInto as typeIntoInput } from './app.tsx';
+import { click, eventually, find, openApp, pickBuiltInAi, typeInto as typeIntoInput } from './app.tsx';
 // The dagboard's page loads with the file's imports, rather than in the first test that opens a
 // dagboard, whose time would then hold the page's load too
 import '@microquant/app-shell/routes/DagboardRoute.tsx';
@@ -397,7 +397,7 @@ describe('the prompt', () => {
       return found!;
     });
     expect(panelInput()).toBeNull();
-    const dialog = await linkAiDialog();
+    const dialog = await pickBuiltInAi(await linkAiDialog());
     expect(convert).not.toHaveBeenCalled();
     // The prompt keeps its files until an AI is linked
     expect(usePromptText.getState().files.map(({ name }) => name)).toEqual(['sales.ipynb']);
@@ -530,7 +530,7 @@ describe('the prompt', () => {
     await eventually(() => expect(drawerShown(useRightDrawer.getState(), isWide())).toBe(true));
     await waitingPanel();
     expect(disclosure()).toBe(aiDisclosure());
-    const dialog = await linkAiDialog();
+    const dialog = await pickBuiltInAi(await linkAiDialog());
     expect(router.state.location.pathname).toBe(NEW);
     expect(createThread).not.toHaveBeenCalled();
     await typeIntoInput(dialog.querySelector<HTMLInputElement>('input[type="password"]')!, KEY);

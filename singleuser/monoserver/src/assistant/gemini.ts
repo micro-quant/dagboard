@@ -48,10 +48,11 @@ export class GeminiEngine implements Engine {
     this.sleep = sleep;
   }
 
-  async reply({ instructions, tools, messages, toolChoice, signal }: EngineRequest): Promise<EngineMessage> {
+  async reply({ instructions, tools, messages, toolChoice, effort, signal }: EngineRequest): Promise<EngineMessage> {
     const body = {
       contents: toContents(messages),
-      generationConfig: { maxOutputTokens: MAX_TOKENS },
+      // Gemini's thinking levels low, medium and high are the engine's own efforts
+      generationConfig: { maxOutputTokens: MAX_TOKENS, ...(effort === undefined ? {} : { thinkingConfig: { thinkingLevel: effort } }) },
       ...(instructions === '' ? {} : { systemInstruction: { parts: [{ text: instructions }] } }),
       ...(tools.length === 0
         ? {}

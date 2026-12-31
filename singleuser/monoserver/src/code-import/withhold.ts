@@ -1,6 +1,8 @@
-// What the AI vendor gets of the bricks' results in a workbook's conversion:
-// each column's first ten rows, and past them its rows, sum, min and max, so that the rest of the
-// workbook's data stays in the browser, as its analysis and read_sheet keep it there. The results
+// What the AI vendor gets of the bricks' results, wherever the model reads them: in the chat, in
+// every conversion and in an AI client's calls (../assistant/operations.ts). It gets each column's
+// first ten rows, and past them its rows, sum, min and max, so that what a result sends stays the
+// same size however many rows a brick returns, and a workbook's data stays in the browser, as its
+// analysis and read_sheet keep it there. The results
 // are call_function's and compute_dag's answers, in protojson of mq.wire_types values, where a
 // column is the items of an Array or a MultiMap: a series' values or an index's, a dataframe's
 // column, or a multimap. A long log keeps its newest entries, and each entry its first lines.

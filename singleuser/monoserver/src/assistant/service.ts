@@ -23,6 +23,7 @@ import { textOf, type Engine, type EngineCredentials, type EngineFactory, type E
 import { threadNotFound } from './errors.ts';
 import { runToolLoop, Turns } from './loop.ts';
 import { ASSISTANT_LANGUAGES, Operations, UnknownOperation, type OperationGateway, type SourceNamespaces } from './operations.ts';
+import { briefListing } from './operations/brief.ts';
 import { historyOf, INSTRUCTIONS, instructionsIn, readInstructions, repeats, stoppedText, TOOLS } from './service/chat.ts';
 import { credentialsOf, everydayCredentials, vendorEngines } from './service/engines.ts';
 import { LINK_BRICK_TURNS, PROBE_TOOL, SUGGEST_TOOL, suggestCall, suggestionOf, withKind } from './service/suggest.ts';
@@ -219,11 +220,18 @@ export class AssistantService {
     const { last } = await runToolLoop({
       // The chat is everyday work, on the everyday model where the user's costs more
       engine: this.engines(everydayCredentials(credentials)?.credentials ?? credentials), instructions, tools: TOOLS, messages, signal,
+      // At medium effort, as a conversion's agents: the model's own default has it think at length
+      // before each answer of a long tool loop, which costs more than it adds
+      effort: 'medium',
       turns: new Turns(this.maxTurns, 'The assistant', 'an answer'),
       who: 'The assistant',
       run: async (name, args) => {
         if (name === READ_INSTRUCTIONS) {
           return { output: readInstructions(args) };
+        }
+        // Every brick in brief, as a conversion lists them, since their full metadata is long
+        if (name === 'list_functions') {
+          return { output: briefListing((await this.operations.run(name, args, org, signal)).output) };
         }
         const { output, operation } = await this.operations.run(name, args, org, signal);
         if (operation !== undefined) {

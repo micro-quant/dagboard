@@ -10,22 +10,16 @@ import {
 
 import { useBackend } from '../../core/backend/BackendProvider.tsx';
 import useLayoutStore from '../../core/hooks/useLayoutStore.ts';
-import { useShellSlotsIfAny } from '../../core/layouts/main-layout/ShellSlots.tsx';
-import { useScope } from '../../core/tenant/TenantProvider.tsx';
-import { openPinnedBrickCode } from '../edit-mode/node/edit-git-brick/PinnedBrickCode.tsx';
 import { useEditGitBrickModal } from '../edit-mode/node/edit-git-brick/useEditGitBrickModal.tsx';
 import { usePublishGitBranchModal } from '../edit-mode/node/edit-git-brick/usePublishGitBranchModal.tsx';
 import { useReplaceBrickModal } from '../edit-mode/node/replace/useReplaceBrickModal.tsx';
 import { useEditorModal } from '../edit-mode/node/useEditorModal.tsx';
 import { useNodeDebuggerModal } from '../edit-mode/view-node-data/hooks/useViewNodeDataModal.tsx';
-import {
-  useDagboardContext,
-  useDagboardState,
-} from '../providers/DagboardProvider/DagboardProvider.tsx';
+import { useDagboardContext } from '../providers/DagboardProvider/DagboardProvider.tsx';
 import { BRICK_NAMES } from '../utils/brick-names.ts';
-import { viewFunctionNodeCodeWithInputs } from '../utils/viewFunctionNodeCodeWithInputs.ts';
 import { keepFocusAfterRemoving } from '../edit-mode/removal-focus.ts';
 import { useLastingFocusChecks } from '../../core/utils/menu-focus.ts';
+import { useHasBrickCode, useOpenBrickCode } from './useBrickCode.ts';
 import useDashboardContextMenu, {
   type ContextMenuOption,
 } from './useDashboardContextMenu.tsx';
@@ -36,8 +30,9 @@ interface WidgetContextMenuProps {
 }
 
 /**
- * A node's own actions while Edit is on, which its right-click menu lists before the dagboard's and
- * a widget's ⋯ lists alone: Edit first, the brick's own, View Data, and Remove last.
+ * A node's own actions, which its right-click menu lists before the dagboard's and a widget's ⋯
+ * lists alone: Edit first, the brick's own, View Data, and Remove last. All but View Code are
+ * edit mode's.
  */
 export const useNodeActions = ({ node, nodeId }: WidgetContextMenuProps) => {
   // ** global state ** //
@@ -47,11 +42,8 @@ export const useNodeActions = ({ node, nodeId }: WidgetContextMenuProps) => {
   const openEditGitBrick = useEditGitBrickModal();
   const openPublishGitBranch = usePublishGitBranchModal();
   const { workspaceSources, hostTokens } = useBackend();
-  const scope = useScope();
-  const { runOnlyBricks } = useShellSlotsIfAny();
-
-  // Read when View Code opens, since every brick's results change them
-  const dagboardState = useDagboardState();
+  const hasBrickCode = useHasBrickCode();
+  const openBrickCode = useOpenBrickCode();
   const removeNode = useDagboardContext((s) => s.removeNode);
   const keepFocus = useLastingFocusChecks();
 
@@ -105,32 +97,15 @@ export const useNodeActions = ({ node, nodeId }: WidgetContextMenuProps) => {
               condition: isLayoutOrGraphMode,
             }
           : null,
-        // A run-only brick comes with no code to view
-        node.type === 'function' &&
-        runOnlyBricks?.isRunOnly(node.functionId, scope) !== true
+        // In view mode too, where a dagboard opens, so the code behind a brick is always a click
+        // away. A run-only brick comes with no code to view
+        hasBrickCode(node)
           ? {
               key: 'view-code',
               icon: <CustomIcon icon="tabler:code" size="sm" />,
               title: t('View Code'),
-              // A pinned brick's code opens read-only over the dagboard
-              onClick: () =>
-                gitReference(node.functionId) !== undefined
-                  ? openPinnedBrickCode(
-                      node,
-                      dagboardState().valuesByNodeId[nodeId || -1]?.values ||
-                        [],
-                      workspaceSources !== undefined
-                        ? () => openEditGitBrick(node.functionId)
-                        : undefined
-                    )
-                  : viewFunctionNodeCodeWithInputs({
-                      node,
-                      nodeInputValues:
-                        dagboardState().valuesByNodeId[nodeId || -1]?.values ||
-                        [],
-                      scope,
-                    }),
-              condition: isLayoutOrGraphMode,
+              onClick: () => openBrickCode(node, nodeId),
+              condition: true,
             }
           : null,
         {
@@ -158,7 +133,6 @@ export const useNodeActions = ({ node, nodeId }: WidgetContextMenuProps) => {
       isLayoutOrGraphMode,
       node,
       nodeId,
-      dagboardState,
       removeNode,
       keepFocus,
       openNodeEditor,
@@ -168,8 +142,8 @@ export const useNodeActions = ({ node, nodeId }: WidgetContextMenuProps) => {
       openPublishGitBranch,
       workspaceSources,
       hostTokens,
-      scope,
-      runOnlyBricks,
+      hasBrickCode,
+      openBrickCode,
     ]
   );
 };
