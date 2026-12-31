@@ -1,5 +1,6 @@
 // The hand-off: what a page of ours on another origin gives the app's /new in its
-// fragment (@microquant/contracts/handoff), or on the app's own, as the site's landing page and the hosted connector's chat frame's "Open in dagboard.ai". The text goes
+// fragment (@microquant/contracts/handoff): the hosted connector's chat frame's "Open in
+// dagboard.ai", or the site's landing page, on the app's own origin. The text goes
 // in the prompt, with the provider for Link AI; a file the hand-off page kept (vite/handoff-page.ts)
 // goes in the conversion, with the text as its prompt. Any page can link to /new, so nothing goes to the
 // AI vendor from here: the prompt waits for Go, or Link AI's Start building, and the conversion

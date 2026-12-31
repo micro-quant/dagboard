@@ -826,6 +826,11 @@
   border: 1px solid var(--line);
 }
 
+.art-share__url svg,
+.art-share__badge svg {
+  flex: none;
+}
+
 .art-share__badge {
   font-weight: 500;
   color: var(--teal-700);
@@ -921,7 +926,7 @@
 
 .dev h2 {
   margin: 18px 0 32px;
-  font-size: clamp(32px, 4.2vw, 50px);
+  font-size: clamp(26px, 3vw, 36px);
   letter-spacing: -0.035em;
   color: var(--night-text);
 }
@@ -1188,7 +1193,7 @@
 }
 
 .cta h2 {
-  font-size: clamp(34px, 4.6vw, 58px);
+  font-size: clamp(28px, 3.4vw, 42px);
   letter-spacing: -0.04em;
   line-height: 1.02;
   color: #fff;
@@ -1302,7 +1307,7 @@
 }
 /* The stack strip */
 .stack {
-  padding: clamp(56px, 7vw, 88px) 0 clamp(24px, 4vw, 40px);
+  padding: 0 0 clamp(48px, 6vw, 72px);
 }
 
 .stack__title {

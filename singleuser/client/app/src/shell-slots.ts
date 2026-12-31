@@ -97,7 +97,8 @@ const SIDEBAR_SECTIONS: SidebarItem[] = [
  * opens on by itself, as the Set up AI dialog does, the recommended one until one is picked or in use;
  * and while a local AI app is connected, the AI app in its place, which opens the part with the AI
  * apps, where it disconnects. The AI app is asked in that app, so Set up AI, which is for the
- * assistant, waits until it disconnects. Then Visit website, which leads to the landing page. The theme is in Settings' Appearance.
+ * assistant, waits until it disconnects. Then Visit website, which leads to the landing page. The
+ * theme is in Settings' Appearance.
  */
 const SIDEBAR_FOOT: SidebarFootItem[] = [
   {

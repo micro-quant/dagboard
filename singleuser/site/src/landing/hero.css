@@ -332,3 +332,14 @@
   color: var(--teal-700);
   text-decoration: underline;
 }
+
+@media (max-width: 640px) {
+  .landing-footer__inner {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .landing-footer__inner > :first-child {
+    grid-column: 1 / -1;
+  }
+}

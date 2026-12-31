@@ -151,13 +151,13 @@ function LocalArt() {
           <div className="art-local__box art-local__box--ai">
             <Icon name="lock" size={16} />
             <b>Your AI key</b>
-            <span>stays in your browser</span>
+            <span>kept in your browser</span>
           </div>
         </div>
         <div className="art-local__net">
-          <span>Your data sent to a server</span>
+          <span>Servers that run your bricks</span>
           <i />
-          <b>0 bytes</b>
+          <b>0</b>
         </div>
       </div>
       <div className="art-local__server">

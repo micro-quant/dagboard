@@ -1,6 +1,7 @@
 // The dagboard.ai site's pages that the app's release carries, which the host serves outside
 // the app's router: the docs, at /docs/ and /docs/<page>/, microQuant's legal documents, at
-// /legal/<path>/, the gallery, at /samples/, and the landing page, at the root. A link to one loads it, as a page of its own.
+// /legal/<path>/, the gallery, at /samples/, and the landing page, at the root. A link to one loads
+// it, as a page of its own.
 import type { PageLink, SitePages } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { legalPage } from './legal.ts';
 

@@ -1,6 +1,6 @@
 // A Vite plugin for the release build's web manifest: manifest.webmanifest, with the
-// app's name, its icons from public/, its scope from the base and its start at the app's home there, so the browser can
-// install the app, and the links to it and to the icon in each page's head. The browser's bar and
+// app's name, its icons from public/, its scope from the base and its start at the app's home
+// there, so the browser can install the app, and the links to it and to the icon in each page's head. The browser's bar and
 // the installed app's follow the page's body in each scheme, as index.html's first paint does:
 // a theme-color meta for each, which the app sets to the scheme it shows (theme-color.tsx),
 // and the manifest's colours in the light scheme, with the dark scheme's as its user_preferences,

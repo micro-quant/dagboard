@@ -96,7 +96,7 @@ function Describe() {
             <Icon name="table" size={14} /> Q3 plan.xlsx
           </span>
           <span className="v-send" aria-hidden="true">
-            <Icon name="arrowRight" size={16} strokeWidth={2.2} />
+            <Icon name="arrowUp" size={16} strokeWidth={2.2} />
           </span>
         </div>
       </div>

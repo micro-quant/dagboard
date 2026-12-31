@@ -215,8 +215,8 @@ export interface ReleaseServer extends Server {
  * no-cache for the rest, with an ETag so a revalidation that finds no change sends no body, and
  * with the app's headers, over `link`, with a CSP that names Pyodide's folders for a release that
  * takes its files from them (`pyodide`). The root gets the site's landing page, where the release has
- * one, and the app's routes, the paths that name no file, get the app's page (`isRoute()`). The site's pages and files get the site's headers, those in
- * site/ as immutable: a folder's path gets its index.html, the path without its `/` a redirect to
+ * one, and the app's routes, the paths that name no file, get the app's page (`isRoute()`). The
+ * site's pages and files get the site's headers, those in site/ as immutable: a folder's path gets its index.html, the path without its `/` a redirect to
  * it, and a path under the site's folders that names nothing a 404.
  */
 export async function serveRelease(root: string, link: Link = {}, pyodide?: PyodideCdn): Promise<ReleaseServer> {
