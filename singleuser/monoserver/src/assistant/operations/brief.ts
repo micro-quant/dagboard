@@ -1,6 +1,6 @@
 // The bricks in brief, as the model reads them where every brick's metadata would be too long:
-// list_functions' answer in a conversion and in the chat, and search_functions' matches. With
-// the default libraries, the full metadata of every brick runs to hundreds of thousands of
+// list_functions' answer in a conversion, in the chat and over MCP, and search_functions' matches.
+// With the default libraries, the full metadata of every brick runs to hundreds of thousands of
 // characters, which would stay in the conversation and be sent with every later model call. Each
 // brick gets its name, its docstring's first sentence, its inputs, its outputs and its runtime,
 // and get_function gives the rest.
@@ -9,6 +9,9 @@
 const LIST_DOC_CHARS = 160;
 // The most matches a search gives: the model narrows a search that matches more
 const SEARCH_LIMIT = 20;
+// The most of list_functions' answer over MCP, in characters, that gives each brick in brief: a
+// longer list would pass what an AI client shows the model of one tool result
+const MCP_LIST_CHARS = 40_000;
 // What every brief answer leaves out
 const CUT_NOTE = "Each brick's docstring is cut to its first sentence: get_function gives a brick's whole docstring, its inputs' types and fixtures, and its code.";
 
@@ -19,6 +22,38 @@ const CUT_NOTE = "Each brick's docstring is cut to its first sentence: get_funct
 export function briefListing(output: string, listed: Set<string> = new Set()): string {
   const { items, before } = briefList(output, listed);
   return JSON.stringify({ items, note: `${CUT_NOTE}${before === 0 ? '' : ` The other ${before} bricks are as listed earlier in this conversation.`}` });
+}
+
+/**
+ * list_functions' answer over MCP, where an AI client runs the conversation: the chat's brief list
+ * (briefListing), or where that would pass MCP_LIST_CHARS, each brick's name alone, under its
+ * library, which search_functions and get_function tell more of. Where even the names would pass
+ * it, it gives each library's number of bricks, so the answer is always whole JSON, never cut.
+ */
+export function mcpListing(output: string): string {
+  const brief = briefListing(output);
+  if (brief.length <= MCP_LIST_CHARS) {
+    return brief;
+  }
+  const ids = Object.keys((JSON.parse(brief) as { items: object }).items);
+  // A brick's library is its name up to its last slash: a module path has dots, not slashes
+  const libraries: Record<string, string[]> = {};
+  for (const id of ids) {
+    const library = id.includes('/') ? id.slice(0, id.lastIndexOf('/')) : 'workspace';
+    (libraries[library] ??= []).push(id);
+  }
+  const more = 'search_functions finds the bricks whose name or docstring holds a word, and gives each in brief; get_function gives a brick\'s whole docstring, its inputs and outputs with their types, and its code.';
+  const names = JSON.stringify({
+    libraries,
+    note: `There are ${ids.length} bricks, too many to give each in brief: each is listed by its name, which get_function takes, under its library. ${more}`,
+  });
+  if (names.length <= MCP_LIST_CHARS) {
+    return names;
+  }
+  return JSON.stringify({
+    libraries: Object.fromEntries(Object.entries(libraries).map(([library, bricks]) => [library, bricks.length])),
+    note: `There are ${ids.length} bricks, too many to list by name: each library is given with its number of bricks. ${more}`,
+  });
 }
 
 /**

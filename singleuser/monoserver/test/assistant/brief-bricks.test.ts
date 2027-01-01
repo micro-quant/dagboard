@@ -1,5 +1,6 @@
 // The bricks in brief, as the model reads them: the chat's list_functions, which lists every brick
-// with its docstring cut to its first sentence, as a conversion does, and search_functions, which
+// with its docstring cut to its first sentence, as a conversion does and as an MCP app does, which
+// gives only each brick's name where that list would be too long, and search_functions, which
 // the chat and an MCP app offer, and which gives only the bricks whose name or docstring holds every
 // word of its query, at most 20 of them, with how many more matched. The chat's instructions send
 // the model to the search before the list.
@@ -7,6 +8,7 @@
 import { RUN_OPERATION } from '@microquant/contracts/mcp-app';
 import { describe, expect, it } from 'vitest';
 import { calls, says, ScriptedEngine, type EnginePart, type EngineRequest } from '../../src/assistant/index.ts';
+import { mcpListing } from '../../src/assistant/operations/brief.ts';
 import { INSTRUCTIONS } from '../../src/assistant/service/chat.ts';
 import { brickMeta, t } from '../engine/builders.ts';
 import { libraryBrick } from '../hosts/fake-host.ts';
@@ -113,10 +115,51 @@ describe("the chat's list_functions", () => {
     expect(answer.note).toBe("Each brick's docstring is cut to its first sentence: get_function gives a brick's whole docstring, its inputs' types and fixtures, and its code.");
   });
 
-  it('stays as it was over MCP, with every brick\'s metadata', async () => {
-    const { output } = await overMcp(LIBRARY, 'list_functions', {});
-    expect(JSON.parse(output)).toMatchObject({
-      items: { 'microquant/brickutils/txt.uppercase': { doc: UPPERCASE.info.metadata!.doc, inputs: [{ name: 'text' }, { name: 'times' }], runtime: 'microquant/pyodide' } },
+});
+
+describe('list_functions over MCP', () => {
+  it("gives the chat's brief list of the same bricks, with the note that get_function gives the rest", async () => {
+    const { results: [listed] } = await chat(LIBRARY, ['list_functions', {}]);
+    const { output, isError } = await overMcp(LIBRARY, 'list_functions', {});
+    expect(isError).toBe(false);
+    expect(output).toBe(listed!.output);
+    const answer = JSON.parse(output) as Answer;
+    expect(Object.keys(answer.items)).toHaveLength(LIBRARY.length);
+    expect(answer.items['microquant/brickutils/txt.uppercase']).toEqual({
+      doc: 'Make every letter of the text upper case.', inputs: ['text: scalar', 'times: series'], outputs: ['scalar'], runtime: 'microquant/pyodide',
+    });
+    expect(answer.note).toMatch(/get_function gives a brick's whole docstring/);
+  });
+
+  it('gives each brick by its name alone, under its library, where the brief list would pass 40,000 characters', async () => {
+    const library = Array.from({ length: 600 }, (_, i) =>
+      brick(i < 400 ? 'brickutils' : 'examples', `prices.step_${i}`, `Step ${i} of the pipeline, on the prices, which keeps the index and the column names as they are.`));
+    const { results: [listed] } = await chat(library, ['list_functions', {}]);
+    expect(listed!.output.length).toBeGreaterThan(40_000);
+    const { output, isError } = await overMcp(library, 'list_functions', {});
+    expect(isError).toBe(false);
+    expect(output.length).toBeLessThanOrEqual(40_000);
+    const answer = JSON.parse(output) as { libraries: Record<string, string[]>; note: string };
+    expect(Object.keys(answer.libraries)).toEqual(['microquant/brickutils', 'microquant/examples']);
+    expect(answer.libraries['microquant/brickutils']).toHaveLength(400);
+    expect(answer.libraries['microquant/examples']![0]).toBe('microquant/examples/prices.step_400');
+    expect(Object.values(answer.libraries).flat()).toHaveLength(600);
+    expect(output).not.toContain('Step 1 of the pipeline');
+    expect(answer.note).toMatch(/^There are 600 bricks, too many to give each in brief/);
+    expect(answer.note).toContain('search_functions');
+    expect(answer.note).toContain('get_function');
+  });
+
+  it("gives each library's number of bricks, as whole JSON, where even their names would pass 40,000 characters", () => {
+    const items = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [
+      `${i % 2 === 0 ? 'brickutils' : 'examples'}/pipeline.prices.rolling_window_step_${i}`, { doc: 'A step.', inputs: [], outputs: [] },
+    ]));
+    items.double = { doc: 'Doubles x.', inputs: [], outputs: [] };
+    const output = mcpListing(JSON.stringify({ items }));
+    expect(output.length).toBeLessThanOrEqual(40_000);
+    expect(JSON.parse(output)).toEqual({
+      libraries: { brickutils: 1000, examples: 1000, workspace: 1 },
+      note: expect.stringMatching(/^There are 2001 bricks, too many to list by name: .*search_functions.*get_function/),
     });
   });
 });
