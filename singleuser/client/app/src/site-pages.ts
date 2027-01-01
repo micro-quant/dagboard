@@ -3,6 +3,7 @@
 // /legal/<path>/, the gallery, at /samples/, and the landing page, at the root. A link to one loads
 // it, as a page of its own.
 import type { PageLink, SitePages } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
+import { WEBSITE_PATH } from './home-path.ts';
 import { legalPage } from './legal.ts';
 
 /** The docs' and the legal documents' pages, as the shared shell's `sitePages` slot. */
@@ -16,6 +17,6 @@ export const GALLERY: PageLink = { to: '/samples/', reloadDocument: true };
 
 /**
  * The landing page, which the sidebar's Visit website links. A device that has opened the app is sent
- * from it to the app's home, but not when a page of this origin leads there, as this link does.
+ * from it to the app's home, but not from this link, whose fragment says it's the app's.
  */
-export const LANDING: PageLink = { to: '/', reloadDocument: true };
+export const LANDING: PageLink = { to: WEBSITE_PATH, reloadDocument: true };

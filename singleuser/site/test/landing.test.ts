@@ -17,15 +17,35 @@ interface Visit {
   controlled?: boolean;
   /** Whether the browser refuses the page its storage. */
   blocked?: boolean;
+  /** The history entry's state, as Back or a reload gives it back. */
+  state?: unknown;
+  /** Gets the address and the state that the script leaves in the history entry. */
+  entry?: (address: string, state: unknown) => void;
 }
 
 /** Runs the inline script as the page at `at` does, and gives where it goes, or undefined when it stays. */
-function visit({ at = '/', referrer = '', opened = false, controlled = false, blocked = false }: Visit): string | undefined {
+function visit({ at = '/', referrer = '', opened = false, controlled = false, blocked = false, state = null, entry }: Visit): string | undefined {
   const url = new URL(at, ORIGIN);
   let gone: string | undefined;
   const root = { hidden: false };
-  new Function('location', 'document', 'navigator', 'localStorage', RETURNING_SCRIPT)(
-    { origin: url.origin, search: url.search, hash: url.hash, replace: (to: string) => void (gone = to) },
+  const history = {
+    state,
+    replaceState(next: unknown, _: string, address: string) {
+      history.state = next;
+      url.hash = '';
+      entry?.(address, next);
+    },
+  };
+  new Function('location', 'document', 'navigator', 'localStorage', 'history', RETURNING_SCRIPT)(
+    {
+      origin: url.origin,
+      pathname: url.pathname,
+      search: url.search,
+      get hash() {
+        return url.hash;
+      },
+      replace: (to: string) => void (gone = to),
+    },
     { referrer, documentElement: root },
     { serviceWorker: { controller: controlled ? {} : null } },
     {
@@ -34,6 +54,7 @@ function visit({ at = '/', referrer = '', opened = false, controlled = false, bl
         return opened && key === RETURNING_KEY ? '1' : null;
       },
     },
+    history,
   );
   // It hides the landing page exactly when it leaves it
   expect(root.hidden).toBe(gone !== undefined);
@@ -60,6 +81,18 @@ describe('the returning script', () => {
     expect(visit({ opened: true, at: '/#features' })).toBeUndefined();
     // Another host whose name only starts the same isn't the site
     expect(visit({ opened: true, referrer: `${ORIGIN}.example/` })).toBe('/~');
+  });
+
+  it("keeps it on the landing page from the app's and the site's own links, with no referrer, and takes their fragment out of the address", () => {
+    const entries: [string, unknown][] = [];
+    const entry = (address: string, state: unknown) => void entries.push([address, state]);
+    expect(visit({ opened: true, controlled: true, at: '/#top', entry })).toBeUndefined();
+    expect(visit({ opened: true, at: '/?utm_campaign=x#top', entry })).toBeUndefined();
+    expect(entries).toEqual([['/', { website: true }], ['/?utm_campaign=x', { website: true }]]);
+    // Back or a reload, whose entry kept the mark
+    expect(visit({ opened: true, state: { website: true } })).toBeUndefined();
+    // Another page's state isn't the mark
+    expect(visit({ opened: true, state: { key: 'x' } })).toBe('/~');
   });
 
   it("always sends a link to the app's Settings to the app", () => {
