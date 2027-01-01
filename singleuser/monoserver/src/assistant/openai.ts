@@ -31,6 +31,13 @@ export interface ChatCompletionsEngineOptions {
    * a request that sends it to one that doesn't, so its engine leaves it out. Default: false.
    */
   reasoningEffort?: boolean;
+  /**
+   * Whether the vendor takes a `prompt_cache_key`, which routes requests that share it to the same
+   * cache of their prompt's prefix: OpenAI does. The engine sends a hash of the request's system
+   * prompt and tools, which every request of a tool loop starts with, so each loop's requests share
+   * it. xAI's API isn't documented to take it, so its engine leaves it out. Default: false.
+   */
+  promptCacheKey?: boolean;
   /** Waits between attempts, until the signal aborts. Default: a timer. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
@@ -43,27 +50,29 @@ export class ChatCompletionsEngine implements Engine {
   private readonly model: string;
   private readonly fetch: typeof fetch;
   private readonly reasoningEffort: boolean;
+  private readonly promptCacheKey: boolean;
   private readonly sleep: (ms: number, signal: AbortSignal) => Promise<void>;
 
-  constructor({ url, key, model, fetch, reasoningEffort = false, sleep = abortableSleep }: ChatCompletionsEngineOptions) {
+  constructor({ url, key, model, fetch, reasoningEffort = false, promptCacheKey = false, sleep = abortableSleep }: ChatCompletionsEngineOptions) {
     this.url = url;
     this.key = key;
     this.model = model;
     this.fetch = fetch;
     this.reasoningEffort = reasoningEffort;
+    this.promptCacheKey = promptCacheKey;
     this.sleep = sleep;
   }
 
   async reply({ instructions, tools, messages, toolChoice, effort, signal }: EngineRequest): Promise<EngineMessage> {
+    const chatTools = tools.map(({ name, description, inputSchema }) => ({ type: 'function', function: { name, description, parameters: inputSchema } }));
     const body = {
       model: this.model,
       max_completion_tokens: MAX_TOKENS,
       messages: [...(instructions === '' ? [] : [{ role: 'system', content: instructions }]), ...toChat(messages)],
-      ...(tools.length === 0
-        ? {}
-        : { tools: tools.map(({ name, description, inputSchema }) => ({ type: 'function', function: { name, description, parameters: inputSchema } })) }),
+      ...(tools.length === 0 ? {} : { tools: chatTools }),
       ...(toolChoice === undefined ? {} : { tool_choice: { type: 'function', function: { name: toolChoice } } }),
       ...(effort === undefined || !this.reasoningEffort ? {} : { reasoning_effort: effort }),
+      ...(this.promptCacheKey ? { prompt_cache_key: await prefixKey(instructions, chatTools) } : {}),
     };
     const headers = { 'content-type': 'application/json', authorization: `Bearer ${this.key}` };
     const response = await postToVendor({
@@ -71,6 +80,19 @@ export class ChatCompletionsEngine implements Engine {
     });
     return fromChat(response);
   }
+}
+
+/** The length of a prompt_cache_key: 128 bits of the hash, well within the field's limit. */
+const PROMPT_CACHE_KEY_LENGTH = 32;
+
+/**
+ * The prompt_cache_key of a request's prefix, its system prompt and tools: the start of their
+ * SHA-256, in hex. It changes with either, and not with the conversation after them, and as a
+ * one-way hash of text the request carries anyway it tells the vendor nothing more.
+ */
+async function prefixKey(instructions: string, tools: unknown[]): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([instructions, tools]))));
+  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, PROMPT_CACHE_KEY_LENGTH);
 }
 
 /**
