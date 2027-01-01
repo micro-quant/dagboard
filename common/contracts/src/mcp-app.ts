@@ -13,7 +13,7 @@
 // Input and Viz Bricks too, and the endpoint itself answers read_instructions, which gives
 // the model the sections it follows to write bricks and dagboards.
 import {
-  addedOperations, createWidgets, features, importCode, instructionSections, instructionsMarkdown, mcpOperations, operations, type Feature,
+  addedOperations, createWidgets, features, importCode, instructionSections, instructionsMarkdown, mcpOperations, operationIn, operations, type Feature,
   type JsonSchema,
   type Operation, type Specialist,
 } from './ai.ts';
@@ -73,8 +73,26 @@ export const APP_OPERATIONS: readonly Operation<string>[] = [
   ...operations,
   ...mcpOperations.filter(({ name }) => name !== READ_INSTRUCTIONS),
   ...Object.values<Feature>(features).flatMap((feature) => feature.mcp?.operations ?? []).map((operation) =>
-    importCode.operations.some(({ name }) => name === operation.name) ? { ...operation, description: `${operation.description} ${START_IMPORT_FIRST}` } : operation),
+    readsImportFiles(operation.name) ? withStartImportFirst(operation) : operation),
 ];
+
+function readsImportFiles(name: string): boolean {
+  return importCode.operations.some((operation) => operation.name === name);
+}
+
+function withStartImportFirst<T extends Operation<string>>(operation: T): T {
+  return operation.description.endsWith(START_IMPORT_FIRST) ? operation : { ...operation, description: `${operation.description} ${START_IMPORT_FIRST}` };
+}
+
+/**
+ * One of APP_OPERATIONS or ENDPOINT_OPERATIONS as an MCP client gets it with these variants on
+ * (operationIn): a variant that changes the description of an operation that reads the import's
+ * files gives the description its own files have, so START_IMPORT_FIRST is added back to it.
+ */
+export function mcpOperationIn<T extends Operation<string>>(operation: T, variants: readonly string[]): T {
+  const changed = operationIn(operation, variants);
+  return readsImportFiles(changed.name) ? withStartImportFirst(changed) : changed;
+}
 
 
 /**
@@ -85,10 +103,12 @@ export const APP_OPERATIONS: readonly Operation<string>[] = [
  * fill what the model leaves out of a dagboard (dagboard-fill.ts), so its model writes nodes without
  * their slots and widgets without the layout modes the engine derives; and its compute_dag keeps the
  * dagboard it computed by a draft, which its save_dagboard takes in place of the dagboard, so its
- * model needn't write out again a dagboard it computed and didn't change. The app's own assistant, its
+ * model needn't write out again a dagboard it computed and didn't change. Its import_bundle reads a
+ * map entry that names several steps as one entry per step, so its model writes one entry for steps
+ * that became the same bricks and widgets with the same note. The app's own assistant, its
  * conversions and the endpoint turn them on; every function here leaves them off unless it's given them.
  */
-export const APP_VARIANTS: readonly string[] = ['compute_validates', 'engine_fills', 'save_by_draft'];
+export const APP_VARIANTS: readonly string[] = ['compute_validates', 'engine_fills', 'save_by_draft', 'map_groups'];
 
 /**
  * The variant that has an MCP endpoint offer build_from_module, which builds a dagboard from one

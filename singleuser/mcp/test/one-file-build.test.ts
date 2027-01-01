@@ -4,8 +4,8 @@
 // as save_dagboard does, gives get_dagboard its as_module, and puts the guide to the module format
 // after the server's instructions, and marks each call it sends the app with the variant, in its
 // answer and in the relay's call message, without which the app runs nothing that the variant adds.
-import { addedGuide, operationIn, type Operation } from '@microquant/contracts/ai';
-import { APP_RESOURCE_URI, APP_VARIANTS, BUILD_FROM_MODULE, ENDPOINT_OPERATIONS, ONE_FILE_BUILD, OPT_IN_VARIANTS } from '@microquant/contracts/mcp-app';
+import { addedGuide, type Operation } from '@microquant/contracts/ai';
+import { APP_RESOURCE_URI, APP_VARIANTS, BUILD_FROM_MODULE, ENDPOINT_OPERATIONS, mcpOperationIn, ONE_FILE_BUILD, OPT_IN_VARIANTS } from '@microquant/contracts/mcp-app';
 import { describe, expect, it, vi } from 'vitest';
 import { createEndpoint, noAppText, serverInstructions, toolOf, type EndpointOptions, type ToolRelay } from '../src/endpoint.ts';
 import { settingsFrom } from '../src/settings.ts';
@@ -27,8 +27,8 @@ async function served(options: EndpointOptions = {}) {
   return { call, tools, instructions };
 }
 
-// The tools as the endpoint served them before the variant: the endpoint's operations, as the app's variants change them
-const DEFAULT_TOOLS = ENDPOINT_OPERATIONS.map((operation) => toolOf(operationIn(operation, APP_VARIANTS)));
+// The tools as the endpoint served them before the variant: the endpoint's operations, as the app's variants change them for an MCP client
+const DEFAULT_TOOLS = ENDPOINT_OPERATIONS.map((operation) => toolOf(mcpOperationIn(operation, APP_VARIANTS)));
 
 // A relay whose tab is connected, which records each call it's handed
 function fakeRelay() {

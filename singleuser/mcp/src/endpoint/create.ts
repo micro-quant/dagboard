@@ -1,7 +1,7 @@
 // The endpoint itself: its MCP methods, and the answer to each JSON-RPC message.
 import { randomUUID } from 'node:crypto';
-import { addedGuide, addedOperations, instructionSections, operationIn, sectionIn, sectionMarkdown } from '@microquant/contracts/ai';
-import { APP_VARIANTS, ENDPOINT_OPERATIONS, OPT_IN_VARIANTS, READ_INSTRUCTIONS, type EndpointAnswer } from '@microquant/contracts/mcp-app';
+import { addedGuide, addedOperations, instructionSections, sectionIn, sectionMarkdown } from '@microquant/contracts/ai';
+import { APP_VARIANTS, ENDPOINT_OPERATIONS, mcpOperationIn, OPT_IN_VARIANTS, READ_INSTRUCTIONS, type EndpointAnswer } from '@microquant/contracts/mcp-app';
 import { showsApps } from './apps.ts';
 import { asObject, Cancelled, INTERNAL_ERROR, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PROTOCOL_VERSIONS, RpcError, SERVER_INFO, type JsonRpcMessage } from './protocol.ts';
 import { createRelayed } from './relayed.ts';
@@ -20,7 +20,7 @@ export function createEndpoint({ appBase = 'https://dagboard.ai/', connectDomain
   // app runs what those add only for a call marked with them, as each call here is.
   const optIn = [...new Set(variants)];
   const turnedOn = [...APP_VARIANTS, ...optIn];
-  const operations = [...ENDPOINT_OPERATIONS.map((operation) => operationIn(operation, turnedOn)), ...addedOperations(turnedOn)];
+  const operations = [...ENDPOINT_OPERATIONS.map((operation) => mcpOperationIn(operation, turnedOn)), ...addedOperations(turnedOn)];
   const guide = addedGuide(turnedOn);
   const tools = operations.map(toolOf);
   const byName = new Map(operations.map((operation) => [operation.name, operation]));

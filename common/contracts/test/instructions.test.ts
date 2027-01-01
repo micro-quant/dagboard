@@ -11,6 +11,7 @@ import {
   sectionMarkdown,
   variants,
   widgetCatalog,
+  type Operation,
 } from '../src/ai.ts';
 import { featureSections } from '../src/ai/instructions.ts';
 
@@ -131,6 +132,8 @@ describe('instructions', () => {
 
 describe('variants', () => {
   const sections = [...instructionSections, ...featureSections];
+  // The chat's operations and the features' own
+  const allOperations: readonly Operation<string>[] = [...operations, ...Object.values(features).flatMap((feature): readonly Operation<string>[] => feature.operations)];
   // Each section as its file has it, which an engine that turns no variant on renders
   const fileSections = sections.map(({ id }) => JSON.parse(readFileSync(new URL(`instructions/${id}.json`, ai), 'utf8')) as typeof sections[number]);
   // The Operations section's step for changing a dagboard, as every engine had it before any variant
@@ -144,7 +147,7 @@ describe('variants', () => {
     expect(variants.map(({ id }) => id)).toEqual(index.variants);
     for (const variant of variants) {
       expect(variant.description).not.toBe('');
-      for (const name of Object.keys(variant.operations)) expect(operations.map((op) => op.name), name).toContain(name);
+      for (const name of Object.keys(variant.operations)) expect(allOperations.map((op) => op.name), name).toContain(name);
       for (const id of Object.keys(variant.instructions)) expect(sections.map((section) => section.id), id).toContain(id);
       // Every change finds its line once, and each line it gives is well formed
       for (const section of sections) {

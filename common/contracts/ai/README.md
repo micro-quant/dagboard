@@ -112,6 +112,10 @@ A variant changes the instructions and the operations for an engine whose operat
   The model then saves a dagboard it computed and didn't change without writing it out again.
   It builds on `engine_fills` and repeats its operations' descriptions, so an engine turns it on after that one.
   The single-user edition turns it on wherever it turns on `engine_fills`.
+- **`map_groups`:** `import_bundle`'s map entries take a `steps` list, nullable, beside a nullable `step`, and `import_bundle` reads an entry that names several steps in `steps` as one entry per step, in their order, each with the entry's `file`, `bricks`, `widgets` and `note`, before it checks and stores the report.
+  It refuses an entry with both `step` and `steps`, neither, or an empty `steps`, naming the entry.
+  The model then writes one entry for steps that became the same bricks and widgets with the same note, such as a formula's groups across a sheet, and still maps every step; the report is the same as with one entry per step.
+  The single-user edition turns it on wherever it turns on `compute_validates`.
 - **`one_file_build`:** a prototype, which adds `build_from_module`: one Python module of bricks, functions marked `@brick`, then the dagboard's calls, which the engine splits without running it, as bridge-core's `split_module` does, and builds as `build_dagboard` does, its answer's entries with their lines in the module.
   `get_dagboard` takes `as_module`, to give a dagboard back as such a module, which bridge-core's `join_module` writes.
   Its guide to the module format goes after the instructions.
