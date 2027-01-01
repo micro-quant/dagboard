@@ -29,7 +29,11 @@ test("a new visitor's prompt waits in the app, which the root leads to from then
 
   await page.getByRole('link', { name: 'Visit website' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'What do you want to build?' })).toBeVisible();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/#top$/);
+  await expect(page.getByRole('textbox', { name: 'What do you want to build?' })).toBeFocused();
+  // A reload stays
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1, name: 'What do you want to build?' })).toBeVisible();
   await page.getByRole('link', { name: 'Back to the app' }).click();
   await expect(page).toHaveURL(/\/~$/);
 });

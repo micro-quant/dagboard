@@ -3,7 +3,7 @@
 // the hero's prompt, which hands its text to the app. site.test.ts checks the built page.
 import { readHandOff } from '@microquant/contracts/handoff';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { RETURNING_KEY } from '../../client/app/src/home-path.ts';
+import { LANDING_PATH, RETURNING_KEY } from '../../client/app/src/home-path.ts';
 import { promptUrl, startPrompt } from '../src/landing/landing.ts';
 import { RETURNING_SCRIPT } from '../vite/landing.ts';
 
@@ -58,6 +58,8 @@ describe('the returning script', () => {
   it("keeps it on the landing page when a page of the site or the app leads there, or the address names a section", () => {
     expect(visit({ opened: true, referrer: `${ORIGIN}/~` })).toBeUndefined();
     expect(visit({ opened: true, at: '/#features' })).toBeUndefined();
+    // The app's and the site's links to it, in Firefox, where the Service Worker leaves no referrer
+    expect(visit({ opened: true, controlled: true, at: LANDING_PATH })).toBeUndefined();
     // Another host whose name only starts the same isn't the site
     expect(visit({ opened: true, referrer: `${ORIGIN}.example/` })).toBe('/~');
   });

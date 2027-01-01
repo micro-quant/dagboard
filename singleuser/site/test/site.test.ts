@@ -142,7 +142,7 @@ describe('the site', () => {
     expect(NAV).toEqual([{ href: '/docs/', title: 'Docs' }, { href: '/samples/', title: 'Samples' }]);
     for (const [path, html] of pages()) {
       expect(html, path).toMatch(/<header class="site-header">[\s\S]*<main[\s>][\s\S]*<\/main>\s*<footer class="site-footer">/);
-      expect(html, path).toMatch(/<a class="brand" href="\/">/);
+      expect(html, path).toMatch(/<a class="brand" href="\/#top">/);
       expect(html, path).toMatch(new RegExp(`<source srcset="/${IN_APP_ASSETS}logo-dark-[\\w-]+\\.svg" media="\\(prefers-color-scheme: dark\\)">`));
       expect(html, path).toMatch(new RegExp(`<img src="/${IN_APP_ASSETS}logo-light-[\\w-]+\\.svg" alt="dagboard.ai"`));
       const nav = /<nav aria-label="Site">([\s\S]*?)<\/nav>/.exec(html)?.[1];

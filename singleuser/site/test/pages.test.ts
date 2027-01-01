@@ -212,7 +212,7 @@ describe("the press kit's parts", () => {
   it('state the facts, with the samples\' count and the app\'s host, and the source only once the config has the repo', () => {
     const without = pressFacts({ samples: 7, host: 'app.example.test' });
     expect(without).toContain('<a href="/samples/">7 sample dagboards</a>');
-    expect(without).toContain('<th scope="row">Website</th><td><a href="/">app.example.test</a></td>');
+    expect(without).toContain('<th scope="row">Website</th><td><a href="/#top">app.example.test</a></td>');
     expect(without).not.toContain('<th scope="row">Source</th>');
     expect(pressFacts({ samples: 7, host: 'app.example.test', repo: 'https://github.com/example/app' })).toContain(
       '<th scope="row">Source</th><td><a href="https://github.com/example/app">github.com/example/app</a></td>',
@@ -333,7 +333,7 @@ describe('the pages plugin', () => {
 
   it('fails the build on a link of its own to no file, to a page without its slash, or to no id', async () => {
     write('src/docs/index.html', page('<main id="top"><a href="/docs/#top">ok</a><a href="/docs/missing/">x</a><a href="/docs/about">y</a><a href="/legal/missing/">z</a><a href="/docs/#nowhere">w</a></main>'));
-    write('src/docs/about/index.html', page('<main><a href="../">up</a></main>'));
+    write('src/docs/about/index.html', page('<main><a href="../">up</a><a href="/docs/about/#top">start</a></main>'));
     await expect(buildPages(['docs/index.html', 'docs/about/index.html'])).rejects.toThrow(
       'broken links:\n  docs/index.html: /docs/missing/\n  docs/index.html: /docs/about (a page ends in /)\n  docs/index.html: /legal/missing/\n  docs/index.html: /docs/#nowhere (no element with that id)',
     );

@@ -7,6 +7,7 @@
 // say what they are, for downloading. Screenshots and the press contact show only once PRESS has
 // them, so the page never shows an empty slot: without a contact, it sends the press to the
 // community's links.
+import { LANDING_PATH } from '../../client/app/src/home-path.ts';
 import { escape } from './html.ts';
 
 /** A screenshot of the press kit: a file in src/press/, with its alternative text and its caption. */
@@ -69,7 +70,7 @@ export function pressFacts({ samples, host, repo }: PressFacts): string {
     ['Licence', 'Open source: the source is under the Apache License 2.0, and the logos are microQuant\'s artwork, outside that licence'],
     ...(repo === undefined ? [] : [['Source', `<a href="${escape(repo)}">${escape(repo.replace(/^https:\/\//, ''))}</a>`] as [string, string]]),
     ['Made by', 'microQuant'],
-    ['Website', `<a href="/">${escape(host)}</a>`],
+    ['Website', `<a href="${LANDING_PATH}">${escape(host)}</a>`],
   ];
   const body = rows.map(([name, value]) => `<tr><th scope="row">${escape(name)}</th><td>${value}</td></tr>`).join('\n');
   return `<table class="press-facts">\n<tbody>\n${body}\n</tbody>\n</table>`;

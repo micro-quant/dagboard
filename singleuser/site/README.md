@@ -67,7 +67,8 @@ It says nothing about the app, which only a visitor who scrolls reads about.
   The markup has no `style` attribute, which the policy refuses: use a class, or set the property from the script.
 - **Returning visitors.** An inline script at the top of the head sends a device that has opened the app to `/~` before anything paints.
   The app marks the device in localStorage, as `dagboard.returning`, each time it starts, and a page that the app's Service Worker controls counts too.
-  The landing page stays for a visitor who comes from a page of the same origin, such as with the app's Visit website, and for an address with a fragment.
+  The landing page stays for an address with a fragment, and for a visitor who comes from a page of the same origin.
+  A link to it is `LANDING_PATH`, `/#top`, as the app's Visit website and the site's logo have it, not `/`: Firefox names no referrer once the app's Service Worker controls the page.
   An address with `?settings=<id>` always goes to the app.
 - **The policy** names the inline script by its hash (`vite/headers.ts`), so a change to the script needs the host's headers with it.
 - **The colours** are light only.

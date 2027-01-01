@@ -6,8 +6,9 @@
 //
 // A device that has opened the app goes from the root straight to the app's home, by an inline script
 // in the head, before anything paints. The site's policy names the script by its hash (headers.ts).
-// It stays on the landing page when a page of this origin leads there, such as the app's Visit
-// website or the docs' logo, and for an address with a fragment, such as /#features. An address with
+// It stays on the landing page for an address with a fragment, such as LANDING_PATH, which the app's
+// Visit website and the site's logo link, or /#features, and when a page of this origin leads there,
+// where the browser says so: Firefox doesn't once the Service Worker controls the page. An address with
 // ?settings=<id>, which opens the app's Settings, always goes to the app. The query goes along, so a
 // campaign's parameters count for the app's page view.
 import { createHash } from 'node:crypto';
