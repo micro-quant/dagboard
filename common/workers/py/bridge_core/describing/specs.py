@@ -14,18 +14,21 @@ from bridge_core.encoder import DEFAULT_OUTPUT_KEY, obj_to_value
 
 
 def parameter_to_spec(parameter: inspect.Parameter | None, annotation: Any) -> dagpb.InputSpec | None:
-    """The input spec of a brick's parameter, from its type hint and its default. *args is a list of the hint's
-    type, and **kwargs a map of it."""
+    """The input spec of a brick's parameter, from its type hint and its default. A keyword-only parameter is
+    described as an ordinary one, as each input is passed by name. *args is a list of the hint's type, and
+    **kwargs a map of it. A positional-only parameter can't be passed by name, so it is refused."""
     if parameter is None or parameter is _empty:
         return
-    if parameter.kind == _ParameterKind.POSITIONAL_OR_KEYWORD:
+    if parameter.kind in (_ParameterKind.POSITIONAL_OR_KEYWORD, _ParameterKind.KEYWORD_ONLY):
         pass
     elif parameter.kind == _ParameterKind.VAR_POSITIONAL:
         annotation = list[annotation]
     elif parameter.kind == _ParameterKind.VAR_KEYWORD:
         annotation = dict[str, annotation]
-    else:
-        raise Exception(f"Unsupported parameter kind {parameter.kind}")
+    else:  # POSITIONAL_ONLY, the one kind left
+        raise Exception(
+            "it is positional-only, so an input can't be passed to it by name: remove the / that follows it"
+        )
     dt = annotation_to_data_type(annotation)
     dv = None
     if parameter.default is not _empty:

@@ -325,6 +325,32 @@ class Testing(unittest.TestCase):
         )
         fails("b: int = 2**70", ValueError, "parameter b: Value out of range: 1180591620717411303424")
 
+    def test_keyword_only_parameter_is_described_as_an_ordinary_one(self):
+        """A parameter after a bare * has its type and its default described, as any other parameter has"""
+
+        def handle(prices: list[int], *, window: int = 20, label: str) -> int:
+            pass
+
+        fnmeta = extract_fnmeta(handle, types.ModuleType("tmp"))
+        self.assertEqual([i.name for i in fnmeta.inputs], ["prices", "window", "label"])
+        window, label = fnmeta.inputs[1].spec, fnmeta.inputs[2].spec
+        self.assertEqual(window.data_type, tspb.DataType(scalar=tspb.ScalarType.INT))
+        self.assertEqual(window.default_value.scalar.int, 20)
+        self.assertEqual(label.data_type, tspb.DataType(scalar=tspb.ScalarType.STRING))
+        self.assertFalse(label.HasField("default_value"))
+
+    def test_positional_only_parameter_is_refused_with_what_to_change(self):
+        """A parameter before a / can't be passed by name, so it can't be an input: the message names it and says
+        to remove the /"""
+        code = "def handle(a: int, /, b: int = 2) -> int:\n    return a + b\n"
+        with self.assertRaises(Exception) as raised:
+            importer.get_fn(code)
+        self.assertEqual(
+            str(raised.exception),
+            "parameter a: it is positional-only, so an input can't be passed to it by name: "
+            "remove the / that follows it",
+        )
+
     def test_fixture_of_another_type(self):
         """A fixture that doesn't fit its input's type is called the fixture in the warning"""
         with self.assertLogs("bridge_core.meta", level="WARNING") as logs:

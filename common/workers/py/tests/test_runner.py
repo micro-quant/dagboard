@@ -296,6 +296,22 @@ class Testing(unittest.TestCase):
         )
         self.assertEqual(compute("def handle(*xs: int) -> int:\n    return len(xs)\n", []).int, 0)
 
+    def test_compute_tmp_fn_keyword_only_inputs(self):
+        """A keyword-only parameter, after a bare *, gets its input by name, or its default"""
+        code = "def handle(n: int, *, scale: int = 10) -> int:\n    return n * scale\n"
+
+        def compute(inputs):
+            request = faasd_pb2.ComputeTmpFnRequest(
+                code=code, function_name="runner.test.keyword_only", inputs={"items": inputs}
+            )
+            response = runner.compute_tmp_fn(request)
+            self.assertFalse(response.HasField("error"), response.error.message)
+            return response.outputs.items[0].value.scalar.int
+
+        n = {"name": "n", "value": {"scalar": {"int": 3}}}
+        self.assertEqual(compute([n, {"name": "scale", "value": {"scalar": {"int": 2}}}]), 6)
+        self.assertEqual(compute([n]), 30)
+
     def test_compute_tmp_fn_error_without_the_input_before_var_positional(self):
         """A required input before *args that has no value is the call's error, rather than one of the list's values"""
         request = faasd_pb2.ComputeTmpFnRequest(
