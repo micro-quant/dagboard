@@ -44,8 +44,8 @@ const page = (main: string) => `<!doctype html><html lang="en"><head><title>T</t
 /** Builds the fixture pages, by their paths under src/, with the pages and files the layout links to, and gives the first one built. */
 async function buildPages(input: string[], mode = 'production', privacy?: string, press?: PressKit) {
   write('src/site.css', 'body { margin: 0; }');
-  // The landing page, which the header's logo links to
-  write('src/index.html', page('<main><h1>Landing</h1></main>'));
+  // The landing page, whose hero the header's logo links to
+  write('src/index.html', page('<main><h1 id="top">Landing</h1></main>'));
   write('src/landing/landing.css', 'body { margin: 0; }');
   write('src/landing/landing.ts', 'export {};');
   input.push('index.html');

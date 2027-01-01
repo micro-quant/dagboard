@@ -27,7 +27,7 @@ import { legalDocuments, TERMLY } from '@microquant/contracts/legal';
 import { CATEGORIES, mixedSamples, SAMPLES, USES, type Sample } from '@microquant/samples';
 import type { Plugin, Rollup } from 'vite';
 import { APP_CONFIG } from '../../client/app/src/config.ts';
-import { HOME_PATH } from '../../client/app/src/home-path.ts';
+import { HOME_PATH, WEBSITE_PATH } from '../../client/app/src/home-path.ts';
 import { DOCS, DOCS_HOME, docPage, nextDoc } from '../../client/app/src/docs/pages.ts';
 import { renderDoc, type LinkAttributes } from '../../client/app/vite/docs.ts';
 import { escape } from './html.ts';
@@ -372,7 +372,7 @@ const logo = (brand: (file: string) => string): string => `<picture>
 /** The header: the logo, NAV's links and Open the app. */
 function siteHeader(brand: (file: string) => string): string {
   return `<header class="site-header">
-      <a class="brand" href="/">
+      <a class="brand" href="${WEBSITE_PATH}">
         ${logo(brand)}
       </a>
       <nav aria-label="Site">
@@ -397,7 +397,7 @@ function siteFooter(brand: (file: string) => string): string {
         ${links(items, attributes)}
       </nav>`);
   return `<footer class="site-footer">
-      <a class="brand" href="/">
+      <a class="brand" href="${WEBSITE_PATH}">
         ${logo(brand)}
       </a>
       ${navs.join('\n      ')}

@@ -6,15 +6,19 @@
 //
 // A device that has opened the app goes from the root straight to the app's home, by an inline script
 // in the head, before anything paints. The site's policy names the script by its hash (headers.ts).
-// It stays on the landing page when a page of this origin leads there, such as the app's Visit
-// website or the docs' logo, and for an address with a fragment, such as /#features. An address with
+// It stays on the landing page when a page of this origin leads there: the app's Visit website and
+// the site's logo link WEBSITE_PATH, whose fragment the script takes out of the address, keeping the
+// mark in the history entry's state, so that Back and a reload stay too. A browser may leave the
+// referrer out, as Firefox does for a page that a Service Worker answers, so the fragment says so
+// where the referrer can't, and a referrer from this origin still counts for the other links. It
+// stays for an address with another fragment too, such as /#features. An address with
 // ?settings=<id>, which opens the app's Settings, always goes to the app. The query goes along, so a
 // campaign's parameters count for the app's page view.
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { mixedSamples, type Sample } from '@microquant/samples';
 import { runnerImport } from 'vite';
-import { HOME_PATH, RETURNING_KEY } from '../../client/app/src/home-path.ts';
+import { HOME_PATH, RETURNING_KEY, WEBSITE_PATH } from '../../client/app/src/home-path.ts';
 import type { LandingProps, LandingSample } from '../src/landing/Landing.tsx';
 
 /** The landing page's stylesheet and script, from src/. */
@@ -24,11 +28,19 @@ export const LANDING_SCRIPT = '/landing/landing.ts';
 /** How many samples the page shows. */
 const SAMPLE_CARDS = 8;
 
+/** WEBSITE_PATH's fragment, with its `#`. */
+const WEBSITE_HASH = WEBSITE_PATH.slice(WEBSITE_PATH.indexOf('#'));
+
 /** The inline script that sends a device that has opened the app to its home. */
 export const RETURNING_SCRIPT = `(function () {
   var query = location.search;
   if (!/[?&]settings=/.test(query)) {
-    if (location.hash || document.referrer.indexOf(location.origin + '/') === 0) return;
+    var state = history.state;
+    if (location.hash === '${WEBSITE_HASH}') {
+      state = { website: true };
+      history.replaceState(state, '', location.pathname + query);
+    }
+    if ((state && state.website) || location.hash || document.referrer.indexOf(location.origin + '/') === 0) return;
     var worker = navigator.serviceWorker;
     var returning = !!(worker && worker.controller);
     try { returning = returning || localStorage.getItem('${RETURNING_KEY}') !== null; } catch (e) {}

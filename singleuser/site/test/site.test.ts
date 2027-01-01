@@ -15,6 +15,7 @@ import { mixedSamples, SAMPLES } from '@microquant/samples';
 import { previewName } from '@microquant/samples/pack';
 import { build, createLogger } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { WEBSITE_PATH } from '../../client/app/src/home-path.ts';
 import { siteConfig } from '../vite.config.ts';
 import { siteHeaders } from '../vite/headers.ts';
 import { RETURNING_SCRIPT } from '../vite/landing.ts';
@@ -142,7 +143,7 @@ describe('the site', () => {
     expect(NAV).toEqual([{ href: '/docs/', title: 'Docs' }, { href: '/samples/', title: 'Samples' }]);
     for (const [path, html] of pages()) {
       expect(html, path).toMatch(/<header class="site-header">[\s\S]*<main[\s>][\s\S]*<\/main>\s*<footer class="site-footer">/);
-      expect(html, path).toMatch(/<a class="brand" href="\/">/);
+      expect(html, path).toContain(`<a class="brand" href="${WEBSITE_PATH}">`);
       expect(html, path).toMatch(new RegExp(`<source srcset="/${IN_APP_ASSETS}logo-dark-[\\w-]+\\.svg" media="\\(prefers-color-scheme: dark\\)">`));
       expect(html, path).toMatch(new RegExp(`<img src="/${IN_APP_ASSETS}logo-light-[\\w-]+\\.svg" alt="dagboard.ai"`));
       const nav = /<nav aria-label="Site">([\s\S]*?)<\/nav>/.exec(html)?.[1];

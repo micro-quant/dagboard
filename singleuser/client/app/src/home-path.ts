@@ -10,6 +10,14 @@ export const HOME_SEGMENT = '~';
 /** The app's home, where the base is `/`. */
 export const HOME_PATH = `/${HOME_SEGMENT}`;
 
+/**
+ * The landing page, as the app's and the site's own pages link it: its fragment, the hero's, keeps a
+ * device that has opened the app on the landing page, which then takes it out of the address. A
+ * referrer can't say so, since a browser may leave it out, as Firefox does for a page that a Service
+ * Worker answers.
+ */
+export const WEBSITE_PATH = '/#top';
+
 /** What localStorage has once the app has started on this device. */
 export const RETURNING_KEY = 'dagboard.returning';
 

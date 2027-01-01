@@ -224,7 +224,7 @@ describe("the app's links", () => {
     await eventually(() => expect([...document.querySelectorAll('.mantine-Accordion-control')].map((control) => control.textContent)).toEqual(['Workspace']));
     // The sidebar's and the list's links are the app's own paths, with no org in front, Samples' too
     for (const href of links()) {
-      expect(href.split('/')[1], href).toMatch(/^(|~|dagboards|bricks|samples)$/);
+      expect(new URL(href, 'https://app.invalid').pathname.split('/')[1], href).toMatch(/^(|~|dagboards|bricks|samples)$/);
     }
   });
 
