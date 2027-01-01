@@ -93,7 +93,9 @@ describe("the app's release build", () => {
     const app = [...files().values()].filter((file) => !file.path.startsWith('pyodide/') && !isWebR(file.path));
     expect(app.every((file) => file.install)).toBe(true);
     expect(app.filter((file) => file.immutable).map((file) => file.path)).toEqual(app.filter((file) => file.path.startsWith('assets/')).map((file) => file.path));
-    expect(app.map((file) => file.path)).toEqual(expect.arrayContaining(['index.html', 'licenses.txt', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png']));
+    // The app's page is app.html, since the root's index.html is the site's landing page, which the host serves
+    expect(app.map((file) => file.path)).toEqual(expect.arrayContaining(['app.html', 'licenses.txt', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png']));
+    expect(files().has('index.html')).toBe(false);
     expect(files().has('sw.js')).toBe(false);
   });
 
@@ -104,8 +106,8 @@ describe("the app's release build", () => {
     // The prestart is in what the page's entry and the MCP app's load at once, since both import src/workers.ts: in a
     // chunk they share, or in each, where Rolldown inlines the path where it's used
     const holdsPath = (code: string, folder: string) => code.includes(built.pyodidePath) || pyodide.some((file) => code.includes(`"${folder}${file}"`));
-    // The page's entry is the script index.html loads, since other chunks are named index-… too, such as the docs' own index page
-    const page = /<script type="module" crossorigin src="\/assets\/(index-[\w-]+\.js)">/.exec(read('index.html'))![1]!;
+    // The page's entry is the script the app's page, app.html, loads, since other chunks are named index-… too, such as the docs' own index page
+    const page = /<script type="module" crossorigin src="\/assets\/(index-[\w-]+\.js)">/.exec(read('app.html'))![1]!;
     expect(holdsPath(read(`assets/${page}`), './')).toBe(true);
     expect(holdsPath(read('mcp-app/app.js'), '../assets/')).toBe(true);
     expect(scripts.some((file) => !file.startsWith('monoserver.worker-') && read(`assets/${file}`).includes(BUILD))).toBe(true);
@@ -137,7 +139,7 @@ describe("the app's release build", () => {
   });
 
   it("keeps within the budgets: the initial JavaScript, a first visit to Python, and the install set's cap", () => {
-    const budgets = budgetSizes(built, read('index.html'));
+    const budgets = budgetSizes(built, read('app.html'));
     const sent = Object.fromEntries(Object.entries(budgets).map(([name, { sent }]) => [name, sent]));
     console.log(JSON.stringify({ ...sent, ...sizes(built) }, null, 1));
     expect(budgets.initialJavaScript.files.length).toBeGreaterThan(0);

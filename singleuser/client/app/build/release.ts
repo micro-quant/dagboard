@@ -76,6 +76,7 @@ import { APP, defaultBuild, run } from './release/app.ts';
 import { earlierReleases, earlierWebRReleases, environmentReleaseOf, pyodidePath, RELEASES_FILE, webrPath, webrReleaseOf, WEBR_RELEASES_FILE } from './release/folders.ts';
 import { isWebR, pyodideInstall, pyodideLazy } from './release/files.ts';
 import { report } from './release/report.ts';
+import { appPage } from './release/sizes.ts';
 
 export { APP, defaultBuild } from './release/app.ts';
 export { earlierReleases, earlierWebRReleases, pyodidePath, RELEASES_FILE, webrPath, WEBR_RELEASES_FILE } from './release/folders.ts';
@@ -231,6 +232,9 @@ export async function buildRelease({
     if (Object.keys(rReleases).length > 0) {
       writeFileSync(join(out, WEBR_RELEASES_FILE), `${JSON.stringify(rReleases, null, 2)}\n`);
     }
+    // The app's page, which navigations get: app.html beside the site's landing page, or index.html
+    // in a release without the site, where the root's index is the app's, not the site's
+    const page = appPage(out);
     const release = await writeRelease(out, {
       build,
       schema: SCHEMA_VERSION,
@@ -241,7 +245,7 @@ export async function buildRelease({
       lazy: (file) => isWebR(file) || isEarlier(file) || (file.startsWith(path) && lazy(file.slice(path.length))),
       // The browser fetches it itself, and checks it for updates, and the host serves the site's pages and files. The
       // releases' names are for the next release build.
-      include: (file) => file !== SERVICE_WORKER_FILE && file !== RELEASES_FILE && file !== WEBR_RELEASES_FILE && !isSitePath(`/${file}`),
+      include: (file) => file !== SERVICE_WORKER_FILE && file !== RELEASES_FILE && file !== WEBR_RELEASES_FILE && (file === page || !isSitePath(`/${file}`)),
       pages: await sitePages(out),
       // Pyodide's own files, by their URLs, which name the pinned release: the core by its name, and the packages as the lock names them
       external: external.map((file): ReleaseFile => {
