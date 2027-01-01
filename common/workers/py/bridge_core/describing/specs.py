@@ -52,9 +52,11 @@ def return_annotation_to_specs(
         for k, v in annotations.items():
             outputs[k] = annotation_to_data_type(v)
     elif return_annotation is typing.Tuple:  # noqa: UP006 (the alias, as an annotation may name it)
-        # Returns a tuple of values -> {"0": first_value, "1": second_value, "2": third_value, ...}
-        # TODO
-        raise NotImplementedError()
+        # A tuple's items have no names to give the outputs, so several outputs are declared as a TypedDict.
+        raise NotImplementedError(
+            "A tuple of outputs isn't supported: to return several outputs, annotate the return type with a "
+            "TypedDict that has one key for each output"
+        )
     else:
         # Single return value -> {"": value}
         dt = annotation_to_data_type(return_annotation)
