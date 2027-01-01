@@ -1,97 +1,93 @@
-/* The dagboard.ai site's one stylesheet, for its docs, legal pages and gallery: the app's fonts
-   and colours, light or dark by the system's setting, and no image of its own. */
+/* The stylesheet of the docs, the legal pages, the gallery and the press kit, in the landing page's
+   theme: its background, its header, its buttons and its cards. */
+@import './theme.css';
 
-/* The app's fonts, Geist and Geist Mono, from the same Fontsource files as the app's: the Latin
-   subset of each, every weight in one file. The build hashes them into the site's own assets, so
-   they load from the app's origin, and the system's fonts show text outside Latin, and any text
-   while a file loads or where it doesn't. */
-@font-face {
-  font-family: 'Geist';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Geist Mono';
-  font-style: normal;
-  font-display: swap;
-  font-weight: 100 900;
-  src: url('@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2') format('woff2');
-}
-
-:root {
-  color-scheme: light dark;
-  --font: 'Geist', system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --text: #1d2b36;
-  --muted: #5b6b78;
-  --background: #ffffff;
-  --surface: #f4f6f8;
-  --border: #dde3e8;
-  /* The logo's teal, darker for text on white */
-  --accent: #24767a;
-  --accent-text: #ffffff;
-  --placeholder: #fff3bf;
-  /* A card's border on hover, the home's cards' */
-  --card-hover-line: #9cc9cb;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #e8edf1;
-    --muted: #a4b1bc;
-    --background: #12191f;
-    --surface: #1b242c;
-    --border: #2c3944;
-    --accent: #6ac4c9;
-    --accent-text: #12191f;
-    --placeholder: #5c4a00;
-    --card-hover-line: #2f6f73;
-  }
-}
-
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-padding-top: calc(var(--header-h) + 24px);
+}
+
 body {
-  margin: 0 auto;
-  max-width: 64rem;
-  padding: 0 1.25rem;
-  font-family: var(--font);
-  line-height: 1.55;
-  color: var(--text);
-  background: var(--background);
+  position: relative;
+  line-height: 1.6;
+}
+
+/* The landing page's washes and dots, behind the top of the page */
+body::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 480px;
+  background:
+    radial-gradient(var(--dot) 1px, transparent 1px) 0 0 / 22px 22px,
+    var(--wash);
+  -webkit-mask-image: linear-gradient(180deg, #000, transparent);
+  mask-image: linear-gradient(180deg, #000, transparent);
 }
 
 a {
-  color: var(--accent);
+  color: var(--teal-600);
 }
 
 h1,
 h2,
 h3 {
+  color: var(--ink-900);
   line-height: 1.2;
 }
 
-.site-header,
-.site-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1.25rem 0;
+:focus-visible {
+  outline: 2px solid var(--teal-500);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 
-.site-header nav,
-.site-footer nav {
+main {
+  max-width: calc(var(--container) + 2 * var(--gutter));
+  margin: 0 auto;
+  padding: clamp(32px, 5vw, 64px) var(--gutter) clamp(64px, 8vw, 104px);
+}
+
+.site-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem 1.25rem;
   align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  height: var(--header-h);
+  padding: 0 max(var(--gutter), calc((100% - var(--container)) / 2));
+  border-bottom: 1px solid var(--line);
+  background: var(--glass);
+  backdrop-filter: saturate(1.6) blur(14px);
+}
+
+.site-header nav {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.site-header nav a:not(.button) {
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 14.5px;
+  font-weight: 500;
+  color: var(--ink-700);
+  text-decoration: none;
+}
+
+.site-header nav a:not(.button):hover {
+  background: var(--surface-muted);
 }
 
 /* On a phone, the header keeps only the logo and Open the app */
@@ -101,44 +97,45 @@ h3 {
   }
 }
 
-/* The legal pages and the press kit at the start, the community's links at the end */
-.site-footer {
-  justify-content: flex-start;
-}
-
-.site-footer nav[aria-label='Community'] {
-  margin-left: auto;
-}
-
-.site-footer {
-  margin-top: 4rem;
-  border-top: 1px solid var(--border);
-  color: var(--muted);
-  font-size: 0.9rem;
-}
-
 .brand img {
   display: block;
-  height: 28px;
-  width: auto;
 }
 
 .button {
-  display: inline-block;
-  padding: 0.45rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
-  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 20px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink-800);
+  font-size: 15px;
+  font-weight: 500;
   text-decoration: none;
-  font-weight: 600;
+  white-space: nowrap;
 }
 
-/* Open the app, and a page's own call to action, such as Your data's Open Settings → Account */
-.site-header .button,
+.button:hover {
+  border-color: var(--ink-300);
+}
+
+.site-header .button {
+  height: 36px;
+  margin-left: 8px;
+  padding: 0 18px;
+  font-size: 14px;
+}
+
+/* A page's own call to action, such as Your data's Open Settings → Account */
 .button.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
+  border-color: transparent;
+  background: var(--ink-900);
+  color: var(--on-ink);
+}
+
+.button.primary:hover {
+  background: var(--ink-700);
 }
 
 /* Text for screen readers only, such as the search's label, which its placeholder shows */
@@ -151,13 +148,33 @@ h3 {
   white-space: nowrap;
 }
 
+.eyebrow {
+  margin: 0;
+}
+
+h1 {
+  margin: 14px 0 12px;
+  font-size: clamp(28px, 3.4vw, 40px);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+/* The page's first paragraph, which says what it's about */
+h1 + p {
+  max-width: 44rem;
+  margin: 0;
+  font-size: 1.0625rem;
+  color: var(--ink-500);
+}
+
 /* The gallery's search and filters, above its cards: the search and the menus on one line, which
    wraps on a phone, then a row of choices for each of Use and Topic, and the count */
 .gallery-tools {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  margin: 1.5rem 0 1rem;
+  margin: 2rem 0 1.25rem;
 }
 
 .gallery-tools[hidden],
@@ -183,10 +200,10 @@ h3 {
   width: 100%;
   min-height: 2.5rem;
   padding: 0.45rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 0.4rem;
-  background: var(--background);
-  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--ink-900);
   font: inherit;
   font-size: 0.95rem;
 }
@@ -197,7 +214,7 @@ h3 {
   align-items: center;
   gap: 0.5rem;
   font-size: 0.875rem;
-  color: var(--muted);
+  color: var(--ink-500);
 }
 
 .gallery-menu select {
@@ -208,7 +225,7 @@ h3 {
 .gallery-tools input[type='search']:focus-visible,
 .gallery-tools select:focus-visible,
 .gallery-clear:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--teal-600);
   outline-offset: 1px;
 }
 
@@ -225,7 +242,7 @@ h3 {
   width: 4.75rem;
   padding: 0.3rem 0 0;
   font-size: 0.875rem;
-  color: var(--muted);
+  color: var(--ink-500);
 }
 
 .gallery-choices .chips {
@@ -258,24 +275,25 @@ h3 {
 .gallery-choices span {
   display: inline-block;
   padding: 0.3rem 0.75rem;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 999px;
+  background: var(--card);
   font-size: 0.85rem;
   line-height: 1.3;
 }
 
 .gallery-choices label:hover span {
-  border-color: var(--card-hover-line);
+  border-color: var(--teal-200);
 }
 
 .gallery-choices input:checked + span {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
+  border-color: var(--ink-900);
+  background: var(--ink-900);
+  color: var(--on-ink);
 }
 
 .gallery-choices input:focus-visible + span {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--teal-600);
   outline-offset: 2px;
 }
 
@@ -283,7 +301,7 @@ h3 {
 .gallery-none {
   margin: 0;
   font-size: 0.875rem;
-  color: var(--muted);
+  color: var(--ink-500);
 }
 
 .gallery-none {
@@ -297,17 +315,18 @@ h3 {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--teal-600);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
 }
 
-/* The gallery's cards, as the home's dagboard cards draw theirs: three a row on a wide screen */
+/* The gallery's cards, as the landing page draws its samples: three a row on a wide screen */
 .gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
   gap: 1rem;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -316,40 +335,43 @@ h3 {
   display: flex;
 }
 
-/* The whole card is one link, with a hairline border that tints on hover and a ring on focus */
+/* The whole card is one link, which lifts on hover and has a ring on focus */
 .card-link {
   display: flex;
   flex: 1;
   flex-direction: column;
-  padding: 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  color: var(--text);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow-xs);
+  color: inherit;
   text-decoration: none;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .card-link:hover {
-  border-color: var(--card-hover-line);
-}
-
-.card-link:hover h2 {
-  color: var(--accent);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow);
 }
 
 .card-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  border-radius: var(--radius-lg);
 }
 
-/* The picture of its first chart, on a tile of the panels' grey */
+/* The picture of its first chart, on the background's dots */
 .card-tile {
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 8rem;
-  padding: 0.5rem;
-  border-radius: 9px;
-  background: var(--surface);
+  height: 148px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+  background:
+    radial-gradient(var(--ink-200) 1px, transparent 1px) 0 0 / 14px 14px,
+    linear-gradient(180deg, var(--card), var(--surface-subtle));
 }
 
 .card-tile img {
@@ -361,17 +383,18 @@ h3 {
 
 .card h2 {
   margin: 0;
-  padding: 0.65rem 0.25rem 0.15rem;
-  font-size: 0.95rem;
+  padding: 16px 18px 6px;
+  font-size: 16.5px;
   font-weight: 600;
-  line-height: 1.4;
+  letter-spacing: -0.02em;
 }
 
 .card-line {
   margin: 0;
-  padding: 0.15rem 0.25rem 0.5rem;
-  font-size: 0.875rem;
-  color: var(--muted);
+  padding: 0 18px 14px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-500);
 }
 
 /* Its category, language and data, in the monospace font of the home's card lines, at the card's
@@ -381,11 +404,11 @@ h3 {
   flex-wrap: wrap;
   gap: 0.25rem 0.5rem;
   margin: auto 0 0;
-  padding: 0 0.25rem 0.5rem;
+  padding: 0 18px 16px;
   list-style: none;
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-size: 0.72rem;
-  color: var(--muted);
+  color: var(--ink-500);
 }
 
 /* A dot between them, at the end of a line where they wrap, which screen readers skip */
@@ -399,10 +422,13 @@ h3 {
    heading sizes, each section of a page set off by a rule above its heading so a reader scanning
    down sees where each starts, and space after each block rather than before it. */
 .prose {
-  max-width: 44rem;
-  padding-top: 1.5rem;
-  font-size: 1.0625rem;
+  font-size: 1rem;
   line-height: 1.7;
+}
+
+/* A page with no menu beside it has its text in the middle */
+main.prose {
+  max-width: calc(48rem + 2 * var(--gutter));
 }
 
 .prose p,
@@ -415,42 +441,38 @@ h3 {
   margin: 0 0 1.1rem;
 }
 
+.prose .eyebrow {
+  margin: 0;
+}
+
 .prose h1,
 .prose h2,
 .prose h3 {
   text-wrap: balance;
-  scroll-margin-top: 1.5rem;
 }
 
-.prose h1 {
-  margin: 0 0 1rem;
-  font-size: clamp(2rem, 1.6rem + 1.6vw, 2.5rem);
-  font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: -0.025em;
-}
-
-/* The page's first paragraph, which says what it's about, a step larger */
 .prose h1 + p {
-  font-size: 1.1875rem;
+  margin-bottom: 1.5rem;
+  font-size: 1.125rem;
   line-height: 1.6;
 }
 
 .prose h2 {
   margin: 2.75rem 0 0.85rem;
   padding-top: 1.75rem;
-  border-top: 1px solid var(--border);
-  font-size: 1.5rem;
-  font-weight: 620;
+  border-top: 1px solid var(--line);
+  font-size: 1.375rem;
+  font-weight: 600;
   line-height: 1.25;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
 }
 
 .prose h3 {
   margin: 2rem 0 0.6rem;
-  font-size: 1.2rem;
+  font-size: 1.125rem;
   font-weight: 600;
   line-height: 1.3;
+  letter-spacing: -0.01em;
 }
 
 .prose h2 + p,
@@ -459,7 +481,8 @@ h3 {
 }
 
 .prose strong {
-  font-weight: 620;
+  font-weight: 600;
+  color: var(--ink-900);
 }
 
 .prose a {
@@ -485,7 +508,7 @@ h3 {
 }
 
 .prose li::marker {
-  color: var(--muted);
+  color: var(--ink-500);
 }
 
 .prose ol > li::marker {
@@ -511,7 +534,7 @@ h3 {
 .prose th,
 .prose td {
   padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
   text-align: left;
   vertical-align: top;
 }
@@ -527,9 +550,9 @@ h3 {
   margin-left: 0;
   margin-right: 0;
   padding: 0.75rem 1rem;
-  border-left: 3px solid var(--accent);
-  border-radius: 0 0.5rem 0.5rem 0;
-  background: var(--surface);
+  border: 1px solid var(--teal-100);
+  border-radius: var(--radius);
+  background: var(--teal-50);
 }
 
 .prose blockquote > :last-child,
@@ -540,19 +563,20 @@ h3 {
 .prose hr {
   margin: 2rem 0;
   border: 0;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--line);
 }
 
-/* A legal page's Termly document, on a panel drawn as the home's cards are: a hairline border, and
-   a tile of the panels' grey around the frame, in either scheme. The document is Termly's page,
+/* A legal page's Termly document, on a panel drawn as the landing page's cards are: a hairline border and
+   a soft shadow around the frame, in either scheme. The document is Termly's page,
    which the site's CSS can't reach, so its fonts and colours are the ones set in Termly, on white.
    In the dark scheme, the white sheet sits on the dark panel. */
 .legal-document {
   margin: 0 0 1.1rem;
   padding: 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+  box-shadow: var(--shadow);
 }
 
 /* The frame, as tall as most of the window, as the app's is, with its document scrolling inside it.
@@ -571,13 +595,13 @@ h3 {
 
 .legal-link {
   font-size: 0.9rem;
-  color: var(--muted);
+  color: var(--ink-500);
 }
 
 /* A placeholder that a human fills before the release build, which fails while one is left */
 [data-placeholder] {
-  background: var(--placeholder);
-  outline: 1px dashed var(--muted);
+  background: var(--amber-100);
+  outline: 1px dashed var(--ink-500);
 }
 
 /* The docs: the menu beside the page on a wide screen, above it on a narrow one */
@@ -585,62 +609,73 @@ h3 {
   display: grid;
   /* minmax(0, ...), so a long line of code scrolls in its block rather than widening the page */
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem 3rem;
-  padding-top: 1.5rem;
+  gap: 1.5rem clamp(2rem, 5vw, 5rem);
 }
 
 @media (min-width: 52rem) {
   .docs {
-    grid-template-columns: 13rem minmax(0, 44rem);
+    grid-template-columns: 14rem minmax(0, 46rem);
   }
 }
 
-.docs .prose {
-  padding-top: 0;
-}
-
-.docs .prose h1 {
-  margin-top: 0;
-}
-
-/* In a row that wraps on a narrow screen, and a column beside the page on a wide one */
+/* In a row that wraps on a narrow screen, and on a wide one a column beside the page, which stays
+   in sight as the page scrolls */
 .docs-menu ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.2rem 1rem;
+  gap: 0.15rem;
   margin: 0;
   padding: 0 0 1rem;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--line);
   list-style: none;
 }
 
-@media (min-width: 52rem) {
-  .docs-menu ul {
-    flex-direction: column;
-    gap: 0.4rem;
-    padding: 0;
-    border-bottom: 0;
-  }
-}
-
 .docs-menu a {
-  color: var(--muted);
+  display: block;
+  padding: 5px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--ink-600);
   text-decoration: none;
 }
 
+.docs-menu a:hover {
+  background: var(--surface-muted);
+}
+
 .docs-menu a[aria-current='page'] {
-  color: var(--text);
-  font-weight: 600;
+  background: var(--teal-50);
+  color: var(--teal-700);
+  font-weight: 500;
+}
+
+@media (min-width: 52rem) {
+  .docs-menu {
+    position: sticky;
+    top: calc(var(--header-h) + 24px);
+    align-self: start;
+    max-height: calc(100vh - var(--header-h) - 48px);
+    margin-left: -12px;
+    overflow-y: auto;
+  }
+
+  .docs-menu ul {
+    flex-direction: column;
+    padding: 0;
+    border-bottom: 0;
+  }
 }
 
 /* Code in a line, as a chip that breaks where it's longer than the line, and a block of code, which
    scrolls in its box */
 .prose code {
   padding: 0.1em 0.35em;
-  border: 1px solid var(--border);
+  border: 1px solid var(--line);
   border-radius: 0.3rem;
-  background: var(--surface);
-  font-family: var(--mono);
+  background: var(--surface-subtle);
+  color: var(--ink-800);
+  font-family: var(--font-mono);
   font-size: 0.85em;
   overflow-wrap: break-word;
 }
@@ -648,11 +683,12 @@ h3 {
 .prose pre {
   overflow-x: auto;
   padding: 1rem 1.15rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--surface);
-  font-family: var(--mono);
-  font-size: 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-subtle);
+  color: var(--ink-800);
+  font-family: var(--font-mono);
+  font-size: 0.84375rem;
   line-height: 1.65;
 }
 
@@ -666,7 +702,7 @@ h3 {
 
 /* A code block takes the focus, so the keyboard can scroll it */
 .prose pre:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--teal-600);
   outline-offset: 2px;
 }
 
@@ -674,10 +710,12 @@ h3 {
 .prose .next {
   margin: 3rem 0 0;
   padding: 1rem 1.25rem;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow-xs);
   font-size: 1rem;
-  color: var(--muted);
+  color: var(--ink-500);
 }
 
 .prose .next a {
@@ -685,10 +723,6 @@ h3 {
 }
 
 @media (max-width: 40rem) {
-  .prose {
-    font-size: 1rem;
-  }
-
   .prose h1 + p {
     font-size: 1.0625rem;
   }
@@ -696,7 +730,7 @@ h3 {
   .prose h2 {
     margin-top: 2.25rem;
     padding-top: 1.5rem;
-    font-size: 1.35rem;
+    font-size: 1.25rem;
   }
 }
 
@@ -731,8 +765,8 @@ h3 {
   justify-content: center;
   height: 7rem;
   padding: 1rem;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
 .press-logo-tile.light {
@@ -750,7 +784,7 @@ h3 {
 
 .press-logo-format {
   font-size: 0.875rem;
-  color: var(--muted);
+  color: var(--ink-500);
 }
 
 .press-shots {
@@ -766,14 +800,14 @@ h3 {
   display: block;
   max-width: 100%;
   height: auto;
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 
 .press-shot figcaption {
   margin-top: 0.5rem;
   font-size: 0.875rem;
-  color: var(--muted);
+  color: var(--ink-500);
 }
 
 @media (max-width: 40rem) {

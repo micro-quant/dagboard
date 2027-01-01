@@ -106,7 +106,7 @@ describe('where it shows', () => {
   // One test for each page, each on a workspace of its own, so that no test opens them all
   describe("takes the header's place on every page", () => {
     it('open on the home', async () => {
-      await openApp('/');
+      await openApp('/~');
       await find('[data-testid="sidebar"]');
       expect(header()).toBeNull();
       expect(useLayoutStore.getState()).toMatchObject({ header: false, navbarWidth: SIDEBAR_WIDTH, navbarRailWidth: RAIL_WIDTH });
@@ -114,7 +114,7 @@ describe('where it shows', () => {
     });
 
     it("open on the list, with the list's filter, which the header has, on the page", async () => {
-      await saveDagboards(await openApp('/'), ['prices']);
+      await saveDagboards(await openApp('/~'), ['prices']);
 
       await openApp('/dagboards');
       await find('.dashboard-card');
@@ -130,7 +130,7 @@ describe('where it shows', () => {
     });
 
     it("as the rail on a dagboard's, which keeps its width, and whose toolbar ends with the header's assistant, and no main menu", async () => {
-      await saveDagboards(await openApp('/'), ['prices']);
+      await saveDagboards(await openApp('/~'), ['prices']);
 
       await openApp('/dagboards/prices');
       await find('[data-testid="sidebar-rail"]');
@@ -154,7 +154,7 @@ describe('where it shows', () => {
   });
 
   it("is hidden by the dagboard's full view", async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['prices']);
     await openApp('/dagboards/prices?layout=xl');
     await find('[data-testid="sidebar-rail"]');
@@ -176,9 +176,9 @@ describe('where it shows', () => {
   });
 
   it('has the logo, which goes home, Make, which opens its dialog, Search, which opens the spotlight, and no Sign in', async () => {
-    await openApp('/');
+    await openApp('/~');
     const top = await find('[data-testid="sidebar"]');
-    expect(hrefOf(await find('[data-testid="sidebar"] a[aria-label="Home"]'))).toBe('/');
+    expect(hrefOf(await find('[data-testid="sidebar"] a[aria-label="Home"]'))).toBe('/~');
     const make = await row('Make');
     expect(make.tagName).toBe('BUTTON');
     await click(make);
@@ -198,7 +198,7 @@ describe('where it shows', () => {
 
 describe('the spotlight', () => {
   it('speaks of dagboards, hides a group with none until a search, says "No matches" for a search with none, and "None yet" for a group with none', async () => {
-    await openApp('/');
+    await openApp('/~');
     await click(await row('Search'));
     const input = await find<HTMLInputElement>('input[placeholder="Search..."]');
     const content = () => document.querySelector('.mantine-Spotlight-content')!;
@@ -243,7 +243,7 @@ describe('the record of what was opened', () => {
   });
 
   it("gets a dagboard's and a brick's page as they open, and not a new one's", async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['prices']);
     await saveBrick('times21');
 
@@ -263,14 +263,14 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
   beforeEach(() => saveHomeSettings({ sidebarLists: 'separate' }));
 
   it('say none yet on a new workspace', async () => {
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Recent dagboards').text).toContain('None yet.'));
     await eventually(() => expect(group('Recent bricks').text).toContain('None yet.'));
     expect(group('Recent dagboards').names).toEqual([]);
   });
 
   it('list the 5 opened last, newest first, and drop the ones that no longer exist', async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['d1', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7']);
     await saveBrick('times21');
     for (const id of ['d1', 'gone', 'd2', 'd3', 'd4', 'd5', 'd6', 'd7']) {
@@ -280,7 +280,7 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
     recordOpened(ROOT_ORG, 'bricks', '_private/times21');
     closeApp();
 
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Recent dagboards').names).toEqual(['d7', 'd6', 'd5', 'd4', 'd3']));
     expect(hrefOf(group('Recent dagboards').links[0]!)).toBe('/dagboards/d7');
     await eventually(() => expect(group('Recent bricks').names).toEqual(['times21']));
@@ -298,16 +298,16 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
 
   it('show the full name on hover, which a long one\'s row cuts', async () => {
     const long = 'Quarterly revenue by region and product line versus forecast';
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, [long]);
     recordOpened(ROOT_ORG, 'dagboards', `_private/${long}`);
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Recent dagboards').names).toEqual([long]));
     expect(group('Recent dagboards').links[0]!.getAttribute('title')).toBe(long);
   });
 
   it('highlight the open one', async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['prices', 'rates']);
     recordOpened(ROOT_ORG, 'dagboards', '_private/prices');
     recordOpened(ROOT_ORG, 'dagboards', '_private/rates');
@@ -322,7 +322,7 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
   });
 
   it('highlight the open one whose title its link encodes', async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['Sales #A', '50% off']);
     recordOpened(ROOT_ORG, 'dagboards', '_private/Sales #A');
     recordOpened(ROOT_ORG, 'dagboards', '_private/50% off');
@@ -338,10 +338,10 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
   });
 
   it('have no +, and Show all beside the label, which opens Search at the Logic Bricks', async () => {
-    await openApp('/');
+    await openApp('/~');
     await saveBrick('times21');
     recordOpened(ROOT_ORG, 'bricks', '_private/times21');
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Recent bricks').names).toEqual(['times21']));
     const section = sidebar()!.querySelector('section[aria-label="Recent bricks"]')!;
     expect(section.querySelector('[aria-label="New brick"]')).toBeNull();
@@ -362,12 +362,12 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
   });
 
   it('list the Link Bricks in a group of their own, each with a link, in the sidebar and the rail', async () => {
-    await openApp('/');
+    await openApp('/~');
     await saveBrick('times21');
     await saveBrick('ecb_rates', 'link');
     recordOpened(ROOT_ORG, 'bricks', '_private/times21');
     recordOpened(ROOT_ORG, 'bricks', '_private/ecb_rates');
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Recent Link Bricks').names).toEqual(['ecb_rates']));
     expect(group('Recent bricks').names).toEqual(['times21']);
     expect(hrefOf(group('Recent Link Bricks').links[0]!)).toBe('/bricks/ecb_rates');
@@ -377,7 +377,7 @@ describe('the recent dagboards and bricks, separate from the favorites', () => {
 
     // With only Link Bricks, the bricks' group says nothing
     localStorage.setItem(recentKey(ROOT_ORG), JSON.stringify({ dagboards: [], bricks: ['_private/ecb_rates'] }));
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Recent Link Bricks').names).toEqual(['ecb_rates']));
     expect(group('Recent bricks').names).toEqual([]);
     expect(group('Recent bricks').text).not.toContain('None yet.');
@@ -420,24 +420,24 @@ describe('the favorites, separate from the recent ones', () => {
   const menuItems = () => [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
 
   it('are hidden while there are none, with no line to say so', async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['prices']);
     closeApp();
     recordOpened(ROOT_ORG, 'dagboards', '_private/prices');
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Recent dagboards').names).toEqual(['prices']));
     expect(sections()).toEqual(['Recent dagboards', 'Recent bricks']);
     expect(sidebar()!.textContent).not.toContain('Favorites');
   });
 
   it("list the dagboards starred on the home's cards at once, by title, above Recent dagboards, which leaves them out, and survive a reload", async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['zeta', 'alpha', 'mid']);
     closeApp();
     for (const id of ['zeta', 'alpha', 'mid']) {
       recordOpened(ROOT_ORG, 'dagboards', `_private/${id}`);
     }
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Recent dagboards').names).toEqual(['mid', 'alpha', 'zeta']));
 
     await click(await find('[aria-label="Add zeta to favorites"]'));
@@ -450,20 +450,20 @@ describe('the favorites, separate from the recent ones', () => {
     expect(hrefOf(group('Favorites').links[0]!)).toBe('/dagboards/alpha');
     expect(group('Favorites').links[0]!.querySelector('.mantine-NavLink-section span[aria-hidden]')).not.toBeNull();
 
-    const reloaded = await openApp('/');
+    const reloaded = await openApp('/~');
     await eventually(() => expect(group('Favorites').names).toEqual(['alpha', 'zeta']));
     expect(group('Recent dagboards').names).toEqual(['mid']);
     expect(await savedFavorites(reloaded)).toEqual(starred(['zeta', 'alpha']));
   });
 
   it("unstar from each row's star, beside its link, which puts the dagboard back under Recent dagboards", async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['prices', 'rates']);
     await app.backend.settingsRepository.saveUserSettings('_root', '_private', { favourites: starred(['rates', 'prices']) });
     closeApp();
     recordOpened(ROOT_ORG, 'dagboards', '_private/prices');
     recordOpened(ROOT_ORG, 'dagboards', '_private/rates');
-    const reloaded = await openApp('/');
+    const reloaded = await openApp('/~');
     await eventually(() => expect(group('Favorites').names).toEqual(['prices', 'rates']));
     // With all of them under Favorites, Recent dagboards doesn't say none yet: it doesn't show
     expect(sections()).toEqual(['Favorites', 'Recent bricks']);
@@ -478,16 +478,16 @@ describe('the favorites, separate from the recent ones', () => {
   });
 
   it("drop the ones the workspace doesn't have, as they're read", async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['prices']);
     await app.backend.settingsRepository.saveUserSettings('_root', '_private', { favourites: starred(['gone', 'prices']) });
-    const reloaded = await openApp('/');
+    const reloaded = await openApp('/~');
     await eventually(() => expect(group('Favorites').names).toEqual(['prices']));
     await eventually(async () => expect(await savedFavorites(reloaded)).toEqual(starred(['prices'])));
   });
 
   it("star and unstar from the dagboard's toolbar, beside its name, at once", async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['prices']);
     // Expanded on a dagboard's page
     localStorage.setItem('drawer-left-state.dagboards', 'open');
@@ -509,7 +509,7 @@ describe('the favorites, separate from the recent ones', () => {
   });
 
   it("have the rail's star, whose menu lists them by title, and no star while there are none", async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['zeta', 'alpha', 'mid']);
     const empty = await openApp('/dagboards/_new');
     await find('[data-testid="sidebar-rail"] [aria-label="Recent dagboards"]');
@@ -543,7 +543,7 @@ describe('the favorites and the recent ones, by kind', () => {
   const railMenus = () =>
     [...rail()!.querySelectorAll('button[aria-label]')]
       .map((button) => button.getAttribute('aria-label'))
-      .filter((label) => !['Expand the sidebar', 'Make', 'Search', 'Learn more', 'Set up AI', 'Settings'].includes(label!));
+      .filter((label) => !['Expand the sidebar', 'Make', 'Search', 'Learn more', 'Set up AI', 'Visit website', 'Settings'].includes(label!));
   /** The open menu's rows, each with ★ where it has a favorite's mark. */
   const menuRows = () =>
     [...document.querySelectorAll('[role="menuitem"]')].map((item) => `${item.textContent}${item.querySelector('[aria-label="Favorite"]') ? ' ★' : ''}`);
@@ -559,7 +559,7 @@ describe('the favorites and the recent ones, by kind', () => {
    * fx_rates, all four opened.
    */
   async function workspace() {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['alpha', 'zeta', 'mid', 'beta']);
     await saveBrick('times21');
     await saveBrick('plus21');
@@ -579,12 +579,12 @@ describe('the favorites and the recent ones, by kind', () => {
   }
 
   it('each have Show all, which opens Search at their kind, but Favorites, which mixes them', async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['prices']);
     await saveBrick('ecb_rates', 'link');
     recordOpened(ROOT_ORG, 'dagboards', '_private/prices');
     recordOpened(ROOT_ORG, 'bricks', '_private/ecb_rates');
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(sections()).toEqual(['Dagboards', 'Link Bricks']));
     for (const [title, label, category] of [
       ['Dagboards', 'Show all dagboards', 'dashboards'],
@@ -605,7 +605,7 @@ describe('the favorites and the recent ones, by kind', () => {
 
   it('are mixed on a fresh browser: each kind its favorites first, by title and starred, then the ones opened last that are not', async () => {
     await workspace();
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Dagboards').names).toEqual(['alpha', 'zeta', 'beta', 'mid']));
     await eventually(() => expect(sections()).toEqual(['Dagboards', 'Bricks', 'Link Bricks']));
     expect(group('Bricks').names).toEqual(['plus21', 'times21']);
@@ -625,13 +625,13 @@ describe('the favorites and the recent ones, by kind', () => {
   });
 
   it('fill the recent ones up to the count Settings → Home sets, past the favorites, and none adds none', async () => {
-    await saveDagboards(await openApp('/'), ['d1', 'd2', 'd3', 'd4', 'd5', 'd6']);
+    await saveDagboards(await openApp('/~'), ['d1', 'd2', 'd3', 'd4', 'd5', 'd6']);
     await workspace();
     setRecentShown(5);
     for (const id of ['d1', 'd2', 'd3', 'd4', 'd5', 'd6']) {
       recordOpened(ROOT_ORG, 'dagboards', `_private/${id}`);
     }
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Dagboards').names).toEqual(['alpha', 'zeta', 'd6', 'd5', 'd4', 'd3', 'd2']));
 
     act(() => saveHomeSettings({ recentShown: 0 }));
@@ -641,21 +641,21 @@ describe('the favorites and the recent ones, by kind', () => {
   });
 
   it('hide a group with nothing to list, but for Dagboards, which says none yet while the workspace has none', async () => {
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(sections()).toEqual(['Dagboards']));
     expect(group('Dagboards').text).toContain('None yet.');
     expect(sidebar()!.textContent).not.toContain('Bricks');
 
     // With dagboards, none of them starred or opened, it's hidden too
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['prices']);
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(sections()).toEqual([]));
   });
 
   it("star and unstar from a row's star, at once, which a reload keeps", async () => {
     await workspace();
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await eventually(() => expect(group('Bricks').names).toEqual(['plus21', 'times21']));
 
     await click(sidebar()!.querySelector<HTMLElement>('[aria-label="Add times21 to favorites"]')!);
@@ -669,20 +669,20 @@ describe('the favorites and the recent ones, by kind', () => {
     await click(sidebar()!.querySelector<HTMLElement>('[aria-label="Add mid to favorites"]')!);
     await eventually(() => expect(group('Dagboards').names).toEqual(['alpha', 'mid', 'zeta', 'beta']));
 
-    const reloaded = await openApp('/');
+    const reloaded = await openApp('/~');
     await eventually(() => expect(group('Bricks').names).toEqual(['times21', 'plus21']));
     await eventually(() => expect(group('Dagboards').names).toEqual(['alpha', 'mid', 'zeta', 'beta']));
     expect(await savedBricks(reloaded)).toEqual(['_private/ecb_rates', '_private/times21']);
   });
 
   it("drop the starred bricks the workspace doesn't have, as they're read", async () => {
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveBrick('times21');
     await app.backend.settingsRepository.saveUserSettings('_root', '_private', {
       favourites: [],
       siteAppearance: { styles: { favoriteBricks: ['_private/gone', '_private/times21'] } },
     });
-    const reloaded = await openApp('/');
+    const reloaded = await openApp('/~');
     await eventually(() => expect(group('Bricks').names).toEqual(['times21']));
     await eventually(async () => expect(await savedBricks(reloaded)).toEqual(['_private/times21']));
   });
@@ -711,7 +711,7 @@ describe('the favorites and the recent ones, by kind', () => {
   it("keep the stars of a source's dagboards and bricks while the app can't read it, and drop them once it's removed", async () => {
     const folders = new Folders();
     giveSourceDrivers([folders]);
-    const app = await openApp('/');
+    const app = await openApp('/~');
     await saveDagboards(app, ['prices']);
     await saveBrick('times21');
     await app.backend.workspaceSources!.add({ kind: 'folder', folder: { kind: 'directory', name: 'Rates' } });
@@ -728,7 +728,7 @@ describe('the favorites and the recent ones, by kind', () => {
 
     // The folder can't be opened now: its stars stay, while the deleted ones' go
     folders.gone.add('Rates');
-    const unread = await openApp('/');
+    const unread = await openApp('/~');
     await eventually(async () => expect((await savedSettings(unread))?.favourites).toEqual(['dashboard:_root.rates.FX', 'dashboard:_root._private.prices']));
     await eventually(async () => expect(await savedBricks(unread)).toEqual(['rates/fx.convert', '_private/times21']));
     expect(group('Dagboards').names).toEqual(['prices']);
@@ -736,14 +736,14 @@ describe('the favorites and the recent ones, by kind', () => {
 
     // Once it's back, they're listed starred again
     folders.gone.delete('Rates');
-    const back = await openApp('/');
+    const back = await openApp('/~');
     await eventually(() => expect(group('Dagboards').names).toEqual(['FX', 'prices']));
     await eventually(() => expect(group('Bricks').names).toEqual(['fx.convert', 'times21']));
     expect(stars('Dagboards')).toEqual([true, true]);
 
     // Removed, its dagboards and bricks are gone with it, and so are their stars
     await back.backend.workspaceSources!.remove('rates');
-    const removed = await openApp('/');
+    const removed = await openApp('/~');
     await eventually(async () => expect((await savedSettings(removed))?.favourites).toEqual(['dashboard:_root._private.prices']));
     await eventually(async () => expect(await savedBricks(removed)).toEqual(['_private/times21']));
     for (const folder of folders.stores.values()) {
@@ -754,7 +754,7 @@ describe('the favorites and the recent ones, by kind', () => {
   it('show only the favorites, in the same groups, with favorites only', async () => {
     await workspace();
     setLists('favorites');
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Favorite dagboards').names).toEqual(['alpha', 'zeta']));
     await eventually(() => expect(sections()).toEqual(['Favorite dagboards', 'Favorite bricks', 'Favorite Link Bricks']));
     expect(group('Favorite bricks').names).toEqual(['plus21']);
@@ -767,7 +767,7 @@ describe('the favorites and the recent ones, by kind', () => {
   it('show only the ones opened last, a favorite still starred, with recent only', async () => {
     await workspace();
     setLists('recent');
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Recent dagboards').names).toEqual(['zeta', 'beta', 'mid']));
     await eventually(() => expect(sections()).toEqual(['Recent dagboards', 'Recent bricks', 'Recent Link Bricks']));
     expect(stars('Recent dagboards')).toEqual([true, false, false]);
@@ -779,7 +779,7 @@ describe('the favorites and the recent ones, by kind', () => {
   it('show Favorites above the recent groups, with the starred bricks, each with its icon, with separate', async () => {
     await workspace();
     setLists('separate');
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(group('Favorites').names).toEqual(['alpha', 'zeta', 'plus21', 'ecb_rates']));
     await eventually(() => expect(sections()).toEqual(['Favorites', 'Recent dagboards', 'Recent bricks', 'Recent Link Bricks']));
     const [dagboard, brick, link] = [0, 2, 3].map((i) => group('Favorites').links[i]!);
@@ -793,7 +793,7 @@ describe('the favorites and the recent ones, by kind', () => {
 
   it('change at once as the setting does', async () => {
     await workspace();
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(sections()).toEqual(['Dagboards', 'Bricks', 'Link Bricks']));
     act(() => saveHomeSettings({ sidebarLists: 'separate' }));
     await eventually(() => expect(sections()).toEqual(['Favorites', 'Recent dagboards', 'Recent bricks', 'Recent Link Bricks']));
@@ -853,7 +853,7 @@ function setRecentShown(recentShown: HomeSettings['recentShown']) {
 
 describe('the foot', () => {
   it('has Learn more, Set up AI with "Not set up" until an AI is set up, which opens Settings → AI on its recommended way, and Settings', async () => {
-    await openApp('/');
+    await openApp('/~');
     const setUp = await row('Set up AI');
     expect(setUp.textContent).toContain('Not set up');
     await click(setUp);
@@ -891,7 +891,7 @@ describe('the foot', () => {
 
   it('has no Set up AI once an AI is set up', async () => {
     sessionStorage.setItem(STORED, KEY);
-    await openApp('/');
+    await openApp('/~');
     await row('Settings');
     // Once the key's status is read
     await eventually(() => expect(queryClient.getQueryData(['assistant-key'])).toMatchObject({ set: true }));
@@ -924,7 +924,7 @@ describe('the foot', () => {
 
 describe('the rail', () => {
   it('is a column of icons with tooltips, which the browser remembers, until expanded', async () => {
-    await openApp('/');
+    await openApp('/~');
     await click(await find('[data-testid="sidebar"] button[aria-label="Collapse the sidebar"]'));
     await find('[data-testid="sidebar-rail"]');
     expect(sidebar()).toBeNull();
@@ -933,7 +933,7 @@ describe('the rail', () => {
     expect(localStorage.getItem('drawer-left-state')).toBe('rail');
     await eventually(() =>
       expect([...rail()!.querySelectorAll('[aria-label]')].map((icon) => icon.getAttribute('aria-label'))).toEqual([
-        'Home', 'Expand the sidebar', 'Make', 'Search', 'Samples', 'Dagboards', 'Learn more', 'Set up AI', 'Settings',
+        'Home', 'Expand the sidebar', 'Make', 'Search', 'Samples', 'Dagboards', 'Learn more', 'Set up AI', 'Visit website', 'Settings',
       ]),
     );
 
@@ -955,7 +955,7 @@ describe('the rail', () => {
     await click(await find('[data-testid="sidebar"] button[aria-label="Collapse the sidebar"]'));
     const home = await find('[data-testid="sidebar-rail"] a[aria-label="Home"]');
     expect(rail()!.querySelector('[aria-label]')).toBe(home);
-    expect(hrefOf(home)).toBe('/');
+    expect(hrefOf(home)).toBe('/~');
     const svg = home.querySelector('svg')!;
     expect(svg.getAttribute('aria-hidden')).toBe('true');
     expect(svg.getAttribute('viewBox')).toBe(`0 0 ${APP_SYMBOL.width} ${APP_SYMBOL.height}`);
@@ -974,7 +974,7 @@ describe('the rail', () => {
     expect(localStorage.getItem('drawer-left-state.dagboards')).toBe('open');
 
     // The home keeps its own
-    await openApp('/');
+    await openApp('/~');
     await click(await find('[data-testid="sidebar"] button[aria-label="Collapse the sidebar"]'));
     await find('[data-testid="sidebar-rail"]');
     expect(localStorage.getItem('drawer-left-state')).toBe('rail');
@@ -988,7 +988,7 @@ describe('the rail', () => {
   it('takes the place of closed on a wide screen, as the sidebar has no close button, so the header stays away', async () => {
     // Kept as closed from before
     localStorage.setItem('drawer-left-state', 'closed');
-    await openApp('/');
+    await openApp('/~');
     await find('[data-testid="sidebar-rail"]');
     expect(header()).toBeNull();
     expect(document.querySelector('[data-drawer="left"] .mantine-CloseButton-root')).toBeNull();

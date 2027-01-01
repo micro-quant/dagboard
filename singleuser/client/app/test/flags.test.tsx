@@ -9,7 +9,7 @@ import { closeApp, eventually, find, openApp, openSettingsFromSidebar } from './
 /** Opens Settings → Widgets once the installed packages are listed, with its flag on. */
 async function openWidgets(): Promise<Element> {
   localStorage.setItem(WIDGETS_SETTINGS_KEY, 'on');
-  await openApp('/');
+  await openApp('/~');
   await openSettingsFromSidebar('widgets');
   await find('[data-testid="no-widgets"]');
   return document.querySelector('[data-testid="settings-section"]')!;
@@ -18,7 +18,7 @@ async function openWidgets(): Promise<Element> {
 describe('Settings → Widgets', () => {
   it('is hidden, and shown once this browser turns it on', async () => {
     expect(widgetsSettingsOn()).toBe(false);
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('appearance');
     const sections = () => [...document.querySelectorAll<HTMLElement>('[data-section]')].map((link) => link.dataset.section);
     await eventually(() => expect(sections()).toContain('environments'));
@@ -27,7 +27,7 @@ describe('Settings → Widgets', () => {
 
     localStorage.setItem(WIDGETS_SETTINGS_KEY, 'on');
     expect(widgetsSettingsOn()).toBe(true);
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('widgets');
     await find('[data-testid="no-widgets"]');
   });

@@ -9,8 +9,9 @@
 // fetches and caches them only when its first R brick runs. It builds the app into <dir>, dist/ by default and emptied first, with that path and a
 // web manifest (appConfig({ release }) in vite.config.ts), and adds @microquant/release's sw.js,
 // release.json and the .br files, once the artifact scan finds nothing in the folder, inside its
-// zips and wheels too. It builds the dagboard.ai site's docs, legal pages and gallery
-// into <dir> too, with their own files in site/, which release.json leaves out and names as
+// zips and wheels too. It builds the dagboard.ai site's landing page, docs, legal pages
+// and gallery into <dir> too, with their own files in site/, the landing page as index.html, so the
+// app's page becomes app.html, which release.json leaves out and names as
 // the host's own pages, so the Service Worker leaves them to the network. <build> is <version>+<12 hex of the commit> by default, from
 // package.json and git, and Brotli's quality is 11. It prints the files' sizes, and the release's
 // three budgets: the initial JavaScript, Python's first visit and the install set, with
@@ -47,7 +48,7 @@
 // installs or fetches lazily; sizes.ts, the sizes and
 // budgets; and report.ts, what the build prints and the source maps' upload. buildRelease(), here,
 // puts them together, and every name they export is exported here too.
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -56,7 +57,7 @@ import type { TrustedRoot } from '@microquant/contracts/provenance';
 import { SCHEMA_VERSION } from '@microquant/monoserver/store/database';
 import { cdnAssets, type CdnOptions, type ExternalFile } from '@microquant/pyodide-host/cdn';
 import type { PinnedFiles } from '@microquant/pyodide-host/relay';
-import type { Release, ReleaseFile } from '@microquant/release';
+import { APP_FILE, INDEX_FILE, type Release, type ReleaseFile } from '@microquant/release';
 import { compressFolder, listFiles, serviceWorkerScript, writeRelease, type Compressed } from '@microquant/release/build';
 import { build as viteBuild, mergeConfig, type InlineConfig } from 'vite';
 import { siteConfig } from '../../../site/vite.config.ts';
@@ -79,7 +80,7 @@ import { report } from './release/report.ts';
 export { APP, defaultBuild } from './release/app.ts';
 export { earlierReleases, earlierWebRReleases, pyodidePath, RELEASES_FILE, webrPath, WEBR_RELEASES_FILE } from './release/folders.ts';
 export { isWebR, lockFiles, PYODIDE_START, pyodideInstall, pyodideLazy, WEBR_WORKER_SCRIPT } from './release/files.ts';
-export { BUDGETS, budgetSizes, FIRST_LOAD_JAVASCRIPT, firstLoadJavaScript, initialFiles, sizes, WORKER_SCRIPT } from './release/sizes.ts';
+export { appPage, BUDGETS, budgetSizes, FIRST_LOAD_JAVASCRIPT, firstLoadJavaScript, initialFiles, sizes, WORKER_SCRIPT } from './release/sizes.ts';
 export { SENTRY_CLI, sourceMapsUpload } from './release/report.ts';
 
 /** The Service Worker's file, at the base. */
@@ -113,7 +114,7 @@ export interface ReleaseBuildOptions {
   /** Where the build finds the files it pins for them, and the release's lock. Default: the npm package's folder and the assets' own. */
   pinsFrom?: Omit<CdnOptions, 'url'>;
   /**
-   * Whether the release holds the site's docs, legal pages and gallery, which count page
+   * Whether the release holds the site's landing page, docs, legal pages and gallery, which count page
    * views for SITE_PLAUSIBLE_DOMAIN's Plausible site and name SITE_APP_URL's host. Default: yes.
    */
   site?: boolean;
@@ -214,6 +215,8 @@ export async function buildRelease({
     });
     await viteBuild(mergeConfig(mergeConfig(app, config), vite));
     if (site) {
+      // The root is the site's landing page's, so the app's page, which its routes get, moves aside
+      renameSync(join(out, INDEX_FILE), join(out, APP_FILE));
       // Its gallery shows the samples the app's pages show, the samples' default source's
       await viteBuild({ ...siteConfig({ outDir: out, samples: defaultSamples().samples }), configFile: false, logLevel: 'warn' });
     }

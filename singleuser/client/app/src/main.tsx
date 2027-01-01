@@ -47,6 +47,7 @@ import { startAnalytics, withSaveEvents } from './analytics.ts';
 import { AppProviders } from './AppProviders.tsx';
 import { appBaseUrl } from './app-origin.ts';
 import { driveSignIns } from './drives.ts';
+import { HOME_SEGMENT, rememberDevice } from './home-path.ts';
 import { startErrorReports } from './error-reports.ts';
 import { localAiOn, npmSourcesOn } from './flags.ts';
 import { gitSignIns } from './git-sign-in.ts';
@@ -80,6 +81,9 @@ if ((await clearAsked()) === 'blocked') {
   await new Promise(() => {});
 }
 
+// After the clear, so Delete your data, asked from the app, comes back to the app
+rememberDevice();
+
 if (__SENTRY_DSN__ !== null) {
   void startErrorReports({ dsn: __SENTRY_DSN__, release: __APP_VERSION__ });
 }
@@ -105,7 +109,7 @@ const backend = withSaveEvents(withPreviews(
 ));
 openSettingsFromAddress();
 const router = createAppRouter({ backend });
-takeOverOnOtherPages(router, import.meta.env.BASE_URL, () => takeOverPrerenderedHome(usePromptText.getState()));
+takeOverOnOtherPages(router, `${import.meta.env.BASE_URL}${HOME_SEGMENT}`, () => takeOverPrerenderedHome(usePromptText.getState()));
 giveLocalAi({
   operations: backend.operations,
   navigate: (path) => openForAiApp((page) => router.history.push(page), path),

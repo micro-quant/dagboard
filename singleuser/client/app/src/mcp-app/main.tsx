@@ -111,7 +111,7 @@ const APP_NAME = 'dagboard.ai';
 function NotInAClient({ reason }: { reason: string }) {
   return (
     <p style={{ fontFamily: 'system-ui, sans-serif', padding: '1rem' }}>
-      {reason} {tNodes('Open {app} instead.', { app: <a href="https://dagboard.ai/">{APP_NAME}</a> })}
+      {reason} {tNodes('Open {app} instead.', { app: <a href="https://dagboard.ai/~">{APP_NAME}</a> })}
     </p>
   );
 }

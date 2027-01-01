@@ -13,7 +13,7 @@ test("says once that the site isn't set up to run bricks when its server sends n
   try {
     bare = await serveApp(releaseFolder(), { headers: false });
     const page = await context.newPage();
-    await page.goto(bare.url);
+    await page.goto(`${bare.url}~`);
     const notice = page.getByText("This site isn't set up to run bricks: its server doesn't send the headers dagboard.ai needs.");
     await expect(notice).toBeVisible();
     await expect(notice).toHaveCount(1);

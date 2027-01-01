@@ -39,7 +39,7 @@ describe('the request to keep the workspace', () => {
 
   it('reaches the window once per tab, though the browser says no', async () => {
     storage.grants = false;
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
 
     await saveNew(router, 'Mine');
     await eventually(() => expect(storage.asked).toEqual(['persist']));

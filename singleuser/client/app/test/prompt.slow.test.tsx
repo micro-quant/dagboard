@@ -18,7 +18,7 @@ vi.mock('react-resizable-panels', () => import('./resizable-panels.tsx'));
 
 describe('the prompt', () => {
   it("keeps the draft and its question from Set up AI's Explore samples first, and the prompt its text, until an AI is set up", async () => {
-    const { backend, router } = await openApp('/');
+    const { backend, router } = await openApp('/~');
     const createThread = vi.spyOn(backend.assistant, 'createThread');
     vi.spyOn(backend.assistant, 'ask').mockReturnValue(new Promise(() => {}));
     await typeInto(await prompt(), QUESTION);

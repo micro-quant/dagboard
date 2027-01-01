@@ -79,7 +79,7 @@ describe('Export and Import', () => {
     secretVault().lock();
     await deleteDb();
 
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('environments');
     await click(await find('[data-testid="environment-tab-variables"]'));
     await openImport(text);
@@ -109,7 +109,7 @@ describe('Export and Import', () => {
     await secretVault().save('API_KEY', 'old', ['api.example.com']);
     const text = JSON.stringify({ format: 'dagboard-environment', version: 1, variables: [{ name: 'REGION', value: 'us' }, { name: 'MODE', value: 'slow' }], secrets: file.secrets });
 
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('environments');
     await click(await find('[data-testid="environment-tab-variables"]'));
     await openImport(text);

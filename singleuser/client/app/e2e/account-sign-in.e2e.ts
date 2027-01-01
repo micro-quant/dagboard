@@ -6,7 +6,7 @@
 import { expect, test } from './fixtures.ts';
 
 test("loads outside the app's isolation, and says this build offers no sign-in", async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/~');
   await expect.poll(() => page.evaluate(() => crossOriginIsolated)).toBe(true);
   // Twice: from the host, then once the Service Worker may serve it
   for (let visit = 0; visit < 2; visit += 1) {

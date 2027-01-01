@@ -25,13 +25,13 @@ describe('a legal document', () => {
     ['Terms of Service', 'terms'],
     ['Privacy Policy', 'privacy'],
   ])("loads the site's page from Learn more's %s, in this tab", async (title, path) => {
-    const { router, loaded } = await openApp('/');
+    const { router, loaded } = await openApp('/~');
     const item = await inLearnMore(title);
     expect(item.getAttribute('href')).toBe(`/legal/${path}/`);
     expect(item.getAttribute('target')).toBeNull();
     await click(item);
     await eventually(() => expect(loaded).toEqual([`/legal/${path}/`]));
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/~');
   });
 
   it("is a link to the site's page at About's foot, each", async () => {
@@ -44,7 +44,7 @@ describe('a legal document', () => {
   });
 
   it("loads the site's page from Settings → Privacy, in this tab", async () => {
-    const { loaded } = await openApp('/');
+    const { loaded } = await openApp('/~');
     await openSettingsFromSidebar('privacy');
     const link = await find('[data-testid="settings-section"] a', 'Privacy Policy');
     expect(link.getAttribute('href')).toBe('/legal/privacy/');

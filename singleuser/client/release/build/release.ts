@@ -35,7 +35,8 @@ export interface ReleaseOptions {
 /**
  * Writes `dir`/release.json, listing every file in `dir` but release.json itself and the .br
  * files beside them (build/brotli.ts), and the external files, and gives the release. The folder
- * needs an index.html, which navigations get. The same folder gives the same bytes.
+ * needs an app.html, or an index.html where the host has no landing page, which navigations get.
+ * The same folder gives the same bytes.
  */
 export async function writeRelease(dir: string, options: ReleaseOptions): Promise<Release> {
   const { build, schema, immutable = () => false, install = () => true, lazy = () => false, include = () => true, external = [], fallbacks = {}, pages = [] } = options;

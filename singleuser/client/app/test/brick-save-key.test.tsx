@@ -109,7 +109,7 @@ const count = (line: string) => text().split(line).length - 1;
 describe('Ctrl+S while the brick is saving', () => {
   it('saves the brick once', async () => {
     const saves = slowSaves();
-    await openApp('/');
+    await openApp('/~');
     await saveBrick('times21');
     await openApp('/bricks/times21');
     await enabled('Save');

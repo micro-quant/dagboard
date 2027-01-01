@@ -11,7 +11,6 @@ it('names the caches and the state after the scope', () => {
     stateCache: 'mq-release-state:https://app.test/base/',
     stateUrl: 'https://app.test/base/mq-release-state.json',
     manifestUrl: 'https://app.test/base/release.json',
-    indexUrl: 'https://app.test/base/index.html',
   });
 });
 

@@ -44,6 +44,11 @@ const page = (main: string) => `<!doctype html><html lang="en"><head><title>T</t
 /** Builds the fixture pages, by their paths under src/, with the pages and files the layout links to, and gives the first one built. */
 async function buildPages(input: string[], mode = 'production', privacy?: string, press?: PressKit) {
   write('src/site.css', 'body { margin: 0; }');
+  // The landing page, which the header's logo links to
+  write('src/index.html', page('<main><h1>Landing</h1></main>'));
+  write('src/landing/landing.css', 'body { margin: 0; }');
+  write('src/landing/landing.ts', 'export {};');
+  input.push('index.html');
   // The footer's legal pages and Your data, unless the test has its own
   for (const { path } of [...LEGAL, YOUR_DATA]) {
     if (input.includes(`legal/${path}/index.html`)) continue;
@@ -153,9 +158,9 @@ describe('the docs pages', () => {
     expect(link({ kind: 'app', path: '/samples' })).toBe('href="/samples/"');
     expect(link({ kind: 'app', path: '/' })).toBe('href="/"');
     expect(link({ kind: 'app', path: '/settings' })).toBe('href="/settings"');
-    expect(link({ kind: 'action', action: 'settings/widgets' })).toBe('href="/?settings=widgets"');
-    expect(link({ kind: 'action', action: 'settings/dagboard-to-ai' })).toBe('href="/?settings=dagboard-to-ai"');
-    expect(link({ kind: 'action', action: 'make' })).toBe('href="/"');
+    expect(link({ kind: 'action', action: 'settings/widgets' })).toBe('href="/~?settings=widgets"');
+    expect(link({ kind: 'action', action: 'settings/dagboard-to-ai' })).toBe('href="/~?settings=dagboard-to-ai"');
+    expect(link({ kind: 'action', action: 'make' })).toBe('href="/~"');
     expect(link({ kind: 'out', href: 'https://developer.mozilla.org/' })).toBe('href="https://developer.mozilla.org/"');
     expect(() => link({ kind: 'app', path: '/legal/nowhere' })).toThrow('no legal page /legal/nowhere');
   });
@@ -169,7 +174,7 @@ describe('the docs pages', () => {
     expect(widgets.title).toBe('Widget packages · dagboard.ai docs');
     expect(widgets.description).toBe(DOCS.find(({ path }) => path === 'widgets')!.description);
     expect(widgets.article).toContain('<a href="/docs/dagboards/">Dagboards</a>');
-    expect(widgets.article).toContain('<a href="/">Make</a>');
+    expect(widgets.article).toContain('<a href="/~">Make</a>');
     expect(widgets.article).toContain('<h2 id="ask-the-assistant-for-one">Ask the assistant for one</h2>');
     expect(docArticle(`/docs/${DOCS.at(-1)!.path}/`).article).toContain('<p class="next">Back to the <a href="/docs/">docs</a></p>');
     for (const page of ['/docs/nowhere/', '/docs/index/', '/docs/bricks', '/privacy/']) expect(() => docArticle(page)).toThrow(`no docs page for ${page}`);
@@ -250,7 +255,7 @@ describe("the press kit's parts", () => {
 });
 
 describe('the pages plugin', () => {
-  it("puts each page's <main> in the header, with its docs and gallery and the app at /, and the footer, with the gallery, the app at / and its host, and leaves the app's paths to it", async () => {
+  it("puts each page's <main> in the header, with its docs and gallery and the app at /~, and the footer, with the gallery, the app at /~ and its host, and leaves the app's paths to it", async () => {
     write('src/samples/index.html', page('<main><div data-gallery></div><a href="/settings">Settings</a><a href="%APP_URL%">%APP_HOST%</a></main>'));
     const html = await buildPages(['samples/index.html']);
     expect(html).toMatch(/<body>\s*<header class="site-header">[\s\S]*<\/header>\s*<main[\s>]/);
@@ -258,12 +263,12 @@ describe('the pages plugin', () => {
     const nav = /<nav aria-label="Site">([\s\S]*?)<\/nav>/.exec(html)?.[1];
     expect([...nav!.matchAll(/<a (?:class="([^"]+)" )?href="([^"]+)">([^<]+)<\/a>/g)].map(([, kind, href, title]) => [kind, href, title])).toEqual([
       ...NAV.map(({ href, title }) => [undefined, href, title]),
-      ['button', '/', 'Open the app'],
+      ['button', '/~', 'Open the app'],
     ]);
     expect(html).toContain('<li class="card" data-sample="rates &amp; spreads" ');
     // The gallery's script, which Vite bundles into the site's files and loads from the head, deferred as a module
     expect([...html.matchAll(/<script\b[^>]*>/g)].map(([tag]) => tag)).toEqual([expect.stringMatching(/^<script type="module" crossorigin src="\/assets\/[\w.-]+\.js">$/)]);
-    expect(html).toContain('<a href="/">app.example.test</a>');
+    expect(html).toContain('<a href="/~">app.example.test</a>');
   });
 
   it("puts the docs' menu in a docs page, with that page as the current one", async () => {
@@ -298,7 +303,7 @@ describe('the pages plugin', () => {
     const html = await buildPages(['legal/terms/index.html']);
     expect(html).toContain(legalFrame('/legal/terms/'));
     const footer = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(html)![1]!;
-    expect([...footer.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => ({ href, title }))).toEqual([...FOOTER, ...ABOUT]);
+    expect([...footer.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => ({ href, title }))).toEqual([...NAV, ...ABOUT, ...FOOTER]);
     expect(FOOTER.at(-1)).toEqual({ href: '/legal/your-data/', title: 'Your data' });
   });
 
@@ -346,11 +351,11 @@ describe('the pages plugin', () => {
     ]);
   });
 
-  it("takes as the site's only its folders and its gallery's page, and leaves the other paths to the app", () => {
-    for (const path of ['/docs/', '/docs/bricks/', '/legal/privacy/', '/press/', '/press/dagboard-logo-light.svg', '/site/site-1.css', '/samples/', '/samples/index.html', '/robots.txt', '/sitemap.xml']) {
+  it("takes as the site's only the root, its folders and its gallery's page, and leaves the other paths to the app", () => {
+    for (const path of ['/', '/index.html', '/docs/', '/docs/bricks/', '/legal/privacy/', '/press/', '/press/dagboard-logo-light.svg', '/site/site-1.css', '/samples/', '/samples/index.html', '/robots.txt', '/sitemap.xml']) {
       expect(isSitePath(path), path).toBe(true);
     }
-    for (const path of ['/', '/docs', '/samples', '/samples/co2-at-mauna-loa', '/samples/a.zip', '/docsx/', '/legal', '/press', '/pressx/', '/new', '/robots', '/samples/robots.txt', '/sitemap.xml/x']) {
+    for (const path of ['/~', '/docs', '/samples', '/samples/co2-at-mauna-loa', '/samples/a.zip', '/docsx/', '/legal', '/press', '/pressx/', '/new', '/robots', '/samples/robots.txt', '/sitemap.xml/x']) {
       expect(isSitePath(path), path).toBe(false);
     }
     expect(brokenLinks({ 'docs/index.html': '<a href="/settings"></a><a href="/samples/x"></a><a href="/docs/x/"></a>' }, isSitePath)).toEqual(['docs/index.html: /docs/x/']);

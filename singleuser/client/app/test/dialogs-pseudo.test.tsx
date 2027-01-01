@@ -57,7 +57,7 @@ const openDialog = () =>
 describe('The dialogs in the pseudo-locale', () => {
   it.each(DIALOGS)('%s shows no text that t() left out', async (_name, open, before) => {
     before();
-    await openApp('/');
+    await openApp('/~');
     await act(() => chooseLocale({ language: PSEUDO_LOCALE, formats: null, timeZone: null }));
     act(open);
     const dialog = await openDialog();
@@ -69,7 +69,7 @@ describe('The dialogs in the pseudo-locale', () => {
 
 describe('Import from a repo or folder in German', () => {
   it('has its title in German', async () => {
-    await openApp('/');
+    await openApp('/~');
     await act(() => chooseLocale({ language: 'de', formats: null, timeZone: null }));
     act(overlay({ type: 'addSource' }));
     const dialog = await openDialog();

@@ -59,7 +59,7 @@ import { APP_LEARN_MORE } from './learn-more.ts';
 import { AssistantSetup } from './local-ai/AssistantSetup.tsx';
 import { useAiAppConnected } from './local-ai/started.ts';
 import { APP_SETTINGS_SECTIONS } from './settings-sections.tsx';
-import { GALLERY, SITE_PAGES } from './site-pages.ts';
+import { GALLERY, LANDING, SITE_PAGES } from './site-pages.ts';
 import { useStartOver } from './start-over.tsx';
 
 /**
@@ -97,7 +97,8 @@ const SIDEBAR_SECTIONS: SidebarItem[] = [
  * opens on by itself, as the Set up AI dialog does, the recommended one until one is picked or in use;
  * and while a local AI app is connected, the AI app in its place, which opens the part with the AI
  * apps, where it disconnects. The AI app is asked in that app, so Set up AI, which is for the
- * assistant, waits until it disconnects. The theme is in Settings' Appearance.
+ * assistant, waits until it disconnects. Then Visit website, which leads to the landing page. The
+ * theme is in Settings' Appearance.
  */
 const SIDEBAR_FOOT: SidebarFootItem[] = [
   {
@@ -131,6 +132,16 @@ const SIDEBAR_FOOT: SidebarFootItem[] = [
       return t('Connected');
     },
     useShown: useAiAppConnected,
+  },
+  // Back to the landing page, last, by Settings
+  {
+    get title() {
+      return t('Visit website');
+    },
+    icon: 'tabler:world',
+    type: 'anchor',
+    href: LANDING.to,
+    reloadDocument: LANDING.reloadDocument,
   },
 ];
 

@@ -13,6 +13,7 @@ import type { Backend, WorkspaceStorageStatus } from '@microquant/api-core';
 import type { ShellEvents, ShellSlots } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
 import { init, track, type PlausibleRequestPayload } from '@plausible-analytics/tracker';
 import type { AnyRouter } from '@tanstack/react-router';
+import { HOME_PATH } from './home-path.ts';
 
 /**
  * The events the app counts besides page views, with each one's props: the shared shell's, such as
@@ -114,7 +115,7 @@ function referrerOrigin(referrer: string | null | undefined): string | null {
 }
 
 /** Whatever an event says, it names the page's pattern only, and the referrer's origin. */
-const scrub = (payload: PlausibleRequestPayload): PlausibleRequestPayload => ({ ...payload, u: page ?? patternUrl('/'), r: referrerOrigin(payload.r) });
+const scrub = (payload: PlausibleRequestPayload): PlausibleRequestPayload => ({ ...payload, u: page ?? patternUrl(HOME_PATH), r: referrerOrigin(payload.r) });
 
 let started = false;
 
@@ -164,5 +165,5 @@ export function followEvents(follow: (name: keyof AnalyticsEvents) => void): () 
 function count(name: string, props: Record<string, string> | undefined) {
   [...followers].forEach((follow) => follow(name as keyof AnalyticsEvents));
   if (!started) return;
-  track(name, { url: page ?? patternUrl('/'), ...(props && { props }) });
+  track(name, { url: page ?? patternUrl(HOME_PATH), ...(props && { props }) });
 }

@@ -109,7 +109,7 @@ describe('a sample', () => {
   });
 
   it("has no Start over for a dagboard of the user's own, and reads no index for it", async () => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     // A sample's name, without the sample's tag
     await backend.dagboardRepository.put(ref(PRICES), DAGBOARD, { singleValue: { description: 'Mine' } });
     closeApp();
@@ -175,7 +175,7 @@ describe('the gallery', () => {
 
 describe('the welcome and the menu', () => {
   it('show the samples in one row, each a link with its picture and title that opens it, above "New here?", and link the gallery, the site\'s page', async () => {
-    const { router, loaded } = await openApp('/');
+    const { router, loaded } = await openApp('/~');
     const tiles = () => [...document.querySelectorAll('[data-testid="sample-tile"]')];
     await eventually(() => expect(tiles()).toHaveLength(2));
     expect(tiles().map((tile) => [tile.getAttribute('href'), tile.textContent, tile.getAttribute('title')])).toEqual([
@@ -209,7 +209,7 @@ describe('the request to keep the workspace', () => {
   it('changes nothing in a browser without persist()', async () => {
     defineStorage({ persist: false });
     const error = vi.spyOn(console, 'error');
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
 
     await saveNew(router, 'Mine');
     await act(() => new Promise((resolve) => setTimeout(resolve, 200)));

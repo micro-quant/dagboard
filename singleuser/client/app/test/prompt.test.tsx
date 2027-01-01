@@ -127,7 +127,7 @@ const IMPORTED: BundleImport = {
 };
 
 async function withDagboard() {
-  const { backend } = await openApp('/');
+  const { backend } = await openApp('/~');
   await backend.dagboardRepository.put(
     { org: '_root', bucket: '_private', id: 'prices' },
     settingsAndLayouts as unknown as DagboardJson,
@@ -137,19 +137,19 @@ async function withDagboard() {
 
 describe('the prompt', () => {
   it('is large on the first visit, and one line above the dagboards once there is one', async () => {
-    await openApp('/');
+    await openApp('/~');
     expect((await prompt()).closest('[data-prompt]')?.getAttribute('data-prompt')).toBe('large');
     await find('h1', 'Build intelligible apps by assembling code bricks.');
 
     await withDagboard();
-    await openApp('/');
+    await openApp('/~');
     await find('.dashboard-card');
     expect((await prompt()).closest('[data-prompt]')?.getAttribute('data-prompt')).toBe('line');
   });
 
   it("takes files from its + and from a drop, as chips, with what the vendor gets, or why the conversion wouldn't take them", async () => {
     sessionStorage.setItem(STORED, KEY);
-    await openApp('/');
+    await openApp('/~');
     await typeInto(await prompt(), QUESTION);
     await addFiles([fileNamed('prices.json')]);
     expect(chips()).toEqual(['prices.json']);
@@ -186,7 +186,7 @@ describe('the prompt', () => {
   });
 
   it('opens no file picker from its + with no AI set up, and says in a toast that the files are for the AI, with Set up AI', async () => {
-    await openApp('/');
+    await openApp('/~');
     await prompt();
     const input = await find<HTMLInputElement>('[data-prompt] input[type="file"]');
     const picked = vi.spyOn(input, 'click');
@@ -211,7 +211,7 @@ describe('the prompt', () => {
 
   it("opens the file picker from its + once an AI is set up", async () => {
     sessionStorage.setItem(STORED, KEY);
-    await openApp('/');
+    await openApp('/~');
     await prompt();
     const input = await find<HTMLInputElement>('[data-prompt] input[type="file"]');
     const picked = vi.spyOn(input, 'click').mockImplementation(() => {});
@@ -223,7 +223,7 @@ describe('the prompt', () => {
   });
 
   it("keeps the focus in place as chips go: on the next chip's remove button, else the one before, else the prompt", async () => {
-    await openApp('/');
+    await openApp('/~');
     await addFiles([fileNamed('sales.ipynb'), fileNamed('prices.csv'), fileNamed('rates.csv')]);
     expect(chips()).toEqual(['sales.ipynb', 'prices.csv', 'rates.csv']);
     const remove = (name: string) => find<HTMLButtonElement>(`button[aria-label="Remove ${name}"]`);
@@ -247,7 +247,7 @@ describe('the prompt', () => {
 
   it('takes a CSV file alone, which Go converts with the prompt, and makes it the data of the code beside it', async () => {
     sessionStorage.setItem(STORED, KEY);
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     const convert = vi.spyOn(backend.codeImport!, 'convert').mockReturnValue(new Promise(() => {}));
     await typeInto(await prompt(), QUESTION);
     await addFiles([fileNamed('sales.csv', 'month,units')]);
@@ -284,7 +284,7 @@ describe('the prompt', () => {
   it('Go with a file opens the draft, with the panel converting it step by step under the prompt and its files, whose Review and import imports the dagboard', async () => {
     sessionStorage.setItem(STORED, KEY);
     await withDagboard();
-    const { backend, router } = await openApp('/');
+    const { backend, router } = await openApp('/~');
     const convert = vi.spyOn(backend.codeImport!, 'convert').mockImplementation(async (_request, onOperation) => {
       onOperation({ agent: 'notebook', operation: 'analyze_code', target: 'sales.ipynb' });
       onOperation({ agent: 'notebook', operation: 'create_function', target: '_private/load_sales' });
@@ -327,7 +327,7 @@ describe('the prompt', () => {
 
   it("takes a GitHub repo's URL pasted or dropped alone as a chip, and Go converts the repo with the files as its data, whose review names the repo and the commit", async () => {
     sessionStorage.setItem(STORED, KEY);
-    const { backend, router } = await openApp('/');
+    const { backend, router } = await openApp('/~');
     const commit = 'a'.repeat(40);
     const convert = vi.spyOn(backend.codeImport!, 'convert');
     const convertRepo = vi.spyOn(backend.codeImport as Required<CodeImport>, 'convertRepo').mockImplementation(async (_request, onOperation) => {
@@ -384,7 +384,7 @@ describe('the prompt', () => {
   });
 
   it('Go with a file and no AI set up opens the draft with the prompt and its files waiting, then Set up AI over it, whose Start building starts the conversion', async () => {
-    const { backend, router } = await openApp('/');
+    const { backend, router } = await openApp('/~');
     const convert = vi.spyOn(backend.codeImport!, 'convert').mockReturnValue(new Promise(() => {}));
     await addFiles([fileNamed('sales.ipynb', '{"cells": []}')]);
     // With no text, the files are the prompt
@@ -413,7 +413,7 @@ describe('the prompt', () => {
 
   it("sends with Enter, and leaves Shift+Enter's new line: Go opens a new dagboard with the assistant's panel, which asks the text and takes the next question", async () => {
     sessionStorage.setItem(STORED, KEY);
-    const { backend, router } = await openApp('/');
+    const { backend, router } = await openApp('/~');
     const createThread = vi.spyOn(backend.assistant, 'createThread');
     // The answer never comes, so the vendor isn't called
     const ask = vi.spyOn(backend.assistant, 'ask').mockReturnValue(new Promise(() => {}));
@@ -425,7 +425,7 @@ describe('the prompt', () => {
     // The Enter that confirms an input method's word, as Safari sends it after the composition ends
     expect(pressEnter(textarea, false, { keyCode: 229 })).toBe(true);
     expect(pressEnter(textarea, false, { isComposing: true })).toBe(true);
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/~');
     expect(createThread).not.toHaveBeenCalled();
 
     expect(pressEnter(textarea)).toBe(false);
@@ -444,7 +444,7 @@ describe('the prompt', () => {
   it("sends an Enter or a Go pressed before the AI's status is read once it's read, unless the text changed meanwhile", async () => {
     // The status, which the monoserver's worker reads, comes once `read` is called
     let read = () => {};
-    const { router } = await openApp('/', (_, backend) => {
+    const { router } = await openApp('/~', (_, backend) => {
       const status = backend.assistantKey!.status.bind(backend.assistantKey);
       const gate = new Promise<void>((resolve) => {
         read = resolve;
@@ -462,7 +462,7 @@ describe('the prompt', () => {
     await typeInto(textarea, QUESTION);
     await act(async () => read());
     await act(async () => {});
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/~');
 
     expect(pressEnter(textarea)).toBe(false);
     await eventually(() => expect(router.state.location.pathname).toBe(NEW));
@@ -472,7 +472,7 @@ describe('the prompt', () => {
 
   it("sends an Enter pressed before the AI's status is read, once it's read", async () => {
     let read = () => {};
-    const { router } = await openApp('/', (_, backend) => {
+    const { router } = await openApp('/~', (_, backend) => {
       const status = backend.assistantKey!.status.bind(backend.assistantKey);
       const gate = new Promise<void>((resolve) => {
         read = resolve;
@@ -483,7 +483,7 @@ describe('the prompt', () => {
     await typeInto(textarea, QUESTION);
     expect(pressEnter(textarea)).toBe(false);
     await act(async () => {});
-    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.pathname).toBe('/~');
 
     await act(async () => read());
     await eventually(() => expect(router.state.location.pathname).toBe(NEW));
@@ -494,7 +494,7 @@ describe('the prompt', () => {
   it("opens the dagboard the assistant saves, with the panel still open and a line for each thing it made", async () => {
     sessionStorage.setItem(STORED, KEY);
     await withDagboard();
-    const { backend, router } = await openApp('/');
+    const { backend, router } = await openApp('/~');
     const answer = {
       id: 'answer-prices',
       role: 'assistant',
@@ -517,7 +517,7 @@ describe('the prompt', () => {
   });
 
   it('opens the draft with no AI linked, its question waiting in the panel, then Set up AI over it, whose Start building starts the build', async () => {
-    const { backend, router } = await openApp('/');
+    const { backend, router } = await openApp('/~');
     const createThread = vi.spyOn(backend.assistant, 'createThread');
     vi.spyOn(backend.assistant, 'ask').mockReturnValue(new Promise(() => {}));
     const textarea = await prompt();

@@ -23,6 +23,7 @@ import useAppRouter from '../../../hooks/useAppRouter.tsx';
 import useLayoutStore, { useListControlsInHeader } from '../../../hooks/useLayoutStore.ts';
 import useOverlayStore from '../../../hooks/useOverlayStore.ts';
 import SearchBar from '../../../overlays/spotlight/SearchBar.tsx';
+import { useScope } from '../../../tenant/TenantProvider.tsx';
 import { getIsMobile } from '../../../utils/getIsMobile.ts';
 import { useDrawerShown, useRightDrawer, useWide } from '../drawers/drawer-store.ts';
 import { MenuToggle } from '../drawers/MenuToggle.tsx';
@@ -52,6 +53,8 @@ export function MainHeader({ inert = false }: { inert?: boolean }) {
   // state
   const { classes } = useStyles();
   const { push } = useAppRouter();
+  const scope = useScope();
+  const home = scope.links.home(scope.rootOrg);
   const canGoBack = useCanGoBack();
   const { history } = useRouter();
   // A page that shows its navbar in place of the header, as the single-user app's do, has
@@ -93,10 +96,10 @@ export function MainHeader({ inert = false }: { inert?: boolean }) {
           <Group wrap="nowrap" gap="xs" style={{ flexShrink: 0 }}>
             {hasLeft && !leftDocked && <MenuToggle />}
 
-            {isMobile && pathname !== '/' && !navbarInPlace ? (
+            {isMobile && pathname !== home && !navbarInPlace ? (
               <ActionIcon
                 component="a"
-                href="/"
+                href={home}
                 variant="subtle"
                 aria-label={t('Go Home')}
                 radius="md"
@@ -106,7 +109,7 @@ export function MainHeader({ inert = false }: { inert?: boolean }) {
                   if (canGoBack) {
                     history.go(-1);
                   } else {
-                    push('/');
+                    push(home);
                   }
                 }}
               >
@@ -115,10 +118,10 @@ export function MainHeader({ inert = false }: { inert?: boolean }) {
             ) : (
               <UnstyledButton
                 component={Link}
-                to="/"
+                to={home}
                 onClick={(e) => {
                   e.preventDefault();
-                  if (!isMobile || navbarInPlace) push('/');
+                  if (!isMobile || navbarInPlace) push(home);
                 }}
                 sx={{
                   display: 'flex',

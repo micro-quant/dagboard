@@ -22,7 +22,7 @@ test("Learn more's Terms of Service and Settings → Privacy load the site's pag
     }),
   );
   const page = await context.newPage();
-  await page.goto('/');
+  await page.goto('/~');
   // The app keeps something of its own in its storage, which the frame mustn't see
   await page.evaluate(() => localStorage.setItem('legal-e2e', 'the app'));
   await page.getByTestId('sidebar').getByRole('button', { name: 'Learn more' }).click();
@@ -43,7 +43,7 @@ test("Learn more's Terms of Service and Settings → Privacy load the site's pag
   expect(asked).toEqual([new URL(terms!.document).pathname]);
 
   // Settings → Privacy's link, from the app
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByTestId('sidebar').getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('button', { name: /^Privacy/ }).click();
   await page.getByTestId('settings-section').getByRole('link', { name: 'Privacy Policy' }).click();

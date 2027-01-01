@@ -47,7 +47,7 @@ function dialogWays(dialog: HTMLElement): { ways: (string | undefined)[]; shown:
 
 /** Opens the app at its home page, once it shows and the AI's status is read, which the sidebar's Set up AI waits for. */
 async function openHome(): Promise<OpenApp> {
-  const app = await openApp('/');
+  const app = await openApp('/~');
   await find('h1', 'Build intelligible apps by assembling code bricks.');
   await find('[data-testid="sidebar"] button', 'Set up AINot set up');
   return app;
@@ -67,7 +67,7 @@ async function openSettings(): Promise<HTMLElement> {
 
 /** Opens the app at its home page, then the dialog, as the sidebar's Link AI does, linked or not. */
 async function openDialog(): Promise<{ app: OpenApp; dialog: HTMLElement }> {
-  const app = await openApp('/');
+  const app = await openApp('/~');
   await find('h1', 'Build intelligible apps by assembling code bricks.');
   act(() => openLinkAiDialog());
   return { app, dialog: await linkAiDialog() };
@@ -488,7 +488,7 @@ describe('Settings → AI', () => {
 
   it('opens at the AI built into dagboard.ai when an AI key is the one in use', async () => {
     localStorage.setItem(STORED, KEY);
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('ai');
     await eventually(() => expect(shownParts()).toEqual(['settings-part-dagboard-to-ai']));
   });

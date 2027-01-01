@@ -8,7 +8,8 @@
 // whose path's first part starts with an underscore, such as Firebase Hosting's under /__/, the
 // subscribers' sign-in's /__/auth/ handler and frame among them, or a sign-out page of a proxy in
 // front of the host, and the host's own pages that the release names, such as the site's docs,
-// even when they're navigations.
+// even when they're navigations, and its landing page at the root, but offline, where the root
+// gets the app.
 //
 // What it knows lives in the Cache API, since a Service Worker is stopped when idle: each ready
 // release's cache holds its files and its release.json, the last thing put in it; a state cache
@@ -30,7 +31,7 @@ import { findHit, knownRelease, otherNames, type Hit, type Known } from './servi
 import { announce, requestType, sourceId } from './service-worker/messages.ts';
 import { scopeNames } from './service-worker/names.ts';
 import { fillInstall, fillOthers } from './service-worker/precache.ts';
-import { inScope, isHostNavigation, isReserved, pageUrl } from './service-worker/request.ts';
+import { inScope, isHostNavigation, isLandingNavigation, isReserved, pageUrl } from './service-worker/request.ts';
 import type { Extendable, ReleaseFetchEvent, ServiceWorkerScope } from './service-worker/scope.ts';
 import { cachedCopy, cachedElsewhere, downloadElsewhere, keepCopy } from './service-worker/serve.ts';
 import { readStoredState, storedReleases, writeState, type State } from './service-worker/state.ts';
@@ -48,7 +49,7 @@ interface ServiceWorkerOptions {
 export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: ServiceWorkerOptions = {}): void {
   const scope = sw.registration.scope;
   const names = scopeNames(scope);
-  const { origin, prefix, stateCache, stateUrl, manifestUrl, indexUrl } = names;
+  const { origin, prefix, stateCache, stateUrl, manifestUrl } = names;
 
   let state: State = { current: null, maxSchema: 0, clients: {} };
   const known = new Map<string, Known>();
@@ -155,12 +156,19 @@ export function startServiceWorker(sw: ServiceWorkerScope, { now = Date.now }: S
       return sw.fetch(event.request);
     }
     // A listed file opens as itself, the host's own pages as the host serves them, and every other
-    // page of the app is the index
+    // page of the app is the app's
     const target = new URL(event.request.url);
     if (isHostNavigation(target, names, release.release.pages)) {
       return sw.fetch(event.request);
     }
-    const url = pageUrl(target, release.files, indexUrl);
+    if (isLandingNavigation(target, scope, release.pageUrl)) {
+      try {
+        return await sw.fetch(event.request);
+      } catch {
+        // Offline, the app, which works without the network, takes the landing page's place
+      }
+    }
+    const url = pageUrl(target, release.files, release.pageUrl);
     const response = await cached(url, { file: release.files.get(url)!, home: release });
     if (!response) {
       return sw.fetch(event.request);

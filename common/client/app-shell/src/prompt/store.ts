@@ -3,8 +3,8 @@ import { create } from 'zustand';
 
 /**
  * What the prompt holds, its text, its files and a repo's URL, kept while the user goes elsewhere
- * first, such as to the samples, and whether the dagboard.ai site handed it off, with the provider
- * picked there, until the prompt shows it.
+ * first, such as to the samples, and whether another page handed it off, with the provider picked
+ * there, or as a draft that waits for the user to send it, until the prompt shows it.
  */
 export const usePromptText = create<{
   text: string;
@@ -14,7 +14,7 @@ export const usePromptText = create<{
   /** A public GitHub repo's URL, or a folder's, to convert; empty for none. */
   repo: string;
   setRepo: (repo: string) => void;
-  handedOff?: { vendor?: AiVendor };
+  handedOff?: { vendor?: AiVendor; draft?: boolean };
 }>((set) => ({
   text: '',
   setText: (text) => set({ text }),

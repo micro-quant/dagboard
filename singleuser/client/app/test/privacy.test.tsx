@@ -35,7 +35,7 @@ const zIndexOf = (inside: Element) => Number((inside.closest('.mantine-Modal-roo
 
 describe('Settings → Privacy', () => {
   it('says in one line what error reports are for, with no intro, no Page views and no Your data, and links the privacy policy', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('privacy');
     const section = await find('[data-testid="settings-section"]');
     await eventually(() => expect(section.textContent).toContain('Send errors to help improve the app. This build sends none.'));
@@ -59,7 +59,7 @@ describe('Settings → Privacy', () => {
     const { reload } = pageReload;
     pageReload.reload = () => void reloads.push(1);
     try {
-      await openApp('/');
+      await openApp('/~');
       await openSettingsFromSidebar('privacy');
       await click(await find(`[data-testid="${button}"]`));
       // Over Settings, which it opens from, so that the user sees it
@@ -85,7 +85,7 @@ describe('Settings → Privacy', () => {
     ['restore-settings', 'Restore factory settings?'],
   ])('%s closes alone on Escape, keeping Settings open, and gives the focus back to its button', async (button, title) => {
     try {
-      await openApp('/');
+      await openApp('/~');
       await openSettingsFromSidebar('privacy');
       const opener = await find(`[data-testid="${button}"]`);
       opener.focus();
@@ -123,7 +123,7 @@ describe('Settings → Privacy', () => {
       }
     });
     try {
-      await openApp('/');
+      await openApp('/~');
       await openSettingsFromSidebar('privacy');
       const opener = await find(`[data-testid="${button}"]`);
       opener.focus();
@@ -143,7 +143,7 @@ describe('Settings → Privacy', () => {
   });
 
   it('puts each button in a group named by its action, so a screen reader says what Delete deletes', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('privacy');
     for (const [button, action, line] of [
       ['delete-data', 'Delete your data', undefined],
@@ -158,7 +158,7 @@ describe('Settings → Privacy', () => {
   });
 
   it("says why under Storage's Download workspace when the workspace's export fails, as an alert", async () => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     backend.bundles!.export = async () => {
       throw new Error('the store is closed');
     };
@@ -170,7 +170,7 @@ describe('Settings → Privacy', () => {
   });
 
   it('turns error reports off in this browser at once, as a new tab sees, and on again', async () => {
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('privacy');
     let toggle = await errorReportsSwitch();
     expect(toggle.checked).toBe(true);
@@ -182,7 +182,7 @@ describe('Settings → Privacy', () => {
     expect(localStorage.getItem(ERROR_REPORTS_KEY)).toBe('off');
 
     closeApp();
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('privacy');
     toggle = await errorReportsSwitch();
     expect(toggle.checked).toBe(false);

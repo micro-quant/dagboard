@@ -116,7 +116,7 @@ test("the home's prompt, with no AI set up, opens the draft with its question wa
   test.skip(browserName === 'webkit', "WebKit's assistant would call the real vendor");
   const { keys, bodies } = await fakeVendor(page);
   const wanted = 'Show the daily prices of a stock\nwith their 20-day moving average';
-  await page.goto('/');
+  await page.goto('/~');
   const prompt = page.getByRole('textbox', { name: 'What do you want to dagboard?' });
   await prompt.fill('Show the daily prices of a stock');
   // A new line, which Go doesn't take
@@ -146,7 +146,7 @@ test("the home's prompt, with no AI set up, opens the draft with its question wa
 });
 
 test("the welcome's suggestion, from Use this, goes in the prompt, whose Go opens the draft with it waiting in the assistant's panel", async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/~');
   const prompt = page.getByRole('textbox', { name: 'What do you want to dagboard?' });
   // The typed text starts where the prompt's own text does, so taking it doesn't move it
   const padding = (element: Element) => {

@@ -6,7 +6,7 @@
 // 40-mq-release.sh points it at a release, or stops the container when the release, or its
 // pyodide/<h>/, isn't there. When nginx is installed, it
 // serves a release laid out as in the bucket, with these files, and answers each path as above,
-// with index.html for the routes and a 404 for a missing file under assets/ and pyodide/, and the
+// with app.html for the routes and a 404 for a missing file under assets/ and pyodide/, and the
 // site's pages and files with the site's headers, a folder's path without its `/` redirecting to
 // it, and a 404 for a path that names nothing there. A 404 carries no Cache-Control.
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
@@ -113,15 +113,15 @@ describe('nginxConfig', () => {
   });
 
   it('names the page CSP\'s report hosts only when the release sends reports', () => {
-    const csp = (reports = {}) => served(parse(nginxConfig(reports)), '/')['Content-Security-Policy'];
+    const csp = (reports = {}) => served(parse(nginxConfig(reports)), '/~')['Content-Security-Policy'];
     expect(csp()).not.toContain('sentry.io');
     expect(csp(REPORTS)).toContain('https://o42.ingest.us.sentry.io https://plausible.io');
   });
 
   it("names jsDelivr's folder of Pyodide's files in the page's CSP only for a release that takes them from there", () => {
     const pyodide = { url: 'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/' };
-    expect(served(parse(nginxConfig()), '/')['Content-Security-Policy']).not.toContain('jsdelivr');
-    expect(served(parse(nginxConfig({}, pyodide)), '/')['Content-Security-Policy']).toBe(appHeaders('/', { pyodide })['Content-Security-Policy']);
+    expect(served(parse(nginxConfig()), '/~')['Content-Security-Policy']).not.toContain('jsdelivr');
+    expect(served(parse(nginxConfig({}, pyodide)), '/~')['Content-Security-Policy']).toBe(appHeaders('/~', { pyodide })['Content-Security-Policy']);
   });
 
   it('gives each header one map, which no two rules that match a path set', () => {
@@ -285,7 +285,7 @@ describe.skipIf(!nginx)('the static server, in nginx', () => {
     }
   });
 
-  it('answers every path with its file, or index.html for a route, and its headers', async () => {
+  it('answers every path with its file, or app.html for a route, and its headers', async () => {
     for (const path of PATHS) {
       const response = await fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual' });
       if (slashed(path)) {
@@ -297,7 +297,7 @@ describe.skipIf(!nginx)('the static server, in nginx', () => {
       const body = await response.text();
       expect(response.status, path).toBe(route && hashed(path) ? 404 : 200);
       if (response.status === 200) {
-        expect(body, path).toBe(`file ${route || path === '/' ? '/index.html' : path}`);
+        expect(body, path).toBe(`file ${route ? '/app.html' : path}`);
       }
       for (const [name, value] of Object.entries(appHeaders(path))) {
         expect(response.headers.get(name), `${path}: ${name}`).toBe(value);

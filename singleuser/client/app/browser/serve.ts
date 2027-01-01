@@ -15,8 +15,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
+import { INDEX_FILE } from '@microquant/release';
 import { siteHeaders } from '../../../site/vite/headers.ts';
 import { isSitePath, IN_APP_ASSETS } from '../../../site/vite/pages.ts';
+import { appPage } from '../build/release/sizes.ts';
 import { appHeaders, frameHeaders } from '../vite/headers.ts';
 import type { PyodideCdn } from '../vite/pyodide-source.ts';
 
@@ -137,7 +139,7 @@ interface AppServerOptions extends Link {
 }
 
 /**
- * Whether a path that names no file is one of the app's routes, which get index.html: every path
+ * Whether a path that names no file is one of the app's routes, which get the app's page: every path
  * but those under assets/ and pyodide/, whose missing files stay 404s. A route can hold a dot, as a
  * library brick's does, such as /microquant/brickutils/bricks/txt.uppercase.
  */
@@ -145,7 +147,7 @@ export const isRoute = (path: string): boolean => !/^\/(assets|pyodide)\//.test(
 
 /**
  * Serves `root` with the app's headers, over a link of `mbps` with `rttMs`. The app's routes,
- * the paths that name no file, get index.html (`isRoute()`).
+ * the paths that name no file, get the app's page (`isRoute()`).
  */
 export function serveApp(root: string, { mbps = 0, rttMs = 0, headers = true, violations }: AppServerOptions = {}): Promise<Server> {
   const sent: { path: string; bytes: number }[] = [];
@@ -159,7 +161,7 @@ export function serveApp(root: string, { mbps = 0, rttMs = 0, headers = true, vi
       path = `${path}index.html`;
     } else if (isRoute(path) && !(await stat(join(root, path)).catch(() => undefined))?.isFile()) {
       // The app's routes get its page
-      path = '/index.html';
+      path = `/${appPage(root)}`;
     }
     const file = resolve(root, normalize(`.${path}`));
     if (!file.startsWith(resolve(root) + sep) || !(await stat(file).catch(() => undefined))?.isFile()) {
@@ -212,9 +214,9 @@ export interface ReleaseServer extends Server {
  * request accepts it, Cache-Control immutable for the files release.json marks immutable and
  * no-cache for the rest, with an ETag so a revalidation that finds no change sends no body, and
  * with the app's headers, over `link`, with a CSP that names Pyodide's folders for a release that
- * takes its files from them (`pyodide`). The app's routes, the paths that name no file, get
- * index.html (`isRoute()`). The site's pages and files get the site's headers, those in
- * site/ as immutable: a folder's path gets its index.html, the path without its `/` a redirect to
+ * takes its files from them (`pyodide`). The root gets the site's landing page, where the release has
+ * one, and the app's routes, the paths that name no file, get the app's page (`isRoute()`). The
+ * site's pages and files get the site's headers, those in site/ as immutable: a folder's path gets its index.html, the path without its `/` a redirect to
  * it, and a path under the site's folders that names nothing a 404.
  */
 export async function serveRelease(root: string, link: Link = {}, pyodide?: PyodideCdn): Promise<ReleaseServer> {
@@ -239,7 +241,9 @@ export async function serveRelease(root: string, link: Link = {}, pyodide?: Pyod
     const dir = served.root;
     const url = new URL(req.url ?? '/', 'http://app');
     const asked = decodeURIComponent(url.pathname);
-    const site = isSitePath(asked);
+    const app = `/${appPage(dir)}`;
+    // The root and its index are the app's in a release with no landing page
+    const site = isSitePath(asked) && !(app === `/${INDEX_FILE}` && (asked === '/' || asked === app));
     const isFile = async (path: string) => (await stat(join(dir, path)).catch(() => undefined))?.isFile() === true;
     let path = asked;
     if (path.endsWith('/') && (await isFile(`${path}index.html`))) {
@@ -251,7 +255,7 @@ export async function serveRelease(root: string, link: Link = {}, pyodide?: Pyod
       return;
     } else if (!site && (path.endsWith('/') || (isRoute(path) && !(await isFile(path))))) {
       // The app's routes get its page
-      path = '/index.html';
+      path = app;
     }
     const file = resolve(dir, normalize(`.${path}`));
     if (!file.startsWith(resolve(dir) + sep) || !(await stat(file).catch(() => undefined))?.isFile()) {

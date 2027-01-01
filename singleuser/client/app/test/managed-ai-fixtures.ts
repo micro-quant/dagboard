@@ -66,7 +66,7 @@ export function signedIn() {
 
 /** Opens the assistant's panel beside a dagboard, from its toolbar. */
 export async function openAssistant(): Promise<OpenApp> {
-  const app = await openApp('/');
+  const app = await openApp('/~');
   await app.backend.dagboardRepository.put(
     { org: '_root', bucket: '_private', id: 'prices' }, settingsAndLayouts as unknown as DagboardJson, { singleValue: { description: 'Prices' } },
   );

@@ -28,7 +28,7 @@ describe('a first visit', () => {
   it('loads the default user settings from a new workspace, and logs no error', async () => {
     const error = vi.spyOn(console, 'error');
 
-    await openApp('/');
+    await openApp('/~');
     await eventually(() => expect(queryClient.getQueryState(['user-settings'])?.status).toBe('success'));
 
     // React's warnings of an update outside act() are the test's, not the app's
@@ -38,7 +38,7 @@ describe('a first visit', () => {
   it("replaces index.html's splash with the first page", async () => {
     document.body.insertAdjacentHTML('afterbegin', brandSplashHtml(APP_MARK));
 
-    await openApp('/');
+    await openApp('/~');
 
     await eventually(() => expect(document.getElementById(SPLASH_ID)).toBeNull());
     expect(document.querySelector('[data-testid="sidebar"]')).not.toBeNull();
@@ -47,7 +47,7 @@ describe('a first visit', () => {
 
 describe('the dagboard routes', () => {
   it('open a dagboard of the workspace by its URL', async () => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
     closeApp();
 
@@ -57,7 +57,7 @@ describe('the dagboard routes', () => {
   });
 
   it("show ui-core's dagboard toolbar, which the app's shell turns on", async () => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
     closeApp();
 
@@ -69,7 +69,7 @@ describe('the dagboard routes', () => {
       'Add to favorites', 'Edit', 'Graph', 'Share', 'Full screen', 'More', 'Open AI assistant',
     ]);
     // Home, with no org in front
-    expect(toolbar.querySelector("[data-tour='dagboard-toolbar-home']")!.getAttribute('href')).toBe('/');
+    expect(toolbar.querySelector("[data-tour='dagboard-toolbar-home']")!.getAttribute('href')).toBe('/~');
     expect(toolbar.textContent).toContain('prices');
   });
 
@@ -91,8 +91,15 @@ describe('the dagboard routes', () => {
     await eventually(() => expect(text()).toMatch(/not found/i));
   });
 
+  it("redirect the root, which is the site's landing page on the host, to the home, with its query", async () => {
+    const { router } = await openApp('/?settings=appearance');
+    await eventually(() => expect(router.state.location.pathname).toBe('/~'));
+    expect(router.state.location.search).toMatchObject({ settings: 'appearance' });
+    expect(router.history.length).toBe(1);
+  });
+
   it('redirect the earlier paths, which named _private and _root, to the pages, with their query', async () => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
     closeApp();
 
@@ -112,7 +119,7 @@ describe('the dagboard routes', () => {
 
 describe("the browser tab's title", () => {
   it("names each page before the app's name, which a screen reader says as the page opens", async () => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
     closeApp();
 
@@ -158,7 +165,7 @@ describe('a page opened from another', () => {
   const arrival = () => document.querySelector('[data-testid="page-arrival"]');
 
   it("is said by its title, which a screen reader doesn't say as a script changes it", async () => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
     closeApp();
 
@@ -206,7 +213,7 @@ describe('a page opened from another', () => {
 
 describe("the app's links", () => {
   it('name no org: the list links to /dagboards/<id>, under its bucket alone', async () => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
     closeApp();
 
@@ -217,7 +224,7 @@ describe("the app's links", () => {
     await eventually(() => expect([...document.querySelectorAll('.mantine-Accordion-control')].map((control) => control.textContent)).toEqual(['Workspace']));
     // The sidebar's and the list's links are the app's own paths, with no org in front, Samples' too
     for (const href of links()) {
-      expect(href.split('/')[1], href).toMatch(/^(|dagboards|bricks|samples)$/);
+      expect(href.split('/')[1], href).toMatch(/^(|~|dagboards|bricks|samples)$/);
     }
   });
 
@@ -228,7 +235,7 @@ describe("the app's links", () => {
     ['What if?', '/dagboards/What%20if%3F'],
     ['50% off', '/dagboards/50%25%20off'],
   ])('open the dagboard %j from the list, whose link encodes its title', async (id, href) => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.dagboardRepository.put({ ...PRICES, id }, DAGBOARD, { singleValue: { description: id } });
     closeApp();
 
@@ -286,7 +293,7 @@ describe('the branding, which is always dagboard.ai\'s', () => {
 
   /** A workspace with the dagboard and an appearance saved with `BRANDED`, with no copy in the browser. */
   async function seedBranded() {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
     await backend.settingsRepository.saveAppearance(ROOT_ORG, { styles: { ...defaultValuesOf(APP_APPEARANCE.fields), ...BRANDED } as never });
     closeApp();

@@ -11,7 +11,7 @@ const NEW_VISITOR_MS = 60_000;
 
 test('a new visitor opens a sample, changes an input that Python recomputes, and edits, saves and runs a brick', async ({ page, browserName }, testInfo) => {
   const start = Date.now();
-  await page.goto('/');
+  await page.goto('/~');
   // Prices and indicators, from the gallery that the welcome's See all opens, the site's page
   await page.getByRole('link', { name: `See all ${SAMPLES.length} samples` }).click();
   const card = page.locator('li.card').filter({ hasText: 'Prices and indicators' });

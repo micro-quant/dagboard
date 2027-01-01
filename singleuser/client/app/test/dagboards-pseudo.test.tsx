@@ -39,7 +39,7 @@ const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 100)
 
 /** Opens the app at the saved dagboard prices, in the pseudo-locale. */
 async function openPrices() {
-  const app = await openApp('/');
+  const app = await openApp('/~');
   await app.backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
   await pseudo();
   await openApp('/dagboards/prices?layout=xl');

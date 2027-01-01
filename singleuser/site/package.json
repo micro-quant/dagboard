@@ -2,7 +2,7 @@
   "name": "@microquant/site",
   "private": true,
   "type": "module",
-  "description": "The dagboard.ai website's pages, which the app's release holds: the docs, the sample gallery, and the legal pages, which show microQuant's Termly documents, as static HTML whose only scripts are the gallery's search and filters and, in a build that counts page views, its own analytics file, built with Vite.",
+  "description": "The dagboard.ai website's pages, which the app's release holds: the landing page, the docs, the sample gallery, and the legal pages, which show microQuant's Termly documents, as static HTML whose only scripts are the landing page's, the gallery's search and filters and, in a build that counts page views, its own analytics file, built with Vite.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -19,7 +19,11 @@
     "@microquant/samples": "*",
     "@microquant/workspace": "*",
     "@plausible-analytics/tracker": "0.4.7",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
     "jsdom": "26.1.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "vite": "8.4.0"
   }
 }

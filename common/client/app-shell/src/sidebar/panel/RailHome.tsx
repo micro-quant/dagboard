@@ -2,6 +2,7 @@
 import { Tooltip, UnstyledButton } from '@mantine/core';
 import { t } from '@microquant/model/core/i18n/locale';
 import { useShellSlots } from '@microquant/ui-core/core/layouts/main-layout/ShellSlots.tsx';
+import { useScope } from '@microquant/ui-core/core/tenant/TenantProvider.tsx';
 import { Link } from '@tanstack/react-router';
 import { icon } from './icons.tsx';
 import { HOME_ACTIVE } from './open-page.ts';
@@ -13,11 +14,12 @@ import type { Classes } from './styles.ts';
  * home is the page open, and the rail's shows it selected.
  */
 export function RailHome({ classes }: { classes: Classes }) {
+  const scope = useScope();
   const { loaderMark: mark } = useShellSlots();
   const symbol = mark?.symbol;
   return (
     <Tooltip label={t('Home')} position="right">
-      <UnstyledButton component={Link} to="/" aria-label={t('Home')} activeOptions={HOME_ACTIVE} className={classes.railHome}>
+      <UnstyledButton component={Link} to={scope.links.home(scope.rootOrg)} aria-label={t('Home')} activeOptions={HOME_ACTIVE} className={classes.railHome}>
         {mark === undefined || symbol === undefined ? (
           icon('tabler:home', 'md')
         ) : (

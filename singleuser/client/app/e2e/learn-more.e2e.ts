@@ -14,7 +14,7 @@ async function fromLearnMore(page: Page, item: string): Promise<void> {
 }
 
 test("Learn more's About, Keyboard shortcuts and Licences open as the app's own pages, beside the sidebar", async ({ page, context }) => {
-  await page.goto('/');
+  await page.goto('/~');
   await fromLearnMore(page, 'About dagboard.ai');
   await expect(page).toHaveURL(/\/about$/);
   await expect(page.getByRole('heading', { level: 1, name: 'About dagboard.ai' })).toBeVisible();

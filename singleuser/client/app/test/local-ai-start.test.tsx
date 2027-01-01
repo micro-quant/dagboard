@@ -34,7 +34,7 @@ afterEach(() => {
 it('start when the switch is turned on in a page that started none, and show the pairing code and the panel without a reload', async () => {
   const run = vi.fn(async (name: string) => ({ output: `${name} output`, isError: false }));
   // The page loads with local AI apps off in this browser, so it gives what they need but starts nothing
-  await openApp('/', (router) => giveLocalAi({ operations: { run }, navigate: (path) => void router.navigate({ to: path }), changed: vi.fn(), open: fakeOpen(sockets) }));
+  await openApp('/~', (router) => giveLocalAi({ operations: { run }, navigate: (path) => void router.navigate({ to: path }), changed: vi.fn(), open: fakeOpen(sockets) }));
   const panelRoot = createRoot(document.body.appendChild(document.createElement('div')));
   await act(async () =>
     panelRoot.render(

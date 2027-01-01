@@ -109,7 +109,7 @@ async function goTo(router: Awaited<ReturnType<typeof openApp>>['router'], secon
 describe('opening another brick from a brick page', () => {
   it('stops the run going, and shows neither its answer nor its logs', async () => {
     const runs = host({ waits: true });
-    await openApp('/');
+    await openApp('/~');
     await saveBrick('times21');
     await saveBrick('plus21');
     const { router } = await openApp('/bricks/times21');
@@ -129,7 +129,7 @@ describe('opening another brick from a brick page', () => {
 
   it("starts with no outputs or console of the last brick's run, and with its own input values", async () => {
     host({ waits: false });
-    await openApp('/');
+    await openApp('/~');
     await saveBrick('times21');
     await saveBrick('plus21');
     const { router } = await openApp('/bricks/times21');

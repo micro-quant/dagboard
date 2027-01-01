@@ -11,9 +11,9 @@
 //   <dir>/server.conf  in the server: an add_header for each, which nginx leaves out when the
 //                      map gives the empty string, on every answer but Cache-Control (always())
 // The static server (singleuser/client/release/static-server/) includes both. Its $mq_path is the
-// request's path as sent, without the query, so a route that gets index.html keeps its own
+// request's path as sent, without the query, so a route that gets app.html keeps its own
 // headers, as Firebase's do. No two rules that match a path set the same header, so the order of
-// a map's regexes doesn't matter. Its other rules, index.html for the routes and a 404 under the
+// a map's regexes doesn't matter. Its other rules, app.html for the routes and a 404 under the
 // hashed folders, are the server's own, as are the site's pages': a folder's index.html for
 // its path, a redirect to it from the path without its `/`, and a 404 under the site's folders.
 import { mkdirSync, writeFileSync } from 'node:fs';

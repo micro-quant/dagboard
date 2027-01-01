@@ -16,6 +16,7 @@ import { appBaseUrl } from '../app-origin.ts';
 import { ACCOUNT } from '../account/config.ts';
 import type { Session } from '../account/types.ts';
 import { startLocale } from '../locale.ts';
+import { HOME_SEGMENT } from '../home-path.ts';
 import { runConsent, type ConsentAuth } from './consent.ts';
 import { consentView } from './consent-view.ts';
 import { runSignIn, type RedirectAuth } from './flow.ts';
@@ -102,6 +103,9 @@ function consentAuth(): ConsentAuth | null {
 
 const main = document.querySelector('main')!;
 
+/** The app's home, which its links lead to: the root is the site's landing page. */
+const home = `${import.meta.env.BASE_URL}${HOME_SEGMENT}`;
+
 // In the language chosen in the app, once its catalog has loaded (locale.ts)
 function start(): void {
   document.title = t('Sign in · dagboard.ai');
@@ -109,7 +113,7 @@ function start(): void {
     void runConsent(consentAuth(), {
       search: location.search,
       service: ACCOUNT?.service ?? location.origin,
-      view: consentView(main, import.meta.env.BASE_URL, (url) => location.assign(url)),
+      view: consentView(main, home, (url) => location.assign(url)),
       session: sessionStorage,
     });
   } else {
@@ -119,7 +123,7 @@ function start(): void {
     link.textContent = t('Back to dagboard.ai');
     void runSignIn(redirectAuth(), {
       search: location.search,
-      base: import.meta.env.BASE_URL,
+      base: home,
       replace: (path) => location.replace(path),
       show: (message, path) => {
         status.textContent = message;

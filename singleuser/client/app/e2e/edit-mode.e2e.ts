@@ -18,12 +18,12 @@ const ADD = 'Add an Input, Logic, Link or Viz Brick';
 // Home from the dagboard's toolbar, with no unsaved changes, so leaving asks nothing
 async function goHome(page: Page): Promise<void> {
   await page.locator('[data-tour="dagboard-toolbar-home"]').click();
-  await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/~');
   await expect(page.getByRole('dialog', { name: 'Unsaved changes' })).toHaveCount(0);
 }
 
 test("DIY from scratch, on the first visit, opens an empty dagboard in edit mode, with one +, at the canvas's corner, whose callout its menu closes, and which adds an input, a library brick and a chart, which save as a dagboard", async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByRole('link', { name: 'DIY from scratch' }).click();
   await expect(page).toHaveURL(/\/dagboards\/_new(\?|$)/);
   // The first-app tutorial's offer on the first new dagboard, which first-app.e2e.ts takes

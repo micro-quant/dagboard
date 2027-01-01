@@ -22,6 +22,7 @@ import { dirname } from 'node:path';
 import type { Duplex } from 'node:stream';
 import type { Operation } from '@microquant/contracts/ai';
 import { MAX_RELAY_MESSAGE_BYTES, readTabMessage, RELAY_PATH, RELAY_SUBPROTOCOL, RelayClose } from '@microquant/contracts/mcp-relay';
+import { appHome } from './endpoint/texts.ts';
 import type { RelayOutcome, ToolRelay } from './endpoint.ts';
 import { isLoopbackHost } from './http.ts';
 import {
@@ -110,7 +111,7 @@ export interface Relay extends ToolRelay {
 const notConnected = (title: string, appBase: string): RelayOutcome => ({
   text:
     `The user's dagboard.ai tab disconnected, so “${title}” didn't run. ` +
-    `Ask the user to open dagboard.ai at ${appBase} and let local AI apps use the workspace there, then call it again.`,
+    `Ask the user to open dagboard.ai at ${appHome(appBase)} and let local AI apps use the workspace there, then call it again.`,
   isError: true,
 });
 

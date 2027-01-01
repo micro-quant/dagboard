@@ -135,7 +135,7 @@ function asksOnLeaving() {
 
 describe("a brick's Undo", () => {
   it('never brings back the code of the brick shown before, in the editor the page keeps', async () => {
-    await openApp('/');
+    await openApp('/~');
     await saveBrick('times21', TIMES);
     await saveBrick('plus21', PLUS);
     const { router } = await openApp('/bricks/times21');

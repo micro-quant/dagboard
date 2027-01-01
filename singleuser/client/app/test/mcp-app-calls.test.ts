@@ -133,8 +133,8 @@ describe('what the model and the user get', () => {
     expect(appLink(call('call_function', { function_id: 'double' }), 'https://cdn.example/app/1.2/')).toBe('https://cdn.example/app/1.2/bricks/double');
     expect(appLink(call('list_dagboards'), base)).toBe('https://dagboard.ai/dagboards');
     // A dagboard the model hasn't saved, and no call, open the home, where the app's assistant takes the request
-    expect(appLink(call('compute_dag', { dagboard_json: '{}' }), base)).toBe(base);
-    expect(appLink(undefined, base)).toBe(base);
+    expect(appLink(call('compute_dag', { dagboard_json: '{}' }), base)).toBe(`${base}~`);
+    expect(appLink(undefined, base)).toBe(`${base}~`);
 
     const link = 'https://dagboard.ai/dagboards/prices';
     expect(cantRunContext(call('get_dagboard'), 'this browser runs no WebAssembly', link)).toBe(
@@ -455,7 +455,7 @@ describe("the runner, where the frame can't run bricks", () => {
     const refusing = fakeBridge({}, answered({ operation: 'compute_dag' }));
     refusing.refuse.message = 'not now';
     await calls.cantRun(refusing.bridge, REASON);
-    expect(calls.store.getState().entries[0]).toMatchObject({ state: { step: 'cant-run', link: BASE }, told: { ok: false, reason: 'not now' } });
+    expect(calls.store.getState().entries[0]).toMatchObject({ state: { step: 'cant-run', link: `${BASE}~` }, told: { ok: false, reason: 'not now' } });
 
     await calls.cantRun(fakeBridge({}, answered(undefined, true)).bridge, REASON);
     expect(calls.store.getState().entries[1]!.state).toEqual({ step: 'not-a-call', reason: 'Runs in the frame.' });

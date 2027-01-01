@@ -137,7 +137,7 @@ afterEach(() => {
 
 describe("the app's pages ask no other origin for anything", () => {
   it('on each route', async () => {
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await find('a', 'DIY from scratch');
     await backend.dagboardRepository.put({ org: '_root', bucket: '_private', id: 'prices' }, DAGBOARD, { singleValue: { description: 'Prices' } });
 

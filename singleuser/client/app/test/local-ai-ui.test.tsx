@@ -56,7 +56,7 @@ describe("Settings → AI's AI apps on the internet", () => {
   afterEach(() => closeApp());
 
   it('are off by default, then make the connector URL, connect to the hosted relay, and make a new URL that ends the old one', async () => {
-    await openApp('/', (router) =>
+    await openApp('/~', (router) =>
       startLocalAi({ operations: { run: vi.fn() }, navigate: (path) => void router.navigate({ to: path }), changed: vi.fn(), open: fakeOpen(sockets) }),
     );
     await openAiApps(AI_WEB_PART);
@@ -129,7 +129,7 @@ describe("Settings → AI's local AI apps", () => {
   it('offer only the AI built into dagboard.ai until the server is on npm, and how to add it once the build says it is', async () => {
     delete APP_CONFIG.mcpOnNpm;
     expect(localAiOn()).toBe(false);
-    await openApp('/');
+    await openApp('/~');
     await openSettingsFromSidebar('ai');
     // The AI built into dagboard.ai alone, with no choice of ways
     const settings = await find('[data-testid="settings-section"]');
@@ -143,7 +143,7 @@ describe("Settings → AI's local AI apps", () => {
 
     APP_CONFIG.mcpOnNpm = true;
     expect(localAiOn()).toBe(true);
-    await openApp('/');
+    await openApp('/~');
     await openAiApps();
     const shown = await section();
     await eventually(() => expect(shown.textContent).toContain('Add dagboard.ai to your AI app'));
@@ -153,7 +153,7 @@ describe("Settings → AI's local AI apps", () => {
 
   it("lead with Claude Desktop's extension, which needs no terminal, then a way for each other app, or skip it in a build that links none", async () => {
     APP_CONFIG.mcpOnNpm = true;
-    await openApp('/');
+    await openApp('/~');
     await openAiApps();
     let shown = await section();
     const apps = () => [...shown.querySelectorAll<HTMLInputElement>('[data-app]')];
@@ -187,7 +187,7 @@ describe("Settings → AI's local AI apps", () => {
     closeApp();
 
     delete APP_CONFIG.mcpExtensionUrl;
-    await openApp('/');
+    await openApp('/~');
     await openAiApps();
     shown = await section();
     await eventually(() => expect(apps().map((it) => it.dataset.app)).toEqual(['claude-code', 'cursor', 'vs-code', 'other']));
@@ -211,7 +211,7 @@ describe("Settings → AI's local AI apps", () => {
 
   it("is off by default, explains the browser's prompt, pairs with the code, and disconnects", async () => {
     APP_CONFIG.mcpOnNpm = true;
-    await openApp('/', (router) =>
+    await openApp('/~', (router) =>
       startLocalAi({ operations: { run: vi.fn() }, navigate: (path) => void router.navigate({ to: path }), changed: vi.fn(), open: fakeOpen(sockets) }),
     );
     await openAiApps();
@@ -249,7 +249,7 @@ describe("Settings → AI's local AI apps", () => {
     localStorage.setItem(LOCAL_AI_KEYS.on, 'on');
     localStorage.setItem(LOCAL_AI_KEYS.token, 't');
     localStorage.setItem('microquant.localAi.port', '9001');
-    await openApp('/', () => startLocalAi({ operations: { run: vi.fn() }, navigate: vi.fn(), changed: vi.fn(), open: fakeOpen(sockets) }));
+    await openApp('/~', () => startLocalAi({ operations: { run: vi.fn() }, navigate: vi.fn(), changed: vi.fn(), open: fakeOpen(sockets) }));
     await openAiApps();
     expect(latest().url).toBe('ws://127.0.0.1:8787/relay');
     await act(async () => latest().drop(1006));

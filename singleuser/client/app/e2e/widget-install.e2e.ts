@@ -156,7 +156,7 @@ async function addInput(page: Page): Promise<void> {
 test("Settings' Widgets section takes no package file, and a package installs from npm by its name once npm's registry is a source and its publisher allowed, with provenance", async ({ fakeHosts, newContext }) => {
   const { options, asked } = await fakeNpm(fakeHosts);
   const page = await (await newContext(options)).newPage();
-  await page.goto('/');
+  await page.goto('/~');
   // Off by default: no Package registries, Publishers or Install from npm
   await openWidgets(page, 'sidebar');
   const section = page.getByTestId('settings-section');
@@ -238,7 +238,7 @@ test("Settings' Widgets section takes no package file, and a package installs fr
 test("a widget package installed from npm is listed and drawn beside the built-in ones, with the flag off too, until it's removed", async ({ fakeHosts, newContext }) => {
   const { options } = await fakeNpm(fakeHosts);
   const page = await (await newContext(options)).newPage();
-  await page.goto('/');
+  await page.goto('/~');
   await npmSources(page, true);
   await openWidgets(page, 'sidebar');
   await installFromNpm(page);

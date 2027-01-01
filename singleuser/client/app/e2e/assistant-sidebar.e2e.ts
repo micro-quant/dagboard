@@ -121,7 +121,7 @@ test("at 1440 px the assistant docks beside a brick and a dagboard, resizes, is 
 
   // The home has no robot, so the assistant stays away there, and Ctrl/⌘+I doesn't bring it, while
   // the device keeps it open for the next brick or dagboard
-  await page.goto('/');
+  await page.goto('/~');
   await expect(page.getByTestId('sidebar')).toBeVisible();
   await asideClosed(page);
   await page.keyboard.press('ControlOrMeta+i');

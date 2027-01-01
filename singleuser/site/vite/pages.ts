@@ -1,22 +1,24 @@
-// A Vite plugin for the site's pages: the docs, the legal pages, the gallery and the press kit,
+// A Vite plugin for the site's pages: the landing page, the docs, the legal pages, the
+// gallery and the press kit,
 // which the app's release holds and which link the app on their own origin.
 //
-// Each page in src/ has its <title>, its description and one <main>. The plugin gives every page
-// the shared layout: the head, with the stylesheet and the favicons; the header, with the logo,
-// NAV's links and Open the app; and the footer, with the legal pages, Your data, the press kit and
-// the community's links: GitHub, Discord and the mailing list, those the app's config has. When the
+// Each page in src/ has its <title>, its description and one <main>. The landing page, at the root,
+// has its own header, and its sections come from src/landing/ (landing.ts). The plugin gives every other
+// page the shared layout: the head, with the stylesheet and the favicons; and the header, with the
+// logo, NAV's links and Open the app. Every page, the landing page too, has the same footer, with
+// the site's pages, the legal pages, Your data, the press kit and the community's links: GitHub, Discord and the mailing list, those the app's config has. When the
 // build counts page views, the head also loads the site's analytics script,
 // src/analytics.ts.
 //
 // It fills the gallery from @microquant/samples' index, or the samples it's given; the docs' menu
 // from DOCS; each docs page from the app's file of it; and each legal page's Termly document from
 // LEGAL; and the press kit's fact sheet, logos, screenshots and contact (press.ts), with its logos
-// to download in press/. It puts the app at / for %APP_URL%, its host for %APP_HOST%, and the
+// to download in press/. It puts the app's home at /~ for %APP_URL%, its host for %APP_HOST%, and the
 // address for privacy requests for %PRIVACY_EMAIL%.
 //
 // Then it checks the build: every internal link of its own and file resolves, and the
 // placeholders that a human fills are listed, or fail the build in `vite build --mode release`.
-// And it writes the crawlers' files at the root: sitemap.xml, with the app's home and every page,
+// And it writes the crawlers' files at the root: sitemap.xml, with the landing page and every page,
 // at the app's URL, and robots.txt, which names it.
 import { createReadStream, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
@@ -25,9 +27,11 @@ import { legalDocuments, TERMLY } from '@microquant/contracts/legal';
 import { CATEGORIES, mixedSamples, SAMPLES, USES, type Sample } from '@microquant/samples';
 import type { Plugin, Rollup } from 'vite';
 import { APP_CONFIG } from '../../client/app/src/config.ts';
+import { HOME_PATH } from '../../client/app/src/home-path.ts';
 import { DOCS, DOCS_HOME, docPage, nextDoc } from '../../client/app/src/docs/pages.ts';
 import { renderDoc, type LinkAttributes } from '../../client/app/vite/docs.ts';
 import { escape } from './html.ts';
+import { heroSamples, LANDING_SCRIPT, LANDING_STYLES, landingSamples, landingSections, RETURNING_SCRIPT } from './landing.ts';
 import { PRESS, PRESS_FOLDER, PRESS_LOGOS, PRESS_PAGE, pressContact, pressFacts, pressLogos, pressScreenshots, type PressKit } from './press.ts';
 
 /** The app's files that the site shows: its logos and favicons, which a human replaces in one place. */
@@ -40,7 +44,7 @@ export const APP_URL = 'https://dagboard.ai/';
 const RELEASE_MODE = 'release';
 
 interface PagesOptions {
-  /** The app's URL, ending in `/`, whose host the docs name. The pages link the app on their own origin, at `/`. */
+  /** The app's URL, ending in `/`, whose host the docs name. The pages link the app on their own origin, at `/~`. */
   app: string;
   /** The samples the gallery shows. Default: the index's. */
   samples?: Sample[];
@@ -70,19 +74,25 @@ export const NAV = [
 export const IN_APP_FOLDERS = ['docs/', 'legal/', PRESS_FOLDER, 'site/'] as const;
 export const IN_APP_PAGES = ['samples/'] as const;
 
+/** The landing page, whose app's page the release build moves to app.html. */
+export const LANDING_FILE = 'index.html';
 /** The crawlers' file, which allows every path and names the sitemap. */
 export const ROBOTS_FILE = 'robots.txt';
-/** The sitemap: the app's home and every page of the site, so search engines find them without following links. */
+/** The sitemap: the landing page and every page of the site, so search engines find them without following links. */
 export const SITEMAP_FILE = 'sitemap.xml';
-/** The site's files at the release's root, which the build writes. */
-export const IN_APP_FILES = [ROBOTS_FILE, SITEMAP_FILE] as const;
+/**
+ * The site's files at the release's root: the landing page, at the root itself and by its name, and
+ * the crawlers' files, which the build writes.
+ */
+export const IN_APP_FILES = ['', LANDING_FILE, ROBOTS_FILE, SITEMAP_FILE] as const;
 
 /** Where the site's own files go in the app's release, beside the app's assets/. */
 export const IN_APP_ASSETS = 'site/';
 
 /**
  * Whether `path`, from the root with its `/`, such as `/docs/bricks/`, is the site's in the app's
- * release: under its folders, or one of its pages, or its index.html, or one of its files at the root.
+ * release: under its folders, or one of its pages, or its index.html, or one of its files at the root,
+ * the landing page among them.
  */
 export const isSitePath = (path: string): boolean =>
   IN_APP_FOLDERS.some((folder) => path.startsWith(`/${folder}`))
@@ -281,7 +291,7 @@ export function docsMenu(page: string): string {
 /**
  * The site's attributes for a link of the docs: another page at its `/docs/` path, a legal page at
  * its own, and the app's pages in the app, but for the app's path of a page the site has, the
- * gallery, which is the page's. A Settings section opens in the app at `/?settings=<id>`, as the
+ * gallery, which is the page's. A Settings section opens in the app at `/~?settings=<id>`, as the
  * link names it, and what no address opens, such as Make, at the app's home page.
  */
 export const siteLink: LinkAttributes = (link) => {
@@ -296,7 +306,7 @@ export const siteLink: LinkAttributes = (link) => {
     }
     case 'action': {
       const section = /^settings\/([a-z-]+)$/.exec(link.action)?.[1];
-      return section === undefined ? 'href="/"' : `href="/?settings=${section}"`;
+      return section === undefined ? `href="${HOME_PATH}"` : `href="${HOME_PATH}?settings=${section}"`;
     }
     case 'out':
       return `href="${escape(link.href)}"`;
@@ -323,7 +333,7 @@ export function docArticle(page: string): { title: string; description: string; 
   return {
     title: doc === DOCS_HOME ? 'dagboard.ai docs' : `${title} · dagboard.ai docs`,
     description: doc.description,
-    article: `<article class="prose">\n<h1>${escape(title)}</h1>\n${html}\n<p class="next">${link}</p>\n</article>`,
+    article: `<article class="prose">\n${doc === DOCS_HOME ? '' : '<p class="eyebrow">Docs</p>\n'}<h1>${escape(title)}</h1>\n${html}\n<p class="next">${link}</p>\n</article>`,
   };
 }
 
@@ -353,18 +363,21 @@ function siteHead(brand: (file: string) => string, analytics: boolean): string {
     <link rel="icon" href="${brand('favicon-dark.ico')}" media="(prefers-color-scheme: light)">${script}`;
 }
 
-/** The header: the logo, light or dark with the system's scheme, NAV's links and Open the app. */
+/** The logo, light or dark with the system's scheme. */
+const logo = (brand: (file: string) => string): string => `<picture>
+          <source srcset="${brand('logo-dark.svg')}" media="(prefers-color-scheme: dark)">
+          <img src="${brand('logo-light.svg')}" alt="dagboard.ai" width="126" height="25">
+        </picture>`;
+
+/** The header: the logo, NAV's links and Open the app. */
 function siteHeader(brand: (file: string) => string): string {
   return `<header class="site-header">
       <a class="brand" href="/">
-        <picture>
-          <source srcset="${brand('logo-dark.svg')}" media="(prefers-color-scheme: dark)">
-          <img src="${brand('logo-light.svg')}" alt="dagboard.ai" width="140" height="28">
-        </picture>
+        ${logo(brand)}
       </a>
       <nav aria-label="Site">
         ${links(NAV)}
-        <a class="button" href="/">Open the app</a>
+        <a class="button" href="${HOME_PATH}">Open the app</a>
       </nav>
     </header>`;
 }
@@ -372,22 +385,51 @@ function siteHeader(brand: (file: string) => string): string {
 /** The footer's links about dagboard.ai, after the legal pages: the press kit. */
 export const ABOUT: readonly { href: string; title: string }[] = [PRESS_PAGE];
 
-/** The footer: the legal pages and Your data, the press kit, then the community's links, in a new tab, where there are any. */
-function siteFooter(): string {
-  const community = COMMUNITY.length === 0
-    ? ''
-    : `
-      <nav aria-label="Community">
-        ${links(COMMUNITY, ' target="_blank" rel="noopener noreferrer"')}
-      </nav>`;
+/** The footer of every page: the logo, the site's pages, the community's links, in a new tab, where there are any, and the legal pages and Your data. */
+function siteFooter(brand: (file: string) => string): string {
+  const lists = [
+    { label: 'Product', items: [...NAV, ...ABOUT] },
+    { label: 'Community', items: COMMUNITY, attributes: ' target="_blank" rel="noopener noreferrer"' },
+    { label: 'Legal', items: FOOTER },
+  ].filter(({ items }) => items.length > 0);
+  const navs = lists.map(({ label, items, attributes }) => `<nav aria-label="${label}">
+        <p>${label}</p>
+        ${links(items, attributes)}
+      </nav>`);
   return `<footer class="site-footer">
-      <nav aria-label="Legal">
-        ${links(FOOTER)}
-      </nav>
-      <nav aria-label="About">
-        ${links(ABOUT)}
-      </nav>${community}
+      <a class="brand" href="/">
+        ${logo(brand)}
+      </a>
+      ${navs.join('\n      ')}
     </footer>`;
+}
+
+/** The landing page's head: what every page has, with its own stylesheet, and first the script that sends a device that has opened the app to it. */
+function landingHead(brand: (file: string) => string, analytics: boolean): string {
+  return `<script>${RETURNING_SCRIPT}</script>
+    ${siteHead(brand, analytics).replace('href="/site.css"', `href="${LANDING_STYLES}"`)}
+    <script type="module" src="${LANDING_SCRIPT}"></script>`;
+}
+
+/** The landing page, `html`, with its head and the sections under its hero, which say what the app is to a visitor who scrolls. */
+async function landing(html: string, brand: (file: string) => string, { analytics, samples }: { analytics: boolean; samples: Sample[] }): Promise<string> {
+  const sections = await landingSections({
+    app: HOME_PATH,
+    samples: landingSamples(samples, (sample) => ({
+      title: sample.id, line: sample.line, category: sample.category, language: sampleLanguage(sample), href: `/samples/${encodeURIComponent(sample.file)}`, picture: samplePicture(sample),
+    })),
+    sampleCount: samples.length,
+  });
+  const heroLinks = [
+    ...heroSamples(samples).map((sample) => ({ href: `/samples/${encodeURIComponent(sample.file)}`, title: sample.id })),
+    { href: '/samples/', title: 'All samples' },
+  ].map(({ href, title }) => `<li><a href="${escape(href)}">${escape(title)}</a></li>`);
+  return html
+    .replace(/<head>/, () => `<head>\n    ${landingHead(brand, analytics)}`)
+    .replace(/<ul data-hero-samples><\/ul>/, () => `<ul>\n${heroLinks.join('\n')}\n</ul>`)
+    .replace(/<span data-logo><\/span>/, () => logo(brand))
+    .replace(/<div data-landing><\/div>/, () => sections)
+    .replace(/<\/body>/, () => `  ${siteFooter(brand)}\n  </body>`);
 }
 
 /** The page's head, header and footer around its <main>. Brand files are given as URLs. */
@@ -396,7 +438,7 @@ function layout(html: string, brand: (file: string) => string, analytics: boolea
   return html
     .replace(/<head>/, `<head>\n    ${siteHead(brand, analytics)}`)
     .replace(/<body>/, `<body>\n    ${siteHeader(brand)}`)
-    .replace(/<\/body>/, `  ${siteFooter()}\n  </body>`);
+    .replace(/<\/body>/, `  ${siteFooter(brand)}\n  </body>`);
 }
 
 const ATTRIBUTE = /\s(href|src|srcset)="([^"]*)"/g;
@@ -457,7 +499,7 @@ export function placeholders(bundle: Record<string, string>): string[] {
 
 /**
  * The sitemap of the app at `app`, whose pages are `pages`, each by its file in the build, such as
- * `docs/bricks/index.html`: the app's home, then each page at its folder's URL, in order. It gives
+ * `docs/bricks/index.html`: the landing page, then each page at its folder's URL, in order. It gives
  * no dates, since a build doesn't know when a page's text last changed.
  */
 export function sitemap(app: string, pages: readonly string[]): string {
@@ -512,13 +554,14 @@ export function pages({ app, samples = SAMPLES, analytics = false, privacy = PRI
     transformIndexHtml: {
       // Before Vite's own processing, so it hashes the stylesheet and brand files the layout names
       order: 'pre',
-      handler(html, { filename, path }) {
+      async handler(html, { filename, path }) {
         // A file outside the pages' folder, by its path from the page in a build, or through Vite's /@fs/ in dev
         const local = (path: string) => (command === 'build' ? relative(dirname(filename), path).replaceAll('\\', '/') : `/@fs${path}`);
         const brand = (file: string) => local(join(BRAND, file));
         const page = path.replace(/index\.html$/, '');
         const doc = html.includes('<article data-doc></article>') ? docArticle(page) : undefined;
-        return layout(html, brand, analytics)
+        const laidOut = path === `/${LANDING_FILE}` ? await landing(html, brand, { analytics, samples }) : layout(html, brand, analytics);
+        return laidOut
           .replace(/<article data-doc><\/article>/, () => doc!.article)
           .replace(/%DOC_TITLE%/, () => escape(doc!.title))
           .replace(/%DOC_DESCRIPTION%/, () => escape(doc!.description))
@@ -529,7 +572,7 @@ export function pages({ app, samples = SAMPLES, analytics = false, privacy = PRI
           .replace(/<div data-press-logos><\/div>/, () => pressLogos(brand))
           .replace(/<div data-press-screenshots><\/div>/, () => pressScreenshots(press.screenshots))
           .replace(/<div data-press-contact><\/div>/, () => pressContact(press.contact, COMMUNITY))
-          .replaceAll('%APP_URL%', '/')
+          .replaceAll('%APP_URL%', HOME_PATH)
           .replaceAll('%APP_HOST%', escape(host))
           .replaceAll('%PRIVACY_EMAIL%', escape(email));
       },

@@ -13,7 +13,7 @@ const SCRIPTS_HELD_MS = 3_000;
 /** A page in a new context whose browser prefers `locale`, at the welcome. */
 async function welcome(newContext: (options: { locale: string }) => Promise<BrowserContext>, locale: string): Promise<Page> {
   const page = await (await newContext({ locale })).newPage();
-  await page.goto('/');
+  await page.goto('/~');
   await expect(page.getByTestId('sample-tile').first()).toBeVisible();
   return page;
 }
@@ -40,7 +40,7 @@ test("a browser that prefers Italian is offered Italian once, on the welcome, wh
     await new Promise((resolve) => setTimeout(resolve, SCRIPTS_HELD_MS));
     await route.fallback();
   });
-  await page.goto('/', { waitUntil: 'commit' });
+  await page.goto('/~', { waitUntil: 'commit' });
   await expect(page.locator('#root')).toBeAttached();
   await expect(page.locator(`#${PRERENDERED_HOME_ID}`)).toHaveCount(0);
   await expect(main.getByRole('heading', { level: 1 })).toHaveText('Costruisci app comprensibili assemblando brick di codice.');

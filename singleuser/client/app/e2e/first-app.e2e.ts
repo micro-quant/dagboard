@@ -38,7 +38,7 @@ async function atStep(page: Page, n: number, id: string): Promise<void> {
 }
 
 test("a new visitor builds a first app with the tutorial on their first new dagboard, in seven steps that each move on once done, to a chart with data, and it isn't offered again", async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByRole('link', { name: 'DIY from scratch' }).click();
   await expect(page).toHaveURL(/\/dagboards\/_new(\?|$)/);
   const offer = offerOf(page);
@@ -226,7 +226,7 @@ test("the tutorial's Not now, after which the tips and the callout come back, an
   await expect(offer).toHaveCount(0);
 
   // Learn more's Tutorial: build your first app, on a new dagboard, at once
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByTestId('sidebar').getByRole('button', { name: 'Learn more' }).click();
   await page.getByRole('menuitem', { name: 'Tutorial: build your first app' }).focus();
   await page.keyboard.press('Enter');

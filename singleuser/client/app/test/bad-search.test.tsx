@@ -18,7 +18,7 @@ const failed = () => document.body.textContent?.includes('Something went wrong')
 const search = ({ router }: OpenApp) => new URLSearchParams(router.state.location.searchStr);
 
 async function withPrices() {
-  const { backend } = await openApp('/');
+  const { backend } = await openApp('/~');
   await backend.dagboardRepository.put(PRICES, DAGBOARD, { singleValue: { description: 'Prices' } });
   closeApp();
 }
@@ -47,7 +47,7 @@ describe('a search value the page can’t take', () => {
       await eventually(() => expect(app.text()).toContain('Upper case'));
       expect(failed()).toBe(false);
     }
-    const { router } = await openApp('/');
+    const { router } = await openApp('/~');
     const dagboard = Object.values(router.routesById).find((route) => route.id.endsWith('/dagboards/$dashboardId'))!;
     const validate = dagboard.options.validateSearch as (search: Record<string, unknown>) => Record<string, unknown>;
     expect(validate({ subdag: 1 })).toEqual({ subdag: '1' });

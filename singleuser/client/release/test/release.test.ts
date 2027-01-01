@@ -145,9 +145,9 @@ describe('writeRelease', () => {
     expect(release.files.every((file) => !file.immutable && file.install)).toBe(true);
   });
 
-  it('refuses a folder with no index.html, a name a URL can\'t hold, or a link', async () => {
+  it('refuses a folder with no page, a name a URL can\'t hold, or a link', async () => {
     rmSync(join(dir, 'index.html'));
-    await expect(writeRelease(dir, options)).rejects.toThrow('no index.html');
+    await expect(writeRelease(dir, options)).rejects.toThrow('no app.html or index.html');
     write('index.html', '<p>index</p>');
     write('100%.txt', '');
     await expect(writeRelease(dir, options)).rejects.toThrow('"100%.txt" can\'t name a file of a release');

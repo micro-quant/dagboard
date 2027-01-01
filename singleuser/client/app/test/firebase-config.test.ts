@@ -2,7 +2,7 @@
 // as superstatic, Firebase's emulator, matches them, are appHeaders() for that path, with no two
 // rules setting one header, Cache-Control immutable for assets/ and pyodide/ and no-cache for the
 // rest, and the types the README names. Every path but those under assets/ and pyodide/ gets
-// index.html. The site's pages and files in the release get the site's headers, and no index.html.
+// app.html. The site's pages and files in the release get the site's headers, and no app.html.
 // A local source can't be named after a folder whose paths the host answers otherwise, since its
 // pages, /<name>/dagboards/<id>, wouldn't reload.
 // The regexes are RE2's, with no lookahead. The repo's firebase.json is what
@@ -93,7 +93,7 @@ describe('firebaseHosting', () => {
   });
 
   it("names Firebase Auth's hosts and the account service in the page's CSP only when the release offers sign-in", () => {
-    const csp = (account?: AccountSettings) => served(firebaseHosting({}, undefined, undefined, account), '/')['Content-Security-Policy'];
+    const csp = (account?: AccountSettings) => served(firebaseHosting({}, undefined, undefined, account), '/~')['Content-Security-Policy'];
     expect(csp()).not.toMatch(/identitytoolkit|securetoken/);
     expect(csp(ACCOUNT)).toContain('https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://api.dagboard.ai');
     for (const path of PATHS) {
@@ -104,7 +104,7 @@ describe('firebaseHosting', () => {
   });
 
   it('names the page CSP\'s report hosts only when the release sends reports', () => {
-    const csp = (reports = {}) => served(firebaseHosting(reports), '/')['Content-Security-Policy'];
+    const csp = (reports = {}) => served(firebaseHosting(reports), '/~')['Content-Security-Policy'];
     expect(csp()).not.toContain('sentry.io');
     expect(csp(REPORTS)).toContain('https://o42.ingest.us.sentry.io https://plausible.io');
   });
@@ -112,17 +112,17 @@ describe('firebaseHosting', () => {
   it("names jsDelivr's folder of Pyodide's files in the page's CSP only for a release that takes them from there", () => {
     const pyodide = { url: 'https://cdn.jsdelivr.net/pyodide/v314.0.7/full/' };
     const hosting = firebaseHosting({}, FIREBASE_JSON, pyodide);
-    expect(served(firebaseHosting(), '/')['Content-Security-Policy']).not.toContain('jsdelivr');
+    expect(served(firebaseHosting(), '/~')['Content-Security-Policy']).not.toContain('jsdelivr');
     for (const path of PATHS) {
       expect(served(hosting, path)['Content-Security-Policy'], path).toBe(appHeaders(path, { pyodide })['Content-Security-Policy']);
     }
-    expect(served(hosting, '/')['Content-Security-Policy']).toContain(`${pyodide.url};`);
+    expect(served(hosting, '/~')['Content-Security-Policy']).toContain(`${pyodide.url};`);
   });
 
   it('gives the app\'s page to every path that names no file, but under assets/ and pyodide/, which get a 404', () => {
     const hosting = firebaseHosting();
     for (const path of PATHS) {
-      expect(rewritten(hosting, path), path).toBe(hashed(path) ? undefined : '/index.html');
+      expect(rewritten(hosting, path), path).toBe(hashed(path) ? undefined : '/app.html');
     }
   });
 
@@ -130,7 +130,7 @@ describe('firebaseHosting', () => {
     const hosting = firebaseHosting();
     const page = (name: string) => `/${name}/dagboards/prices`;
     const answered = (name: string) =>
-      rewritten(hosting, page(name)) !== '/index.html' || JSON.stringify(served(hosting, page(name))) !== JSON.stringify(served(hosting, '/dagboards/prices'));
+      rewritten(hosting, page(name)) !== '/app.html' || JSON.stringify(served(hosting, page(name))) !== JSON.stringify(served(hosting, '/dagboards/prices'));
     const folders = [...LOADED_FOLDERS, ...IN_APP_FOLDERS, ...IN_APP_PAGES].map((folder) => folder.split('/')[0]!).filter(answered);
     expect(folders).toEqual(expect.arrayContaining(['assets', 'pyodide', 'site', 'docs']));
     for (const name of folders) {

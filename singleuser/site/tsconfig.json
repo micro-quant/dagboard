@@ -3,6 +3,7 @@
   "compilerOptions": {
     // The build and tests run in Node; the script the pages load, src/analytics.ts, in the browser
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
     "types": ["node"]
   },
   "include": ["src", "test", "vite", "vite.config.ts"]

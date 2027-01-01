@@ -129,7 +129,7 @@ function readOnlyGitHub(files: ReadonlyMap<string, Uint8Array>): (url: URL, requ
 
 test("a new workspace has the default sources, and a Python sample opens from the samples' source, computes, and opens again offline", async ({ page, server }) => {
   server.sent(true);
-  await page.goto('/');
+  await page.goto('/~');
   const sources = await showSources(page);
   const row = (namespace: string) => sources.locator(`[data-testid="workspace-source"][data-source="${namespace}"]`);
   await expect(row('brickutils').getByTestId('source-line')).toHaveText(/^brickutils · Git repo · commit [0-9a-f]{7}$/);
@@ -162,7 +162,7 @@ test("a default source's library's brick opens at its library's page, read-only,
   await expect(page).toHaveURL(/\/brickutils\/bricks\/txt\.uppercase$/);
   await expect(page.getByTestId('read-only-source-banner')).toContainText("the app's default sources are never written to");
   // The sidebar's recent bricks list it by the id the app gives it
-  await page.goto('/');
+  await page.goto('/~');
   const bricks = page.getByTestId('sidebar').getByRole('region', { name: 'Bricks', exact: true });
   await expect(bricks.getByRole('link', { name: 'txt.uppercase' })).toHaveAttribute('href', '/brickutils/bricks/txt.uppercase');
 });

@@ -7,7 +7,7 @@ import { PRICES } from './helpers.ts';
 
 test("the sidebar is on every page, lists the dagboard and the brick opened last, and collapses to a rail that a reload keeps", async ({ page }) => {
   // A first visit: nothing opened yet, and no AI linked
-  await page.goto('/');
+  await page.goto('/~');
   const sidebar = page.getByTestId('sidebar');
   const rail = page.getByTestId('sidebar-rail');
   // In the header's place
@@ -40,7 +40,7 @@ test("the sidebar is on every page, lists the dagboard and the brick opened last
   await rail.getByRole('link', { name: 'Samples' }).click();
   await expect(page).toHaveURL(/\/samples\/$/);
   await expect(page.locator('li.card').first()).toBeVisible();
-  await page.goto('/');
+  await page.goto('/~');
   await expect(dagboards.getByRole('link')).toHaveText(['Prices and indicators']);
   await expect(bricks.getByRole('link', { name: 'txt.uppercase' })).toHaveCount(1);
 
@@ -63,7 +63,7 @@ test("the sidebar is on every page, lists the dagboard and the brick opened last
 
   // The rail, which a reload keeps, until expanded; the sidebar has no close button, so it's open
   // or the rail
-  await page.goto('/');
+  await page.goto('/~');
   await expect(page.locator('[data-drawer="left"] .mantine-CloseButton-root')).toHaveCount(0);
   await sidebar.getByRole('button', { name: 'Collapse the sidebar' }).click();
   await expect(rail).toBeVisible();
@@ -120,7 +120,7 @@ test("on a phone, 360 to 430 px wide, the header has the menu, the whole logo an
   await expect(page.locator('[data-drawer="left"] .mantine-CloseButton-root')).toHaveCount(0);
   await expect(sidebar.getByRole('button', { name: 'Make', exact: true })).toBeVisible();
   await sidebar.getByRole('link', { name: 'Home', exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/~$/);
   await expect(header.getByRole('button', { name: 'Open the menu' })).toBeVisible();
   await expect(sidebar).not.toBeInViewport();
 });

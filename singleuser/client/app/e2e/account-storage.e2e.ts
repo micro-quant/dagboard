@@ -79,7 +79,7 @@ test("keeps the workspace in a folder in the subscriber's account, which a secon
 
   // A second browser signs in, and brings it in from the same folder
   const other = await (await offered()).newPage();
-  await other.goto('/');
+  await other.goto('/~');
   await signIn(other);
   await openSettings(other, /^Storage/);
   await other.getByTestId('storage-choice').click();
@@ -90,7 +90,7 @@ test("keeps the workspace in a folder in the subscriber's account, which a secon
   await continueFirstSync(other);
   await expect(other.getByTestId('storage-folder')).toContainText('Last synced');
   // Once reloaded, the window gives the monoserver the token at start, so nothing asks to sign in
-  await other.goto('/');
+  await other.goto('/~');
   await expect(allDagboards(other)).toHaveText([PRICES_NAME]);
   await expect(other.getByRole('dialog', { name: 'Folder access' })).toHaveCount(0);
 
@@ -98,7 +98,7 @@ test("keeps the workspace in a folder in the subscriber's account, which a secon
   await page.getByRole('button', { name: 'Sign out of your dagboard.ai account' }).click();
   await expect(page.getByTestId('storage-folder')).toContainText("Not signed in to your dagboard.ai account in this browser, so the folder doesn't sync.");
   await expect(page.getByTestId('storage-location')).toHaveText('Team, in your dagboard.ai account');
-  await page.goto('/');
+  await page.goto('/~');
   await expect(allDagboards(page)).toHaveText([PRICES_NAME]);
   // The notice asks for the sign-in, which is the account's
   const notice = page.getByRole('dialog', { name: 'Folder access' });

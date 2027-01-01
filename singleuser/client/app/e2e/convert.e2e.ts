@@ -12,7 +12,7 @@ test('a notebook converts with the vendor, and its dagboard imports and computes
   // The conversion's calls come from the monoserver's worker, which Playwright's WebKit doesn't route
   test.skip(browserName === 'webkit', "WebKit's conversion would call the real vendor");
   const { keys, bodies } = await fakeVendor(page, CONVERSION);
-  await page.goto('/');
+  await page.goto('/~');
   // The welcome's chip
   await page.getByRole('button', { name: 'Upgrade a notebook' }).click();
   // An AI first, in the Set up AI dialog, whose Continue goes on to what to convert in the same dialog
@@ -81,7 +81,7 @@ test("a public GitHub repo's folder converts with the vendor as a project, whose
   test.skip(browserName === 'webkit', "WebKit's conversion would call the real vendor");
   const page = await (await newContext(await fakeReports(fakeHosts))).newPage();
   const { keys, bodies } = await fakeVendor(page, REPO_CONVERSION);
-  await page.goto('/');
+  await page.goto('/~');
   await page.getByRole('button', { name: 'Upgrade a notebook' }).click();
   const setUpAi = page.getByRole('dialog', { name: 'Set up AI' });
   // The AI built into dagboard.ai, among the ways the dialog offers
@@ -129,7 +129,7 @@ test("the home's prompt with a notebook and its data converts them in the assist
   // The conversion's calls come from the monoserver's worker, which Playwright's WebKit doesn't route
   test.skip(browserName === 'webkit', "WebKit's conversion would call the real vendor");
   const { keys } = await fakeVendor(page, CONVERSION);
-  await page.goto('/');
+  await page.goto('/~');
   const prompt = page.getByRole('textbox', { name: 'What do you want to dagboard?' });
   await prompt.fill('The weekly totals of one region');
   // The prompt's + picks the notebook and the data it reads
@@ -168,7 +168,7 @@ test("the home's prompt with a CSV file alone converts it as one table with the 
   // The conversion's calls come from the monoserver's worker, which Playwright's WebKit doesn't route
   test.skip(browserName === 'webkit', "WebKit's conversion would call the real vendor");
   const { keys, bodies } = await fakeVendor(page, CSV_CONVERSION);
-  await page.goto('/');
+  await page.goto('/~');
   const prompt = page.getByRole('textbox', { name: 'What do you want to dagboard?' });
   await prompt.fill(CSV_PROMPT);
   await pickFiles(page, [REGIONAL], 'regional_sales.csv');

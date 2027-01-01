@@ -18,17 +18,18 @@
 // RE2 has no lookahead. Each rule's headers are appHeaders() for its paths, with Cache-Control:
 // immutable for the hashed folders, and no-cache, with Firebase's ETag, for the rest. Firebase picks a file's Content-Type by its extension; three rules,
 // which set nothing else, name the types the README asks for, in case its table differs. Every
-// path that names no file gets index.html, the app's routes with a dot too, but under the
+// path that names no file gets app.html, the app's page, its routes with a dot too, but under the
 // hashed folders, where a missing file is a 404, not the page, which would fail as a script.
 // Firebase Hosting's own pages under /__/, such as the subscribers' sign-in's /__/auth/ handler and
 // frame, get none of the app's headers, which would block their scripts. The site's pages
-// that the release holds, its docs, legal pages and gallery, get the site's headers, with
+// that the release holds, its landing page at the root, docs, legal pages and gallery, get the site's headers, with
 // no isolation, so Termly's frames load, and its files under site/ are immutable. A path under
 // their folders that names no file is a 404, and a folder's path without its `/` redirects to it.
 // Firebase compresses with Brotli and gzip itself, so the release's .br files aren't uploaded.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { APP_FILE } from '@microquant/release';
 import { accountSettings, type AccountSettings } from '../vite/account.ts';
 import { plausibleDomain } from '../../../site/vite.config.ts';
 import { siteHeaders } from '../../../site/vite/headers.ts';
@@ -177,7 +178,7 @@ export function firebaseHosting(
       rule(outside([...LOADED_FOLDERS, RESERVED_FOLDER, ...IN_APP_FOLDERS], [...LOADED_FILES, ...OWN_HEADERS_FILES, ...IN_APP_FILES]), headersOf('/', NO_CACHE)),
       ...Object.entries(CONTENT_TYPES).map(([extension, type]) => rule(`${escape(extension)}$`, { 'Content-Type': type })),
     ],
-    rewrites: [{ regex: outside([...HASHED_FOLDERS, ...IN_APP_FOLDERS], SITE_FILES), destination: '/index.html' }],
+    rewrites: [{ regex: outside([...HASHED_FOLDERS, ...IN_APP_FOLDERS], SITE_FILES), destination: `/${APP_FILE}` }],
   };
 }
 

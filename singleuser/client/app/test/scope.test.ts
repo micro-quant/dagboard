@@ -11,8 +11,8 @@ const brickPage = (id: string) => APP_LINKS.function(functionNameToInfo(id, APP_
 
 describe("the app's links", () => {
   it('name no org, and open the user’s own dagboards at their ids', () => {
-    expect(APP_LINKS.home()).toBe('/');
-    expect(APP_LINKS.home('_root')).toBe('/');
+    expect(APP_LINKS.home()).toBe('/~');
+    expect(APP_LINKS.home('_root')).toBe('/~');
     expect(APP_LINKS.dashboards()).toBe('/dagboards');
     expect(APP_LINKS.dashboard(undefined, '_private', 'prices')).toBe('/dagboards/prices');
     expect(APP_LINKS.dashboard('_root', '_private', 'prices')).toBe('/dagboards/prices');

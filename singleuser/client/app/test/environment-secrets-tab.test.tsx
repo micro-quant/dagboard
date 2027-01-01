@@ -38,7 +38,7 @@ const field = (index: number) =>
 const rows = () => [...document.querySelectorAll('[data-testid="secrets-table"] tbody tr')].map((row) => [...row.querySelectorAll('td')].slice(0, 2).map((cell) => cell.textContent));
 
 const openSecrets = async () => {
-  await openApp('/');
+  await openApp('/~');
   await openSettingsFromSidebar('environments');
   await click(await find('[data-testid="environment-tab-secrets"]'));
 };

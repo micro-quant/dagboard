@@ -32,7 +32,7 @@ const signIn = ({ url, channel }: { url: string; channel: string }) => {
 
 test("a drive's sign-in answers the app's page from the sign-in page, whose code takes PKCE, though the page is cross-origin isolated", async ({ newContext, fakeDrives, baseURL }) => {
   const page = await (await newContext(FAKE_DRIVES_CONTEXT)).newPage();
-  await page.goto('/');
+  await page.goto('/~');
   expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
   const verifier = 'v'.repeat(64);
   const challenge = await page.evaluate(async (verifier) => {
@@ -62,7 +62,7 @@ test("a drive's sign-in answers the app's page from the sign-in page, whose code
 
 test("Google Drive's sign-in gives the token in the fragment, and a refusal answers its error", async ({ newContext, fakeDrives, baseURL }) => {
   const page = await (await newContext(FAKE_DRIVES_CONTEXT)).newPage();
-  await page.goto('/');
+  await page.goto('/~');
   const authorize = (state: string) => {
     const url = new URL('fake-drives/google-drive/authorize', baseURL);
     url.search = new URLSearchParams({
@@ -77,7 +77,7 @@ test("Google Drive's sign-in gives the token in the fragment, and a refusal answ
 });
 
 test("the release's Service Worker opens the sign-in page as itself, whose own policy runs its script", async ({ page, baseURL }) => {
-  await page.goto('/');
+  await page.goto('/~');
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null, null, { timeout: 120_000 });
   // As a drive sends the window back, with the answer in the query
   const back = new URL(DRIVE_SIGN_IN_PAGE, baseURL);

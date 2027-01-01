@@ -72,7 +72,7 @@ const HOST: RuntimeHost = {
 
 /** The workspace's repo, as Share via git writes it, with its dagboard, and a brick, workspace/prices.py. */
 async function authorsRepo(): Promise<Map<string, Uint8Array>> {
-  const { backend } = await openApp('/');
+  const { backend } = await openApp('/~');
   await backend.dagboardRepository.put({ org: '_root', bucket: '_private', id: 'prices' }, DAGBOARD, { singleValue: { description: 'Prices' } });
   const files = unzipSync(await backend.bundles.exportRepo());
   closeApp();
@@ -109,7 +109,7 @@ describe("a read-only source's brick page", () => {
     serveGithub(await authorsRepo());
     giveHosts(new Map([['_root.lib/pyodide', HOST]]));
     giveSourceDrivers([new GitSources({ hosts: () => ({ hosts: new Map([['_root.lib/pyodide', HOST]]), close: () => {} }) })]);
-    const { backend } = await openApp('/');
+    const { backend } = await openApp('/~');
     await backend.workspaceSources!.add({ kind: 'git', repo: 'https://github.com/ada/dagboards' });
     closeApp();
 

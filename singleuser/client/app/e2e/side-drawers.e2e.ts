@@ -166,7 +166,7 @@ test("the rail starts with the app's symbol, a link home, in the logo's ink and 
     await attach(page, testInfo, `rail-symbol-${scheme}`);
   }
   await home.click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/~$/);
 });
 
 test("at 1440 px a dagboard's toolbar ends with the robot, and its full view hides both drawers and keeps their toggles", async ({ page }, testInfo) => {

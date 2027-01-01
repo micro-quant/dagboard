@@ -1,0 +1,249 @@
+/* The theme of every page of the site, the landing page, the docs, the legal pages, the gallery and
+   the press kit: the app's fonts, one set of colours, light or dark by the system's setting, and the
+   parts the pages share, their eyebrow and their footer. */
+
+/* The app's fonts, Geist and Geist Mono, from the same Fontsource files as the app's: the Latin
+   subset of each, every weight in one file. The build hashes them into the site's own assets, so
+   they load from the app's origin, and the system's fonts show text outside Latin, and any text
+   while a file loads or where it doesn't. */
+@font-face {
+  font-family: 'Geist';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2') format('woff2');
+}
+
+:root {
+  color-scheme: light dark;
+
+  --font-sans: 'Geist', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --night-950: #050d12;
+  --night-900: #08151c;
+  --night-line: rgba(232, 237, 241, 0.09);
+  --night-text: #e8edf1;
+  --night-muted: #9aabb6;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --shadow-xs: 0 1px 2px rgba(16, 35, 45, 0.06);
+  --shadow-sm: 0 1px 2px rgba(16, 35, 45, 0.06), 0 2px 6px -2px rgba(16, 35, 45, 0.08);
+  --shadow: 0 1px 2px rgba(16, 35, 45, 0.05), 0 10px 28px -8px rgba(16, 35, 45, 0.16);
+  --shadow-lg: 0 2px 4px rgba(16, 35, 45, 0.04), 0 30px 70px -20px rgba(16, 35, 45, 0.3);
+  --container: 1200px;
+  --gutter: clamp(20px, 4vw, 40px);
+  --header-h: 64px;
+  /* The background's washes of teal and amber */
+  --wash:
+    radial-gradient(32% 42% at 88% 18%, rgba(106, 196, 201, 0.26), transparent 70%),
+    radial-gradient(28% 40% at 100% 66%, rgba(229, 160, 74, 0.16), transparent 72%),
+    radial-gradient(30% 40% at 8% 20%, rgba(106, 196, 201, 0.18), transparent 70%),
+    radial-gradient(26% 38% at 0% 72%, rgba(229, 160, 74, 0.12), transparent 72%),
+    radial-gradient(30% 34% at 50% -4%, rgba(95, 168, 211, 0.14), transparent 70%);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The colours. A band that's dark in either scheme, such as For developers, is on-night: what's on
+   it keeps the light scheme's scale, and its code is coloured for a dark background. */
+:root,
+.on-night {
+  --ink-950: #0a141b;
+  --ink-900: #13212b;
+  --ink-800: #1d2b36;
+  --ink-700: #34444f;
+  --ink-600: #4b5b67;
+  --ink-500: #55646f;
+  --ink-400: #5f6f7c;
+  --ink-300: #b6c0c7;
+  --ink-200: #d6dde2;
+  --line: #e3e9ed;
+  --line-strong: #d0d9df;
+  --surface: #ffffff;
+  --surface-subtle: #f7f9fa;
+  --surface-muted: #eef3f5;
+  --teal-700: #1e676b;
+  --teal-600: #257a7f;
+  --teal-500: #2f8f94;
+  --teal-400: #4aa7ac;
+  --teal-300: #6ac4c9;
+  --teal-200: #a9dfe1;
+  --teal-100: #dcf1f2;
+  --teal-50: #eff9f9;
+  --amber-700: #9d5714;
+  --amber-600: #bf6d1d;
+  --amber-500: #d9822b;
+  --amber-400: #e5a04a;
+  --amber-100: #fbeedd;
+
+  /* A panel or a field, the header over the page, text on ink, and the background's dots */
+  --card: #ffffff;
+  --glass: rgba(255, 255, 255, 0.86);
+  --on-ink: #ffffff;
+  --dot: rgba(29, 43, 54, 0.07);
+  --violet-ink: #5b4bc4;
+  --violet-line: #d5cffb;
+  --violet-surface: #f2f0ff;
+}
+
+:root {
+  --code-keyword: #8a3ffc;
+  --code-name: #0f62a8;
+  --code-type: #1e676b;
+  --code-string: #a6501a;
+  --code-doc: #5f7a4a;
+  --code-comment: #5f6f7c;
+  --code-number: #b2367f;
+}
+
+.on-night {
+  --code-keyword: #c4a5ff;
+  --code-name: #8fd3ff;
+  --code-type: #6ac4c9;
+  --code-string: #f5c27a;
+  --code-doc: #9cc98a;
+  --code-comment: #8696a2;
+  --code-number: #ff9fcf;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink-950: #f4f7f9;
+    --ink-900: #e8edf1;
+    --ink-800: #dbe2e8;
+    --ink-700: #c4ced6;
+    --ink-600: #a9b6c0;
+    --ink-500: #9dabb6;
+    --ink-400: #91a0ac;
+    --ink-300: #4c5c69;
+    --ink-200: #2f3d48;
+
+    --line: #26333e;
+    --line-strong: #364551;
+    --surface: #12191f;
+    --surface-subtle: #161f26;
+    --surface-muted: #1e2932;
+
+    --teal-700: #86d2d6;
+    --teal-600: #6ac4c9;
+    --teal-500: #4aa7ac;
+    --teal-400: #3f979c;
+    --teal-300: #2f7a7f;
+    --teal-200: #245a5e;
+    --teal-100: #234a4e;
+    --teal-50: #172c30;
+
+    --amber-700: #eab36a;
+    --amber-600: #e5a04a;
+    --amber-500: #d9822b;
+    --amber-400: #b86f28;
+    --amber-100: #35281a;
+
+    --card: #18222a;
+    --glass: rgba(18, 25, 31, 0.86);
+    --on-ink: #12191f;
+    --dot: rgba(232, 237, 241, 0.06);
+    --violet-ink: #b9adff;
+    --violet-line: #433b78;
+    --violet-surface: #25223d;
+
+    --code-keyword: #c4a5ff;
+    --code-name: #8fd3ff;
+    --code-type: #6ac4c9;
+    --code-string: #f5c27a;
+    --code-doc: #9cc98a;
+    --code-comment: #8696a2;
+    --code-number: #ff9fcf;
+  }
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  color: var(--ink-600);
+  background: var(--surface);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: var(--teal-200);
+  color: var(--ink-950);
+}
+
+/* What a page or a section is part of, above its title */
+.eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--teal-600);
+}
+
+.eyebrow::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 20%, transparent);
+}
+
+/* The footer, a column for each of its lists */
+.site-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 32px 48px;
+  padding: 56px max(var(--gutter), calc((100% - var(--container)) / 2)) 64px;
+  border-top: 1px solid var(--line);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.site-footer nav {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+}
+
+.site-footer p {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-900);
+}
+
+.site-footer nav a {
+  color: var(--ink-600);
+  text-decoration: none;
+}
+
+.site-footer nav a:hover {
+  color: var(--teal-700);
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .site-footer {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .site-footer .brand {
+    grid-column: 1 / -1;
+  }
+}

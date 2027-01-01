@@ -1,13 +1,14 @@
 // The site's response headers, which a Vite plugin sends on every response of
 // `vite dev` and `vite preview`, and the app's host sends on the site's pages and files in its
 // release. The site runs only its own script, when the build counts page views:
-// the analytics script, which sends its counts to Plausible. So its policy denies everything
+// the analytics script, which sends its counts to Plausible, and the gallery's and the landing page's. So its policy denies everything
 // but its own files and the legal pages' Termly frames, and with analytics, adds only
 // Plausible. It is stricter than the app's, whose Pyodide workers and cross-origin
 // isolation it doesn't need, and it sets no COOP or COEP, so Termly's frames load. In dev only,
 // Vite's client needs its WebSocket, and a nonce for its script and its error overlay's styles.
 import { randomBytes } from 'node:crypto';
 import type { Connect, Plugin } from 'vite';
+import { RETURNING_SCRIPT_HASH } from './landing.ts';
 import { TERMLY } from './pages.ts';
 
 type Policy = Record<string, string[]>;
@@ -26,7 +27,8 @@ const CSP: Policy = {
   'form-action': ["'none'"],
   'frame-ancestors': ["'none'"],
   'frame-src': [TERMLY],
-  'script-src': ["'self'"],
+  // The landing page's inline script, by its hash, which sends a device that has opened the app to it
+  'script-src': ["'self'", RETURNING_SCRIPT_HASH],
 };
 
 const policy = (directives: Policy) =>

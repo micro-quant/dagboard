@@ -5,6 +5,7 @@ import NotFoundPage from '@microquant/ui-core/core/utility-pages/NotFoundPage.ts
 import { isNewBrickKind, type NewBrickKind } from '@microquant/ui-core/functions/brick-draft.ts';
 import { createRoute, lazyRouteComponent, notFound, redirect } from '@tanstack/react-router';
 import { trackEvent } from '../analytics.ts';
+import { HOME_SEGMENT } from '../home-path.ts';
 import { SampleError } from '../SampleError.tsx';
 import { importSample, sampleDagboard, samplesQueryOptions } from '../samples.ts';
 import { movedBrickPage } from '../scope.ts';
@@ -16,9 +17,9 @@ import { aName, aString, savedLayout, searchParams, subdagSearch } from './searc
 
 // The welcome while the workspace has no dagboard, else the dagboards. The app opened here shows
 // the welcome instead when that's Settings → Home's start page; only the first page counts, so
-// going home later shows the dagboards.
+// going home later shows the dagboards. The root is the site's landing page's (redirects.ts).
 export const index = createRoute({
-  path: '/',
+  path: HOME_SEGMENT,
   getParentRoute: () => withSidebar,
   loader: ({ context, preload }) => {
     if (!preload && context.opening.now) {

@@ -1,11 +1,12 @@
 // The site's build into a folder that holds the app's build, as the app's release does,
-// with the app at another URL: only the docs, the legal pages, the gallery and the press kit, beside
+// with the app at another URL: only the landing page, the docs, the legal pages, the gallery and the press kit, beside
 // the app's files, with their own in site/ and the press kit's logos in press/, the gallery's cards,
 // the docs' menu, the legal pages, from the shared list, and their Termly frames, the Your data page,
 // the press kit's facts, logos and contact,
 // the links, the app on
 // the pages' origin, what the pages load, the placeholders, and the sitemap and robots.txt. Then a release build, and a build that
 // counts page views, whose pages load the site's analytics script.
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,8 +16,10 @@ import { previewName } from '@microquant/samples/pack';
 import { build, createLogger } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { siteConfig } from '../vite.config.ts';
+import { siteHeaders } from '../vite/headers.ts';
+import { RETURNING_SCRIPT } from '../vite/landing.ts';
 import {
-  ABOUT, brokenLinks, COMMUNITY, DOCS, FOOTER, IN_APP_ASSETS, IN_APP_FILES, isSitePath, LEGAL, NAV, PRIVACY_EMAIL, sampleData, sampleLanguage, TERMLY, YOUR_DATA,
+  ABOUT, brokenLinks, COMMUNITY, DOCS, FOOTER, IN_APP_ASSETS, IN_APP_FILES, isSitePath, LANDING_FILE, LEGAL, NAV, PRIVACY_EMAIL, sampleData, sampleLanguage, TERMLY, YOUR_DATA,
 } from '../vite/pages.ts';
 import { PRESS, PRESS_FOLDER, PRESS_LOGOS, PRESS_PAGE } from '../vite/press.ts';
 
@@ -58,8 +61,8 @@ function read(dir: string): Record<string, Buffer> {
   return Object.fromEntries(paths.map((path) => [path, readFileSync(join(dir, path))]));
 }
 
-/** The site's pages, without the app's index.html. */
-const pages = () => Object.entries(texts).filter(([path]) => path.endsWith('.html') && path !== 'index.html');
+/** The site's pages that have the shared layout: all but the landing page. */
+const pages = () => Object.entries(texts).filter(([path]) => path.endsWith('.html') && path !== LANDING_FILE && path !== 'app.html');
 
 /** The Your data page, which has no Termly document. */
 const YOUR_DATA_PAGE = `legal/${YOUR_DATA.path}/index.html`;
@@ -74,7 +77,7 @@ beforeAll(async () => {
   out = mkdtempSync(join(tmpdir(), 'site-'));
   // The app's own files, which the build keeps
   mkdirSync(join(out, 'assets'));
-  writeFileSync(join(out, 'index.html'), 'the app');
+  writeFileSync(join(out, 'app.html'), 'the app');
   writeFileSync(join(out, 'assets', 'index-0123abcd.js'), 'the app');
   warnings = [];
   const logger = createLogger('silent');
@@ -91,7 +94,8 @@ describe('the site', () => {
     expect(pages().map(([path]) => path).sort()).toEqual(
       ['docs/index.html', ...DOCS.map(({ path }) => `docs/${path}/index.html`), ...LEGAL.map(({ path }) => `legal/${path}/index.html`), YOUR_DATA_PAGE, 'samples/index.html', PRESS_KIT_PAGE].sort(),
     );
-    expect(texts['index.html']).toBe('the app');
+    expect(texts['app.html']).toBe('the app');
+    expect(texts[LANDING_FILE]).toContain('data-prompt');
     expect(files['assets/index-0123abcd.js']!.toString('utf8')).toBe('the app');
     const own = Object.keys(files).filter((path) => !path.endsWith('.html') && !path.startsWith('assets/'));
     expect(own.map((path) => (path.startsWith(IN_APP_ASSETS) ? path.replace(/-[\w-]{8}\./, '.') : path)).sort())
@@ -103,16 +107,19 @@ describe('the site', () => {
             'geist-latin-wght-normal.woff2',
             'geist-mono-latin-wght-normal.woff2',
             'icon-512.png',
+            'index.js',
+            'islands.js',
+            'landing.css',
             'logo-dark.svg',
             'logo-light.svg',
             'samples.js',
             'site.css',
           ].map((file) => `${IN_APP_ASSETS}${file}`),
           ...PRESS_LOGOS.map(({ name }) => `${PRESS_FOLDER}${name}`),
-          ...IN_APP_FILES,
+          ...IN_APP_FILES.filter((file) => file !== '' && file !== LANDING_FILE),
         ].sort(),
       );
-    for (const path of Object.keys(files).filter((path) => path !== 'index.html' && !path.startsWith('assets/'))) expect(isSitePath(`/${path}`), path).toBe(true);
+    for (const path of Object.keys(files).filter((path) => path !== 'app.html' && !path.startsWith('assets/'))) expect(isSitePath(`/${path}`), path).toBe(true);
   });
 
   it("has a page for each of the shared list's single-user documents, with its title", () => {
@@ -125,7 +132,7 @@ describe('the site', () => {
     }
   });
 
-  it("gives every page the header, with the logos, Docs, Samples and Open the app at /, and the footer with the legal pages, Your data, the press kit and the community's links", () => {
+  it("gives every page the header, with the logos, Docs, Samples and Open the app at /~, and the footer with the legal pages, Your data, the press kit and the community's links", () => {
     expect(ABOUT).toEqual([{ href: '/press/', title: 'Press' }]);
     expect(COMMUNITY).toEqual([
       { href: 'https://github.com/micro-quant/dagboard', title: 'GitHub' },
@@ -141,11 +148,11 @@ describe('the site', () => {
       const nav = /<nav aria-label="Site">([\s\S]*?)<\/nav>/.exec(html)?.[1];
       expect([...nav!.matchAll(/<a (?:class="([^"]+)" )?href="([^"]+)">([^<]+)<\/a>/g)].map(([, kind, href, title]) => [kind, href, title]), path).toEqual([
         ...NAV.map(({ href, title }) => [undefined, href, title]),
-        ['button', '/', 'Open the app'],
+        ['button', '/~', 'Open the app'],
       ]);
       const footer = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(html)?.[1];
       expect([...footer!.matchAll(/<a href="([^"]+)">([^<]+)<\/a>/g)].map(([, href, title]) => [href, title]), path)
-        .toEqual([...FOOTER, ...ABOUT].map(({ href, title }) => [href, title]));
+        .toEqual([...NAV, ...ABOUT, ...FOOTER].map(({ href, title }) => [href, title]));
       // The community's links, in a new tab
       const community = /<nav aria-label="Community">([\s\S]*?)<\/nav>/.exec(footer!)?.[1];
       expect([...community!.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer">([^<]+)<\/a>/g)].map(([, href, title]) => [href, title]), path)
@@ -167,7 +174,7 @@ describe('the site', () => {
     ]);
     expect([...main.matchAll(/<a (?:class="([^"]+)" )?href="([^"]+)">([^<]+)<\/a>/g)].map(([, kind, href, label]) => [kind, href, text(label!)])).toEqual([
       [undefined, '/legal/privacy/', 'Privacy Policy'],
-      ['button primary', '/?settings=account', 'Open Settings → Account'],
+      ['button primary', '/~?settings=account', 'Open Settings → Account'],
       [undefined, `mailto:${PRIVACY_EMAIL}`, PRIVACY_EMAIL],
     ]);
     expect(PRIVACY_EMAIL).toBe('privacy@dagboard.ai');
@@ -213,8 +220,9 @@ describe('the site', () => {
       ['language', 'data', 'use', 'topic'].indexOf(a) - ['language', 'data', 'use', 'topic'].indexOf(b)));
     expect(html).toContain(`<span role="status" data-gallery-count>${SAMPLES.length} samples</span>`);
     const scripts = Object.keys(files).filter((path) => /\.[cm]?js$/.test(path) && !path.startsWith('assets/'));
-    expect(scripts).toEqual([expect.stringMatching(new RegExp(`^${IN_APP_ASSETS}samples-[\\w-]{8}\\.js$`))]);
-    expect([...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(([tag]) => tag)).toEqual([`<script type="module" crossorigin src="/${scripts[0]}"></script>`]);
+    const own = scripts.find((path) => path.startsWith(`${IN_APP_ASSETS}samples-`));
+    expect(own).toMatch(new RegExp(`^${IN_APP_ASSETS}samples-[\\w-]{8}\\.js$`));
+    expect([...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)].map(([tag]) => tag)).toEqual([`<script type="module" crossorigin src="/${own}"></script>`]);
   });
 
   it("gives each docs page the docs' menu, with the page itself as the current one, and a title and description", () => {
@@ -226,7 +234,7 @@ describe('the site', () => {
       expect([...nav!.matchAll(/<a href="([^"]+)" aria-current="page">/g)].map(([, href]) => href)).toEqual([`/${path.replace(/index\.html$/, '')}`]);
       expect(html, path).toMatch(/<title>([^<]+ · )?dagboard\.ai docs<\/title>/);
       expect(html, path).toMatch(/<meta\s+name="description"\s+content="[^"]+"\s*>/);
-      expect(html, path).toMatch(/<main class="docs">\s*<nav class="docs-menu"[\s\S]*<\/nav>\s*<article class="prose">\s*<h1>/);
+      expect(html, path).toMatch(/<main class="docs">\s*<nav class="docs-menu"[\s\S]*<\/nav>\s*<article class="prose">\s*(?:<p class="eyebrow">Docs<\/p>\s*)?<h1>/);
     }
     // The index links every page, with each page's title
     const index = texts['docs/index.html']!;
@@ -336,12 +344,18 @@ describe('the site', () => {
     }
   });
 
-  it('sets its links in a teal that reads at least 4.5:1 on the page, in light and in dark', () => {
-    const css = readFileSync(join(import.meta.dirname, '..', 'src', 'site.css'), 'utf8');
-    const light = /:root\s*\{([^}]*)\}/.exec(css)![1]!;
+  it('sets its links and its text in colours that read at least 4.5:1 on the page and its panels, in light and in dark', () => {
+    const css = readFileSync(join(import.meta.dirname, '..', 'src', 'theme.css'), 'utf8');
+    const light = /:root,\s*\.on-night\s*\{([^}]*)\}/.exec(css)![1]!;
     const dark = /@media \(prefers-color-scheme: dark\)\s*\{\s*:root\s*\{([^}]*)\}/.exec(css)![1]!;
     const color = (block: string, name: string) => new RegExp(`${name}:\\s*(#[0-9a-f]{6});`).exec(block)![1]!;
-    for (const block of [light, dark]) expect(contrast(color(block, '--accent'), color(block, '--background'))).toBeGreaterThanOrEqual(4.5);
+    for (const block of [light, dark]) {
+      for (const text of ['--teal-600', '--ink-600', '--ink-500', '--ink-400']) {
+        for (const background of ['--surface', '--surface-subtle', '--card']) {
+          expect(contrast(color(block, text), color(block, background)), `${text} on ${background}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
   });
 
   it("lists the app's home and every page in its sitemap, at the app's URL, which robots.txt names", () => {
@@ -355,6 +369,47 @@ describe('the site', () => {
 
   it('has no placeholder left for a human to fill', () => {
     expect(warnings.join('\n')).not.toContain('placeholder(s) to fill');
+  });
+});
+
+describe('the landing page', () => {
+  const landing = () => texts[LANDING_FILE]!;
+  const hero = () => /<section class="hero"[\s\S]*?<\/section>/.exec(landing())![0];
+
+  it('starts with the script that sends a device that has opened the app to it, before anything else loads, which the policy names by its hash', () => {
+    expect(landing()).toMatch(/<head>\s*<script>/);
+    const inline = [...landing().matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, script]) => script!);
+    expect(inline).toEqual([RETURNING_SCRIPT]);
+    expect(siteHeaders()['Content-Security-Policy']).toContain(`'sha256-${createHash('sha256').update(inline[0]!).digest('base64')}'`);
+  });
+
+  it('has nothing in its hero but the question, the prompt, a few samples and the cue to scroll, which leads to the rest', () => {
+    expect(text(hero()).replace(/\s+/g, ' ').trim()).toMatch(/^What do you want to build\? Or play with a sample, no AI needed .* All samples$/);
+    const links = [...hero().matchAll(/<li><a href="([^"]+)">/g)].map(([, href]) => href);
+    expect(links).toEqual(['/samples/home-solar', '/samples/premier-league-2023-24', '/samples/co2-at-mauna-loa', '/samples/']);
+    expect(hero()).toMatch(/<form class="prompt" data-prompt>/);
+    expect(hero()).toMatch(/<a class="scroll-cue" href="#more" aria-label="Scroll to find out more"/);
+    expect(landing().indexOf('id="more"')).toBeGreaterThan(landing().indexOf(hero()) + hero().length - 1);
+  });
+
+  it('opens the app at /~, and real samples, with their pictures', () => {
+    expect(landing()).toMatch(/<a class="btn [^"]*" href="\/~" data-try>Try it<\/a>/);
+    const samples = [...landing().matchAll(/<a class="sample-card[^"]*" href="\/samples\/([^"]+)">/g)].map(([, file]) => file);
+    expect(samples).toEqual(mixedSamples(SAMPLES).slice(0, 8).map((sample) => sample.file));
+    for (const file of samples) expect(landing()).toContain(`src="/samples/${previewName(SAMPLES.find((sample) => sample.file === file)!)}"`);
+    expect(text(landing())).toContain(`All ${SAMPLES.length} samples`);
+  });
+
+  it("links the site's pages, the legal pages and the community in its footer", () => {
+    const footer = /<footer class="site-footer">([\s\S]*?)<\/footer>/.exec(landing())![1]!;
+    expect([...footer.matchAll(/<a href="([^"]+)"/g)].map(([, href]) => href)).toEqual([...NAV, ...ABOUT, ...COMMUNITY, ...FOOTER].map(({ href }) => href));
+  });
+
+  it('has no inline style or handler, and loads only the site\'s files and the samples\' pictures', () => {
+    expect(landing()).not.toMatch(/<style|\sstyle=|\son[a-z]+=|javascript:|<iframe/i);
+    for (const [, url] of landing().matchAll(/\s(?:src|srcset)="([^"]*)"/g)) expect(url).toMatch(new RegExp(`^/(${IN_APP_ASSETS}|samples/)[\\w.-]+$`));
+    // Its sections' script waits for the visitor to scroll
+    expect(landing()).not.toContain('islands');
   });
 });
 
@@ -382,15 +437,16 @@ describe('the site with analytics', () => {
 
   afterAll(() => rmSync(outDir, { recursive: true, force: true }));
 
-  const builtPages = () => Object.entries(built).filter(([path]) => path.endsWith('.html')).map(([path, html]) => [path, html.toString('utf8')] as const);
+  const builtPages = () => Object.entries(built).filter(([path]) => path.endsWith('.html') && path !== LANDING_FILE).map(([path, html]) => [path, html.toString('utf8')] as const);
 
   it("loads the analytics script on every page, the site's own file in site/, which the gallery's script imports on its page, with no inline script", () => {
     const scripts = Object.keys(built).filter((path) => /\.[cm]?js$/.test(path)).sort();
     expect(scripts).toEqual([
-      expect.stringMatching(new RegExp(`^${IN_APP_ASSETS}analytics-[\\w-]{8}\\.js$`)),
-      expect.stringMatching(new RegExp(`^${IN_APP_ASSETS}samples-[\\w-]{8}\\.js$`)),
+      ...['analytics', 'index', 'islands', 'samples'].map((name) => expect.stringMatching(new RegExp(`^${IN_APP_ASSETS}${name}-[\\w-]{8}\\.js$`))),
     ]);
-    const [analytics, gallery] = scripts as [string, string];
+    const [analytics, landing, , gallery] = scripts as [string, string, string, string];
+    // The landing page's imports it too
+    expect(built[landing]!.toString('utf8')).toContain(analytics.slice(IN_APP_ASSETS.length));
     expect(built[gallery]!.toString('utf8')).toContain(analytics.slice(IN_APP_ASSETS.length));
     expect(builtPages().map(([path]) => path).sort()).toEqual(pages().map(([path]) => path).sort());
     for (const [path, html] of builtPages()) {

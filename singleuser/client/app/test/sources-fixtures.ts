@@ -18,7 +18,7 @@ export const TAGGED = 'd'.repeat(40);
 
 /** The workspace's repo, as Share via git writes it, with its one dagboard, prices. */
 export async function authorsRepo(ids = ['prices']): Promise<Map<string, Uint8Array>> {
-  const { backend } = await openApp('/');
+  const { backend } = await openApp('/~');
   for (const id of ids) {
     await backend.dagboardRepository.put({ org: '_root', bucket: '_private', id }, DAGBOARD, { singleValue: { description: 'Prices' } });
   }
