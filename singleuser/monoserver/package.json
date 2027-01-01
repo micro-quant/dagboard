@@ -41,13 +41,13 @@
     "@microquant/r-bridge": "*",
     "@microquant/webr-host": "*",
     "@microquant/widget-sdk": "*",
-    "acorn": "8.19.0",
-    "fflate": "0.8.3",
-    "pyodide": "314.0.7"
+    "acorn": "8.19.2",
+    "fflate": "0.8.4",
+    "pyodide": "314.0.8"
   },
   "devDependencies": {
     "@microquant/conformance": "*",
     "@microquant/workspace": "*",
-    "fake-indexeddb": "6.2.8"
+    "fake-indexeddb": "6.2.9"
   }
 }
