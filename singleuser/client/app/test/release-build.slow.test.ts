@@ -8,10 +8,11 @@
 // keeps its hidden source maps beside it, never in it, and sentry-cli's upload names its build.
 // A stub of the webR host's assets goes in webr/<h>/, every file lazy, and licenses.txt names
 // webR, R and R's recommended packages; without them, the release has none. The
-// fixture's releases leave out the dagboard.ai site's pages, but one, which holds them in their
-// folders, the gallery's in samples/ beside the samples' files, and the site's own files in site/
-// but the press kit's logos to download, in press/, out of release.json's files and named as the
-// host's own pages. With --previous, the release keeps the earlier environment
+// fixture's releases leave out the dagboard.ai site's pages, so their index.html is the app's page,
+// which release.json lists. One holds them, in their folders, the gallery's in samples/ beside the
+// samples' files, the landing page at the root, with the app's page moved to app.html, and the
+// site's own files in site/ but the press kit's logos to download, in press/, out of
+// release.json's files and named as the host's own pages. With --previous, the release keeps the earlier environment
 // releases' folders beside its own, lazy and out of the budgets, and names each release's folder,
 // for webR's assets too, which are part of the same release. The release holds nothing of the
 // default sources, and the assets hold no library of theirs.
@@ -193,7 +194,8 @@ describe('the release build', () => {
     expect(read('sw.js')).toBe(serviceWorkerScript());
     expect(built.release.files.some((file) => file.path === 'sw.js')).toBe(false);
     expect(JSON.parse(read('manifest.webmanifest'))).toEqual(webManifest('/'));
-    expect(webManifest('/')).toMatchObject({ name: 'dagboard.ai', start_url: '/', scope: '/', display: 'standalone' });
+    // It starts at the app's home, /~, and keeps the identity, the base, of an app installed when it started there
+    expect(webManifest('/')).toMatchObject({ name: 'dagboard.ai', id: '/', start_url: '/~', scope: '/', display: 'standalone' });
     expect(read('index.html')).toContain('<link rel="manifest" href="/manifest.webmanifest">');
     expect(read('index.html')).toContain('<link rel="apple-touch-icon" href="/icon-192.png">');
     // The browser's bar in each scheme of the system's, which the app then sets to the one it shows
@@ -233,14 +235,18 @@ describe('the release build', () => {
     expect(built.release.files.map((file) => file.path)).toEqual(expect.arrayContaining(SAMPLE_FILES));
     expect(read('samples/index.html')).toContain('<li class="card"');
     // Beside the pages, the site's files are in site/, but the press kit's logos to download, in its own folder,
-    // and the crawlers' files at the root, whose sitemap names the app's host
+    // and the landing page and the crawlers' files at the root, whose sitemap names the app's host. The
+    // root itself, '', names no file
     const logos = PRESS_LOGOS.map(({ name }) => `${PRESS_FOLDER}${name}`);
-    expect(site.filter((file) => !file.endsWith('/index.html') && !file.startsWith(IN_APP_ASSETS)).sort()).toEqual([...logos, ...IN_APP_FILES].sort());
+    expect(site.filter((file) => !file.endsWith('/index.html') && !file.startsWith(IN_APP_ASSETS)).sort()).toEqual([...logos, ...IN_APP_FILES.filter((file) => file !== '')].sort());
     expect(read('sitemap.xml')).toContain('<loc>https://dagboard.ai/docs/</loc>');
     expect(built.release.files.filter((file) => isSitePath(`/${file.path}`))).toEqual([]);
     expect(built.release.pages).toEqual(site.filter((file) => file.endsWith('/index.html')).map((file) => file.slice(0, -'index.html'.length)).sort());
     expect(built.release.pages).toEqual(expect.arrayContaining(['docs/', 'legal/privacy/', 'samples/', PRESS_FOLDER]));
-    expect(read('index.html')).toContain('<title>app</title>');
+    // The landing page is the root's index.html, so the app's page, which release.json lists for navigations, is app.html
+    expect(read('index.html')).not.toContain('<title>app</title>');
+    expect(read('app.html')).toContain('<title>app</title>');
+    expect(built.release.files.map((file) => file.path)).toContain('app.html');
     expect(built.scan.files).toBe(built.release.files.length + 2 + site.length);
   });
 
@@ -269,7 +275,7 @@ describe('the release build', () => {
     const sent = new Map(built.compressed.map((file) => [file.path, file.brotli ?? file.size]));
     expect(budgets.initialJavaScript.sent).toBe(sent.get(entry));
     expect(budgets.installSet.sent).toBe(budgets.installSet.files.reduce((total, file) => total + sent.get(file)!, 0));
-    expect(() => budgetSizes(built, '<script type="module" crossorigin src="/assets/gone.js"></script>')).toThrow("index.html loads assets/gone.js, which the release doesn't have");
+    expect(() => budgetSizes(built, '<script type="module" crossorigin src="/assets/gone.js"></script>')).toThrow("the app's page loads assets/gone.js, which the release doesn't have");
   });
 
   it("keeps the earlier environment releases' folders from --previous beside its own, each file lazy and out of the budgets, and names each release's folder", async () => {
@@ -383,7 +389,7 @@ describe('the release build', () => {
 
   it('follows the base', async () => {
     await release({ vite: { base: '/app/' } });
-    expect(JSON.parse(read('manifest.webmanifest'))).toMatchObject({ start_url: '/app/', scope: '/app/', icons: expect.arrayContaining([{ src: '/app/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]) });
+    expect(JSON.parse(read('manifest.webmanifest'))).toMatchObject({ id: '/app/', start_url: '/app/~', scope: '/app/', icons: expect.arrayContaining([{ src: '/app/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }]) });
     expect(read('index.html')).toContain('href="/app/manifest.webmanifest"');
   });
 
