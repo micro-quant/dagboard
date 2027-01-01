@@ -71,31 +71,33 @@ export function takeOverPrerenderedHome(prompt: PromptText, doc: Document = docu
   }
 }
 
-/** How long the takeover waits for a press on the copy to end, in ms. */
-export const PRESS_WAIT = 2_000;
+/** The events that may end a press on the copy, on the document, before its target sees them. */
+const PRESS_ENDS = ['pointerup', 'pointercancel', 'pointermove'] as const;
 
 /**
- * Calls `then` once the press on `copy` has ended and its click has gone, or after PRESS_WAIT,
- * marking the copy with data-taking-over until then: a copy removed between the press and the
- * release would leave the click nowhere.
+ * Calls `then` once the press on `copy` has ended and its click has gone, marking the copy with
+ * data-taking-over until then: a copy removed between the press and the release would leave the
+ * click nowhere. The press ends with its release or its cancel, or, for a release that the page
+ * didn't see, such as one outside the window, with the pointer's next move with no button down.
+ * It waits for those and for no set time: on a busy page, the release can come, or be handled, after
+ * any such time, and a copy removed then would lose its click.
  */
 function afterPress(copy: HTMLElement, doc: Document, then: () => void): void {
   copy.setAttribute('data-taking-over', '');
-  let ended = false;
-  const end = () => {
-    if (ended) {
+  const end = (event: Event) => {
+    // A move with a button down is the press going on
+    if (event.type === 'pointermove' && (event as MouseEvent).buttons !== 0) {
       return;
     }
-    ended = true;
-    clearTimeout(timer);
-    doc.removeEventListener('pointerup', end, true);
-    doc.removeEventListener('pointercancel', end, true);
+    for (const type of PRESS_ENDS) {
+      doc.removeEventListener(type, end, true);
+    }
     // After the release's click, which follows its pointerup in the same task
     setTimeout(then, 0);
   };
-  const timer = setTimeout(end, PRESS_WAIT);
-  doc.addEventListener('pointerup', end, true);
-  doc.addEventListener('pointercancel', end, true);
+  for (const type of PRESS_ENDS) {
+    doc.addEventListener(type, end, true);
+  }
 }
 
 /** Removes `copy`, unless it's gone already, and gives `prompt` what was typed into its prompt. */
