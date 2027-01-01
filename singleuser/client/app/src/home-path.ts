@@ -14,7 +14,8 @@ export const HOME_PATH = `/${HOME_SEGMENT}`;
  * The site's landing page, as the app's Visit website and the site's own logo link it, for a device
  * that has opened the app too, which `/` alone sends to the app's home. The fragment is what keeps it
  * there, since the referrer doesn't in every browser: in Firefox, a page that a Service Worker
- * fetched has none. Every page has a `#top`, its start, so nothing needs the id.
+ * fetched has none. Every page has a `#top`, its start, and no element of the landing page has that
+ * id: the browser would move the focus to it, from the prompt.
  */
 export const LANDING_PATH = '/#top';
 
