@@ -15,6 +15,13 @@ export const OPENAI_COMPLETIONS_URL = `${AI_PROVIDERS.openai.api}/v1/chat/comple
 /** The one URL the engine fetches for xAI. */
 export const XAI_COMPLETIONS_URL = `${AI_PROVIDERS.xai.api}/v1/chat/completions`;
 
+/**
+ * The xAI models that take a request's effort as `reasoning_effort`, with low, medium and high as
+ * the engine's own. Any other model gets none: Grok 4.3 stays at its own default, lower than the
+ * medium the chat asks for, and a model the engine doesn't know may refuse the field.
+ */
+export const XAI_REASONING_EFFORT_MODELS: readonly string[] = ['grok-4.5', 'grok-4.6', 'grok-4.7'];
+
 // Room for the model's reasoning, which counts toward it, and a long answer or a whole dagboard in
 // one tool call, without streaming
 const MAX_TOKENS = 32000;
@@ -26,9 +33,9 @@ export interface ChatCompletionsEngineOptions {
   model: string;
   fetch: typeof fetch;
   /**
-   * Whether the vendor takes a request's effort as `reasoning_effort`, whose low, medium and high
-   * are the engine's own: OpenAI's reasoning models do. xAI's models don't all take it, and refuse
-   * a request that sends it to one that doesn't, so its engine leaves it out. Default: false.
+   * Whether the model takes a request's effort as `reasoning_effort`, whose low, medium and high
+   * are the engine's own: OpenAI's reasoning models do, and xAI's in XAI_REASONING_EFFORT_MODELS.
+   * Off, the request carries none, and the model thinks as much as its own default. Default: false.
    */
   reasoningEffort?: boolean;
   /** Waits between attempts, until the signal aborts. Default: a timer. */

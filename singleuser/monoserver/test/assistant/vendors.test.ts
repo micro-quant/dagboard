@@ -123,7 +123,7 @@ describe.each([
   });
 
   it.each(['low', 'medium', 'high'] as const)(
-    reasoningEffort ? "sends a request's %s effort as the same reasoning_effort" : "sends no reasoning_effort for a request's %s effort, which the vendor's models don't all take",
+    reasoningEffort ? "sends a request's %s effort as the same reasoning_effort" : "sends no reasoning_effort for a request's %s effort to a model that doesn't take it",
     async (effort) => {
       const api = new FakeApi([says('Hello.')]);
       await engine(api).reply({ ...ask([user('Hi')]), effort });
@@ -264,6 +264,38 @@ describe.each([
   });
 });
 
+
+describe("the xAI engine's reasoning_effort, by model", () => {
+  const engine = (api: FakeApi, model: string): Engine => vendorEngines(api.fetch)({ vendor: 'xai', model, key: KEY });
+  const bodyOf = async (model: string, effort?: 'low' | 'medium' | 'high') => {
+    const api = new FakeApi([says('Hello.')]);
+    await engine(api, model).reply({ ...ask([user('Hi')]), ...(effort && { effort }) });
+    return api.requests[0].body;
+  };
+  const EFFORTS = ['low', 'medium', 'high'] as const;
+
+  it.each(['grok-4.5', 'grok-4.6', 'grok-4.7'].flatMap((model) => EFFORTS.map((effort) => [model, effort] as const)))(
+    "sends %s a request's %s effort as the same reasoning_effort, beside the request's other fields",
+    async (model, effort) => {
+      expect(await bodyOf(model, effort)).toEqual({ ...(await bodyOf(model)), reasoning_effort: effort });
+    },
+  );
+
+  it.each(['grok-4.3', 'grok-test'].flatMap((model) => EFFORTS.map((effort) => [model, effort] as const)))(
+    "sends %s no reasoning_effort for a request's %s effort, so the model thinks as much as its own default",
+    async (model, effort) => {
+      expect(await bodyOf(model, effort)).toEqual(await bodyOf(model));
+    },
+  );
+
+  it.each(['grok-4.5', 'grok-4.3', 'grok-test'])('sends %s the model, the instructions, the tools and the conversation alone for a request without an effort', async (model) => {
+    expect(await bodyOf(model)).toEqual({
+      model, max_completion_tokens: 32000,
+      messages: [{ role: 'system', content: 'Be brief.' }, { role: 'user', content: 'Hi' }],
+      tools: [{ type: 'function', function: { name: 'list_dagboards', description: 'Lists the dagboards.', parameters: { type: 'object', properties: {} } } }],
+    });
+  });
+});
 describe('GeminiEngine', () => {
   const engine = (api: FakeApi, model = 'gemini-test'): Engine => new GeminiEngine({ key: KEY, model, fetch: api.fetch, sleep: noWait });
 
@@ -429,13 +461,11 @@ describe("the assistant, with each vendor's key", () => {
 
   // Anthropic's Messages answers
   const anthropic = (content: unknown[], stopReason: string) => ({ id: 'msg_1', type: 'message', role: 'assistant', content, stop_reason: stopReason });
-  const efforts: [AiVendor, Turn[], Record<string, unknown> | undefined][] = [
+  const efforts: [AiVendor, Turn[], Record<string, unknown>][] = [
     ['anthropic', [anthropic([{ type: 'tool_use', id: 'toolu_1', name: 'list_dagboards', input: {} }], 'tool_use'), anthropic([{ type: 'text', text: 'None yet.' }], 'end_turn')],
       { output_config: { effort: 'medium' } }],
     ['openai', [calls(['call_1', 'list_dagboards', {}]), says('None yet.')], { reasoning_effort: 'medium' }],
     ['gemini', [gemini([{ functionCall: { name: 'list_dagboards', args: {} } }]), gemini([{ text: 'None yet.' }])], { generationConfig: { thinkingConfig: { thinkingLevel: 'medium' } } }],
-    // xAI's models don't all take an effort, so none is sent
-    ['xai', [calls(['call_1', 'list_dagboards', {}]), says('None yet.')], undefined],
   ];
 
   it.each(efforts)("has the model answer the chat with %s at medium effort, in every request, by the vendor's own setting", async (vendor, turns, setting) => {
@@ -446,11 +476,30 @@ describe("the assistant, with each vendor's key", () => {
     await expect(client.unary(ASK, { threadId: thread.id, question: 'Which dagboards do I have?' }, { metadata })).resolves.toBeDefined();
     expect(api.requests).toHaveLength(2);
     for (const { body } of api.requests) {
-      if (setting === undefined) {
-        expect(body).not.toHaveProperty('reasoning_effort');
-      } else {
-        expect(body).toMatchObject(setting);
-      }
+      expect(body).toMatchObject(setting);
     }
   });
+
+  // Grok 4.3 stays at its own default effort, which is lower than the chat's medium
+  it.each([
+    { model: 'grok-4.5', effort: 'medium', at: 'at medium effort, as reasoning_effort' },
+    { model: 'grok-4.3', effort: undefined, at: 'at its own default effort, with no reasoning_effort' },
+  ])(
+    'has the model answer the chat with xai on $model $at, in every request',
+    async ({ model, effort }) => {
+      const api = new FakeApi([calls(['call_1', 'list_dagboards', {}]), says('None yet.')]);
+      const { client } = monoserver(vendorEngines(api.fetch));
+      const metadata = { [AI_KEY_METADATA]: KEY, [AI_VENDOR_METADATA]: 'xai', [AI_MODEL_METADATA]: model, 'mq-org': '_root' };
+      const { thread } = (await client.unary(CREATE_THREAD, { initialMessage: '' })) as { thread: { id: string } };
+      await expect(client.unary(ASK, { threadId: thread.id, question: 'Which dagboards do I have?' }, { metadata })).resolves.toBeDefined();
+      expect(api.requests).toHaveLength(2);
+      for (const { body } of api.requests) {
+        if (effort === undefined) {
+          expect(body).not.toHaveProperty('reasoning_effort');
+        } else {
+          expect(body).toMatchObject({ reasoning_effort: effort });
+        }
+      }
+    },
+  );
 });
