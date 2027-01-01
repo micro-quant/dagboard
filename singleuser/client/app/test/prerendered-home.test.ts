@@ -5,7 +5,7 @@
 // the copy; once the app's home shows (test/home.test.tsx), or another page. The
 // app keeps whether its home showed dagboards, for which the next page keeps no copy.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GO_WAIT, PRERENDERED_HOME_ID, PRESS_WAIT, PRERENDERED_HOME_KEY, rememberHome, takeOverOnOtherPages, takeOverPrerenderedHome } from '../src/prerendered-home.ts';
+import { GO_WAIT, PRERENDERED_HOME_ID, PRERENDERED_HOME_KEY, rememberHome, takeOverOnOtherPages, takeOverPrerenderedHome } from '../src/prerendered-home.ts';
 
 describe('the takeover', () => {
   let prompt: { text: string; setText: ReturnType<typeof vi.fn<(text: string) => void>> };
@@ -103,7 +103,7 @@ describe('the takeover', () => {
     }
   });
 
-  it('waits for a press on the copy to end, and for its click, or for a while', async () => {
+  it('waits for a press on the copy to end, however long it takes, and for its click', async () => {
     vi.useFakeTimers();
     try {
       const copy = document.getElementById(PRERENDERED_HOME_ID)!;
@@ -112,22 +112,38 @@ describe('the takeover', () => {
       copy.addEventListener('click', clicked);
       takeOverPrerenderedHome(prompt);
       expect(document.getElementById(PRERENDERED_HOME_ID)?.hasAttribute('data-taking-over')).toBe(true);
-      // The release, then its click, in the same task; jsdom has no PointerEvent
-      document.body.dispatchEvent(new Event('pointerup', { bubbles: true }));
+      // A press held, as one whose release a busy page handles late, and moved with its button down;
+      // jsdom has no PointerEvent
+      await vi.advanceTimersByTimeAsync(60_000);
+      document.body.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, buttons: 1 }));
+      await vi.runOnlyPendingTimersAsync();
+      expect(document.getElementById(PRERENDERED_HOME_ID)).not.toBeNull();
+      // The release, then its click, in the same task
+      document.body.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
       copy.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       expect(clicked).toHaveReturnedWith(true);
       await vi.advanceTimersByTimeAsync(0);
       expect(document.getElementById(PRERENDERED_HOME_ID)).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
-      // A press that doesn't end
-      document.body.insertAdjacentHTML('afterbegin', `<div id="${PRERENDERED_HOME_ID}" data-pressed><textarea>typed</textarea></div>`);
-      takeOverPrerenderedHome(prompt);
-      await vi.advanceTimersByTimeAsync(PRESS_WAIT - 1);
-      expect(document.getElementById(PRERENDERED_HOME_ID)).not.toBeNull();
-      await vi.advanceTimersByTimeAsync(1);
-      await vi.runOnlyPendingTimersAsync();
-      expect(document.getElementById(PRERENDERED_HOME_ID)).toBeNull();
-      expect(prompt.setText).toHaveBeenCalledWith('typed');
+  it("ends a press on the copy with its cancel, or with a move with no button down, once its release wasn't seen", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const ended of [new Event('pointercancel', { bubbles: true }), new MouseEvent('pointermove', { bubbles: true, buttons: 0 })]) {
+        document.getElementById(PRERENDERED_HOME_ID)?.remove();
+        document.body.insertAdjacentHTML('afterbegin', `<div id="${PRERENDERED_HOME_ID}" data-pressed><textarea>typed</textarea></div>`);
+        prompt.setText.mockClear();
+        takeOverPrerenderedHome(prompt);
+        await vi.runOnlyPendingTimersAsync();
+        expect(document.getElementById(PRERENDERED_HOME_ID), ended.type).not.toBeNull();
+        document.body.dispatchEvent(ended);
+        await vi.runOnlyPendingTimersAsync();
+        expect(document.getElementById(PRERENDERED_HOME_ID), ended.type).toBeNull();
+        expect(prompt.setText, ended.type).toHaveBeenCalledWith('typed');
+      }
     } finally {
       vi.useRealTimers();
     }
